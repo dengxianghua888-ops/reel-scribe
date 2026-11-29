@@ -4,7 +4,7 @@
 
 本方案在[多风格优化方案](../multi-style/README.md)（下称“多风格方案”，分支提交 `a815e5c`）的基础上做整体迭代。依据有三份：
 
-- 一次覆盖技能评测、工具粒度、多代理对照、视频剪辑 Agent、开源剪辑项目、AI 短剧生成和评测方法的深度调研，结论整理成[分享文章第二版](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/claude/affectionate-newton-7kqyfe/articles/agent-and-skill-orchestration.md)；
+- 一次覆盖技能评测、工具粒度、多代理对照、视频剪辑 Agent、开源剪辑项目、AI 短剧生成和评测方法的深度调研，结论整理成[分享文章第二版](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/9e0f85aa32e496e06efeec42638ea39360cc7fa5/articles/agent-and-skill-orchestration.md)；
 - 对本仓库、剪辑 Agent 研究资料库和精品短剧 Skill 的只读审计；
 - 对多风格方案 13 章与短剧侧《多风格导演体系》12 章的逐章审读。
 
@@ -72,4 +72,15 @@
 | 写入租约；默认列出不超过 20 个工具与三档暴露开关；token 按宿主采集 | [02](02-architecture.md) V1；[03](03-taxonomy.md) §四；[04](04-harness.md) |
 | W17 的 `SKILL.md` 休眠、runtime 保留为内部单元；内容状态与执行状态分两轴 | [03](03-taxonomy.md) §三、§六 |
 
-需要你确认的有 8 项（[07](07-second-review.md) §八 的 Q1–Q8），其中 Q1 会把每个“包 × 基线”的评审量上限从 100 次判断提高到 280–430 次。确认前，正文按建议值写，执行计划按建议值排。
+[07](07-second-review.md) §八 的 Q1–Q8 已于 2026 年 11 月 29 日按建议确认：
+
+| 问题 | 决定 | 落在哪里 |
+| --- | --- | --- |
+| Q1 G2 放行规则 | **两段式，素材层 95% 下界高于 55%。** 先评 24 条，必要时补到 56 或 86 条；每个“包 × 基线”的评审量上限因此为 280–430 次判断 | [05](05-metrics-experiments.md) §二 |
+| Q2 回片采用时作品已前进 | **先用合同已有的显式复用分支，不改合同。** 阶段 2 统计改基次数，超过采用次数一半时再议按槽位绑定 | [02](02-architecture.md) V8；`contracts/generation-task-contract.md` |
+| Q3 “没设上限” | **逐批建预算、逐批确认。** 总花费不封顶，单批不超过当批报价 | [02](02-architecture.md) §三；短剧 12 章 §四.3 |
+| Q4 对 B1-A 的要求 | **非劣即可上货架（95% 下界高于 45%）；胜出才作默认推荐。** 两仓同一规则 | [05](05-metrics-experiments.md) §二 |
+| Q5 W17 | **`SKILL.md` 休眠；`runtime/drama_*.py` 与 `contracts/drama/` 保留为内部单元。** 剧情导演入口只剩精品短剧 Skill | [03](03-taxonomy.md) §三 |
+| Q6 阶段 1 人力 | **按两名开发、两条线并行排期，约 10 周。** 阶段 0 末仍只有一名时，改为先后执行，阶段 1 放行推迟到约 2027-04-09 | [08](08-execution-plan.md) §二 |
+| Q7 评测资源 | **两仓共用一名评测组织者，2026-12-02 前由你指定人选；** 阶段 0 内确认不少于 15 名观众评审、3 名剪辑师和不少于 90 条口播素材候选 | [08](08-execution-plan.md) R0.11 |
+| Q8 分享文章第二版 | **合入 agent-architecture-notes 的 main。** 合入前，两仓 v2 引用文章的链接已固定到提交 `9e0f85a` | 本目录 01、README；短剧 12 章 |

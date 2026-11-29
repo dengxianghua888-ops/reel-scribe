@@ -90,3 +90,30 @@ ProviderObservation 的 `result_available` 只接受布尔 `true`、`false` 或�
 `model-text` 是配置式文本/function Provider 入口，旧 `model-text-deepseek` 继续可用，但两套账本不自动迁移。默认 `deepseek-default` profile 使用官方 `https://api.deepseek.com`、`deepseek-flash` 与 `DEEPSEEK_API_KEY`；宿主可用 `EDITING_TEXT_PROVIDER_PROFILES_PATH` 指向绝对 JSON 文件，格式为 `{"schema":"model-text-profiles/1","profiles":[{"profile_id":"team-provider","provider_id":"team-provider","endpoint":"https://provider.example/v1","model":"configured-model","credential_env":"EDITING_TEXT_PROVIDER_API_KEY","allow_custom_endpoint":true}]}`。文件只含环境变量名；密钥值由宿主单独配置。自定义 HTTPS 端点必须显式允许，且不得接收 `DEEPSEEK_API_KEY`。profile 的提供商、端点、模型、密钥变量名与许可标记共同绑定哈希。
 
 `model-text/profile-list` 返回公开 profile 与哈希；`budget-create`、`prepare`、`read`、`result`、`send-once`、`settle-cost` 均由 [派发代码](../runtime/model_text_dispatch.py)校验精确字段。`prepare` 必须给出 profile ID/哈希、绝对 `body_path`/SHA-256、预算键与微单位预留；两个文本 `prepare` 入口都把 body_path 按 body_sha256 核验的同一份字节冻结入账；准备期间文件随后变化不改写已校验快照，prepare 不发送请求或预留费用。正文包含 `messages` 与 `max_tokens`，可带 function `tools`，模型与端点只能来自冻结 profile。`send-once` 在发出 HTTP 前持久化 `UNKNOWN_SUBMISSION` 和预留，未知结果不自动重试；返回的 function call 只是数据。`settle-cost` 的 `model-text-billing-evidence/1` 文件需绑定 call ID、body/profile 哈希、provider、endpoint、model、currency、实际费用与来源引用。账单证据的 SHA-256 只证明本地文件未变，不证明服务商账单真实性。费用预留不是服务端硬封顶。此接口不生成图片或视频，且未进行真实付费调用。
+
+## 作品已前进时的采用（架构 v2.1）
+
+生成期间作品常被继续修改：同场多镜绑定同一版本并依次采用，或补镜回来前用户又改了别处。此时普通 `adoption-gate` 按设计返回 `WORK_HEAD_CHANGED`。处理方式不改本合同，而是固定走既有的显式 `reuse` 分支：
+
+1. 对任务所绑定的版本形成原候选，写 `generation-candidate-review/1` 的 ACCEPT，并 `review-record`。这是导演或主 Agent 对“这条回片满足镜头单用途”的原判断。
+2. 在当前作品版本上用 `timeline-revise` 形成新候选，只改该镜头的占位片段或目标区间。
+3. 写 `generation-reuse-review/1`，绑定原结果、原候选、原评审、当前作品三元组与新候选，理由写“在当前版本中仍满足该用途”。
+4. 带 `reuse` 调 `adoption-gate`，再以返回的 `expected_work` 做 `work-version commit` 的 CAS，最后读回。
+
+`tests/runtime/test_generation_moved_work.py` 用真实 Work SQLite 与合成字节覆盖三种情形：G5 同一版本上的多镜依次采用；G6 补镜期间作品前进两次；G7 针对旧版本写的复用评审不能用于更新的版本（`CANDIDATE_BASE_CONFLICT`、`REUSE_REVIEW_BINDING_MISMATCH`），陈旧候选的提交以 `WORK_VERSION_CONFLICT` 拒绝。三种情形都不重新提交生成。精品短剧在未接入剪辑 Agent 时，以本场的带声预演作品作为绑定对象，每个镜头一个占位片段。
+
+## 交换文件与精品短剧账本的状态对照
+
+| 本合同的任务状态 | `generation-return/1` 的 `status` 摘要 | 精品短剧账本的说法 | 说明 |
+|---|---|---|---|
+| `CREATED` | `UNKNOWN` | 未提交 | 提交前的取消直接为 `CANCELLED` |
+| `SUBMISSION_UNKNOWN` | `UNKNOWN` | 未知 | 先按同一幂等键查原任务；不换键重发 |
+| `QUEUED`、`RUNNING` | `UNKNOWN` | 已受理 | — |
+| `OUTPUT_UNKNOWN` | `UNKNOWN` | 未知 | 服务报成功但缺输出身份 |
+| `AWAITING_RESULT` | `UNKNOWN` | 成功（待核） | 回执与文件哈希核对后才算成功 |
+| `VERIFIED` | `SUCCEEDED` | 成功 | 可进入评审与采用 |
+| `COMPLETED_EMPTY` | `FAILED` | 失败 | 服务成功但明确没有输出 |
+| `FAILED` | `FAILED` | 失败 | — |
+| `CANCELLED` | `FAILED` | 取消 | — |
+
+`generation-return/1` 另带 `task_state` 原样透传左列。即梦积分不在 ISO 4217 中，账本币种用私用代码 `XJM`，微单位为积分 × 10⁶；网页流水只到分钟与条数时，每条任务的 `generation-billing-evidence/1` 引用同一批流水并写明“同批等额归因”。用户没有设总上限时，每批提交前按报价建一份等额预算并由下达任务的人确认，不建无上限的预算。

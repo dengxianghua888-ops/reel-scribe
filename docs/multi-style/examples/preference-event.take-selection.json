@@ -1,0 +1,75 @@
+{
+  "schema": "preference-event/1",
+  "event_id": "pe-registration-desk-s3-evidence",
+  "recorded_at": "2026-11-24T00:00:00+08:00",
+  "kind": "take-selection",
+  "consent_ref": "internal-trial-20261124",
+  "scenario": "drama-production",
+  "subject": {
+    "shot_id": "S3",
+    "task_ids": [
+      "94417261-cdb3-433b-bc81-de48e1e12071",
+      "25c7eab7-f971-40c6-8447-eedb4ccd9099",
+      "26a81b41-8bc1-4c54-800a-c4dcdb256732"
+    ]
+  },
+  "options": [
+    {
+      "id": "T757",
+      "kind": "take",
+      "sha256": "0522d1f5d42da6d07d057f13b2c979824ffd7c3c02cb39dba2e452a077e96a9d"
+    },
+    {
+      "id": "T909",
+      "kind": "take",
+      "sha256": "406050bddcfb4c5717c1641a62779a3245e57255ca33fdf301e09b816cd0b866"
+    },
+    {
+      "id": "T812",
+      "kind": "take",
+      "sha256": "5fee61de46a34167670f5a6de4999dfd1b8b53e8e9e04459ec602a79b91a3617"
+    }
+  ],
+  "choice": {
+    "selected": [
+      "T757",
+      "T909"
+    ],
+    "rejected": [
+      "T812"
+    ]
+  },
+  "take_selection": {
+    "purpose": "先让观众看清两枚跨裂旧锔，再接白衣人的听者反应；末拍交给登记吏开始查验",
+    "selected_ranges": [
+      {
+        "take_id": "T757",
+        "range": [
+          0,
+          86
+        ],
+        "note": "白袖退出，先看到两枚带磨损的金属锔，一枚横跨竖裂、一枚斜跨右支裂。林凡的质疑从物证上起。"
+      },
+      {
+        "take_id": "T909",
+        "range": [
+          156,
+          167
+        ],
+        "note": "“验”字完整结束后，切登记吏褐袖扶住青色器物、俯身贴近斜锔查看的原画幅。Y形裂缝、横锔与斜锔重回同一画面，画中没有灰石。手已握在锔旁，不能从这些帧断言指尖直接触锔。"
+      }
+    ],
+    "rejected": [
+      {
+        "take_id": "T812",
+        "reason": "独立复核的最佳，但末段吏手盖住一枚锔；本版选更早可读的物证（付费验证报告“旧锔与决定”）"
+      }
+    ],
+    "reviewer_agreement": "partial",
+    "method": {
+      "audio_heard": true,
+      "chooser": "director-agent"
+    }
+  },
+  "reason": "只存候选编号与哈希；按用途取段的理由取自空间修订剪辑单"
+}

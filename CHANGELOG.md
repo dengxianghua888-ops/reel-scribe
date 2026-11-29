@@ -4,6 +4,8 @@
 
 组件版本（含义见[构建与验证](docs/packaging.md#版本号的含义)）：runtime `0.17.0-dev`、MCP/插件 `0.1.0`、影视包 `0.3.0`。
 
+- **冻结扩张（自 2026-11-30 起，到架构 v2 阶段 1 放行为止）。** 依据[架构 v2 决定 1](docs/architecture-v2/README.md#决定记录)与 [v2.1 执行计划](docs/architecture-v2/08-execution-plan.md)。冻结的是“进入路由池或注册为模型可见入口”：新原子、风格卡、风格包、组件、场景卡。照常进行：缺陷修复；`catalog-draft` 目录数据的整理与许可核对；阶段 1 纵切所需的 3 个包装包与约 6 个组件；测量用的评测集与脚本（`evals/`）。破例须在本节逐条写明，格式为“冻结破例：对象；理由；影响范围；批准日期”。
+- 架构 v2.1：[二次评审](docs/architecture-v2/07-second-review.md)与[逐周执行计划](docs/architecture-v2/08-execution-plan.md)；判定门工作特性的模拟脚本 `docs/architecture-v2/tools/gate_power.py`；Q1–Q8 已确认。
 - 首页改版：中文首页重写，新增[英文首页](README.en.md)、20 秒演示（动图与高清 MP4）、“说一句话 Agent 就干活”示意图，以及一句话调色、胶片质感、相机 Log、统一影调和中文字幕的前后对比。演示画面由本库原子操作在 Netflix《Sparks》（CC BY 4.0）上生成，[署名与改动说明](provenance/distribution-notices/readme-demo-media-NOTICE.md)。另新增 Issue 模板和社交预览图，Codex 插件说明同步更新。
 - 修复 `film-texture-apply` 遇到 2024:2025 这类像素宽高比时把输出写成 1:1、继而拒绝自己的输出：`setsar` 默认把比值约简到 100 以内的分子分母。
 - 新增实验性[剧情创作与制作交接](workflows/raven-drama-production/SKILL.md)工作流，复杂工作流增至 17 条。

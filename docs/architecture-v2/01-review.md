@@ -1,6 +1,6 @@
 # 01 审读：两份多风格方案对照调研结论
 
-审读对象是本仓库的[多风格方案](../multi-style/README.md)（13 章、`catalog/`、`schemas/`、`tools/`），以及精品短剧仓库的《多风格导演体系》（12 章与数据）。判断依据是 2026 年 11 月的深度调研，结论与出处整理在[分享文章第二版](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/claude/affectionate-newton-7kqyfe/articles/agent-and-skill-orchestration.md)及其[证据附录](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/claude/affectionate-newton-7kqyfe/notes/evidence-review.md)。标 † 的外部数字只读到摘要，见其[待核清单](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/claude/affectionate-newton-7kqyfe/notes/research-todo.md)。
+审读对象是本仓库的[多风格方案](../multi-style/README.md)（13 章、`catalog/`、`schemas/`、`tools/`），以及精品短剧仓库的《多风格导演体系》（12 章与数据）。判断依据是 2026 年 11 月的深度调研，结论与出处整理在[分享文章第二版](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/9e0f85aa32e496e06efeec42638ea39360cc7fa5/articles/agent-and-skill-orchestration.md)及其[证据附录](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/9e0f85aa32e496e06efeec42638ea39360cc7fa5/notes/evidence-review.md)。标 † 的外部数字只读到摘要，见其[待核清单](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/9e0f85aa32e496e06efeec42638ea39360cc7fa5/notes/research-todo.md)。
 
 ## 一、总体评价
 

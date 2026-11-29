@@ -46,6 +46,8 @@
 
 ### 版本规则
 
+**2026-11-29 冻结（架构 v2.1 工作包 R0.8）：** `drama-post-handoff/1`、`shot-request/1`（含 `generation-return/1`）补齐按用途的可用区间 `range_uses`、生成内容声明 `aigc`、交付物的 `license_or_filing_no`、作品绑定的 `document_sha256` 与合同状态 `task_state` 后冻结；新增 `preference-event/1`，短剧侧的 `take-preference/1` 并入其 `kind: take-selection`。样例见 [examples/](examples/README.md)，其中交接样例取自首次付费试拍的真实记录。生成状态与 `generation-task` 合同的对照见[合同](../../contracts/generation-task-contract.md#交换文件与精品短剧账本的状态对照)。
+
 - 改 Schema 必须升主版本（如 `drama-post-handoff/2`），旧版本至少保留一个迭代周期的读取兼容。
 - 生成侧引用本仓库固定提交的 Schema，不复制。
 
