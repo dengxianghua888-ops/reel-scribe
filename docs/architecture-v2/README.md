@@ -8,7 +8,7 @@
 - 对本仓库、剪辑 Agent 研究资料库和精品短剧 Skill 的只读审计；
 - 对多风格方案 13 章与短剧侧《多风格导演体系》12 章的逐章审读。
 
-生成侧的迭代见精品短剧仓库的[《12 迭代方案 v2》](https://github.com/dengxianghua888-ops/premium-ai-short-drama-skill/blob/claude/affectionate-newton-7kqyfe/%E6%96%B9%E6%A1%88/%E5%A4%9A%E9%A3%8E%E6%A0%BC%E5%AF%BC%E6%BC%94%E4%BD%93%E7%B3%BB/12-%E8%BF%AD%E4%BB%A3%E6%96%B9%E6%A1%88v2.md)。
+生成侧的迭代见精品短剧仓库的[《12 迭代方案 v2》](https://github.com/dengxianghua888-ops/premium-ai-short-drama-skill/blob/main/%E6%96%B9%E6%A1%88/%E5%A4%9A%E9%A3%8E%E6%A0%BC%E5%AF%BC%E6%BC%94%E4%BD%93%E7%B3%BB/12-%E8%BF%AD%E4%BB%A3%E6%96%B9%E6%A1%88v2.md)。
 
 ## 一句话结论
 
