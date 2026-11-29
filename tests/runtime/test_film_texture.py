@@ -161,15 +161,24 @@ def test_readback_frames_must_exist(tmp_path):
     assert receipt['status'] == 'FAILED' and 'TEXTURE_READBACK_FRAMES_INVALID' in receipt['error']
 
 
-@pytest.mark.parametrize('setpts,error', [
-    ("if(gte(N,5),(N+2)/25/TB,N/25/TB)", 'TEXTURE_CFR_REQUIRED'),  # a gap after frame 4
-    ('PTS+0.2/TB', 'TEXTURE_ZERO_ORIGIN_CFR_REQUIRED'),  # constant rate, late start
+@pytest.mark.parametrize('clock_case,error', [
+    ('gap', 'TEXTURE_CFR_REQUIRED'),
+    ('late-start', 'TEXTURE_ZERO_ORIGIN_CFR_REQUIRED'),
 ])
-def test_frames_must_keep_a_zero_origin_constant_clock(tmp_path, setpts, error):
-    # Raw frames lose their timestamps and are restamped at one rate, which would retime these clips.
-    video = derive(tmp_path, still(tmp_path, 'gray', (100, 100, 100)), 'retimed',
-                   ['-vf', f"setpts='{setpts}'", '-fps_mode', 'passthrough', '-c:v', 'libx264', '-qp', '0',
-                    '-preset', 'ultrafast'])
+def test_frames_must_keep_a_zero_origin_constant_clock(tmp_path, clock_case, error):
+    # Raw frames lose their timestamps and are restamped at one rate.
+    source = still(tmp_path, 'gray', (100, 100, 100))
+    if clock_case == 'gap':
+        video = derive(tmp_path, source, 'retimed',
+                       ['-vf', "setpts='if(gte(N,5),(N+2)/25/TB,N/25/TB)'",
+                        '-fps_mode', 'passthrough', '-c:v', 'libx264', '-qp', '0', '-preset', 'ultrafast'])
+    else:
+        # Offset the container timestamps without re-encoding. With setpts,
+        # some FFmpeg builds shorten the reported duration by one frame.
+        video = derive(tmp_path, source, 'retimed', ['-c', 'copy', '-output_ts_offset', '0.2'])
+        stream = next(s for s in rt.Tools().probe(str(video))['streams'] if s['codec_type'] == 'video')
+        assert stream['r_frame_rate'] == stream['avg_frame_rate'] == '25/1'
+        assert float(stream['start_time']) == pytest.approx(0.2)
     receipt = run(tmp_path, video, {'grain': GRAIN}, 'clock')
     assert receipt['status'] == 'FAILED' and error in receipt['error'], receipt.get('error')
 
