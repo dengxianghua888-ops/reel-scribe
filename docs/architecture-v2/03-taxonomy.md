@@ -39,7 +39,7 @@ B 和 C 是“Skill”的本义：保存方法。E 和 F 是“能力”：一�
 | `raven-speech-edit` 口播 | 活跃（阶段 1 纵切） | 研究库首个建设方向；有 `speech-plan-compile` 与 `zh-cut-truth` 可测 |
 | `raven-local-revision` 局部修订 | 活跃（阶段 1 纵切） | 用户信任的关键；等长替换是组合入口的首个样例 |
 | `raven-commerce-story` 商品故事 | 活跃（阶段 2） | 研究库第二个方向；主张—证据表可程序核对 |
-| `raven-drama-production` 剧情制作 | 合并 | 与精品短剧 Skill 合并为“导演手册在短剧仓、执行在影述工具组”，见短剧仓库《12 迭代方案 v2》 |
+| `raven-drama-production` 剧情制作 | 合并（v2.1：`SKILL.md` 休眠；`runtime/drama_*.py` 与 `contracts/drama/` 保留为内部单元） | 与精品短剧 Skill 合并为“导演手册在短剧仓、执行在影述工具组”，见短剧仓库《12 迭代方案 v2》；逐项落法见 [07](07-second-review.md) P16 |
 | `raven-film-recap` 影视解说 | 隔离 | 自带 13 阶段代码流水线与独立状态；保留现状，阶段 3 前迁到通用 Work |
 | `raven-interview-multicam`、`raven-software-tutorial`、`raven-course-meeting` | 休眠 | 文档保留；进入路由池前先做有无配对 |
 | 其余 9 条 | 休眠 | 同上 |
@@ -55,6 +55,7 @@ B 和 C 是“Skill”的本义：保存方法。E 和 F 是“能力”：一�
 - **程序持有机械信息。** 哈希、版本令牌、绝对路径、工作目录由运行时持有，模型只引用对象 ID。
 - **错误可行动。** 拒绝时返回冲突约束与可放宽项，而不是一句“请求无效”。
 - **读写分组。** 取证助手只拿到读取组；写入组只给主 Agent。
+- **默认列出不超过 20 个工具（v2.1）。** 高频组合入口加基础读取默认列出，其余操作经 `describe` 与操作列表下钻。MCP 服务提供原子直调、组合入口、组合加下钻三档暴露开关，供 E2 切换，也用于回滚。见 [07](07-second-review.md) P13。
 
 ### 2. 十组工具
 
@@ -126,3 +127,5 @@ B 和 C 是“Skill”的本义：保存方法。E 和 F 是“能力”：一�
 | `retired` | 新模型裸做已持平，或出现负迁移 | 否，保留记录 |
 
 `retired` 很重要。模型升级后，部分方法会变得多余，继续加载只会增加路由负担。每次升级模型都用同一批测试重跑一次。
+
+**两条轴（v2.1）。** 本阶梯记录 B、C、D 类资产的内容效果，字段名为 `content_status`。注册表现有的 `local-synthetic-tested`、`experimental-content-unvalidated` 等取值描述执行验证程度，作为 E、F 类的 `exec_status` 保留，两者不互相替代。`docs/development-status.md` 中的原验收模型（portfolio v0.48）保留为历史记录，不作为 v2 各阶段的放行依据。见 [07](07-second-review.md) P17。
