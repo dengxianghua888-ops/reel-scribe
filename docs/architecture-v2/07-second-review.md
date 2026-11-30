@@ -61,7 +61,7 @@
 | `query_by_idempotency_key` | 有：`--submit-id` 加 `operation wait` | 以 `submit_id` 作幂等键 |
 | `query_by_task_id` | 有：资源与操作 ID | 回读资源 ID |
 | `cancel_supported` | 文档中未见 | 记为否；取消只记意图 |
-| `hard_cost_cap` | 有报价与确认凭证，未见服务端硬封顶 | 记为否；预留只是本地记账 |
+| `hard_cost_cap` | 有 `node quote` 报价，以及带 `--credit-ceiling` 的 `node confirm` 确认凭证；服务端是否按这个上限拒绝超额，文档未写明 | 实机核对前记为否，预留只是本地记账；核实后再改 |
 | `currency` | 即梦积分，不在 ISO 4217 中；合同只接受三个大写字母 | 用 X 开头的私用代码（如 `XJM`），微单位为积分 × 10⁶；人民币折算留在合规台账 |
 | 账单凭证 | 网页流水按分钟与条数 | 每条任务一份 `generation-billing-evidence/1`，引用同一批流水，写明“同批等额归因” |
 
