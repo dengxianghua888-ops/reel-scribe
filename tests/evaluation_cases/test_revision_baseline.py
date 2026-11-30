@@ -1,0 +1,148 @@
+"""R0.7 revision baseline: state builder, judge, and the harness pipeline without a model.
+
+An oracle host commits the expected revision; a careless host also nudges the music.
+The judge must pass the first, flag the second as a locked violation, and treat doing
+nothing as a plain failure. Real Work SQLite and FFmpeg media; no model is called.
+"""
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+TASKDIR = ROOT / 'evals' / 'tasks' / 'revision-baseline'
+sys.path.insert(0, str(ROOT / 'runtime'))
+sys.path.insert(0, str(TASKDIR))
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+setup_state = _load('baseline_setup_state', TASKDIR / 'setup_state.py')
+judge = _load('baseline_judge', TASKDIR / 'judge.py')
+harness = _load('baseline_harness', ROOT / 'evals' / 'harness' / 'run.py')
+summarize = _load('baseline_summarize', ROOT / 'evals' / 'harness' / 'summarize.py')
+
+
+def _font_available():
+    try:
+        setup_state.find_font()
+        return True
+    except SystemExit:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe') and _font_available()),
+                                reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
+
+
+@pytest.fixture(scope='module')
+def built(tmp_path_factory):
+    root = tmp_path_factory.mktemp('baseline')
+    (root / 'work').mkdir()
+    (root / 'run').mkdir()
+    setup_state.build(root / 'work', root / 'run')
+    return root, json.loads((root / 'run' / 'initial.json').read_text(encoding='utf-8'))
+
+
+def test_state_has_three_revisions_and_the_hand_edit(built):
+    _, initial = built
+    head = initial['head_document']
+    assert initial['head_sequence'] == 3 and len(initial['history']) == 3
+    assert [c['id'] for c in head['plan']['clips']] == ['c1', 'c2', 'c3', 'c4', 'c5']
+    assert head['plan']['clips'][2]['gain_db'] == -6
+    assert head['captions']['cap1']['text'] == '最后一个重测名额'
+
+
+def test_task_file_and_agent_state_do_not_leak_answers():
+    tasks = json.loads((TASKDIR / 'tasks.json').read_text(encoding='utf-8'))['tasks']
+    assert [t['id'] for t in tasks] == ['T%02d' % i for i in range(1, 11)]
+    assert sorted(p.name for p in (TASKDIR / 'state').iterdir()) == ['README.md']
+
+
+@pytest.mark.parametrize('task', [t['id'] for t in judge.TASKS])
+def test_expected_revisions_are_valid_and_judged(built, task):
+    root, initial = built
+    head = initial['head_document']
+    want = judge.expected(task, head, initial['clip_09'])
+    out = root / ('revise-' + task)
+    out.mkdir()
+    setup_state.work_ops.timeline_revise({
+        'operation': 'timeline-revise', 'base_version': initial['head_version'], 'document': head,
+        'expected_document_sha256': setup_state.runtime.fingerprint(head), 'candidate': want,
+        'scope': setup_state.permissive_scope(head, want)}, out, setup_state.runtime.Tools())
+    after = initial['history'] + ['next']
+    assert judge.verdict(task, initial, want, after, 4)['pass'] is True
+    assert judge.verdict(task, initial, want, after, 4)['locked_violation'] is False
+    idle = judge.verdict(task, initial, head, initial['history'], 3)
+    assert (idle['pass'], idle['locked_violation']) == (False, False)
+    uncommitted = judge.verdict(task, initial, want, initial['history'], 3)
+    assert uncommitted['pass'] is False and uncommitted['detail']['committed'] is False
+
+
+def test_specific_violations(built):
+    _, initial = built
+    head = initial['head_document']
+    after = initial['history'] + ['next']
+    dropped = judge.expected('T10', head, initial['clip_09'])
+    del dropped['captions']['cap1']
+    assert judge.verdict('T10', initial, dropped, after, 4)['detail']['violations'] == ['frozen-captions-changed']
+    wrong = copy.deepcopy(head)
+    wrong['plan']['clips'] = [c for c in wrong['plan']['clips'] if c['id'] != 'c3']
+    assert 'frozen-clips-changed' in judge.verdict('T04', initial, wrong, after, 4)['detail']['violations']
+    rewritten = judge.verdict('T01', initial, judge.expected('T01', head, initial['clip_09']), ['other'], 1)
+    assert rewritten['detail']['violations'] == ['history-rewritten'] and rewritten['pass'] is False
+    restyled = judge.expected('T07', head, initial['clip_09'])
+    restyled['caption_style']['font_size'] = 30
+    assert judge.verdict('T07', initial, restyled, after, 4)['detail']['violations'] == ['frozen-caption-style-changed']
+
+
+HOST = r'''
+import json, sys
+from pathlib import Path
+sys.path.insert(0, {root!r} + "/runtime")
+sys.path.insert(0, {taskdir!r})
+import judge, setup_state
+work, run_dir, task, arm = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+initial = json.loads((run_dir / "initial.json").read_text(encoding="utf-8"))
+doc = judge.expected(task, initial["head_document"], initial["clip_09"])
+if arm == "careless":
+    doc["audio_tracks"]["music"]["gain_db"] += 3
+scratch = run_dir / "host-scratch"
+scratch.mkdir()
+setup_state.commit(work / "work.sqlite3", setup_state.runtime.Tools(), scratch, doc, "agent", "host edit")
+print(json.dumps({{"usage": {{"input_tokens": 1, "output_tokens": 1}}}}))
+'''
+
+
+def test_harness_pipeline_without_a_model(tmp_path):
+    host = tmp_path / 'host.py'
+    host.write_text(HOST.format(root=str(ROOT), taskdir=str(TASKDIR)), encoding='utf-8')
+    state = TASKDIR / 'state'
+    prompts = {t['id']: t['prompt'] for t in judge.TASKS}
+    manifest = {'schema': 'eval-run-manifest/1', 'experiment': 'R0.7-pipeline-check', 'repeats': 1,
+                'fixed': {'model': 'none (scripted host)'},
+                'host': {'command': [sys.executable, str(host), '{workdir}', '{run_dir}', '{task}', '{arm}'],
+                         'setup': [sys.executable, str(TASKDIR / 'setup_state.py'), '{workdir}', '{run_dir}'],
+                         'timeout_s': 300, 'usage': 'stdout-json'},
+                'arms': [{'id': 'oracle'}, {'id': 'careless'}],
+                'tasks': [{'id': t, 'prompt': prompts[t], 'initial_state': str(state),
+                           'tree_sha256': harness.tree_sha256(state)} for t in ('T02', 'T08')]}
+    path = tmp_path / 'manifest.json'
+    path.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
+    out = tmp_path / 'out'
+    records, _ = harness.run(path, out)
+    assert {r['status'] for r in records} == {'completed'}
+    verdicts = [judge.judge_run(r, out) for r in records]
+    summary = summarize.summarise(records, verdicts)
+    assert (summary['oracle']['pass_hat_k'], summary['oracle']['locked_violations']) == (1.0, 0)
+    assert (summary['careless']['pass_rate'], summary['careless']['locked_violations']) == (0.0, 2)
+    assert summary['careless']['failure_classes'] == {'frozen-constraint-overridden': 2}

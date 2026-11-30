@@ -1,0 +1,93 @@
+{
+ "schema": "eval-run-manifest/1",
+ "experiment": "R0.7",
+ "prereg": "evals/prereg/R0.7.md",
+ "repeats": 3,
+ "fixed": {
+  "model": "开工前填写",
+  "reasoning": "开工前填写",
+  "host": "开工前填写",
+  "toolset": "现行 3 个 MCP 工具（run_operation）",
+  "entry_skill": "开工当日提交"
+ },
+ "host": {
+  "setup": [
+   "python3",
+   "{manifest_dir}/../tasks/revision-baseline/setup_state.py",
+   "{workdir}",
+   "{run_dir}"
+  ],
+  "command": [
+   "开工前替换为宿主的无界面命令：在 {workdir} 中运行，读取 {prompt_file} 作为委托，加载影述插件与 MCP"
+  ],
+  "timeout_s": 900,
+  "usage": "codex-jsonl 或 claude-json，按所选宿主"
+ },
+ "arms": [
+  {
+   "id": "current"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "T01",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 2 段的声音小一点，降 3 dB，其他都别动。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T02",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T03",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：背景音乐再压低 6 dB。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T04",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：把第 4 段删掉，后面的往前接。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T05",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 1 段结尾去掉 0.2 秒。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T06",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 5 段静音，画面保留。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 2 条字幕改成“三点之前提交”。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T08",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T09",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 3 段和第 4 段对调。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "T10",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：音乐和字幕都别动，把第 1 段换成 media/clip_09.mp4 的开头 2 秒。",
+   "initial_state": "../tasks/revision-baseline/state",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  }
+ ]
+}

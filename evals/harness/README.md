@@ -4,7 +4,8 @@
 
 - 每次运行都从冻结的初态目录复制一份，初态以 `tree_sha256` 固定，运行前后都核对，变了就失败；
 - 每次运行有自己的缓存、临时与家目录，不共享历史；
-- 通过你配置的宿主命令运行（例如通用编码 Agent 的无界面模式），命令里可用 `{workdir}` `{prompt_file}` `{arm}` `{task}` `{repeat}`；
+- 通过你配置的宿主命令运行（例如通用编码 Agent 的无界面模式），命令里可用 `{workdir}` `{run_dir}` `{prompt_file}` `{arm}` `{task}` `{repeat}` `{manifest_dir}`；命令在工作目录里执行，仓库文件用 `{manifest_dir}` 引用；
+- 可选的 `host.setup` 在宿主之前运行，用来现场生成每次运行的状态（如带历史的本地作品），参照文件可写到工作目录之外的 `{run_dir}`；失败记 `setup-error`，留在分母里；
 - 每次尝试都写进 `runs.jsonl`（`eval-run-record/1`），超时、宿主报错、无法启动都留在分母里；
 - token、轮数、工具调用数与金额按 `host.usage` 从宿主输出读取：`codex-jsonl`（Codex `exec --json`）、`claude-json`（Claude Code `-p --output-format json` 或 `stream-json`）、`stdout-json`（通用）；读不到的记 `NOT_RECORDED`，不按零计。各字段的来源与核对状态见 [../telemetry.md](../telemetry.md)；
 - 不判分：`verdict` 留空，由预注册写明的判定步骤另行写成判定文件。

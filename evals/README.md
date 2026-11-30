@@ -6,7 +6,8 @@
 | --- | --- | --- |
 | [query-cases.jsonl](query-cases.jsonl) | 路由评测集的开发集，160 条，6 类各 26–27 条（`registry/router.md` 引用的位置） | 草稿，待两人独立标注（R0.5） |
 | [routing/](routing/ANNOTATION.md) | 标注说明；`annotate.py` 生成盲标表、计算 Cohen κ | 测试集 80 条待非作者编写 |
-| [prereg/](prereg/) | 预注册模板与各实验的预注册 | 模板；E1 草案 |
+| [prereg/](prereg/) | 预注册模板与各实验的预注册 | 模板；E1、R0.7 草案 |
+| [tasks/revision-baseline/](tasks/revision-baseline/README.md) | R0.7 现状基线：10 个局部修订任务、现场生成的带历史作品、程序判定 | 就绪，待宿主环境与预算 |
 | [harness/](harness/README.md) | 评测批跑骨架（H4）：独立工作目录、重复运行、完整分母、按宿主读取用量 | 可用 |
 | [telemetry.md](telemetry.md) | 成本分母各字段的来源与核对状态（R0.4） | Codex 已按源码核对；Claude Code 子字段待真实输出 |
 | [resources.md](resources.md) | 评测人员、素材与同意书要点（两仓共用） | 待组织者执行 |

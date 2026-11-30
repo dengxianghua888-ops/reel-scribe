@@ -13,7 +13,12 @@ Manifest (eval-run-manifest/1):
   experiment, prereg            ids for the record
   repeats                       independent runs per task and arm (v2: at least 3)
   fixed                         model, reasoning effort, toolset, card versions ... (copied to every record)
-  host.command                  argv list; {workdir} {prompt_file} {arm} {task} {repeat} are substituted
+  host.command                  argv list; {workdir} {run_dir} {prompt_file} {arm} {task} {repeat} {manifest_dir}
+                                are substituted (commands run inside the work directory, so refer to repository
+                                files through {manifest_dir})
+  host.setup                    optional argv list run in the work directory before the host, with the same
+                                substitutions; it builds per-run state (e.g. a local Work) and may keep reference
+                                files in {run_dir}, outside the agent's work directory. Failure: status "setup-error"
   host.timeout_s, host.env      per-run timeout and extra environment
   host.usage                    how to read usage from stdout: "codex-jsonl" (codex exec --json),
                                 "claude-json" (claude -p --output-format json or stream-json),
@@ -39,6 +44,10 @@ class HarnessError(Exception):
     pass
 
 
+class _Skip(Exception):
+    """Internal: the host is not started because setup failed."""
+
+
 def tree_sha256(root):
     """Hash of relative paths and file bytes, independent of mtimes and walk order."""
     root = Path(root)
@@ -59,6 +68,7 @@ def load_manifest(path):
     if not isinstance(manifest["repeats"], int) or manifest["repeats"] < 1:
         raise HarnessError("MANIFEST_REPEATS_INVALID")
     base = Path(path).resolve().parent
+    manifest["_base"] = base
     for task in manifest["tasks"]:
         state = (base / task["initial_state"]).resolve()
         if not state.is_dir():
@@ -145,8 +155,8 @@ def run_one(manifest, task, arm, repeat, out):
         (run_dir / name).mkdir()
     prompt_file = run_dir / "prompt.txt"
     prompt_file.write_text(task["prompt"], encoding="utf-8")
-    values = {"workdir": str(workdir), "prompt_file": str(prompt_file), "arm": arm["id"],
-              "task": task["id"], "repeat": str(repeat)}
+    values = {"workdir": str(workdir), "run_dir": str(run_dir), "prompt_file": str(prompt_file), "arm": arm["id"],
+              "task": task["id"], "repeat": str(repeat), "manifest_dir": str(manifest["_base"])}
     command = [part.format(**values) for part in manifest["host"]["command"]]
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "LANG", "LC_ALL")}
     env.update(manifest["host"].get("env", {}))
@@ -155,7 +165,19 @@ def run_one(manifest, task, arm, repeat, out):
                 "HOME": str(run_dir / "home"), "EVAL_RUN_ID": "/".join((task["id"], arm["id"], str(repeat)))})
     started = time.time()
     status, code, stdout, stderr = "completed", None, "", ""
+    if manifest["host"].get("setup"):
+        setup = [part.format(**values) for part in manifest["host"]["setup"]]
+        try:
+            prepared = subprocess.run(setup, cwd=workdir, env=env, capture_output=True, text=True,
+                                      timeout=manifest["host"].get("setup_timeout_s", 300))
+            (run_dir / "setup.txt").write_text(prepared.stdout + prepared.stderr, encoding="utf-8")
+            if prepared.returncode != 0:
+                status, code = "setup-error", prepared.returncode
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            status, stderr = "setup-error", repr(exc)
     try:
+        if status == "setup-error":
+            raise _Skip()
         done = subprocess.run(command, cwd=workdir, env=env, capture_output=True, text=True,
                               timeout=manifest["host"].get("timeout_s", 600))
         code, stdout, stderr = done.returncode, done.stdout, done.stderr
@@ -165,6 +187,8 @@ def run_one(manifest, task, arm, repeat, out):
         status = "timeout"
         stdout = exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
         stderr = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+    except _Skip:
+        pass
     except OSError as exc:
         status, stderr = "crash", repr(exc)
     duration = round(time.time() - started, 3)

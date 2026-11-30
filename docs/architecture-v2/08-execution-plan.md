@@ -269,7 +269,7 @@ token 按“运行次数 × E0 实测的每次 token”计算，在阶段 0 放�
 | R0.4 | 进行中 | [evals/telemetry.md](../../evals/telemetry.md)、[summarize.py](../../evals/harness/summarize.py) | 2026-11-30：Codex `exec --json` 的用量按其源码核对并接入；汇总脚本给出通过率、pass@k / pass^k、按运行计的违规上界与成本分母；Claude Code 结果对象的用量子字段待首个真实输出核对 |
 | R0.5 | 进行中 | [evals/query-cases.jsonl](../../evals/query-cases.jsonl)、[标注说明](../../evals/routing/ANNOTATION.md) | 开发集 160 条与盲标、κ 工具完成；待两名标注员；测试集 80 条待非作者编写 |
 | R0.6 | 进行中 | [E1 预注册草案](../../evals/prereg/E1.md) | 待标注、模型版本与预算 |
-| R0.7 | 待外部条件 | — | 需要能运行宿主无界面模式的环境 |
+| R0.7 | 进行中 | [evals/tasks/revision-baseline/](../../evals/tasks/revision-baseline/README.md)、[预注册草案](../../evals/prereg/R0.7.md) | 2026-11-30：10 个任务、每次运行现场生成的三版本作品、程序判定与运行清单已就绪；不调用模型的整条管线测试通过。待宿主环境、模型版本与预算 |
 | R0.8 | 完成 | `docs/multi-style/schemas/`、`examples/` | 三份交换文件补齐冻结为 `/1`，新增 `preference-event/1`；交接与选片样例取自首次付费试拍 |
 | R0.9 | 完成 | `contracts/generation-task-contract.md`；`tests/runtime/test_generation_moved_work.py` | 作品前进时的采用路径与状态对照；G5–G7 在真实 Work SQLite 上通过 |
 | R0.10 | 进行中 | [即梦能力表](reports/jimeng-capabilities.md) | 按文档与试拍记录整理；`--credit-ceiling` 是否为服务端硬封顶等 4 项待实机核对 |
@@ -283,5 +283,7 @@ token 按“运行次数 × E0 实测的每次 token”计算，在阶段 0 放�
 - 读回核对发现并修复一个缺陷：`audio-mix` 截掉音轨结尾（15 秒少 88 毫秒），`media-qc` 未拦下。修复与回归测试见 `CHANGELOG.md`。由此给 R1.9 的 B0 硬门加一项：音轨时长不得短于画面时长减一帧。
 - 修复后跑了 CI 的全部测试命令：1,600 通过、15 跳过、1 失败；失败项缺 CI 会装的 Noto CJK 字体，未改代码时同样失败。补装字体与 OpenColorIO 后，字幕、色彩与参考合成 253 项、混音与出片相关 120 项全部通过，无跳过。
 - 付费试拍的原片归档在发布页的 ZIP（414 MB）中，本会话下载该附件返回 404；把 7 条入选回片导入作品、按复用分支逐条采用的真实素材演练，留到有归档的机器上做。
+
+- R0.7 准备就绪：判定器对每个任务区分“改对”“没做”“顺手改了锁定对象”，并以一个照答案提交的脚本宿主和一个顺手改了音乐的脚本宿主跑通批跑、判定、汇总；接上真实宿主即可开跑。
 
 需要你或外部条件推进的四件事：指定评测组织者（12-02 前）；指定两名路由集标注员；提供能运行宿主无界面模式的环境（R0.4、R0.7）；在装有即梦命令行的机器上跑能力表第五节的只读命令（R0.10）。
