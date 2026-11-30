@@ -21,9 +21,15 @@ edit); the Work SQLite schema is unchanged. The lease coordinates cooperating wr
 version check inside work-version is what makes a stale write impossible.
 
 Compiled operations: set_clip, trim_clip, replace_same_length, insert, remove, reorder,
-mix_audio, edit_caption, and undo_edit (a field-level three-way revert of one earlier edit
-that keeps every later change). The others in edit-intent/1 are refused with
-OP_NOT_YET_COMPILED.
+mix_audio, edit_caption, set_caption_style, undo_edit (a field-level three-way revert of one
+earlier edit that keeps every later change) and restore_version (the whole document of an
+earlier revision, checked against the frozen objects like any edit). The others in
+edit-intent/1 are refused with OP_NOT_YET_COMPILED.
+
+Frozen references: captions, audio_tracks, notes, style_bindings, caption_style (whole maps);
+captions.<id>, audio_tracks.<id>, notes.<key>, style_bindings.<key>, sources.<id>;
+clips:<a>..<b> or clips:<a>,<b> (content and relative order); positions:<clips> (timeline
+start and end in seconds); duration (total length).
 
   python3 runtime/write_channel.py request.json   # operation: edit.lease | edit.renew | edit.release |
                                                   # edit.propose | edit.commit | edit.submit | edit.discard
@@ -61,6 +67,8 @@ PARAMS = {  # op: (required, optional, at least one of)
     'mix_audio': (('track_id',), ('gain_db', 'envelope'), ('gain_db', 'envelope')),
     'edit_caption': (('caption_id',), ('text', 'start', 'end'), ('text', 'start', 'end')),
     'undo_edit': (('sequence',), (), ()),
+    'set_caption_style': ((), ('font_size', 'margin_v', 'color_rgb'), ('font_size', 'margin_v', 'color_rgb')),
+    'restore_version': (('sequence',), (), ()),
     'adopt_generation': (('task_id', 'result_sha256', 'source_frames', 'target_clip_id'), ('reuse_review',), ()),
     'apply_style_plan': (('style_plan',), (), ()),
     'regrade_layer': (('layer_id', 'params'), (), ()),
@@ -395,6 +403,16 @@ def _clip_set(body, order):
     return ids if all(x in order for x in ids) else None
 
 
+def timeline_spans(doc):
+    """{clip id: (start, end)} in timeline seconds as exact fractions, and the total length."""
+    spans, position = {}, Fraction(0)
+    for clip in doc['plan']['clips']:
+        length = (_f(clip['end']) - _f(clip['start'])) / _f(clip.get('speed', 1))
+        spans[clip['id']] = (position, position + length)
+        position += length
+    return spans, position
+
+
 def frozen_conflicts(head, candidate, refs):
     """Per-reference checks and field-level conflicts. Frozen means the object itself is
     unchanged; clips may move along the timeline but keep content and relative order."""
@@ -402,10 +420,30 @@ def frozen_conflicts(head, candidate, refs):
     before = {c['id']: c for c in head['plan']['clips']}
     after = {c['id']: c for c in candidate['plan']['clips']}
     after_order = [c['id'] for c in candidate['plan']['clips']]
+    old_spans, old_total = timeline_spans(head)
+    new_spans, new_total = timeline_spans(candidate)
     checks, conflicts, unknown = [], [], []
     for ref in refs:
         found = []
+        position_ref = re.fullmatch(r'positions:(.+)', ref)
         clip_ref = re.fullmatch(r'clips[:.](.+)', ref)
+        if ref == 'duration':
+            if old_total != new_total:
+                found = [f'duration:{_out(old_total)}->{_out(new_total)}']
+            checks.append({'name': 'frozen:' + ref, 'status': 'fail' if found else 'pass',
+                           **({'detail': '、'.join(found)} if found else {})})
+            conflicts += found
+            continue
+        if position_ref:
+            ids = _clip_set(position_ref.group(1), order)
+            if ids is None:
+                unknown.append(ref)
+                continue
+            found = [f'positions.{cid}' for cid in ids if new_spans.get(cid) != old_spans[cid]]
+            checks.append({'name': 'frozen:' + ref, 'status': 'fail' if found else 'pass',
+                           **({'detail': '、'.join(found)} if found else {})})
+            conflicts += found
+            continue
         entry_ref = re.fullmatch(r'(captions|audio_tracks|notes|style_bindings|sources)\.(.+)', ref)
         if ref in MAPS or ref == 'caption_style':
             found = _paths(head[ref], candidate[ref], ref)
@@ -589,9 +627,30 @@ def compile_intent(intent, head_doc, store, digest, history=None):
     doc = copy.deepcopy(head_doc)
     clips = doc['plan']['clips']
     order = [c['id'] for c in clips]
-    keep_length = op in ('set_clip', 'replace_same_length', 'mix_audio', 'edit_caption', 'reorder')
+    keep_length = op in ('set_clip', 'replace_same_length', 'mix_audio', 'edit_caption', 'reorder', 'set_caption_style')
     footprint, first, last, extra = [], None, None, {}
-    if op == 'undo_edit':
+    if op == 'restore_version':
+        doc = copy.deepcopy(history[1])
+        footprint = sorted({c['id'] for c in head_doc['plan']['clips'] + doc['plan']['clips']})
+        keep_length, first = False, 0
+        extra['restored_document_sha256'] = runtime.fingerprint(doc)
+    elif op == 'set_caption_style':
+        style = doc['caption_style']
+        if style is None:
+            raise Rejection('CAPTION_STYLE_MISSING', ['caption_style'], ['作品还没有字幕样式，先加字幕'])
+        if 'font_size' in p:
+            if type(p['font_size']) is not int or not 8 <= p['font_size'] <= 300:
+                raise Rejection('INTENT_INVALID', ['params.font_size 必须是 8–300 的整数'])
+            style['font_size'] = p['font_size']
+        if 'margin_v' in p:
+            if type(p['margin_v']) is not int or p['margin_v'] < 0:
+                raise Rejection('INTENT_INVALID', ['params.margin_v 必须是非负整数'])
+            style['margin_v'] = p['margin_v']
+        if 'color_rgb' in p:
+            if not (isinstance(p['color_rgb'], str) and re.fullmatch('[0-9A-Fa-f]{6}', p['color_rgb'])):
+                raise Rejection('INTENT_INVALID', ['params.color_rgb 必须是 6 位十六进制，如 FFFFFF'])
+            style['color_rgb'] = p['color_rgb'].upper()
+    elif op == 'undo_edit':
         reverted = _undo(doc, history[0], history[1], p['sequence'])
         extra['undo_paths'] = reverted
         footprint = sorted({r['path'][1] for r in reverted if r['path'][0] == 'clips'}, key=order.index)
@@ -767,6 +826,16 @@ def postconditions(intent, doc, proposal):
             out.append(('gain_db', same(track['gain_db'], p['gain_db'])))
         if track is not None and 'envelope' in p:
             out.append(('envelope', track.get('envelope') == p['envelope']))
+    elif op == 'restore_version':
+        out.append(('document equals revision %d' % p['sequence'],
+                    runtime.fingerprint(doc) == proposal['restored_document_sha256']))
+    elif op == 'set_caption_style':
+        style = doc['caption_style'] or {}
+        for key in ('font_size', 'margin_v'):
+            if key in p:
+                out.append((key, style.get(key) == p[key]))
+        if 'color_rgb' in p:
+            out.append(('color_rgb', str(style.get('color_rgb', '')).upper() == p['color_rgb'].upper()))
     elif op == 'undo_edit':
         for row in proposal['undo_paths']:
             kind, oid, field = row['path']
@@ -790,9 +859,11 @@ def _all_ids(head, cand):
     grades = sorted(set((head.get('color') or {}).get('grades', {})) | set((cand.get('color') or {}).get('grades', {})))
     return {'clip_ids': sorted({c['id'] for c in head['plan']['clips'] + cand['plan']['clips']}),
             'source_ids': sorted(set(head['plan']['sources']) | set(cand['plan']['sources'])),
-            'caption_ids': keys('captions'), 'audio_ids': keys('audio_tracks'), 'style_keys': [], 'note_keys': [],
-            'output_fields': [], 'caption_style': False, 'freeze_positions': [], 'freeze_duration': False,
-            'visual_ids': keys('visual_layers'), 'grade_ids': grades}
+            'caption_ids': keys('captions'), 'audio_ids': keys('audio_tracks'), 'style_keys': keys('style_bindings'),
+            'note_keys': keys('notes'), 'output_fields': ['fps', 'width', 'height', 'fit', 'allow_source_reuse'],
+            'caption_style': True, 'freeze_positions': [], 'freeze_duration': False,
+            'visual_ids': keys('visual_layers'), 'grade_ids': grades,
+            'color_inputs': True, 'color_checks': True, 'color_texture': True}
 
 
 def _contract(code_from, exc, relaxable):
@@ -826,6 +897,11 @@ def _build(store, intent, digest, head, tools, folder):
             raise Rejection('UNDO_TARGET_NOT_AN_EDIT', [f'sequence={sequence} action={action}'],
                             ['只能撤销普通提交；恢复、保护登记与样式卡重定位不在此列'])
         history = (_read(store, sequence - 1)['document'], _read(store, sequence)['document'])
+    elif intent['op'] == 'restore_version':
+        sequence = intent['params']['sequence']
+        if type(sequence) is not int or not 1 <= sequence < head['sequence']:
+            raise Rejection('RESTORE_TARGET_UNKNOWN', [f'sequence={sequence}'], ['用 work_history 查看可恢复的版本'])
+        history = (None, _read(store, sequence)['document'])
     candidate, footprint, freeze, extra = compile_intent(intent, head['document'], store, digest, history)
     checks, conflicts, unknown = frozen_conflicts(head['document'], candidate, intent['frozen'])
     if unknown:
@@ -847,10 +923,14 @@ def _build(store, intent, digest, head, tools, folder):
     audio_ids = sorted(set(dry['audio_tracks']) | set(dry['audio_revalidation_declared']))
     visual_ids = sorted(set(dry['visual_layers']) | set(dry['visual_revalidation_declared']))
     grade_ids = sorted(set(dry['color_grades']) | set(dry['color_revalidation_declared']))
+    wide = intent['op'] == 'restore_version'  # a whole earlier document: open exactly what differs
     scope = {'clip_ids': sorted(footprint), 'source_ids': sorted(dry['sources']), 'caption_ids': caption_ids,
-             'audio_ids': audio_ids, 'style_keys': [], 'note_keys': [], 'output_fields': [],
-             'caption_style': False, **freeze,
-             **({'visual_ids': visual_ids} if visual_ids else {}), **({'grade_ids': grade_ids} if grade_ids else {})}
+             'audio_ids': audio_ids, 'style_keys': sorted(dry['style_bindings']) if wide else [],
+             'note_keys': sorted(dry['notes']) if wide else [], 'output_fields': sorted(dry['output_fields']) if wide else [],
+             'caption_style': dry['caption_style_changed'], **freeze,
+             **({'visual_ids': visual_ids} if visual_ids else {}), **({'grade_ids': grade_ids} if grade_ids else {}),
+             **({k: True for k, flag in (('color_inputs', 'color_inputs_changed'), ('color_checks', 'color_checks_changed'),
+                                         ('color_texture', 'color_texture_changed')) if wide and dry.get(flag)})}
     folder.mkdir(parents=True, exist_ok=True)
     revise = folder / ('revise-' + secrets.token_hex(4))
     revise.mkdir()

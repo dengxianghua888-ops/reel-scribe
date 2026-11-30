@@ -336,3 +336,31 @@ def test_mcp_server_drilldown_tier_over_stdio(workspace):
     # The process released its lease on exit, so a new writer can take the pen.
     lease = channel.open_lease(session.workspace / 'work.sqlite3', 'after-exit')
     channel.release_lease(session.workspace / 'work.sqlite3', lease['lease_id'])
+
+
+@needs_media
+def test_caption_style_time_freezes_and_whole_version_restore(workspace):
+    session, initial = workspace
+    store = session.workspace / 'work.sqlite3'
+    call(session, 'work_read')
+    styled = call(session, 'edit_apply', op='set_caption_style', params={'font_size': 30, 'color_rgb': 'ffcc00'},
+                  frozen=['captions', 'positions:c1..c5', 'duration'])
+    assert styled['status'] == 'COMMITTED', styled
+    style = judge.read_store(store)[0]['caption_style']
+    assert (style['font_size'], style['color_rgb']) == (30, 'FFCC00')
+    # Time freezes: a shorter clip 1 moves everything after it, and removing a clip changes the length.
+    moved = call(session, 'edit_apply', op='trim_clip', params={'clip_id': 'c1', 'end': 1.8}, frozen=['positions:c2..c5'])
+    assert moved['receipt']['rejection']['conflicts'] == ['positions.c2', 'positions.c3', 'positions.c4', 'positions.c5']
+    shorter = call(session, 'edit_apply', op='remove', params={'clip_ids': ['c4'], 'ripple': True}, frozen=['duration'])
+    assert shorter['receipt']['rejection']['conflicts'] == ['duration:10->8']
+    # Whole-version restore is an intent like any other: frozen objects still hold.
+    blocked = call(session, 'edit_apply', op='restore_version', params={'sequence': 1}, frozen=['captions'])
+    assert blocked['receipt']['rejection']['code'] == 'FROZEN_TARGET_CHANGED'
+    assert 'captions.cap1.text' in blocked['receipt']['rejection']['conflicts']
+    head = call(session, 'work_history')['head_sequence']
+    assert call(session, 'edit_apply', op='restore_version', params={'sequence': head})['receipt']['rejection']['code'] == 'RESTORE_TARGET_UNKNOWN'
+    restored = call(session, 'edit_apply', op='restore_version', params={'sequence': 1})
+    assert restored['status'] == 'COMMITTED', restored
+    document, history, sequence = judge.read_store(store)
+    first = setup_state.work_ops.load(setup_state.work_ops.connect(str(store)), 1)['document']
+    assert document == first and sequence == head + 1 and len(history) == head + 1

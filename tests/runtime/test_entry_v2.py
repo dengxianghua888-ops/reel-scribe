@@ -118,3 +118,40 @@ def test_dev_set_evaluation_reads_annotation_sheets(tmp_path):
     result = card_index.evaluate(sheet, root=ROOT)
     assert result['cases'] == 2 and result['recall']['@3'] == 1.0
     assert set(result['by_category']) == {cases[0]['category']}
+
+
+CARDS = {'raven-speech-edit': ROOT / 'skills-v2' / 'cards' / 'raven-speech-edit' / 'SKILL.md',
+         'raven-local-revision': ROOT / 'skills-v2' / 'cards' / 'raven-local-revision' / 'SKILL.md'}
+
+
+def test_v2_cards_cover_exactly_the_active_scenarios():
+    assert set(CARDS) == {k for k, v in card_index.SCENARIO_STATUS.items() if v == 'active'}
+
+
+@pytest.mark.parametrize('card_id', sorted(CARDS))
+def test_v2_card_shape(card_id):
+    text = read(CARDS[card_id])
+    body = re.sub(r'^---\n.*?\n---\n', '', text, flags=re.S)
+    assert 6000 <= len(body.encode('utf-8')) <= 10000, len(body.encode('utf-8'))  # R1.5: 6-10 KB
+    assert re.search(r'^name: (.+)$', text, re.M).group(1) == card_id
+    current = read(ROOT / 'workflows' / card_id / 'SKILL.md')
+    assert re.search(r'^name: (.+)$', current, re.M).group(1) == card_id, 'drop-in replacement'
+    for heading in ('## 什么时候用，什么时候不用', '## 退出条件', '## 反例：不要这样做'):
+        assert heading in body, heading
+    exits = body.split('## 退出条件')[1].split('\n## ')[0]
+    assert '可以说完成' in exits and '停下来问用户' in exits and '离开本卡' in exits
+    assert len(re.findall(r'^- ', body.split('## 反例：不要这样做')[1].split('\n## ')[0], re.M)) >= 6
+    for link in re.findall(r'\]\(([^)#]+)', text):
+        assert (CARDS[card_id].parent / link).resolve().is_file(), link
+    receipt_fields = {'work_id', 'edit_id', 'word_id', 'actual_diff'}
+    tools = set(re.findall(r'`([a-z]+_[a-z_]+)`', text)) - set(write_channel.PARAMS) - receipt_fields
+    tools -= {'speech-plan-compile'}
+    listed = {s['name'] for s in tool_groups.listed_specs('drilldown')} | set(tool_groups.OPS)
+    assert tools <= listed, tools - listed
+    ops = set(re.findall(r'`([a-z_]+)`', text)) & set(write_channel.PARAMS)
+    pending = ops & set(write_channel.NOT_YET)
+    assert pending <= {'trim_words', 'restore_words'}, pending
+    if pending:
+        assert '尚未接入写入通道' in body, 'a card naming an uncompiled op must say so'
+    for other in re.findall(r'`(raven-[a-z-]+)`', body):
+        assert other in card_index.build(ROOT)['cards'], other

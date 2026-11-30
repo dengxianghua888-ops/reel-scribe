@@ -4,4 +4,6 @@
 
 插件只加载 `skills/`，所以这里的入口现在不生效：阶段 0 的基线（R0.7、E1）测的是现行入口。M1 放行后，它与工具组默认档 `drilldown` 一起替换 `skills/editing-skill-library/SKILL.md`（R1.6）。两者的 `name` 相同，替换不改插件清单。
 
+`cards/` 下是两张活跃场景卡的 v2 版（R1.5）：`raven-speech-edit` 与 `raven-local-revision`，按工具组写步骤，写明退出条件与反例。现行卡在 `workflows/<id>/SKILL.md`，M1 后替换；卡内链接按 `skills-v2/cards/<id>/` 的位置写，替换时改回 `workflows/<id>/` 的相对路径。
+
 它假定 MCP 服务以 `composite` 或 `drilldown` 档运行（`EDITING_SKILL_TOOL_EXPOSURE`），工具名与 `runtime/tool_groups.py` 一致，由 `tests/runtime/test_entry_v2.py` 检查。

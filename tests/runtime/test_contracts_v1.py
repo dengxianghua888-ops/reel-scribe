@@ -162,6 +162,12 @@ def test_edit_intent_ops_added_in_v2_1():
     assert valid('edit-intent', make('edit_caption', {'caption_id': 'cap2', 'text': '三点之前提交'}))
     assert not valid('edit-intent', make('edit_caption', {'caption_id': 'cap2', 'text': ''}))
     assert not valid('edit-intent', make('edit_caption', {'caption_id': 'cap2'}))
+    assert valid('edit-intent', make('set_caption_style', {'font_size': 42, 'color_rgb': 'FFFFFF'}))
+    assert not valid('edit-intent', make('set_caption_style', {}))
+    assert not valid('edit-intent', make('set_caption_style', {'color_rgb': 'white'}))
+    assert valid('edit-intent', make('restore_version', {'sequence': 1}))
+    assert not valid('edit-intent', make('restore_version', {'sequence': 0}))
+    assert valid('edit-intent', {**base, 'frozen': ['positions:c3..c5', 'duration']})
 
 
 def test_write_channel_structure_check_agrees_with_the_schema():
@@ -175,7 +181,10 @@ def test_write_channel_structure_check_agrees_with_the_schema():
              {k: v for k, v in base.items() if k != 'frozen'},
              {**base, 'author': 'agent'},
              {**base, 'params': {**base['params'], 'source': {**base['params']['source'], 'source_id': 's1'}}},
-             {**base, 'params': {**base['params'], 'audio_policy': 'loud'}}]
+             {**base, 'params': {**base['params'], 'audio_policy': 'loud'}},
+             {**base, 'op': 'set_caption_style', 'params': {}},
+             {**base, 'op': 'set_caption_style', 'params': {'font_size': 42}},
+             {**base, 'op': 'restore_version', 'params': {'sequence': 2, 'fields': []}}]
     for case in cases:
         try:
             write_channel.check_intent(case)

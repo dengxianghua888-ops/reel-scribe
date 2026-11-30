@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "reel-scribe/contracts/edit-intent/1",
  "title": "edit-intent/1 修改意图（v1 草案，架构 v2 §三.3）",
- "description": "模型写入的唯一形态（V2）。编译器把意图展开成候选，补齐哈希、版本、连带变更与保护项检查；哈希与版本由运行时持有。同一 edit_id 重放返回同一回执；意图不同则拒绝（V3）。 set_clip、trim_clip、edit_caption、undo_edit 为 v2.1 补充：v1 草案的操作表表达不了片段音量、裁切与字幕文字，也没有局部撤销（R0.7 基线 T01、T05–T08）。",
+ "description": "模型写入的唯一形态（V2）。编译器把意图展开成候选，补齐哈希、版本、连带变更与保护项检查；哈希与版本由运行时持有。同一 edit_id 重放返回同一回执；意图不同则拒绝（V3）。 set_clip、trim_clip、edit_caption、undo_edit、set_caption_style、restore_version 为 v2.1 补充：v1 草案的操作表表达不了片段音量、裁切与字幕文字，也没有局部撤销（R0.7 基线 T01、T05–T08）。",
  "type": "object",
  "additionalProperties": false,
  "required": [
@@ -44,7 +44,9 @@
     "remove",
     "reorder",
     "replace_same_length",
+    "restore_version",
     "restore_words",
+    "set_caption_style",
     "set_clip",
     "set_component_props",
     "trim_clip",
@@ -61,7 +63,7 @@
     "type": "string",
     "minLength": 1
    },
-   "description": "任务单中的冻结对象引用，由编译器检查"
+   "description": "任务单中的冻结对象引用，由编译器检查。captions、audio_tracks、notes、style_bindings、caption_style（整组）；captions.<id> 等单个对象；clips:<a>..<b> 或 clips:<a>,<b>（内容与相对顺序）；positions:<片段>（时间线起止，v2.1）；duration（总时长，v2.1）"
   },
   "note": {
    "type": "string"
@@ -405,6 +407,34 @@
    "if": {
     "properties": {
      "op": {
+      "const": "restore_version"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "sequence": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "要整版恢复到的版本序号"
+       }
+      },
+      "required": [
+       "sequence"
+      ],
+      "description": "整版恢复到较早的版本，作为新版本提交；与其他意图一样检查冻结对象，用户明确要求整版回退时才用（v2.1 补充）"
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
       "const": "restore_words"
      }
     }
@@ -426,6 +456,56 @@
       "required": [
        "word_ids"
       ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "set_caption_style"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "font_size": {
+        "type": "integer",
+        "minimum": 8,
+        "maximum": 300
+       },
+       "margin_v": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "color_rgb": {
+        "type": "string",
+        "pattern": "^[0-9A-Fa-f]{6}$"
+       }
+      },
+      "anyOf": [
+       {
+        "required": [
+         "font_size"
+        ]
+       },
+       {
+        "required": [
+         "margin_v"
+        ]
+       },
+       {
+        "required": [
+         "color_rgb"
+        ]
+       }
+      ],
+      "description": "全片字幕样式的字号、底边距或颜色；换字体需要字体文件绑定，暂不在此（v2.1 补充）"
      }
     }
    }

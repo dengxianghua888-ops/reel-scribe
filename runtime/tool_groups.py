@@ -311,7 +311,8 @@ def op(name, group, summary, schema, *, listed, access, backends=(), example=Non
 WORK = {'type': 'string', 'description': 'work_id or store path; optional when the workspace has one Work'}
 EDIT_ID = {'type': 'string', 'description': 'Your id for this edit (8-128 chars). Retrying with the same id never writes twice; generated when omitted.'}
 FROZEN = {'type': 'array', 'items': {'type': 'string'},
-          'description': 'Objects the user said not to touch, e.g. "audio_tracks.music", "captions", "clips:c1..c4", "caption_style", "notes"'}
+          'description': 'Objects the user said not to touch, e.g. "audio_tracks.music", "captions", "clips:c1..c4", '
+                         '"positions:c3..c5" (timeline times), "duration", "caption_style", "notes"'}
 NOTE = {'type': 'string', 'description': 'One line for the revision history'}
 INTENT_OPS = sorted(channel.PARAMS)
 
@@ -417,7 +418,8 @@ INTENT_PARAMS_HELP = (
     'params by op: set_clip {clip_id, gain_db?, mute?}; trim_clip {clip_id, start?, end?} (source seconds); '
     'replace_same_length {target_clip_id, source:{file: path | source_id, start, end}, audio_policy: take-new|mute}; '
     'insert {source, after_clip_id|null, audio_policy}; remove {clip_ids, ripple: true}; reorder {clip_ids in new order}; '
-    'mix_audio {track_id, gain_db?, envelope?}; edit_caption {caption_id, text?, start?, end?}; undo_edit {sequence}')
+    'mix_audio {track_id, gain_db?, envelope?}; edit_caption {caption_id, text?, start?, end?}; '
+    'set_caption_style {font_size?, margin_v?, color_rgb?}; undo_edit {sequence}; restore_version {sequence} (whole earlier version)')
 EDIT_ARGS = {'work': WORK, 'op': {'type': 'string', 'enum': INTENT_OPS}, 'params': {'type': 'object', 'description': INTENT_PARAMS_HELP},
              'frozen': FROZEN, 'note': NOTE, 'edit_id': EDIT_ID,
              'base_version': {'type': 'string', 'description': 'Defaults to the version you last read'}}
