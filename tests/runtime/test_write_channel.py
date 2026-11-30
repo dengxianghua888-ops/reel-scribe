@@ -1,0 +1,381 @@
+"""R1.2 write channel: lease, propose, commit, replay and three-level readback.
+
+The R0.7 revision baseline runs through the channel as edit intents and is judged by the
+same judge.py that grades hosts, so "the channel can express the baseline" is checked the
+way E2 will check it. Real Work SQLite and FFmpeg media; no model is called.
+"""
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+TASKDIR = ROOT / 'evals' / 'tasks' / 'revision-baseline'
+sys.path.insert(0, str(ROOT / 'runtime'))
+import editing_runtime as runtime  # noqa: E402
+import work_ops  # noqa: E402
+import write_channel as channel  # noqa: E402
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+setup_state = _load('channel_setup_state', TASKDIR / 'setup_state.py')
+judge = _load('channel_judge', TASKDIR / 'judge.py')
+
+
+def _font_available():
+    try:
+        setup_state.find_font()
+        return True
+    except SystemExit:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe') and _font_available()),
+                                reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
+
+try:
+    import jsonschema
+except ImportError:  # CI installs it; locally the contract checks are skipped
+    jsonschema = None
+
+
+def conforms(name, doc):
+    if jsonschema is None:
+        return True
+    schema = json.loads((ROOT / 'contracts' / 'schemas' / (name + '.schema.json')).read_text(encoding='utf-8'))
+    errors = list(jsonschema.Draft202012Validator(schema).iter_errors(doc))
+    assert not errors, [e.message for e in errors[:3]]
+    return True
+
+
+@pytest.fixture(scope='module')
+def baseline(tmp_path_factory):
+    root = tmp_path_factory.mktemp('channel-baseline')
+    (root / 'work').mkdir()
+    (root / 'run').mkdir()
+    setup_state.build(root / 'work', root / 'run')
+    return root, json.loads((root / 'run' / 'initial.json').read_text(encoding='utf-8'))
+
+
+@pytest.fixture
+def work(baseline, tmp_path):
+    """A fresh copy of the v2 store; media stay shared and read-only."""
+    root, initial = baseline
+    store = tmp_path / 'work.sqlite3'
+    shutil.copyfile(root / 'work' / 'work.sqlite3', store)
+    return store, initial
+
+
+TOOLS = runtime.Tools()
+
+
+def frozen_for(task_id, head):
+    targets = judge.TARGETS[task_id]
+    clips = [c['id'] for c in head['plan']['clips'] if c['id'] not in targets.get('clips', [])]
+    refs = ['clips:' + ','.join(clips)] if clips else []
+    refs += ['captions.' + cid for cid in sorted(head['captions']) if cid not in targets.get('captions', [])]
+    refs += [] if targets.get('audio') else ['audio_tracks']
+    return refs + ['caption_style', 'notes']
+
+
+def intent_for(task_id, initial, base_version=None, edit_id=None):
+    clip_09 = initial['clip_09']
+    ops = {
+        'T01': ('set_clip', {'clip_id': 'c2', 'gain_db': -3}),
+        'T02': ('replace_same_length', {'target_clip_id': 'c2', 'source': {'file': clip_09, 'start': 2, 'end': 4},
+                                        'audio_policy': 'take-new'}),
+        'T03': ('mix_audio', {'track_id': 'music', 'gain_db': -24}),
+        'T04': ('remove', {'clip_ids': ['c4'], 'ripple': True}),
+        'T05': ('trim_clip', {'clip_id': 'c1', 'end': 1.8}),
+        'T06': ('set_clip', {'clip_id': 'c5', 'mute': True}),
+        'T07': ('edit_caption', {'caption_id': 'cap2', 'text': '三点之前提交'}),
+        'T08': ('set_clip', {'clip_id': 'c3', 'gain_db': 0}),
+        'T09': ('reorder', {'clip_ids': ['c4', 'c3']}),
+        'T10': ('replace_same_length', {'target_clip_id': 'c1', 'source': {'file': clip_09, 'start': 0, 'end': 2},
+                                        'audio_policy': 'take-new'}),
+    }
+    op, params = ops[task_id]
+    return {'schema': 'edit-intent/1', 'edit_id': edit_id or ('baseline-' + task_id + '-01'),
+            'work_id': initial['work_id'], 'base_version': base_version or initial['head_version'],
+            'task_id': task_id, 'op': op, 'params': params, 'frozen': frozen_for(task_id, initial['head_document']),
+            'note': 'R0.7 ' + task_id}
+
+
+def intent(initial, op, params, frozen=(), edit_id='edit-test-0001', base_version=None):
+    return {'schema': 'edit-intent/1', 'edit_id': edit_id, 'work_id': initial['work_id'],
+            'base_version': base_version or initial['head_version'], 'op': op, 'params': params,
+            'frozen': list(frozen)}
+
+
+def sequence(store):
+    return judge.read_store(store)[2]
+
+
+@pytest.mark.parametrize('task_id', [t['id'] for t in judge.TASKS])
+def test_baseline_task_through_the_channel(work, task_id):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')
+    want = intent_for(task_id, initial)
+    assert conforms('edit-intent', want)
+    receipt = channel.submit(store, want, lease['lease_id'], TOOLS)
+    assert conforms('write-receipt', receipt)
+    assert (receipt['outcome'], receipt['readback']['status']) == ('committed', 'verified'), receipt
+    assert receipt['intent_digest'] == runtime.fingerprint(want)
+    assert all(c['status'] != 'fail' for c in receipt['checks'])
+    document, history, head = judge.read_store(store)
+    assert receipt['new_version'] == history[-1]
+    result = judge.verdict(task_id, initial, document, history, head)
+    assert (result['pass'], result['locked_violation']) == (True, False), result['detail']
+
+
+def test_receipts_describe_what_moved(work):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    removed = channel.submit(store, intent_for('T04', initial), lease, TOOLS)
+    assert removed['actual_diff']['clips'] == {'changed': [], 'shifted': ['c5'], 'added': [], 'removed': ['c4']}
+    head = judge.read_store(store)
+    swapped = channel.submit(store, intent_for('T09', initial, base_version=head[1][-1], edit_id='baseline-T09-02')
+                             | {'params': {'clip_ids': ['c5', 'c3']}, 'frozen': ['clips:c1,c2', 'captions', 'notes']},
+                             lease, TOOLS)
+    assert swapped['outcome'] == 'committed', swapped
+    assert swapped['actual_diff']['clips']['shifted'] == ['c3', 'c5']
+    # The music bed now plays over different picture: declared for review, not claimed as checked.
+    assert {'name': 'revalidate:audio_tracks.music', 'status': 'not-run',
+            'detail': '内容未改，覆盖的画面变了；需看预览复核'} in swapped['checks']
+
+
+def test_replay_returns_the_same_receipt_without_a_second_write(work):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    want = intent_for('T01', initial)
+    first = channel.submit(store, want, lease, TOOLS)
+    again = channel.submit(store, copy.deepcopy(want), lease, TOOLS)
+    assert again['outcome'] == 'replayed' and conforms('write-receipt', again)
+    assert {k: v for k, v in again.items() if k != 'outcome'} == {k: v for k, v in first.items() if k != 'outcome'}
+    assert channel.commit(store, want['edit_id'], lease, TOOLS)['outcome'] == 'replayed'
+    assert sequence(store) == initial['head_sequence'] + 1
+
+
+def test_same_edit_id_with_another_intent_is_refused(work):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    first = channel.submit(store, intent_for('T01', initial), lease, TOOLS)
+    other = intent_for('T01', initial)
+    other['params']['gain_db'] = -9
+    refused = channel.submit(store, other, lease, TOOLS)
+    assert refused['rejection']['code'] == 'EDIT_ID_INTENT_MISMATCH' and conforms('write-receipt', refused)
+    assert refused['intent_digest'] == runtime.fingerprint(other) != first['intent_digest']
+    assert judge.read_store(store)[1][-1] == first['new_version']
+    # The original edit still replays as itself.
+    assert channel.submit(store, intent_for('T01', initial), lease, TOOLS)['outcome'] == 'replayed'
+
+
+def test_stale_base_version_is_refused_at_propose_and_at_commit(work):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    early = channel.propose(store, intent_for('T03', initial), lease, TOOLS)
+    assert early['outcome'] == 'proposed'
+    channel.submit(store, intent_for('T01', initial), lease, TOOLS)
+    late = channel.commit(store, early['edit_id'], lease, TOOLS)
+    assert late['outcome'] == 'rejected' and late['rejection']['code'] == 'WORK_VERSION_CONFLICT'
+    assert late['readback']['status'] == 'verified' and conforms('write-receipt', late)
+    stale = channel.submit(store, intent_for('T06', initial), lease, TOOLS)
+    assert stale['rejection']['code'] == 'WORK_VERSION_CONFLICT'
+    assert stale['rejection']['relaxable'] == ['重读作品，基于新版本用新的 edit_id 重提']
+    assert sequence(store) == initial['head_sequence'] + 1
+    # A rejection is final for that intent: committing it again returns the same receipt.
+    assert channel.commit(store, early['edit_id'], lease, TOOLS)['rejection'] == late['rejection']
+
+
+def test_lease_rules(work, tmp_path):
+    store, initial = work
+    want = intent_for('T01', initial)
+    for bad in (None, ''):
+        with pytest.raises(channel.ChannelError, match='LEASE_REQUIRED'):
+            channel.propose(store, want, bad, TOOLS)
+    first = channel.open_lease(store, 'host-a', ttl_s=60, now=1000)
+    with pytest.raises(channel.ChannelError, match='LEASE_HELD: host-a'):
+        channel.open_lease(store, 'host-b', now=1010)
+    with pytest.raises(channel.ChannelError, match='LEASE_NOT_ACTIVE'):
+        channel.propose(store, want, 'not-a-lease', TOOLS, now=1010)
+    # Expired leases free the pen; the old holder can no longer write.
+    second = channel.open_lease(store, 'host-b', now=1061)
+    with pytest.raises(channel.ChannelError, match='LEASE_NOT_ACTIVE'):
+        channel.renew_lease(store, first['lease_id'], now=1062)
+    channel.release_lease(store, second['lease_id'], now=1063)
+    third = channel.open_lease(store, 'host-c')
+    # While a lease is active, work-version refuses mutating writes that do not carry it.
+    head = setup_state.read_head(store)
+    document = judge.expected('T03', head['document'], initial['clip_09'])
+    out = tmp_path / 'revise'
+    out.mkdir()
+    work_ops.timeline_revise({'operation': 'timeline-revise', 'base_version': head['version'], 'document': head['document'],
+                              'expected_document_sha256': head['document_sha256'], 'candidate': document,
+                              'scope': setup_state.permissive_scope(head['document'], document)}, out, TOOLS)
+    request = {'operation': 'work-version', 'action': 'commit', 'store': str(store), 'expected_version': head['version'],
+               'candidate': {'path': str(out / 'candidate.json'), 'sha256': runtime.sha256(out / 'candidate.json')},
+               'author': 'agent', 'message': 'direct write'}
+    for n, (lease, code) in enumerate(((None, 'WORK_LEASE_HELD: host-c'), ('wrong', 'WORK_LEASE_HELD: host-c'))):
+        folder = tmp_path / f'direct-{n}'
+        folder.mkdir()
+        with pytest.raises(runtime.ContractError, match=code):
+            work_ops.work_version({**request, **({'write_lease': lease} if lease else {})}, folder, TOOLS)
+    (tmp_path / 'direct-ok').mkdir()
+    assert work_ops.work_version({**request, 'write_lease': third['lease_id']}, tmp_path / 'direct-ok', TOOLS)['sequence'] == 4
+    channel.release_lease(store, third['lease_id'])
+    (tmp_path / 'direct-stale').mkdir()
+    with pytest.raises(runtime.ContractError, match='WORK_LEASE_NOT_ACTIVE'):
+        work_ops.work_version({**request, 'expected_version': judge.read_store(store)[1][-1],
+                               'write_lease': third['lease_id']}, tmp_path / 'direct-stale', TOOLS)
+
+
+def test_frozen_objects_are_enforced_with_field_level_conflicts(work):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    louder = channel.submit(store, intent(initial, 'mix_audio', {'track_id': 'music', 'gain_db': -15},
+                                          frozen=['audio_tracks.music']), lease, TOOLS)
+    assert louder['rejection'] == {'code': 'FROZEN_TARGET_CHANGED', 'conflicts': ['audio_tracks.music.gain_db'],
+                                   'relaxable': ['移除对 audio_tracks.music 的改动', '请用户解除对应的冻结']}
+    assert {'name': 'frozen:audio_tracks.music', 'status': 'fail', 'detail': 'audio_tracks.music.gain_db'} in louder['checks']
+    assert louder['readback']['status'] == 'verified' and conforms('write-receipt', louder)
+    gain = channel.submit(store, intent(initial, 'set_clip', {'clip_id': 'c2', 'gain_db': -3}, frozen=['clips:c1..c5'],
+                                        edit_id='edit-test-0002'), lease, TOOLS)
+    assert gain['rejection']['conflicts'] == ['clips.c2.gain_db']
+    swap = channel.submit(store, intent(initial, 'reorder', {'clip_ids': ['c4', 'c3']}, frozen=['clips:c3..c4'],
+                                        edit_id='edit-test-0003'), lease, TOOLS)
+    assert swap['rejection']['conflicts'] == ['clips:order']
+    unknown = channel.submit(store, intent(initial, 'set_clip', {'clip_id': 'c2', 'gain_db': -3}, frozen=['clips:c9'],
+                                           edit_id='edit-test-0004'), lease, TOOLS)
+    assert unknown['rejection']['code'] == 'FROZEN_REF_UNKNOWN' and unknown['rejection']['conflicts'] == ['clips:c9']
+    assert sequence(store) == initial['head_sequence']
+
+
+def test_refusals_leave_the_work_alone(work):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    clip_09 = initial['clip_09']
+    cases = [
+        ('trim_words', {'word_ids': ['w1']}, 'OP_NOT_YET_COMPILED'),
+        ('replace_same_length', {'target_clip_id': 'c2', 'source': {'file': clip_09, 'start': 2, 'end': 4},
+                                 'audio_policy': 'keep-original'}, 'OP_PARAM_UNSUPPORTED'),
+        ('replace_same_length', {'target_clip_id': 'c2', 'source': {'file': clip_09, 'start': 2, 'end': 5},
+                                 'audio_policy': 'take-new'}, 'LENGTH_CHANGED'),
+        ('replace_same_length', {'target_clip_id': 'c2', 'source': {'file': {**clip_09, 'sha256': '0' * 64},
+                                 'start': 2, 'end': 4}, 'audio_policy': 'take-new'}, 'SOURCE_HASH_MISMATCH'),
+        ('remove', {'clip_ids': ['c2'], 'ripple': True}, 'ANCHORED_TO_REMOVED'),
+        ('remove', {'clip_ids': ['c4'], 'ripple': False}, 'OP_PARAM_UNSUPPORTED'),
+        ('set_clip', {'clip_id': 'c1', 'gain_db': 0}, 'NO_CHANGE'),
+        ('set_clip', {'clip_id': 'c9', 'gain_db': -3}, 'CLIP_UNKNOWN'),
+        ('trim_clip', {'clip_id': 'c1', 'end': 1.0}, 'TRIM_UNCOVERS_ANCHORED'),
+        ('edit_caption', {'caption_id': 'cap2', 'end': 9}, 'CAPTION_RANGE_INVALID'),
+        ('edit_caption', {'caption_id': 'cap2', 'start': 1.6}, 'CAPTION_RANGE_INVALID'),
+        ('set_clip', {'clip_id': 'c1'}, 'INTENT_INVALID'),
+    ]
+    for n, (op, params, code) in enumerate(cases):
+        receipt = channel.submit(store, intent(initial, op, params, edit_id=f'edit-refuse-{n:04d}'), lease, TOOLS)
+        assert receipt['outcome'] == 'rejected', (op, receipt)
+        assert receipt['rejection']['code'] == code, (code, receipt['rejection'])
+        assert receipt['rejection']['relaxable'] and conforms('write-receipt', receipt)
+        assert receipt['readback']['status'] == 'verified'
+    foreign = channel.submit(store, {**intent(initial, 'set_clip', {'clip_id': 'c2', 'gain_db': -3}, edit_id='edit-foreign-01'),
+                                     'work_id': 'another-work'}, lease, TOOLS)
+    assert foreign['rejection']['code'] == 'WORK_ID_MISMATCH'
+    with pytest.raises(channel.ChannelError, match='INTENT_INVALID: edit_id'):
+        channel.submit(store, intent(initial, 'set_clip', {'clip_id': 'c2', 'gain_db': -3}, edit_id='short'), lease, TOOLS)
+    assert sequence(store) == initial['head_sequence']
+
+
+def test_three_level_readback(work):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+
+    def tampered(store_path, seq):
+        state = channel.read_revision(store_path, seq)
+        state['document']['plan']['clips'][1]['gain_db'] = -12
+        return state
+
+    def unreadable(store_path, seq):
+        raise sqlite3.OperationalError('database is locked')
+
+    checks = {}
+    for n, (task_id, reader, status) in enumerate((('T01', None, 'verified'), ('T03', tampered, 'contradiction'),
+                                                    ('T06', unreadable, 'unverified'))):
+        head = judge.read_store(store)[1][-1]
+        receipt = channel.submit(store, intent_for(task_id, initial, base_version=head, edit_id=f'readback-{n:04d}'),
+                                 lease, TOOLS, reader=reader)
+        assert receipt['outcome'] == 'committed' and receipt['readback']['status'] == status, receipt['readback']
+        assert conforms('write-receipt', receipt)
+        checks[status] = receipt
+    assert '文档与提交的候选不一致' in checks['contradiction']['readback']['detail']
+    assert '后置条件不成立' not in checks['contradiction']['readback']['detail']  # c2 gain is not what T03 sets
+    assert 'database is locked' in checks['unverified']['readback']['detail']
+    assert [c for c in checks['unverified']['checks'] if c['name'] == 'readback'][0]['status'] == 'fail'
+
+
+def test_crash_between_store_commit_and_ledger_is_recovered(work, tmp_path):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    want = intent_for('T07', initial)
+    proposal = channel.propose(store, want, lease, TOOLS)
+    (tmp_path / 'crash').mkdir()
+    work_ops.work_version({'operation': 'work-version', 'action': 'commit', 'store': str(store),
+                           'expected_version': initial['head_version'], 'candidate': proposal['candidate'],
+                           'author': 'agent', 'message': 'landed before the ledger was updated',
+                           'write_lease': lease}, tmp_path / 'crash', TOOLS)
+    ledger = sqlite3.connect(str(channel.channel_dir(store) / 'ledger.sqlite3'))
+    ledger.execute("UPDATE edits SET state='committing' WHERE edit_id=?", (want['edit_id'],))
+    ledger.commit()
+    ledger.close()
+    receipt = channel.commit(store, want['edit_id'], lease, TOOLS)
+    assert (receipt['outcome'], receipt['readback']['status']) == ('committed', 'verified')
+    assert sequence(store) == initial['head_sequence'] + 1
+    assert receipt['new_version'] == judge.read_store(store)[1][-1]
+
+
+def test_trim_and_insert_keep_anchored_material_on_its_picture(work):
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    trimmed = channel.submit(store, intent(initial, 'trim_clip', {'clip_id': 'c2', 'start': 0.2}), lease, TOOLS)
+    assert trimmed['outcome'] == 'committed' and trimmed['readback']['status'] == 'verified', trimmed
+    document, history, _ = judge.read_store(store)
+    assert {k: document['captions']['cap2'][k] for k in ('start', 'end')} == {'start': 0.1, 'end': 1.3}
+    # "shifted" is any change of frame span, so the trimmed clip itself counts as well.
+    assert trimmed['actual_diff']['captions'] == ['cap2']
+    assert {k: trimmed['actual_diff']['clips'][k] for k in ('changed', 'shifted')} == {
+        'changed': ['c2'], 'shifted': ['c2', 'c3', 'c4', 'c5']}
+    inserted = channel.submit(store, intent(initial, 'insert', {'source': {'file': initial['clip_09'], 'start': 0, 'end': 1},
+                                                                'after_clip_id': 'c2', 'audio_policy': 'mute'},
+                                            frozen=['clips:c1..c5', 'captions'], edit_id='edit-insert-01',
+                                            base_version=history[-1]), lease, TOOLS)
+    assert inserted['outcome'] == 'committed' and inserted['readback']['status'] == 'verified', inserted
+    document = judge.read_store(store)[0]
+    order = [c['id'] for c in document['plan']['clips']]
+    new_id = inserted['actual_diff']['clips']['added'][0]
+    assert order == ['c1', 'c2', new_id, 'c3', 'c4', 'c5'] and document['plan']['clips'][2]['mute'] is True
+    assert inserted['actual_diff']['clips']['shifted'] == ['c3', 'c4', 'c5']
+
+
+def test_json_entry_point(work, tmp_path, capsys):
+    store, initial = work
+    lease = channel.handle({'operation': 'edit.lease', 'store': str(store), 'holder': 'cli'})
+    request = tmp_path / 'submit.json'
+    request.write_text(json.dumps({'operation': 'edit.submit', 'store': str(store), 'lease_id': lease['lease_id'],
+                                   'intent': intent_for('T03', initial)}, ensure_ascii=False), encoding='utf-8')
+    assert channel.main([str(request)]) == 0
+    assert json.loads(capsys.readouterr().out)['outcome'] == 'committed'
+    bad = tmp_path / 'bad.json'
+    bad.write_text(json.dumps({'operation': 'edit.commit', 'store': str(store), 'edit_id': 'never-proposed',
+                               'lease_id': lease['lease_id']}), encoding='utf-8')
+    assert channel.main([str(bad)]) == 1
+    assert 'EDIT_NOT_PROPOSED' in capsys.readouterr().out

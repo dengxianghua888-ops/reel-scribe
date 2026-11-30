@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "reel-scribe/contracts/edit-intent/1",
  "title": "edit-intent/1 修改意图（v1 草案，架构 v2 §三.3）",
- "description": "模型写入的唯一形态（V2）。编译器把意图展开成候选，补齐哈希、版本、连带变更与保护项检查；哈希与版本由运行时持有。同一 edit_id 重放返回同一回执；意图不同则拒绝（V3）。",
+ "description": "模型写入的唯一形态（V2）。编译器把意图展开成候选，补齐哈希、版本、连带变更与保护项检查；哈希与版本由运行时持有。同一 edit_id 重放返回同一回执；意图不同则拒绝（V3）。 set_clip、trim_clip、edit_caption 为 v2.1 补充：v1 草案的操作表表达不了片段音量、裁切与字幕文字（R0.7 基线 T01、T05–T07）。",
  "type": "object",
  "additionalProperties": false,
  "required": [
@@ -37,6 +37,7 @@
    "enum": [
     "adopt_generation",
     "apply_style_plan",
+    "edit_caption",
     "insert",
     "mix_audio",
     "regrade_layer",
@@ -44,7 +45,9 @@
     "reorder",
     "replace_same_length",
     "restore_words",
+    "set_clip",
     "set_component_props",
+    "trim_clip",
     "trim_words"
    ]
   },
@@ -134,6 +137,61 @@
       "required": [
        "style_plan"
       ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "edit_caption"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "caption_id": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1
+       },
+       "start": {
+        "type": "number",
+        "minimum": 0
+       },
+       "end": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       }
+      },
+      "required": [
+       "caption_id"
+      ],
+      "anyOf": [
+       {
+        "required": [
+         "text"
+        ]
+       },
+       {
+        "required": [
+         "start"
+        ]
+       },
+       {
+        "required": [
+         "end"
+        ]
+       }
+      ],
+      "description": "字幕文字或时间（相对所挂片段，秒）（v2.1 补充，R0.7 的 T07）"
      }
     }
    }
@@ -375,6 +433,52 @@
    "if": {
     "properties": {
      "op": {
+      "const": "set_clip"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "clip_id": {
+        "type": "string"
+       },
+       "gain_db": {
+        "type": "number",
+        "minimum": -120,
+        "maximum": 24
+       },
+       "mute": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "clip_id"
+      ],
+      "anyOf": [
+       {
+        "required": [
+         "gain_db"
+        ]
+       },
+       {
+        "required": [
+         "mute"
+        ]
+       }
+      ],
+      "description": "片段音量与静音（v2.1 补充，R0.7 的 T01、T06、T08）"
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
       "const": "set_component_props"
      }
     }
@@ -397,6 +501,54 @@
        "instance_id",
        "props"
       ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "trim_clip"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "clip_id": {
+        "type": "string"
+       },
+       "start": {
+        "type": "number",
+        "minimum": 0,
+        "description": "源素材入点（秒）"
+       },
+       "end": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "源素材出点（秒）"
+       }
+      },
+      "required": [
+       "clip_id"
+      ],
+      "anyOf": [
+       {
+        "required": [
+         "start"
+        ]
+       },
+       {
+        "required": [
+         "end"
+        ]
+       }
+      ],
+      "description": "改片段入点或出点；挂在该片段上的字幕与声音随画面保持原位（v2.1 补充，R0.7 的 T05）"
      }
     }
    }

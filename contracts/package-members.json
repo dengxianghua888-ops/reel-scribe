@@ -266,6 +266,7 @@
     "runtime/vorbis_group_clock.py",
     "runtime/work_color.py",
     "runtime/work_ops.py",
+    "runtime/write_channel.py",
     "scripts/build_codex_plugin.py",
     "scripts/build_film_recovery_bundle.py",
     "scripts/build_portable_bundle.py",

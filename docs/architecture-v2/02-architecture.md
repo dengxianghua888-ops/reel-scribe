@@ -119,8 +119,13 @@ flowchart TB
 | `apply_style_plan` | 风格计划 ID | 调用 `style-pack-compile` |
 | `regrade_layer` / `mix_audio` | 调色层或音轨、参数 | 调用色彩与音频编译 |
 | `adopt_generation` | 生成候选、源区间、目标位置 | 经候选采用，不直接覆盖；作品已前进时要求复用评审（v2.1） |
+| `set_clip` | 片段、音量（dB）或静音 | 只改该片段的声音，时长与位置不变（v2.1 补充） |
+| `trim_clip` | 片段、源入点或出点 | 挂在该片段上的字幕与声音随画面保持原位；会失去画面时拒绝（v2.1 补充） |
+| `edit_caption` | 字幕、文字或时间 | 只改该条字幕；时间越界或与其他字幕重叠时拒绝（v2.1 补充） |
 
 每个意图都带 `base_version` 与 `edit_id`。编译失败时返回结构化原因：哪条约束冲突、哪些参数可以放宽。
+
+> v2.1 补充：v1 草案的操作表表达不了片段音量、裁切与字幕文字，R0.7 基线的 T01、T05–T08 因此无法走意图。补了上面三行后，十个基线任务都能由意图表达（T08“撤掉之前的压低”暂用 `set_clip` 把音量改回；真正的撤销走 `work.undo_edit`，属 R1.3）。写入通道（R1.2，`runtime/write_channel.py`）当前编译 `set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`；其余操作返回 `OP_NOT_YET_COMPILED`。`replace_same_length` 与 `insert` 的 `audio_policy: keep-original` 需要把原声拆到独立音轨，当前返回 `OP_PARAM_UNSUPPORTED`。
 
 ### 4. `write-receipt/1`：每次写入留下什么
 

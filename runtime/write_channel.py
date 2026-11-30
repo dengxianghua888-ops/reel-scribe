@@ -1,0 +1,985 @@
+#!/usr/bin/env python3
+"""Write channel for local Works (architecture v2 §三.3–§三.4, work package R1.2).
+
+The model's only write path. An edit-intent/1 is compiled into a timeline-revise candidate
+with the narrowest scope its operation needs, checked against the task's frozen objects, and
+committed with compare-and-set on its base version. Every attempt ends in a write-receipt/1.
+
+  lease    one active writer per Work (V1). Channel calls need it, and while it is active
+           work-version refuses mutating writes that do not carry it.
+  propose  validate the intent, compile it, check frozen objects, build the candidate.
+  commit   CAS commit on the base version, then read the revision back (V4):
+             verified       the stored revision is the candidate and the intent's
+                            postconditions hold on it
+             contradiction  the revision was read and differs from what was committed
+             unverified     the revision could not be read; do not report "done"
+  replay   the same edit_id with the same intent returns the original receipt with outcome
+           "replayed"; the same edit_id with another intent is refused (V3).
+
+The ledger lives beside the store in <store>.channel/ (ledger.sqlite3 and one folder per
+edit); the Work SQLite schema is unchanged. The lease coordinates cooperating writers; the
+version check inside work-version is what makes a stale write impossible.
+
+Compiled operations: set_clip, trim_clip, replace_same_length, insert, remove, reorder,
+mix_audio, edit_caption. The others in edit-intent/1 are refused with OP_NOT_YET_COMPILED.
+
+  python3 runtime/write_channel.py request.json   # operation: edit.lease | edit.renew |
+                                                  # edit.release | edit.propose | edit.commit | edit.submit
+"""
+import copy
+import json
+import math
+import re
+import secrets
+import sqlite3
+import sys
+import time
+from contextlib import contextmanager
+from fractions import Fraction
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import editing_runtime as runtime  # noqa: E402
+import work_ops  # noqa: E402
+
+DEFAULT_TTL_S = 900
+EDIT_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{7,127}')
+VERSION = re.compile(r'[0-9a-f]{64}')
+TOP_REQUIRED = ('schema', 'edit_id', 'work_id', 'base_version', 'op', 'params', 'frozen')
+TOP_OPTIONAL = ('task_id', 'note')
+PARAMS = {  # op: (required, optional, at least one of)
+    'set_clip': (('clip_id',), ('gain_db', 'mute'), ('gain_db', 'mute')),
+    'trim_clip': (('clip_id',), ('start', 'end'), ('start', 'end')),
+    'replace_same_length': (('target_clip_id', 'source', 'audio_policy'), (), ()),
+    'insert': (('source', 'after_clip_id', 'audio_policy'), (), ()),
+    'remove': (('clip_ids', 'ripple'), (), ()),
+    'reorder': (('clip_ids',), (), ()),
+    'mix_audio': (('track_id',), ('gain_db', 'envelope'), ('gain_db', 'envelope')),
+    'edit_caption': (('caption_id',), ('text', 'start', 'end'), ('text', 'start', 'end')),
+    'adopt_generation': (('task_id', 'result_sha256', 'source_frames', 'target_clip_id'), ('reuse_review',), ()),
+    'apply_style_plan': (('style_plan',), (), ()),
+    'regrade_layer': (('layer_id', 'params'), (), ()),
+    'restore_words': (('word_ids',), (), ()),
+    'set_component_props': (('instance_id', 'props'), (), ()),
+    'trim_words': (('word_ids',), ('protected_word_ids',), ()),
+}
+NOT_YET = {
+    'adopt_generation': '生成结果的采用走 generation-task 账本与复用复核，写入通道暂不编译',
+    'apply_style_plan': '风格方案的应用尚未接入写入通道',
+    'regrade_layer': '调色层修改尚未接入写入通道',
+    'restore_words': '按词恢复需要转写对齐，尚未接入写入通道',
+    'set_component_props': '组件属性尚未接入写入通道',
+    'trim_words': '按词删减需要转写对齐，尚未接入写入通道',
+}
+MAPS = ('captions', 'audio_tracks', 'notes', 'style_bindings')
+EMPTY_DIFF = {'clips': {'changed': [], 'shifted': [], 'added': [], 'removed': []},
+              'captions': [], 'audio_tracks': [], 'components': []}
+_MISSING = object()
+
+
+class ChannelError(Exception):
+    """Lease, ledger or store problems. No receipt: nothing about the intent was decided."""
+
+    @property
+    def code(self):
+        return str(self).split(':')[0]
+
+
+class Rejection(Exception):
+    """A decision about the intent itself; recorded with its receipt and replayed as such."""
+
+    def __init__(self, code, conflicts=(), relaxable=(), checks=()):
+        super().__init__(code)
+        self.code = code
+        self.conflicts = [str(c) for c in conflicts]
+        self.relaxable = [str(r) for r in relaxable]
+        self.checks = list(checks)
+
+
+# ---------------------------------------------------------------- ledger and lease
+
+def channel_dir(store):
+    store = Path(store)
+    return store.parent / (store.name + '.channel')
+
+
+def _open_ledger(store):
+    folder = channel_dir(store)
+    folder.mkdir(exist_ok=True)
+    db = sqlite3.connect(str(folder / 'ledger.sqlite3'), timeout=5, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    db.execute('CREATE TABLE IF NOT EXISTS leases(lease_id TEXT PRIMARY KEY, holder TEXT NOT NULL, '
+               'acquired_at REAL NOT NULL, expires_at REAL NOT NULL, released_at REAL)')
+    db.execute('CREATE TABLE IF NOT EXISTS edits(edit_id TEXT PRIMARY KEY, intent_digest TEXT NOT NULL, '
+               'intent TEXT NOT NULL, state TEXT NOT NULL, proposal TEXT, receipt TEXT, '
+               'updated_at REAL NOT NULL)')
+    return db
+
+
+@contextmanager
+def _txn(store):
+    try:
+        db = _open_ledger(store)
+    except sqlite3.OperationalError as exc:
+        raise ChannelError('LEDGER_BUSY: ' + str(exc)) from exc
+    try:
+        db.execute('BEGIN IMMEDIATE')
+        yield db
+        db.execute('COMMIT')
+    except sqlite3.OperationalError as exc:
+        if db.in_transaction:
+            db.execute('ROLLBACK')
+        raise ChannelError('LEDGER_BUSY: ' + str(exc)) from exc
+    except BaseException:
+        if db.in_transaction:
+            db.execute('ROLLBACK')
+        raise
+    finally:
+        db.close()
+
+
+def _now(now):
+    return time.time() if now is None else float(now)
+
+
+def _active(db, now):
+    row = db.execute('SELECT * FROM leases WHERE released_at IS NULL AND expires_at > ? '
+                     'ORDER BY acquired_at DESC LIMIT 1', (now,)).fetchone()
+    return dict(row) if row else None
+
+
+def _store(store):
+    path = Path(store)
+    if not (path.is_absolute() and path.is_file()):
+        raise ChannelError('WORK_STORE_NOT_FOUND: ' + str(store))
+    return path
+
+
+def _require_lease(db, lease_id, now):
+    if not isinstance(lease_id, str) or not lease_id:
+        raise ChannelError('LEASE_REQUIRED')
+    active = _active(db, now)
+    if active is None or active['lease_id'] != lease_id:
+        holder = (' (held by ' + active['holder'] + ')') if active else ''
+        raise ChannelError('LEASE_NOT_ACTIVE' + holder)
+    return active
+
+
+def _lease_view(store, row):
+    return {'schema': 'write-lease/1', 'store': str(store), 'lease_id': row['lease_id'], 'holder': row['holder'],
+            'acquired_at': row['acquired_at'], 'expires_at': row['expires_at']}
+
+
+def open_lease(store, holder, ttl_s=DEFAULT_TTL_S, now=None):
+    """Take the Work's single write lease. Fails with LEASE_HELD while another lease is active."""
+    store = _store(store)
+    if not isinstance(holder, str) or not holder.strip():
+        raise ChannelError('LEASE_HOLDER_REQUIRED')
+    if type(ttl_s) not in (int, float) or not 1 <= ttl_s <= 86400:
+        raise ChannelError('LEASE_TTL_INVALID')
+    now = _now(now)
+    with _txn(store) as db:
+        active = _active(db, now)
+        if active is not None:
+            raise ChannelError('LEASE_HELD: ' + active['holder'])
+        row = {'lease_id': secrets.token_hex(16), 'holder': holder.strip(), 'acquired_at': now,
+               'expires_at': now + ttl_s}
+        db.execute('INSERT INTO leases VALUES(?,?,?,?,NULL)',
+                   (row['lease_id'], row['holder'], row['acquired_at'], row['expires_at']))
+    return _lease_view(store, row)
+
+
+def renew_lease(store, lease_id, ttl_s=DEFAULT_TTL_S, now=None):
+    store = _store(store)
+    if type(ttl_s) not in (int, float) or not 1 <= ttl_s <= 86400:
+        raise ChannelError('LEASE_TTL_INVALID')
+    now = _now(now)
+    with _txn(store) as db:
+        row = _require_lease(db, lease_id, now)
+        row['expires_at'] = now + ttl_s
+        db.execute('UPDATE leases SET expires_at=? WHERE lease_id=?', (row['expires_at'], lease_id))
+    return _lease_view(store, row)
+
+
+def release_lease(store, lease_id, now=None):
+    store = _store(store)
+    now = _now(now)
+    with _txn(store) as db:
+        _require_lease(db, lease_id, now)
+        db.execute('UPDATE leases SET released_at=? WHERE lease_id=?', (now, lease_id))
+    return {'schema': 'write-lease/1', 'store': str(store), 'lease_id': lease_id, 'released_at': now}
+
+
+def lease_gate(store, lease_id, now=None):
+    """Called by work-version before a mutating write.
+
+    No active lease: plain writes pass (local tools and the GUI keep working), and a write
+    that names a lease is refused because that lease is not active. Active lease: only a
+    write carrying that lease passes."""
+    path = channel_dir(store) / 'ledger.sqlite3'
+    active = None
+    if path.is_file():
+        try:
+            db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+            db.row_factory = sqlite3.Row
+            try:
+                active = _active(db, _now(now))
+            finally:
+                db.close()
+        except sqlite3.OperationalError as exc:
+            if 'no such table' not in str(exc):
+                raise runtime.ContractError('WORK_LEASE_UNREADABLE: ' + str(exc)) from exc
+    if active is None:
+        if lease_id is not None:
+            raise runtime.ContractError('WORK_LEASE_NOT_ACTIVE')
+        return
+    if lease_id != active['lease_id']:
+        raise runtime.ContractError('WORK_LEASE_HELD: ' + active['holder'])
+
+
+# ---------------------------------------------------------------- reading the Work
+
+def _read(store, sequence=None):
+    try:
+        db = work_ops.connect(str(store))
+        try:
+            return work_ops.load(db, sequence)
+        finally:
+            db.close()
+    except sqlite3.OperationalError as exc:
+        raise ChannelError('WORK_BUSY: ' + str(exc)) from exc
+    except runtime.ContractError as exc:
+        raise ChannelError(str(exc)) from exc
+
+
+def read_revision(store, sequence):
+    """Default readback: the stored revision at that sequence, hash-checked by load()."""
+    return _read(store, sequence)
+
+
+def _landed(store, candidate_sha):
+    """A revision committed from this candidate, if one exists (recovery after a crash)."""
+    try:
+        db = work_ops.connect(str(store))
+        try:
+            rows = db.execute("SELECT sequence, version, extra FROM revisions WHERE action='commit' "
+                              "ORDER BY sequence").fetchall()
+        finally:
+            db.close()
+    except sqlite3.OperationalError as exc:
+        raise ChannelError('WORK_BUSY: ' + str(exc)) from exc
+    for row in rows:
+        extra = json.loads(row['extra'])
+        if (extra.get('candidate') or {}).get('sha256') == candidate_sha:
+            return row['sequence'], row['version']
+    return None
+
+
+# ---------------------------------------------------------------- intent validation
+
+def _number(value, name, low=None, high=None):
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise Rejection('INTENT_INVALID', ['params.' + name + ' 必须是数'])
+    if (low is not None and value < low) or (high is not None and value > high):
+        raise Rejection('INTENT_INVALID', [f'params.{name} 超出范围 [{low}, {high}]'])
+    return value
+
+
+def _text(value, name):
+    if not isinstance(value, str) or not value.strip():
+        raise Rejection('INTENT_INVALID', ['params.' + name + ' 必须是非空字符串'])
+    return value
+
+
+def _ids(value, name, minimum):
+    if (not isinstance(value, list) or len(value) < minimum or len(set(map(str, value))) != len(value)
+            or not all(isinstance(x, str) and x for x in value)):
+        raise Rejection('INTENT_INVALID', [f'params.{name} 必须是至少 {minimum} 个不重复编号的列表'])
+    return value
+
+
+def _usable(intent):
+    """Fields a receipt needs. Without them nothing can be recorded, so this raises."""
+    if not isinstance(intent, dict):
+        raise ChannelError('INTENT_INVALID: edit-intent/1 must be an object')
+    if not (isinstance(intent.get('edit_id'), str) and EDIT_ID.fullmatch(intent['edit_id'])):
+        raise ChannelError('INTENT_INVALID: edit_id')
+    if not (isinstance(intent.get('base_version'), str) and VERSION.fullmatch(intent['base_version'])):
+        raise ChannelError('INTENT_INVALID: base_version')
+    if not (isinstance(intent.get('work_id'), str) and intent['work_id']):
+        raise ChannelError('INTENT_INVALID: work_id')
+    try:
+        return runtime.fingerprint(intent)
+    except (TypeError, ValueError) as exc:
+        raise ChannelError('INTENT_INVALID: not canonical JSON: ' + str(exc)) from exc
+
+
+def check_intent(intent):
+    """Structural rules of edit-intent/1 (mirrors contracts/schemas/edit-intent.schema.json)."""
+    problems = []
+    keys = set(intent)
+    problems += ['缺少 ' + k for k in TOP_REQUIRED if k not in keys]
+    problems += ['多余字段 ' + k for k in sorted(keys - set(TOP_REQUIRED) - set(TOP_OPTIONAL))]
+    if intent.get('schema') != 'edit-intent/1':
+        problems.append('schema 必须是 edit-intent/1')
+    if intent.get('op') not in PARAMS:
+        problems.append('op 未知：' + str(intent.get('op')))
+    frozen = intent.get('frozen')
+    if not (isinstance(frozen, list) and all(isinstance(x, str) and x for x in frozen)):
+        problems.append('frozen 必须是冻结对象引用的列表')
+    for field in TOP_OPTIONAL:
+        if field in intent and not isinstance(intent[field], str):
+            problems.append(field + ' 必须是字符串')
+    params = intent.get('params')
+    if not isinstance(params, dict):
+        problems.append('params 必须是对象')
+    elif intent.get('op') in PARAMS:
+        required, optional, one_of = PARAMS[intent['op']]
+        problems += ['params 缺少 ' + k for k in required if k not in params]
+        problems += ['params 多余字段 ' + k for k in sorted(set(params) - set(required) - set(optional))]
+        if one_of and not any(k in params for k in one_of):
+            problems.append('params 至少要有 ' + '、'.join(one_of) + ' 之一')
+        source = params.get('source')
+        if intent['op'] in ('replace_same_length', 'insert') and source is not None:
+            if not isinstance(source, dict) or set(source) - {'source_id', 'file', 'start', 'end'}:
+                problems.append('params.source 只能含 source_id 或 file、start、end')
+            elif ('source_id' in source) == ('file' in source):
+                problems.append('params.source 需要 source_id 与 file 二者之一')
+        if 'audio_policy' in params and params['audio_policy'] not in ('keep-original', 'take-new', 'mute'):
+            problems.append('params.audio_policy 未知')
+    if problems:
+        raise Rejection('INTENT_INVALID', problems, ['按 edit-intent/1 修正后用新的 edit_id 重提'])
+
+
+# ---------------------------------------------------------------- frozen objects
+
+def _paths(a, b, prefix):
+    if a is _MISSING and b is _MISSING:
+        return []
+    if a is _MISSING:
+        return [prefix + ':added']
+    if b is _MISSING:
+        return [prefix + ':removed']
+    if isinstance(a, dict) and isinstance(b, dict):
+        out = []
+        for key in sorted(set(a) | set(b)):
+            out += _paths(a.get(key, _MISSING), b.get(key, _MISSING), prefix + '.' + key)
+        return out
+    return [] if a == b else [prefix]
+
+
+def _clip_set(body, order):
+    if '..' in body:
+        first, _, last = body.partition('..')
+        if first not in order or last not in order or order.index(first) > order.index(last):
+            return None
+        return order[order.index(first):order.index(last) + 1]
+    ids = [x.strip() for x in body.split(',')]
+    return ids if all(x in order for x in ids) else None
+
+
+def frozen_conflicts(head, candidate, refs):
+    """Per-reference checks and field-level conflicts. Frozen means the object itself is
+    unchanged; clips may move along the timeline but keep content and relative order."""
+    order = [c['id'] for c in head['plan']['clips']]
+    before = {c['id']: c for c in head['plan']['clips']}
+    after = {c['id']: c for c in candidate['plan']['clips']}
+    after_order = [c['id'] for c in candidate['plan']['clips']]
+    checks, conflicts, unknown = [], [], []
+    for ref in refs:
+        found = []
+        clip_ref = re.fullmatch(r'clips[:.](.+)', ref)
+        entry_ref = re.fullmatch(r'(captions|audio_tracks|notes|style_bindings|sources)\.(.+)', ref)
+        if ref in MAPS or ref == 'caption_style':
+            found = _paths(head[ref], candidate[ref], ref)
+        elif clip_ref:
+            ids = _clip_set(clip_ref.group(1), order)
+            if ids is None:
+                unknown.append(ref)
+                continue
+            for cid in ids:
+                found += _paths(before[cid], after.get(cid, _MISSING), 'clips.' + cid)
+            kept = [cid for cid in after_order if cid in ids]
+            if kept != [cid for cid in ids if cid in after]:
+                found.append('clips:order')
+        elif entry_ref:
+            field, key = entry_ref.groups()
+            pool_a = head['plan']['sources'] if field == 'sources' else head[field]
+            pool_b = candidate['plan']['sources'] if field == 'sources' else candidate[field]
+            if key not in pool_a:
+                unknown.append(ref)
+                continue
+            found = _paths(pool_a[key], pool_b.get(key, _MISSING), ref)
+        else:
+            unknown.append(ref)
+            continue
+        checks.append({'name': 'frozen:' + ref, 'status': 'fail' if found else 'pass',
+                       **({'detail': '、'.join(found)} if found else {})})
+        conflicts += found
+    return checks, conflicts, unknown
+
+
+# ---------------------------------------------------------------- compiling intents
+
+def _f(value):
+    return Fraction(str(value))
+
+
+def _out(value):
+    return int(value) if value.denominator == 1 else float(value)
+
+
+def _index(doc, cid):
+    for i, clip in enumerate(doc['plan']['clips']):
+        if clip['id'] == cid:
+            return i
+    raise Rejection('CLIP_UNKNOWN', ['clips.' + str(cid)], ['重读作品，使用现有的片段编号'])
+
+
+def _source(doc, src, store):
+    """Source id for an intent's source reference; adds a new source entry for a new file."""
+    sources = doc['plan']['sources']
+    if 'source_id' in src:
+        if src['source_id'] not in sources:
+            raise Rejection('SOURCE_UNKNOWN', ['sources.' + str(src['source_id'])], ['重读作品，使用现有的素材编号'])
+        return src['source_id']
+    ref = src['file']
+    if not (isinstance(ref, dict) and set(ref) == {'path', 'sha256'} and isinstance(ref['path'], str)
+            and isinstance(ref['sha256'], str) and VERSION.fullmatch(ref['sha256'])):
+        raise Rejection('INTENT_INVALID', ['params.source.file 需要 path 与 sha256'])
+    path = Path(ref['path'])
+    path = path if path.is_absolute() else Path(store).parent / path
+    if not path.is_file():
+        raise Rejection('SOURCE_FILE_MISSING', [ref['path']], ['核对素材路径'])
+    if runtime.sha256(path) != ref['sha256']:
+        raise Rejection('SOURCE_HASH_MISMATCH', [ref['path']], ['重新计算素材的 SHA-256 后重提'])
+    for sid, existing in sources.items():
+        if existing.get('sha256') == ref['sha256']:
+            return sid
+    stem = re.sub(r'[^A-Za-z0-9_-]', '-', path.stem)[:60] or 'source'
+    sid, n = stem, 2
+    while sid in sources:
+        sid, n = f'{stem}-{n}', n + 1
+    sources[sid] = {'path': str(path.resolve()), 'sha256': ref['sha256']}
+    return sid
+
+
+def _range(src):
+    start = _f(_number(src.get('start'), 'source.start', 0))
+    end = _f(_number(src.get('end'), 'source.end', 0))
+    if not start < end:
+        raise Rejection('SOURCE_RANGE_INVALID', ['params.source'], ['入点必须早于出点'])
+    return start, end
+
+
+def _audio_policy(clip, policy):
+    if policy == 'keep-original':
+        raise Rejection('OP_PARAM_UNSUPPORTED', ['params.audio_policy=keep-original'],
+                        ['改用 take-new（用新素材的声音）或 mute',
+                         '保留原声需要把声音拆到独立音轨，写入通道尚未支持'])
+    if policy == 'mute':
+        clip['mute'] = True
+    else:
+        clip.pop('mute', None)
+
+
+def _anchored(doc, clip_ids):
+    caps = [f'captions.{k}' for k, cue in doc['captions'].items() if cue['clip_id'] in clip_ids]
+    audio = [f'audio_tracks.{k}' for k, t in doc['audio_tracks'].items() if t['anchor_clip_id'] in clip_ids]
+    return caps + audio
+
+
+def compile_intent(intent, head_doc, store, digest):
+    """Apply the intent to a copy of the head document.
+
+    Returns (candidate, footprint clip ids, freeze plan) where the freeze plan names the clips
+    whose frame positions must not move and whether total duration must hold."""
+    op, p = intent['op'], intent['params']
+    if op in NOT_YET:
+        raise Rejection('OP_NOT_YET_COMPILED', ['op=' + op], [NOT_YET[op]])
+    doc = copy.deepcopy(head_doc)
+    clips = doc['plan']['clips']
+    order = [c['id'] for c in clips]
+    keep_length = op in ('set_clip', 'replace_same_length', 'mix_audio', 'edit_caption', 'reorder')
+    footprint, first, last = [], None, None
+    if op == 'set_clip':
+        i = _index(doc, p['clip_id'])
+        if 'gain_db' in p:
+            clips[i]['gain_db'] = _number(p['gain_db'], 'gain_db', -120, 24)
+        if 'mute' in p:
+            if type(p['mute']) is not bool:
+                raise Rejection('INTENT_INVALID', ['params.mute 必须是布尔值'])
+            if p['mute']:
+                clips[i]['mute'] = True
+            else:
+                clips[i].pop('mute', None)
+        footprint, first = [p['clip_id']], i
+    elif op == 'trim_clip':
+        i = _index(doc, p['clip_id'])
+        clip = clips[i]
+        speed = _f(clip.get('speed', 1))
+        s0, e0 = _f(clip['start']), _f(clip['end'])
+        s1 = _f(_number(p['start'], 'start', 0)) if 'start' in p else s0
+        e1 = _f(_number(p['end'], 'end', 0)) if 'end' in p else e0
+        if not s1 < e1:
+            raise Rejection('TRIM_RANGE_INVALID', ['clips.' + clip['id']], ['入点必须早于出点'])
+        clip['start'], clip['end'] = _out(s1), _out(e1)
+        # Keep captions and anchored sound on the picture they were placed on.
+        shift, old_len, new_len = (s1 - s0) / speed, (e0 - s0) / speed, (e1 - s1) / speed
+        lost = []
+        for cid, cue in doc['captions'].items():
+            if cue['clip_id'] != clip['id']:
+                continue
+            a, b = _f(cue['start']) - shift, _f(cue['end']) - shift
+            if a < 0 or (_f(cue['end']) <= old_len and b > new_len):
+                lost.append('captions.' + cid)
+            elif shift:
+                cue['start'], cue['end'] = _out(a), _out(b)
+        for aid, track in doc['audio_tracks'].items():
+            if track['anchor_clip_id'] != clip['id']:
+                continue
+            offset = _f(track['offset']) - shift
+            if offset < 0:
+                lost.append('audio_tracks.' + aid)
+            elif shift:
+                track['offset'] = _out(offset)
+        if lost:
+            raise Rejection('TRIM_UNCOVERS_ANCHORED', lost,
+                            ['少裁一些，保留这些字幕或声音所在的画面', '先把它们改短或改挂到别的片段'])
+        footprint, first = [clip['id']], i
+    elif op == 'replace_same_length':
+        i = _index(doc, p['target_clip_id'])
+        clip = clips[i]
+        start, end = _range(p['source'])
+        if (end - start) != _f(clip['end']) - _f(clip['start']):
+            raise Rejection('LENGTH_CHANGED', ['clips.' + clip['id']],
+                            [f'把源区间改为 {_out(_f(clip["end"]) - _f(clip["start"]))} 秒长',
+                             '要改变长度请用 trim_clip、insert 或 remove'])
+        clip['source_id'] = _source(doc, p['source'], store)
+        clip['start'], clip['end'] = _out(start), _out(end)
+        _audio_policy(clip, p['audio_policy'])
+        footprint, first = [clip['id']], i
+    elif op == 'insert':
+        after = p['after_clip_id']
+        i = -1 if after is None else _index(doc, after)
+        start, end = _range(p['source'])
+        new_id, n = 'i' + digest[:10], 2
+        while new_id in order:
+            new_id, n = f'i{digest[:10]}-{n}', n + 1
+        clip = {'id': new_id, 'source_id': _source(doc, p['source'], store), 'start': _out(start), 'end': _out(end),
+                'gain_db': 0}
+        _audio_policy(clip, p['audio_policy'])
+        clips.insert(i + 1, clip)
+        footprint, first = [new_id], i + 1
+    elif op == 'remove':
+        ids = _ids(p['clip_ids'], 'clip_ids', 1)
+        if p['ripple'] is not True:
+            raise Rejection('OP_PARAM_UNSUPPORTED', ['params.ripple=false'],
+                            ['ripple: true（后面的片段前移）', '留空需要黑场片段，写入通道尚未支持'])
+        indices = [_index(doc, cid) for cid in ids]
+        if len(ids) == len(clips):
+            raise Rejection('WOULD_EMPTY_TIMELINE', ['clips'], ['至少保留一个片段'])
+        hanging = _anchored(doc, set(ids))
+        if hanging:
+            raise Rejection('ANCHORED_TO_REMOVED', hanging,
+                            ['先删除或改挂这些字幕与声音', '只删除没有挂载内容的片段'])
+        doc['plan']['clips'] = [c for c in clips if c['id'] not in ids]
+        footprint, first = list(ids), min(indices)
+    elif op == 'reorder':
+        ids = _ids(p['clip_ids'], 'clip_ids', 2)
+        positions = sorted(_index(doc, cid) for cid in ids)
+        by_id = {c['id']: c for c in clips}
+        new = list(clips)
+        for pos, cid in zip(positions, ids):
+            new[pos] = by_id[cid]
+        doc['plan']['clips'] = new
+        footprint, first, last = list(ids), positions[0], positions[-1]
+    elif op == 'mix_audio':
+        track = doc['audio_tracks'].get(p['track_id'])
+        if track is None:
+            raise Rejection('AUDIO_TRACK_UNKNOWN', ['audio_tracks.' + str(p['track_id'])], ['重读作品，使用现有的音轨编号'])
+        if 'gain_db' in p:
+            track['gain_db'] = _number(p['gain_db'], 'gain_db', -120, 24)
+        if 'envelope' in p:
+            if not isinstance(p['envelope'], dict):
+                raise Rejection('INTENT_INVALID', ['params.envelope 必须是对象'])
+            track['envelope'] = copy.deepcopy(p['envelope'])
+    elif op == 'edit_caption':
+        cue = doc['captions'].get(p['caption_id'])
+        if cue is None:
+            raise Rejection('CAPTION_UNKNOWN', ['captions.' + str(p['caption_id'])], ['重读作品，使用现有的字幕编号'])
+        if 'text' in p:
+            cue['text'] = _text(p['text'], 'text')
+        for key in ('start', 'end'):
+            if key in p:
+                cue[key] = _number(p[key], key, 0)
+        if not _f(cue['start']) < _f(cue['end']):
+            raise Rejection('CAPTION_RANGE_INVALID', ['captions.' + p['caption_id']], ['字幕开始必须早于结束'])
+    if runtime.fingerprint(doc) == runtime.fingerprint(head_doc):
+        raise Rejection('NO_CHANGE', ['op=' + op], ['意图与当前版本相同，无需写入'])
+    if keep_length:
+        frozen_positions = [cid for k, cid in enumerate(order) if cid not in footprint
+                            and (last is None or k < first or k > last)]
+    else:
+        frozen_positions = order[:first]
+    return doc, footprint, {'freeze_positions': frozen_positions, 'freeze_duration': keep_length}
+
+
+def postconditions(intent, doc, proposal):
+    """What must be true of a stored revision for this intent to count as applied."""
+    op, p = intent['op'], intent['params']
+    clips = {c['id']: c for c in doc['plan']['clips']}
+    order = [c['id'] for c in doc['plan']['clips']]
+    same = lambda a, b: _f(a) == _f(b)  # noqa: E731
+    out = []
+    if op == 'set_clip':
+        clip = clips.get(p['clip_id'])
+        out.append(('clip ' + p['clip_id'] + ' present', clip is not None))
+        if clip is not None and 'gain_db' in p:
+            out.append(('gain_db', same(clip['gain_db'], p['gain_db'])))
+        if clip is not None and 'mute' in p:
+            out.append(('mute', bool(clip.get('mute', False)) == p['mute']))
+    elif op == 'trim_clip':
+        clip = clips.get(p['clip_id'])
+        out.append(('clip ' + p['clip_id'] + ' present', clip is not None))
+        for key in ('start', 'end'):
+            if clip is not None and key in p:
+                out.append((key, same(clip[key], p[key])))
+    elif op in ('replace_same_length', 'insert'):
+        cid = p['target_clip_id'] if op == 'replace_same_length' else proposal['inserted_clip_id']
+        clip = clips.get(cid)
+        out.append(('clip ' + cid + ' present', clip is not None))
+        if clip is not None:
+            src = doc['plan']['sources'].get(clip['source_id'], {})
+            want = p['source']
+            out.append(('source', clip['source_id'] == want['source_id'] if 'source_id' in want
+                        else src.get('sha256') == want['file']['sha256']))
+            out.append(('range', same(clip['start'], want['start']) and same(clip['end'], want['end'])))
+            out.append(('audio_policy', bool(clip.get('mute', False)) == (p['audio_policy'] == 'mute')))
+        if op == 'insert' and clip is not None:
+            position = order.index(cid)
+            out.append(('position', (position == 0) if p['after_clip_id'] is None
+                        else position > 0 and order[position - 1] == p['after_clip_id']))
+    elif op == 'remove':
+        out.append(('removed', not any(cid in clips for cid in p['clip_ids'])))
+    elif op == 'reorder':
+        out.append(('order', [cid for cid in order if cid in p['clip_ids']] == p['clip_ids']))
+    elif op == 'mix_audio':
+        track = doc['audio_tracks'].get(p['track_id'])
+        out.append(('track ' + p['track_id'] + ' present', track is not None))
+        if track is not None and 'gain_db' in p:
+            out.append(('gain_db', same(track['gain_db'], p['gain_db'])))
+        if track is not None and 'envelope' in p:
+            out.append(('envelope', track.get('envelope') == p['envelope']))
+    elif op == 'edit_caption':
+        cue = doc['captions'].get(p['caption_id'])
+        out.append(('caption ' + p['caption_id'] + ' present', cue is not None))
+        for key in ('text', 'start', 'end'):
+            if cue is not None and key in p:
+                out.append((key, cue[key] == p[key] if key == 'text' else same(cue[key], p[key])))
+    return out
+
+
+def _all_ids(head, cand):
+    def keys(field):
+        return sorted(set(head.get(field, {})) | set(cand.get(field, {})))
+    grades = sorted(set((head.get('color') or {}).get('grades', {})) | set((cand.get('color') or {}).get('grades', {})))
+    return {'clip_ids': sorted({c['id'] for c in head['plan']['clips'] + cand['plan']['clips']}),
+            'source_ids': sorted(set(head['plan']['sources']) | set(cand['plan']['sources'])),
+            'caption_ids': keys('captions'), 'audio_ids': keys('audio_tracks'), 'style_keys': [], 'note_keys': [],
+            'output_fields': [], 'caption_style': False, 'freeze_positions': [], 'freeze_duration': False,
+            'visual_ids': keys('visual_layers'), 'grade_ids': grades}
+
+
+def _contract(code_from, exc, relaxable):
+    code = str(exc).split(':')[0].strip() or code_from
+    return Rejection(code, [str(exc)], relaxable)
+
+
+def _diff_view(diff):
+    old, new = set(diff['old_order']), set(diff['new_order'])
+    added, removed = sorted(new - old), sorted(old - new)
+    return {'clips': {'changed': sorted(set(diff['changed_clip_ids']) - set(added) - set(removed)),
+                      'shifted': sorted(diff['shifted_clip_ids']), 'added': added, 'removed': removed},
+            'captions': sorted(diff['captions']), 'audio_tracks': sorted(diff['audio_tracks']), 'components': []}
+
+
+def _build(store, intent, digest, head, tools, folder):
+    """Compile, check and write the candidate. Raises Rejection."""
+    check_intent(intent)
+    if intent['work_id'] != head['work_id']:
+        raise Rejection('WORK_ID_MISMATCH', ['work_id=' + intent['work_id']], ['核对作品编号：' + head['work_id']])
+    if intent['base_version'] != head['version']:
+        raise Rejection('WORK_VERSION_CONFLICT', ['head=' + head['version']],
+                        ['重读作品，基于新版本用新的 edit_id 重提'])
+    candidate, footprint, freeze = compile_intent(intent, head['document'], store, digest)
+    checks, conflicts, unknown = frozen_conflicts(head['document'], candidate, intent['frozen'])
+    if unknown:
+        raise Rejection('FROZEN_REF_UNKNOWN', unknown, ['核对任务单的冻结对象，引用必须指向作品中现有的对象'],
+                        checks)
+    if conflicts:
+        targets = sorted({'.'.join(c.split(':')[0].split('.')[:2]) for c in conflicts})
+        raise Rejection('FROZEN_TARGET_CHANGED', conflicts,
+                        ['移除对 ' + '、'.join(targets) + ' 的改动', '请用户解除对应的冻结'], checks)
+    try:
+        dry = work_ops.revision_diff(head['document'], candidate, _all_ids(head['document'], candidate), tools)
+    except runtime.ContractError as exc:
+        if intent['op'] == 'edit_caption' and str(exc).startswith(('SOURCE_RANGE_INVALID', 'OVERLAPPING_CAPTIONS')):
+            # The shared span check names source ranges; for a caption edit it means the cue's time.
+            raise Rejection('CAPTION_RANGE_INVALID', ['captions.' + intent['params']['caption_id'], str(exc)],
+                            ['字幕时间必须落在作品时长内且不与其他字幕重叠']) from exc
+        raise _contract('CANDIDATE_INVALID', exc, ['按报错修正意图后用新的 edit_id 重提']) from exc
+    caption_ids = sorted(set(dry['captions']) | set(dry['caption_revalidation_declared']))
+    audio_ids = sorted(set(dry['audio_tracks']) | set(dry['audio_revalidation_declared']))
+    visual_ids = sorted(set(dry['visual_layers']) | set(dry['visual_revalidation_declared']))
+    grade_ids = sorted(set(dry['color_grades']) | set(dry['color_revalidation_declared']))
+    scope = {'clip_ids': sorted(footprint), 'source_ids': sorted(dry['sources']), 'caption_ids': caption_ids,
+             'audio_ids': audio_ids, 'style_keys': [], 'note_keys': [], 'output_fields': [],
+             'caption_style': False, **freeze,
+             **({'visual_ids': visual_ids} if visual_ids else {}), **({'grade_ids': grade_ids} if grade_ids else {})}
+    folder.mkdir(parents=True, exist_ok=True)
+    revise = folder / ('revise-' + secrets.token_hex(4))
+    revise.mkdir()
+    try:
+        diff = work_ops.timeline_revise({'operation': 'timeline-revise', 'base_version': head['version'],
+                                         'document': head['document'], 'expected_document_sha256': head['document_sha256'],
+                                         'candidate': candidate, 'scope': scope}, revise, tools)
+    except runtime.ContractError as exc:
+        raise _contract('SCOPE_REJECTED', exc, ['意图的连带影响超出了最小范围，拆成更小的修改']) from exc
+    checks = [{'name': 'intent', 'status': 'pass'}, {'name': 'base_version', 'status': 'pass'}] + checks
+    checks.append({'name': 'scope', 'status': 'pass', 'detail': json.dumps(
+        {k: v for k, v in scope.items() if v not in ([], False)}, ensure_ascii=False, sort_keys=True)})
+    if freeze['freeze_duration']:
+        checks.append({'name': 'duration', 'status': 'pass', 'detail': f'{dry["old_frames"]} 帧不变'})
+    for kind, ids, changed in (('captions', dry['caption_revalidation_declared'], dry['captions']),
+                               ('audio_tracks', dry['audio_revalidation_declared'], dry['audio_tracks']),
+                               ('visual_layers', dry['visual_revalidation_declared'], dry['visual_layers'])):
+        for rid in sorted(set(ids) - set(changed)):
+            checks.append({'name': f'revalidate:{kind}.{rid}', 'status': 'not-run',
+                           'detail': '内容未改，覆盖的画面变了；需看预览复核'})
+    path = revise / 'candidate.json'
+    proposal = {'schema': 'edit-proposal/1', 'outcome': 'proposed', 'edit_id': intent['edit_id'],
+                'work_id': intent['work_id'], 'intent_digest': digest, 'base_version': head['version'],
+                'base_sequence': head['sequence'], 'candidate': {'path': str(path), 'sha256': runtime.sha256(path)},
+                'document_sha256': diff['document_sha256'], 'scope': scope, 'predicted_diff': _diff_view(diff),
+                'frames': {'before': diff['old_frames'], 'after': diff['new_frames']}, 'checks': checks,
+                'invalidated': diff['invalidated']}
+    if intent['op'] == 'insert':
+        proposal['inserted_clip_id'] = footprint[0]
+    runtime.write_json(folder / 'proposal.json', proposal)
+    return proposal
+
+
+# ---------------------------------------------------------------- receipts
+
+def _receipt(intent, digest, outcome, new_version, diff, readback, checks, started, rejection=None):
+    receipt = {'schema': 'write-receipt/1', 'edit_id': intent['edit_id'], 'work_id': intent['work_id'],
+               'base_version': intent['base_version'], 'new_version': new_version, 'intent_digest': digest,
+               'outcome': outcome, 'actual_diff': diff, 'readback': readback, 'checks': checks,
+               'cost': {'duration_s': round(time.monotonic() - started, 3), 'tokens': 'NOT_RECORDED'}}
+    if rejection is not None:
+        receipt['rejection'] = rejection
+    return receipt
+
+
+def _rejected(store, intent, digest, rejection, head_version, started, candidate_sha=None):
+    """A rejected receipt. Readback confirms nothing was written: the head is unchanged, or,
+    for a refused commit, no revision carries this edit's candidate."""
+    try:
+        if candidate_sha is not None:
+            readback = ({'status': 'verified', 'method': 'work-version 读回：没有任何版本来自本次候选，本次未写入'}
+                        if _landed(store, candidate_sha) is None else
+                        {'status': 'contradiction', 'method': 'work-version 读回',
+                         'detail': '提交被拒，但作品中有版本来自本次候选'})
+        else:
+            now = _read(store)
+            readback = ({'status': 'verified', 'method': 'work-version 读回：拒绝后作品头仍为 ' + head_version[:12] + '，本次未写入'}
+                        if now['version'] == head_version else
+                        {'status': 'unverified', 'method': 'work-version 读回',
+                         'detail': '作品头在处理期间变为 ' + now['version'][:12] + '，不是本次写入'})
+    except ChannelError as exc:
+        readback = {'status': 'unverified', 'method': 'work-version 读回', 'detail': '读回失败：' + str(exc)}
+    return _receipt(intent, digest, 'rejected', None, copy.deepcopy(EMPTY_DIFF), readback, rejection.checks, started,
+                    {'code': rejection.code, 'conflicts': rejection.conflicts, 'relaxable': rejection.relaxable})
+
+
+def _readback(store, intent, proposal, sequence, version, reader):
+    method = f'读回第 {sequence} 版：版本号、文档哈希与意图后置条件'
+    try:
+        state = reader(store, sequence)
+        problems = []
+        if state['version'] != version:
+            problems.append('版本号不是本次提交的版本')
+        if runtime.fingerprint(state['document']) != proposal['document_sha256']:
+            problems.append('文档与提交的候选不一致')
+        failed = [name for name, ok in postconditions(intent, state['document'], proposal) if not ok]
+        problems += ['后置条件不成立：' + name for name in failed]
+    except Exception as exc:  # any failure to read leaves the write unconfirmed, never confirmed
+        return {'status': 'unverified', 'method': method, 'detail': '读回失败：' + repr(exc)[:300]}
+    if problems:
+        return {'status': 'contradiction', 'method': method, 'detail': '；'.join(problems)}
+    return {'status': 'verified', 'method': method}
+
+
+def _replay(row):
+    receipt = json.loads(row['receipt'])
+    if receipt['outcome'] == 'committed':
+        receipt['outcome'] = 'replayed'
+    return receipt
+
+
+def _key(edit_id):
+    return runtime.fingerprint(edit_id)[:20]
+
+
+def _existing(store, row, intent, digest, started):
+    if row['intent_digest'] != digest:
+        head = _read(store)
+        return {'outcome': 'rejected', 'receipt': _rejected(store, intent, digest, Rejection(
+            'EDIT_ID_INTENT_MISMATCH', ['edit_id=' + intent['edit_id']],
+            ['同一 edit_id 只能对应同一意图；换一个新的 edit_id']), head['version'], started)}
+    if row['state'] == 'committed':
+        return {'outcome': 'replayed', 'receipt': _replay(row)}
+    if row['state'] == 'rejected':
+        return {'outcome': 'rejected', 'receipt': json.loads(row['receipt'])}
+    return json.loads(row['proposal'])
+
+
+# ---------------------------------------------------------------- public operations
+
+def propose(store, intent, lease_id, tools, now=None):
+    """Compile an intent under the lease. Returns an edit-proposal/1 (outcome "proposed") or
+    {"outcome": "rejected" | "replayed", "receipt": write-receipt/1}."""
+    started = time.monotonic()
+    store = _store(store)
+    digest = _usable(intent)
+    with _txn(store) as db:
+        _require_lease(db, lease_id, _now(now))
+        row = db.execute('SELECT * FROM edits WHERE edit_id=?', (intent['edit_id'],)).fetchone()
+    if row is not None:
+        return _existing(store, row, intent, digest, started)
+    head = _read(store)
+    folder = channel_dir(store) / 'edits' / _key(intent['edit_id'])
+    try:
+        result, state = _build(store, intent, digest, head, tools, folder), 'proposed'
+    except Rejection as rejection:
+        result, state = {'outcome': 'rejected', 'receipt': _rejected(store, intent, digest, rejection,
+                                                                    head['version'], started)}, 'rejected'
+    with _txn(store) as db:
+        _require_lease(db, lease_id, _now(now))
+        row = db.execute('SELECT * FROM edits WHERE edit_id=?', (intent['edit_id'],)).fetchone()
+        if row is not None:
+            return _existing(store, row, intent, digest, started)
+        db.execute('INSERT INTO edits VALUES(?,?,?,?,?,?,?)',
+                   (intent['edit_id'], digest, work_ops.canonical(intent), state,
+                    work_ops.canonical(result) if state == 'proposed' else None,
+                    work_ops.canonical(result['receipt']) if state == 'rejected' else None, time.time()))
+    return result
+
+
+def commit(store, edit_id, lease_id, tools, author='agent', reader=None, now=None):
+    """Commit a proposed edit under the lease and read it back. Returns write-receipt/1."""
+    started = time.monotonic()
+    store = _store(store)
+    if author not in ('agent', 'human'):
+        raise ChannelError('AUTHOR_REQUIRED')
+    with _txn(store) as db:
+        _require_lease(db, lease_id, _now(now))
+        row = db.execute('SELECT * FROM edits WHERE edit_id=?', (edit_id,)).fetchone()
+        if row is None:
+            raise ChannelError('EDIT_NOT_PROPOSED: ' + str(edit_id))
+        if row['state'] == 'committed':
+            return _replay(row)
+        if row['state'] == 'rejected':
+            return json.loads(row['receipt'])
+        resumed = row['state'] == 'committing'
+        db.execute("UPDATE edits SET state='committing', updated_at=? WHERE edit_id=?", (time.time(), edit_id))
+    intent, proposal, digest = json.loads(row['intent']), json.loads(row['proposal']), row['intent_digest']
+    landed = _landed(store, proposal['candidate']['sha256']) if resumed else None
+    if landed is None:
+        folder = channel_dir(store) / 'edits' / _key(edit_id) / ('commit-' + secrets.token_hex(4))
+        folder.mkdir(parents=True)
+        message = (intent.get('note') or intent['op']).strip() + f'（edit {edit_id}）'
+        try:
+            state = work_ops.work_version({'operation': 'work-version', 'action': 'commit', 'store': str(store),
+                                           'expected_version': intent['base_version'], 'candidate': proposal['candidate'],
+                                           'message': message, 'author': author, 'write_lease': lease_id},
+                                          folder, tools)
+            landed = state['sequence'], state['version']
+        except runtime.ContractError as exc:
+            code = str(exc).split(':')[0]
+            if code in ('WORK_BUSY', 'WORK_LEASE_HELD', 'WORK_LEASE_NOT_ACTIVE', 'WORK_LEASE_UNREADABLE') \
+                    or code.startswith('WORK_STORE'):
+                with _txn(store) as db:
+                    db.execute("UPDATE edits SET state='proposed', updated_at=? WHERE edit_id=?", (time.time(), edit_id))
+                raise ChannelError(str(exc)) from exc
+            relax = (['重读作品，基于新版本用新的 edit_id 重提'] if code in ('WORK_VERSION_CONFLICT', 'CANDIDATE_BASE_CONFLICT')
+                     else ['按报错修正意图后用新的 edit_id 重提'])
+            receipt = _rejected(store, intent, digest, Rejection(code, [str(exc)], relax, proposal['checks']),
+                                proposal['base_version'], started, candidate_sha=proposal['candidate']['sha256'])
+            with _txn(store) as db:
+                db.execute("UPDATE edits SET state='rejected', receipt=?, updated_at=? WHERE edit_id=?",
+                           (work_ops.canonical(receipt), time.time(), edit_id))
+            return receipt
+    sequence, version = landed
+    readback = _readback(store, intent, proposal, sequence, version, reader or read_revision)
+    checks = proposal['checks'] + [{'name': 'readback', 'status': 'pass' if readback['status'] == 'verified' else 'fail',
+                                    **({'detail': readback['detail']} if 'detail' in readback else {})}]
+    receipt = _receipt(intent, digest, 'committed', version, proposal['predicted_diff'], readback, checks, started)
+    with _txn(store) as db:
+        db.execute("UPDATE edits SET state='committed', receipt=?, updated_at=? WHERE edit_id=?",
+                   (work_ops.canonical(receipt), time.time(), edit_id))
+    runtime.write_json(channel_dir(store) / 'edits' / _key(edit_id) / 'receipt.json', receipt)
+    return receipt
+
+
+def submit(store, intent, lease_id, tools, author='agent', reader=None, now=None):
+    """propose, then commit when the proposal stands. Returns write-receipt/1."""
+    result = propose(store, intent, lease_id, tools, now=now)
+    if result['outcome'] != 'proposed':
+        return result['receipt']
+    return commit(store, intent['edit_id'], lease_id, tools, author=author, reader=reader, now=now)
+
+
+def handle(request, tools=None):
+    """JSON entry for hosts and the CLI (R1.3 wraps these as edit.* tools)."""
+    if not isinstance(request, dict):
+        raise ChannelError('REQUEST_INVALID')
+    op = request.get('operation')
+    tools = tools or runtime.Tools()
+    if op == 'edit.lease':
+        return open_lease(request.get('store', ''), request.get('holder'), request.get('ttl_s', DEFAULT_TTL_S))
+    if op == 'edit.renew':
+        return renew_lease(request.get('store', ''), request.get('lease_id'), request.get('ttl_s', DEFAULT_TTL_S))
+    if op == 'edit.release':
+        return release_lease(request.get('store', ''), request.get('lease_id'))
+    if op == 'edit.propose':
+        return propose(request.get('store', ''), request.get('intent'), request.get('lease_id'), tools)
+    if op == 'edit.commit':
+        return commit(request.get('store', ''), request.get('edit_id'), request.get('lease_id'), tools,
+                      author=request.get('author', 'agent'))
+    if op == 'edit.submit':
+        return submit(request.get('store', ''), request.get('intent'), request.get('lease_id'), tools,
+                      author=request.get('author', 'agent'))
+    raise ChannelError('OPERATION_UNSUPPORTED: ' + str(op))
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 1:
+        print('usage: write_channel.py <request.json | ->', file=sys.stderr)
+        return 2
+    text = sys.stdin.read() if argv[0] == '-' else Path(argv[0]).read_text(encoding='utf-8')
+    try:
+        result = handle(json.loads(text))
+    except ChannelError as exc:
+        print(json.dumps({'status': 'FAILED', 'error': str(exc)}, ensure_ascii=False))
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

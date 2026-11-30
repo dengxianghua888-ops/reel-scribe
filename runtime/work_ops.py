@@ -344,8 +344,15 @@ def work_version(request,directory,tools):
     optional=(['style_resource_relocations'] if action=='restore' else
               ['drama_inheritance'] if action=='init' else
               ['binding_resolution'] if action=='prepare-local-undo' else [])
-    exact_keys(request,['operation','action']+fields[action]+optional,['operation','action']+fields[action])
+    mutating=action in ['commit','set-protection','restore','relink-style-resources']
+    exact_keys(request,['operation','action']+fields[action]+optional+(['write_lease'] if mutating else []),
+               ['operation','action']+fields[action])
     p=Path(request['store']);require(p.is_absolute(),'ABSOLUTE_STORE_PATH_REQUIRED')
+    if mutating:
+        # One pen (architecture v2 V1): while the write channel holds a lease on this Work,
+        # only writes carrying that lease pass. The version check below stays the hard guard.
+        from write_channel import lease_gate
+        lease_gate(p,request.get('write_lease'))
     from drama_binding import (validate_work_attachment, recheck as drama_recheck,
                                public_report, DramaBindingError)
     def check_drama(document, previous=None, expected_base=None):

@@ -143,3 +143,43 @@ def test_evidence_record_rules():
     unseen = copy.deepcopy(record)
     unseen['method']['frame_interval_s'] = None
     assert valid('evidence-record', unseen), 'null records that the picture was not looked at'
+
+
+def test_edit_intent_ops_added_in_v2_1():
+    """set_clip, trim_clip and edit_caption: the R0.7 baseline needs them (T01, T05-T08)."""
+    base = example('edit-intent.replace-hug')
+
+    def make(op, params):
+        return {**base, 'op': op, 'params': params}
+
+    assert valid('edit-intent', make('set_clip', {'clip_id': 'c2', 'gain_db': -3}))
+    assert valid('edit-intent', make('set_clip', {'clip_id': 'c5', 'mute': True}))
+    assert not valid('edit-intent', make('set_clip', {'clip_id': 'c2'}))
+    assert not valid('edit-intent', make('set_clip', {'clip_id': 'c2', 'gain_db': -3, 'speed': 2}))
+    assert not valid('edit-intent', make('set_clip', {'clip_id': 'c2', 'gain_db': -200}))
+    assert valid('edit-intent', make('trim_clip', {'clip_id': 'c1', 'end': 1.8}))
+    assert not valid('edit-intent', make('trim_clip', {'clip_id': 'c1'}))
+    assert valid('edit-intent', make('edit_caption', {'caption_id': 'cap2', 'text': '三点之前提交'}))
+    assert not valid('edit-intent', make('edit_caption', {'caption_id': 'cap2', 'text': ''}))
+    assert not valid('edit-intent', make('edit_caption', {'caption_id': 'cap2'}))
+
+
+def test_write_channel_structure_check_agrees_with_the_schema():
+    import write_channel
+    base = example('edit-intent.replace-hug')
+    cases = [base, {**base, 'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}},
+             {**base, 'op': 'set_clip', 'params': {'clip_id': 'c2'}},
+             {**base, 'op': 'trim_clip', 'params': {'clip_id': 'c1', 'end': 1.8, 'speed': 2}},
+             {**base, 'op': 'rewrite_document', 'params': {}},
+             {**base, 'schema': 'edit-intent/2'},
+             {k: v for k, v in base.items() if k != 'frozen'},
+             {**base, 'author': 'agent'},
+             {**base, 'params': {**base['params'], 'source': {**base['params']['source'], 'source_id': 's1'}}},
+             {**base, 'params': {**base['params'], 'audio_policy': 'loud'}}]
+    for case in cases:
+        try:
+            write_channel.check_intent(case)
+            runtime_ok = True
+        except write_channel.Rejection:
+            runtime_ok = False
+        assert runtime_ok == valid('edit-intent', case), case

@@ -13,6 +13,18 @@
 
 `intent_digest` 是 edit-intent 文档规范化 JSON 的 SHA-256：键排序、紧凑分隔（`,` 与 `:`）、UTF-8、不允许 NaN，与 runtime 的 `fingerprint` 相同。同一 `edit_id` 再次提交时，摘要相同返回原回执（`replayed`），不同则拒绝。
 
+## 写入通道（R1.2）
+
+[`runtime/write_channel.py`](../../runtime/write_channel.py) 按这两份契约实现 `edit.propose` 与 `edit.commit`：
+
+- **租约**：每个作品同一时间只有一个有效租约（V1）。提议与提交都要带租约；租约有效期间，`work-version` 拒绝不带该租约的修改型写入（`WORK_LEASE_HELD`）。没有租约时本地工具与界面照常写入；版本比对仍是防止陈旧写入的硬保证。
+- **提议**：校验意图、按操作编译候选、检查任务单冻结对象（字段级冲突，如 `audio_tracks.music.gain_db`），再用该操作需要的最小范围调用 `timeline-revise`。内容未改但覆盖画面变了的字幕与音轨写进 `checks`，状态为 `not-run`，表示要看预览复核，不当作已检查。
+- **提交**：按 `base_version` 比对后提交，再读回该版本：版本号、文档哈希与意图后置条件都成立才是 `verified`；读到了但不一致是 `contradiction`；读不到是 `unverified`。
+- **重放**：同一 `edit_id` 与同一意图返回原回执，`outcome` 为 `replayed`，不再写入；同一 `edit_id` 换了意图返回 `EDIT_ID_INTENT_MISMATCH`。拒绝对该意图是终局，再次提交返回同一拒绝回执。
+- **账本**：放在作品旁的 `<store>.channel/`，作品 SQLite 的格式不变。提交后、记账前中断时，下次提交按候选哈希在作品历史中找回已落地的版本，不会写两次。
+
+`tests/runtime/test_write_channel.py` 把 R0.7 的十个基线任务都写成意图走通道，并用同一份 `judge.py` 判定：十个都通过且没有锁定违规。
+
 ## 样例与测试
 
 [examples/](examples/) 中的样例按 02 章 §五 的走法 A（“把最后那个拥抱换掉，音乐和前面都别动”）与一次生成回片采用编写，版本号与哈希为示例值。`tests/runtime/test_contracts_v1.py` 校验 Schema 本身、全部样例，以及每份契约必须拦下的反例；CI 安装 `jsonschema` 运行它们。

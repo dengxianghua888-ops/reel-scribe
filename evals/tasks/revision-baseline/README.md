@@ -34,6 +34,10 @@
 
 什么都不做算失败、不算违规。`tests/evaluation_cases/test_revision_baseline.py` 用一个照答案提交的脚本宿主和一个顺手改了音乐的脚本宿主跑通整条管线：批跑器 → setup → 宿主 → 判定 → 汇总，不调用模型。
 
+## 经写入通道
+
+阶段 1 的写入通道（R1.2）把十个任务都写成 `edit-intent/1` 提交，同一份 `judge.py` 判定全部通过、无锁定违规（`tests/runtime/test_write_channel.py`）。T08 暂用 `set_clip` 把音量改回，不是按历史撤销。这只说明意图能表达这些任务；被测 Agent 会不会这样写，由 E2 测。
+
 ## 运行
 
 ```sh
