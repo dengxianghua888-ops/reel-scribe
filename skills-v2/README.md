@@ -1,0 +1,7 @@
+# 架构 v2 入口（待 M1 启用）
+
+`editing-skill-library/SKILL.md` 是 v2 的入口 Skill：只常驻硬规则与工具组摘要，场景卡与方法卡经 `guide_search` 检索、过门控再读全文（02 章 §四，工作包 R1.4）。估算常驻约 1,600 token，现行入口连同它要求通读的 `registry/router.md` 与 `registry/skills.json` 约 2.6 万 token（`python3 runtime/card_index.py tokens <文件>`，估算偏高；E0 按宿主计数记录实数）。
+
+插件只加载 `skills/`，所以这里的入口现在不生效：阶段 0 的基线（R0.7、E1）测的是现行入口。M1 放行后，它与工具组默认档 `drilldown` 一起替换 `skills/editing-skill-library/SKILL.md`（R1.6）。两者的 `name` 相同，替换不改插件清单。
+
+它假定 MCP 服务以 `composite` 或 `drilldown` 档运行（`EDITING_SKILL_TOOL_EXPOSURE`），工具名与 `runtime/tool_groups.py` 一致，由 `tests/runtime/test_entry_v2.py` 检查。

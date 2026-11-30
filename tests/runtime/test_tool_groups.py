@@ -65,7 +65,7 @@ def test_each_tier_lists_at_most_twenty_well_formed_tools(tier):
 
 def test_composite_lists_the_planned_groups_and_entries():
     names = {s['name'] for s in groups.listed_specs('composite')}
-    assert {n.split('_')[0] for n in names} == {'work', 'edit', 'render', 'review', 'media', 'style'}
+    assert {n.split('_')[0] for n in names} == {'work', 'edit', 'render', 'review', 'media', 'style', 'guide'}
     assert {'edit_replace_same_length', 'work_undo_edit', 'edit_propose', 'edit_commit'} <= names
     # Read tools never advertise writes; write tools are idempotent through edit_id.
     for spec in groups.listed_specs('composite'):

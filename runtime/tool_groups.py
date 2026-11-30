@@ -29,6 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+import card_index  # noqa: E402
 import editing_runtime as runtime  # noqa: E402
 import write_channel as channel  # noqa: E402
 
@@ -37,11 +38,7 @@ DEFAULT_TIER = 'atomic'  # kept until the stage-1 gate (M1); see chapter 08 prog
 MAX_LISTED = 20
 STORE_SUFFIXES = ('.sqlite3', '.sqlite', '.db')
 SCAN_DEPTH = 3
-SCENARIO_STATUS = {  # chapter 03 §三; dormant cards load only when the user selects them
-    'raven-speech-edit': 'active', 'raven-local-revision': 'active',
-    'raven-commerce-story': 'dormant (active from stage 2)', 'raven-drama-production': 'dormant (merged)',
-    'raven-film-recap': 'isolated',
-}
+SCENARIO_STATUS = card_index.SCENARIO_STATUS  # chapter 03 §三; one table for the index and list_skills
 
 
 class ToolError(Exception):
@@ -668,6 +665,18 @@ def style_card(session, args, **_):
         if scope == args['scope'] and card.get('id') == args['id']:
             return {'scope': scope, 'card': card}
     raise ToolError('STYLE_CARD_UNKNOWN', f"{args['scope']}/{args['id']}", 'use style_search to find card ids')
+
+
+@op('guide_search', 'guide', 'Find scenario and method cards for a request: 3-7 candidates with only the lines that '
+    'matched. Open a card in full (its entry) only when the task needs judgment or several steps.',
+    {'query': {'type': 'string', 'description': "The user's request, plus the key objects"},
+     'k': {'type': 'integer', 'minimum': card_index.K_MIN, 'maximum': card_index.K_MAX}},
+    listed=True, access='read', backends=['registry/skills.json', 'registry/router.md'], required=['query'])
+def guide_search(session, args, **_):
+    try:
+        return card_index.search(args['query'], HERE.parent, k=args.get('k', 5))
+    except ValueError as exc:
+        raise ToolError(str(exc).split(':')[0], str(exc)) from exc
 
 
 # ---------------------------------------------------------------- registry view
