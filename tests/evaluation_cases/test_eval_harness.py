@@ -159,6 +159,28 @@ class Summaries(unittest.TestCase):
         self.assertLess(summarize.violation_upper_bound(0, 180), 0.021)
         self.assertLess(summarize.violation_upper_bound(0, 300), 0.0123)
 
+    def test_duplicate_verdict_cannot_hide_a_locked_violation(self):
+        run = self.run_record('t1', 'a', 1)
+        verdict = {'task': 't1', 'arm': 'a', 'repeat': 1, 'pass': False,
+                   'locked_violation': True, 'failure_class': 'frozen-constraint-overridden'}
+        replacement = dict(verdict, locked_violation=False, failure_class=None)
+        with self.assertRaisesRegex(ValueError, 'DUPLICATE_VERDICT'):
+            summarize.summarise([run], [verdict, replacement])
+
+    def test_duplicate_run_cannot_inflate_the_denominator(self):
+        run = self.run_record('t1', 'a', 1)
+        with self.assertRaisesRegex(ValueError, 'DUPLICATE_RUN'):
+            summarize.summarise([run, run], [])
+
+    def test_locked_violation_cannot_be_counted_as_a_pass(self):
+        run = self.run_record('t1', 'a', 1)
+        verdict = {'task': 't1', 'arm': 'a', 'repeat': 1, 'pass': True,
+                   'locked_violation': True, 'failure_class': 'frozen-constraint-overridden'}
+        report = summarize.summarise([run], [verdict])['a']
+        self.assertEqual(report['pass_rate'], 0)
+        self.assertEqual(report['locked_violations'], 1)
+        self.assertEqual(report['failure_classes'], {'frozen-constraint-overridden': 1})
+
     def test_unknown_runs_and_classes_are_refused(self):
         runs = [self.run_record('t1', 'a', 1)]
         with self.assertRaisesRegex(ValueError, 'VERDICT_FOR_UNKNOWN_RUN'):

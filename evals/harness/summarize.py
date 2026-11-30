@@ -59,8 +59,19 @@ def numeric(values):
 
 def summarise(runs, verdicts):
     key = lambda r: (r["task"], r["arm"], r["repeat"])
-    judged = {key(v): v for v in verdicts}
-    unknown = sorted(set(judged) - {key(r) for r in runs})
+    run_keys = set()
+    for run in runs:
+        k = key(run)
+        if k in run_keys:
+            raise ValueError("DUPLICATE_RUN:" + json.dumps(k))
+        run_keys.add(k)
+    judged = {}
+    for verdict in verdicts:
+        k = key(verdict)
+        if k in judged:
+            raise ValueError("DUPLICATE_VERDICT:" + json.dumps(k))
+        judged[k] = verdict
+    unknown = sorted(set(judged) - run_keys)
     if unknown:
         raise ValueError("VERDICT_FOR_UNKNOWN_RUN:" + json.dumps(unknown[0]))
     for v in verdicts:
@@ -76,11 +87,12 @@ def summarise(runs, verdicts):
         for run in items:
             statuses[run["status"]] = statuses.get(run["status"], 0) + 1
             verdict = judged.get(key(run))
-            ok = bool(verdict and verdict.get("pass") is True and run["status"] == "completed")
+            locked = bool(verdict and verdict.get("locked_violation"))
+            ok = bool(verdict and verdict.get("pass") is True and run["status"] == "completed" and not locked)
             if verdict is None:
                 missing += 1
             else:
-                violations += bool(verdict.get("locked_violation"))
+                violations += locked
                 if not ok:
                     cls = verdict.get("failure_class") or "unclassified"
                     classes[cls] = classes.get(cls, 0) + 1
