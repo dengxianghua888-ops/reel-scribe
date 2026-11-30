@@ -15,8 +15,9 @@ Manifest (eval-run-manifest/1):
   fixed                         model, reasoning effort, toolset, card versions ... (copied to every record)
   host.command                  argv list; {workdir} {prompt_file} {arm} {task} {repeat} are substituted
   host.timeout_s, host.env      per-run timeout and extra environment
-  host.usage                    "stdout-json" to read usage.input_tokens / usage.output_tokens /
-                                usage.tool_calls from the last JSON object on stdout; otherwise none
+  host.usage                    how to read usage from stdout: "codex-jsonl" (codex exec --json),
+                                "claude-json" (claude -p --output-format json or stream-json),
+                                "stdout-json" (generic: last JSON object's "usage"); otherwise none
   arms[]                        {id, env}: what differs between groups (e.g. which cards are given)
   tasks[]                       {id, prompt, initial_state, tree_sha256}: initial_state is a directory
                                 copied fresh for every run; tree_sha256 pins it
@@ -68,21 +69,69 @@ def load_manifest(path):
     return manifest
 
 
-def parse_usage(stdout, mode):
-    usage = {"input_tokens": NOT_RECORDED, "output_tokens": NOT_RECORDED, "tool_calls": NOT_RECORDED}
-    if mode != "stdout-json":
-        return usage
-    for line in reversed(stdout.strip().splitlines()):
+# Codex `codex exec --json` item types that are tool work (codex-rs/exec/src/exec_events.rs,
+# openai/codex main read 2026-11-30, file sha256 dafa872d...d1e5).
+CODEX_TOOL_ITEMS = ("command_execution", "file_change", "mcp_tool_call", "collab_tool_call", "web_search")
+USAGE_KEYS = ("input_tokens", "output_tokens", "cached_input_tokens", "reasoning_output_tokens",
+              "tool_calls", "mcp_tool_calls", "num_turns", "total_cost_usd")
+
+
+def _json_lines(stdout):
+    for line in stdout.splitlines():
         try:
             data = json.loads(line)
         except ValueError:
             continue
-        found = data.get("usage") if isinstance(data, dict) else None
+        if isinstance(data, dict):
+            yield data
+
+
+def _count(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def parse_usage(stdout, mode):
+    """Read what the host reports; anything it does not report stays NOT_RECORDED."""
+    usage = {key: NOT_RECORDED for key in USAGE_KEYS}
+    if mode == "stdout-json":
+        objects = list(_json_lines(stdout))
+        found = objects[-1].get("usage") if objects else None
         if isinstance(found, dict):
             for key in usage:
-                if isinstance(found.get(key), int) and found[key] >= 0:
+                if _count(found.get(key)):
                     usage[key] = found[key]
-        break
+    elif mode == "codex-jsonl":
+        turns, totals, tools, mcp = 0, {}, 0, 0
+        for event in _json_lines(stdout):
+            if event.get("type") == "turn.completed" and isinstance(event.get("usage"), dict):
+                turns += 1
+                for key in ("input_tokens", "output_tokens", "cached_input_tokens", "reasoning_output_tokens"):
+                    if _count(event["usage"].get(key)):
+                        totals[key] = totals.get(key, 0) + event["usage"][key]
+            elif event.get("type") == "item.completed" and isinstance(event.get("item"), dict):
+                kind = event["item"].get("type")
+                tools += kind in CODEX_TOOL_ITEMS
+                mcp += kind == "mcp_tool_call"
+        if turns:
+            usage.update(totals, num_turns=turns, tool_calls=tools, mcp_tool_calls=mcp)
+    elif mode == "claude-json":
+        # Claude Code `-p --output-format json|stream-json`: the final object (type "result" in
+        # stream-json) carries `total_cost_usd` and `usage` per the headless docs; the usage
+        # sub-keys and num_turns are not listed there and must be checked on a real output.
+        objects = [o for o in _json_lines(stdout) if o.get("type") == "result" or "total_cost_usd" in o]
+        if objects:
+            result = objects[-1]
+            found = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+            for key in ("input_tokens", "output_tokens"):
+                if _count(found.get(key)):
+                    usage[key] = found[key]
+            if _count(found.get("cache_read_input_tokens")):
+                usage["cached_input_tokens"] = found["cache_read_input_tokens"]
+            if _count(result.get("num_turns")):
+                usage["num_turns"] = result["num_turns"]
+            cost = result.get("total_cost_usd")
+            if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0:
+                usage["total_cost_usd"] = cost
     return usage
 
 

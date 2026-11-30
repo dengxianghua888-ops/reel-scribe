@@ -1075,7 +1075,11 @@ def audio_mix(request, directory, tools):
         if 'envelope' in track:
             used[-1].update(envelope=dict(track['envelope']), envelope_pcm={'path':str(checked),'sha256':sha256(checked),'samples':count,'sample_rate':48000,'format':'pcm_f32le','padding':False})
     filters.append(''.join(labels)+f'amix=inputs={len(labels)}:duration=first:dropout_transition=0:normalize=0[mix]')
-    tools.ff(args+['-filter_complex',';'.join(filters),'-map','0:v:0','-map','[mix]','-c:v','copy','-c:a','aac','-b:a','192k',str(directory/'mixed.mp4')])
+    # Copy the picture from its own input instance: when the copied picture and the filtered
+    # base audio share one demuxer, FFmpeg 6.1 stops the AAC encoder early and drops the tail.
+    picture_input = len(request['tracks']) + 1
+    tools.ff(args+['-i',asset['path'],'-filter_complex',';'.join(filters),'-map',f'{picture_input}:v:0','-map','[mix]',
+                   '-c:v','copy','-c:a','aac','-b:a','192k',str(directory/'mixed.mp4')])
     return {'source':asset,'tracks':used,'base_gain_windows':windows,'picture_clock':picture_clock,
             'base_audio_clock_basis':base_clock.get('playback_basis') if base_clock is not None else None,
             'source_audio_evidence':'NOT_GRANTED_BY_MIX',

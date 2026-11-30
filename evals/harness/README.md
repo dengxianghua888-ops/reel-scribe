@@ -6,12 +6,18 @@
 - 每次运行有自己的缓存、临时与家目录，不共享历史；
 - 通过你配置的宿主命令运行（例如通用编码 Agent 的无界面模式），命令里可用 `{workdir}` `{prompt_file}` `{arm}` `{task}` `{repeat}`；
 - 每次尝试都写进 `runs.jsonl`（`eval-run-record/1`），超时、宿主报错、无法启动都留在分母里；
-- token 与调用数只在宿主于标准输出最后一行给出 `{"usage": {...}}` 时记录，否则记 `NOT_RECORDED`，不按零计；
-- 不判分：`verdict` 留空，由预注册写明的判定步骤另行填写。
+- token、轮数、工具调用数与金额按 `host.usage` 从宿主输出读取：`codex-jsonl`（Codex `exec --json`）、`claude-json`（Claude Code `-p --output-format json` 或 `stream-json`）、`stdout-json`（通用）；读不到的记 `NOT_RECORDED`，不按零计。各字段的来源与核对状态见 [../telemetry.md](../telemetry.md)；
+- 不判分：`verdict` 留空，由预注册写明的判定步骤另行写成判定文件。
 
 ```sh
 python3 evals/harness/run.py --hash-state path/to/initial-state   # 取初态的 tree_sha256
 python3 evals/harness/run.py manifest.json --out runs/E1-2026-12-14
 ```
 
-清单字段见 `run.py` 开头的说明；测试见 `tests/evaluation_cases/test_eval_harness.py`。还没做的：按宿主读取 token 的适配（E0 需要），以及把判定结果写回 `verdict` 的步骤。
+判定写成 `eval-verdict/1`（每次运行一条：是否通过、锁定对象是否被改动、失败归类）后，用 [summarize.py](summarize.py) 汇总：每组的尝试数与状态分布、通过率（全部尝试都在分母里，缺判定的单列）、按任务的 pass@k 与 pass^k、锁定对象违规次数及违规率的 95% 上界（Clopper–Pearson）、失败归类分布，以及 token、调用数、时长的汇总（`NOT_RECORDED` 单列）。
+
+```sh
+python3 evals/harness/summarize.py runs/E2-2027-02-01/runs.jsonl --verdicts verdicts.jsonl
+```
+
+清单字段见 `run.py` 开头的说明；测试见 `tests/evaluation_cases/test_eval_harness.py`。还没做的：用首个真实的 Claude Code 输出核对 `claude-json` 的子字段，以及各实验的判定步骤本身（按各自的预注册）。

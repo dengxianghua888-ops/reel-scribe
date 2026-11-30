@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('eval_harness', ROOT / 'evals' / 'harness' / 'run.py')
 harness = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(harness)
+spec = importlib.util.spec_from_file_location('eval_summarize', ROOT / 'evals' / 'harness' / 'summarize.py')
+summarize = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(summarize)
 
 FAKE_HOST = r'''
 import json, os, sys, time
@@ -86,6 +89,82 @@ class EvalHarness(unittest.TestCase):
         (out / 'old').write_text('x')
         with self.assertRaisesRegex(harness.HarnessError, 'OUTPUT_NOT_EMPTY'):
             harness.run(self.manifest(['ok']), out)
+
+
+class UsageParsers(unittest.TestCase):
+    def test_codex_jsonl_sums_turns_and_counts_tool_items(self):
+        lines = [
+            {'type': 'thread.started', 'thread_id': 'x'},
+            {'type': 'turn.started'},
+            {'type': 'item.completed', 'item': {'id': 'i0', 'type': 'reasoning', 'text': '...'}},
+            {'type': 'item.completed', 'item': {'id': 'i1', 'type': 'mcp_tool_call', 'server': 's', 'tool': 't'}},
+            {'type': 'item.completed', 'item': {'id': 'i2', 'type': 'command_execution', 'command': 'ls'}},
+            {'type': 'turn.completed', 'usage': {'input_tokens': 100, 'cached_input_tokens': 40,
+                                                 'output_tokens': 7, 'reasoning_output_tokens': 3}},
+            {'type': 'turn.started'},
+            {'type': 'item.completed', 'item': {'id': 'i3', 'type': 'mcp_tool_call'}},
+            {'type': 'turn.completed', 'usage': {'input_tokens': 50, 'cached_input_tokens': 0,
+                                                 'output_tokens': 5, 'reasoning_output_tokens': 0}},
+        ]
+        usage = harness.parse_usage('\n'.join(json.dumps(x) for x in lines) + '\nnot json\n', 'codex-jsonl')
+        self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (150, 12, 40))
+        self.assertEqual((usage['num_turns'], usage['tool_calls'], usage['mcp_tool_calls']), (2, 3, 2))
+        self.assertEqual(usage['total_cost_usd'], harness.NOT_RECORDED)
+
+    def test_codex_without_completed_turn_records_nothing(self):
+        usage = harness.parse_usage(json.dumps({'type': 'turn.failed', 'error': {'message': 'x'}}), 'codex-jsonl')
+        self.assertTrue(all(v == harness.NOT_RECORDED for v in usage.values()))
+
+    def test_claude_result_object(self):
+        stream = '\n'.join(json.dumps(x) for x in (
+            {'type': 'system', 'subtype': 'init'},
+            {'type': 'result', 'result': 'done', 'session_id': 's', 'total_cost_usd': 0.42, 'num_turns': 6,
+             'usage': {'input_tokens': 900, 'output_tokens': 80, 'cache_read_input_tokens': 300}}))
+        usage = harness.parse_usage(stream, 'claude-json')
+        self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (900, 80, 300))
+        self.assertEqual((usage['num_turns'], usage['total_cost_usd']), (6, 0.42))
+        self.assertEqual(usage['tool_calls'], harness.NOT_RECORDED)
+        bare = harness.parse_usage(json.dumps({'result': 'done', 'total_cost_usd': 0.1}), 'claude-json')
+        self.assertEqual((bare['total_cost_usd'], bare['input_tokens']), (0.1, harness.NOT_RECORDED))
+
+    def test_unknown_mode_records_nothing(self):
+        self.assertTrue(all(v == harness.NOT_RECORDED for v in harness.parse_usage('{"usage": {"input_tokens": 1}}', None).values()))
+
+
+class Summaries(unittest.TestCase):
+    @staticmethod
+    def run_record(task, arm, repeat, status='completed', tokens=100):
+        return {'task': task, 'arm': arm, 'repeat': repeat, 'status': status, 'duration_s': 2.0,
+                'usage': {'input_tokens': tokens, 'output_tokens': harness.NOT_RECORDED, 'tool_calls': 4}}
+
+    def test_denominators_pass_k_and_violation_bound(self):
+        runs = [self.run_record(t, 'composite', r) for t in ('t1', 't2') for r in (1, 2, 3)]
+        runs[5]['status'] = 'timeout'
+        verdicts = [{'task': r['task'], 'arm': r['arm'], 'repeat': r['repeat'], 'pass': True,
+                     'locked_violation': False, 'failure_class': None} for r in runs[:5]]
+        verdicts[1].update({'pass': False, 'failure_class': 'wrong-parameters'})
+        out = summarize.summarise(runs, verdicts)['composite']
+        self.assertEqual(out['attempts'], 6)
+        self.assertEqual(out['missing_verdicts'], 1)
+        self.assertAlmostEqual(out['pass_rate'], 4 / 6)
+        self.assertEqual((out['pass_at_k'], out['pass_hat_k']), (1.0, 0.0))
+        self.assertEqual(out['failure_classes'], {'wrong-parameters': 1})
+        self.assertEqual(out['locked_violations'], 0)
+        self.assertAlmostEqual(out['violation_rate_upper_95'], 1 - 0.025 ** (1 / 5), places=6)
+        self.assertEqual(out['output_tokens'], {'recorded': 0, 'not_recorded': 6, 'total': None, 'median': None})
+        self.assertEqual(out['input_tokens']['total'], 600)
+
+    def test_zero_violations_over_180_runs_bounds_rate_near_two_percent(self):
+        self.assertAlmostEqual(summarize.violation_upper_bound(0, 180), 1 - 0.025 ** (1 / 180), places=6)
+        self.assertLess(summarize.violation_upper_bound(0, 180), 0.021)
+        self.assertLess(summarize.violation_upper_bound(0, 300), 0.0123)
+
+    def test_unknown_runs_and_classes_are_refused(self):
+        runs = [self.run_record('t1', 'a', 1)]
+        with self.assertRaisesRegex(ValueError, 'VERDICT_FOR_UNKNOWN_RUN'):
+            summarize.summarise(runs, [{'task': 't9', 'arm': 'a', 'repeat': 1, 'pass': True}])
+        with self.assertRaisesRegex(ValueError, 'FAILURE_CLASS_UNKNOWN'):
+            summarize.summarise(runs, [{'task': 't1', 'arm': 'a', 'repeat': 1, 'pass': False, 'failure_class': 'bad-luck'}])
 
 
 if __name__ == '__main__':
