@@ -1,0 +1,49 @@
+{
+ "schema": "evidence-record/1",
+ "record_id": "ev-reunion-b-0112",
+ "task_id": "task-reunion-007",
+ "asset": {
+  "sha256": "d02882e2f555351d3cafd5e521b489ac610534de920a235ba882a0f6e613482c",
+  "path": "/projects/reunion/media/B.mp4"
+ },
+ "range": {
+  "source_frames": [
+   1800,
+   1900
+  ],
+  "fps": "25"
+ },
+ "observation": "素材 B 01:12–01:16：她先看向对方，吸气，低头；原声有门响。",
+ "purpose_fit": "可作为“认出对方”的那一眼",
+ "playback_ref": {
+  "kind": "proxy-clip",
+  "path": "/projects/reunion/evidence/B-0112-0116.mp4",
+  "sha256": "b4d6e5caf1157089a8769e1376cf48eba4c4976b7e4a337d4aa81f066d2e6d72"
+ },
+ "confidence": 0.7,
+ "uncertain": [
+  "门响是否属于同一场景的环境声"
+ ],
+ "considered_but_rejected": [
+  {
+   "asset_sha256": "866f37e97c89f987a9c67ef5cfa070cfca595b53b5a05c5ebeaeb0f62cce66c7",
+   "source_frames": [
+    600,
+    700
+   ],
+   "reason": "转身后背对镜头，看不到视线"
+  }
+ ],
+ "method": {
+  "tools": [
+   "media.frames",
+   "media.audio_slice"
+  ],
+  "frame_interval_s": 0.2,
+  "audio_heard": true,
+  "observer": {
+   "kind": "agent",
+   "role": "evidence-assistant"
+  }
+ }
+}

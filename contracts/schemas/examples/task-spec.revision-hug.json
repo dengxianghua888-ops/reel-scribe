@@ -1,0 +1,54 @@
+{
+ "schema": "task-spec/1",
+ "task_id": "task-reunion-007",
+ "request": "把最后那个拥抱换掉。想让人觉得他们认出了对方，音乐和前面都别动。",
+ "delivery_mode": {
+  "value": "revision",
+  "source": "context"
+ },
+ "scenario": {
+  "id": "raven-local-revision",
+  "status": "active",
+  "selected_by": "retrieval",
+  "version": "v2.1-draft"
+ },
+ "production_route": {
+  "route": "EDIT",
+  "rework_unit": "末镜头（48 帧）"
+ },
+ "frozen": [
+  {
+   "target": "audio_tracks.music",
+   "phrase": "音乐……别动",
+   "source": "utterance"
+  },
+  {
+   "target": "clips:c1..c11",
+   "phrase": "前面都别动",
+   "source": "utterance"
+  }
+ ],
+ "negations": [],
+ "style_intent": [
+  {
+   "phrase": "想让人觉得他们认出了对方",
+   "source": "utterance"
+  }
+ ],
+ "budget": {
+  "per_batch_confirmation": false
+ },
+ "state_authority": "local-work",
+ "work": {
+  "work_id": "reunion-cut",
+  "version": "e709e2f8f948ffeec650cc755fe629cc6f020b746825173183f525f1e88dd2e8",
+  "document_sha256": "cea7f40982338131be9059f9169df60471df0f74071a4adad006a3a933e1a159"
+ },
+ "cards": [
+  {
+   "id": "raven-local-revision",
+   "version": "v2.1-draft"
+  }
+ ],
+ "missing": []
+}

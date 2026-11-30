@@ -1,0 +1,45 @@
+{
+ "schema": "write-receipt/1",
+ "edit_id": "edit-reunion-007-01",
+ "work_id": "reunion-cut",
+ "base_version": "e709e2f8f948ffeec650cc755fe629cc6f020b746825173183f525f1e88dd2e8",
+ "new_version": "c5ba1946ec80a8be57395536a2cfcbe10201b769ec8187da448d3b7daee1f7cc",
+ "intent_digest": "4458c093ee3d5ca9bc3e0c86e05dbe3284c97b13814c55fa82fed457db40ced6",
+ "outcome": "committed",
+ "actual_diff": {
+  "clips": {
+   "changed": [
+    "c12"
+   ],
+   "shifted": [],
+   "added": [],
+   "removed": []
+  },
+  "captions": [],
+  "audio_tracks": [],
+  "components": []
+ },
+ "readback": {
+  "status": "verified",
+  "method": "work-version read 与渲染读回：c12 源区间、48 帧时长、音乐轨逐项一致"
+ },
+ "checks": [
+  {
+   "name": "frozen:audio_tracks.music",
+   "status": "pass"
+  },
+  {
+   "name": "frozen:clips:c1..c11",
+   "status": "pass"
+  },
+  {
+   "name": "duration",
+   "status": "pass",
+   "detail": "末镜头 48 帧不变"
+  }
+ ],
+ "cost": {
+  "duration_s": 3.4,
+  "tokens": "NOT_RECORDED"
+ }
+}

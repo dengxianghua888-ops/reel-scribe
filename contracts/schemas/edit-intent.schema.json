@@ -1,0 +1,495 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "reel-scribe/contracts/edit-intent/1",
+ "title": "edit-intent/1 修改意图（v1 草案，架构 v2 §三.3）",
+ "description": "模型写入的唯一形态（V2）。编译器把意图展开成候选，补齐哈希、版本、连带变更与保护项检查；哈希与版本由运行时持有。同一 edit_id 重放返回同一回执；意图不同则拒绝（V3）。",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "edit_id",
+  "work_id",
+  "base_version",
+  "op",
+  "params",
+  "frozen"
+ ],
+ "properties": {
+  "schema": {
+   "const": "edit-intent/1"
+  },
+  "edit_id": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+  },
+  "work_id": {
+   "type": "string",
+   "minLength": 1
+  },
+  "base_version": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "op": {
+   "enum": [
+    "adopt_generation",
+    "apply_style_plan",
+    "insert",
+    "mix_audio",
+    "regrade_layer",
+    "remove",
+    "reorder",
+    "replace_same_length",
+    "restore_words",
+    "set_component_props",
+    "trim_words"
+   ]
+  },
+  "params": {
+   "type": "object"
+  },
+  "frozen": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "minLength": 1
+   },
+   "description": "任务单中的冻结对象引用，由编译器检查"
+  },
+  "note": {
+   "type": "string"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "adopt_generation"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "task_id": {
+        "type": "string"
+       },
+       "result_sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       },
+       "source_frames": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "半开区间 [入, 出)，帧号"
+       },
+       "target_clip_id": {
+        "type": "string"
+       },
+       "reuse_review": {
+        "$ref": "#/$defs/file",
+        "description": "作品已前进时必填：generation-reuse-review/1（v2.1 P1）"
+       }
+      },
+      "required": [
+       "task_id",
+       "result_sha256",
+       "source_frames",
+       "target_clip_id"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "apply_style_plan"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "style_plan": {
+        "$ref": "#/$defs/file"
+       }
+      },
+      "required": [
+       "style_plan"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "insert"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "source": {
+        "$ref": "#/$defs/source_range"
+       },
+       "after_clip_id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "audio_policy": {
+        "enum": [
+         "keep-original",
+         "take-new",
+         "mute"
+        ]
+       }
+      },
+      "required": [
+       "source",
+       "after_clip_id",
+       "audio_policy"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "mix_audio"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "track_id": {
+        "type": "string"
+       },
+       "gain_db": {
+        "type": "number",
+        "minimum": -120,
+        "maximum": 24
+       },
+       "envelope": {
+        "type": "object"
+       }
+      },
+      "required": [
+       "track_id"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "regrade_layer"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "layer_id": {
+        "type": "string"
+       },
+       "params": {
+        "type": "object",
+        "minProperties": 1
+       }
+      },
+      "required": [
+       "layer_id",
+       "params"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "remove"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "clip_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1
+       },
+       "ripple": {
+        "type": "boolean",
+        "description": "后面的片段是否前移"
+       }
+      },
+      "required": [
+       "clip_ids",
+       "ripple"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "reorder"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "clip_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "minItems": 2,
+        "description": "受影响片段的新顺序"
+       }
+      },
+      "required": [
+       "clip_ids"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "replace_same_length"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "target_clip_id": {
+        "type": "string"
+       },
+       "source": {
+        "$ref": "#/$defs/source_range"
+       },
+       "audio_policy": {
+        "enum": [
+         "keep-original",
+         "take-new",
+         "mute"
+        ]
+       }
+      },
+      "required": [
+       "target_clip_id",
+       "source",
+       "audio_policy"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "restore_words"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "word_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1
+       }
+      },
+      "required": [
+       "word_ids"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "set_component_props"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "instance_id": {
+        "type": "string"
+       },
+       "props": {
+        "type": "object",
+        "minProperties": 1
+       }
+      },
+      "required": [
+       "instance_id",
+       "props"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "trim_words"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "word_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1
+       },
+       "protected_word_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "word_ids"
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "$defs": {
+  "file": {
+   "type": "object",
+   "required": [
+    "path",
+    "sha256"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  },
+  "source_range": {
+   "type": "object",
+   "required": [
+    "start",
+    "end"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "source_id": {
+     "type": "string"
+    },
+    "file": {
+     "$ref": "#/$defs/file"
+    },
+    "start": {
+     "type": "number",
+     "minimum": 0
+    },
+    "end": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    }
+   },
+   "oneOf": [
+    {
+     "required": [
+      "source_id"
+     ]
+    },
+    {
+     "required": [
+      "file"
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "schema": "edit-intent/1",
+ "edit_id": "edit-desk-s3-adopt-01",
+ "work_id": "registration-desk-animatic",
+ "base_version": "953a6a259d1f93d3e16eeb12ca244a68102353dab408e96ae4b55cd350897de6",
+ "op": "adopt_generation",
+ "params": {
+  "task_id": "gen-task-0007",
+  "result_sha256": "ece848fadaef16fd0c219a7611f531026c4624f20b69afee28e6281b9cb6f02d",
+  "source_frames": [
+   0,
+   86
+  ],
+  "target_clip_id": "S3",
+  "reuse_review": {
+   "path": "/projects/desk/reviews/S3-reuse.json",
+   "sha256": "d3368fa73ce32220ebad3f2ab2824142b9910fd7db684fdb1b8b351d79a3f06d"
+  }
+ },
+ "frozen": [
+  "audio_tracks.fixed-mix",
+  "clips:S1,S2"
+ ],
+ "note": "作品已因 S1 的采用前进，故附当前版本的复用评审"
+}
