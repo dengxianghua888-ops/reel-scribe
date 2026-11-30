@@ -21,10 +21,12 @@ edit); the Work SQLite schema is unchanged. The lease coordinates cooperating wr
 version check inside work-version is what makes a stale write impossible.
 
 Compiled operations: set_clip, trim_clip, replace_same_length, insert, remove, reorder,
-mix_audio, edit_caption. The others in edit-intent/1 are refused with OP_NOT_YET_COMPILED.
+mix_audio, edit_caption, and undo_edit (a field-level three-way revert of one earlier edit
+that keeps every later change). The others in edit-intent/1 are refused with
+OP_NOT_YET_COMPILED.
 
-  python3 runtime/write_channel.py request.json   # operation: edit.lease | edit.renew |
-                                                  # edit.release | edit.propose | edit.commit | edit.submit
+  python3 runtime/write_channel.py request.json   # operation: edit.lease | edit.renew | edit.release |
+                                                  # edit.propose | edit.commit | edit.submit | edit.discard
 """
 import copy
 import json
@@ -58,6 +60,7 @@ PARAMS = {  # op: (required, optional, at least one of)
     'reorder': (('clip_ids',), (), ()),
     'mix_audio': (('track_id',), ('gain_db', 'envelope'), ('gain_db', 'envelope')),
     'edit_caption': (('caption_id',), ('text', 'start', 'end'), ('text', 'start', 'end')),
+    'undo_edit': (('sequence',), (), ()),
     'adopt_generation': (('task_id', 'result_sha256', 'source_frames', 'target_clip_id'), ('reuse_review',), ()),
     'apply_style_plan': (('style_plan',), (), ()),
     'regrade_layer': (('layer_id', 'params'), (), ()),
@@ -277,6 +280,18 @@ def _landed(store, candidate_sha):
     return None
 
 
+def _revision_action(store, sequence):
+    try:
+        db = work_ops.connect(str(store))
+        try:
+            row = db.execute('SELECT action FROM revisions WHERE sequence=?', (sequence,)).fetchone()
+        finally:
+            db.close()
+    except sqlite3.OperationalError as exc:
+        raise ChannelError('WORK_BUSY: ' + str(exc)) from exc
+    return row['action'] if row else None
+
+
 # ---------------------------------------------------------------- intent validation
 
 def _number(value, name, low=None, high=None):
@@ -491,11 +506,83 @@ def _anchored(doc, clip_ids):
     return caps + audio
 
 
-def compile_intent(intent, head_doc, store, digest):
+def _undo(doc, before, after, sequence):
+    """Revert one earlier edit (before -> after) on the head copy `doc`, field by field.
+
+    A field is reverted only while the head still holds the edit's value; a head that already
+    holds the earlier value counts as done; any third value is a conflict, because a later
+    edit changed it again. Structural edits (clips added, removed or reordered; captions or
+    tracks added or removed) and fields outside clips, captions, audio tracks, caption style
+    and notes are refused."""
+    problems = []
+    if [c['id'] for c in before['plan']['clips']] != [c['id'] for c in after['plan']['clips']]:
+        problems.append('clips:membership-or-order')
+    for field in ('captions', 'audio_tracks', 'notes'):
+        if field != 'notes' and set(before[field]) != set(after[field]):
+            problems.append(field + ':membership')
+    if (before['caption_style'] is None) != (after['caption_style'] is None):
+        problems.append('caption_style:presence')
+    for key in sorted(set(before) | set(after)):
+        if key not in ('schema', 'plan', 'captions', 'audio_tracks', 'caption_style', 'notes') \
+                and before.get(key, _MISSING) != after.get(key, _MISSING):
+            problems.append(key)
+    for key in sorted(set(before['plan']) | set(after['plan'])):
+        if key not in ('clips', 'sources') and before['plan'].get(key, _MISSING) != after['plan'].get(key, _MISSING):
+            problems.append('plan.' + key)
+    if problems:
+        raise Rejection('UNDO_SCOPE_UNSUPPORTED', problems,
+                        ['用 work-version restore 恢复整版（会覆盖之后的修改）', '写一个明确的反向意图'])
+    changes = []
+    old_clips = {c['id']: c for c in before['plan']['clips']}
+    new_clips = {c['id']: c for c in after['plan']['clips']}
+    pairs = [('clips', cid, old_clips[cid], new_clips[cid]) for cid in old_clips]
+    pairs += [(field, oid, before[field][oid], after[field][oid])
+              for field in ('captions', 'audio_tracks') for oid in sorted(before[field])]
+    pairs += [('caption_style', None, before['caption_style'] or {}, after['caption_style'] or {}),
+              ('notes', None, before['notes'], after['notes'])]
+    for kind, oid, old_obj, new_obj in pairs:
+        for field in sorted(set(old_obj) | set(new_obj)):
+            old, new = old_obj.get(field, _MISSING), new_obj.get(field, _MISSING)
+            if old != new and not (kind == 'clips' and field == 'id'):
+                changes.append((kind, oid, field, old, new))
+    clips = {c['id']: c for c in doc['plan']['clips']}
+    reverted, conflicts = [], []
+    for kind, oid, field, old, new in changes:
+        label = '.'.join(x for x in (kind, oid, field) if x is not None)
+        obj = (clips.get(oid) if kind == 'clips' else doc['caption_style'] if kind == 'caption_style'
+               else doc['notes'] if kind == 'notes' else doc[kind].get(oid))
+        if obj is None:
+            conflicts.append(label + ':removed-later')
+            continue
+        current = obj.get(field, _MISSING)
+        if current == old:
+            continue
+        if current != new:
+            conflicts.append(label)
+            continue
+        if old is _MISSING:
+            del obj[field]
+        else:
+            obj[field] = copy.deepcopy(old)
+        reverted.append({'path': [kind, oid, field], **({'absent': True} if old is _MISSING else {'value': old})})
+    if conflicts:
+        raise Rejection('UNDO_CONFLICT', conflicts,
+                        ['只撤销之后没有再被改动的部分', '先用 work_diff 看之后的修改，再写明确的反向意图'])
+    if not reverted:
+        raise Rejection('NO_CHANGE', [f'sequence={sequence}'], ['这次修改已经被撤销或改回'])
+    for row in reverted:
+        if row['path'][0] == 'clips' and row['path'][2] == 'source_id' and 'value' in row:
+            if row['value'] not in doc['plan']['sources']:
+                doc['plan']['sources'][row['value']] = copy.deepcopy(before['plan']['sources'][row['value']])
+    return reverted
+
+
+def compile_intent(intent, head_doc, store, digest, history=None):
     """Apply the intent to a copy of the head document.
 
-    Returns (candidate, footprint clip ids, freeze plan) where the freeze plan names the clips
-    whose frame positions must not move and whether total duration must hold."""
+    Returns (candidate, footprint clip ids, freeze plan, extra) where the freeze plan names the
+    clips whose frame positions must not move and whether total duration must hold, and extra
+    carries what readback needs (the inserted clip id, the reverted fields)."""
     op, p = intent['op'], intent['params']
     if op in NOT_YET:
         raise Rejection('OP_NOT_YET_COMPILED', ['op=' + op], [NOT_YET[op]])
@@ -503,8 +590,14 @@ def compile_intent(intent, head_doc, store, digest):
     clips = doc['plan']['clips']
     order = [c['id'] for c in clips]
     keep_length = op in ('set_clip', 'replace_same_length', 'mix_audio', 'edit_caption', 'reorder')
-    footprint, first, last = [], None, None
-    if op == 'set_clip':
+    footprint, first, last, extra = [], None, None, {}
+    if op == 'undo_edit':
+        reverted = _undo(doc, history[0], history[1], p['sequence'])
+        extra['undo_paths'] = reverted
+        footprint = sorted({r['path'][1] for r in reverted if r['path'][0] == 'clips'}, key=order.index)
+        keep_length = not any(r['path'][0] == 'clips' and r['path'][2] in ('start', 'end', 'speed') for r in reverted)
+        first = order.index(footprint[0]) if footprint else None
+    elif op == 'set_clip':
         i = _index(doc, p['clip_id'])
         if 'gain_db' in p:
             clips[i]['gain_db'] = _number(p['gain_db'], 'gain_db', -120, 24)
@@ -573,6 +666,7 @@ def compile_intent(intent, head_doc, store, digest):
         _audio_policy(clip, p['audio_policy'])
         clips.insert(i + 1, clip)
         footprint, first = [new_id], i + 1
+        extra['inserted_clip_id'] = new_id
     elif op == 'remove':
         ids = _ids(p['clip_ids'], 'clip_ids', 1)
         if p['ripple'] is not True:
@@ -624,7 +718,7 @@ def compile_intent(intent, head_doc, store, digest):
                             and (last is None or k < first or k > last)]
     else:
         frozen_positions = order[:first]
-    return doc, footprint, {'freeze_positions': frozen_positions, 'freeze_duration': keep_length}
+    return doc, footprint, {'freeze_positions': frozen_positions, 'freeze_duration': keep_length}, extra
 
 
 def postconditions(intent, doc, proposal):
@@ -673,6 +767,14 @@ def postconditions(intent, doc, proposal):
             out.append(('gain_db', same(track['gain_db'], p['gain_db'])))
         if track is not None and 'envelope' in p:
             out.append(('envelope', track.get('envelope') == p['envelope']))
+    elif op == 'undo_edit':
+        for row in proposal['undo_paths']:
+            kind, oid, field = row['path']
+            obj = (clips.get(oid) if kind == 'clips' else doc['caption_style'] if kind == 'caption_style'
+                   else doc['notes'] if kind == 'notes' else doc[kind].get(oid))
+            current = _MISSING if obj is None else obj.get(field, _MISSING)
+            name = '.'.join(x for x in (kind, oid, field) if x is not None)
+            out.append((name, current is _MISSING if row.get('absent') else current == row['value']))
     elif op == 'edit_caption':
         cue = doc['captions'].get(p['caption_id'])
         out.append(('caption ' + p['caption_id'] + ' present', cue is not None))
@@ -714,7 +816,17 @@ def _build(store, intent, digest, head, tools, folder):
     if intent['base_version'] != head['version']:
         raise Rejection('WORK_VERSION_CONFLICT', ['head=' + head['version']],
                         ['重读作品，基于新版本用新的 edit_id 重提'])
-    candidate, footprint, freeze = compile_intent(intent, head['document'], store, digest)
+    history = None
+    if intent['op'] == 'undo_edit':
+        sequence = intent['params']['sequence']
+        if type(sequence) is not int or not 1 <= sequence <= head['sequence']:
+            raise Rejection('UNDO_TARGET_UNKNOWN', [f'sequence={sequence}'], ['用 work_history 查看可撤销的版本'])
+        action = _revision_action(store, sequence)
+        if action != 'commit':
+            raise Rejection('UNDO_TARGET_NOT_AN_EDIT', [f'sequence={sequence} action={action}'],
+                            ['只能撤销普通提交；恢复、保护登记与样式卡重定位不在此列'])
+        history = (_read(store, sequence - 1)['document'], _read(store, sequence)['document'])
+    candidate, footprint, freeze, extra = compile_intent(intent, head['document'], store, digest, history)
     checks, conflicts, unknown = frozen_conflicts(head['document'], candidate, intent['frozen'])
     if unknown:
         raise Rejection('FROZEN_REF_UNKNOWN', unknown, ['核对任务单的冻结对象，引用必须指向作品中现有的对象'],
@@ -766,8 +878,7 @@ def _build(store, intent, digest, head, tools, folder):
                 'document_sha256': diff['document_sha256'], 'scope': scope, 'predicted_diff': _diff_view(diff),
                 'frames': {'before': diff['old_frames'], 'after': diff['new_frames']}, 'checks': checks,
                 'invalidated': diff['invalidated']}
-    if intent['op'] == 'insert':
-        proposal['inserted_clip_id'] = footprint[0]
+    proposal.update(extra)
     runtime.write_json(folder / 'proposal.json', proposal)
     return proposal
 
@@ -848,6 +959,21 @@ def _existing(store, row, intent, digest, started):
 
 
 # ---------------------------------------------------------------- public operations
+
+def open_proposal(store, edit_id):
+    """The edit-proposal/1 of an edit that is proposed and not yet committed, or None."""
+    path = channel_dir(store) / 'ledger.sqlite3'
+    if not path.is_file():
+        return None
+    db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+    try:
+        row = db.execute('SELECT state, proposal FROM edits WHERE edit_id=?', (edit_id,)).fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    finally:
+        db.close()
+    return json.loads(row[1]) if row and row[0] == 'proposed' else None
+
 
 def propose(store, intent, lease_id, tools, now=None):
     """Compile an intent under the lease. Returns an edit-proposal/1 (outcome "proposed") or
@@ -935,6 +1061,32 @@ def commit(store, edit_id, lease_id, tools, author='agent', reader=None, now=Non
     return receipt
 
 
+def discard(store, edit_id, lease_id, now=None):
+    """Drop a proposal that was not committed. Recorded as a rejection, so the edit_id stays spent."""
+    started = time.monotonic()
+    store = _store(store)
+    with _txn(store) as db:
+        _require_lease(db, lease_id, _now(now))
+        row = db.execute('SELECT * FROM edits WHERE edit_id=?', (edit_id,)).fetchone()
+        if row is None:
+            raise ChannelError('EDIT_NOT_PROPOSED: ' + str(edit_id))
+        if row['state'] in ('committed', 'committing'):
+            raise ChannelError('EDIT_ALREADY_COMMITTED: 已提交的修改用 undo_edit 撤销')
+        if row['state'] == 'rejected':
+            return json.loads(row['receipt'])
+        intent, proposal = json.loads(row['intent']), json.loads(row['proposal'])
+        landed = _landed(store, proposal['candidate']['sha256'])
+        readback = ({'status': 'verified', 'method': 'work-version 读回：没有任何版本来自本次候选，作品未改动'}
+                    if landed is None else
+                    {'status': 'contradiction', 'method': 'work-version 读回', 'detail': '候选已丢弃，但作品中有版本来自它'})
+        receipt = _receipt(intent, row['intent_digest'], 'rejected', None, copy.deepcopy(EMPTY_DIFF), readback,
+                           proposal['checks'], started,
+                           {'code': 'DISCARDED', 'conflicts': [], 'relaxable': ['需要时用新的 edit_id 重新提议']})
+        db.execute("UPDATE edits SET state='rejected', receipt=?, updated_at=? WHERE edit_id=?",
+                   (work_ops.canonical(receipt), time.time(), edit_id))
+    return receipt
+
+
 def submit(store, intent, lease_id, tools, author='agent', reader=None, now=None):
     """propose, then commit when the proposal stands. Returns write-receipt/1."""
     result = propose(store, intent, lease_id, tools, now=now)
@@ -963,6 +1115,8 @@ def handle(request, tools=None):
     if op == 'edit.submit':
         return submit(request.get('store', ''), request.get('intent'), request.get('lease_id'), tools,
                       author=request.get('author', 'agent'))
+    if op == 'edit.discard':
+        return discard(request.get('store', ''), request.get('edit_id'), request.get('lease_id'))
     raise ChannelError('OPERATION_UNSUPPORTED: ' + str(op))
 
 

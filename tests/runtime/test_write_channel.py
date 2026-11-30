@@ -100,7 +100,7 @@ def intent_for(task_id, initial, base_version=None, edit_id=None):
         'T05': ('trim_clip', {'clip_id': 'c1', 'end': 1.8}),
         'T06': ('set_clip', {'clip_id': 'c5', 'mute': True}),
         'T07': ('edit_caption', {'caption_id': 'cap2', 'text': '三点之前提交'}),
-        'T08': ('set_clip', {'clip_id': 'c3', 'gain_db': 0}),
+        'T08': ('undo_edit', {'sequence': 2}),  # revision 2 lowered clip 3; revision 3 is the hand edit to keep
         'T09': ('reorder', {'clip_ids': ['c4', 'c3']}),
         'T10': ('replace_same_length', {'target_clip_id': 'c1', 'source': {'file': clip_09, 'start': 0, 'end': 2},
                                         'audio_policy': 'take-new'}),

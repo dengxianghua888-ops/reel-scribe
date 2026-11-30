@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "reel-scribe/contracts/edit-intent/1",
  "title": "edit-intent/1 修改意图（v1 草案，架构 v2 §三.3）",
- "description": "模型写入的唯一形态（V2）。编译器把意图展开成候选，补齐哈希、版本、连带变更与保护项检查；哈希与版本由运行时持有。同一 edit_id 重放返回同一回执；意图不同则拒绝（V3）。 set_clip、trim_clip、edit_caption 为 v2.1 补充：v1 草案的操作表表达不了片段音量、裁切与字幕文字（R0.7 基线 T01、T05–T07）。",
+ "description": "模型写入的唯一形态（V2）。编译器把意图展开成候选，补齐哈希、版本、连带变更与保护项检查；哈希与版本由运行时持有。同一 edit_id 重放返回同一回执；意图不同则拒绝（V3）。 set_clip、trim_clip、edit_caption、undo_edit 为 v2.1 补充：v1 草案的操作表表达不了片段音量、裁切与字幕文字，也没有局部撤销（R0.7 基线 T01、T05–T08）。",
  "type": "object",
  "additionalProperties": false,
  "required": [
@@ -48,7 +48,8 @@
     "set_clip",
     "set_component_props",
     "trim_clip",
-    "trim_words"
+    "trim_words",
+    "undo_edit"
    ]
   },
   "params": {
@@ -584,6 +585,34 @@
       "required": [
        "word_ids"
       ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "undo_edit"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "sequence": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "要撤销的那次提交的版本序号（work_history 中的 sequence）"
+       }
+      },
+      "required": [
+       "sequence"
+      ],
+      "description": "按字段三方比较撤销一次较早的提交：只改回之后没再被改动的字段，保留其余修改；结构性修改（增删、重排）拒绝（v2.1 补充，R0.7 的 T08）"
      }
     }
    }

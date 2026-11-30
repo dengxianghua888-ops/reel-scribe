@@ -261,6 +261,7 @@
     "runtime/text_compare_ops.py",
     "runtime/text_model_interface.py",
     "runtime/texture_ops.py",
+    "runtime/tool_groups.py",
     "runtime/tool_identity.py",
     "runtime/tutorial_ops.py",
     "runtime/vorbis_group_clock.py",

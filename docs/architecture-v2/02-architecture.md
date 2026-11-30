@@ -125,7 +125,7 @@ flowchart TB
 
 每个意图都带 `base_version` 与 `edit_id`。编译失败时返回结构化原因：哪条约束冲突、哪些参数可以放宽。
 
-> v2.1 补充：v1 草案的操作表表达不了片段音量、裁切与字幕文字，R0.7 基线的 T01、T05–T08 因此无法走意图。补了上面三行后，十个基线任务都能由意图表达（T08“撤掉之前的压低”暂用 `set_clip` 把音量改回；真正的撤销走 `work.undo_edit`，属 R1.3）。写入通道（R1.2，`runtime/write_channel.py`）当前编译 `set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`；其余操作返回 `OP_NOT_YET_COMPILED`。`replace_same_length` 与 `insert` 的 `audio_policy: keep-original` 需要把原声拆到独立音轨，当前返回 `OP_PARAM_UNSUPPORTED`。
+> v2.1 补充：v1 草案的操作表表达不了片段音量、裁切与字幕文字，R0.7 基线的 T01、T05–T08 因此无法走意图。补了上面三行与 `undo_edit`（下一段）后，十个基线任务都能由意图表达。写入通道（R1.2，`runtime/write_channel.py`）当前编译 `set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`、`undo_edit`；其余操作返回 `OP_NOT_YET_COMPILED`。`undo_edit {sequence}` 按字段三方比较撤销一次较早的提交：当前值仍是那次修改的结果才改回，已是原值算已撤销，第三个值算冲突并拒绝；增删、重排等结构性修改拒绝。T08“撤掉之前对第 3 段的压低，手改的字幕保留”就是它。`replace_same_length` 与 `insert` 的 `audio_policy: keep-original` 需要把原声拆到独立音轨，当前返回 `OP_PARAM_UNSUPPORTED`。
 
 ### 4. `write-receipt/1`：每次写入留下什么
 

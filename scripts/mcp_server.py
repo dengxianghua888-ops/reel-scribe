@@ -3,6 +3,12 @@
 
 The server speaks newline-delimited JSON-RPC over stdio. It does not perform
 remote model calls, select an editing host, or infer that a listed skill works.
+
+EDITING_SKILL_TOOL_EXPOSURE picks the tool surface for the whole process
+(architecture v2, chapter 03 §四 and 07 P13; runtime/tool_groups.py):
+  atomic     diagnose_installation, list_skills, run_operation (default until the stage-1 gate)
+  composite  diagnose_installation, list_skills and the listed group tools
+  drilldown  as composite, plus describe and invoke
 """
 import json
 import os
@@ -16,6 +22,33 @@ _OUTPUT_LOCK = threading.Lock()
 VERSION = '0.1.0'
 NAME = 'editing-skill-library'
 SUPPORTED_PROTOCOL_VERSIONS = ('2024-11-05', '2025-03-26', '2025-06-18')  # Oldest to latest.
+TIERS = ('atomic', 'composite', 'drilldown')
+_SESSION = None
+
+
+def exposure():
+    tier = os.environ.get('EDITING_SKILL_TOOL_EXPOSURE', 'atomic')
+    if tier not in TIERS:
+        raise ValueError('TOOL_EXPOSURE_UNKNOWN: set EDITING_SKILL_TOOL_EXPOSURE to atomic, composite or drilldown')
+    return tier
+
+
+def _groups(root):
+    runtime_dir = str(root / 'runtime')
+    if runtime_dir not in sys.path:
+        sys.path.insert(0, runtime_dir)
+    import tool_groups
+    return tool_groups
+
+
+def _session(root):
+    global _SESSION
+    if _SESSION is None:
+        if not os.environ.get('EDITING_SKILL_WORKSPACE') and Path.cwd().resolve() == root.resolve():
+            # The plugin starts the server in the library root; never treat the library as the user's project.
+            raise ValueError('WORKSPACE_REQUIRED: set EDITING_SKILL_WORKSPACE to the absolute folder that holds the Work and its media')
+        _SESSION = _groups(root).Session()
+    return _SESSION
 
 
 def library_root():
@@ -30,7 +63,14 @@ def library_root():
     raise ValueError('LIBRARY_ROOT_UNAVAILABLE: integrate plugin at the library root or set EDITING_SKILL_LIBRARY_ROOT to an absolute library path')
 
 
-def _tool_specs():
+def _tool_specs(tier='atomic'):
+    base = _base_specs()
+    if tier == 'atomic':
+        return base
+    return [s for s in base if s['name'] != 'run_operation'] + _groups(library_root()).listed_specs(tier)
+
+
+def _base_specs():
     return [
         {'name': 'diagnose_installation',
          'description': 'Read-only target-environment dependency inventory. Presence is not host or media acceptance.',
@@ -64,17 +104,26 @@ def _tool_specs():
     ]
 
 
-def call_tool(name, arguments, *, cancel_event=None, progress=None):
+def call_tool(name, arguments, *, cancel_event=None, progress=None, tier=None):
     if not isinstance(arguments, dict):
         raise ValueError('TOOL_ARGUMENTS_OBJECT_REQUIRED')
     root = library_root()
+    tier = tier or exposure()
     if name == 'list_skills':
         if arguments:
             raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
+        if tier != 'atomic':
+            return _groups(root).list_skills(root, tier)  # adds visibility and reached_through
         registry = json.loads((root / 'registry' / 'skills.json').read_text(encoding='utf-8'))
         return {'schema': registry.get('schema'), 'entries': [
             {k: row.get(k) for k in ('id', 'layer', 'entry', 'status')}
             for row in registry['entries']], 'limit': 'Static registry listing; no installation, route or capability execution claim.'}
+    if tier != 'atomic' and name not in ('diagnose_installation',):
+        groups = _groups(root)
+        try:
+            return groups.call(_session(root), tier, name, arguments, cancel_event=cancel_event, progress=progress)
+        except groups.ToolError as exc:
+            return exc.payload()
     if name == 'diagnose_installation':
         if set(arguments) - {'ffmpeg', 'ffprobe', 'bindings', 'request'}:
             raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
@@ -148,6 +197,7 @@ def serve():
     # live for ping and cancellation; output is atomic across both threads.
     pending = {}
     pending_lock = threading.Lock()
+    tier = exposure()
 
     def release_request(identifier, cancellation):
         with pending_lock:
@@ -173,6 +223,7 @@ def serve():
             # an ID immediately after reading it. Cleanup must not erase that
             # newer request's cancellation token.
             release_request(identifier, cancellation)
+            # Group tool refusals also carry status FAILED, with an error code and a hint.
             _response(identifier, {'content': [{'type': 'text', 'text': json.dumps(output, ensure_ascii=False)}],
                                    'isError': output.get('status') in ('FAILED', 'BUNDLE_DIAGNOSTIC_IDENTITY_FAILED')})
         except Exception as exc:  # Do not swallow KeyboardInterrupt/SystemExit.
@@ -229,7 +280,7 @@ def serve():
                 elif method == 'ping':
                     _response(identifier, {})
                 elif method == 'tools/list':
-                    _response(identifier, {'tools': _tool_specs()})
+                    _response(identifier, {'tools': _tool_specs(tier)})
                 elif method == 'tools/call':
                     if not isinstance(params.get('arguments', {}), dict):
                         _response(identifier, error={'code': -32602, 'message': 'TOOL_ARGUMENTS_OBJECT_REQUIRED'})
@@ -246,6 +297,8 @@ def serve():
             except (ValueError, TypeError, KeyError) as exc:
                 if isinstance(message, dict) and _valid_request_id(message.get('id')):
                     _response(message['id'], error={'code': -32600, 'message': str(exc)})
+    if _SESSION is not None:
+        _SESSION.close()  # release write leases held by this process
     return 0
 
 

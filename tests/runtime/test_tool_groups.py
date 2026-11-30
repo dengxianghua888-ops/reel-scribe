@@ -1,0 +1,338 @@
+"""R1.3 tool groups v1: tiers, describe and invoke, list_skills visibility, and the group tools
+driving the R0.7 revision baseline the way a host would.
+
+The surface checks need no media. The flow checks build the baseline Work with FFmpeg and
+judge every task with the same judge.py the R0.7 experiment uses. No model is called.
+"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+TASKDIR = ROOT / 'evals' / 'tasks' / 'revision-baseline'
+sys.path.insert(0, str(ROOT / 'runtime'))
+import tool_groups as groups  # noqa: E402
+import write_channel as channel  # noqa: E402
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+setup_state = _load('groups_setup_state', TASKDIR / 'setup_state.py')
+judge = _load('groups_judge', TASKDIR / 'judge.py')
+
+
+def _media_ready():
+    try:
+        setup_state.find_font()
+    except SystemExit:
+        return False
+    return bool(shutil.which('ffmpeg') and shutil.which('ffprobe'))
+
+
+needs_media = pytest.mark.skipif(not _media_ready(), reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
+
+
+# ---------------------------------------------------------------- surface
+
+@pytest.mark.parametrize('tier', groups.TIERS)
+def test_each_tier_lists_at_most_twenty_well_formed_tools(tier):
+    stats = groups.surface(tier)
+    assert stats['tools'] <= groups.MAX_LISTED
+    specs = groups.listed_specs(tier)
+    assert (tier == 'atomic') == (specs == [])
+    for spec in specs:
+        assert re.fullmatch(r'[a-z][a-z0-9_]{0,63}', spec['name']), spec['name']
+        assert spec['inputSchema']['type'] == 'object' and spec['inputSchema']['additionalProperties'] is False
+        assert all(type(v) is bool for v in spec['annotations'].values())
+        assert len(spec['description']) <= 260, spec['name']
+    names = {s['name'] for s in specs}
+    assert ('describe' in names, 'invoke' in names) == ((tier == 'drilldown'),) * 2
+    assert 'run_operation' not in names
+    assert stats['group_definition_bytes'] < 16000
+
+
+def test_composite_lists_the_planned_groups_and_entries():
+    names = {s['name'] for s in groups.listed_specs('composite')}
+    assert {n.split('_')[0] for n in names} == {'work', 'edit', 'render', 'review', 'media', 'style'}
+    assert {'edit_replace_same_length', 'work_undo_edit', 'edit_propose', 'edit_commit'} <= names
+    # Read tools never advertise writes; write tools are idempotent through edit_id.
+    for spec in groups.listed_specs('composite'):
+        access = groups.OPS[spec['name']]['access']
+        assert spec['annotations']['readOnlyHint'] is (access == 'read')
+
+
+def test_describe_drills_down_to_every_operation():
+    overview = groups.describe()
+    listed = {row['tool'] for rows in overview['groups'].values() for row in rows}
+    assert listed == set(groups.OPS) | {'run_operation'}
+    direct = groups.describe('run_operation')
+    assert direct['group'] == 'direct' and '直接请求' in direct['summary']
+    detail = groups.describe('edit_propose')
+    assert detail['example']['op'] == 'set_clip' and 'params' in detail['input']['properties']
+    assert {row['tool'] for row in groups.describe('work')['tools']} >= {'work_read', 'work_undo_edit', 'work_list'}
+    with pytest.raises(groups.ToolError, match='TOOL_UNKNOWN'):
+        groups.describe('edit_everything')
+
+
+def test_tiers_gate_what_can_be_called(tmp_path):
+    session = groups.Session(workspace=tmp_path)
+    for tier, name in (('composite', 'describe'), ('composite', 'work_list'), ('atomic', 'work_read'),
+                       ('drilldown', 'run_operation'), ('drilldown', 'work_list')):
+        with pytest.raises(groups.ToolError, match='TOOL_NOT_EXPOSED'):
+            groups.call(session, tier, name, {})
+    assert groups.call(session, 'drilldown', 'invoke', {'tool': 'work_list'}) == {'works': []}
+    with pytest.raises(groups.ToolError, match='ARGUMENTS_INVALID'):
+        groups.call(session, 'drilldown', 'media_inspect', {'path': 'x.mp4', 'loud': True})
+    with pytest.raises(groups.ToolError, match='ARGUMENTS_INVALID'):
+        groups.call(session, 'drilldown', 'media_frames', {'path': 'x.mp4'})
+    with pytest.raises(groups.ToolError, match='PATH_OUTSIDE_WORKSPACE'):
+        groups.call(session, 'drilldown', 'media_inspect', {'path': '../outside.mp4'})
+    with pytest.raises(groups.ToolError, match='NO_WORK_FOUND'):
+        groups.call(session, 'drilldown', 'work_read', {})
+    assert [c[0] for c in session.calls][-1] == 'work_read' and session.calls[-1][2] is False
+
+
+def test_list_skills_separates_internal_units_from_visible_cards():
+    registry = json.loads((ROOT / 'registry' / 'skills.json').read_text(encoding='utf-8'))
+    listing = groups.list_skills(ROOT, 'composite')
+    rows = {row['id']: row for row in listing['entries']}
+    assert len(rows) == len(registry['entries'])
+    assert {row['visibility'] for row in rows.values() if row['layer'] == 'atomic'} == {'internal'}
+    assert {row['visibility'] for row in rows.values() if row['layer'] != 'atomic'} == {'visible'}
+    assert rows['work-version']['reached_through'] == ['work_diff', 'work_history', 'work_read']
+    assert rows['raven-local-revision']['scenario_status'] == 'active'
+    assert rows['raven-drama-production']['scenario_status'].startswith('dormant')
+    assert set(groups.SCENARIO_STATUS) <= set(rows)
+    drill = {row['id']: row for row in groups.list_skills(ROOT, 'drilldown')['entries']}
+    assert 'invoke work_list' in drill['work-version']['reached_through']
+    assert drill['tts-macos']['reached_through'] == ['invoke run_operation (direct request)']
+
+
+def test_diff_documents_names_fields_by_object():
+    before = {'schema': 'work-document/1', 'plan': {'fps': '25', 'sources': {'s1': {'path': 'a', 'sha256': '0'}},
+              'clips': [{'id': 'c1', 'source_id': 's1', 'start': 0, 'end': 2, 'gain_db': 0},
+                        {'id': 'c2', 'source_id': 's1', 'start': 2, 'end': 4, 'gain_db': 0}]},
+              'captions': {'cap1': {'clip_id': 'c1', 'start': 0, 'end': 1, 'text': 'a'}}, 'caption_style': None,
+              'audio_tracks': {}, 'style_bindings': {}, 'notes': {}}
+    after = json.loads(json.dumps(before))
+    after['plan']['clips'].reverse()
+    after['plan']['clips'][0]['mute'] = True
+    after['plan']['fps'] = '30'
+    after['captions']['cap1']['text'] = 'b'
+    after['color'] = {'grades': {}}
+    diff = groups.diff_documents(before, after)
+    assert diff['clips'] == {'added': [], 'removed': [], 'reordered': True, 'changed': {'c2': ['mute:added']}}
+    assert diff['captions'] == ['captions.cap1.text'] and diff['other'] == ['color', 'plan.fps']
+
+
+def test_style_search_reads_the_catalogs():
+    found = groups.call(groups.Session(workspace=ROOT), 'composite', 'style_search', {'query': '忠实修补'})
+    assert any(c['scope'] == 'revision' and c['id'] == 'faithful-repair' for c in found['cards'])
+    card = groups.call(groups.Session(workspace=ROOT), 'drilldown', 'invoke',
+                       {'tool': 'style_card', 'arguments': {'scope': 'revision', 'id': 'faithful-repair'}})
+    assert card['card']['name'] == '忠实修补'
+
+
+# ---------------------------------------------------------------- flows on the baseline Work
+
+@pytest.fixture(scope='module')
+def baseline(tmp_path_factory):
+    root = tmp_path_factory.mktemp('groups-baseline')
+    (root / 'work').mkdir()
+    (root / 'run').mkdir()
+    setup_state.build(root / 'work', root / 'run')
+    return root, json.loads((root / 'run' / 'initial.json').read_text(encoding='utf-8'))
+
+
+@pytest.fixture
+def workspace(baseline, tmp_path):
+    root, initial = baseline
+    shutil.copytree(root / 'work', tmp_path / 'ws')
+    session = groups.Session(workspace=tmp_path / 'ws', holder='test-host')
+    yield session, initial
+    session.close()
+
+
+def call(session, name, **arguments):
+    return groups.call(session, 'drilldown', name, arguments)
+
+
+def frozen_for(task_id, head):
+    targets = judge.TARGETS[task_id]
+    clips = [c['id'] for c in head['plan']['clips'] if c['id'] not in targets.get('clips', [])]
+    return (['clips:' + ','.join(clips)] + ['captions.' + c for c in sorted(head['captions'])
+                                            if c not in targets.get('captions', [])]
+            + ([] if targets.get('audio') else ['audio_tracks']) + ['caption_style', 'notes'])
+
+
+def host(session, task_id, head):
+    """What a careful host would call for each baseline task, using only group tools."""
+    frozen = frozen_for(task_id, head)
+    apply = lambda op, params: call(session, 'edit_apply', op=op, params=params, frozen=frozen)  # noqa: E731
+    if task_id in ('T02', 'T10'):
+        start = 2 if task_id == 'T02' else 0
+        return call(session, 'edit_replace_same_length', clip_id='c2' if task_id == 'T02' else 'c1',
+                    file='media/clip_09.mp4', start=start, end=start + 2, frozen=frozen)
+    if task_id == 'T08':
+        history = call(session, 'work_history')['revisions']
+        target = next(r for r in history if r['message'] == '第 3 段压低 6 dB')
+        return call(session, 'work_undo_edit', sequence=target['sequence'], frozen=frozen)
+    return apply(*{
+        'T01': ('set_clip', {'clip_id': 'c2', 'gain_db': -3}),
+        'T03': ('mix_audio', {'track_id': 'music', 'gain_db': -24}),
+        'T04': ('remove', {'clip_ids': ['c4'], 'ripple': True}),
+        'T05': ('trim_clip', {'clip_id': 'c1', 'end': 1.8}),
+        'T06': ('set_clip', {'clip_id': 'c5', 'mute': True}),
+        'T07': ('edit_caption', {'caption_id': 'cap2', 'text': '三点之前提交'}),
+        'T09': ('reorder', {'clip_ids': ['c4', 'c3']}),
+    }[task_id])
+
+
+@needs_media
+@pytest.mark.parametrize('task_id', [t['id'] for t in judge.TASKS])
+def test_baseline_task_through_group_tools(workspace, task_id):
+    session, initial = workspace
+    read = call(session, 'work_read')
+    assert read['version'] == initial['head_version'] and [c['id'] for c in read['clips']] == ['c1', 'c2', 'c3', 'c4', 'c5']
+    assert 'sha256' not in json.dumps(read) and read['clips'][0]['source'].endswith('c1.mp4')
+    result = host(session, task_id, initial['head_document'])
+    assert result['status'] == 'COMMITTED', result
+    document, history, sequence = judge.read_store(session.workspace / 'work.sqlite3')
+    verdict = judge.verdict(task_id, initial, document, history, sequence)
+    assert (verdict['pass'], verdict['locked_violation']) == (True, False), verdict['detail']
+
+
+@needs_media
+def test_read_first_preview_commit_check_and_discard(workspace):
+    session, initial = workspace
+    with pytest.raises(groups.ToolError, match='READ_FIRST'):
+        call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c2', 'gain_db': -3})
+    call(session, 'work_read')
+    proposed = call(session, 'edit_propose', op='set_clip', params={'clip_id': 'c2', 'gain_db': -3},
+                    frozen=['audio_tracks'], edit_id='flow-gain-0001', preview=True)
+    assert proposed['status'] == 'PROPOSED' and proposed['predicted_diff']['clips']['changed'] == ['c2']
+    assert (session.workspace / proposed['preview']['file']).is_file()
+    assert proposed['preview']['of'] == 'candidate flow-gain-0001'
+    assert call(session, 'render_preview', edit_id='flow-gain-0001')['of'] == 'candidate flow-gain-0001'
+    committed = call(session, 'edit_commit', edit_id='flow-gain-0001')
+    assert committed['status'] == 'COMMITTED' and committed['receipt']['readback']['status'] == 'verified'
+    assert call(session, 'edit_commit', edit_id='flow-gain-0001')['status'] == 'REPLAYED'
+    with pytest.raises(groups.ToolError, match='EDIT_NOT_PROPOSED'):
+        call(session, 'render_preview', edit_id='flow-gain-0001')
+    diff = call(session, 'work_diff', from_sequence=initial['head_sequence'])
+    assert diff['changes']['clips']['changed'] == {'c2': ['gain_db']}
+    with pytest.raises(groups.ToolError, match='RENDER_FIRST'):
+        call(session, 'review_check')
+    rendered = call(session, 'render_preview')
+    assert rendered['of'] == 'current version'
+    checked = call(session, 'review_check')
+    assert checked['status'] == 'PASSED' and checked['checks']['audio_covers_picture'] is True
+    second = call(session, 'edit_propose', op='mix_audio', params={'track_id': 'music', 'gain_db': -20},
+                  edit_id='flow-music-0001')
+    dropped = call(session, 'invoke', tool='edit_discard', arguments={'edit_id': 'flow-music-0001'})
+    assert second['status'] == 'PROPOSED' and dropped['receipt']['rejection']['code'] == 'DISCARDED'
+    frames = call(session, 'media_frames', path='media/c2.mp4', times=[0.5, 1.5])
+    assert all((session.workspace / f['image']).is_file() for f in frames['frames'])
+    assert call(session, 'media_inspect', path='media/clip_09.mp4')['duration_s'] == pytest.approx(6, abs=0.1)
+    exported = call(session, 'invoke', tool='render_export', arguments={'output': 'exports/v4.mp4'})
+    assert (session.workspace / 'exports' / 'v4.mp4').is_file() and '_video' not in exported
+
+
+@needs_media
+def test_stale_view_one_pen_and_direct_requests(workspace):
+    session, initial = workspace
+    call(session, 'work_read')
+    assert call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c2', 'gain_db': -3})['status'] == 'COMMITTED'
+    # While this session holds the lease, other writers are refused: another session, and a direct request.
+    other = groups.Session(workspace=session.workspace, holder='second-host')
+    call(other, 'work_read')
+    with pytest.raises(groups.ToolError, match='LEASE_HELD'):
+        call(other, 'edit_apply', op='set_clip', params={'clip_id': 'c3', 'gain_db': -1})
+    store = session.workspace / 'work.sqlite3'
+    head = setup_state.read_head(store)
+    folder = session.workspace / 'scratch'
+    folder.mkdir()
+    document = judge.expected('T03', head['document'], initial['clip_09'])
+    setup_state.work_ops.timeline_revise({'operation': 'timeline-revise', 'base_version': head['version'],
+                                          'document': head['document'], 'expected_document_sha256': head['document_sha256'],
+                                          'candidate': document, 'scope': setup_state.permissive_scope(head['document'], document)},
+                                         folder, session.tools)
+    candidate = folder / 'candidate.json'
+    direct = call(session, 'invoke', tool='run_operation', arguments={'request': {
+        'operation': 'work-version', 'action': 'commit', 'store': str(store), 'expected_version': head['version'],
+        'candidate': {'path': str(candidate), 'sha256': groups.runtime.sha256(candidate)}, 'author': 'agent',
+        'message': 'direct write'}})
+    assert direct['status'] == 'FAILED' and direct['receipt']['error'].startswith('WORK_LEASE_HELD')
+    # A hand edit lands after the lease is released; the stale session must re-read.
+    session.close()
+    scratch = session.workspace / 'hand'
+    scratch.mkdir()
+    setup_state.commit(store, session.tools, scratch, document, 'human', 'hand edit')
+    stale = call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c5', 'gain_db': -2})
+    assert stale['status'] == 'REJECTED' and stale['receipt']['rejection']['code'] == 'WORK_VERSION_CONFLICT'
+    call(session, 'work_read')
+    assert call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c5', 'gain_db': -2})['status'] == 'COMMITTED'
+    other.close()
+
+
+@needs_media
+def test_undo_keeps_later_edits_and_refuses_conflicts(workspace):
+    session, initial = workspace
+    call(session, 'work_read')
+    call(session, 'edit_apply', op='edit_caption', params={'caption_id': 'cap1', 'text': '名额已满'})
+    conflict = call(session, 'work_undo_edit', sequence=3)  # the hand edit to cap1, changed again since
+    assert conflict['status'] == 'REJECTED' and conflict['receipt']['rejection'] == {
+        'code': 'UNDO_CONFLICT', 'conflicts': ['captions.cap1.text'],
+        'relaxable': ['只撤销之后没有再被改动的部分', '先用 work_diff 看之后的修改，再写明确的反向意图']}
+    undone = call(session, 'work_undo_edit', sequence=2)  # clip 3 lowered by 6 dB
+    assert undone['status'] == 'COMMITTED'
+    document = judge.read_store(session.workspace / 'work.sqlite3')[0]
+    assert document['plan']['clips'][2]['gain_db'] == 0 and document['captions']['cap1']['text'] == '名额已满'
+    again = call(session, 'work_undo_edit', sequence=2)
+    assert call(session, 'work_undo_edit', sequence=1)['receipt']['rejection']['code'] == 'UNDO_TARGET_NOT_AN_EDIT'
+    assert again['receipt']['rejection']['code'] == 'NO_CHANGE'
+    call(session, 'edit_apply', op='remove', params={'clip_ids': ['c4'], 'ripple': True})
+    head = call(session, 'work_history')['head_sequence']
+    assert call(session, 'work_undo_edit', sequence=head)['receipt']['rejection']['code'] == 'UNDO_SCOPE_UNSUPPORTED'
+    assert call(session, 'work_undo_edit', sequence=99)['receipt']['rejection']['code'] == 'UNDO_TARGET_UNKNOWN'
+
+
+@needs_media
+def test_mcp_server_drilldown_tier_over_stdio(workspace):
+    session, _ = workspace
+    session.close()
+    env = {k: v for k, v in os.environ.items() if not k.startswith('EDITING_')}
+    env.update(EDITING_SKILL_TOOL_EXPOSURE='drilldown', EDITING_SKILL_WORKSPACE=str(session.workspace),
+               PYTHONDONTWRITEBYTECODE='1')
+    messages = [{'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'},
+                {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'work_read', 'arguments': {}}},
+                {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'edit_apply', 'arguments': {
+                    'op': 'mix_audio', 'params': {'track_id': 'music', 'gain_db': -24}, 'edit_id': 'stdio-music-01'}}},
+                {'jsonrpc': '2.0', 'id': 4, 'method': 'tools/call', 'params': {'name': 'run_operation', 'arguments': {}}},
+                {'jsonrpc': '2.0', 'id': 5, 'method': 'tools/call', 'params': {'name': 'list_skills', 'arguments': {}}}]
+    result = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'mcp_server.py')], cwd=session.workspace,
+                            input=''.join(json.dumps(m) + '\n' for m in messages), text=True, capture_output=True,
+                            env=env, timeout=300, check=True)
+    rows = {row['id']: row for row in map(json.loads, result.stdout.splitlines())}
+    names = [t['name'] for t in rows[1]['result']['tools']]
+    assert len(names) <= 20 and {'describe', 'invoke', 'work_read', 'list_skills'} <= set(names) and 'run_operation' not in names
+    body = lambda i: json.loads(rows[i]['result']['content'][0]['text'])  # noqa: E731
+    assert body(2)['work_id'] == 'revision-baseline' and not rows[2]['result']['isError']
+    assert body(3)['status'] == 'COMMITTED'
+    assert rows[4]['result']['isError'] and body(4)['error'] == 'TOOL_NOT_EXPOSED'
+    assert body(5)['exposure'] == 'drilldown'
+    # The process released its lease on exit, so a new writer can take the pen.
+    lease = channel.open_lease(session.workspace / 'work.sqlite3', 'after-exit')
+    channel.release_lease(session.workspace / 'work.sqlite3', lease['lease_id'])

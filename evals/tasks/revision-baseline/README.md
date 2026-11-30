@@ -36,7 +36,7 @@
 
 ## 经写入通道
 
-阶段 1 的写入通道（R1.2）把十个任务都写成 `edit-intent/1` 提交，同一份 `judge.py` 判定全部通过、无锁定违规（`tests/runtime/test_write_channel.py`）。T08 暂用 `set_clip` 把音量改回，不是按历史撤销。这只说明意图能表达这些任务；被测 Agent 会不会这样写，由 E2 测。
+阶段 1 的写入通道（R1.2）把十个任务都写成 `edit-intent/1` 提交，同一份 `judge.py` 判定全部通过、无锁定违规（`tests/runtime/test_write_channel.py`）。T08 用 `undo_edit` 按字段撤销第 2 版，手改的字幕（第 3 版）保留。工具组（R1.3）再用分组工具把十个任务各走一遍，同样全部通过（`tests/runtime/test_tool_groups.py`）。这只说明意图与工具能表达这些任务；被测 Agent 会不会这样做，由 E2 测。
 
 ## 运行
 

@@ -37,6 +37,16 @@ Python 3.9.6 仅是通用库历史开发记录，不是整库支持声明；影�
 
 执行操作前，在客户端环境中设置 `EDITING_SKILL_WORK_ROOT` 为你选择的绝对目录。每次 `work_dir` 必须是其下尚不存在的新目录。FFmpeg 与 ffprobe 可通过 `EDITING_FFMPEG`、`EDITING_FFPROBE` 指定。不要把密钥写进仓库。
 
+`EDITING_SKILL_TOOL_EXPOSURE` 选择这一进程的工具面（架构 v2 工具组 v1，`runtime/tool_groups.py`）：
+
+| 档位 | 列出的工具 |
+| --- | --- |
+| `atomic`（默认） | 上表三个工具，行为与之前相同 |
+| `composite` | `list_skills`、`diagnose_installation` 与 13 个分组工具：`work_*`、`edit_*`、`render_preview`、`review_check`、`media_*`、`style_search` |
+| `drilldown` | 同上，再加 `describe` 与 `invoke`；未列出的操作（含直接请求 `run_operation`）经这两个工具下钻 |
+
+后两档按作品 ID 与工作区内的相对路径工作，哈希、版本、写入租约与运行目录由运行时持有。工作区由 `EDITING_SKILL_WORKSPACE`（绝对路径）指定；服务在库根目录启动时必须设置它。运行目录默认在工作区的 `.reel-scribe/runs/` 下，设置了 `EDITING_SKILL_WORK_ROOT` 则用它。分组工具的写入都经写入通道（`runtime/write_channel.py`）：同一进程第一次写某个作品时取得该作品的写入租约，进程退出时释放；租约有效期间，其他写者与不带租约的 `work-version` 写入都会被拒绝。默认档在架构 v2 阶段 1 放行后再改，见源码仓库 `docs/architecture-v2/08-execution-plan.md`。
+
 `.codex-plugin/` 和 `.mcp.json` 是待验证的插件接入定义。仓库不附带已安装证明；`contracts/portable-resource-edges.md` 中的个人机器流程属于历史开发说明，不能直接复制本机路径执行。按所用客户端的实际配置方式接入此 stdio 服务。配置中的相对 `args`、`cwd` 与 `env_vars` 字段不能视为跨客户端通用格式；手动接入时使用脚本绝对路径，并按客户端支持的环境变量配置方式设置工作根目录。
 
 ## 执行器
