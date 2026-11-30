@@ -2,6 +2,8 @@
 
 2026 年 11 月 27 日 · 设计方案（未实现、未验收） · 收敛目标：剪辑 Agent
 
+> **2026 年 11 月 30 日同步：** 短剧侧经第二轮评审修订为 v2.1（[13 二次评审](https://github.com/dengxianghua888-ops/premium-ai-short-drama-skill/blob/cb04ff377634419ec1ff80dd88c22445a33fd01b/%E6%96%B9%E6%A1%88/%E5%A4%9A%E9%A3%8E%E6%A0%BC%E5%AF%BC%E6%BC%94%E4%BD%93%E7%B3%BB/13-%E4%BA%8C%E6%AC%A1%E8%AF%84%E5%AE%A1%E4%B8%8Ev2.1%E4%BF%AE%E8%AE%A2.md) · [14 执行计划](https://github.com/dengxianghua888-ops/premium-ai-short-drama-skill/blob/cb04ff377634419ec1ff80dd88c22445a33fd01b/%E6%96%B9%E6%A1%88/%E5%A4%9A%E9%A3%8E%E6%A0%BC%E5%AF%BC%E6%BC%94%E4%BD%93%E7%B3%BB/14-%E6%89%A7%E8%A1%8C%E8%AE%A1%E5%88%92.md)）。本方案随之调整共用口径：生成成本分研究与制作两个口径并加同缺陷重抽积分；E8 以取段决定为单位、至少 40 个；E9 不再付费跑“一次发齐”组；对 B1-A 用不劣判定；阶段 2 的短剧接入明确列出即梦真实媒体适配器与账本字段。影述 `gen.*` 到位前，短剧侧由其过渡账本执行批次门。
+
 本方案在[多风格优化方案](../multi-style/README.md)（下称“多风格方案”，分支提交 `a815e5c`）的基础上做整体迭代。依据有三份：
 
 - 一次覆盖技能评测、工具粒度、多代理对照、视频剪辑 Agent、开源剪辑项目、AI 短剧生成和评测方法的深度调研，结论整理成[分享文章第二版](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/claude/affectionate-newton-7kqyfe/articles/agent-and-skill-orchestration.md)；
