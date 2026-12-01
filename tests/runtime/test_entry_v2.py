@@ -144,6 +144,7 @@ def test_v2_card_shape(card_id):
     for link in re.findall(r'\]\(([^)#]+)', text):
         assert (CARDS[card_id].parent / link).resolve().is_file(), link
     receipt_fields = {'work_id', 'edit_id', 'word_id', 'actual_diff'}
+    receipt_fields |= {name for required, optional, _ in write_channel.PARAMS.values() for name in required + optional}
     tools = set(re.findall(r'`([a-z]+_[a-z_]+)`', text)) - set(write_channel.PARAMS) - receipt_fields
     tools -= {'speech-plan-compile'}
     listed = {s['name'] for s in tool_groups.listed_specs('drilldown')} | set(tool_groups.OPS)

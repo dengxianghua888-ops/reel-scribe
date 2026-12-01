@@ -168,6 +168,12 @@ def test_edit_intent_ops_added_in_v2_1():
     assert valid('edit-intent', make('restore_version', {'sequence': 1}))
     assert not valid('edit-intent', make('restore_version', {'sequence': 0}))
     assert valid('edit-intent', {**base, 'frozen': ['positions:c3..c5', 'duration']})
+    words = {'path': '/w/talk.words.json', 'sha256': '0' * 64}
+    assert valid('edit-intent', make('trim_words', {'transcript': words, 'word_ids': ['w2'], 'protected_word_ids': ['w1']}))
+    assert not valid('edit-intent', make('trim_words', {'word_ids': ['w2']})), 'cuts need the transcript they come from'
+    assert not valid('edit-intent', make('trim_words', {'transcript': words, 'word_ids': ['w2'],
+                                                       'boundary_evidence': {'method': 'looked-fine', 'artifact': words}}))
+    assert valid('edit-intent', make('restore_words', {'transcript': words, 'word_ids': ['w2']}))
 
 
 def test_write_channel_structure_check_agrees_with_the_schema():

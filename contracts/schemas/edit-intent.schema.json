@@ -445,6 +445,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+       "transcript": {
+        "$ref": "#/$defs/file"
+       },
        "word_ids": {
         "type": "array",
         "items": {
@@ -454,8 +457,10 @@
        }
       },
       "required": [
+       "transcript",
        "word_ids"
-      ]
+      ],
+      "description": "恢复被删的词：把同一切口两侧的片段接回；同一切口的词须一起恢复（v2.1：增加 transcript）"
      }
     }
    }
@@ -648,6 +653,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+       "transcript": {
+        "$ref": "#/$defs/file",
+        "description": "word-transcript/1；其 source 必须是被剪片段的素材，timing 不能是 estimated"
+       },
        "word_ids": {
         "type": "array",
         "items": {
@@ -660,11 +669,33 @@
         "items": {
          "type": "string"
         }
+       },
+       "boundary_evidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "method",
+         "artifact"
+        ],
+        "properties": {
+         "method": {
+          "enum": [
+           "waveform-review",
+           "listening-review",
+           "alignment-review"
+          ]
+         },
+         "artifact": {
+          "$ref": "#/$defs/file"
+         }
+        }
        }
       },
       "required": [
+       "transcript",
        "word_ids"
-      ]
+      ],
+      "description": "按词删除：切点落在两侧停顿的中点，两侧各需至少一帧余量，否则拒绝（v2.1：增加 transcript 与 boundary_evidence）"
      }
     }
    }

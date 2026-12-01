@@ -22,8 +22,9 @@ version check inside work-version is what makes a stale write impossible.
 
 Compiled operations: set_clip, trim_clip, replace_same_length, insert, remove, reorder,
 mix_audio, edit_caption, set_caption_style, undo_edit (a field-level three-way revert of one
-earlier edit that keeps every later change) and restore_version (the whole document of an
-earlier revision, checked against the frozen objects like any edit). The others in
+earlier edit that keeps every later change), restore_version (the whole document of an
+earlier revision, checked against the frozen objects like any edit), and the word-level
+trim_words and restore_words against a word-transcript/1 of the clips' source. The others in
 edit-intent/1 are refused with OP_NOT_YET_COMPILED.
 
 Frozen references: captions, audio_tracks, notes, style_bindings, caption_style (whole maps);
@@ -50,6 +51,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import editing_runtime as runtime  # noqa: E402
+import speech_ops  # noqa: E402
 import work_ops  # noqa: E402
 
 DEFAULT_TTL_S = 900
@@ -72,17 +74,15 @@ PARAMS = {  # op: (required, optional, at least one of)
     'adopt_generation': (('task_id', 'result_sha256', 'source_frames', 'target_clip_id'), ('reuse_review',), ()),
     'apply_style_plan': (('style_plan',), (), ()),
     'regrade_layer': (('layer_id', 'params'), (), ()),
-    'restore_words': (('word_ids',), (), ()),
+    'restore_words': (('transcript', 'word_ids'), (), ()),
     'set_component_props': (('instance_id', 'props'), (), ()),
-    'trim_words': (('word_ids',), ('protected_word_ids',), ()),
+    'trim_words': (('transcript', 'word_ids'), ('protected_word_ids', 'boundary_evidence'), ()),
 }
 NOT_YET = {
     'adopt_generation': '生成结果的采用走 generation-task 账本与复用复核，写入通道暂不编译',
     'apply_style_plan': '风格方案的应用尚未接入写入通道',
     'regrade_layer': '调色层修改尚未接入写入通道',
-    'restore_words': '按词恢复需要转写对齐，尚未接入写入通道',
     'set_component_props': '组件属性尚未接入写入通道',
-    'trim_words': '按词删减需要转写对齐，尚未接入写入通道',
 }
 MAPS = ('captions', 'audio_tracks', 'notes', 'style_bindings')
 EMPTY_DIFF = {'clips': {'changed': [], 'shifted': [], 'added': [], 'removed': []},
@@ -544,6 +544,249 @@ def _anchored(doc, clip_ids):
     return caps + audio
 
 
+# ---------------------------------------------------------------- word-level edits
+
+def _load_transcript(store, ref, tools):
+    """A word-transcript/1 file named by the intent, checked by hash and by transcript-import's rules."""
+    if not (isinstance(ref, dict) and set(ref) == {'path', 'sha256'} and isinstance(ref['path'], str)
+            and isinstance(ref['sha256'], str) and VERSION.fullmatch(ref['sha256'])):
+        raise Rejection('INTENT_INVALID', ['params.transcript 需要 path 与 sha256'])
+    path = Path(ref['path'])
+    path = path if path.is_absolute() else Path(store).parent / path
+    if not path.is_file():
+        raise Rejection('TRANSCRIPT_FILE_MISSING', [ref['path']], ['核对转写文件路径'])
+    if runtime.sha256(path) != ref['sha256']:
+        raise Rejection('TRANSCRIPT_HASH_MISMATCH', [ref['path']], ['转写文件已变化，重新读取后重提'])
+    try:
+        document = json.loads(path.read_text(encoding='utf-8'))
+        speech_ops.validate_transcript(document, tools)
+    except (ValueError, OSError, runtime.ContractError) as exc:
+        raise Rejection('TRANSCRIPT_INVALID', [str(exc)[:200]], ['按 word-transcript/1 修正转写']) from exc
+    if document['timing'] == 'estimated':
+        raise Rejection('ESTIMATED_WORD_TIMES_NOT_EDIT_BOUNDARIES', ['timing=estimated'],
+                        ['先做对齐（model-aligned）或人工核对（human-checked）', '改为整句、整段的修改（remove、trim_clip）'])
+    return document
+
+
+def _word_setup(doc, p, transcript):
+    words = transcript['words']
+    by_id = {w['id']: w for w in words}
+    ids = _ids(p['word_ids'], 'word_ids', 1)
+    unknown = [w for w in ids if w not in by_id]
+    if unknown:
+        raise Rejection('WORD_UNKNOWN', unknown, ['用 transcript_words 查看词编号'])
+    sha = transcript['source']['sha256']
+    sources = doc['plan']['sources']
+    same = lambda clip: sources[clip['source_id']]['sha256'] == sha  # noqa: E731
+    return words, by_id, ids, same
+
+
+def _contains(clip, word):
+    return _f(clip['start']) <= _f(word['start']) and _f(word['end']) <= _f(clip['end'])
+
+
+def _covered(doc, transcript, word):
+    sha = transcript['source']['sha256']
+    sources = doc['plan']['sources']
+    return any(sources[c['source_id']]['sha256'] == sha and _contains(c, word) for c in doc['plan']['clips'])
+
+
+def _trim_words(doc, p, transcript, digest):
+    """Cut each run of removed words out of its clip, midway in the pauses on both sides.
+
+    A cut needs one frame of room between it and every kept word on each side, so frame
+    rounding can neither clip a kept word nor leave a sliver of a removed one. Captions and
+    anchored sound keep their picture: their times are re-anchored to the part they now
+    start in; caption text is not rewritten."""
+    words, by_id, ids, same = _word_setup(doc, p, transcript)
+    protected = p.get('protected_word_ids', [])
+    if protected:
+        _ids(protected, 'protected_word_ids', 1)
+        unknown = [w for w in protected if w not in by_id]
+        if unknown:
+            raise Rejection('WORD_UNKNOWN', unknown, ['用 transcript_words 查看词编号'])
+    hit = sorted(set(protected) & set(ids))
+    if hit:
+        raise Rejection('PROTECTED_WORD_DELETED', hit, ['从删词清单中去掉这些词', '请用户解除对这些词的保护'])
+    frame = 1 / Fraction(str(doc['plan']['fps']))
+    clips = doc['plan']['clips']
+    order = [c['id'] for c in clips]
+    holders = {}
+    for wid in ids:
+        word = by_id[wid]
+        inside = [i for i, c in enumerate(clips) if same(c) and _contains(c, word)]
+        if not inside:
+            crossing = [c['id'] for c in clips if same(c) and _f(c['start']) < _f(word['end']) and _f(word['start']) < _f(c['end'])]
+            raise Rejection('WORD_CROSSES_CLIP_BOUNDARY' if crossing else 'WORD_NOT_IN_TIMELINE', [wid] + crossing,
+                            ['用 transcript_words 确认这个词在时间线里', '整段的修改用 trim_clip'])
+        if len(inside) > 1:
+            raise Rejection('WORD_IN_SEVERAL_CLIPS', [wid] + [clips[i]['id'] for i in inside], ['先确定要删哪一处'])
+        holders.setdefault(inside[0], []).append(wid)
+    tight, extra_checks, kept = [], [], []
+    rebuilt = {}
+    for index, removed in sorted(holders.items()):
+        clip = clips[index]
+        if _f(clip.get('speed', 1)) != 1:
+            raise Rejection('SPEED_CLIP_WORD_EDIT_UNSUPPORTED', ['clips.' + clip['id']], ['先把速度改回 1，或整段修改'])
+        start, end = _f(clip['start']), _f(clip['end'])
+        local = [w for w in words if _contains(clip, w)]
+        kept += [w['id'] for w in local if w['id'] not in removed]
+        cuts, i = [], 0
+        while i < len(local):
+            if local[i]['id'] not in removed:
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(local) and local[j + 1]['id'] in removed:
+                j += 1
+            before = local[i - 1] if i > 0 else None
+            after = local[j + 1] if j + 1 < len(local) else None
+            first_w, last_w = local[i], local[j]
+            if before is not None and _f(first_w['start']) - _f(before['end']) < 2 * frame:
+                tight.append(before['id'] + '|' + first_w['id'])
+            if after is not None and _f(after['start']) - _f(last_w['end']) < 2 * frame:
+                tight.append(last_w['id'] + '|' + after['id'])
+            cut_a = (_f(before['end']) + _f(first_w['start'])) / 2 if before is not None else start
+            cut_b = (_f(last_w['end']) + _f(after['start'])) / 2 if after is not None else end
+            cuts.append((cut_a, cut_b))
+            i = j + 1
+        parts, cursor = [], start
+        for a, b in cuts:
+            parts.append((cursor, a))
+            cursor = b
+        parts.append((cursor, end))
+        parts = [(a, b) for a, b in parts if b - a >= frame]
+        if not parts:
+            raise Rejection('USE_REMOVE', ['clips.' + clip['id']], ['这段里的词全部要删时，用 remove 删掉整段'])
+        rebuilt[index] = (clip, parts)
+    if tight:
+        raise Rejection('JOIN_TOO_TIGHT', tight, ['连同相邻的词一起删，让切点落在更长的停顿里', '保留这个词', '换一遍 take'])
+    new_clips, renamed = [], {}
+    for index, clip in enumerate(clips):
+        if index not in rebuilt:
+            new_clips.append(clip)
+            continue
+        clip, parts = rebuilt[index]
+        ids_here = []
+        for k, (a, b) in enumerate(parts):
+            part_id, n = clip['id'] if k == 0 else f"{clip['id']}-{k + 1}", k + 1
+            while part_id in order and k > 0:
+                n += 1
+                part_id = f"{clip['id']}-{n}"
+            ids_here.append(part_id)
+            new_clips.append({**clip, 'id': part_id, 'start': _out(a), 'end': _out(b)})
+        renamed[clip['id']] = (ids_here, parts, _f(clip['start']), _f(clip['end']))
+    doc['plan']['clips'] = new_clips
+    removed_text = {by_id[w]['text'].strip() for w in ids}
+    for cid, cue in doc['captions'].items():
+        if cue['clip_id'] not in renamed:
+            continue
+        part_ids, parts, start, end = renamed[cue['clip_id']]
+        a, b = start + _f(cue['start']), start + _f(cue['end'])
+        if b > end:
+            raise Rejection('CAPTION_SPANS_CLIPS', ['captions.' + cid], ['先把这条字幕改短，让它落在一段里'])
+        placed = _place(parts, a, b)
+        if placed is None:
+            raise Rejection('CAPTION_IN_REMOVED_REGION', ['captions.' + cid],
+                            ['这条字幕只覆盖被删的词：先用 edit_caption 移到保留的部分，或请用户确认删除字幕'])
+        k, rel_a, rel_b = placed
+        cue.update(clip_id=part_ids[k], start=_out(rel_a), end=_out(rel_b))
+        stale = sorted(t for t in removed_text if t and t in cue['text'])
+        if stale:
+            extra_checks.append({'name': 'caption-text:' + cid, 'status': 'not-run',
+                                 'detail': '字幕仍含被删的词：' + '、'.join(stale) + '；需要时用 edit_caption 改字'})
+    for aid, track in doc['audio_tracks'].items():
+        if track['anchor_clip_id'] not in renamed:
+            continue
+        part_ids, parts, start, end = renamed[track['anchor_clip_id']]
+        placed = _place(parts, start + _f(track['offset']), None)
+        if placed is None:
+            raise Rejection('AUDIO_ANCHOR_IN_REMOVED_REGION', ['audio_tracks.' + aid], ['先把这条声音改挂到保留的部分'])
+        k, rel_a, _ = placed
+        track.update(anchor_clip_id=part_ids[k], offset=_out(rel_a))
+    evidence = p.get('boundary_evidence')
+    if evidence is None:
+        extra_checks.append({'name': 'boundary-evidence', 'status': 'not-run', 'detail': '接点没有波形或听检记录；交付前需听检'})
+    else:
+        if not (isinstance(evidence, dict) and set(evidence) == {'method', 'artifact'}
+                and evidence['method'] in ('waveform-review', 'listening-review', 'alignment-review')):
+            raise Rejection('INTENT_INVALID', ['params.boundary_evidence 需要 method 与 artifact'])
+        extra_checks.append({'name': 'boundary-evidence', 'status': 'pass',
+                             'detail': evidence['method'] + '；只核对了记录文件身份，未代替听检'})
+    footprint = sorted({cid for ids_here, *_ in renamed.values() for cid in ids_here})
+    first = min(order.index(cid) for cid in renamed)
+    times = [{'id': w['id'], 'start': w['start'], 'end': w['end']} for w in words if w['id'] in set(ids) | set(kept)]
+    return footprint, first, {'word_edit': {'source_sha256': transcript['source']['sha256'], 'removed': ids,
+                                            'kept': kept}, 'word_times': times, 'checks': extra_checks}
+
+
+def _place(parts, a, b):
+    """Map a source interval inside one clip onto its kept parts: (part index, start, end) with
+    start relative to that part and end on the joined timeline; None when nothing remains."""
+    lengths = [y - x for x, y in parts]
+    start_k = next((k for k, (x, y) in enumerate(parts) if a < y), None)
+    if start_k is None:
+        return None
+    a = max(a, parts[start_k][0])
+    if b is None:
+        return start_k, a - parts[start_k][0], None
+    end_k = next((k for k in range(len(parts) - 1, -1, -1) if b > parts[k][0]), None)
+    if end_k is None or end_k < start_k:
+        return None
+    b = min(b, parts[end_k][1])
+    offset = sum(lengths[start_k:end_k]) + (b - parts[end_k][0])
+    rel_a = a - parts[start_k][0]
+    if offset <= rel_a:
+        return None
+    return start_k, rel_a, offset
+
+
+def _restore_words(doc, p, transcript):
+    """Rejoin the two parts a word cut split, when every removed word between them is restored."""
+    words, by_id, ids, same = _word_setup(doc, p, transcript)
+    if all(_covered(doc, transcript, by_id[w]) for w in ids):
+        raise Rejection('NO_CHANGE', ids, ['这些词已在时间线里'])
+    clips = doc['plan']['clips']
+    order = [c['id'] for c in clips]
+    pairs = {}
+    for wid in ids:
+        word = by_id[wid]
+        if _covered(doc, transcript, word):
+            raise Rejection('WORD_NOT_REMOVED', [wid], ['只列出被删掉的词'])
+        found = [i for i in range(len(clips) - 1) if same(clips[i]) and same(clips[i + 1])
+                 and _f(clips[i]['end']) <= _f(word['start']) and _f(word['end']) <= _f(clips[i + 1]['start'])
+                 and _f(clips[i].get('speed', 1)) == 1 and _f(clips[i + 1].get('speed', 1)) == 1]
+        if not found:
+            raise Rejection('RESTORE_LOCATION_UNKNOWN', [wid], ['这个词不在两段相邻片段的切口里：用 insert 放回这段'])
+        pairs.setdefault(found[0], []).append(wid)
+    restored = []
+    for index in sorted(pairs, reverse=True):
+        left, right = clips[index], clips[index + 1]
+        gap = [w['id'] for w in words if _f(left['end']) <= _f(w['start']) and _f(w['end']) <= _f(right['start'])]
+        missing = [w for w in gap if w not in pairs[index]]
+        if missing:
+            raise Rejection('RESTORE_PARTIAL_GAP_UNSUPPORTED', missing,
+                            ['把同一切口里的词一起恢复：' + '、'.join(gap), '恢复后再删掉不要的词'])
+        if left.get('gain_db') != right.get('gain_db') or bool(left.get('mute')) != bool(right.get('mute')):
+            raise Rejection('RESTORE_PARTS_DIFFER', ['clips.' + left['id'], 'clips.' + right['id']], ['先把两段的音量与静音设成一致'])
+        shift = _f(right['start']) - _f(left['start'])
+        left['end'] = right['end']
+        for cue in doc['captions'].values():
+            if cue['clip_id'] == right['id']:
+                cue.update(clip_id=left['id'], start=_out(_f(cue['start']) + shift), end=_out(_f(cue['end']) + shift))
+        for track in doc['audio_tracks'].values():
+            if track['anchor_clip_id'] == right['id']:
+                track.update(anchor_clip_id=left['id'], offset=_out(_f(track['offset']) + shift))
+        del clips[index + 1]
+        restored += gap
+    touched = sorted({order[i] for i in pairs} | {order[i + 1] for i in pairs})
+    checks = [{'name': 'caption-text', 'status': 'not-run', 'detail': '字幕文字不会自动补回恢复的词；需要时用 edit_caption'}]
+    times = [{'id': w['id'], 'start': w['start'], 'end': w['end']} for w in words if w['id'] in set(restored)]
+    return touched, min(pairs), {'word_edit': {'source_sha256': transcript['source']['sha256'], 'restored': sorted(restored),
+                                              'kept': []}, 'word_times': times, 'checks': checks}
+
+
+
 def _undo(doc, before, after, sequence):
     """Revert one earlier edit (before -> after) on the head copy `doc`, field by field.
 
@@ -569,7 +812,7 @@ def _undo(doc, before, after, sequence):
             problems.append('plan.' + key)
     if problems:
         raise Rejection('UNDO_SCOPE_UNSUPPORTED', problems,
-                        ['用 work-version restore 恢复整版（会覆盖之后的修改）', '写一个明确的反向意图'])
+                        ['删词的撤销用 restore_words', '用 restore_version 恢复整版（会覆盖之后的修改）', '写一个明确的反向意图'])
     changes = []
     old_clips = {c['id']: c for c in before['plan']['clips']}
     new_clips = {c['id']: c for c in after['plan']['clips']}
@@ -615,7 +858,7 @@ def _undo(doc, before, after, sequence):
     return reverted
 
 
-def compile_intent(intent, head_doc, store, digest, history=None):
+def compile_intent(intent, head_doc, store, digest, history=None, transcript=None):
     """Apply the intent to a copy of the head document.
 
     Returns (candidate, footprint clip ids, freeze plan, extra) where the freeze plan names the
@@ -629,7 +872,12 @@ def compile_intent(intent, head_doc, store, digest, history=None):
     order = [c['id'] for c in clips]
     keep_length = op in ('set_clip', 'replace_same_length', 'mix_audio', 'edit_caption', 'reorder', 'set_caption_style')
     footprint, first, last, extra = [], None, None, {}
-    if op == 'restore_version':
+    if op in ('trim_words', 'restore_words'):
+        work = _trim_words if op == 'trim_words' else _restore_words
+        footprint, first, word_extra = (work(doc, p, transcript, digest) if op == 'trim_words' else work(doc, p, transcript))
+        keep_length = False
+        extra.update(word_extra)
+    elif op == 'restore_version':
         doc = copy.deepcopy(history[1])
         footprint = sorted({c['id'] for c in head_doc['plan']['clips'] + doc['plan']['clips']})
         keep_length, first = False, 0
@@ -826,6 +1074,18 @@ def postconditions(intent, doc, proposal):
             out.append(('gain_db', same(track['gain_db'], p['gain_db'])))
         if track is not None and 'envelope' in p:
             out.append(('envelope', track.get('envelope') == p['envelope']))
+    elif op in ('trim_words', 'restore_words'):
+        edit = proposal['word_edit']
+        sources = doc['plan']['sources']
+        spans = [(_f(c['start']), _f(c['end'])) for c in doc['plan']['clips']
+                 if sources[c['source_id']]['sha256'] == edit['source_sha256']]
+        words = {w['id']: w for w in proposal['word_times']}
+        inside = lambda w: any(a <= _f(w['start']) and _f(w['end']) <= b for a, b in spans)  # noqa: E731
+        touches = lambda w: any(a < _f(w['end']) and _f(w['start']) < b for a, b in spans)  # noqa: E731
+        for wid in edit.get('removed', []):
+            out.append(('removed ' + wid, not touches(words[wid])))
+        for wid in edit.get('restored', []) + edit['kept']:
+            out.append(('in timeline ' + wid, inside(words[wid])))
     elif op == 'restore_version':
         out.append(('document equals revision %d' % p['sequence'],
                     runtime.fingerprint(doc) == proposal['restored_document_sha256']))
@@ -902,7 +1162,11 @@ def _build(store, intent, digest, head, tools, folder):
         if type(sequence) is not int or not 1 <= sequence < head['sequence']:
             raise Rejection('RESTORE_TARGET_UNKNOWN', [f'sequence={sequence}'], ['用 work_history 查看可恢复的版本'])
         history = (None, _read(store, sequence)['document'])
-    candidate, footprint, freeze, extra = compile_intent(intent, head['document'], store, digest, history)
+    transcript = None
+    if intent['op'] in ('trim_words', 'restore_words'):
+        transcript = _load_transcript(store, intent['params']['transcript'], tools)
+    candidate, footprint, freeze, extra = compile_intent(intent, head['document'], store, digest, history, transcript)
+    word_checks = extra.pop('checks', [])
     checks, conflicts, unknown = frozen_conflicts(head['document'], candidate, intent['frozen'])
     if unknown:
         raise Rejection('FROZEN_REF_UNKNOWN', unknown, ['核对任务单的冻结对象，引用必须指向作品中现有的对象'],
@@ -945,6 +1209,7 @@ def _build(store, intent, digest, head, tools, folder):
         {k: v for k, v in scope.items() if v not in ([], False)}, ensure_ascii=False, sort_keys=True)})
     if freeze['freeze_duration']:
         checks.append({'name': 'duration', 'status': 'pass', 'detail': f'{dry["old_frames"]} 帧不变'})
+    checks += word_checks
     for kind, ids, changed in (('captions', dry['caption_revalidation_declared'], dry['captions']),
                                ('audio_tracks', dry['audio_revalidation_declared'], dry['audio_tracks']),
                                ('visual_layers', dry['visual_revalidation_declared'], dry['visual_layers'])):

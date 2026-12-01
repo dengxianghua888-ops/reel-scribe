@@ -30,10 +30,10 @@ description: 影述剪辑技能库入口（架构 v2）：常驻硬规则与工�
 | work | 读作品、历史、差异；撤销某次修改 | `work_read`、`work_history`、`work_diff`、`work_undo_edit` |
 | edit | 提议、提交、一步修改、等长替换 | `edit_propose`、`edit_commit`、`edit_apply`、`edit_replace_same_length` |
 | render · review | 预览（含未提交的提议）、程序检查 | `render_preview`、`review_check` |
-| media | 看素材规格与画面 | `media_inspect`、`media_frames` |
+| media · transcript | 看素材规格与画面；查逐词稿的词编号 | `media_inspect`、`media_frames`、`transcript_words` |
 | style · guide | 检索风格卡；检索场景卡与方法卡 | `style_search`、`guide_search` |
 
-其余操作用 `describe` 查参数，用 `invoke` 调用。`edit_apply` 的 `op`：`set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`、`set_caption_style`、`undo_edit`、`restore_version`。
+其余操作用 `describe` 查参数，用 `invoke` 调用。`edit_apply` 的 `op`：`set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`、`set_caption_style`、`undo_edit`、`restore_version`、`trim_words`、`restore_words`。
 
 ## 场景卡与方法卡
 

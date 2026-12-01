@@ -393,12 +393,19 @@ def _intent(session, store, op_name, params, args):
 
 
 def _fill_sources(session, params):
-    """Accept a workspace-relative path for a source file; the runtime fills the hash."""
+    """Accept workspace-relative paths for source, transcript and evidence files; the runtime fills the hashes."""
     params = copy.deepcopy(params)
-    source = params.get('source') if isinstance(params, dict) else None
+    if not isinstance(params, dict):
+        return params
+    path_of = lambda value: value['path'] if isinstance(value, dict) else value  # noqa: E731
+    source = params.get('source')
     if isinstance(source, dict) and 'file' in source:
-        raw = source['file']['path'] if isinstance(source['file'], dict) else source['file']
-        source['file'] = session.ref(raw, 'params.source.file')
+        source['file'] = session.ref(path_of(source['file']), 'params.source.file')
+    if 'transcript' in params:
+        params['transcript'] = session.ref(path_of(params['transcript']), 'params.transcript')
+    evidence = params.get('boundary_evidence')
+    if isinstance(evidence, dict) and 'artifact' in evidence:
+        evidence['artifact'] = session.ref(path_of(evidence['artifact']), 'params.boundary_evidence.artifact')
     return params
 
 
@@ -419,7 +426,8 @@ INTENT_PARAMS_HELP = (
     'replace_same_length {target_clip_id, source:{file: path | source_id, start, end}, audio_policy: take-new|mute}; '
     'insert {source, after_clip_id|null, audio_policy}; remove {clip_ids, ripple: true}; reorder {clip_ids in new order}; '
     'mix_audio {track_id, gain_db?, envelope?}; edit_caption {caption_id, text?, start?, end?}; '
-    'set_caption_style {font_size?, margin_v?, color_rgb?}; undo_edit {sequence}; restore_version {sequence} (whole earlier version)')
+    'set_caption_style {font_size?, margin_v?, color_rgb?}; undo_edit {sequence}; restore_version {sequence} (whole earlier version); '
+    'trim_words {transcript: path, word_ids, protected_word_ids?, boundary_evidence?}; restore_words {transcript: path, word_ids}')
 EDIT_ARGS = {'work': WORK, 'op': {'type': 'string', 'enum': INTENT_OPS}, 'params': {'type': 'object', 'description': INTENT_PARAMS_HELP},
              'frozen': FROZEN, 'note': NOTE, 'edit_id': EDIT_ID,
              'base_version': {'type': 'string', 'description': 'Defaults to the version you last read'}}
@@ -628,6 +636,39 @@ def transcript_import(session, args, **run):
     result = receipt.get('result', {})
     return {'word_count': result.get('word_count'), 'duration_s': result.get('duration'), 'timing': result.get('timing'),
             'revision': result.get('revision'), 'recognition_accuracy': 'NOT_VERIFIED'}
+
+
+@op('transcript_words', 'transcript', 'List the words of a word transcript with ids and source seconds, and whether '
+    'each is in the current timeline. Use the ids for trim_words and restore_words.',
+    {'path': {'type': 'string', 'description': 'Workspace-relative word-transcript/1 JSON'}, 'work': WORK,
+     'start': {'type': 'number', 'minimum': 0}, 'end': {'type': 'number', 'exclusiveMinimum': 0},
+     'contains': {'type': 'string', 'description': 'Only words whose text contains this'},
+     'limit': {'type': 'integer', 'minimum': 1, 'maximum': 1000}},
+    listed=True, access='read', backends=['transcript-import'], required=['path'])
+def transcript_words(session, args, **_):
+    path = session.path(args['path'])
+    try:
+        transcript = json.loads(path.read_text(encoding='utf-8'))
+        words, source = transcript['words'], transcript['source']
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ToolError('TRANSCRIPT_UNREADABLE', str(exc)) from exc
+    spans = []
+    works = session.works()
+    if works and (args.get('work') or len(works) == 1):
+        document = _read(session.store(args.get('work')))['document']
+        spans = [(_f(c['start']), _f(c['end'])) for c in document['plan']['clips']
+                 if document['plan']['sources'][c['source_id']]['sha256'] == source.get('sha256')]
+    rows = []
+    for word in words:
+        if 'start' in args and word['end'] <= args['start'] or 'end' in args and word['start'] >= args['end']:
+            continue
+        if args.get('contains') and args['contains'] not in word['text']:
+            continue
+        rows.append({'id': word['id'], 'text': word['text'], 'start': word['start'], 'end': word['end'],
+                     'in_timeline': any(a <= _f(word['start']) and _f(word['end']) <= b for a, b in spans) if spans else None})
+    limit = args.get('limit', 200)
+    return {'timing': transcript.get('timing'), 'source': session.show(source.get('path', '')), 'total': len(rows),
+            'words': rows[:limit], **({'note': 'estimated times cannot be cut points'} if transcript.get('timing') == 'estimated' else {})}
 
 
 def _catalogs(root):

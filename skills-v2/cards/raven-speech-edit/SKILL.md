@@ -37,14 +37,16 @@ description: 基于已有口播、知识讲解或正式发言素材做语义精�
 3. **风格。** `style_search` 在口播风格卡里找方向，把“自然、紧凑、犀利、陪伴”落实到选段、结构、例子、停顿与声音规则。风格不授权改写原声。
 4. **语义选择。** 按 [语义与声学规则](../../../workflows/raven-speech-edit/references/semantic-editing.md) 区分纯填充、语气词、重复 take、自我修正、必要限定与有意停顿。每处保留与删除都写明 word_id、源范围与理由。删改后通读：主语与指代、条件范围、因果、观点强度、例子对应。
 5. **接点。** 逐个复核删除后的接点：原声起止、爆破音与尾音、气口、重叠说话、手势与视线。空间不够时保留该词、删完整残句或换一遍 take，不为凑删词清单硬剪。模型词时间不足时读 [中文独立对齐](../../../workflows/raven-speech-edit/references/chinese-alignment.md)。
-6. **进入作品。** 见下一节“执行路径现状”。
+6. **进入作品。** 见下一节“执行路径”。
 7. **包装与声音。** 画面只在帮助解释、展示证据或调节奏时加，读 [解释画面协议](../../../workflows/raven-speech-edit/references/explanatory-layers.md)。已有音乐的音量用 `edit_apply`（`mix_audio`）；人声可懂优先，不把整片压低当作避让。
 8. **预览与检查。** `render_preview` 出片，`review_check` 做程序检查，再按 [评测规则](../../../workflows/raven-speech-edit/references/evaluation.md) 核对残字、含义、同步、字幕与听感。程序检查通过不等于听过。
 
-## 执行路径现状（2026-11-30）
+## 执行路径
 
-- **段落级修改**（整句、整段的删除、替换、重排、裁切）：`edit_apply` 的 `remove`、`trim_clip`、`reorder`、`replace_same_length`，完整经过写入通道：冻结检查、版本比对、读回与回执。
-- **词级修改**（按 word_id 删词、恢复词）：`trim_words`、`restore_words` 尚未接入写入通道。新作品可先用 `speech-plan-compile` 编译计划（经 `describe` 中的直接请求），再建立作品；建立作品不是修改。已有作品的词级修改目前不提交，交付删改清单（word_id、源范围、理由）作为方案，并告诉用户这一步暂不能直接执行。
+- **段落级修改**（整句、整段的删除、替换、重排、裁切）：`edit_apply` 的 `remove`、`trim_clip`、`reorder`、`replace_same_length`。
+- **词级修改**：先用 `transcript_words` 查词编号与是否在时间线里，再 `edit_apply` 的 `trim_words`（`transcript`、`word_ids`、`protected_word_ids`，有波形或听检记录时附 `boundary_evidence`），恢复用 `restore_words`。切点落在被删词两侧停顿的中点；两侧停顿不到两帧时拒绝（`JOIN_TOO_TIGHT`），按 `relaxable` 连同相邻词一起删、保留该词或换一遍 take。保护词被列入删除时拒绝。字幕时间会跟着保留的画面走，但字幕文字不会自动改：回执里 `caption-text:` 检查列出仍含被删词的字幕，用 `edit_caption` 改字。同一切口里的词要一起恢复。
+- 估计时间（`timing: estimated`）的逐词稿不能当切点，先对齐或改做段落级修改。
+- 新作品可先用 `speech-plan-compile` 编译计划（经 `describe` 中的直接请求），再建立作品；建立作品不是修改。
 - 跨轮要保持的保护项按 [作品合同](../../../contracts/work-contract.md) 登记；普通缩短不能连保护一起删掉。
 
 ## 退出条件

@@ -23,6 +23,7 @@
 - **重放**：同一 `edit_id` 与同一意图返回原回执，`outcome` 为 `replayed`，不再写入；同一 `edit_id` 换了意图返回 `EDIT_ID_INTENT_MISMATCH`。拒绝对该意图是终局，再次提交返回同一拒绝回执。
 - **账本**：放在作品旁的 `<store>.channel/`，作品 SQLite 的格式不变。提交后、记账前中断时，下次提交按候选哈希在作品历史中找回已落地的版本，不会写两次。
 - **撤销与丢弃**：`undo_edit {sequence}` 按字段三方比较撤销一次较早的提交，保留之后的修改，冲突时拒绝；`restore_version {sequence}` 整版回退，作为新版本提交并检查冻结对象；`edit.discard` 丢弃未提交的提议，记为 `DISCARDED` 拒绝回执，该 `edit_id` 不能再用。
+- **按词删改**：`trim_words` 与 `restore_words` 带逐词稿文件；切点在两侧停顿的中点，两侧各需至少一帧余量，否则 `JOIN_TOO_TIGHT`；保护词被删为 `PROTECTED_WORD_DELETED`；估计时间的稿子为 `ESTIMATED_WORD_TIMES_NOT_EDIT_BOUNDARIES`。
 - **冻结引用**：整组（`captions`、`audio_tracks`、`notes`、`style_bindings`、`caption_style`），单个对象（`captions.<id>`、`audio_tracks.<id>`、`notes.<key>`、`sources.<id>`），片段内容与相对顺序（`clips:c1..c4`、`clips:c1,c3`），时间线位置（`positions:c3..c5`）与总时长（`duration`）。冲突写到字段，如 `audio_tracks.music.gain_db`、`positions.c3`、`duration:10->8`。
 - **工具组**：R1.3 的 `runtime/tool_groups.py` 把通道包装成 `edit_propose`、`edit_commit`、`edit_apply`、`edit_replace_same_length`、`work_undo_edit` 等工具，由运行时补齐 `schema`、`work_id`、`base_version`（会话上次读到的版本）与源文件哈希，并持有租约。
 
