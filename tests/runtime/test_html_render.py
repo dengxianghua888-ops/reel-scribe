@@ -72,7 +72,10 @@ def test_render_refuses_a_rule_breaking_component(tmp_path):
 @pytest.mark.skipif(not html_render.available(), reason='renderer not installed: (cd tools/html-render && npm ci --ignore-scripts)')
 def test_offline_render_is_byte_identical_across_runs_and_workers(tmp_path):
     tools = runtime.Tools()
+    before = {str(p.relative_to(CARD)): runtime.sha256(p) for p in CARD.rglob('*') if p.is_file()}
     one = html_render.render(CARD, tmp_path / 'one.mp4', 25, tools)
+    after = {str(p.relative_to(CARD)): runtime.sha256(p) for p in CARD.rglob('*') if p.is_file()}
+    assert after == before, 'rendering must not write into the component (HyperFrames keeps .hyperframes/ history there)'
     two = html_render.render(CARD, tmp_path / 'two.mp4', 25, tools, workers=2)
     assert one['video']['sha256'] == two['video']['sha256']
     assert one['renderer']['version'] == html_render.PINNED and one['renderer']['offline'] is True

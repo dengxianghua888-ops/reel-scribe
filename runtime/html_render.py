@@ -5,7 +5,10 @@ The renderer is an optional dependency, installed with
   (cd tools/html-render && npm ci --ignore-scripts)
 and always run offline: telemetry, update checks and auto-install are switched off, the
 browser and FFmpeg paths are given explicitly, and the proxy points nowhere, so a component
-that reaches for the network fails instead of rendering differently.
+that reaches for the network fails instead of rendering differently. HyperFrames keeps edit
+history inside the project (.hyperframes/) and copies of project files in its home cache, so
+each render works on a temporary copy with its cache, history, config and state directories
+inside the same temporary area: the component source and the user's home stay untouched.
 
 Component rules (checked before every render, and by CI without Node):
   - CSS @keyframes or WAAPI only; no GSAP (fetched from a CDN by default, and not under an
@@ -21,6 +24,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,10 +95,17 @@ def available(root=ROOT):
     return bool(cli(root) and browser() and shutil.which('node') and shutil.which('ffmpeg'))
 
 
-def _env(tools):
-    env = {**os.environ, **OFFLINE, 'HYPERFRAMES_BROWSER_PATH': str(browser()), 'PRODUCER_HEADLESS_SHELL_PATH': str(browser()),
-           'HYPERFRAMES_FFMPEG_PATH': tools.ffmpeg, 'HYPERFRAMES_FFPROBE_PATH': tools.ffprobe}
-    return env
+def _env(tools, scratch):
+    """Offline switches, explicit tool paths, and every place HyperFrames writes moved into scratch."""
+    scratch = Path(scratch)
+    places = {'HYPERFRAMES_CACHE_DIR': 'cache', 'HYPERFRAMES_HISTORY_ROOT': 'history', 'HYPERFRAMES_CONFIG_DIR': 'config',
+              'HYPERFRAMES_FONT_CACHE_DIR': 'fonts', 'HYPERFRAMES_EXTRACT_CACHE_DIR': 'extract',
+              'XDG_CACHE_HOME': 'xdg-cache', 'XDG_STATE_HOME': 'xdg-state', 'XDG_CONFIG_HOME': 'xdg-config'}
+    for folder in places.values():
+        (scratch / folder).mkdir(parents=True, exist_ok=True)
+    return {**os.environ, **OFFLINE, **{k: str(scratch / v) for k, v in places.items()},
+            'HYPERFRAMES_BROWSER_PATH': str(browser()), 'PRODUCER_HEADLESS_SHELL_PATH': str(browser()),
+            'HYPERFRAMES_FFMPEG_PATH': tools.ffmpeg, 'HYPERFRAMES_FFPROBE_PATH': tools.ffprobe}
 
 
 def render(project, output, fps, tools, workers=1, root=ROOT):
@@ -104,10 +115,17 @@ def render(project, output, fps, tools, workers=1, root=ROOT):
         raise RenderError('COMPONENT_RULES: ' + '; '.join(problems))
     if not available(root):
         raise RenderError('HTML_RENDERER_UNAVAILABLE: install with (cd tools/html-render && npm ci --ignore-scripts)')
-    entry, env = cli(root), _env(tools)
+    entry = cli(root)
     package = json.loads((entry.parent.parent / 'package.json').read_text(encoding='utf-8'))
     if package.get('version') != PINNED:
         raise RenderError(f'HTML_RENDERER_VERSION: found {package.get("version")}, pinned {PINNED}')
+    with tempfile.TemporaryDirectory(prefix='html-render-') as scratch:
+        copy = Path(scratch) / 'project'
+        shutil.copytree(project, copy, ignore=shutil.ignore_patterns('.hyperframes'))
+        return _render_copy(copy, Path(output), fps, tools, workers, entry, _env(tools, Path(scratch) / 'state'))
+
+
+def _render_copy(project, output, fps, tools, workers, entry, env):
     lint = subprocess.run(['node', str(entry), 'lint', '.', '--json'], cwd=project, env=env, capture_output=True, text=True, timeout=120)
     try:
         report = json.loads(lint.stdout)
@@ -116,7 +134,6 @@ def render(project, output, fps, tools, workers=1, root=ROOT):
     if report.get('errorCount') or report.get('warningCount'):
         findings = '; '.join(f'{f.get("code")}' for f in report.get('findings', []) if f.get('severity') in ('error', 'warning'))
         raise RenderError('HTML_LINT: ' + findings)
-    output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     run = subprocess.run(['node', str(entry), 'render', '.', '-o', str(output), '-f', str(fps), '-w', str(workers),
                           '--no-browser-gpu', '--quiet'], cwd=project, env=env, capture_output=True, text=True, timeout=1800)
