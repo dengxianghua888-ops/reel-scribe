@@ -240,6 +240,7 @@
     "runtime/generation_tasks.py",
     "runtime/highlight_ops.py",
     "runtime/host_bridge.py",
+    "runtime/html_render.py",
     "runtime/local_undo.py",
     "runtime/localization_ops.py",
     "runtime/log_ops.py",

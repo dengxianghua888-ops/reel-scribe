@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "historyId": "6aaf285b-5272-4130-90fe-eeda8156b8a5",
+  "currentRevision": null,
+  "pendingChanges": false,
+  "files": {
+    "fonts/NOTICE.md": {
+      "hash": "160f771fce32e0e5abe4098a55996556fabe07ae857bba1416955b121c23312a",
+      "content": "/root/.cache/hyperframes/history/6aaf285b-5272-4130-90fe-eeda8156b8a5/blobs/16/160f771fce32e0e5abe4098a55996556fabe07ae857bba1416955b121c23312a"
+    },
+    "fonts/OFL.txt": {
+      "hash": "8d516e79ae5c615ec34f59b3a1a266d6666a866243bd625cc3b8b556516e1356",
+      "content": "/root/.cache/hyperframes/history/6aaf285b-5272-4130-90fe-eeda8156b8a5/blobs/8d/8d516e79ae5c615ec34f59b3a1a266d6666a866243bd625cc3b8b556516e1356"
+    },
+    "fonts/card-cjk-subset.otf": {
+      "hash": "6b2e2fb45133eaa38c7439f9fb62e3dfa7956831a73a697e9b7555b2265078cc",
+      "content": "/root/.cache/hyperframes/history/6aaf285b-5272-4130-90fe-eeda8156b8a5/blobs/6b/6b2e2fb45133eaa38c7439f9fb62e3dfa7956831a73a697e9b7555b2265078cc"
+    },
+    "index.html": {
+      "hash": "d791b01d4cd2adf4d70b71bf23d1c04dfff04f19d4b01c6b11d0cc73cf61d559",
+      "content": "/root/.cache/hyperframes/history/6aaf285b-5272-4130-90fe-eeda8156b8a5/blobs/d7/d791b01d4cd2adf4d70b71bf23d1c04dfff04f19d4b01c6b11d0cc73cf61d559"
+    }
+  },
+  "revisions": {},
+  "checks": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "a9e2c8c7-0220-4d73-8799-3aa3de33fbdf",
+      "completedAt": 1796115862908,
+      "output": "/tmp/pytest-of-root/pytest-58/test_offline_render_is_byte_id0/two.mp4",
+      "status": "completed",
+      "revision": null
+    },
+    "retainedRevisions": []
+  },
+  "pendingArtifactCleanup": []
+}
