@@ -1,0 +1,15 @@
+{
+ "schema": "compliance-signoff/1",
+ "project": "青锋有痕",
+ "episode": "第1集",
+ "confirmed_by": "（示例）项目合规负责人",
+ "confirmed_at": "2026-12-01",
+ "tier": "其他",
+ "waivers": [
+  {
+   "check": "ad-words",
+   "reason": "（示例）“唯一”出自角色台词，不是商品宣传"
+  }
+ ],
+ "note": "示例文件，说明字段用法；不是真实确认。真实文件由合规负责人本人填写。"
+}

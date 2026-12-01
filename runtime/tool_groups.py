@@ -31,6 +31,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import card_index  # noqa: E402
 import editing_runtime as runtime  # noqa: E402
+import review_gates  # noqa: E402
 import write_channel as channel  # noqa: E402
 
 TIERS = ('atomic', 'composite', 'drilldown')
@@ -550,10 +551,16 @@ def _streams(media):
     return video, audio
 
 
-@op('review_check', 'review', 'Program checks on a rendered file against the current version: duration, size, '
-    'audio present and covering the picture, decodes cleanly. Not a content or listening review.',
-    {'work': WORK, 'file': {'type': 'string', 'description': 'Rendered file; defaults to your last render of the current version'}},
-    listed=True, access='read', backends=['media-qc'])
+@op('review_check', 'review', 'Program gates on a render: B0 (technical, caption timing, loudness), Chinese caption '
+    'typography, and compliance for a release. Technical failures always block; the rest block only a release. '
+    'Not a content or listening review.',
+    {'work': WORK, 'file': {'type': 'string', 'description': 'Rendered file; defaults to your last render of the current version'},
+     'purpose': {'type': 'string', 'enum': list(review_gates.PURPOSES), 'description': 'Default preview'},
+     'handoff': {'type': 'string', 'description': 'Workspace-relative drama-post-handoff/1; required for a release'},
+     'signoff': {'type': 'string', 'description': "compliance-signoff/1 written by the project's compliance owner"},
+     'audience': {'type': 'string', 'enum': ['adult', 'children']},
+     'loudness': {'type': 'string', 'enum': sorted(review_gates.LOUDNESS)}},
+    listed=True, access='read', backends=['media-qc', 'runtime/review_gates.py'])
 def review_check(session, args, **run):
     store = session.store(args.get('work'))
     head = _read(store)
@@ -563,28 +570,36 @@ def review_check(session, args, **run):
         path = Path(session.renders[(store, head['version'])])
     else:
         raise ToolError('RENDER_FIRST', 'no render of the current version in this session', 'call render_preview first')
-    summary = summarize(head['document'], session)
-    fps = _f(head['document']['plan']['fps'])
-    expected = {'duration': summary['duration_s'], 'duration_tolerance': max(0.1, float(1 / fps)),
-                'width': head['document']['plan']['width'], 'height': head['document']['plan']['height'],
-                'audio_required': True}
-    checks, failed = {}, []
-    try:
-        _run(session, {'operation': 'media-qc', 'source': {'path': str(path), 'sha256': runtime.sha256(path)},
-                       'expected': expected}, 'qc', **run)
-        checks.update({k: True for k in ('duration', 'width', 'height', 'audio', 'decode')})
-    except ToolError as exc:
-        failed.append(exc.message)
-    media = session.tools.probe(str(path))
-    video, audio = _streams(media)
-    tail = None
-    if video and audio and video.get('duration') and audio.get('duration'):
-        tail = float(audio['duration']) >= float(video['duration']) - float(1 / fps)
-        checks['audio_covers_picture'] = tail
-        if not tail:
-            failed.append(f"audio ends at {audio['duration']} s, picture at {video['duration']} s")
-    return {'status': 'PASSED' if not failed else 'FAILED', 'file': session.show(path), 'checks': checks,
-            'failures': failed, 'expected': expected, 'not_reviewed': ['content', 'picture', 'listening']}
+    purpose = args.get('purpose', 'preview')
+    document = head['document']
+    summary = summarize(document, session)
+    plan = document['plan']
+    expected = {'duration': summary['duration_s'], 'width': plan['width'], 'height': plan['height'], 'fps': plan['fps']}
+    captions = summary['captions']
+    b0 = (review_gates.b0_media(session.tools, path, expected, purpose, args.get('loudness', 'streaming')) +
+          review_gates.b0_captions(captions, document['caption_style'], (plan['width'], plan['height']), plan['fps'],
+                                   args.get('audience', 'adult')))
+    gates = [review_gates.gate('B0', b0, purpose), review_gates.gate('typography', review_gates.typography(captions), purpose)]
+    if purpose == 'release' or args.get('handoff'):
+        if not args.get('handoff'):
+            rows = [review_gates.check('handoff', False, '发布需要交接文件（drama-post-handoff/1）里的生成内容声明与交付清单')]
+        else:
+            try:
+                handoff = json.loads(session.path(args['handoff']).read_text(encoding='utf-8'))
+                signoff = review_gates.load_signoff(session.path(args['signoff'])) if args.get('signoff') else None
+            except (OSError, ValueError) as exc:
+                raise ToolError(str(exc).split(':')[0], str(exc), 'check the handoff and sign-off files') from exc
+            rows = review_gates.compliance(handoff, captions, signoff)
+        gates.append(review_gates.gate('compliance', rows, purpose))
+    blocking = {'technical'} | ({'delivery'} if purpose == 'release' else set())
+    failed = [(g['gate'], c) for g in gates for c in g['checks'] if c['status'] == 'fail']
+    line = lambda g, c: f"{g}/{c['name']}" + (f": {c['detail']}" if c.get('detail') else '')  # noqa: E731
+    return {'status': 'FAILED' if any(g['status'] == 'FAILED' for g in gates) else 'PASSED', 'purpose': purpose,
+            'file': session.show(path), 'gates': gates,
+            'failures': [line(g, c) for g, c in failed if c['severity'] in blocking],
+            'advisories': [line(g, c) for g, c in failed if c['severity'] not in blocking],
+            'not_run': sorted({f"{g['gate']}/{c['name']}" for g in gates for c in g['checks'] if c['status'] == 'not-run'}),
+            'not_reviewed': ['content', 'picture', 'listening']}
 
 
 @op('media_inspect', 'media', 'Duration, picture size, frame rate and audio streams of a media file.',

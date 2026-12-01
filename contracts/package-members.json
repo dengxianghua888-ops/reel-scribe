@@ -250,6 +250,7 @@
     "runtime/reframe_ops.py",
     "runtime/requirements-analysis.txt",
     "runtime/result_preview_ops.py",
+    "runtime/review_gates.py",
     "runtime/revision_impact.py",
     "runtime/rubberband_stream.cpp",
     "runtime/shared_timeline.py",

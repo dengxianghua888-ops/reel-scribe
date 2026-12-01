@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / 'runtime'))
 from editing_runtime import fingerprint  # noqa: E402
 
 SCHEMAS = ROOT / 'contracts' / 'schemas'
-NAMES = ('task-spec', 'evidence-record', 'edit-intent', 'write-receipt')
+NAMES = ('task-spec', 'evidence-record', 'edit-intent', 'write-receipt', 'compliance-signoff')
 
 
 def validator(name):
@@ -198,3 +198,13 @@ def test_write_channel_structure_check_agrees_with_the_schema():
         except write_channel.Rejection:
             runtime_ok = False
         assert runtime_ok == valid('edit-intent', case), case
+
+
+def test_compliance_signoff_rules():
+    signoff = example('compliance-signoff.example')
+    unsigned = {k: v for k, v in signoff.items() if k != 'confirmed_by'}
+    assert not valid('compliance-signoff', unsigned)
+    licence = {**signoff, 'waivers': [{'check': 'license-or-filing-no', 'reason': 'later'}]}
+    assert not valid('compliance-signoff', licence), 'a missing filing number cannot be waived'
+    reasonless = {**signoff, 'waivers': [{'check': 'ad-words', 'reason': ''}]}
+    assert not valid('compliance-signoff', reasonless)

@@ -238,7 +238,8 @@ def test_read_first_preview_commit_check_and_discard(workspace):
     rendered = call(session, 'render_preview')
     assert rendered['of'] == 'current version'
     checked = call(session, 'review_check')
-    assert checked['status'] == 'PASSED' and checked['checks']['audio_covers_picture'] is True
+    b0 = {c['name']: c for c in checked['gates'][0]['checks']}
+    assert checked['status'] == 'PASSED' and b0['audio-covers-picture']['status'] == 'pass', checked
     second = call(session, 'edit_propose', op='mix_audio', params={'track_id': 'music', 'gain_db': -20},
                   edit_id='flow-music-0001')
     dropped = call(session, 'invoke', tool='edit_discard', arguments={'edit_id': 'flow-music-0001'})
