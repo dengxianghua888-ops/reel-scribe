@@ -1,0 +1,94 @@
+"""R1.6: the plugin description matches the registry and the default tool surface, and the v2
+activation is checked and rehearsed before M1.
+
+The default surface comes from contracts/tool-surface.json (atomic until M1). The activation
+plan is validated in memory against this repository and then applied to a copy of the files it
+touches; a second activation is refused.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import activate_v2  # noqa: E402
+import check_plugin_surface  # noqa: E402
+
+
+def test_plugin_description_matches_registry_and_default_surface():
+    assert check_plugin_surface.check() == []
+
+
+def test_the_check_catches_drift():
+    plugin = json.loads((ROOT / '.codex-plugin' / 'plugin.json').read_text(encoding='utf-8'))
+    stale = json.loads(json.dumps(plugin, ensure_ascii=False).replace('51 个原子操作', '52 个原子操作'))
+    assert any('52 atomic' in p for p in check_plugin_surface.check(plugin=stale, readmes=False))
+    named = json.loads(json.dumps(plugin, ensure_ascii=False))
+    named['interface']['longDescription'] += '另可调用 run_everything。'
+    assert any('run_everything' in p for p in check_plugin_surface.check(plugin=named, readmes=False))
+    v2 = json.loads((ROOT / 'skills-v2' / 'activation.json').read_text(encoding='utf-8'))['plugin']['longDescription']
+    plugin['interface']['longDescription'] = v2.replace('19 个工具', '25 个工具')
+    assert any('25 tools' in p for p in check_plugin_surface.check(plugin=plugin, tier='drilldown', readmes=False))
+
+
+def test_server_uses_the_configured_default_without_the_variable():
+    default = json.loads((ROOT / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8'))['default_exposure']
+    env = {k: v for k, v in os.environ.items() if not k.startswith('EDITING_')}
+    result = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'mcp_server.py')], text=True, capture_output=True,
+                            input=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}) + '\n', env=env, timeout=60, check=True)
+    names = [t['name'] for t in json.loads(result.stdout.splitlines()[0])['result']['tools']]
+    assert names == check_plugin_surface.surface(ROOT, default)
+
+
+def _activated():
+    return json.loads((ROOT / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8')).get('v2_activated', False)
+
+
+def test_activation_plan_is_valid_and_touches_only_the_listed_files():
+    if _activated():  # after M1 the invariant is that it cannot run twice
+        try:
+            activate_v2.plan()
+            raise AssertionError('a second activation must be refused')
+        except activate_v2.ActivationError as exc:
+            assert str(exc).startswith('ALREADY_ACTIVATED')
+        return
+    writes = activate_v2.plan()
+    assert activate_v2.validate(writes) == []
+    assert sorted(writes) == ['.codex-plugin/plugin.json', 'contracts/tool-surface.json',
+                              'evals/variants/cards-v1/raven-local-revision/SKILL.md',
+                              'evals/variants/cards-v1/raven-speech-edit/SKILL.md',
+                              'evals/variants/entry-long-router/SKILL.md', 'skills/editing-skill-library/SKILL.md',
+                              'workflows/raven-local-revision/SKILL.md', 'workflows/raven-speech-edit/SKILL.md']
+    assert json.loads(writes['contracts/tool-surface.json'])['default_exposure'] == 'drilldown'
+    # The archived long-router entry keeps working from its new folder.
+    assert '](../../../registry/router.md)' in writes['evals/variants/entry-long-router/SKILL.md']
+    assert '](../../contracts/work-contract.md)' in writes['workflows/raven-speech-edit/SKILL.md']
+
+
+def test_rewrite_links_keeps_urls_and_anchors():
+    text = '[a](../x.md#part) [b](https://example.org/y) [c](#local)'
+    moved = activate_v2.rewrite_links(text, 'skills-v2/cards/w/SKILL.md', 'workflows/w/SKILL.md')
+    assert moved == '[a](../../skills-v2/cards/x.md#part) [b](https://example.org/y) [c](#local)'
+
+
+def test_apply_writes_the_plan_once(tmp_path):
+    if _activated():
+        return  # covered by the invariant above
+    writes = activate_v2.plan()
+    for rel in ['skills-v2/activation.json', 'contracts/tool-surface.json', '.codex-plugin/plugin.json',
+                'skills/editing-skill-library/SKILL.md', 'skills-v2/editing-skill-library/SKILL.md',
+                'workflows/raven-speech-edit/SKILL.md', 'workflows/raven-local-revision/SKILL.md',
+                'skills-v2/cards/raven-speech-edit/SKILL.md', 'skills-v2/cards/raven-local-revision/SKILL.md']:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, tmp_path / rel)
+    assert activate_v2.apply(writes, tmp_path) == sorted(writes)
+    for rel, text in writes.items():
+        assert (tmp_path / rel).read_text(encoding='utf-8') == text
+    try:
+        activate_v2.plan(tmp_path)
+        raise AssertionError('a second activation must be refused')
+    except activate_v2.ActivationError as exc:
+        assert str(exc).startswith('ALREADY_ACTIVATED')

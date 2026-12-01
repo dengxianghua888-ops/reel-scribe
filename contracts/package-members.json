@@ -99,6 +99,7 @@
     "contracts/style-preview-contract.md",
     "contracts/style-recipe-contract.md",
     "contracts/text-comparison-contract.md",
+    "contracts/tool-surface.json",
     "contracts/tutorial-contract.md",
     "contracts/visual-layer-contract.md",
     "contracts/work-color-contract.md",

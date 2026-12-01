@@ -103,7 +103,7 @@ Also: [commerce stories](workflows/raven-commerce-story/SKILL.md), [music montag
 
 ## 🧰 Capabilities
 
-Under the workflows sit 52 operations that can also be called on their own. The agent combines them as needed:
+Under the workflows sit 51 operations that can also be called on their own, plus one optional generation adapter. The agent combines them as needed:
 
 | Area | What it covers |
 |---|---|

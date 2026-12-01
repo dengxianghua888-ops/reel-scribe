@@ -36,7 +36,18 @@ import review_gates  # noqa: E402
 import write_channel as channel  # noqa: E402
 
 TIERS = ('atomic', 'composite', 'drilldown')
-DEFAULT_TIER = 'atomic'  # kept until the stage-1 gate (M1); see chapter 08 progress, R1.3
+
+
+def default_tier(root=HERE.parent):
+    """The default exposure from contracts/tool-surface.json (atomic until the stage-1 gate, M1)."""
+    try:
+        tier = json.loads((Path(root) / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8'))['default_exposure']
+    except (OSError, ValueError, KeyError):
+        return 'atomic'
+    return tier if tier in TIERS else 'atomic'
+
+
+DEFAULT_TIER = default_tier()
 MAX_LISTED = 20
 STORE_SUFFIXES = ('.sqlite3', '.sqlite', '.db')
 SCAN_DEPTH = 3

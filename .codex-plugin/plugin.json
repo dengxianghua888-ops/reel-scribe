@@ -1,7 +1,7 @@
 {
   "name": "editing-skill-library",
   "version": "0.1.0",
-  "description": "影述 Reel Scribe：给 AI Agent 的视频剪辑技能库。17 条场景工作流与 52 个原子操作，覆盖素材理解、剪辑方案、调色、字幕、声音和局部修改。",
+  "description": "影述 Reel Scribe：给 AI Agent 的视频剪辑技能库。17 条场景工作流与 51 个原子操作，覆盖素材理解、剪辑方案、调色、字幕、声音和局部修改。",
   "author": {
     "name": "Editing Skill Library Project"
   },
@@ -9,7 +9,7 @@
   "interface": {
     "displayName": "影述 · 剪辑技能库",
     "shortDescription": "让 AI Agent 像剪辑师一样剪视频",
-    "longDescription": "口播、影视解说、教程、访谈、Vlog 等 17 条场景工作流，告诉 Agent 每类内容该怎么剪；52 个原子操作负责素材检查、字幕、声音、调色（一句话调色、胶片质感、相机 Log 与 HDR 转换）和作品版本。本地 stdio MCP 提供 list_skills、diagnose_installation 和 run_operation：列出技能、检查依赖、执行单次原子操作，由 Agent 按工作流编排。依赖与配置见 docs/local-setup.md。",
+    "longDescription": "口播、影视解说、教程、访谈、Vlog 等 17 条场景工作流，告诉 Agent 每类内容该怎么剪；51 个原子操作负责素材检查、字幕、声音、调色（一句话调色、胶片质感、相机 Log 与 HDR 转换）和作品版本。本地 stdio MCP 提供 list_skills、diagnose_installation 和 run_operation：列出技能、检查依赖、执行单次原子操作，由 Agent 按工作流编排。依赖与配置见 docs/local-setup.md。",
     "developerName": "影述 Reel Scribe",
     "category": "Productivity",
     "capabilities": [

@@ -26,8 +26,18 @@ TIERS = ('atomic', 'composite', 'drilldown')
 _SESSION = None
 
 
+def default_exposure():
+    """contracts/tool-surface.json holds the default; a missing or unreadable file means atomic."""
+    try:
+        surface = json.loads((library_root() / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8'))
+        tier = surface.get('default_exposure', 'atomic')
+    except (OSError, ValueError):
+        return 'atomic'
+    return tier if tier in TIERS else 'atomic'
+
+
 def exposure():
-    tier = os.environ.get('EDITING_SKILL_TOOL_EXPOSURE', 'atomic')
+    tier = os.environ.get('EDITING_SKILL_TOOL_EXPOSURE') or default_exposure()
     if tier not in TIERS:
         raise ValueError('TOOL_EXPOSURE_UNKNOWN: set EDITING_SKILL_TOOL_EXPOSURE to atomic, composite or drilldown')
     return tier

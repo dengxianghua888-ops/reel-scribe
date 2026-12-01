@@ -49,7 +49,7 @@ python3 scripts/install_doctor.py --root /absolute/bundle --ffmpeg /absolute/ffm
 
 ## Codex 插件入口
 
-本库根目录同时作为 Codex 插件根：`.codex-plugin/plugin.json` 声明网关 Skill 与 `.mcp.json`，`scripts/mcp_server.py` 是本地 stdio MCP 服务。服务提供 `list_skills`、`diagnose_installation`、`run_operation` 三个真实工具；前两者只读，后者调用现有 `editing_runtime.run`，要求操作目录位于显式 `EDITING_SKILL_WORK_ROOT` 下且尚不存在。请求引用的 Work 数据库、输出文件或账本还可能位于操作目录外，其写入权限依赖宿主沙箱和具体操作合同。插件可列出34个通用原子、1个可选 Agent 适配与16个复杂入口，但不会把复杂判断自动变为原子执行。设置 `EDITING_SKILL_TOOL_EXPOSURE=composite` 或 `drilldown` 时，服务改列分组工具（默认 `atomic` 仍是这三个工具），并要求 `EDITING_SKILL_WORKSPACE` 指向用户工作区，见 docs/local-setup.md。
+本库根目录同时作为 Codex 插件根：`.codex-plugin/plugin.json` 声明网关 Skill 与 `.mcp.json`，`scripts/mcp_server.py` 是本地 stdio MCP 服务。服务提供 `list_skills`、`diagnose_installation`、`run_operation` 三个真实工具；前两者只读，后者调用现有 `editing_runtime.run`，要求操作目录位于显式 `EDITING_SKILL_WORK_ROOT` 下且尚不存在。请求引用的 Work 数据库、输出文件或账本还可能位于操作目录外，其写入权限依赖宿主沙箱和具体操作合同。插件可列出34个通用原子、1个可选 Agent 适配与16个复杂入口，但不会把复杂判断自动变为原子执行。设置 `EDITING_SKILL_TOOL_EXPOSURE=composite` 或 `drilldown` 时，服务改列分组工具（默认档见 `contracts/tool-surface.json`，放行前为 `atomic`，即这三个工具），并要求 `EDITING_SKILL_WORKSPACE` 指向用户工作区，见 docs/local-setup.md。
 
 需要安装体积受控的插件时，可运行 `python3 scripts/build_codex_plugin.py --out /absolute/new-plugin-package`。这个独立输出只复制当前 Skill、合同、registry、runtime、插件清单和 MCP 入口，生成逐文件哈希清单，不复制约 19GB 的历史 `evals/` 资产。它可运行原子请求，但历史评测链接、素材和真人评审页留在权威库中；不能把它称为完整证据离线包。全库可迁移包仍由上面的资源闭合与分发策略流程负责。
 
