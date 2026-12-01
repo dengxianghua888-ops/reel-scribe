@@ -662,6 +662,7 @@ def _trim_words(doc, p, transcript, digest):
     if tight:
         raise Rejection('JOIN_TOO_TIGHT', tight, ['连同相邻的词一起删，让切点落在更长的停顿里', '保留这个词', '换一遍 take'])
     new_clips, renamed = [], {}
+    used_ids = set(order)
     for index, clip in enumerate(clips):
         if index not in rebuilt:
             new_clips.append(clip)
@@ -670,9 +671,10 @@ def _trim_words(doc, p, transcript, digest):
         ids_here = []
         for k, (a, b) in enumerate(parts):
             part_id, n = clip['id'] if k == 0 else f"{clip['id']}-{k + 1}", k + 1
-            while part_id in order and k > 0:
+            while k > 0 and part_id in used_ids:
                 n += 1
                 part_id = f"{clip['id']}-{n}"
+            used_ids.add(part_id)
             ids_here.append(part_id)
             new_clips.append({**clip, 'id': part_id, 'start': _out(a), 'end': _out(b)})
         renamed[clip['id']] = (ids_here, parts, _f(clip['start']), _f(clip['end']))
@@ -699,8 +701,11 @@ def _trim_words(doc, p, transcript, digest):
         if track['anchor_clip_id'] not in renamed:
             continue
         part_ids, parts, start, end = renamed[track['anchor_clip_id']]
-        placed = _place(parts, start + _f(track['offset']), None)
-        if placed is None:
+        anchor_time = start + _f(track['offset'])
+        placed = _place(parts, anchor_time, None)
+        # Caption intervals may be shortened to surviving picture; an audio point may not
+        # silently jump to the next retained frame when its original picture was deleted.
+        if placed is None or (start <= anchor_time < end and not any(a <= anchor_time < b for a, b in parts)):
             raise Rejection('AUDIO_ANCHOR_IN_REMOVED_REGION', ['audio_tracks.' + aid], ['先把这条声音改挂到保留的部分'])
         k, rel_a, _ = placed
         track.update(anchor_clip_id=part_ids[k], offset=_out(rel_a))
