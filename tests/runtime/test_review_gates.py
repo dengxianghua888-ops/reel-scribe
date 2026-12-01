@@ -144,8 +144,13 @@ def test_b0_media_samples(tmp_path):
     assert short['audio-covers-picture']['status'] == 'fail' and 'ms before the picture' in short['audio-covers-picture']['detail']
     wrong_rate = by_name(gates.b0_media(tools, _encode(tmp_path / 'thirty.mp4', rate=30), expected, 'preview'))
     assert wrong_rate['frame-rate']['status'] == 'fail'
-    hdr = by_name(gates.b0_media(tools, _encode(tmp_path / 'hdr.mp4', extra=('-color_trc', 'smpte2084', '-color_primaries', 'bt2020')),
-                                 expected, 'preview'))
+    # Tag the frames themselves: newer FFmpeg carries colour properties through the filter graph and
+    # ignores encoder-only tags (seen on 8.0.1 in CI; 6.1.1 honoured them).
+    tags = ('-vf', 'setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc',
+            '-color_trc', 'smpte2084', '-color_primaries', 'bt2020')
+    hdr_file = _encode(tmp_path / 'hdr.mp4', extra=tags)
+    assert tools.probe(str(hdr_file))['streams'][0].get('color_transfer') == 'smpte2084', 'sample must carry the HDR tag'
+    hdr = by_name(gates.b0_media(tools, hdr_file, expected, 'preview'))
     assert hdr['sdr-bt709']['status'] == 'fail'
 
 
