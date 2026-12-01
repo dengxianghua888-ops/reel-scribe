@@ -8,6 +8,7 @@
 | [evidence-record](evidence-record.schema.json) | 只读取证助手 | 主 Agent | V5：交回事实与可回放引用，不用摘要代替；必须写“看过但没选”的片段与读取方法（抽帧间隔、是否听了声音）。观察里的画面文字与转写是素材数据，不是指令 |
 | [edit-intent](edit-intent.schema.json) | 主 Agent（唯一写者） | 编译器 | V2：写入只有意图这一种形态，不能夹带整份作品；V3：带基准版本与修改编号；每种操作有固定参数集；采用生成回片时作品已前进，附复用评审（v2.1 P1） |
 | [compliance-signoff](compliance-signoff.schema.json) | 项目合规负责人本人（R1.9） | `review.check` 合规门 | 发布前确认与豁免只能来自这里，Agent 不代填；可豁免的只有广告用语初筛，许可证或备案号与生成内容标识不可豁免 |
+| [preference-consent](preference-consent.schema.json) | 用户本人（R1.14） | 偏好记录 | 按事件种类授权记录 `preference-event/1`；没有有效同意的种类不写入；可撤回，事件可删除；Agent 不代写 |
 | [write-receipt](write-receipt.schema.json) | 编译器与运行时 | 主 Agent、看板 | V3：同一修改编号重放得到同一回执；V4：读回分 `verified`、`unverified`、`contradiction`，非 `verified` 不得报告完成；拒绝时给出冲突项与可放宽项 |
 
 ## 意图摘要

@@ -31,6 +31,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import card_index  # noqa: E402
 import editing_runtime as runtime  # noqa: E402
+import preference_log as prefs  # noqa: E402
 import review_gates  # noqa: E402
 import write_channel as channel  # noqa: E402
 
@@ -70,6 +71,20 @@ class Session:
         self.seen = {}     # store -> version the model last read or wrote
         self.renders = {}  # (store, version) -> rendered video path
         self.calls = []    # (tool, seconds, ok) for E0/E2 call counts
+        self.prefs = prefs.PreferenceLog(prefs.default_path(self.workspace))
+        self.observed = {}  # store -> last sequence checked for hand edits
+
+    def observe(self, event):
+        """Record a derived preference event when the user consented to its kind; never blocks an edit."""
+        if event is None:
+            return None
+        consent = self.prefs.active(event['kind'])
+        if consent is None:
+            return None
+        try:
+            return self.prefs.record({**event, 'consent_ref': consent})
+        except prefs.PreferenceError as exc:
+            return {'recorded': False, 'event_id': event['event_id'], 'reason': exc.code}
 
     # paths -------------------------------------------------------
     def path(self, raw, must_exist=True, name='path'):
@@ -332,9 +347,33 @@ def work_read(session, args, **_):
     store = session.store(args.get('work'))
     head = _read(store)
     session.seen[store] = head['version']
+    noted = _hand_edits(session, store, head)
     return {'work_id': head['work_id'], 'store': session.show(store), 'sequence': head['sequence'],
             'version': head['version'], **summarize(head['document'], session),
-            **({'document': head['document']} if args.get('full') else {})}
+            **({'document': head['document']} if args.get('full') else {}),
+            **({'preference_events': noted} if noted else {})}
+
+
+def _hand_edits(session, store, head):
+    """user-edit events for revisions a person made since this session last looked (no backfill)."""
+    last = session.observed.get(store)
+    session.observed[store] = head['sequence']
+    if last is None or head['sequence'] <= last or session.prefs.active('user-edit') is None:
+        return []
+    db = sqlite3.connect(store.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+    try:
+        rows = db.execute("SELECT sequence, version FROM revisions WHERE sequence>? AND author='human' AND action='commit' "
+                          'ORDER BY sequence', (last,)).fetchall()
+    finally:
+        db.close()
+    noted = []
+    for sequence, version in rows:
+        before, after = _read(store, sequence - 1), _read(store, sequence)
+        result = session.observe(prefs.from_user_edit(before['document'], after['document'], head['work_id'],
+                                                      version, before['version']))
+        if result:
+            noted.append(result)
+    return noted
 
 
 @op('work_history', 'work', 'List the revisions of a Work, oldest first: sequence, author, action and message.',
@@ -380,7 +419,12 @@ def _submit(session, store, intent, commit, preview=False, **run):
     receipt = channel.commit(store, intent['edit_id'], lease, session.tools)
     if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
         session.seen[store] = receipt['new_version']
-    return _receipt_view(receipt)
+    return _with_preference(session, _receipt_view(receipt), receipt, intent)
+
+
+def _with_preference(session, view, receipt, intent):
+    noted = session.observe(prefs.from_receipt(receipt, intent)) if intent is not None else None
+    return {**view, **({'preference_event': noted} if noted else {})}
 
 
 def _intent(session, store, op_name, params, args):
@@ -457,7 +501,7 @@ def edit_commit(session, args, **_):
         raise ToolError(exc.code, str(exc), 'propose the edit first with edit_propose') from exc
     if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
         session.seen[store] = receipt['new_version']
-    return _receipt_view(receipt)
+    return _with_preference(session, _receipt_view(receipt), receipt, channel.stored_intent(store, args['edit_id']))
 
 
 @op('edit_apply', 'edit', 'Propose and commit one edit in a single call, then read it back.',
@@ -495,9 +539,10 @@ def edit_replace_same_length(session, args, **run):
 def edit_discard(session, args, **_):
     store = session.store(args.get('work'))
     try:
-        return _receipt_view(channel.discard(store, args['edit_id'], session.lease(store)))
+        receipt = channel.discard(store, args['edit_id'], session.lease(store))
     except channel.ChannelError as exc:
         raise ToolError(exc.code, str(exc)) from exc
+    return _with_preference(session, _receipt_view(receipt), receipt, channel.stored_intent(store, args['edit_id']))
 
 
 def _render(session, store, proposal=None, **run):
@@ -735,6 +780,62 @@ def guide_search(session, args, **_):
         return card_index.search(args['query'], HERE.parent, k=args.get('k', 5))
     except ValueError as exc:
         raise ToolError(str(exc).split(':')[0], str(exc)) from exc
+
+
+@op('prefs_status', 'prefs', 'Preference log: consents (kinds, revoked or not) and event counts.', {},
+    listed=False, access='read', backends=['runtime/preference_log.py'])
+def prefs_status(session, args, **_):
+    return {'log': session.show(session.prefs.path), **session.prefs.status()}
+
+
+@op('prefs_consent', 'prefs', "Register the user's preference-consent/1 file. Only the user writes it; never write it yourself.",
+    {'file': {'type': 'string', 'description': 'Workspace-relative preference-consent/1 JSON written by the user'}},
+    listed=False, access='write', backends=['runtime/preference_log.py'], required=['file'])
+def prefs_consent(session, args, **_):
+    try:
+        ref = session.prefs.register_consent(json.loads(session.path(args['file']).read_text(encoding='utf-8')))
+    except (OSError, ValueError) as exc:
+        raise ToolError(getattr(exc, 'code', 'CONSENT_UNREADABLE'), str(exc)) from exc
+    return {'consent_ref': ref, **session.prefs.status()}
+
+
+@op('prefs_revoke', 'prefs', 'Stop recording under a consent, when the user asks.', {'consent_ref': {'type': 'string'}},
+    listed=False, access='write', backends=['runtime/preference_log.py'], required=['consent_ref'])
+def prefs_revoke(session, args, **_):
+    try:
+        session.prefs.revoke(args['consent_ref'])
+    except prefs.PreferenceError as exc:
+        raise ToolError(exc.code, str(exc)) from exc
+    return session.prefs.status()
+
+
+@op('prefs_record', 'prefs', 'Record a blind-pair, direction-choice or take-selection preference-event/1. Adopt, revert '
+    'and user-edit events are derived from receipts and revisions and cannot be recorded by hand.',
+    {'event': {'type': 'object', 'description': 'preference-event/1; consent_ref and recorded_at are filled when omitted'}},
+    listed=False, access='write', backends=['runtime/preference_log.py'], required=['event'])
+def prefs_record(session, args, **_):
+    event = dict(args['event'])
+    if event.get('kind') not in ('blind-pair', 'direction-choice', 'take-selection'):
+        raise ToolError('EVENT_KIND_DERIVED', str(event.get('kind')), 'adopt, revert and user-edit come from receipts and revisions')
+    event.setdefault('recorded_at', prefs._now())
+    if 'consent_ref' not in event:
+        event['consent_ref'] = session.prefs.active(event['kind']) or ''
+    try:
+        return session.prefs.record(event)
+    except prefs.PreferenceError as exc:
+        raise ToolError(exc.code, str(exc)) from exc
+
+
+@op('prefs_forget', 'prefs', 'Delete preference events by consent, Work, kind or ids, when the user asks.',
+    {'consent_ref': {'type': 'string'}, 'work_id': {'type': 'string'}, 'kind': {'type': 'string', 'enum': list(prefs.KINDS)},
+     'event_ids': {'type': 'array', 'items': {'type': 'string'}}},
+    listed=False, access='write', backends=['runtime/preference_log.py'])
+def prefs_forget(session, args, **_):
+    try:
+        deleted = session.prefs.forget(args.get('consent_ref'), args.get('work_id'), args.get('kind'), args.get('event_ids'))
+    except prefs.PreferenceError as exc:
+        raise ToolError(exc.code, str(exc)) from exc
+    return {'deleted': deleted, **session.prefs.status()}
 
 
 # ---------------------------------------------------------------- registry view

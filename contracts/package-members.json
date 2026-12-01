@@ -246,6 +246,7 @@
     "runtime/model_text_generic.py",
     "runtime/multicam_ops.py",
     "runtime/overlay_ops.py",
+    "runtime/preference_log.py",
     "runtime/reference_transfer_ops.py",
     "runtime/reframe_ops.py",
     "runtime/requirements-analysis.txt",

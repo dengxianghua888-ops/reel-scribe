@@ -1305,6 +1305,21 @@ def _existing(store, row, intent, digest, started):
 
 # ---------------------------------------------------------------- public operations
 
+def stored_intent(store, edit_id):
+    """The edit-intent/1 recorded for an edit_id, or None."""
+    path = channel_dir(store) / 'ledger.sqlite3'
+    if not path.is_file():
+        return None
+    db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+    try:
+        row = db.execute('SELECT intent FROM edits WHERE edit_id=?', (edit_id,)).fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    finally:
+        db.close()
+    return json.loads(row[0]) if row else None
+
+
 def open_proposal(store, edit_id):
     """The edit-proposal/1 of an edit that is proposed and not yet committed, or None."""
     path = channel_dir(store) / 'ledger.sqlite3'

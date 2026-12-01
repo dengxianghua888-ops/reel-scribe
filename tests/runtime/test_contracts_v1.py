@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / 'runtime'))
 from editing_runtime import fingerprint  # noqa: E402
 
 SCHEMAS = ROOT / 'contracts' / 'schemas'
-NAMES = ('task-spec', 'evidence-record', 'edit-intent', 'write-receipt', 'compliance-signoff')
+NAMES = ('task-spec', 'evidence-record', 'edit-intent', 'write-receipt', 'compliance-signoff', 'preference-consent')
 
 
 def validator(name):
