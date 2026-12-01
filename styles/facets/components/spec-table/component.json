@@ -1,0 +1,85 @@
+{
+ "schema": "style-facet/1",
+ "kind": "component",
+ "id": "spec-table",
+ "name": "规格表（逐行点亮）",
+ "version": "0.1.0",
+ "status": "draft",
+ "provenance": {
+  "type": "original",
+  "notes": "原创模板；验收例：同一组件放两次，只把第二处 500 g 改为 0.5 kg。"
+ },
+ "body": {
+  "category": "data",
+  "engine": "html",
+  "template": {
+   "path": "template.html",
+   "renderer": "hyperframes@0.9.58"
+  },
+  "design_tokens_used": [
+   "bg",
+   "surface",
+   "ink",
+   "ink-muted",
+   "accent",
+   "highlight",
+   "title",
+   "value",
+   "label"
+  ],
+  "props": {
+   "title": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 12,
+    "default": ""
+   },
+   "rows": {
+    "type": "array",
+    "editable": true,
+    "max_items": 6,
+    "items": {
+     "label": "string",
+     "value": "string",
+     "unit": "string"
+    }
+   },
+   "active_row": {
+    "type": "integer",
+    "editable": true,
+    "min": 0,
+    "index_of": "rows",
+    "default": 0
+   },
+   "show_inactive": {
+    "type": "boolean",
+    "editable": true,
+    "default": true
+   }
+  },
+  "timing": {
+   "anchor": "word-span",
+   "lead_ms": 120,
+   "min_hold_ms": 1800,
+   "exit": "on-topic-change"
+  },
+  "placement": {
+   "slots": [
+    "beside-subject-right",
+    "beside-subject-left",
+    "upper-band"
+   ],
+   "avoid": [
+    "face",
+    "caption-band"
+   ]
+  },
+  "outputs": [
+   "mp4"
+  ],
+  "pending_outputs": [
+   "alpha-mov",
+   "host-instance"
+  ]
+ }
+}
