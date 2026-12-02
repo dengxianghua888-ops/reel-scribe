@@ -418,6 +418,24 @@ def _type(signals, sid):
     return next(s['type'] for s in signals if s['id'] == sid)
 
 
+def stale_facets(digests, canvas, root=ROOT):
+    """Facet references whose digest differs from the recorded one (packs, design systems, components)."""
+    changed = []
+    for ref, digest in sorted(digests.items()):
+        try:
+            if ref.startswith('ds/'):
+                now = resolve(load_design_system(ref, root), canvas['width'], canvas['height'])['design_system']['sha256']
+            elif ref.startswith('cmp/'):
+                now = _component_digest(ref, root)[1]
+            else:
+                now = _merged(ref, root)[1].get(ref)
+        except (TokenError, cr.ComponentError, PackError) as exc:
+            now = str(exc)
+        if now != digest:
+            changed.append(ref)
+    return changed
+
+
 def stale(plan, profile, edit_map, root=ROOT):
     """Inputs that changed since the plan was compiled; empty when the plan still holds."""
     changed = []
@@ -425,26 +443,7 @@ def stale(plan, profile, edit_map, root=ROOT):
         changed.append('profile')
     if _sha(edit_map) != plan['edit_map_sha256']:
         changed.append('edit map')
-    try:
-        _, pack_digests = load_pack(plan['pack'], root)
-    except PackError as exc:
-        return changed + [str(exc)]
-    for ref, digest in sorted(plan['facet_digests'].items()):
-        if ref.startswith('ds/'):
-            try:
-                now = resolve(load_design_system(ref, root), plan['canvas']['width'], plan['canvas']['height'])['design_system']['sha256']
-            except TokenError as exc:
-                now = str(exc)
-        elif ref.startswith('cmp/'):
-            try:
-                now = _component_digest(ref, root)[1]
-            except cr.ComponentError as exc:
-                now = str(exc)
-        else:
-            now = pack_digests.get(ref)
-        if now != digest:
-            changed.append(ref)
-    return changed
+    return changed + stale_facets(plan['facet_digests'], plan['canvas'], root)
 
 
 def render_jobs(plan):

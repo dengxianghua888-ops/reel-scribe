@@ -449,7 +449,7 @@ def _intent(session, store, op_name, params, args):
 
 
 def _fill_sources(session, params):
-    """Accept workspace-relative paths for source, transcript and evidence files; the runtime fills the hashes."""
+    """Accept workspace-relative paths for source, transcript, style-plan and evidence files; the runtime fills the hashes."""
     params = copy.deepcopy(params)
     if not isinstance(params, dict):
         return params
@@ -457,8 +457,9 @@ def _fill_sources(session, params):
     source = params.get('source')
     if isinstance(source, dict) and 'file' in source:
         source['file'] = session.ref(path_of(source['file']), 'params.source.file')
-    if 'transcript' in params:
-        params['transcript'] = session.ref(path_of(params['transcript']), 'params.transcript')
+    for key in ('transcript', 'style_plan'):
+        if key in params:
+            params[key] = session.ref(path_of(params[key]), 'params.' + key)
     evidence = params.get('boundary_evidence')
     if isinstance(evidence, dict) and 'artifact' in evidence:
         evidence['artifact'] = session.ref(path_of(evidence['artifact']), 'params.boundary_evidence.artifact')
@@ -483,7 +484,8 @@ INTENT_PARAMS_HELP = (
     'insert {source, after_clip_id|null, audio_policy}; remove {clip_ids, ripple: true}; reorder {clip_ids in new order}; '
     'mix_audio {track_id, gain_db?, envelope?}; edit_caption {caption_id, text?, start?, end?}; '
     'set_caption_style {font_size?, margin_v?, color_rgb?}; undo_edit {sequence}; restore_version {sequence} (whole earlier version); '
-    'trim_words {transcript: path, word_ids, protected_word_ids?, boundary_evidence?}; restore_words {transcript: path, word_ids}')
+    'trim_words {transcript: path, word_ids, protected_word_ids?, boundary_evidence?}; restore_words {transcript: path, word_ids}; '
+    'apply_style_plan {style_plan: path}; set_component_props {instance_id, props}')
 EDIT_ARGS = {'work': WORK, 'op': {'type': 'string', 'enum': INTENT_OPS}, 'params': {'type': 'object', 'description': INTENT_PARAMS_HELP},
              'frozen': FROZEN, 'note': NOTE, 'edit_id': EDIT_ID,
              'base_version': {'type': 'string', 'description': 'Defaults to the version you last read'}}

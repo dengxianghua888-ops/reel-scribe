@@ -24,8 +24,10 @@ Compiled operations: set_clip, trim_clip, replace_same_length, insert, remove, r
 mix_audio, edit_caption, set_caption_style, undo_edit (a field-level three-way revert of one
 earlier edit that keeps every later change), restore_version (the whole document of an
 earlier revision, checked against the frozen objects like any edit), and the word-level
-trim_words and restore_words against a word-transcript/1 of the clips' source. The others in
-edit-intent/1 are refused with OP_NOT_YET_COMPILED.
+trim_words and restore_words against a word-transcript/1 of the clips' source, and the style
+operations apply_style_plan (a style-plan/1 rendered into transparent layers that replace the
+Work's style layers) and set_component_props (one component instance re-rendered with changed
+props; runtime/style_apply.py). The others in edit-intent/1 are refused with OP_NOT_YET_COMPILED.
 
 Frozen references: captions, audio_tracks, notes, style_bindings, caption_style (whole maps);
 captions.<id>, audio_tracks.<id>, notes.<key>, style_bindings.<key>, sources.<id>;
@@ -80,11 +82,10 @@ PARAMS = {  # op: (required, optional, at least one of)
 }
 NOT_YET = {
     'adopt_generation': '生成结果的采用走 generation-task 账本与复用复核，写入通道暂不编译',
-    'apply_style_plan': '风格方案的应用尚未接入写入通道',
     'regrade_layer': '调色层修改尚未接入写入通道',
-    'set_component_props': '组件属性尚未接入写入通道',
 }
 MAPS = ('captions', 'audio_tracks', 'notes', 'style_bindings')
+STYLE_OPS = ('apply_style_plan', 'set_component_props')
 EMPTY_DIFF = {'clips': {'changed': [], 'shifted': [], 'added': [], 'removed': []},
               'captions': [], 'audio_tracks': [], 'components': []}
 _MISSING = object()
@@ -858,7 +859,7 @@ def _undo(doc, before, after, sequence):
     return reverted
 
 
-def compile_intent(intent, head_doc, store, digest, history=None, transcript=None):
+def compile_intent(intent, head_doc, store, digest, history=None, transcript=None, materials=None):
     """Apply the intent to a copy of the head document.
 
     Returns (candidate, footprint clip ids, freeze plan, extra) where the freeze plan names the
@@ -877,6 +878,17 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         footprint, first, word_extra = (work(doc, p, transcript, digest) if op == 'trim_words' else work(doc, p, transcript))
         keep_length = False
         extra.update(word_extra)
+    elif op in STYLE_OPS:
+        layers = doc.setdefault('visual_layers', {})
+        for lid in materials['removed']:
+            del layers[lid]
+        layers.update(copy.deepcopy(materials['layers']))
+        doc['notes']['style_plan'] = copy.deepcopy(materials['note'])
+        keep_length = True
+        extra.update(style_layers={lid: layer['source']['sha256'] for lid, layer in materials['layers'].items()},
+                     style_plan_sha256=materials['note']['plan_sha256'])
+        if op == 'set_component_props':
+            extra['component_props'] = materials['note']['instances'][intent['params']['instance_id']]['props']
     elif op == 'restore_version':
         doc = copy.deepcopy(history[1])
         footprint = sorted({c['id'] for c in head_doc['plan']['clips'] + doc['plan']['clips']})
@@ -1086,6 +1098,17 @@ def postconditions(intent, doc, proposal):
             out.append(('removed ' + wid, not touches(words[wid])))
         for wid in edit.get('restored', []) + edit['kept']:
             out.append(('in timeline ' + wid, inside(words[wid])))
+    elif op in STYLE_OPS:
+        layers = doc.get('visual_layers', {})
+        for lid, sha in sorted(proposal['style_layers'].items()):
+            out.append((lid + ' source', layers.get(lid, {}).get('source', {}).get('sha256') == sha))
+        note = doc['notes'].get('style_plan') or {}
+        out.append(('notes.style_plan', note.get('plan_sha256') == proposal['style_plan_sha256']))
+        if op == 'apply_style_plan':
+            out.append(('style layers', sorted(lid for lid in layers if lid.startswith('style.')) == sorted(proposal['style_layers'])))
+        else:
+            instance = note.get('instances', {}).get(p['instance_id'], {})
+            out.append(('props of ' + p['instance_id'], instance.get('props') == proposal['component_props']))
     elif op == 'restore_version':
         out.append(('document equals revision %d' % p['sequence'],
                     runtime.fingerprint(doc) == proposal['restored_document_sha256']))
@@ -1136,7 +1159,22 @@ def _diff_view(diff):
     added, removed = sorted(new - old), sorted(old - new)
     return {'clips': {'changed': sorted(set(diff['changed_clip_ids']) - set(added) - set(removed)),
                       'shifted': sorted(diff['shifted_clip_ids']), 'added': added, 'removed': removed},
-            'captions': sorted(diff['captions']), 'audio_tracks': sorted(diff['audio_tracks']), 'components': []}
+            'captions': sorted(diff['captions']), 'audio_tracks': sorted(diff['audio_tracks']),
+            'components': sorted(lid for lid in diff['visual_layers'] if lid.startswith('style.'))}
+
+
+def _style_materials(store, intent, doc, tools):
+    """Rendered layers and notes.style_plan for a style op (runtime/style_apply.py). Raises Rejection."""
+    import style_apply
+    try:
+        norm = runtime.normalize_plan(doc['plan'], tools)
+        cache = channel_dir(store) / 'style-layers'
+        if intent['op'] == 'apply_style_plan':
+            plan, plan_sha = style_apply.load_plan(intent['params']['style_plan'], store)
+            return style_apply.apply_plan(plan, plan_sha, doc, norm, tools, cache)
+        return style_apply.change_instance(intent['params']['instance_id'], intent['params']['props'], doc, norm, tools, cache)
+    except style_apply.StyleApplyError as exc:
+        raise Rejection(exc.code, exc.conflicts, exc.remedies) from exc
 
 
 def _build(store, intent, digest, head, tools, folder):
@@ -1165,7 +1203,9 @@ def _build(store, intent, digest, head, tools, folder):
     transcript = None
     if intent['op'] in ('trim_words', 'restore_words'):
         transcript = _load_transcript(store, intent['params']['transcript'], tools)
-    candidate, footprint, freeze, extra = compile_intent(intent, head['document'], store, digest, history, transcript)
+    materials = _style_materials(store, intent, head['document'], tools) if intent['op'] in STYLE_OPS else None
+    candidate, footprint, freeze, extra = compile_intent(intent, head['document'], store, digest, history, transcript,
+                                                         materials)
     word_checks = extra.pop('checks', [])
     checks, conflicts, unknown = frozen_conflicts(head['document'], candidate, intent['frozen'])
     if unknown:
@@ -1190,7 +1230,8 @@ def _build(store, intent, digest, head, tools, folder):
     wide = intent['op'] == 'restore_version'  # a whole earlier document: open exactly what differs
     scope = {'clip_ids': sorted(footprint), 'source_ids': sorted(dry['sources']), 'caption_ids': caption_ids,
              'audio_ids': audio_ids, 'style_keys': sorted(dry['style_bindings']) if wide else [],
-             'note_keys': sorted(dry['notes']) if wide else [], 'output_fields': sorted(dry['output_fields']) if wide else [],
+             'note_keys': sorted(dry['notes']) if wide else (['style_plan'] if intent['op'] in STYLE_OPS else []),
+             'output_fields': sorted(dry['output_fields']) if wide else [],
              'caption_style': dry['caption_style_changed'], **freeze,
              **({'visual_ids': visual_ids} if visual_ids else {}), **({'grade_ids': grade_ids} if grade_ids else {}),
              **({k: True for k, flag in (('color_inputs', 'color_inputs_changed'), ('color_checks', 'color_checks_changed'),

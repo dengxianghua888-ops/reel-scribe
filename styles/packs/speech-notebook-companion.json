@@ -1,5 +1,7 @@
 {
  "schema": "style-pack/1",
+ "id": "speech-notebook-companion",
+ "name": "陪伴手记",
  "version": "0.1.0",
  "status": "authored-unvalidated",
  "extends": "speech-packaging-base@0.1.0",
@@ -8,13 +10,69 @@
   "EDIT"
  ],
  "workflow": "raven-speech-edit",
- "id": "speech-notebook-companion",
- "name": "陪伴手记",
  "facets": {
+  "method": "method/speech/conversational-company@0.1.0",
+  "rhythm": "rhythm/unhurried@0.1.0",
+  "caption_style": "cap/sentence-hand@0.1.0",
+  "look": "look/warm-soft-grain@0.1.0",
+  "sound": "snd/lofi-bed-quiet@0.1.0",
   "design_system": "ds/paper-highlighter@0.1.0",
   "components": [
    "cmp/highlighter-stroke@0.1.0",
    "cmp/margin-note@0.1.0"
+  ]
+ },
+ "fit": {
+  "signals": [
+   {
+    "signal": "audio.pause_ratio",
+    "op": ">=",
+    "value": 0.08,
+    "weight": 0.2,
+    "why": "说话人有自然停顿可保留"
+   },
+   {
+    "signal": "context.goal",
+    "op": "in",
+    "value": [
+     "accompany",
+     "explain",
+     "teach"
+    ],
+    "weight": 0.25
+   },
+   {
+    "signal": "signals.emphasis_word",
+    "op": "count>=",
+    "value": 5,
+    "weight": 0.2
+   },
+   {
+    "signal": "derived.humor_density_per_min",
+    "op": ">=",
+    "value": 0.2,
+    "weight": 0.1
+   }
+  ],
+  "anti": [
+   {
+    "signal": "context.goal",
+    "op": "==",
+    "value": "sell",
+    "weight": -0.2
+   },
+   {
+    "signal": "derived.numeric_density_per_min",
+    "op": ">=",
+    "value": 3,
+    "weight": -0.25,
+    "why": "参数过多时手写批注显得零碎"
+   }
+  ],
+  "goals": [
+   "accompany",
+   "explain",
+   "teach"
   ]
  },
  "decision_slots": [
@@ -120,6 +178,15 @@
   "caption-band",
   "token-compliance"
  ],
+ "vector": {
+  "tempo": 0.3,
+  "density": 0.25,
+  "ornament": 0.55,
+  "warmth": 0.8,
+  "contrast": 0.35,
+  "formality": 0.25,
+  "motion": 0.2
+ },
  "provenance": {
   "type": "original-synthesis",
   "notes": "视觉与规则为本库原创"

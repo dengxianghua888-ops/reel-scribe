@@ -50,7 +50,15 @@
 
 计划不自动应用；`render_jobs` 给出每个已排事件的组件渲染参数，`stale` 指出编译后哪些输入变了。
 
+## 应用与局部修改
+
+经写入通道：`apply_style_plan {style_plan: 文件}` 把计划渲染成透明图层（`style.<实例>`）写入作品，`set_component_props {instance_id, props}` 只重渲染一个实例。都走提议、提交、读回；实例信息在 `notes.style_plan`。冻结整组 `notes` 会挡住这两个操作，需要时冻结具体的 `notes.<键>`。
+
+## 风格路由
+
+`runtime/style_route.py`（v0）给一份素材画像在这些包里选方向，输出 `style-route-result/1`。只是建议，不编译也不应用。`local_capabilities` 列出本库对这份画像现在能做的能力。
+
 ## 还没有的
 
 - 节奏、字幕、影调、声音刻面（编译时记入 `degrades`）。
-- 把计划渲染、叠加并经写入通道提议的接线；`style-route` v0；B1-P 与 B1-A 复跑脚本。
+- 字幕、影调、声音刻面；字幕刻面建成前，计划里的强调词与让位区间不会作用到作品字幕（E6 脚本在评测成片里处理整屏让位，见 `evals/e6/README.md`）。

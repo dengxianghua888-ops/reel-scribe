@@ -1,5 +1,7 @@
 {
  "schema": "style-pack/1",
+ "id": "speech-spec-redline",
+ "name": "红黑参数看板",
  "version": "0.1.0",
  "status": "authored-unvalidated",
  "extends": "speech-packaging-base@0.1.0",
@@ -8,13 +10,78 @@
   "EDIT"
  ],
  "workflow": "raven-speech-edit",
- "id": "speech-spec-redline",
- "name": "红黑参数看板",
  "facets": {
+  "method": "method/speech/evidence-led@0.1.0",
+  "rhythm": "rhythm/tight-explainer@0.1.0",
+  "caption_style": "cap/keyword-accent@0.1.0",
+  "look": "look/neutral-crisp@0.1.0",
+  "sound": "snd/minimal-ticks@0.1.0",
   "design_system": "ds/tech-redblack@0.1.0",
   "components": [
    "cmp/spec-table@0.1.0",
    "cmp/value-callout@0.1.0"
+  ]
+ },
+ "fit": {
+  "signals": [
+   {
+    "signal": "derived.numeric_density_per_min",
+    "op": ">=",
+    "value": 1.5,
+    "weight": 0.35,
+    "why": "参数足够多，看板才有内容可亮"
+   },
+   {
+    "signal": "signals.spec_pair",
+    "op": "count>=",
+    "value": 4,
+    "weight": 0.3,
+    "why": "至少四个规格对能构成一张表"
+   },
+   {
+    "signal": "context.goal",
+    "op": "in",
+    "value": [
+     "explain",
+     "persuade",
+     "sell"
+    ],
+    "weight": 0.15
+   },
+   {
+    "signal": "derived.free_side",
+    "op": "in",
+    "value": [
+     "left",
+     "right",
+     "both"
+    ],
+    "weight": 0.1,
+    "why": "有空侧可放表"
+   }
+  ],
+  "anti": [
+   {
+    "signal": "derived.story_ratio",
+    "op": ">=",
+    "value": 0.5,
+    "weight": -0.35,
+    "why": "以个人经历为主时规格表会抢走情绪"
+   },
+   {
+    "signal": "derived.emotion_arousal_mean",
+    "op": ">=",
+    "value": 0.7,
+    "weight": -0.2
+   }
+  ],
+  "requires_signals": [
+   "spec_pair"
+  ],
+  "goals": [
+   "explain",
+   "persuade",
+   "sell"
   ]
  },
  "decision_slots": [
@@ -125,6 +192,15 @@
   "caption-band",
   "token-compliance"
  ],
+ "vector": {
+  "tempo": 0.6,
+  "density": 0.55,
+  "ornament": 0.25,
+  "warmth": 0.2,
+  "contrast": 0.85,
+  "formality": 0.7,
+  "motion": 0.45
+ },
  "provenance": {
   "type": "original-synthesis",
   "inspired_by": [

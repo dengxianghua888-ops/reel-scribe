@@ -65,7 +65,10 @@ def test_packs_are_schema_valid_and_inherit_the_base(pack):
     raw = json.loads((ROOT / 'styles' / 'packs' / f'{pack}.json').read_text(encoding='utf-8'))
     assert list(jsonschema.Draft202012Validator(schema).iter_errors(raw)) == []
     merged, digests = spc.load_pack(pack + '@0.1.0')
-    assert merged['facets']['caption_style'] == 'cap/phrase-plain@0.1.0'  # from the base
+    base = json.loads((ROOT / 'styles' / 'packs' / 'speech-packaging-base.json').read_text(encoding='utf-8'))
+    assert merged['capability_requirements'] == base['capability_requirements'] and merged['pipeline'] == base['pipeline']
+    assert merged['facets']['caption_style'] == raw['facets']['caption_style'] != base['facets']['caption_style']
+    assert 'abstract' not in merged
     assert set(digests) == {f'{pack}@0.1.0', 'speech-packaging-base@0.1.0'}
     for ref in merged['facets']['components']:
         cr.load_component(ref)

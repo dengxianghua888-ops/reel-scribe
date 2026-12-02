@@ -115,8 +115,8 @@ flowchart TB
 | `replace_same_length` | 目标片段、候选源区间、音轨策略 | 保持时长、锁轨检查、连带变更 |
 | `trim_words` / `restore_words` | 词 ID 区间、保护词 | 调用 `speech-plan-compile`，重算源映射 |
 | `reorder` / `insert` / `remove` | 片段或段落、位置 | 依赖检查、受影响项列表 |
-| `set_component_props` | 实例 ID、已声明属性、新值 | 类型与范围校验，只改该实例 |
-| `apply_style_plan` | 风格计划 ID | 调用 `style-pack-compile` |
+| `set_component_props` | 实例 ID、已声明属性、新值 | 类型与范围校验，只重渲染该实例的图层（R1.10 已实现） |
+| `apply_style_plan` | 风格计划文件（`style-pack-compile` 的产出） | 核对画布、剪辑映射与刻面摘要，渲染透明图层并替换风格图层（R1.10 已实现） |
 | `regrade_layer` / `mix_audio` | 调色层或音轨、参数 | 调用色彩与音频编译 |
 | `adopt_generation` | 生成候选、源区间、目标位置 | 经候选采用，不直接覆盖；作品已前进时要求复用评审（v2.1） |
 | `set_clip` | 片段、音量（dB）或静音 | 只改该片段的声音，时长与位置不变（v2.1 补充） |

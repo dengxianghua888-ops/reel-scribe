@@ -94,9 +94,13 @@ def composite(q,directory,tools):
             f'out_color_matrix=bt709:out_range=tv,setsar=1,format=yuva420p,'
             # Opacity scales the alpha plane in place: an RGB colorchannelmixer round trip mixed BT.601/709 matrices.
             f'lut=a=val*{layer["opacity"]}[layer{i}]')
-        # Use timestamps only to synchronize secondary input. Main frame index sets exact half-open visibility.
+        # Half-open visibility [a,b) gated on the main frame's time with half a frame of margin. The main
+        # clock is checked zero-origin CFR above, so frame k is at k/fps exactly. Not the frame index n:
+        # from the second chained overlay on, FFmpeg's n no longer equals the main frame number, and a
+        # layer starting at frame a appeared at about 2a (found applying a style plan, 2026-12-02).
+        on,off=[f'{(2*k-1)*fps.denominator}/{2*fps.numerator}' for k in (a,b)]
         filters.append(f'[{last}][layer{i}]overlay=x={x}:y={y}:eof_action=pass:repeatlast=0:shortest=0:'
-            f'enable=\'gte(n,{a})*lt(n,{b})\':format=yuv420[out{i}]')
+            f'enable=\'gte(t,{on})*lt(t,{off})\':format=yuv420[out{i}]')
         last=f'out{i}'
     output=directory/'composited.mp4'
     tools.ff(args+['-filter_complex',';'.join(filters),'-map',f'[{last}]','-map','0:a?',
