@@ -108,8 +108,11 @@ def _env(tools, scratch):
             'HYPERFRAMES_FFMPEG_PATH': tools.ffmpeg, 'HYPERFRAMES_FFPROBE_PATH': tools.ffprobe}
 
 
-def render(project, output, fps, tools, workers=1, root=ROOT):
-    """Render a component project to MP4 offline. Returns the output identity and the renderer identity."""
+def render(project, output, fps, tools, workers=1, root=ROOT, container='mp4'):
+    """Render a component project offline to MP4, or to MOV (ProRes 4444 with alpha) for layers that sit over
+    picture. Returns the output identity and the renderer identity."""
+    if container not in ('mp4', 'mov') or Path(output).suffix.lower() != '.' + container:
+        raise RenderError(f'HTML_RENDER_CONTAINER: {container} output needs a .{container} path')
     problems = check_composition(project)
     if problems:
         raise RenderError('COMPONENT_RULES: ' + '; '.join(problems))
@@ -122,10 +125,10 @@ def render(project, output, fps, tools, workers=1, root=ROOT):
     with tempfile.TemporaryDirectory(prefix='html-render-') as scratch:
         copy = Path(scratch) / 'project'
         shutil.copytree(project, copy, ignore=shutil.ignore_patterns('.hyperframes'))
-        return _render_copy(copy, Path(output), fps, tools, workers, entry, _env(tools, Path(scratch) / 'state'))
+        return _render_copy(copy, Path(output), fps, tools, workers, entry, _env(tools, Path(scratch) / 'state'), container)
 
 
-def _render_copy(project, output, fps, tools, workers, entry, env):
+def _render_copy(project, output, fps, tools, workers, entry, env, container='mp4'):
     lint = subprocess.run(['node', str(entry), 'lint', '.', '--json'], cwd=project, env=env, capture_output=True, text=True, timeout=120)
     try:
         report = json.loads(lint.stdout)
@@ -136,7 +139,8 @@ def _render_copy(project, output, fps, tools, workers, entry, env):
         raise RenderError('HTML_LINT: ' + findings)
     output.parent.mkdir(parents=True, exist_ok=True)
     run = subprocess.run(['node', str(entry), 'render', '.', '-o', str(output), '-f', str(fps), '-w', str(workers),
-                          '--no-browser-gpu', '--quiet'], cwd=project, env=env, capture_output=True, text=True, timeout=1800)
+                          '--no-browser-gpu', '--quiet', '--format', container], cwd=project, env=env, capture_output=True,
+                         text=True, timeout=1800)
     if run.returncode != 0 or not output.is_file():
         raise RenderError('HTML_RENDER_FAILED: ' + (run.stderr or run.stdout)[-400:])
     version = subprocess.run([str(browser()), '--version'], capture_output=True, text=True, timeout=30).stdout.strip()
@@ -144,4 +148,4 @@ def _render_copy(project, output, fps, tools, workers, entry, env):
     return {'video': {'path': str(output), 'sha256': sha256(output)},
             'renderer': {'name': 'hyperframes', 'version': PINNED, 'browser': version or str(browser()),
                          'node': subprocess.run(['node', '--version'], capture_output=True, text=True).stdout.strip(),
-                         'offline': True, 'workers': workers}}
+                         'offline': True, 'workers': workers, 'container': container}}

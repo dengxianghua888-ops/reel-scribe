@@ -80,6 +80,7 @@
   "pending_outputs": [
    "alpha-mov",
    "host-instance"
-  ]
+  ],
+  "motion": "slide"
  }
 }

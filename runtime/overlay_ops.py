@@ -2,14 +2,21 @@
 from fractions import Fraction
 
 
-def video_info(ref, tools):
+ALPHA_FORMATS=('yuva420p','yuva444p10le','yuva444p12le')  # e.g. ProRes 4444 from the HTML component renderer
+
+
+def video_info(ref, tools, allow_alpha=False):
+    """Probe one overlay input. The base is always opaque 8-bit 4:2:0; a layer may also carry alpha,
+    which the composite keeps (format=yuva420p) and multiplies by the layer's opacity."""
     from editing_runtime import source, require, frame_rate
     from color_ops import frame_clock
     asset=source(ref);media=tools.probe(asset['path'])
     videos=[s for s in media['streams'] if s['codec_type']=='video']
     require(len(videos)==1,'OVERLAY_SINGLE_VIDEO_REQUIRED')
     v=videos[0]
-    require(v.get('pix_fmt')=='yuv420p','OVERLAY_8BIT_420_REQUIRED')
+    alpha=v.get('pix_fmt') in ALPHA_FORMATS
+    require(v.get('pix_fmt')=='yuv420p' or (allow_alpha and alpha),
+            'OVERLAY_8BIT_420_REQUIRED'+(': layers may also use '+', '.join(ALPHA_FORMATS) if allow_alpha else ''))
     require(v.get('sample_aspect_ratio') in [None,'1:1','0:1'],'OVERLAY_SQUARE_PIXELS_REQUIRED')
     rotations=[v.get('tags',{}).get('rotate',0)]+[s.get('rotation',0) for s in v.get('side_data_list',[])]
     require(all(float(x)%360==0 for x in rotations),'OVERLAY_ROTATION_UNSUPPORTED')
@@ -19,7 +26,7 @@ def video_info(ref, tools):
     require(0<fps<=120 and frame_rate(v.get('r_frame_rate'))==fps,'OVERLAY_CFR_REQUIRED')
     times=frame_clock(asset['path'],tools)
     require(all(abs(t-float(Fraction(i,1)/fps))<.00001 for i,t in enumerate(times)),'OVERLAY_ZERO_ORIGIN_REQUIRED')
-    return {'asset':asset,'media':media,'video':v,'fps':fps,'frames':len(times),'clock':times}
+    return {'asset':asset,'media':media,'video':v,'fps':fps,'frames':len(times),'clock':times,'alpha':alpha}
 
 
 def normalize_layers(layers, canvas, fps, frames, tools):
@@ -45,13 +52,13 @@ def normalize_layers(layers, canvas, fps, frames, tools):
         # Cache only within this validation; render rechecks source identity afterwards.
         from editing_runtime import fingerprint
         key=fingerprint(layer['source'])
-        info=cache.setdefault(key,video_info(layer['source'],tools)) if key not in cache else cache[key]
+        info=cache.setdefault(key,video_info(layer['source'],tools,allow_alpha=True)) if key not in cache else cache[key]
         require(info['fps']==fps,'OVERLAY_FPS_MISMATCH_NORMALIZE_EXPLICITLY')
         require(sa+n<=info['frames'],'OVERLAY_SOURCE_TOO_SHORT_NO_FREEZE')
         iw,ih=info['video']['width'],info['video']['height']
         require(iw*h==ih*w,'OVERLAY_ASPECT_DISTORTION')
         require(layer['allow_upscale'] or (w<=iw and h<=ih),'OVERLAY_UPSCALE_NOT_ALLOWED')
-        result.append({**layer,'source_frames':info['frames'],'source_size':[iw,ih],
+        result.append({**layer,'source_frames':info['frames'],'source_size':[iw,ih],'source_alpha':info['alpha'],
                        'end_frame':a+n,'source_end_frame':sa+n,'opacity':opacity})
     return sorted(result,key=lambda x:x['z'])
 
@@ -113,6 +120,7 @@ def composite(q,directory,tools):
         'layers':layers,'audio_checks':checks,'overlay_audio':'not mixed; base coded audio retained',
         'color_basis':'caller-declared BT709 SDR limited; unknown tags not independently measured',
         'visual_review':'NOT_RUN','limits':['Explicit static rectangles and constant opacity only; no tracking, asset choice or cut repair.',
+            'A layer with an alpha plane (yuva420p, ProRes 4444) is blended by that alpha times its opacity; the base stays opaque.',
             'Same rational FPS and zero-origin CFR required; no hidden looping, freeze, retiming or cropping.',
             'Layer source index=source_start_frame+(output_frame-start_frame), active in[start_frame,end_frame).',
             'H264 re-encode; outside-layer pixels are not promised bit-identical.','Does not certify meaning, visibility of protected subjects, readability or native-editor integration.']}

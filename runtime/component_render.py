@@ -175,6 +175,9 @@ def build(component_id, props, design_system, width, height, slot, duration_s, f
                          width, height)
     except TokenError as exc:
         raise ComponentError(str(exc)) from exc
+    if body.get('motion') and tokens['motion']['allowed'] and body['motion'] not in tokens['motion']['allowed']:
+        raise ComponentError(f'MOTION_NOT_ALLOWED: {body["motion"]}; {tokens["design_system"]["id"]} allows '
+                             f'{tokens["motion"]["allowed"]}')
     allowed = [s for s in body['placement']['slots'] if s in tokens['slots']]
     if slot not in allowed:
         raise ComponentError(f'SLOT_NOT_ALLOWED: {slot}; this component and design system allow {allowed}')
@@ -219,8 +222,12 @@ def build(component_id, props, design_system, width, height, slot, duration_s, f
 
 
 def render(component_id, props, design_system, width, height, fps, slot, duration_s, output, tools, workdir,
-           canvas_bg='#000000', root=ROOT):
-    """Build into workdir and render offline to output. Returns the build manifest plus the render identity."""
-    manifest = build(component_id, props, design_system, width, height, slot, duration_s, workdir, canvas_bg, True, root)
-    rendered = html_render.render(workdir, output, fps, tools)
+           canvas_bg='#000000', root=ROOT, alpha=False):
+    """Build into workdir and render offline to output. Returns the build manifest plus the render identity.
+
+    alpha=True renders a transparent canvas to MOV (ProRes 4444): a layer for visual-layer-render
+    that covers the whole frame, transparent outside the component."""
+    manifest = build(component_id, props, design_system, width, height, slot, duration_s, workdir,
+                     'transparent' if alpha else canvas_bg, True, root)
+    rendered = html_render.render(workdir, output, fps, tools, container='mov' if alpha else 'mp4')
     return {**manifest, 'fps': fps, **rendered}
