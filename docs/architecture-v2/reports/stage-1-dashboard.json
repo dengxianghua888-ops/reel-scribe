@@ -66,42 +66,42 @@
    "draft": true,
    "run_logs": 0,
    "report": false,
-   "state": "preregistered"
+   "state": "prereg-draft"
   },
   "E2": {
-   "prereg": false,
-   "draft": false,
+   "prereg": true,
+   "draft": true,
    "run_logs": 0,
    "report": false,
-   "state": "not started"
+   "state": "prereg-draft"
   },
   "E3": {
-   "prereg": false,
-   "draft": false,
+   "prereg": true,
+   "draft": true,
    "run_logs": 0,
    "report": false,
-   "state": "not started"
+   "state": "prereg-draft"
   },
   "E5": {
-   "prereg": false,
-   "draft": false,
+   "prereg": true,
+   "draft": true,
    "run_logs": 0,
    "report": false,
-   "state": "not started"
+   "state": "prereg-draft"
   },
   "E6": {
    "prereg": true,
    "draft": true,
    "run_logs": 0,
    "report": false,
-   "state": "preregistered"
+   "state": "prereg-draft"
   },
   "E7": {
-   "prereg": false,
-   "draft": false,
+   "prereg": true,
+   "draft": true,
    "run_logs": 0,
    "report": false,
-   "state": "not started"
+   "state": "prereg-draft"
   }
  },
  "interface": {

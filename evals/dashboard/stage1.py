@@ -28,7 +28,8 @@ DATA = ROOT / 'docs' / 'architecture-v2' / 'reports' / 'stage-1-dashboard.json'
 START, END = '<!-- dashboard:start -->', '<!-- dashboard:end -->'
 EXPERIMENTS = ('E1', 'E2', 'E3', 'E5', 'E6', 'E7')
 NR = 'NOT_RECORDED'
-STATE_NAMES = {'reported': '有报告', 'running': '运行中', 'preregistered': '已预注册', 'not started': '未开始'}
+STATE_NAMES = {'reported': '有报告', 'running': '运行中', 'preregistered': '已预注册', 'prereg-draft': '预注册草案，未运行',
+               'not started': '未开始'}
 
 
 def build_facts(root=ROOT):
@@ -64,8 +65,10 @@ def experiment_facts(root=ROOT, runs=()):
         report = root / 'evals' / 'reports' / f'{name}.md'
         logs = [p for d in runs for p in Path(d).rglob('runs.jsonl')
                 if any(json.loads(line).get('experiment') == name for line in p.read_text(encoding='utf-8').splitlines() if line.strip())]
-        state = 'reported' if report.is_file() else 'running' if logs else 'preregistered' if prereg.is_file() else 'not started'
-        out[name] = {'prereg': prereg.is_file(), 'draft': prereg.is_file() and '草案' in prereg.read_text(encoding='utf-8')[:400],
+        draft = prereg.is_file() and '草案' in prereg.read_text(encoding='utf-8')[:400]
+        state = ('reported' if report.is_file() else 'running' if logs else 'prereg-draft' if draft
+                 else 'preregistered' if prereg.is_file() else 'not started')
+        out[name] = {'prereg': prereg.is_file(), 'draft': draft,
                      'run_logs': len(logs), 'report': report.is_file(), 'state': state}
     return out
 

@@ -26,6 +26,7 @@
 - E6 的两项决定（2026-12-02，用户确认）落地：工具组支持评测用的隐藏列表 `EDITING_SKILL_HIDE_TOOLS`，列出的工具不列出、不能说明、不能直接或经 `invoke` 调用，B1-A 组隐藏风格卡与导引检索；写入通道新增 `add_component`（不经风格包直接加一个组件，检查与包相同：属性、版位、动效、时长）与 `remove_component`，下钻工具 `style_components` 列出组件与设计系统。`edit-intent/1` 草案同步；各档列出的工具数不变（17、19）。B1-A 清单改用 `drilldown` 档。
 - 写入通道新增 `remove_ranges`：删去停顿里的源区间（如 `breath-policy` 的计划）。每个区间须落在同一段内，两侧各留至少一帧；给了逐词稿时区间不得碰到任何词；字幕与锚定声音按 `trim_words` 的规则重挂（切分与重挂的代码抽成两者共用）。`edit-intent/1` 草案同步。测试 `tests/runtime/test_remove_ranges.py`：紧凑讲解的气口计划经通道提交后，作品恰好缩短所删的总长，两条字幕仍落在原来的词上。
 - 阶段 1 报告框架 `docs/architecture-v2/reports/stage-1.md` 与看板脚本 `evals/dashboard/stage1.py`（工作包 R1.15）：放行条件逐条写明现状、证据与还差什么；看板只收能读到的事实与回执数据，缺的写“未记录”。
+- 阶段 1 实验预注册草案补齐：`evals/prereg/E2.md`（组合入口）、`E3.md`（路由瘦身）、`E5.md`（两张场景卡）、`E7.md`（评审器校准），与已有的 E1、E6 同一格式；均为草案，开工前填模型版本、预算与人选。
 - 修复 `audio-mix`（`work-render` 的混音步骤）截掉音轨结尾：复制的画面与被滤波的底声共用一个输入时，FFmpeg 6.1 会提前结束 AAC 编码，15 秒作品的混音少 88 毫秒，3 秒作品少 13 毫秒，`media-qc` 没有拦下。现在画面从同一文件的独立输入复制，混音覆盖全部画面时长。回归测试 `tests/runtime/test_audio_mix_tail.py`；在精品短剧带声预演作品的读回核对中发现（架构 v2.1 工作包 D0.6）。缺陷修复，不属于冻结破例。
 - 架构 v2.1：[二次评审](docs/architecture-v2/07-second-review.md)与[逐周执行计划](docs/architecture-v2/08-execution-plan.md)；判定门工作特性的模拟脚本 `docs/architecture-v2/tools/gate_power.py`；Q1–Q8 已确认。
 - 首页改版：中文首页重写，新增[英文首页](README.en.md)、20 秒演示（动图与高清 MP4）、“说一句话 Agent 就干活”示意图，以及一句话调色、胶片质感、相机 Log、统一影调和中文字幕的前后对比。演示画面由本库原子操作在 Netflix《Sparks》（CC BY 4.0）上生成，[署名与改动说明](provenance/distribution-notices/readme-demo-media-NOTICE.md)。另新增 Issue 模板和社交预览图，Codex 插件说明同步更新。
