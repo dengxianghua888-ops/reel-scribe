@@ -253,6 +253,43 @@ def test_switching_packs_replaces_the_style_layers(work):
                                                     'style.inst-spec-row-1', 'style.inst-spec-row-2']
 
 
+def test_components_added_directly_go_through_the_same_checks(work):
+    """E6 decision D2: add_component without a pack; set_component_props and remove_component on the instance."""
+    store, initial, calls = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    params = {'component': 'value-callout', 'design_system': 'tech-redblack', 'slot': 'lower-third', 'start': 1.0,
+              'duration': 3.0, 'props': {'value': '67', 'unit': 'W', 'label': '有线快充'}}
+    added = channel.submit(store, intent(initial, 'add_component', params, 'style-add-0001'), lease, TOOLS)
+    assert (added['outcome'], added['readback']['status']) == ('committed', 'verified'), added
+    assert added['actual_diff']['components'] == ['style.adhoc-value-callout-1']
+    document, _, _ = judge.read_store(store)
+    layer = document['visual_layers']['style.adhoc-value-callout-1']
+    assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 25, 75)
+    note = document['notes']['style_plan']
+    assert note['pack'] == 'adhoc' and note['instances']['adhoc-value-callout-1']['design_system'] == 'ds/tech-redblack@0.1.0'
+    assert note['instances']['adhoc-value-callout-1']['props']['trend'] == 'none', 'defaults filled in'
+    changed = channel.submit(store, intent(initial, 'set_component_props', {'instance_id': 'adhoc-value-callout-1',
+                                                                             'props': {'value': '100'}},
+                                           'style-add-props-1', added['new_version']), lease, TOOLS)
+    assert changed['outcome'] == 'committed', changed
+    for n, (change, code) in enumerate(((dict(slot='fullscreen'), 'SLOT_NOT_ALLOWED'),
+                                        (dict(design_system='paper-highlighter'), 'MOTION_NOT_ALLOWED'),
+                                        (dict(start=9.0), 'STYLE_EVENT_OUTSIDE_WORK'),
+                                        (dict(duration=1.0), 'DURATION_TOO_SHORT'),
+                                        (dict(props={'value': '67', 'colour': 'red'}), 'PROPS_INVALID'),
+                                        (dict(component='nope'), 'COMPONENT_UNKNOWN'))):
+        bad = channel.submit(store, intent(initial, 'add_component', {**params, **change}, f'style-add-bad-{n:04d}',
+                                           changed['new_version']), lease, TOOLS)
+        assert bad['rejection']['code'] == code, (change, bad['rejection'])
+    removed = channel.submit(store, intent(initial, 'remove_component', {'instance_id': 'adhoc-value-callout-1'},
+                                           'style-remove-0001', changed['new_version']), lease, TOOLS)
+    assert (removed['outcome'], removed['readback']['status']) == ('committed', 'verified'), removed
+    document, _, _ = judge.read_store(store)
+    assert 'visual_layers' not in document and 'style_plan' not in document['notes']
+    assert document['plan'] == initial['head_document']['plan']
+    assert len(calls) == 2
+
+
 def test_real_components_apply_when_the_renderer_is_installed(baseline, tmp_path):
     import html_render
     pytest.importorskip('fontTools')

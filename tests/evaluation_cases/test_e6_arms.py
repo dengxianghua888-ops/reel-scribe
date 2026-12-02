@@ -116,7 +116,8 @@ def test_b1a_task_and_manifest(material, tmp_path):
     materials = [{'id': 'm01', 'initial_state': str(root / 'state'), 'store': 'work.sqlite3', 'brief': '做成能发的口播，干净一点',
                   'aspect': '16:9'}]
     manifest = b1a.build(materials, tmp_path / 'b1a', ['host', '{prompt_file}'], {'model': 'test'})
-    assert manifest['arms'] == [{'id': 'B1-A', 'env': {'EDITING_SKILL_VARIANT': 'no-pack', 'EDITING_SKILL_TOOL_EXPOSURE': 'composite'}}]
+    assert manifest['arms'] == [{'id': 'B1-A', 'env': {'EDITING_SKILL_VARIANT': 'no-pack', 'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown',
+                                                       'EDITING_SKILL_HIDE_TOOLS': 'style_search,style_card,guide_search'}}]
     assert manifest['fixed']['cards'] == 'none' and manifest['fixed']['entry'] == 'evals/variants/no-pack/SKILL.md'
     spec = json.loads((tmp_path / 'b1a' / 'e6-b1a-m01.task.json').read_text(encoding='utf-8'))
     assert spec['frozen'][0]['target'] == 'clips:c1..c5' and spec['work']['version'] == initial['head_version']
@@ -126,3 +127,4 @@ def test_b1a_task_and_manifest(material, tmp_path):
     assert [e.message for e in jsonschema.Draft202012Validator(schema).iter_errors(spec)] == []
     entry = (ROOT / 'evals' / 'variants' / 'no-pack' / 'SKILL.md').read_text(encoding='utf-8')
     assert 'guide_search' not in entry and 'style_search' not in entry and 'apply_style_plan' not in entry
+    assert 'add_component' in entry and 'style_components' in entry

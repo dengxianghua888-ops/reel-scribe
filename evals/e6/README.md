@@ -50,12 +50,13 @@ python3 evals/e6/b1a.py materials.json --out runs/E6/b1a \
 python3 evals/harness/run.py runs/E6/b1a/manifest.json --out runs/E6/b1a/runs
 ```
 
-任务单冻结剪辑（片段范围与总时长），包装由宿主自行判断。宿主命令要加载 [`evals/variants/no-pack/`](../variants/no-pack/SKILL.md) 作入口，不加载插件自带的入口与场景卡。
+任务单冻结剪辑（片段范围与总时长），包装由宿主自行判断。宿主命令要加载 [`evals/variants/no-pack/`](../variants/no-pack/SKILL.md) 作入口，不加载插件自带的入口与场景卡。清单为 B1-A 设定 `drilldown` 档，并用 `EDITING_SKILL_HIDE_TOOLS` 隐藏风格卡与导引检索；组件可经 `style_components` 与 `add_component` 直接使用（E6 决定 D1、D2）。
 
-## 预注册前要定的
+## 预注册
 
-预注册草案见 [`evals/prereg/E6.md`](../prereg/E6.md)，下面两项在其第 9 节写成了带建议的选项。
+草案见 [`evals/prereg/E6.md`](../prereg/E6.md)。第 9 节的两项已定（2026-12-02）：
 
-- B1-A 的工具面：现在的变体入口不提风格与导引检索，但组合档的 MCP 服务仍暴露 `style_search`、`guide_search`。正式跑时要在宿主一侧屏蔽它们，或给 MCP 服务加变体过滤；二选一写进 E6 预注册。
-- B1-A 能不能用本库的组件：组件目前只能经风格包到达，B1-A 实际上没有组件可用。“同工具”是否应包括组件，要在预注册里定。
-- 每条素材的用户原话与目标画幅来自 R0.11 素材清单。
+- B1-A 的工具面：MCP 服务的隐藏列表 `EDITING_SKILL_HIDE_TOOLS` 去掉 `style_search`、`style_card`、`guide_search`，列出、说明、调用（含 `invoke`）都不可得；
+- B1-A 能用组件：`invoke style_components` 看可用组件，`edit_apply` 的 `add_component` 直接加入，检查与包相同。
+
+每条素材的用户原话与目标画幅来自 R0.11 素材清单。

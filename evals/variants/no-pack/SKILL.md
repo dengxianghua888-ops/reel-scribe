@@ -32,8 +32,10 @@ description: 评测对照 B1-A 的入口：与架构 v2 入口相同的硬规则
 | render · review | 预览（含未提交的提议）、程序检查 | `render_preview`、`review_check` |
 | media · transcript | 看素材规格与画面；查逐词稿的词编号 | `media_inspect`、`media_frames`、`transcript_words` |
 
-其余操作用 `describe` 查参数，用 `invoke` 调用。`edit_apply` 的 `op`：`set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`、`set_caption_style`、`undo_edit`、`restore_version`、`trim_words`、`restore_words`。
+其余操作用 `describe` 查参数，用 `invoke` 调用。`edit_apply` 的 `op`：`set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`、`set_caption_style`、`undo_edit`、`restore_version`、`trim_words`、`restore_words`、`add_component`、`set_component_props`、`remove_component`。
 
 ## 本次任务
 
 不提供场景卡、方法卡与风格包，也不检索它们；按任务单和素材自行判断包装（字幕样式、图形、影调）。任务单写明你的选择与理由，不写推理过程。
+
+图形组件可以直接用：`invoke style_components`（可带画幅）列出组件的属性表、版位、动效与能显示它们的设计系统；用 `edit_apply` 的 `add_component` 加到作品上（成片时间的开始秒数与时长），`set_component_props` 改属性，`remove_component` 去掉。

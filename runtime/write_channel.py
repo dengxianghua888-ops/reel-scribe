@@ -26,8 +26,9 @@ earlier edit that keeps every later change), restore_version (the whole document
 earlier revision, checked against the frozen objects like any edit), and the word-level
 trim_words and restore_words against a word-transcript/1 of the clips' source, and the style
 operations apply_style_plan (a style-plan/1 rendered into transparent layers that replace the
-Work's style layers) and set_component_props (one component instance re-rendered with changed
-props; runtime/style_apply.py). The others in edit-intent/1 are refused with OP_NOT_YET_COMPILED.
+Work's style layers), set_component_props (one component instance re-rendered with changed
+props), add_component (one component chosen directly, no pack) and remove_component
+(runtime/style_apply.py). The others in edit-intent/1 are refused with OP_NOT_YET_COMPILED.
 
 Frozen references: captions, audio_tracks, notes, style_bindings, caption_style (whole maps);
 captions.<id>, audio_tracks.<id>, notes.<key>, style_bindings.<key>, sources.<id>;
@@ -78,6 +79,8 @@ PARAMS = {  # op: (required, optional, at least one of)
     'regrade_layer': (('layer_id', 'params'), (), ()),
     'restore_words': (('transcript', 'word_ids'), (), ()),
     'set_component_props': (('instance_id', 'props'), (), ()),
+    'add_component': (('component', 'design_system', 'props', 'slot', 'start', 'duration'), (), ()),
+    'remove_component': (('instance_id',), (), ()),
     'trim_words': (('transcript', 'word_ids'), ('protected_word_ids', 'boundary_evidence'), ()),
 }
 NOT_YET = {
@@ -85,7 +88,7 @@ NOT_YET = {
     'regrade_layer': '调色层修改尚未接入写入通道',
 }
 MAPS = ('captions', 'audio_tracks', 'notes', 'style_bindings')
-STYLE_OPS = ('apply_style_plan', 'set_component_props')
+STYLE_OPS = ('apply_style_plan', 'set_component_props', 'add_component', 'remove_component')
 EMPTY_DIFF = {'clips': {'changed': [], 'shifted': [], 'added': [], 'removed': []},
               'captions': [], 'audio_tracks': [], 'components': []}
 _MISSING = object()
@@ -883,12 +886,20 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         for lid in materials['removed']:
             del layers[lid]
         layers.update(copy.deepcopy(materials['layers']))
-        doc['notes']['style_plan'] = copy.deepcopy(materials['note'])
+        if not layers:
+            doc.pop('visual_layers')
+        if materials['note'] is None:
+            doc['notes'].pop('style_plan', None)
+        else:
+            doc['notes']['style_plan'] = copy.deepcopy(materials['note'])
         keep_length = True
         extra.update(style_layers={lid: layer['source']['sha256'] for lid, layer in materials['layers'].items()},
-                     style_plan_sha256=materials['note']['plan_sha256'])
+                     style_removed=list(materials['removed']),
+                     style_plan_sha256=(materials['note'] or {}).get('plan_sha256'))
         if op == 'set_component_props':
             extra['component_props'] = materials['note']['instances'][intent['params']['instance_id']]['props']
+        if op == 'add_component':
+            extra['instance_id'] = materials['instance_id']
     elif op == 'restore_version':
         doc = copy.deepcopy(history[1])
         footprint = sorted({c['id'] for c in head_doc['plan']['clips'] + doc['plan']['clips']})
@@ -1104,11 +1115,17 @@ def postconditions(intent, doc, proposal):
             out.append((lid + ' source', layers.get(lid, {}).get('source', {}).get('sha256') == sha))
         note = doc['notes'].get('style_plan') or {}
         out.append(('notes.style_plan', note.get('plan_sha256') == proposal['style_plan_sha256']))
+        for lid in proposal.get('style_removed', []):
+            out.append((lid + ' removed', lid not in layers))
         if op == 'apply_style_plan':
             out.append(('style layers', sorted(lid for lid in layers if lid.startswith('style.')) == sorted(proposal['style_layers'])))
-        else:
+        elif op == 'set_component_props':
             instance = note.get('instances', {}).get(p['instance_id'], {})
             out.append(('props of ' + p['instance_id'], instance.get('props') == proposal['component_props']))
+        elif op == 'add_component':
+            out.append(('instance ' + proposal['instance_id'], proposal['instance_id'] in note.get('instances', {})))
+        else:
+            out.append(('instance ' + p['instance_id'] + ' gone', p['instance_id'] not in note.get('instances', {})))
     elif op == 'restore_version':
         out.append(('document equals revision %d' % p['sequence'],
                     runtime.fingerprint(doc) == proposal['restored_document_sha256']))
@@ -1169,10 +1186,15 @@ def _style_materials(store, intent, doc, tools):
     try:
         norm = runtime.normalize_plan(doc['plan'], tools)
         cache = channel_dir(store) / 'style-layers'
+        p = intent['params']
         if intent['op'] == 'apply_style_plan':
-            plan, plan_sha = style_apply.load_plan(intent['params']['style_plan'], store)
+            plan, plan_sha = style_apply.load_plan(p['style_plan'], store)
             return style_apply.apply_plan(plan, plan_sha, doc, norm, tools, cache)
-        return style_apply.change_instance(intent['params']['instance_id'], intent['params']['props'], doc, norm, tools, cache)
+        if intent['op'] == 'add_component':
+            return style_apply.add_instance(p, doc, norm, tools, cache)
+        if intent['op'] == 'remove_component':
+            return style_apply.remove_instance(p['instance_id'], doc)
+        return style_apply.change_instance(p['instance_id'], p['props'], doc, norm, tools, cache)
     except style_apply.StyleApplyError as exc:
         raise Rejection(exc.code, exc.conflicts, exc.remedies) from exc
 

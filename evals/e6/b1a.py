@@ -6,7 +6,9 @@ same tools, same material, only the task. For each material this writes a task-s
 prompt, and for all materials one eval-run-manifest/1 for evals/harness/run.py. The host
 command is yours; it must load evals/variants/no-pack/ as the entry instead of the plugin's,
 so no scenario card, method card or style pack is in reach. The arm's environment says so
-(EDITING_SKILL_VARIANT=no-pack) and turns the composite tool groups on.
+(EDITING_SKILL_VARIANT=no-pack), runs the drilldown tier and hides the style-card and guide
+retrieval tools (EDITING_SKILL_HIDE_TOOLS; E6 decision D1). Components stay reachable directly:
+invoke style_components, then edit_apply add_component (decision D2).
 
 materials.json: [{"id", "initial_state": dir with the Work store, "store": its path inside that dir,
                   "brief": the user's words, "aspect"}]; work id, head version, document digest and the
@@ -26,6 +28,7 @@ sys.path.insert(0, str(ROOT / 'runtime'))
 import run as harness  # noqa: E402
 import write_channel  # noqa: E402
 
+HIDDEN = 'style_search,style_card,guide_search'  # E6 D1: retrieval of style cards and scenario/method cards
 PROMPT = """{brief}
 
 这条口播已经剪好：本地作品 {store}（作品 {work_id}，版本 {version_short}）。请为它做发布用的包装——字幕样式、图形、影调由你判断，目标画幅 {aspect}。
@@ -70,7 +73,8 @@ def build(materials, out, host_command, fixed, repeats=1, timeout_s=3600):
     manifest = {'schema': 'eval-run-manifest/1', 'experiment': 'E6', 'prereg': 'evals/prereg/E6.md', 'repeats': repeats,
                 'fixed': {**fixed, 'cards': 'none', 'style_packs': 'none', 'entry': 'evals/variants/no-pack/SKILL.md'},
                 'host': {'command': host_command, 'timeout_s': timeout_s, 'env': {}},
-                'arms': [{'id': 'B1-A', 'env': {'EDITING_SKILL_VARIANT': 'no-pack', 'EDITING_SKILL_TOOL_EXPOSURE': 'composite'}}],
+                'arms': [{'id': 'B1-A', 'env': {'EDITING_SKILL_VARIANT': 'no-pack', 'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown',
+                                                'EDITING_SKILL_HIDE_TOOLS': HIDDEN}}],
                 'tasks': tasks}
     path = out / 'manifest.json'
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')

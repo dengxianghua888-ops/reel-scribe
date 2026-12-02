@@ -6,7 +6,10 @@ The write channel's apply_style_plan and set_component_props call this to prepar
   apply_style_plan     check the plan against the Work (same canvas, same cuts, facets unchanged),
                        render every scheduled event as a transparent layer, and replace the Work's
                        style layers (visual_layers whose id starts with "style.") with the new set;
-  set_component_props  re-render one instance with changed props; every other layer stays as it is.
+  set_component_props  re-render one instance with changed props; every other layer stays as it is;
+  add_component        render one component chosen directly (no pack, no plan) and add it as a style
+                       layer: the tool for "same tools, no style pack" (E6 B1-A) and for one-off graphics;
+  remove_component     take one instance's layer out.
 
 Layers cover the whole frame (the component draws inside its slot, the rest is transparent) and
 are anchored to the clip under their first frame, so a later trim before them moves them along.
@@ -182,7 +185,7 @@ def change_instance(instance_id, props, doc, norm, tools, cache, root=spc.ROOT):
     if current is None:
         raise StyleApplyError('COMPONENT_LAYER_MISSING', [layer_id], ['图层已被移除；重新应用风格计划'])
     job = {'instance_id': instance_id, 'component_id': instance['component'], 'props': merged,
-           'design_system': note['design_system'], 'width': note['canvas']['width'], 'height': note['canvas']['height'],
+           'design_system': instance.get('design_system', note['design_system']), 'width': note['canvas']['width'], 'height': note['canvas']['height'],
            'slot': instance['slot'], 'duration_s': instance['duration_s']}
     rendered = render_layer(job, Fraction(note['fps']), note['facet_digests'], tools, cache)
     if rendered['frames'] < current['duration_frames']:
@@ -191,3 +194,96 @@ def change_instance(instance_id, props, doc, norm, tools, cache, root=spc.ROOT):
     new_note = json.loads(json.dumps(note))
     new_note['instances'][instance_id].update(props=merged, job_sha256=rendered['job_sha256'])
     return {'layers': {layer_id: layer}, 'note': new_note, 'removed': []}
+
+
+def _refs(component, design_system, width, height, root):
+    """Canonical refs and digests for a component and a design system named with or without version."""
+    try:
+        facet, digest = spc._component_digest(component, root)
+        tokens = spc.resolve(spc.load_design_system(design_system, root), width, height)
+    except (cr.ComponentError, spc.TokenError) as exc:
+        raise StyleApplyError(str(exc).split(':')[0], [str(exc)]) from exc
+    cmp_ref = f'cmp/{facet["id"]}@{facet["version"]}'
+    ds_ref = f'ds/{tokens["design_system"]["id"]}@{tokens["design_system"]["version"]}'
+    return cmp_ref, ds_ref, {cmp_ref: digest, ds_ref: tokens['design_system']['sha256']}
+
+
+def add_instance(params, doc, norm, tools, cache, root=spc.ROOT):
+    """One component chosen directly: checked like a pack's (props, slot, motion, hold), rendered, and
+    added as a style layer at [start, start + duration) seconds of output time."""
+    import tempfile
+    from fractions import Fraction as F
+    width, height = norm['width'], norm['height']
+    cmp_ref, ds_ref, digests = _refs(params['component'], params['design_system'], width, height, root)
+    start, duration = params['start'], params['duration']
+    if type(start) not in (int, float) or type(duration) not in (int, float) or start < 0 or duration <= 0:
+        raise StyleApplyError('INTENT_INVALID', ['params.start 与 params.duration 是秒，start ≥ 0，duration > 0'])
+    total = norm['total_frames'] / F(str(norm['fps']))
+    if F(str(start)) + F(str(duration)) > total:
+        raise StyleApplyError('STYLE_EVENT_OUTSIDE_WORK', [f'{start}+{duration} s > {float(total):.3f} s'], ['缩短时长或提前开始'])
+    with tempfile.TemporaryDirectory(prefix='component-check-') as scratch:
+        try:  # every rule a pack's component meets: props, slot, motion, hold
+            cr.build(cmp_ref, params['props'], ds_ref, width, height, params['slot'], float(duration), scratch, fonts=False, root=root)
+        except cr.ComponentError as exc:
+            raise StyleApplyError(exc.code, [str(exc)], ['用 style_components 查看属性表、版位与时长要求']) from exc
+    note = json.loads(json.dumps(doc['notes'].get('style_plan') or {
+        'plan_sha256': 'adhoc', 'pack': 'adhoc', 'design_system': ds_ref, 'facet_digests': {},
+        'canvas': {'width': width, 'height': height}, 'fps': str(norm['fps']), 'instances': {}}))
+    for ref, digest in digests.items():
+        if note['facet_digests'].get(ref, digest) != digest:
+            raise StyleApplyError('STYLE_FACET_CHANGED', [ref], ['刻面在作品里已有另一个版本：先重新应用风格计划'])
+    note['facet_digests'].update(digests)
+    stem = 'adhoc-' + cmp_ref[4:].split('@')[0]
+    n = 1 + sum(1 for iid in note['instances'] if iid.startswith(stem + '-'))
+    while f'{stem}-{n}' in note['instances']:
+        n += 1
+    instance_id = f'{stem}-{n}'
+    fps = F(str(norm['fps']))
+    job = {'instance_id': instance_id, 'component_id': cmp_ref, 'props': params['props'], 'design_system': ds_ref,
+           'width': width, 'height': height, 'slot': params['slot'], 'duration_s': float(duration)}
+    rendered = render_layer(job, fps, note['facet_digests'], tools, cache)
+    z = max([layer['z'] for layer in doc.get('visual_layers', {}).values()] + [0]) + 1
+    layer_id = PREFIX + instance_id
+    layer = _layer(rendered['source'], _place(norm, round(start * 1000), rendered['frames']), [0, 0, width, height], z)
+    filled, _ = cr.check_props(cr.load_component(cmp_ref, root)[0]['body']['props'], params['props'])
+    note['instances'][instance_id] = {'event_id': None, 'layer_id': layer_id, 'component': cmp_ref, 'props': filled,
+                                      'slot': params['slot'], 'duration_s': float(duration), 'design_system': ds_ref,
+                                      'job_sha256': rendered['job_sha256']}
+    return {'layers': {layer_id: layer}, 'note': note, 'removed': [], 'instance_id': instance_id}
+
+
+def remove_instance(instance_id, doc):
+    note = doc['notes'].get('style_plan')
+    if not isinstance(note, dict) or instance_id not in note.get('instances', {}):
+        raise StyleApplyError('COMPONENT_INSTANCE_UNKNOWN', ['instance_id=' + str(instance_id)],
+                              ['用 work_read 查看 notes.style_plan 中的实例'])
+    new_note = json.loads(json.dumps(note))
+    layer_id = new_note['instances'].pop(instance_id)['layer_id']
+    return {'layers': {}, 'note': new_note if new_note['instances'] else None,
+            'removed': [layer_id] if layer_id in doc.get('visual_layers', {}) else []}
+
+
+def catalogue(aspect=None, root=spc.ROOT):
+    """Components and design systems a caller can choose from directly (style_components)."""
+    base = Path(root) / 'styles' / 'facets'
+    components = []
+    for path in sorted((base / 'components').glob('*/component.json')):
+        facet = json.loads(path.read_text(encoding='utf-8'))
+        body = facet['body']
+        components.append({'component': f'cmp/{facet["id"]}@{facet["version"]}', 'name': facet['name'],
+                           'category': body['category'], 'motion': body.get('motion'),
+                           'props': {k: {x: v[x] for x in ('type', 'max_chars', 'values', 'max_items', 'items', 'min', 'default')
+                                         if x in v} for k, v in body['props'].items()},
+                           'slots': body['placement']['slots'], 'min_hold_s': body['timing'].get('min_hold_ms', 0) / 1000})
+    systems = []
+    for path in sorted((base / 'design-systems').glob('*.json')):
+        facet = json.loads(path.read_text(encoding='utf-8'))
+        body = facet['body']
+        layouts = {a: sorted(slots) for a, slots in body['layout'].items() if aspect in (None, a)}
+        systems.append({'design_system': f'ds/{facet["id"]}@{facet["version"]}', 'name': facet.get('name', facet['id']),
+                        'slots': layouts, 'motion_allowed': body['motion'].get('allowed', []),
+                        'enter_exit_s': [body['motion']['enter_ms'] / 1000, body['motion']['exit_ms'] / 1000],
+                        'max_hold_s': body['motion'].get('max_hold_ms', 0) / 1000})
+    return {'components': components, 'design_systems': systems,
+            'rule': 'A component works with a design system that allows its motion and has one of its slots for the '
+                    'canvas; duration = enter + hold + exit, hold at least the component minimum and at most the system maximum.'}

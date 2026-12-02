@@ -104,6 +104,29 @@ def test_tiers_gate_what_can_be_called(tmp_path):
     assert [c[0] for c in session.calls][-1] == 'work_read' and session.calls[-1][2] is False
 
 
+def test_hidden_tools_are_gone_for_the_run(tmp_path, monkeypatch):
+    """E6 decision D1: an evaluation arm can take tools away; hidden means not listed, not described, not callable."""
+    session = groups.Session(workspace=tmp_path)
+    before = groups.surface('drilldown')['tools']
+    monkeypatch.setenv(groups.HIDE_ENV, 'style_search, guide_search,style_card')
+    names = {s['name'] for s in groups.listed_specs('drilldown')}
+    assert not names & {'style_search', 'guide_search'} and groups.surface('drilldown')['tools'] == before - 2
+    assert 'style_card' not in [t['tool'] for t in groups.describe()['groups']['style']]
+    for args in (('drilldown', 'style_search', {'query': '复古'}), ('drilldown', 'invoke', {'tool': 'style_card', 'arguments': {}}),
+                 ('drilldown', 'invoke', {'tool': 'guide_search', 'arguments': {'query': 'x'}})):
+        with pytest.raises(groups.ToolError, match='TOOL_NOT_EXPOSED'):
+            groups.call(session, *args)
+    with pytest.raises(groups.ToolError, match='TOOL_UNKNOWN'):
+        groups.describe('guide_search')
+    found = groups.call(session, 'drilldown', 'invoke', {'tool': 'style_components', 'arguments': {'aspect': '9:16'}})
+    margin = next(c for c in found['components'] if c['component'].startswith('cmp/margin-note'))
+    assert margin['motion'] == 'fade' and 'note' in margin['props']
+    paper = next(d for d in found['design_systems'] if d['design_system'].startswith('ds/paper-highlighter'))
+    assert list(paper['slots']) == ['9:16'] and 'margin-note-right' not in paper['slots']['9:16']
+    monkeypatch.delenv(groups.HIDE_ENV)
+    assert groups.surface('drilldown')['tools'] == before
+
+
 def test_list_skills_separates_internal_units_from_visible_cards():
     registry = json.loads((ROOT / 'registry' / 'skills.json').read_text(encoding='utf-8'))
     listing = groups.list_skills(ROOT, 'composite')

@@ -36,6 +36,12 @@ import review_gates  # noqa: E402
 import write_channel as channel  # noqa: E402
 
 TIERS = ('atomic', 'composite', 'drilldown')
+HIDE_ENV = 'EDITING_SKILL_HIDE_TOOLS'  # evaluation arms only (E6 B1-A): group tools that must not exist for this run
+
+
+def hidden():
+    """Group tools hidden for this process: not listed, not described, not callable, not even through invoke."""
+    return {name.strip() for name in os.environ.get(HIDE_ENV, '').split(',') if name.strip()}
 
 
 def default_tier(root=HERE.parent):
@@ -485,7 +491,8 @@ INTENT_PARAMS_HELP = (
     'mix_audio {track_id, gain_db?, envelope?}; edit_caption {caption_id, text?, start?, end?}; '
     'set_caption_style {font_size?, margin_v?, color_rgb?}; undo_edit {sequence}; restore_version {sequence} (whole earlier version); '
     'trim_words {transcript: path, word_ids, protected_word_ids?, boundary_evidence?}; restore_words {transcript: path, word_ids}; '
-    'apply_style_plan {style_plan: path}; set_component_props {instance_id, props}')
+    'apply_style_plan {style_plan: path}; set_component_props {instance_id, props}; '
+    'add_component {component, design_system, props, slot, start, duration} (see style_components); remove_component {instance_id}')
 EDIT_ARGS = {'work': WORK, 'op': {'type': 'string', 'enum': INTENT_OPS}, 'params': {'type': 'object', 'description': INTENT_PARAMS_HELP},
              'frozen': FROZEN, 'note': NOTE, 'edit_id': EDIT_ID,
              'base_version': {'type': 'string', 'description': 'Defaults to the version you last read'}}
@@ -783,6 +790,15 @@ def style_card(session, args, **_):
     raise ToolError('STYLE_CARD_UNKNOWN', f"{args['scope']}/{args['id']}", 'use style_search to find card ids')
 
 
+@op('style_components', 'style', 'Components you can add directly with edit_apply add_component: property tables, '
+    'slots and motion, and the design systems that can show them, for the given aspect.',
+    {'aspect': {'type': 'string', 'enum': ['16:9', '9:16', '1:1']}},
+    listed=False, access='read', backends=['styles/facets/components', 'styles/facets/design-systems'])
+def style_components(session, args, **_):
+    import style_apply
+    return style_apply.catalogue(args.get('aspect'), HERE.parent)
+
+
 @op('guide_search', 'guide', 'Find scenario and method cards for a request: 3-7 candidates with only the lines that '
     'matched. Open a card in full (its entry) only when the task needs judgment or several steps.',
     {'query': {'type': 'string', 'description': "The user's request, plus the key objects"},
@@ -859,7 +875,10 @@ def list_skills(root, tier='drilldown'):
     names the tools of this tier that reach an atom."""
     registry = json.loads((Path(root) / 'registry' / 'skills.json').read_text(encoding='utf-8'))
     backed = {}
+    gone = hidden()
     for spec in OPS.values():
+        if spec['name'] in gone:
+            continue
         if tier == 'drilldown' or (tier == 'composite' and spec['listed']):
             for backend in spec['backends']:
                 backed.setdefault(backend, []).append(spec['name'] if spec['listed'] else 'invoke ' + spec['name'])
@@ -915,14 +934,18 @@ def listed_specs(tier):
         raise ValueError('TOOL_EXPOSURE_UNKNOWN: ' + str(tier))
     if tier == 'atomic':
         return []
-    specs = [_spec(s) for s in OPS.values() if s['listed']]
+    gone = hidden()
+    specs = [_spec(s) for s in OPS.values() if s['listed'] and s['name'] not in gone]
     return specs + ([DESCRIBE, INVOKE] if tier == 'drilldown' else [])
 
 
 def describe(tool=None):
+    gone = hidden()
+    if tool in gone:
+        raise ToolError('TOOL_UNKNOWN', str(tool), 'call describe with no arguments for the list')
     if tool is None:
         groups = {}
-        for spec in list(OPS.values()) + [DIRECT]:
+        for spec in [s for s in OPS.values() if s['name'] not in gone] + [DIRECT]:
             groups.setdefault(spec['group'], []).append(
                 {'tool': spec['name'], 'listed': spec['listed'], 'access': spec['access'], 'summary': spec['summary']})
         return {'groups': groups, 'tiers': list(TIERS),
@@ -935,7 +958,7 @@ def describe(tool=None):
     elif tool in OPS:
         spec = OPS[tool]
     else:
-        members = [s for s in OPS.values() if s['group'] == tool]
+        members = [s for s in OPS.values() if s['group'] == tool and s['name'] not in gone]
         if not members:
             raise ToolError('TOOL_UNKNOWN', str(tool), 'call describe with no arguments for the list')
         return {'group': tool, 'tools': [{'tool': s['name'], 'listed': s['listed'], 'summary': s['summary'],
@@ -951,6 +974,9 @@ def call(session, tier, name, arguments, cancel_event=None, progress=None):
     started = time.monotonic()
     ok = False
     try:
+        gone = hidden()
+        if name in gone or (name == 'invoke' and arguments.get('tool') in gone):
+            raise ToolError('TOOL_NOT_EXPOSED', f'{arguments.get("tool") if name == "invoke" else name} is not available in this run')
         if name == 'describe' and tier == 'drilldown':
             _check(DESCRIBE['inputSchema'], arguments)
             result = describe(arguments.get('tool'))

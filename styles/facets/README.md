@@ -52,7 +52,7 @@
 
 ## 应用与局部修改
 
-经写入通道：`apply_style_plan {style_plan: 文件}` 把计划渲染成透明图层（`style.<实例>`）写入作品，`set_component_props {instance_id, props}` 只重渲染一个实例。都走提议、提交、读回；实例信息在 `notes.style_plan`。冻结整组 `notes` 会挡住这两个操作，需要时冻结具体的 `notes.<键>`。
+经写入通道：`apply_style_plan {style_plan: 文件}` 把计划渲染成透明图层（`style.<实例>`）写入作品，`set_component_props {instance_id, props}` 只重渲染一个实例；`add_component` 不经风格包直接加一个组件（检查与包相同，实例名 `adhoc-<组件>-<n>`），`remove_component` 去掉一个实例。可用的组件与设计系统由下钻工具 `style_components` 列出。应用风格计划会替换全部 `style.` 图层，包括直接加的。都走提议、提交、读回；实例信息在 `notes.style_plan`。冻结整组 `notes` 会挡住这两个操作，需要时冻结具体的 `notes.<键>`。
 
 ## 风格路由
 
