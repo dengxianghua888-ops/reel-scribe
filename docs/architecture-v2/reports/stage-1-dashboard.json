@@ -1,0 +1,117 @@
+{
+ "schema": "stage1-dashboard/1",
+ "generated": "2026-12-02",
+ "build": {
+  "default_exposure": "atomic",
+  "v2_activated": false,
+  "tiers": {
+   "atomic": 3,
+   "composite": 17,
+   "drilldown": 19
+  },
+  "entry_tokens": 1676,
+  "entry_budget": 3000,
+  "registry": {
+   "atomic": 51,
+   "complex": 17
+  },
+  "cards_bytes": {
+   "raven-local-revision": 7014,
+   "raven-speech-edit": 7945
+  },
+  "packs": [
+   "speech-bold-statement",
+   "speech-notebook-companion",
+   "speech-spec-redline"
+  ],
+  "components": [
+   "highlighter-stroke",
+   "margin-note",
+   "number-impact",
+   "quote-giant",
+   "spec-table",
+   "value-callout"
+  ],
+  "golden_frames": 6,
+  "intent_ops": {
+   "compiled": [
+    "add_component",
+    "apply_style_plan",
+    "edit_caption",
+    "insert",
+    "mix_audio",
+    "remove",
+    "remove_component",
+    "remove_ranges",
+    "reorder",
+    "replace_same_length",
+    "restore_version",
+    "restore_words",
+    "set_caption_style",
+    "set_clip",
+    "set_component_props",
+    "trim_clip",
+    "trim_words",
+    "undo_edit"
+   ],
+   "not_yet": [
+    "adopt_generation",
+    "regrade_layer"
+   ]
+  }
+ },
+ "experiments": {
+  "E1": {
+   "prereg": true,
+   "draft": true,
+   "run_logs": 0,
+   "report": false,
+   "state": "preregistered"
+  },
+  "E2": {
+   "prereg": false,
+   "draft": false,
+   "run_logs": 0,
+   "report": false,
+   "state": "not started"
+  },
+  "E3": {
+   "prereg": false,
+   "draft": false,
+   "run_logs": 0,
+   "report": false,
+   "state": "not started"
+  },
+  "E5": {
+   "prereg": false,
+   "draft": false,
+   "run_logs": 0,
+   "report": false,
+   "state": "not started"
+  },
+  "E6": {
+   "prereg": true,
+   "draft": true,
+   "run_logs": 0,
+   "report": false,
+   "state": "preregistered"
+  },
+  "E7": {
+   "prereg": false,
+   "draft": false,
+   "run_logs": 0,
+   "report": false,
+   "state": "not started"
+  }
+ },
+ "interface": {
+  "ledgers": {
+   "ledgers": 0,
+   "note": "NOT_RECORDED"
+  },
+  "runs": {
+   "attempts": 0,
+   "note": "NOT_RECORDED"
+  }
+ }
+}

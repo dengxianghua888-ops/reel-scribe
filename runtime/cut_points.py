@@ -9,7 +9,8 @@ Three internal atoms for spoken-word cuts:
   breath-policy    per rhythm, decide what to do with each pause between kept words: shorten to
                    about 120 ms (tight-explainer), keep 250-400 ms (companion), leave alone
                    (formal). Pauses are never lengthened. The result is a plan of source ranges to
-                   remove, with both ends snapped inside the pause; applying it is the caller's;
+                   remove, with both ends snapped inside the pause; the write channel's
+                   remove_ranges applies it (captions and anchored sound re-anchored);
   room-tone-fill   fill digital silence left by deletions with the source's own room tone: the
                    quietest stretch that is not digital silence, looped with crossfades and faded at
                    the edges, so a cut does not drop into a vacuum.

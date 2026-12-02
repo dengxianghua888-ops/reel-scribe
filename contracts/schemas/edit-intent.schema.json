@@ -44,6 +44,7 @@
     "regrade_layer",
     "remove",
     "remove_component",
+    "remove_ranges",
     "reorder",
     "replace_same_length",
     "restore_version",
@@ -803,6 +804,79 @@
         "type": "string"
        }
       }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "remove_ranges"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "ranges"
+      ],
+      "properties": {
+       "ranges": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "source_id",
+          "start",
+          "end"
+         ],
+         "properties": {
+          "source_id": {
+           "type": "string"
+          },
+          "start": {
+           "type": "number",
+           "minimum": 0
+          },
+          "end": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          }
+         }
+        }
+       },
+       "transcript": {
+        "$ref": "#/$defs/file",
+        "description": "给出时，区间不得碰到任何词"
+       },
+       "boundary_evidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "method",
+         "artifact"
+        ],
+        "properties": {
+         "method": {
+          "enum": [
+           "waveform-review",
+           "listening-review",
+           "alignment-review"
+          ]
+         },
+         "artifact": {
+          "$ref": "#/$defs/file"
+         }
+        }
+       }
+      },
+      "description": "删去停顿里的源区间（如 breath-policy 的计划）；每个区间落在同一段内，两侧各留至少一帧（R1.8）"
      }
     }
    }

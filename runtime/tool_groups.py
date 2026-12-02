@@ -492,7 +492,8 @@ INTENT_PARAMS_HELP = (
     'set_caption_style {font_size?, margin_v?, color_rgb?}; undo_edit {sequence}; restore_version {sequence} (whole earlier version); '
     'trim_words {transcript: path, word_ids, protected_word_ids?, boundary_evidence?}; restore_words {transcript: path, word_ids}; '
     'apply_style_plan {style_plan: path}; set_component_props {instance_id, props}; '
-    'add_component {component, design_system, props, slot, start, duration} (see style_components); remove_component {instance_id}')
+    'add_component {component, design_system, props, slot, start, duration} (see style_components); remove_component {instance_id}; '
+    'remove_ranges {ranges: [{source_id, start, end}] source seconds inside pauses, transcript?}')
 EDIT_ARGS = {'work': WORK, 'op': {'type': 'string', 'enum': INTENT_OPS}, 'params': {'type': 'object', 'description': INTENT_PARAMS_HELP},
              'frozen': FROZEN, 'note': NOTE, 'edit_id': EDIT_ID,
              'base_version': {'type': 'string', 'description': 'Defaults to the version you last read'}}
