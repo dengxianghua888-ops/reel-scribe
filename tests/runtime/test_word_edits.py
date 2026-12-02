@@ -84,6 +84,16 @@ def session(media, tmp_path, request):
     settings = getattr(request, 'param', {})
     if 'anchor_offset' in settings:
         document['audio_tracks']['ding']['offset'] = settings['anchor_offset']
+    if 'word_end' in settings:
+        path = ws / 'talk.words.json'
+        transcript_data = json.loads(path.read_text(encoding='utf-8'))
+        wid, end = settings['word_end']
+        next(w for w in transcript_data['words'] if w['id'] == wid)['end'] = end
+        path.write_text(json.dumps(transcript_data, ensure_ascii=False), encoding='utf-8')
+    if 'clip_span' in settings:
+        document['plan']['clips'][0].update(zip(('start', 'end'), settings['clip_span']))
+        document['captions'] = {}
+        document['audio_tracks'] = {}
     if settings.get('existing_suffix'):
         document['plan']['clips'][0]['end'] = 5.5
         document['plan']['clips'].append({'id': 'c1-2', 'source_id': 'talk', 'start': 5.55, 'end': 6, 'gain_db': 0})
@@ -202,3 +212,21 @@ def test_word_trim_keeps_audio_at_the_first_point_of_the_retained_part(session):
     assert done['status'] == 'COMMITTED', done
     track = head(session)['audio_tracks']['ding']
     assert (track['anchor_clip_id'], track['offset']) == ('c1-2', 0)
+
+@pytest.mark.parametrize(('session', 'word', 'expected'), [
+    ({'clip_span': (0.45, 6)}, 'w2', [(0.45, 0.75), (1.35, 6)]),
+    ({'clip_span': (0, 5.3)}, 'w8', [(0, 4.35), (4.95, 5.3)]),
+], indirect=['session'])
+def test_word_trim_preserves_neighbor_already_split_by_clip_edge(session, word, expected):
+    head(session)
+    done = trim(session, [word])
+    assert done['status'] == 'COMMITTED', done
+    assert [(c['start'], c['end']) for c in head(session)['plan']['clips']] == expected
+
+
+@pytest.mark.parametrize('session', [{'clip_span': (0, 6), 'word_end': ('w1', 2.3)}], indirect=True)
+def test_word_trim_refuses_to_delete_overlapping_kept_audio(session):
+    before = head(session)
+    result = trim(session, ['w4'], params={'protected_word_ids': ['w1']})
+    assert result['receipt']['rejection']['code'] == 'JOIN_TOO_TIGHT'
+    assert head(session) == before

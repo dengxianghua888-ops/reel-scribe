@@ -629,8 +629,10 @@ def _trim_words(doc, p, transcript, digest):
         if _f(clip.get('speed', 1)) != 1:
             raise Rejection('SPEED_CLIP_WORD_EDIT_UNSUPPORTED', ['clips.' + clip['id']], ['先把速度改回 1，或整段修改'])
         start, end = _f(clip['start']), _f(clip['end'])
-        local = [w for w in words if _contains(clip, w)]
-        kept += [w['id'] for w in local if w['id'] not in removed]
+        # Words already cut by the clip edge still have audio in this clip.
+        local = [w for w in words if start < _f(w['end']) and _f(w['start']) < end]
+        kept_words = [w for w in local if w['id'] not in removed]
+        kept += [w['id'] for w in kept_words if _contains(clip, w)]
         cuts, i = [], 0
         while i < len(local):
             if local[i]['id'] not in removed:
@@ -656,7 +658,12 @@ def _trim_words(doc, p, transcript, digest):
             cursor = b
         parts.append((cursor, end))
         parts = [(a, b) for a, b in parts if b - a >= frame]
-        if not parts:
+        for word in kept_words:
+            audible_start = max(start, _f(word['start']))
+            audible_end = min(end, _f(word['end']))
+            if not any(a <= audible_start and audible_end <= b for a, b in parts):
+                tight.append(word['id'])
+        if not parts and not kept_words:
             raise Rejection('USE_REMOVE', ['clips.' + clip['id']], ['这段里的词全部要删时，用 remove 删掉整段'])
         rebuilt[index] = (clip, parts)
     if tight:
