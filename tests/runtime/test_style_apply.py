@@ -209,6 +209,7 @@ def test_bad_plans_and_props_are_rejected_with_reasons(work):
                   frozen=())
     trimmed = channel.submit(store, trim, lease, TOOLS)
     assert trimmed['outcome'] == 'committed', trimmed
+    channel.release_lease(store, lease)
     stale = apply(store, initial, ref, 'style-apply-stale', trimmed['new_version'])
     assert stale['rejection']['code'] == 'STYLE_PLAN_STALE'
     assert len(calls) == 3
