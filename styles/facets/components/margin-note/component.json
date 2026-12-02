@@ -1,0 +1,62 @@
+{
+ "schema": "style-facet/1",
+ "kind": "component",
+ "id": "margin-note",
+ "name": "页边批注",
+ "version": "0.1.0",
+ "status": "draft",
+ "provenance": {
+  "type": "original",
+  "notes": "原创模板；页边的一条手记，补一句画外的话。"
+ },
+ "body": {
+  "category": "annotation",
+  "engine": "html",
+  "template": {
+   "path": "template.html",
+   "renderer": "hyperframes@0.9.58"
+  },
+  "design_tokens_used": [
+   "bg",
+   "ink",
+   "ink-muted",
+   "accent",
+   "title",
+   "body"
+  ],
+  "props": {
+   "note": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 24
+   },
+   "title": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 8,
+    "default": ""
+   }
+  },
+  "timing": {
+   "anchor": "word-span",
+   "lead_ms": 0,
+   "min_hold_ms": 1500,
+   "exit": "on-topic-change"
+  },
+  "placement": {
+   "slots": [
+    "margin-note-right",
+    "margin-note-left"
+   ],
+   "avoid": [
+    "face",
+    "caption-band"
+   ]
+  },
+  "motion": "fade",
+  "outputs": [
+   "mp4",
+   "alpha-mov"
+  ]
+ }
+}

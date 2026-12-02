@@ -92,6 +92,9 @@ def test_base_must_stay_opaque(base, tmp_path):
 def test_html_component_as_an_alpha_layer(base, tmp_path):
     pytest.importorskip('fontTools')
     import component_render as cr
+    import html_render
+    if not html_render.available():
+        pytest.skip('needs the HTML renderer: (cd tools/html-render && npm ci --ignore-scripts)')
     props = {'title': '续航对比', 'rows': [{'label': '电池', 'value': '5000', 'unit': 'mAh'},
                                          {'label': '重量', 'value': '500', 'unit': 'g'}], 'active_row': 1}
     out = tmp_path / 'spec.mov'
@@ -101,3 +104,18 @@ def test_html_component_as_an_alpha_layer(base, tmp_path):
     video = composite(base, [layer(out)], tmp_path, 'spec')['result']['video']['path']
     assert close(pixel(video, 50, 50, tmp_path, 2.0), (0xC0, 0x30, 0x20)), 'the base shows where the component is not'
     assert close(pixel(video, 590, 270, tmp_path, 2.0), (0x0E, 0x0E, 0x10), tol=14), 'the panel background covers the base'
+
+
+def test_highlighter_note_over_picture(base, tmp_path):
+    """The case alpha layers exist for: a paper note with a highlighter stroke over the speaker."""
+    pytest.importorskip('fontTools')
+    import component_render as cr
+    import html_render
+    if not html_render.available():
+        pytest.skip('needs the HTML renderer: (cd tools/html-render && npm ci --ignore-scripts)')
+    out = tmp_path / 'stroke.mov'
+    cr.render('highlighter-stroke', {'text': '慢一点，反而更快', 'stroke_range': [{'start': 4, 'end': 8}]}, 'paper-highlighter',
+              640, 360, 25, 'lower-third', 3.0, out, runtime.Tools(), tmp_path / 'project', alpha=True)
+    video = composite(base, [layer(out)], tmp_path, 'stroke')['result']['video']['path']
+    assert close(pixel(video, 300, 296, tmp_path, 2.0), (0xC0, 0x30, 0x20)), 'beside the note the speaker shows'
+    assert close(pixel(video, 56, 296, tmp_path, 2.0), (0xF6, 0xF1, 0xE7), tol=14), 'the paper covers the picture'

@@ -1,4 +1,4 @@
-"""R1.10 increment 1: design-token resolution, the component framework and the first two components.
+"""R1.10: design-token resolution, the component framework and the six stage-1 components.
 
 Rules run everywhere. Font binding and golden frames run where fontTools and the HTML renderer
 are installed; golden frames compare the frame at 2.0 s with a small tolerance, since pixels are
@@ -22,6 +22,17 @@ SPEC = {'title': '续航对比', 'rows': [{'label': '电池', 'value': '5000', '
                                    {'label': '重量', 'value': '500', 'unit': 'g'},
                                    {'label': '快充', 'value': '67', 'unit': 'W'}], 'active_row': 1}
 QUOTE = {'text': '先看续航，再谈性能', 'emphasis_range': [{'start': 2, 'end': 4}], 'attribution': '测评结论'}
+VALUE = {'value': '5000', 'unit': 'mAh', 'label': '电池容量', 'trend': 'up'}
+IMPACT = {'number': '3.5', 'unit': '倍', 'caption': '同价位里续航最长的一台'}
+STROKE = {'text': '慢一点，反而更快', 'stroke_range': [{'start': 4, 'end': 8}]}
+NOTE = {'title': '旁注', 'note': '这里的数据来自官方，实测会略低一些。'}
+# component, props, design system, slot, duration: one build per stage-1 component
+CASES = [('spec-table', SPEC, 'tech-redblack', 'beside-subject-right', 3.0),
+         ('quote-giant', QUOTE, 'bold-type-yellow', 'fullscreen', 2.5),
+         ('value-callout', VALUE, 'tech-redblack', 'beside-subject-right', 3.0),
+         ('number-impact', IMPACT, 'bold-type-yellow', 'fullscreen', 2.5),
+         ('highlighter-stroke', STROKE, 'paper-highlighter', 'lower-third', 3.0),
+         ('margin-note', NOTE, 'paper-highlighter', 'margin-note-right', 3.0)]
 try:
     import fontTools  # noqa: F401
     FONTTOOLS = True
@@ -93,6 +104,34 @@ def test_builds_follow_the_component_rules_and_escape_prop_text(tmp_path):
             cr.build(**args)
 
 
+@pytest.mark.parametrize('component, props, design, slot, duration', CASES)
+def test_every_component_builds_clean_and_declares_a_motion_its_design_system_allows(tmp_path, component, props, design,
+                                                                                     slot, duration):
+    facet = cr.load_component(component)[0]
+    assert facet['body']['motion'] in dt.load_design_system(design)['body']['motion']['allowed']
+    assert facet['provenance']['type'] == 'original'
+    cr.build(component, props, design, 640, 360, slot, duration, tmp_path / component, fonts=False)
+    assert html_render.check_composition(tmp_path / component) == []
+    _, problems = cr.check_props(facet['body']['props'], {**props, 'extra': 1})
+    assert problems == ['unknown prop: extra']
+
+
+def test_new_component_rules_are_enforced(tmp_path):
+    stroke = cr.load_component('highlighter-stroke')[0]['body']['props']
+    _, problems = cr.check_props(stroke, {**STROKE, 'stroke_range': [{'start': 0, 'end': 9}]})
+    assert any('0 <= start < end <= 8' in p for p in problems)
+    _, problems = cr.check_props(stroke, {**STROKE, 'stroke_range': [{'start': 0, 'end': 2}, {'start': 4, 'end': 6}]})
+    assert any('at most 1' in p for p in problems)
+    value = cr.load_component('value-callout')[0]['body']['props']
+    _, problems = cr.check_props(value, {**VALUE, 'trend': 'sideways', 'value': '12345678901'})
+    assert any('trend must be one of' in p for p in problems) and any('at most 10' in p for p in problems)
+    for args, code in ((('value-callout', VALUE, 'paper-highlighter', 640, 360, 'lower-third', 3.0), 'MOTION_NOT_ALLOWED'),
+                       (('margin-note', NOTE, 'paper-highlighter', 360, 640, 'margin-note-right', 3.0), 'SLOT_NOT_ALLOWED'),
+                       (('number-impact', IMPACT, 'bold-type-yellow', 640, 360, 'lower-third', 2.5), 'SLOT_NOT_ALLOWED')):
+        with pytest.raises(cr.ComponentError, match=code):
+            cr.build(*args, tmp_path / code, fonts=False)
+
+
 @pytest.mark.skipif(not FONTTOOLS, reason='fontTools not installed (pip install fonttools==4.60.1)')
 def test_fonts_bind_the_chinese_face_and_record_hashes(tmp_path):
     from fontTools.ttLib import TTFont
@@ -119,6 +158,10 @@ def _difference(a, b):
 @pytest.mark.parametrize('component, props, design, slot, duration, golden', [
     ('spec-table', SPEC, 'tech-redblack', 'beside-subject-right', 3.0, 'spec-table.tech-redblack.640x360.t2.png'),
     ('quote-giant', QUOTE, 'bold-type-yellow', 'fullscreen', 2.5, 'quote-giant.bold-type-yellow.640x360.t2.png'),
+    ('value-callout', VALUE, 'tech-redblack', 'beside-subject-right', 3.0, 'value-callout.tech-redblack.640x360.t2.png'),
+    ('number-impact', IMPACT, 'bold-type-yellow', 'fullscreen', 2.5, 'number-impact.bold-type-yellow.640x360.t2.png'),
+    ('highlighter-stroke', STROKE, 'paper-highlighter', 'lower-third', 3.0, 'highlighter-stroke.paper-highlighter.640x360.t2.png'),
+    ('margin-note', NOTE, 'paper-highlighter', 'margin-note-right', 3.0, 'margin-note.paper-highlighter.640x360.t2.png'),
 ])
 def test_render_matches_its_golden_frame(tmp_path, component, props, design, slot, duration, golden):
     tools = runtime.Tools()

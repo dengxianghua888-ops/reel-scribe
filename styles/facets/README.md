@@ -8,9 +8,9 @@
 
 | 包 | 设计系统 | 组件 |
 | --- | --- | --- |
-| `speech-spec-redline` 红黑参数看板 | `tech-redblack` | `spec-table`（已有）、`value-callout` |
-| `speech-bold-statement` 观点大字 | `bold-type-yellow` | `quote-giant`（已有）、`number-impact` |
-| `speech-notebook-companion` 陪伴手记 | `paper-highlighter` | `highlighter-stroke`、`margin-note` |
+| `speech-spec-redline` 红黑参数看板 | `tech-redblack` | `spec-table` 规格表、`value-callout` 数值标注 |
+| `speech-bold-statement` 观点大字 | `bold-type-yellow` | `quote-giant` 引语大字、`number-impact` 数字冲击 |
+| `speech-notebook-companion` 陪伴手记 | `paper-highlighter` | `highlighter-stroke` 荧光划线、`margin-note` 页边批注 |
 
 六个组件对应路线图里的“规格表、引语大字、关键词强调等约 6 个组件”。`speech-editorial-magazine` 不在第一批。
 
@@ -20,7 +20,23 @@
 - `components/<id>/component.json` 与 `template.html`：组件的属性表与模板。`runtime/component_render.py` 校验属性、绑定字体、填模板，交给 `runtime/html_render.py` 离线渲染。模板只用 CSS 与 WAAPI 动画，属性经转义的 JSON 与 `textContent` 进入页面。
 - 字体只从 `styles/fonts/fonts.json` 绑定：渲染时按所用字形取子集写入临时工程，回执记录来源与子集的哈希。现在三个设计系统都用 Noto CJK（OFL）暂代，正式字体选定后改绑定。
 
+## 组件
+
+| 组件 | 运动 | 版位 | 要点 |
+| --- | --- | --- | --- |
+| `spec-table` | slide | 人物旁、全屏 | 只点亮正在讲的那一行 |
+| `value-callout` | wipe | 人物旁、下三分之一 | 一次只标一个数；数值与单位同行；可带升降箭头（CSS 画，不依赖字形） |
+| `quote-giant` | punch | 全屏 | 原话大字，强调段下划线 |
+| `number-impact` | punch | 全屏、上部横带 | 整屏一个数字；字号按字数确定性计算，不靠测量，所以与字体加载时机无关 |
+| `highlighter-stroke` | stroke-draw | 下三分之一、上部横带 | 便签上一句话，荧光笔从左向右只划一处，笔速每字 0.07 秒（0.3–0.9 秒） |
+| `margin-note` | fade | 页边（只在 16:9 有） | 页边一条手记，竖线先画出；竖屏没有页边版位，会以 `SLOT_NOT_ALLOWED` 拒绝 |
+
+每个组件声明自己的运动类型，设计系统不允许时以 `MOTION_NOT_ALLOWED` 拒绝。六个组件各有 640×360 第 2 秒的黄金帧（`tests/runtime/fixtures/golden/`）。
+
+## 叠在画面上
+
+`component_render.render(..., alpha=True)` 输出透明底的 ProRes 4444 MOV，交给 `visual-layer-render` 作为图层，按“透明度 × 不透明度”叠在人物画面上（见 `contracts/visual-layer-contract.md`）。
+
 ## 还没有的
 
-- 带透明通道的输出（荧光划线要叠在人物画面上）：要先让 `visual-layer-render` 接受带透明的图层。
-- 其余四个组件、`style-pack-compile`、`style-route` v0、B1-P 与 B1-A 复跑脚本。
+- `style-pack-compile`、`style-route` v0、B1-P 与 B1-A 复跑脚本。
