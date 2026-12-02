@@ -1,0 +1,127 @@
+{
+ "schema": "style-pack/1",
+ "version": "0.1.0",
+ "status": "authored-unvalidated",
+ "extends": "speech-packaging-base@0.1.0",
+ "cost_tier": "skin",
+ "routes": [
+  "EDIT"
+ ],
+ "workflow": "raven-speech-edit",
+ "id": "speech-notebook-companion",
+ "name": "陪伴手记",
+ "facets": {
+  "design_system": "ds/paper-highlighter@0.1.0",
+  "components": [
+   "cmp/highlighter-stroke@0.1.0",
+   "cmp/margin-note@0.1.0"
+  ]
+ },
+ "decision_slots": [
+  {
+   "id": "design_system",
+   "mode": "locked"
+  },
+  {
+   "id": "note_side",
+   "mode": "runtime",
+   "owner": "deterministic",
+   "rule": "人脸对侧"
+  }
+ ],
+ "binding_rules": [
+  {
+   "id": "key-line",
+   "on": {
+    "signal": "quote",
+    "where": "length_chars <= 12",
+    "min_confidence": 0.75
+   },
+   "do": {
+    "component": "cmp/highlighter-stroke@0.1.0",
+    "props": {
+     "text": "$signal.text"
+    }
+   },
+   "timing": {
+    "anchor": "word-span",
+    "lead_ms": 150,
+    "min_hold_ms": 1200,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "upper-band",
+     "lower-third"
+    ],
+    "avoid": [
+     "face",
+     "caption-band"
+    ]
+   },
+   "density": {
+    "max_per_min": 2,
+    "min_gap_ms": 8000
+   },
+   "priority": 60,
+   "fallback": "caption-emphasis"
+  },
+  {
+   "id": "aside",
+   "on": {
+    "signal": "limitation",
+    "where": "length_chars <= 24",
+    "min_confidence": 0.7
+   },
+   "do": {
+    "component": "cmp/margin-note@0.1.0",
+    "props": {
+     "title": "旁注",
+     "note": "$signal.text"
+    }
+   },
+   "timing": {
+    "anchor": "word-span",
+    "lead_ms": 0,
+    "min_hold_ms": 1500,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "margin-note-opposite"
+    ],
+    "avoid": [
+     "face",
+     "caption-band"
+    ]
+   },
+   "density": {
+    "max_per_min": 2,
+    "min_gap_ms": 10000
+   },
+   "priority": 50,
+   "fallback": "drop"
+  }
+ ],
+ "signature": {
+  "device": "便签上一句话，荧光笔只划一处",
+  "strength": 0.5,
+  "min_occurrences": 2,
+  "rule": "key-line"
+ },
+ "restraint": [
+  "不给每句话都划线",
+  "页边批注只补画外的话，不重复台词"
+ ],
+ "checks": [
+  "protection-untouched",
+  "face-occlusion",
+  "density-budget",
+  "caption-band",
+  "token-compliance"
+ ],
+ "provenance": {
+  "type": "original-synthesis",
+  "notes": "视觉与规则为本库原创"
+ }
+}

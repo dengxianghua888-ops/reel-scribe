@@ -1,0 +1,120 @@
+{
+ "schema": "style-pack/1",
+ "version": "0.1.0",
+ "status": "authored-unvalidated",
+ "extends": "speech-packaging-base@0.1.0",
+ "cost_tier": "skin",
+ "routes": [
+  "EDIT"
+ ],
+ "workflow": "raven-speech-edit",
+ "id": "speech-bold-statement",
+ "name": "观点大字",
+ "facets": {
+  "design_system": "ds/bold-type-yellow@0.1.0",
+  "components": [
+   "cmp/quote-giant@0.1.0",
+   "cmp/number-impact@0.1.0"
+  ]
+ },
+ "decision_slots": [
+  {
+   "id": "design_system",
+   "mode": "locked"
+  },
+  {
+   "id": "which_claims",
+   "mode": "runtime",
+   "owner": "deterministic",
+   "rule": "只用 16 字以内的原话"
+  }
+ ],
+ "binding_rules": [
+  {
+   "id": "giant-claim",
+   "on": {
+    "signal": "claim",
+    "where": "length_chars <= 16",
+    "min_confidence": 0.75
+   },
+   "do": {
+    "component": "cmp/quote-giant@0.1.0",
+    "props": {
+     "text": "$signal.text"
+    }
+   },
+   "timing": {
+    "anchor": "signal-span",
+    "lead_ms": 0,
+    "min_hold_ms": 1200,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "fullscreen"
+    ],
+    "avoid": []
+   },
+   "density": {
+    "max_per_min": 2,
+    "min_gap_ms": 12000
+   },
+   "priority": 85,
+   "fallback": "caption-emphasis"
+  },
+  {
+   "id": "number-hit",
+   "on": {
+    "signal": "numeric",
+    "where": "not part_of(spec_pair)",
+    "min_confidence": 0.9
+   },
+   "do": {
+    "component": "cmp/number-impact@0.1.0",
+    "props": {
+     "number": "$signal.fields.value",
+     "unit": "$signal.fields.unit"
+    }
+   },
+   "timing": {
+    "anchor": "value_words",
+    "lead_ms": 0,
+    "min_hold_ms": 1000,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "fullscreen"
+    ],
+    "avoid": []
+   },
+   "density": {
+    "max_per_min": 1,
+    "min_gap_ms": 15000
+   },
+   "priority": 70,
+   "fallback": "drop"
+  }
+ ],
+ "signature": {
+  "device": "整屏原话大字，强调色只给一处",
+  "strength": 0.8,
+  "min_occurrences": 2,
+  "rule": "giant-claim"
+ },
+ "restraint": [
+  "同一分钟最多 2 次大字",
+  "大字只用原话，不改写成口号",
+  "整屏组件出现时字幕让位"
+ ],
+ "checks": [
+  "protection-untouched",
+  "density-budget",
+  "unit-integrity",
+  "token-compliance"
+ ],
+ "provenance": {
+  "type": "original-synthesis",
+  "notes": "视觉与规则为本库原创"
+ }
+}

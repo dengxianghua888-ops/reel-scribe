@@ -1,0 +1,135 @@
+{
+ "schema": "style-pack/1",
+ "version": "0.1.0",
+ "status": "authored-unvalidated",
+ "extends": "speech-packaging-base@0.1.0",
+ "cost_tier": "skin",
+ "routes": [
+  "EDIT"
+ ],
+ "workflow": "raven-speech-edit",
+ "id": "speech-spec-redline",
+ "name": "红黑参数看板",
+ "facets": {
+  "design_system": "ds/tech-redblack@0.1.0",
+  "components": [
+   "cmp/spec-table@0.1.0",
+   "cmp/value-callout@0.1.0"
+  ]
+ },
+ "decision_slots": [
+  {
+   "id": "design_system",
+   "mode": "locked"
+  },
+  {
+   "id": "table_side",
+   "mode": "runtime",
+   "owner": "deterministic",
+   "rule": "人脸对侧"
+  }
+ ],
+ "binding_rules": [
+  {
+   "id": "spec-row",
+   "on": {
+    "signal": "spec_pair",
+    "min_confidence": 0.8
+   },
+   "do": {
+    "component": "cmp/spec-table@0.1.0",
+    "props": {
+     "title": "参数",
+     "rows": "$group.spec_pairs",
+     "active_row": "$group.position"
+    }
+   },
+   "timing": {
+    "anchor": "value_words",
+    "lead_ms": 120,
+    "min_hold_ms": 1800,
+    "exit": "on-topic-change"
+   },
+   "placement": {
+    "prefer": [
+     "beside-subject-opposite",
+     "upper-band"
+    ],
+    "avoid": [
+     "face",
+     "caption-band"
+    ]
+   },
+   "density": {
+    "max_per_min": 4,
+    "min_gap_ms": 2500
+   },
+   "priority": 80,
+   "fallback": "caption-emphasis"
+  },
+  {
+   "id": "single-value",
+   "on": {
+    "signal": "numeric",
+    "where": "not part_of(spec_pair)",
+    "min_confidence": 0.9
+   },
+   "do": {
+    "component": "cmp/value-callout@0.1.0",
+    "props": {
+     "value": "$signal.fields.value",
+     "unit": "$signal.fields.unit",
+     "label": "$signal.fields.label"
+    }
+   },
+   "timing": {
+    "anchor": "value_words",
+    "lead_ms": 80,
+    "min_hold_ms": 1200,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "beside-subject-opposite",
+     "lower-third"
+    ],
+    "avoid": [
+     "face",
+     "caption-band"
+    ]
+   },
+   "density": {
+    "max_per_min": 2,
+    "min_gap_ms": 4000
+   },
+   "priority": 50,
+   "fallback": "drop"
+  }
+ ],
+ "signature": {
+  "device": "只点亮正在讲的那一行，其余行保持暗灰",
+  "strength": 0.7,
+  "min_occurrences": 3,
+  "rule": "spec-row"
+ },
+ "restraint": [
+  "观点句不加图形，交给字幕强调",
+  "同一时刻画面最多一个图形组件"
+ ],
+ "checks": [
+  "protection-untouched",
+  "value-word-sync",
+  "face-occlusion",
+  "density-budget",
+  "unit-integrity",
+  "caption-band",
+  "token-compliance"
+ ],
+ "provenance": {
+  "type": "original-synthesis",
+  "inspired_by": [
+   "ChatCut Redline Tech 的“讲到规格点亮对应行”机制"
+  ],
+  "notes": "视觉与规则为本库原创"
+ }
+}

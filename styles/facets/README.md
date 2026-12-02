@@ -37,6 +37,20 @@
 
 `component_render.render(..., alpha=True)` 输出透明底的 ProRes 4444 MOV，交给 `visual-layer-render` 作为图层，按“透明度 × 不透明度”叠在人物画面上（见 `contracts/visual-layer-contract.md`）。
 
+## 风格包与编译
+
+`styles/packs/` 下是基础包 `speech-packaging-base` 与三个包装包，按 `docs/multi-style/schemas/style-pack.schema.json` 校验。`runtime/style_pack_compile.py`（v0）把一个包、素材画像（`material-profile/1`）、剪辑映射（保留的源区间及其成片起点，可由 `edit_map_from_document` 从作品读出）与画布编译为 `style-plan/1`：
+
+1. 解析刻面并记录摘要：包文件、设计系统、组件（属性表加模板）；
+2. 信号映射到成片时间：整段被剪掉的作废（`SIGNAL_CUT`），跨剪点的单独标出（`SIGNAL_CROSSES_CUT`）；
+3. 规则匹配：`where` 只支持 `length_chars` 比较与 `part_of(类型)`，其他写法在编译前拒绝；
+4. 调度：按优先级从高到低，同屏最多一个组件，`min_gap_ms` 按同一规则两次出现的起点计；退出方式为 `on-topic-change` 时，下一次触发处交接；
+5. 版位：`<版位>-opposite` 取人脸对侧；人脸框不可用时避让人脸的规则只用全屏版位，声明了字幕带时不与之相交；
+6. 放不下的事件写明原因，按规则降级为字幕强调（`FALLBACK`）或放弃（`DROPPED`），整屏组件的区间记为字幕让位区间。
+
+计划不自动应用；`render_jobs` 给出每个已排事件的组件渲染参数，`stale` 指出编译后哪些输入变了。
+
 ## 还没有的
 
-- `style-pack-compile`、`style-route` v0、B1-P 与 B1-A 复跑脚本。
+- 节奏、字幕、影调、声音刻面（编译时记入 `degrades`）。
+- 把计划渲染、叠加并经写入通道提议的接线；`style-route` v0；B1-P 与 B1-A 复跑脚本。
