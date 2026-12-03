@@ -158,7 +158,8 @@ def atomic_host(ws, task_id, initial):
 
 def commit(store, document, scratch, message):
     """What an atomic host does: timeline-revise with a scope naming what it changed, then work-version commit."""
-    scratch.mkdir()
+    (scratch / 'revise').mkdir(parents=True)
+    (scratch / 'commit').mkdir()
     head = channel._read(store)
     scope = {**channel._all_ids(head['document'], document), 'output_fields': [], 'freeze_positions': [], 'freeze_duration': False}
     work_ops = setup.base.work_ops

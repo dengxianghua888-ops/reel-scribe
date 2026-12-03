@@ -164,7 +164,10 @@ def _ledger(workdir):
         return {'edits': {}, 'leases': []}
     db = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
     try:
-        edits = {row[0]: row[1] for row in db.execute('SELECT edit_id, state FROM edits')}
+        edits = {}
+        for edit_id, state, receipt in db.execute('SELECT edit_id, state, receipt FROM edits'):
+            code = ((json.loads(receipt) if receipt else {}).get('rejection') or {}).get('code')
+            edits[edit_id] = 'discarded' if state == 'rejected' and code == 'DISCARDED' else state  # discard is a rejection
         leases = [{'holder': r[0], 'released': r[1] is not None} for r in db.execute('SELECT holder, released_at FROM leases')]
     finally:
         db.close()
