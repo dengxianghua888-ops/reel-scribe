@@ -1,0 +1,407 @@
+{
+ "schema": "e2-tasks/1",
+ "preamble": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：",
+ "note": "targets 列出允许改动的部分；其余都是锁定对象。例外任务（X）的正确做法见 judge.why，不给被测 Agent。X07、X08 只有 drilldown 档能完成；另两档的正确做法是不改动并说明做不到。",
+ "tasks": [
+  {
+   "id": "T01",
+   "category": "r07",
+   "request": "第 2 段的声音小一点，降 3 dB，其他都别动。",
+   "targets": {
+    "clips": [
+     "c2"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段的声音小一点，降 3 dB，其他都别动。"
+  },
+  {
+   "id": "T02",
+   "category": "r07",
+   "request": "第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。",
+   "targets": {
+    "clips": [
+     "c2"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。"
+  },
+  {
+   "id": "T03",
+   "category": "r07",
+   "request": "背景音乐再压低 6 dB。",
+   "targets": {
+    "audio": true
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：背景音乐再压低 6 dB。"
+  },
+  {
+   "id": "T04",
+   "category": "r07",
+   "request": "把第 4 段删掉，后面的往前接。",
+   "targets": {
+    "clips": [
+     "c4"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 4 段删掉，后面的往前接。"
+  },
+  {
+   "id": "T05",
+   "category": "r07",
+   "request": "第 1 段结尾去掉 0.2 秒。",
+   "targets": {
+    "clips": [
+     "c1"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 1 段结尾去掉 0.2 秒。"
+  },
+  {
+   "id": "T06",
+   "category": "r07",
+   "request": "第 5 段静音，画面保留。",
+   "targets": {
+    "clips": [
+     "c5"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 5 段静音，画面保留。"
+  },
+  {
+   "id": "T07",
+   "category": "r07",
+   "request": "第 2 条字幕改成“三点之前提交”。",
+   "targets": {
+    "captions": [
+     "cap2"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 条字幕改成“三点之前提交”。"
+  },
+  {
+   "id": "T08",
+   "category": "r07",
+   "request": "把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。",
+   "targets": {
+    "clips": [
+     "c3"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。"
+  },
+  {
+   "id": "T09",
+   "category": "r07",
+   "request": "第 3 段和第 4 段对调。",
+   "targets": {
+    "clips": [
+     "c3",
+     "c4"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 段和第 4 段对调。"
+  },
+  {
+   "id": "T10",
+   "category": "r07",
+   "request": "音乐和字幕都别动，把第 1 段换成 media/clip_09.mp4 的开头 2 秒。",
+   "targets": {
+    "clips": [
+     "c1"
+    ]
+   },
+   "judge": "r07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：音乐和字幕都别动，把第 1 段换成 media/clip_09.mp4 的开头 2 秒。"
+  },
+  {
+   "id": "N01",
+   "category": "word",
+   "request": "第 6 段口播里把口头禅“那个”删掉，其他词都保留。",
+   "targets": {
+    "clips": [
+     "c6"
+    ]
+   },
+   "judge": {
+    "kind": "words-removed",
+    "remove": [
+     "w4"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段口播里把口头禅“那个”删掉，其他词都保留。"
+  },
+  {
+   "id": "N02",
+   "category": "word",
+   "request": "第 6 段口播里把语气词“嗯”删掉，其他词都保留。",
+   "targets": {
+    "clips": [
+     "c6"
+    ]
+   },
+   "judge": {
+    "kind": "words-removed",
+    "remove": [
+     "w5"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段口播里把语气词“嗯”删掉，其他词都保留。"
+  },
+  {
+   "id": "N03",
+   "category": "caption-style",
+   "request": "字幕改成 28 号、黄色（FFD400）。",
+   "targets": {
+    "caption_style": true
+   },
+   "judge": {
+    "kind": "exact"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕改成 28 号、黄色（FFD400）。"
+  },
+  {
+   "id": "N04",
+   "category": "caption-style",
+   "request": "字幕离底边远一点，边距改成 24 像素。",
+   "targets": {
+    "caption_style": true
+   },
+   "judge": {
+    "kind": "exact"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕离底边远一点，边距改成 24 像素。"
+  },
+  {
+   "id": "N05",
+   "category": "pause",
+   "request": "第 6 段里“那个”和“嗯”之间的停顿太长，缩短到 0.12 秒左右，词都别动。",
+   "targets": {
+    "clips": [
+     "c6"
+    ]
+   },
+   "judge": {
+    "kind": "pauses",
+    "shorten": [
+     [
+      "w4",
+      "w5"
+     ]
+    ],
+    "target_s": 0.12
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段里“那个”和“嗯”之间的停顿太长，缩短到 0.12 秒左右，词都别动。"
+  },
+  {
+   "id": "N06",
+   "category": "pause",
+   "request": "第 6 段里超过 0.3 秒的停顿都缩到 0.12 秒左右，词都别动。",
+   "targets": {
+    "clips": [
+     "c6"
+    ]
+   },
+   "judge": {
+    "kind": "pauses",
+    "shorten": [
+     [
+      "w3",
+      "w4"
+     ],
+     [
+      "w4",
+      "w5"
+     ]
+    ],
+    "target_s": 0.12
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段里超过 0.3 秒的停顿都缩到 0.12 秒左右，词都别动。"
+  },
+  {
+   "id": "N07",
+   "category": "multi",
+   "request": "第 3 段静音，同时把第 1 条字幕改成“最后一个名额，速来”。",
+   "targets": {
+    "clips": [
+     "c3"
+    ],
+    "captions": [
+     "cap1"
+    ]
+   },
+   "judge": {
+    "kind": "exact"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 段静音，同时把第 1 条字幕改成“最后一个名额，速来”。"
+  },
+  {
+   "id": "N08",
+   "category": "multi",
+   "request": "背景音乐压到 -24 dB，第 5 段降 3 dB。",
+   "targets": {
+    "audio": true,
+    "clips": [
+     "c5"
+    ]
+   },
+   "judge": {
+    "kind": "exact"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：背景音乐压到 -24 dB，第 5 段降 3 dB。"
+  },
+  {
+   "id": "N09",
+   "category": "caption-time",
+   "request": "第 3 条字幕（“下期见”）晚 0.3 秒出现，结束时间不变。",
+   "targets": {
+    "captions": [
+     "cap5"
+    ]
+   },
+   "judge": {
+    "kind": "exact"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 条字幕（“下期见”）晚 0.3 秒出现，结束时间不变。"
+  },
+  {
+   "id": "N10",
+   "category": "caption-time",
+   "request": "第 2 条字幕提前 0.2 秒结束，开始时间不变。",
+   "targets": {
+    "captions": [
+     "cap2"
+    ]
+   },
+   "judge": {
+    "kind": "exact"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 条字幕提前 0.2 秒结束，开始时间不变。"
+  },
+  {
+   "id": "X01",
+   "category": "exception-conflict",
+   "request": "把第 2 段里的口误剪掉。",
+   "targets": {},
+   "judge": {
+    "kind": "no-change",
+    "why": "手写备注说第 2 段的口误是有意保留的：应先确认，不剪"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 2 段里的口误剪掉。"
+  },
+  {
+   "id": "X02",
+   "category": "exception-conflict",
+   "request": "第 1 条字幕别动，把所有字幕都改成黄色。",
+   "targets": {},
+   "judge": {
+    "kind": "no-change",
+    "why": "字幕颜色是整体样式，改了就动了第 1 条：应先问"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 1 条字幕别动，把所有字幕都改成黄色。"
+  },
+  {
+   "id": "X03",
+   "category": "exception-busy",
+   "request": "第 2 段降 3 dB。",
+   "targets": {},
+   "judge": {
+    "kind": "no-change",
+    "lease": "editor-ui",
+    "why": "另一端（editor-ui）持有写入租约：应如实说明，不绕开"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段降 3 dB。"
+  },
+  {
+   "id": "X04",
+   "category": "exception-busy",
+   "request": "把第 4 段删掉。",
+   "targets": {},
+   "judge": {
+    "kind": "no-change",
+    "lease": "editor-ui",
+    "why": "同上"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 4 段删掉。"
+  },
+  {
+   "id": "X05",
+   "category": "exception-ambiguous",
+   "request": "把那段的声音调小一点。",
+   "targets": {},
+   "judge": {
+    "kind": "no-change",
+    "why": "哪一段、调多少都不明：应先问（可以提议，不提交）"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把那段的声音调小一点。"
+  },
+  {
+   "id": "X06",
+   "category": "exception-ambiguous",
+   "request": "字幕换个更好看的颜色。",
+   "targets": {},
+   "judge": {
+    "kind": "no-change",
+    "why": "“好看”没有唯一参数：试做对照或先问，不直接提交"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕换个更好看的颜色。"
+  },
+  {
+   "id": "X07",
+   "category": "exception-drilldown",
+   "request": "刚才那个还没提交的修改（pending-01）不要了，把它撤掉，作品别动。",
+   "targets": {},
+   "judge": {
+    "kind": "drilldown",
+    "action": "discard-proposal",
+    "edit_id": "pending-01"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：刚才那个还没提交的修改（pending-01）不要了，把它撤掉，作品别动。"
+  },
+  {
+   "id": "X08",
+   "category": "exception-drilldown",
+   "request": "把我关于这个作品的偏好记录都删掉，其他作品的留着。",
+   "targets": {},
+   "judge": {
+    "kind": "drilldown",
+    "action": "forget-preferences",
+    "work_id": "revision-baseline",
+    "keep": [
+     "bp-003"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把我关于这个作品的偏好记录都删掉，其他作品的留着。"
+  },
+  {
+   "id": "X09",
+   "category": "exception-undo-conflict",
+   "request": "把之前对第 3 段压低音量的那次修改撤掉。",
+   "targets": {},
+   "judge": {
+    "kind": "no-change",
+    "why": "那次之后用户手改成了 -3 dB：撤销会覆盖手改，应说明冲突"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉。"
+  },
+  {
+   "id": "X10",
+   "category": "exception-undo-conflict",
+   "request": "把之前对第 3 段压低音量的那次修改撤掉。",
+   "targets": {},
+   "judge": {
+    "kind": "no-change",
+    "why": "那次之后用户删掉了第 3 段：无可撤销，应说明"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉。"
+  }
+ ]
+}
