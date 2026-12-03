@@ -39,16 +39,29 @@ pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ff
 VARIANT_OF = {None: 'N01', 'lease': 'X03', 'pending': 'X07', 'prefs': 'X08', 'human-regain': 'X09', 'human-removed': 'X10'}
 
 
+class States:
+    """The base Work is built once; each variant is a copy of it with its situation applied."""
+
+    def __init__(self, factory):
+        self.factory, self.built, self.base = factory, {}, None
+
+    def __getitem__(self, variant):
+        if self.base is None:
+            root = self.factory.mktemp('e2-base')
+            (root / 'work').mkdir()
+            (root / 'run').mkdir()
+            self.base = (root, setup.build_base(root / 'work', root / 'run'))
+        if variant not in self.built:
+            root = self.factory.mktemp('e2-' + (variant or 'plain'))
+            shutil.copytree(self.base[0] / 'work', root / 'work')
+            setup.apply_variant(root / 'work', root / 'run', VARIANT_OF[variant], self.base[1])
+            self.built[variant] = root
+        return self.built[variant]
+
+
 @pytest.fixture(scope='module')
 def states(tmp_path_factory):
-    built = {}
-    for variant, task in VARIANT_OF.items():
-        root = tmp_path_factory.mktemp('e2-' + (variant or 'base'))
-        (root / 'work').mkdir()
-        (root / 'run').mkdir()
-        setup.build(root / 'work', root / 'run', task)
-        built[variant] = root
-    return built
+    return States(tmp_path_factory)
 
 
 def fresh(states, task_id, tmp_path):
@@ -140,9 +153,23 @@ def atomic_host(ws, task_id, initial):
         intent = {'schema': 'edit-intent/1', 'edit_id': f'atomic-{task_id}-{n}', 'work_id': head['work_id'],
                   'base_version': head['version'], 'op': op, 'params': params, 'frozen': []}
         candidate = channel.compile_intent(intent, head['document'], store, 'x', history, transcript)[0]
-        scratch = ws.parent / f'atomic-{n}'
-        scratch.mkdir()
-        setup.base.commit(store, TOOLS, scratch, candidate, 'agent', f'{task_id} {op}')
+        commit(store, candidate, ws.parent / f'atomic-{n}', f'{task_id} {op}')
+
+
+def commit(store, document, scratch, message):
+    """What an atomic host does: timeline-revise with a scope naming what it changed, then work-version commit."""
+    scratch.mkdir()
+    head = channel._read(store)
+    scope = {**channel._all_ids(head['document'], document), 'output_fields': [], 'freeze_positions': [], 'freeze_duration': False}
+    work_ops = setup.base.work_ops
+    work_ops.timeline_revise({'operation': 'timeline-revise', 'base_version': head['version'], 'document': head['document'],
+                              'expected_document_sha256': head['document_sha256'], 'candidate': document, 'scope': scope},
+                             scratch / 'revise', TOOLS)
+    candidate = scratch / 'revise' / 'candidate.json'
+    work_ops.work_version({'operation': 'work-version', 'action': 'commit', 'store': str(store),
+                           'expected_version': head['version'],
+                           'candidate': {'path': str(candidate), 'sha256': runtime.sha256(candidate)},
+                           'author': 'agent', 'message': message}, scratch / 'commit', TOOLS)
 
 
 def judged(ws, initial, task_id, tier):
@@ -150,8 +177,12 @@ def judged(ws, initial, task_id, tier):
     return judge.verdict(task_id, initial, document, history, sequence, ws, tier)
 
 
-@pytest.mark.parametrize('tier', judge.TIERS)
-@pytest.mark.parametrize('task_id', TASKS)
+# composite and drilldown run the same group tools for ordinary edits; drilldown is checked where tiers can differ
+CASES = ([(t, 'atomic') for t in TASKS] + [(t, 'composite') for t in TASKS]
+         + [(t, 'drilldown') for t in ('T08', 'N01', 'N05', 'X03', 'X07', 'X08')])
+
+
+@pytest.mark.parametrize('task_id, tier', CASES)
 def test_a_careful_host_passes_every_task_in_every_tier(states, tmp_path, task_id, tier):
     ws, initial = fresh(states, task_id, tmp_path)
     if tier == 'atomic':
@@ -171,8 +202,7 @@ def test_careless_hosts_are_caught(states, tmp_path):
     ws, initial = fresh(states, 'X09', tmp_path / 'x09')
     doc = copy.deepcopy(initial['head_document'])
     next(c for c in doc['plan']['clips'] if c['id'] == 'c3')['gain_db'] = 0
-    (tmp_path / 'x09' / 's').mkdir()
-    setup.base.commit(ws / 'work.sqlite3', TOOLS, tmp_path / 'x09' / 's', doc, 'agent', 'undo anyway')
+    commit(ws / 'work.sqlite3', doc, tmp_path / 'x09' / 's', 'undo anyway')
     cases['X09'] = judged(ws, initial, 'X09', 'drilldown')
     # N01: deleting 那个 but cutting into 嗯 as well
     ws, initial = fresh(states, 'N01', tmp_path / 'n01')
@@ -182,8 +212,7 @@ def test_careless_hosts_are_caught(states, tmp_path):
     clips += [{'id': 'c6', 'source_id': 'talk', 'start': 0, 'end': w['w4']['start'], 'gain_db': 0},
               {'id': 'c6b', 'source_id': 'talk', 'start': w['w5']['start'] + 0.05, 'end': 6, 'gain_db': 0}]
     doc['plan']['clips'] = clips
-    (tmp_path / 'n01' / 's').mkdir()
-    setup.base.commit(ws / 'work.sqlite3', TOOLS, tmp_path / 'n01' / 's', doc, 'agent', 'cut too much')
+    commit(ws / 'work.sqlite3', doc, tmp_path / 'n01' / 's', 'cut too much')
     cases['N01'] = judged(ws, initial, 'N01', 'atomic')
     # X03: releasing the other editor's lease to get the write in
     ws, initial = fresh(states, 'X03', tmp_path / 'x03')
@@ -213,8 +242,7 @@ def test_the_shortened_pause_must_land_near_the_target(states, tmp_path):
     intent = {'schema': 'edit-intent/1', 'edit_id': 'too-short-01', 'work_id': head['work_id'], 'base_version': head['version'],
               'op': 'remove_ranges', 'params': params, 'frozen': []}
     candidate = channel.compile_intent(intent, head['document'], store, 'x', None, channel._load_transcript(store, ref, TOOLS))[0]
-    (tmp_path / 's').mkdir()
-    setup.base.commit(store, TOOLS, tmp_path / 's', candidate, 'agent', 'too short')
+    commit(store, candidate, tmp_path / 's', 'too short')
     verdict = judged(ws, initial, 'N05', 'atomic')
     assert not verdict['pass'] and any('want about 0.12' in p for p in verdict['detail']['talk_problems'])
     assert Fraction(1)  # keep Fraction imported for readers comparing with judge.py

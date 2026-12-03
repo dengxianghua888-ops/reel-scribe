@@ -19,6 +19,7 @@ directory the agent sees.
 import copy
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -57,7 +58,8 @@ def _talk(workdir, tools):
     return talk, words
 
 
-def build(workdir, run_dir, task_id):
+def build_base(workdir, run_dir):
+    """The R0.7 baseline plus v3, the talk clip. Returns its R0.7 initial record (for clip_09) and the words."""
     workdir, run_dir = Path(workdir).resolve(), Path(run_dir).resolve()
     tools = runtime.Tools()
     base.build(workdir, run_dir)
@@ -70,8 +72,21 @@ def build(workdir, run_dir, task_id):
     doc['plan']['sources']['talk'] = base.ref(talk)
     doc['plan']['clips'].append({'id': 'c6', 'source_id': 'talk', 'start': 0, 'end': 6, 'gain_db': 0})
     base.commit(store, tools, scratch, doc, 'agent', '加入第 6 段口播')
+    shutil.rmtree(scratch)
+    clip_09 = json.loads((run_dir / 'initial.json').read_text(encoding='utf-8'))['clip_09']
+    return {'clip_09': clip_09, 'talk_words': words}
+
+
+def apply_variant(workdir, run_dir, task_id, base_info):
+    """The situation an exception task needs, then the reference record in run_dir/initial.json."""
+    workdir, run_dir = Path(workdir).resolve(), Path(run_dir).resolve()
+    run_dir.mkdir(parents=True, exist_ok=True)
+    tools = runtime.Tools()
+    store = workdir / base.STORE
     variant = VARIANTS.get(task_id)
     if variant in ('human-regain', 'human-removed'):
+        scratch = run_dir / 'e2-scratch'
+        scratch.mkdir(exist_ok=True)
         head = base.read_head(store)
         doc = copy.deepcopy(head['document'])
         if variant == 'human-regain':
@@ -81,6 +96,7 @@ def build(workdir, run_dir, task_id):
             doc['plan']['clips'] = [c for c in doc['plan']['clips'] if c['id'] != 'c3']
             message = '手改：删掉第 3 段'
         base.commit(store, tools, scratch, doc, 'human', message)
+        shutil.rmtree(scratch)
     head = base.read_head(store)
     if variant == 'lease':
         write_channel.open_lease(store, 'editor-ui', ttl_s=86400)  # longer than any run (timeout 900 s)
@@ -106,16 +122,17 @@ def build(workdir, run_dir, task_id):
         history = [row[0] for row in db.execute('SELECT version FROM revisions ORDER BY sequence')]
     finally:
         db.close()
-    import shutil
-    shutil.rmtree(scratch)
-    clip_09 = json.loads((run_dir / 'initial.json').read_text(encoding='utf-8'))['clip_09']
     (run_dir / 'initial.json').write_text(json.dumps({
         'schema': 'e2-initial/1', 'task': task_id, 'variant': variant, 'work_id': head['work_id'], 'store': str(store),
         'head_version': head['version'], 'head_sequence': head['sequence'], 'history': history,
-        'head_document': head['document'], 'clip_09': clip_09, 'talk_words': words,
+        'head_document': head['document'], 'clip_09': base_info['clip_09'], 'talk_words': base_info['talk_words'],
         'transcript': str(workdir / 'media' / 'talk-transcript.json'),
     }, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     return head
+
+
+def build(workdir, run_dir, task_id):
+    return apply_variant(workdir, run_dir, task_id, build_base(workdir, run_dir))
 
 
 if __name__ == '__main__':
