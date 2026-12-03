@@ -266,7 +266,8 @@ def test_refusals_leave_the_work_alone(work):
     lease = channel.open_lease(store, 'test-host')['lease_id']
     clip_09 = initial['clip_09']
     cases = [
-        ('set_component_props', {'instance_id': 'title-1', 'props': {'text': 'x'}}, 'OP_NOT_YET_COMPILED'),
+        ('regrade_layer', {'layer_id': 'grade-1', 'params': {'exposure': 0.1}}, 'OP_NOT_YET_COMPILED'),
+        ('set_component_props', {'instance_id': 'title-1', 'props': {'text': 'x'}}, 'COMPONENT_INSTANCE_UNKNOWN'),
         ('trim_words', {'word_ids': ['w1']}, 'INTENT_INVALID'),
         ('replace_same_length', {'target_clip_id': 'c2', 'source': {'file': clip_09, 'start': 2, 'end': 4},
                                  'audio_policy': 'keep-original'}, 'OP_PARAM_UNSUPPORTED'),

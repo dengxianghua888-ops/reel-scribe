@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+    <style>
+      {{FONT_FACES}}
+      {{TOKENS_CSS}}
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; background: {{CANVAS_BG}}; }
+      #stage { position: absolute; inset: 0; }
+      #panel { position: absolute; {{SLOT_CSS}} display: flex; align-items: center;
+               animation: leave var(--exit) linear var(--leave-at) 1 forwards; }
+      #card { position: relative; background: var(--bg); display: flex; gap: calc(var(--label-size) * 0.5);
+              padding: calc(var(--label-size) * 0.45) calc(var(--label-size) * 0.8) calc(var(--label-size) * 0.45) calc(var(--label-size) * 0.9);
+              max-width: 100%; max-height: 100%; animation: wipe var(--enter) var(--easing) 0s 1 both; }
+      #card.row { flex-direction: row; align-items: baseline; }
+      #card.column { flex-direction: column; align-items: flex-start; }
+      #rule { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--label-size) * 0.2); background: var(--accent); }
+      #figure { display: flex; align-items: baseline; gap: calc(var(--label-size) * 0.25); white-space: nowrap; }
+      #value { font-family: var(--value-font); font-size: var(--value-size); font-weight: var(--value-weight); color: var(--highlight);
+               font-variant-numeric: tabular-nums; line-height: 1; }
+      #unit { font-family: var(--label-font); font-size: var(--label-size); font-weight: var(--label-weight); color: var(--ink); }
+      #trend { width: 0; height: 0; border-left: calc(var(--label-size) * 0.38) solid transparent;
+               border-right: calc(var(--label-size) * 0.38) solid transparent; align-self: center; }
+      #trend.up { border-bottom: calc(var(--label-size) * 0.6) solid var(--accent); }
+      #trend.down { border-top: calc(var(--label-size) * 0.6) solid var(--accent); }
+      #label { font-family: var(--label-font); font-size: var(--label-size); font-weight: var(--label-weight); color: var(--ink-muted);
+               white-space: nowrap; line-break: strict; animation: fade 0.24s linear var(--label-at) 1 both; }
+      @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes leave { from { opacity: 1; } to { opacity: 0; } }
+    </style>
+  </head>
+  <body>
+    <div id="stage" data-composition-id="main" data-no-timeline data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}">
+      <div id="panel" class="clip" data-start="0" data-duration="{{DURATION}}"></div>
+    </div>
+    <script type="application/json" id="props">{{PROPS_JSON}}</script>
+    <script type="application/json" id="timing">{{TIMING_JSON}}</script>
+    <script>
+      (function () {
+        var props = JSON.parse(document.getElementById("props").textContent);
+        var timing = JSON.parse(document.getElementById("timing").textContent);
+        var root = document.documentElement.style;
+        root.setProperty("--leave-at", (timing.duration_s - timing.exit_s) + "s");
+        root.setProperty("--label-at", (timing.enter_s + timing.lead_s) + "s");
+        var slot = timing.slot;
+        var card = document.createElement("div");
+        card.id = "card";
+        card.className = slot[2] > slot[3] * 2.5 ? "row" : "column";
+        var rule = document.createElement("div");
+        rule.id = "rule";
+        card.appendChild(rule);
+        var figure = document.createElement("div");
+        figure.id = "figure";
+        if (props.trend !== "none") {
+          var trend = document.createElement("div");
+          trend.id = "trend";
+          trend.className = props.trend;
+          figure.appendChild(trend);
+        }
+        var value = document.createElement("div");
+        value.id = "value";
+        value.textContent = props.value;
+        figure.appendChild(value);
+        if (props.unit) {
+          var unit = document.createElement("div");
+          unit.id = "unit";
+          unit.textContent = props.unit;
+          figure.appendChild(unit);
+        }
+        card.appendChild(figure);
+        if (props.label) {
+          var label = document.createElement("div");
+          label.id = "label";
+          label.textContent = props.label;
+          card.appendChild(label);
+        }
+        document.getElementById("panel").appendChild(card);
+      })();
+    </script>
+  </body>
+</html>

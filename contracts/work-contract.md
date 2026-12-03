@@ -8,7 +8,7 @@
 schema: work-document/1
 plan: ExecutionPlan
 captions: {caption_id:{clip_id,start,end,text}}
-caption_style: null 或 {font:{path,sha256},font_family,font_size,margin_v,color_rgb}
+caption_style: null 或 {font:{path,sha256},font_family,font_size,margin_v,color_rgb,outline_px?}（outline_px：黑色描边像素宽 0–20，缺省 1，与此前所有字幕一致）
 audio_tracks: {audio_id:{source:{path,sha256},start,end,anchor_clip_id,offset,gain_db}}
 style_bindings: {"*"或clip_id:{family,style_id,version,card:{path,sha256},parameters:{...}}}
 notes: {稳定备注ID: JSON值}

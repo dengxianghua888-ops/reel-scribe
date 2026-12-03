@@ -1,0 +1,69 @@
+{
+ "schema": "style-facet/1",
+ "kind": "component",
+ "id": "number-impact",
+ "name": "数字冲击",
+ "version": "0.1.0",
+ "status": "draft",
+ "provenance": {
+  "type": "original",
+  "notes": "原创模板；整屏一个数字，强调色只给数字本身。"
+ },
+ "body": {
+  "category": "data",
+  "engine": "html",
+  "template": {
+   "path": "template.html",
+   "renderer": "hyperframes@0.9.58"
+  },
+  "design_tokens_used": [
+   "bg",
+   "ink",
+   "ink-muted",
+   "accent",
+   "highlight",
+   "value",
+   "label"
+  ],
+  "props": {
+   "number": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 8
+   },
+   "unit": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 4,
+    "default": ""
+   },
+   "caption": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 14,
+    "default": ""
+   }
+  },
+  "timing": {
+   "anchor": "signal-span",
+   "lead_ms": 0,
+   "min_hold_ms": 1000,
+   "exit": "end-of-sentence"
+  },
+  "placement": {
+   "slots": [
+    "fullscreen",
+    "upper-band"
+   ],
+   "avoid": [
+    "face",
+    "caption-band"
+   ]
+  },
+  "motion": "punch",
+  "outputs": [
+   "mp4",
+   "alpha-mov"
+  ]
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "schema": "style-facet/1",
+ "kind": "component",
+ "id": "quote-giant",
+ "name": "引语大字",
+ "version": "0.1.0",
+ "status": "draft",
+ "provenance": {
+  "type": "original",
+  "notes": "原创模板；一屏一句，强调色只给最重的几个字。"
+ },
+ "body": {
+  "category": "quote",
+  "engine": "html",
+  "template": {
+   "path": "template.html",
+   "renderer": "hyperframes@0.9.58"
+  },
+  "design_tokens_used": [
+   "bg",
+   "ink",
+   "ink-muted",
+   "accent",
+   "title",
+   "label"
+  ],
+  "props": {
+   "text": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 16
+   },
+   "emphasis_range": {
+    "type": "array",
+    "editable": true,
+    "max_items": 2,
+    "items": {
+     "start": "integer",
+     "end": "integer"
+    },
+    "ranges_within": "text",
+    "default": []
+   },
+   "attribution": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 16,
+    "default": ""
+   }
+  },
+  "timing": {
+   "anchor": "signal-span",
+   "lead_ms": 0,
+   "min_hold_ms": 1200,
+   "exit": "end-of-sentence"
+  },
+  "placement": {
+   "slots": [
+    "fullscreen",
+    "upper-band"
+   ],
+   "avoid": [
+    "caption-band"
+   ]
+  },
+  "outputs": [
+   "mp4"
+  ],
+  "pending_outputs": [
+   "alpha-mov",
+   "png-seq"
+  ],
+  "motion": "punch"
+ }
+}

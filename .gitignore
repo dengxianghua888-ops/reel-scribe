@@ -17,3 +17,8 @@ build/
 !docs/assets/readme/en/showcase.mp4
 *.wav
 *.mp3
+
+# Optional HTML renderer install (tools/html-render: npm ci --ignore-scripts)
+tools/html-render/node_modules/
+# HyperFrames project history (written by its CLI; html_render renders from a temporary copy)
+.hyperframes/

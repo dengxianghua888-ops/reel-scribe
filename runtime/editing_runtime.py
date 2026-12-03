@@ -1097,9 +1097,11 @@ def caption_ass(request, width, height, duration, *, layout_padding=0):
     require(isinstance(rgb,str) and bool(re.fullmatch('[0-9A-Fa-f]{6}',rgb)), 'COLOR_RGB_INVALID')
     require(isinstance(request['cues'],list) and request['cues'],'CUES_REQUIRED')
     require(type(layout_padding) is int and layout_padding >= 0, 'CAPTION_PADDING_INVALID')
+    outline=request.get('outline_px',1)  # absent: the 1 px outline every earlier caption used
+    require(type(outline) is int and 0<=outline<=20,'OUTLINE_INVALID')
     ass='[Script Info]\nScriptType: v4.00+\nPlayResX: '+str(width + 2*layout_padding)+'\nPlayResY: '+str(height + 2*layout_padding)+'\nWrapStyle: 0\n'
     ass+='[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
-    ass+=f'Style: Default,{family},{size},&H00{rgb[4:6]}{rgb[2:4]}{rgb[0:2]},&H00000000,1,1,0,2,{20+layout_padding},{20+layout_padding},{margin+layout_padding},1\n'
+    ass+=f'Style: Default,{family},{size},&H00{rgb[4:6]}{rgb[2:4]}{rgb[0:2]},&H00000000,1,{outline},0,2,{20+layout_padding},{20+layout_padding},{margin+layout_padding},1\n'
     local_names={}
     for index,cue in enumerate(request['cues']):
         exact_keys(cue,['start','end','text','style_override'],['start','end','text'])
@@ -1109,7 +1111,7 @@ def caption_ass(request, width, height, duration, *, layout_padding=0):
             local_size=number(style['font_size'],'font_size',1);local_margin=number(style['margin_v'],'margin_v',0);local_rgb=style['color_rgb']
             require(local_size<=height and local_margin<height,'CAPTION_GEOMETRY_INVALID')
             name=f'Cue{index:04d}';local_names[index]=name
-            ass+=f'Style: {name},{family},{local_size},&H00{local_rgb[4:6]}{local_rgb[2:4]}{local_rgb[0:2]},&H00000000,1,1,0,2,{20+layout_padding},{20+layout_padding},{local_margin+layout_padding},1\n'
+            ass+=f'Style: {name},{family},{local_size},&H00{local_rgb[4:6]}{local_rgb[2:4]}{local_rgb[0:2]},&H00000000,1,{outline},0,2,{20+layout_padding},{20+layout_padding},{local_margin+layout_padding},1\n'
     ass+='[Events]\nFormat: Layer, Start, End, Style, Text\n'
     previous_end=0
     def ts(value):
@@ -1130,7 +1132,7 @@ def caption_ass(request, width, height, duration, *, layout_padding=0):
 
 
 def caption_burn(request, directory, tools):
-    exact_keys(request,['operation','source','font','font_family','font_size','margin_v','color_rgb','cues'],
+    exact_keys(request,['operation','source','font','font_family','font_size','margin_v','color_rgb','outline_px','cues'],
                ['operation','source','font','font_family','font_size','margin_v','color_rgb','cues'])
     asset=source(request['source']); font=source(request['font']); media=tools.probe(asset['path'])
     video=next((s for s in media['streams'] if s['codec_type']=='video'),None)

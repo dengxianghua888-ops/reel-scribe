@@ -35,6 +35,7 @@
   },
   "op": {
    "enum": [
+    "add_component",
     "adopt_generation",
     "apply_style_plan",
     "edit_caption",
@@ -42,6 +43,8 @@
     "mix_audio",
     "regrade_layer",
     "remove",
+    "remove_component",
+    "remove_ranges",
     "reorder",
     "replace_same_length",
     "restore_version",
@@ -724,6 +727,156 @@
        "sequence"
       ],
       "description": "按字段三方比较撤销一次较早的提交：只改回之后没再被改动的字段，保留其余修改；结构性修改（增删、重排）拒绝（v2.1 补充，R0.7 的 T08）"
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "add_component"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "component",
+       "design_system",
+       "props",
+       "slot",
+       "start",
+       "duration"
+      ],
+      "properties": {
+       "component": {
+        "type": "string",
+        "description": "cmp/<id>@<version> 或组件 id"
+       },
+       "design_system": {
+        "type": "string",
+        "description": "ds/<id>@<version> 或设计系统 id"
+       },
+       "props": {
+        "type": "object"
+       },
+       "slot": {
+        "type": "string"
+       },
+       "start": {
+        "type": "number",
+        "minimum": 0,
+        "description": "成片时间，秒"
+       },
+       "duration": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "秒，含进出场"
+       }
+      },
+      "description": "不经风格包直接加一个组件（R1.10；E6 的 B1-A 用）"
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "remove_component"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "instance_id"
+      ],
+      "properties": {
+       "instance_id": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "op": {
+      "const": "remove_ranges"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "ranges"
+      ],
+      "properties": {
+       "ranges": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "source_id",
+          "start",
+          "end"
+         ],
+         "properties": {
+          "source_id": {
+           "type": "string"
+          },
+          "start": {
+           "type": "number",
+           "minimum": 0
+          },
+          "end": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          }
+         }
+        }
+       },
+       "transcript": {
+        "$ref": "#/$defs/file",
+        "description": "给出时，区间不得碰到任何词"
+       },
+       "boundary_evidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "method",
+         "artifact"
+        ],
+        "properties": {
+         "method": {
+          "enum": [
+           "waveform-review",
+           "listening-review",
+           "alignment-review"
+          ]
+         },
+         "artifact": {
+          "$ref": "#/$defs/file"
+         }
+        }
+       }
+      },
+      "description": "删去停顿里的源区间（如 breath-policy 的计划）；每个区间落在同一段内，两侧各留至少一帧（R1.8）"
      }
     }
    }

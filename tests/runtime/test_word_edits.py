@@ -230,3 +230,25 @@ def test_word_trim_refuses_to_delete_overlapping_kept_audio(session):
     result = trim(session, ['w4'], params={'protected_word_ids': ['w1']})
     assert result['receipt']['rejection']['code'] == 'JOIN_TOO_TIGHT'
     assert head(session) == before
+
+
+@pytest.mark.parametrize('session', [{'existing_suffix': True}], indirect=True)
+def test_remove_ranges_uses_unique_ids_and_keeps_sound_on_original_picture(session):
+    ranges = [{'source_id': 'talk', 'start': a, 'end': b} for a, b in [(2.6, 2.8), (3.5, 3.7)]]
+    head(session)
+    receipt = call(session, 'edit_apply', op='remove_ranges', params={'ranges': ranges})['receipt']
+    assert receipt['outcome'] == 'committed', receipt
+    doc = head(session)
+    assert [c['id'] for c in doc['plan']['clips']] == ['c1', 'c1-3', 'c1-4', 'c1-2']
+    track = doc['audio_tracks']['ding']
+    assert (track['anchor_clip_id'], track['offset']) == ('c1-4', 0.8)
+
+
+@pytest.mark.parametrize('session', [{'anchor_offset': 2.7}], indirect=True)
+def test_remove_ranges_refuses_to_move_sound_and_does_not_advance_revision(session):
+    before = call(session, 'work_read', full=True)
+    receipt = call(session, 'edit_apply', op='remove_ranges',
+                   params={'ranges': [{'source_id': 'talk', 'start': 2.6, 'end': 2.8}]})['receipt']
+    assert (receipt['outcome'], receipt['rejection']['code']) == ('rejected', 'AUDIO_ANCHOR_IN_REMOVED_REGION'), receipt
+    after = call(session, 'work_read', full=True)
+    assert (after['version'], after['document']) == (before['version'], before['document'])

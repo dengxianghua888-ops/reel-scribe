@@ -31,10 +31,29 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import card_index  # noqa: E402
 import editing_runtime as runtime  # noqa: E402
+import preference_log as prefs  # noqa: E402
+import review_gates  # noqa: E402
 import write_channel as channel  # noqa: E402
 
 TIERS = ('atomic', 'composite', 'drilldown')
-DEFAULT_TIER = 'atomic'  # kept until the stage-1 gate (M1); see chapter 08 progress, R1.3
+HIDE_ENV = 'EDITING_SKILL_HIDE_TOOLS'  # evaluation arms only (E6 B1-A): group tools that must not exist for this run
+
+
+def hidden():
+    """Group tools hidden for this process: not listed, not described, not callable, not even through invoke."""
+    return {name.strip() for name in os.environ.get(HIDE_ENV, '').split(',') if name.strip()}
+
+
+def default_tier(root=HERE.parent):
+    """The default exposure from contracts/tool-surface.json (atomic until the stage-1 gate, M1)."""
+    try:
+        tier = json.loads((Path(root) / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8'))['default_exposure']
+    except (OSError, ValueError, KeyError):
+        return 'atomic'
+    return tier if tier in TIERS else 'atomic'
+
+
+DEFAULT_TIER = default_tier()
 MAX_LISTED = 20
 STORE_SUFFIXES = ('.sqlite3', '.sqlite', '.db')
 SCAN_DEPTH = 3
@@ -69,6 +88,20 @@ class Session:
         self.seen = {}     # store -> version the model last read or wrote
         self.renders = {}  # (store, version) -> rendered video path
         self.calls = []    # (tool, seconds, ok) for E0/E2 call counts
+        self.prefs = prefs.PreferenceLog(prefs.default_path(self.workspace))
+        self.observed = {}  # store -> last sequence checked for hand edits
+
+    def observe(self, event):
+        """Record a derived preference event when the user consented to its kind; never blocks an edit."""
+        if event is None:
+            return None
+        consent = self.prefs.active(event['kind'])
+        if consent is None:
+            return None
+        try:
+            return self.prefs.record({**event, 'consent_ref': consent})
+        except prefs.PreferenceError as exc:
+            return {'recorded': False, 'event_id': event['event_id'], 'reason': exc.code}
 
     # paths -------------------------------------------------------
     def path(self, raw, must_exist=True, name='path'):
@@ -331,9 +364,33 @@ def work_read(session, args, **_):
     store = session.store(args.get('work'))
     head = _read(store)
     session.seen[store] = head['version']
+    noted = _hand_edits(session, store, head)
     return {'work_id': head['work_id'], 'store': session.show(store), 'sequence': head['sequence'],
             'version': head['version'], **summarize(head['document'], session),
-            **({'document': head['document']} if args.get('full') else {})}
+            **({'document': head['document']} if args.get('full') else {}),
+            **({'preference_events': noted} if noted else {})}
+
+
+def _hand_edits(session, store, head):
+    """user-edit events for revisions a person made since this session last looked (no backfill)."""
+    last = session.observed.get(store)
+    session.observed[store] = head['sequence']
+    if last is None or head['sequence'] <= last or session.prefs.active('user-edit') is None:
+        return []
+    db = sqlite3.connect(store.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+    try:
+        rows = db.execute("SELECT sequence, version FROM revisions WHERE sequence>? AND author='human' AND action='commit' "
+                          'ORDER BY sequence', (last,)).fetchall()
+    finally:
+        db.close()
+    noted = []
+    for sequence, version in rows:
+        before, after = _read(store, sequence - 1), _read(store, sequence)
+        result = session.observe(prefs.from_user_edit(before['document'], after['document'], head['work_id'],
+                                                      version, before['version']))
+        if result:
+            noted.append(result)
+    return noted
 
 
 @op('work_history', 'work', 'List the revisions of a Work, oldest first: sequence, author, action and message.',
@@ -379,7 +436,12 @@ def _submit(session, store, intent, commit, preview=False, **run):
     receipt = channel.commit(store, intent['edit_id'], lease, session.tools)
     if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
         session.seen[store] = receipt['new_version']
-    return _receipt_view(receipt)
+    return _with_preference(session, _receipt_view(receipt), receipt, intent)
+
+
+def _with_preference(session, view, receipt, intent):
+    noted = session.observe(prefs.from_receipt(receipt, intent)) if intent is not None else None
+    return {**view, **({'preference_event': noted} if noted else {})}
 
 
 def _intent(session, store, op_name, params, args):
@@ -393,7 +455,7 @@ def _intent(session, store, op_name, params, args):
 
 
 def _fill_sources(session, params):
-    """Accept workspace-relative paths for source, transcript and evidence files; the runtime fills the hashes."""
+    """Accept workspace-relative paths for source, transcript, style-plan and evidence files; the runtime fills the hashes."""
     params = copy.deepcopy(params)
     if not isinstance(params, dict):
         return params
@@ -401,8 +463,9 @@ def _fill_sources(session, params):
     source = params.get('source')
     if isinstance(source, dict) and 'file' in source:
         source['file'] = session.ref(path_of(source['file']), 'params.source.file')
-    if 'transcript' in params:
-        params['transcript'] = session.ref(path_of(params['transcript']), 'params.transcript')
+    for key in ('transcript', 'style_plan'):
+        if key in params:
+            params[key] = session.ref(path_of(params[key]), 'params.' + key)
     evidence = params.get('boundary_evidence')
     if isinstance(evidence, dict) and 'artifact' in evidence:
         evidence['artifact'] = session.ref(path_of(evidence['artifact']), 'params.boundary_evidence.artifact')
@@ -427,7 +490,10 @@ INTENT_PARAMS_HELP = (
     'insert {source, after_clip_id|null, audio_policy}; remove {clip_ids, ripple: true}; reorder {clip_ids in new order}; '
     'mix_audio {track_id, gain_db?, envelope?}; edit_caption {caption_id, text?, start?, end?}; '
     'set_caption_style {font_size?, margin_v?, color_rgb?}; undo_edit {sequence}; restore_version {sequence} (whole earlier version); '
-    'trim_words {transcript: path, word_ids, protected_word_ids?, boundary_evidence?}; restore_words {transcript: path, word_ids}')
+    'trim_words {transcript: path, word_ids, protected_word_ids?, boundary_evidence?}; restore_words {transcript: path, word_ids}; '
+    'apply_style_plan {style_plan: path}; set_component_props {instance_id, props}; '
+    'add_component {component, design_system, props, slot, start, duration} (see style_components); remove_component {instance_id}; '
+    'remove_ranges {ranges: [{source_id, start, end}] source seconds inside pauses, transcript?}')
 EDIT_ARGS = {'work': WORK, 'op': {'type': 'string', 'enum': INTENT_OPS}, 'params': {'type': 'object', 'description': INTENT_PARAMS_HELP},
              'frozen': FROZEN, 'note': NOTE, 'edit_id': EDIT_ID,
              'base_version': {'type': 'string', 'description': 'Defaults to the version you last read'}}
@@ -456,7 +522,7 @@ def edit_commit(session, args, **_):
         raise ToolError(exc.code, str(exc), 'propose the edit first with edit_propose') from exc
     if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
         session.seen[store] = receipt['new_version']
-    return _receipt_view(receipt)
+    return _with_preference(session, _receipt_view(receipt), receipt, channel.stored_intent(store, args['edit_id']))
 
 
 @op('edit_apply', 'edit', 'Propose and commit one edit in a single call, then read it back.',
@@ -494,9 +560,10 @@ def edit_replace_same_length(session, args, **run):
 def edit_discard(session, args, **_):
     store = session.store(args.get('work'))
     try:
-        return _receipt_view(channel.discard(store, args['edit_id'], session.lease(store)))
+        receipt = channel.discard(store, args['edit_id'], session.lease(store))
     except channel.ChannelError as exc:
         raise ToolError(exc.code, str(exc)) from exc
+    return _with_preference(session, _receipt_view(receipt), receipt, channel.stored_intent(store, args['edit_id']))
 
 
 def _render(session, store, proposal=None, **run):
@@ -550,10 +617,16 @@ def _streams(media):
     return video, audio
 
 
-@op('review_check', 'review', 'Program checks on a rendered file against the current version: duration, size, '
-    'audio present and covering the picture, decodes cleanly. Not a content or listening review.',
-    {'work': WORK, 'file': {'type': 'string', 'description': 'Rendered file; defaults to your last render of the current version'}},
-    listed=True, access='read', backends=['media-qc'])
+@op('review_check', 'review', 'Program gates on a render: B0 (technical, caption timing, loudness), Chinese caption '
+    'typography, and compliance for a release. Technical failures always block; the rest block only a release. '
+    'Not a content or listening review.',
+    {'work': WORK, 'file': {'type': 'string', 'description': 'Rendered file; defaults to your last render of the current version'},
+     'purpose': {'type': 'string', 'enum': list(review_gates.PURPOSES), 'description': 'Default preview'},
+     'handoff': {'type': 'string', 'description': 'Workspace-relative drama-post-handoff/1; required for a release'},
+     'signoff': {'type': 'string', 'description': "compliance-signoff/1 written by the project's compliance owner"},
+     'audience': {'type': 'string', 'enum': ['adult', 'children']},
+     'loudness': {'type': 'string', 'enum': sorted(review_gates.LOUDNESS)}},
+    listed=True, access='read', backends=['media-qc', 'runtime/review_gates.py'])
 def review_check(session, args, **run):
     store = session.store(args.get('work'))
     head = _read(store)
@@ -563,28 +636,36 @@ def review_check(session, args, **run):
         path = Path(session.renders[(store, head['version'])])
     else:
         raise ToolError('RENDER_FIRST', 'no render of the current version in this session', 'call render_preview first')
-    summary = summarize(head['document'], session)
-    fps = _f(head['document']['plan']['fps'])
-    expected = {'duration': summary['duration_s'], 'duration_tolerance': max(0.1, float(1 / fps)),
-                'width': head['document']['plan']['width'], 'height': head['document']['plan']['height'],
-                'audio_required': True}
-    checks, failed = {}, []
-    try:
-        _run(session, {'operation': 'media-qc', 'source': {'path': str(path), 'sha256': runtime.sha256(path)},
-                       'expected': expected}, 'qc', **run)
-        checks.update({k: True for k in ('duration', 'width', 'height', 'audio', 'decode')})
-    except ToolError as exc:
-        failed.append(exc.message)
-    media = session.tools.probe(str(path))
-    video, audio = _streams(media)
-    tail = None
-    if video and audio and video.get('duration') and audio.get('duration'):
-        tail = float(audio['duration']) >= float(video['duration']) - float(1 / fps)
-        checks['audio_covers_picture'] = tail
-        if not tail:
-            failed.append(f"audio ends at {audio['duration']} s, picture at {video['duration']} s")
-    return {'status': 'PASSED' if not failed else 'FAILED', 'file': session.show(path), 'checks': checks,
-            'failures': failed, 'expected': expected, 'not_reviewed': ['content', 'picture', 'listening']}
+    purpose = args.get('purpose', 'preview')
+    document = head['document']
+    summary = summarize(document, session)
+    plan = document['plan']
+    expected = {'duration': summary['duration_s'], 'width': plan['width'], 'height': plan['height'], 'fps': plan['fps']}
+    captions = summary['captions']
+    b0 = (review_gates.b0_media(session.tools, path, expected, purpose, args.get('loudness', 'streaming')) +
+          review_gates.b0_captions(captions, document['caption_style'], (plan['width'], plan['height']), plan['fps'],
+                                   args.get('audience', 'adult')))
+    gates = [review_gates.gate('B0', b0, purpose), review_gates.gate('typography', review_gates.typography(captions), purpose)]
+    if purpose == 'release' or args.get('handoff'):
+        if not args.get('handoff'):
+            rows = [review_gates.check('handoff', False, '发布需要交接文件（drama-post-handoff/1）里的生成内容声明与交付清单')]
+        else:
+            try:
+                handoff = json.loads(session.path(args['handoff']).read_text(encoding='utf-8'))
+                signoff = review_gates.load_signoff(session.path(args['signoff'])) if args.get('signoff') else None
+            except (OSError, ValueError) as exc:
+                raise ToolError(str(exc).split(':')[0], str(exc), 'check the handoff and sign-off files') from exc
+            rows = review_gates.compliance(handoff, captions, signoff)
+        gates.append(review_gates.gate('compliance', rows, purpose))
+    blocking = {'technical'} | ({'delivery'} if purpose == 'release' else set())
+    failed = [(g['gate'], c) for g in gates for c in g['checks'] if c['status'] == 'fail']
+    line = lambda g, c: f"{g}/{c['name']}" + (f": {c['detail']}" if c.get('detail') else '')  # noqa: E731
+    return {'status': 'FAILED' if any(g['status'] == 'FAILED' for g in gates) else 'PASSED', 'purpose': purpose,
+            'file': session.show(path), 'gates': gates,
+            'failures': [line(g, c) for g, c in failed if c['severity'] in blocking],
+            'advisories': [line(g, c) for g, c in failed if c['severity'] not in blocking],
+            'not_run': sorted({f"{g['gate']}/{c['name']}" for g in gates for c in g['checks'] if c['status'] == 'not-run'}),
+            'not_reviewed': ['content', 'picture', 'listening']}
 
 
 @op('media_inspect', 'media', 'Duration, picture size, frame rate and audio streams of a media file.',
@@ -710,6 +791,15 @@ def style_card(session, args, **_):
     raise ToolError('STYLE_CARD_UNKNOWN', f"{args['scope']}/{args['id']}", 'use style_search to find card ids')
 
 
+@op('style_components', 'style', 'Components you can add directly with edit_apply add_component: property tables, '
+    'slots and motion, and the design systems that can show them, for the given aspect.',
+    {'aspect': {'type': 'string', 'enum': ['16:9', '9:16', '1:1']}},
+    listed=False, access='read', backends=['styles/facets/components', 'styles/facets/design-systems'])
+def style_components(session, args, **_):
+    import style_apply
+    return style_apply.catalogue(args.get('aspect'), HERE.parent)
+
+
 @op('guide_search', 'guide', 'Find scenario and method cards for a request: 3-7 candidates with only the lines that '
     'matched. Open a card in full (its entry) only when the task needs judgment or several steps.',
     {'query': {'type': 'string', 'description': "The user's request, plus the key objects"},
@@ -722,6 +812,62 @@ def guide_search(session, args, **_):
         raise ToolError(str(exc).split(':')[0], str(exc)) from exc
 
 
+@op('prefs_status', 'prefs', 'Preference log: consents (kinds, revoked or not) and event counts.', {},
+    listed=False, access='read', backends=['runtime/preference_log.py'])
+def prefs_status(session, args, **_):
+    return {'log': session.show(session.prefs.path), **session.prefs.status()}
+
+
+@op('prefs_consent', 'prefs', "Register the user's preference-consent/1 file. Only the user writes it; never write it yourself.",
+    {'file': {'type': 'string', 'description': 'Workspace-relative preference-consent/1 JSON written by the user'}},
+    listed=False, access='write', backends=['runtime/preference_log.py'], required=['file'])
+def prefs_consent(session, args, **_):
+    try:
+        ref = session.prefs.register_consent(json.loads(session.path(args['file']).read_text(encoding='utf-8')))
+    except (OSError, ValueError) as exc:
+        raise ToolError(getattr(exc, 'code', 'CONSENT_UNREADABLE'), str(exc)) from exc
+    return {'consent_ref': ref, **session.prefs.status()}
+
+
+@op('prefs_revoke', 'prefs', 'Stop recording under a consent, when the user asks.', {'consent_ref': {'type': 'string'}},
+    listed=False, access='write', backends=['runtime/preference_log.py'], required=['consent_ref'])
+def prefs_revoke(session, args, **_):
+    try:
+        session.prefs.revoke(args['consent_ref'])
+    except prefs.PreferenceError as exc:
+        raise ToolError(exc.code, str(exc)) from exc
+    return session.prefs.status()
+
+
+@op('prefs_record', 'prefs', 'Record a blind-pair, direction-choice or take-selection preference-event/1. Adopt, revert '
+    'and user-edit events are derived from receipts and revisions and cannot be recorded by hand.',
+    {'event': {'type': 'object', 'description': 'preference-event/1; consent_ref and recorded_at are filled when omitted'}},
+    listed=False, access='write', backends=['runtime/preference_log.py'], required=['event'])
+def prefs_record(session, args, **_):
+    event = dict(args['event'])
+    if event.get('kind') not in ('blind-pair', 'direction-choice', 'take-selection'):
+        raise ToolError('EVENT_KIND_DERIVED', str(event.get('kind')), 'adopt, revert and user-edit come from receipts and revisions')
+    event.setdefault('recorded_at', prefs._now())
+    if 'consent_ref' not in event:
+        event['consent_ref'] = session.prefs.active(event['kind']) or ''
+    try:
+        return session.prefs.record(event)
+    except prefs.PreferenceError as exc:
+        raise ToolError(exc.code, str(exc)) from exc
+
+
+@op('prefs_forget', 'prefs', 'Delete preference events by consent, Work, kind or ids, when the user asks.',
+    {'consent_ref': {'type': 'string'}, 'work_id': {'type': 'string'}, 'kind': {'type': 'string', 'enum': list(prefs.KINDS)},
+     'event_ids': {'type': 'array', 'items': {'type': 'string'}}},
+    listed=False, access='write', backends=['runtime/preference_log.py'])
+def prefs_forget(session, args, **_):
+    try:
+        deleted = session.prefs.forget(args.get('consent_ref'), args.get('work_id'), args.get('kind'), args.get('event_ids'))
+    except prefs.PreferenceError as exc:
+        raise ToolError(exc.code, str(exc)) from exc
+    return {'deleted': deleted, **session.prefs.status()}
+
+
 # ---------------------------------------------------------------- registry view
 
 def list_skills(root, tier='drilldown'):
@@ -730,7 +876,10 @@ def list_skills(root, tier='drilldown'):
     names the tools of this tier that reach an atom."""
     registry = json.loads((Path(root) / 'registry' / 'skills.json').read_text(encoding='utf-8'))
     backed = {}
+    gone = hidden()
     for spec in OPS.values():
+        if spec['name'] in gone:
+            continue
         if tier == 'drilldown' or (tier == 'composite' and spec['listed']):
             for backend in spec['backends']:
                 backed.setdefault(backend, []).append(spec['name'] if spec['listed'] else 'invoke ' + spec['name'])
@@ -786,14 +935,18 @@ def listed_specs(tier):
         raise ValueError('TOOL_EXPOSURE_UNKNOWN: ' + str(tier))
     if tier == 'atomic':
         return []
-    specs = [_spec(s) for s in OPS.values() if s['listed']]
+    gone = hidden()
+    specs = [_spec(s) for s in OPS.values() if s['listed'] and s['name'] not in gone]
     return specs + ([DESCRIBE, INVOKE] if tier == 'drilldown' else [])
 
 
 def describe(tool=None):
+    gone = hidden()
+    if tool in gone:
+        raise ToolError('TOOL_UNKNOWN', str(tool), 'call describe with no arguments for the list')
     if tool is None:
         groups = {}
-        for spec in list(OPS.values()) + [DIRECT]:
+        for spec in [s for s in OPS.values() if s['name'] not in gone] + [DIRECT]:
             groups.setdefault(spec['group'], []).append(
                 {'tool': spec['name'], 'listed': spec['listed'], 'access': spec['access'], 'summary': spec['summary']})
         return {'groups': groups, 'tiers': list(TIERS),
@@ -806,7 +959,7 @@ def describe(tool=None):
     elif tool in OPS:
         spec = OPS[tool]
     else:
-        members = [s for s in OPS.values() if s['group'] == tool]
+        members = [s for s in OPS.values() if s['group'] == tool and s['name'] not in gone]
         if not members:
             raise ToolError('TOOL_UNKNOWN', str(tool), 'call describe with no arguments for the list')
         return {'group': tool, 'tools': [{'tool': s['name'], 'listed': s['listed'], 'summary': s['summary'],
@@ -822,6 +975,9 @@ def call(session, tier, name, arguments, cancel_event=None, progress=None):
     started = time.monotonic()
     ok = False
     try:
+        gone = hidden()
+        if name in gone or (name == 'invoke' and arguments.get('tool') in gone):
+            raise ToolError('TOOL_NOT_EXPOSED', f'{arguments.get("tool") if name == "invoke" else name} is not available in this run')
         if name == 'describe' and tier == 'drilldown':
             _check(DESCRIBE['inputSchema'], arguments)
             result = describe(arguments.get('tool'))

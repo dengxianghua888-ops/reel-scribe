@@ -44,7 +44,8 @@ def validate_document(doc,tools):
     require(all(a['end']<=b['start'] for a,b in zip(cues,cues[1:])),'OVERLAPPING_CAPTIONS')
     style=doc['caption_style']
     if style is not None:
-        exact_keys(style,['font','font_family','font_size','margin_v','color_rgb'],['font','font_family','font_size','margin_v','color_rgb'])
+        exact_keys(style,['font','font_family','font_size','margin_v','color_rgb','outline_px'],['font','font_family','font_size','margin_v','color_rgb'])
+        require('outline_px' not in style or (type(style['outline_px']) is int and 0<=style['outline_px']<=20),'OUTLINE_INVALID')
         source(style['font'])
         require(isinstance(style['font_family'],str) and style['font_family'].strip(),'FONT_FAMILY_REQUIRED')
         require(type(style['font_size']) is int and 8<=style['font_size']<=300,'FONT_SIZE_INVALID')

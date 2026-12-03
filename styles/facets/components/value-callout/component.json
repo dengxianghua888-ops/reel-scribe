@@ -1,0 +1,79 @@
+{
+ "schema": "style-facet/1",
+ "kind": "component",
+ "id": "value-callout",
+ "name": "数值标注",
+ "version": "0.1.0",
+ "status": "draft",
+ "provenance": {
+  "type": "original",
+  "notes": "原创模板；一次只标一个数，数值与单位同行。"
+ },
+ "body": {
+  "category": "data",
+  "engine": "html",
+  "template": {
+   "path": "template.html",
+   "renderer": "hyperframes@0.9.58"
+  },
+  "design_tokens_used": [
+   "bg",
+   "ink",
+   "ink-muted",
+   "accent",
+   "value",
+   "label"
+  ],
+  "props": {
+   "value": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 10
+   },
+   "unit": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 6,
+    "default": ""
+   },
+   "label": {
+    "type": "string",
+    "editable": true,
+    "max_chars": 10,
+    "default": ""
+   },
+   "trend": {
+    "type": "enum",
+    "editable": true,
+    "values": [
+     "none",
+     "up",
+     "down"
+    ],
+    "default": "none"
+   }
+  },
+  "timing": {
+   "anchor": "word-span",
+   "lead_ms": 80,
+   "min_hold_ms": 1200,
+   "exit": "on-topic-change"
+  },
+  "placement": {
+   "slots": [
+    "lower-third",
+    "beside-subject-right",
+    "beside-subject-left"
+   ],
+   "avoid": [
+    "face",
+    "caption-band"
+   ]
+  },
+  "motion": "wipe",
+  "outputs": [
+   "mp4",
+   "alpha-mov"
+  ]
+ }
+}

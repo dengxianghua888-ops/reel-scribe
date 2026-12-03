@@ -6,4 +6,6 @@
 
 `cards/` 下是两张活跃场景卡的 v2 版（R1.5）：`raven-speech-edit` 与 `raven-local-revision`，按工具组写步骤，写明退出条件与反例。现行卡在 `workflows/<id>/SKILL.md`，M1 后替换；卡内链接按 `skills-v2/cards/<id>/` 的位置写，替换时改回 `workflows/<id>/` 的相对路径。
 
+M1 放行后的启用：`python3 scripts/activate_v2.py` 先检查（不写文件），`--apply` 再执行。它按 `activation.json` 把现行入口与两张卡存档到 `evals/variants/`（E3 的长路由组与回滚都用它们），装入 v2 版本并改写相对链接，把 `contracts/tool-surface.json` 的默认档改为 `drilldown`，换上 v2 的插件说明；重复执行会被拒绝。`tests/packaging/test_plugin_surface.py` 在启用前检查计划、启用后检查不可重复。
+
 它假定 MCP 服务以 `composite` 或 `drilldown` 档运行（`EDITING_SKILL_TOOL_EXPOSURE`），工具名与 `runtime/tool_groups.py` 一致，由 `tests/runtime/test_entry_v2.py` 检查。

@@ -1,0 +1,159 @@
+{
+ "schema": "style-facet/1",
+ "kind": "design-system",
+ "id": "bold-type-yellow",
+ "name": "观点大字·黑底黄字",
+ "version": "0.1.0",
+ "status": "draft",
+ "provenance": {
+  "type": "original-synthesis",
+  "source_ids": [
+   "chatcut-design-style-families"
+  ],
+  "notes": "按“大字排版与观点卡”视觉语言原创，供 speech-bold-statement 包使用；不复制任何第三方设计文件。"
+ },
+ "vector": {
+  "tempo": 0.8,
+  "density": 0.35,
+  "ornament": 0.15,
+  "warmth": 0.45,
+  "contrast": 0.95,
+  "formality": 0.45,
+  "motion": 0.7
+ },
+ "body": {
+  "visual_family": "bold-type",
+  "colors": {
+   "bg": {
+    "rgb": "0F0F0F",
+    "use": "整屏大字底"
+   },
+   "surface": {
+    "rgb": "1C1C1C",
+    "use": "次级卡片"
+   },
+   "ink": {
+    "rgb": "FFFFFF",
+    "use": "正文与大字"
+   },
+   "ink-muted": {
+    "rgb": "8E8E8E",
+    "use": "出处与标签"
+   },
+   "accent": {
+    "rgb": "FFD400",
+    "max_area_ratio": 0.12,
+    "use": "只给一句里最重的那几个字"
+   },
+   "highlight": {
+    "rgb": "FFD400",
+    "use": "数字冲击"
+   }
+  },
+  "typography": {
+   "families": {
+    "sans": {
+     "name": "Noto Sans CJK SC（暂代：正式字体未选定，选定后按文件哈希绑定）",
+     "font_id": "noto-sans-cjk-sc",
+     "license": "OFL-1.1"
+    }
+   },
+   "levels": {
+    "title": {
+     "family": "sans",
+     "min_px": 96,
+     "weight": 700
+    },
+    "value": {
+     "family": "sans",
+     "min_px": 140,
+     "weight": 700
+    },
+    "label": {
+     "family": "sans",
+     "min_px": 34,
+     "weight": 400
+    },
+    "body": {
+     "family": "sans",
+     "min_px": 40,
+     "weight": 400
+    }
+   },
+   "cjk": {
+    "max_chars_per_line": 8,
+    "kinsoku": true,
+    "keep_number_with_unit": true,
+    "vertical_allowed": false
+   }
+  },
+  "layout": {
+   "16:9": {
+    "fullscreen": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 1.0,
+     "h": 1.0
+    },
+    "upper-band": {
+     "x": 0.06,
+     "y": 0.06,
+     "w": 0.88,
+     "h": 0.32
+    },
+    "lower-third": {
+     "x": 0.06,
+     "y": 0.72,
+     "w": 0.6,
+     "h": 0.16
+    }
+   },
+   "9:16": {
+    "fullscreen": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 1.0,
+     "h": 1.0
+    },
+    "upper-band": {
+     "x": 0.06,
+     "y": 0.08,
+     "w": 0.88,
+     "h": 0.26
+    },
+    "lower-third": {
+     "x": 0.06,
+     "y": 0.66,
+     "w": 0.88,
+     "h": 0.12
+    }
+   }
+  },
+  "motion": {
+   "enter_ms": 180,
+   "exit_ms": 160,
+   "easing": "cubic-bezier(0.2, 0.9, 0.1, 1)",
+   "allowed": [
+    "slide",
+    "punch",
+    "none"
+   ],
+   "max_hold_ms": 4000
+  },
+  "texture": {
+   "paper": false,
+   "grain": 0.0,
+   "stroke": false,
+   "shadow": false
+  },
+  "dos": [
+   "一屏只说一句话",
+   "强调色只给一句里最重的二到四个字"
+  ],
+  "donts": [
+   "整句全部上强调色",
+   "大字盖住正在说话的人脸",
+   "为没有观点的过渡句出大字"
+  ]
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "schema": "preference-consent/1",
+ "consent_ref": "consent-example-001",
+ "granted_by": "（示例）用户本人",
+ "granted_at": "2026-12-01",
+ "scope": [
+  "adopt",
+  "revert",
+  "user-edit"
+ ],
+ "retention_days": 365,
+ "purpose": "按我的采用、撤回与手改调整之后的默认参数",
+ "note": "示例文件，说明字段用法；不是真实同意。"
+}

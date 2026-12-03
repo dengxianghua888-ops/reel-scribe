@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+    <style>
+      {{FONT_FACES}}
+      {{TOKENS_CSS}}
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; background: {{CANVAS_BG}}; }
+      #stage { position: absolute; inset: 0; }
+      #panel { position: absolute; {{SLOT_CSS}} display: flex; align-items: center; justify-content: flex-start;
+               animation: fade var(--enter) var(--easing) 0s 1 both, leave var(--exit) linear var(--leave-at) 1 forwards; }
+      #note { background: var(--bg); color: var(--ink); max-width: 100%; max-height: 100%;
+              padding: calc(var(--title-size) * 0.35) calc(var(--title-size) * 0.6);
+              font-family: var(--title-font); font-size: var(--title-size); font-weight: var(--title-weight);
+              line-height: 1.45; line-break: strict; text-wrap: balance; }
+      .mark { background-image: linear-gradient(to bottom, transparent 42%, var(--accent) 42%, var(--accent) 92%, transparent 92%);
+              background-repeat: no-repeat; background-position: left center; background-size: 0% 100%;
+              -webkit-box-decoration-break: clone; box-decoration-break: clone;
+              animation: draw var(--draw) cubic-bezier(0.3, 0.1, 0.3, 1) var(--draw-at) 1 both; }
+      @keyframes draw { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes leave { from { opacity: 1; } to { opacity: 0; } }
+    </style>
+  </head>
+  <body>
+    <div id="stage" data-composition-id="main" data-no-timeline data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}">
+      <div id="panel" class="clip" data-start="0" data-duration="{{DURATION}}"></div>
+    </div>
+    <script type="application/json" id="props">{{PROPS_JSON}}</script>
+    <script type="application/json" id="timing">{{TIMING_JSON}}</script>
+    <script>
+      (function () {
+        var props = JSON.parse(document.getElementById("props").textContent);
+        var timing = JSON.parse(document.getElementById("timing").textContent);
+        var root = document.documentElement.style;
+        root.setProperty("--leave-at", (timing.duration_s - timing.exit_s) + "s");
+        root.setProperty("--draw-at", (timing.enter_s + timing.lead_s) + "s");
+        var chars = Array.from(props.text);
+        var range = props.stroke_range.length ? props.stroke_range[0] : { start: 0, end: chars.length };
+        // The pen moves at a steady pace: 0.07 s per character, between 0.3 s and 0.9 s.
+        root.setProperty("--draw", Math.min(0.9, Math.max(0.3, (range.end - range.start) * 0.07)) + "s");
+        var note = document.createElement("div");
+        note.id = "note";
+        note.appendChild(document.createTextNode(chars.slice(0, range.start).join("")));
+        var mark = document.createElement("span");
+        mark.className = "mark";
+        mark.textContent = chars.slice(range.start, range.end).join("");
+        note.appendChild(mark);
+        note.appendChild(document.createTextNode(chars.slice(range.end).join("")));
+        document.getElementById("panel").appendChild(note);
+      })();
+    </script>
+  </body>
+</html>

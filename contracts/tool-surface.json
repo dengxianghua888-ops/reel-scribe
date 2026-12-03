@@ -1,0 +1,6 @@
+{
+ "schema": "tool-surface/1",
+ "default_exposure": "atomic",
+ "v2_activated": false,
+ "note": "MCP 服务未设置 EDITING_SKILL_TOOL_EXPOSURE 时用 default_exposure。阶段 1 放行（M1）后由 scripts/activate_v2.py 改为 drilldown，同时替换入口与两张场景卡；见 docs/architecture-v2/08-execution-plan.md R1.6。"
+}

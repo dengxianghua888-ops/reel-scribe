@@ -33,7 +33,7 @@ description: 影述剪辑技能库入口（架构 v2）：常驻硬规则与工�
 | media · transcript | 看素材规格与画面；查逐词稿的词编号 | `media_inspect`、`media_frames`、`transcript_words` |
 | style · guide | 检索风格卡；检索场景卡与方法卡 | `style_search`、`guide_search` |
 
-其余操作用 `describe` 查参数，用 `invoke` 调用。`edit_apply` 的 `op`：`set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`、`set_caption_style`、`undo_edit`、`restore_version`、`trim_words`、`restore_words`。
+其余操作用 `describe` 查参数，用 `invoke` 调用。`edit_apply` 的 `op`：`set_clip`、`trim_clip`、`replace_same_length`、`insert`、`remove`、`reorder`、`mix_audio`、`edit_caption`、`set_caption_style`、`undo_edit`、`restore_version`、`trim_words`、`restore_words`、`remove_ranges`、`apply_style_plan`、`set_component_props`、`add_component`、`remove_component`。
 
 ## 场景卡与方法卡
 

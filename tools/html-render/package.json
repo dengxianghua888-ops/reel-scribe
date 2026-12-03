@@ -1,0 +1,13 @@
+{
+  "name": "reel-scribe-html-render",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Pinned HTML renderer for reel-scribe components (architecture v2 R1.10). Install with npm ci --ignore-scripts.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "hyperframes": "0.9.58"
+  }
+}
