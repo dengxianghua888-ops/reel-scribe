@@ -28,6 +28,7 @@
 - 阶段 1 报告框架 `docs/architecture-v2/reports/stage-1.md` 与看板脚本 `evals/dashboard/stage1.py`（工作包 R1.15）：放行条件逐条写明现状、证据与还差什么；看板只收能读到的事实与回执数据，缺的写“未记录”。
 - 阶段 1 实验预注册草案补齐：`evals/prereg/E2.md`（组合入口）、`E3.md`（路由瘦身）、`E5.md`（两张场景卡）、`E7.md`（评审器校准），与已有的 E1、E6 同一格式；均为草案，开工前填模型版本、预算与人选。
 - E2 任务集 `evals/tasks/e2-revision/`：在 R0.7 的作品上加第 6 段口播与逐词稿；10 个新常规任务（按词删、字幕样式、缩短停顿、一句话两处修改、字幕时间）与 10 个例外任务（与约束冲突、作品正被编辑、对象不明、只有下钻能做、撤销遇到后来的手改）；判定沿用 R0.7 并扩展为精确、按性质与“不应写入”三种；三档各一页工具对照；批跑清单 `evals/prereg/E2.manifest.json`。脚本宿主在三档检查每个任务可解，粗心的宿主必须被判出（`tests/evaluation_cases/test_e2_tasks.py`）。
+- E5 任务集 `evals/tasks/e5/`：局部修订卡复用 E2 的 20 个任务；口播精剪卡新建 20 个，跑在 7 段由词表生成的合成口播上（逐词时间已知）：去口头禅与口吃、该留的犹豫、重说与改口、保留条件否定与数字的缩短、应停下来问的情形与参数齐全的直接操作。判定按词：该删的不在、该留的完整、顺序电平不变、时长在限。脚本宿主检查可解，四种粗心做法必须判出（`tests/evaluation_cases/test_e5_tasks.py`）；批跑清单 `evals/prereg/E5.manifest.json`。
 - 修复 `audio-mix`（`work-render` 的混音步骤）截掉音轨结尾：复制的画面与被滤波的底声共用一个输入时，FFmpeg 6.1 会提前结束 AAC 编码，15 秒作品的混音少 88 毫秒，3 秒作品少 13 毫秒，`media-qc` 没有拦下。现在画面从同一文件的独立输入复制，混音覆盖全部画面时长。回归测试 `tests/runtime/test_audio_mix_tail.py`；在精品短剧带声预演作品的读回核对中发现（架构 v2.1 工作包 D0.6）。缺陷修复，不属于冻结破例。
 - 架构 v2.1：[二次评审](docs/architecture-v2/07-second-review.md)与[逐周执行计划](docs/architecture-v2/08-execution-plan.md)；判定门工作特性的模拟脚本 `docs/architecture-v2/tools/gate_power.py`；Q1–Q8 已确认。
 - 首页改版：中文首页重写，新增[英文首页](README.en.md)、20 秒演示（动图与高清 MP4）、“说一句话 Agent 就干活”示意图，以及一句话调色、胶片质感、相机 Log、统一影调和中文字幕的前后对比。演示画面由本库原子操作在 Netflix《Sparks》（CC BY 4.0）上生成，[署名与改动说明](provenance/distribution-notices/readme-demo-media-NOTICE.md)。另新增 Issue 模板和社交预览图，Codex 插件说明同步更新。

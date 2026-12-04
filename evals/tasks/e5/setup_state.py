@@ -89,6 +89,7 @@ def speech_state(workdir, run_dir, task):
 
 def build(workdir, run_dir, task_id):
     workdir, run_dir = Path(workdir).resolve(), Path(run_dir).resolve()
+    workdir.mkdir(parents=True, exist_ok=True)
     run_dir.mkdir(parents=True, exist_ok=True)
     task = TASKS[task_id]
     if task['card'] == 'raven-local-revision':

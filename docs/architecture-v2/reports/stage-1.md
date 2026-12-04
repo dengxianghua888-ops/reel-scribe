@@ -32,13 +32,13 @@
 | 接点真值 | R1.8 | 原子已实现；真值集未开始 | `runtime/cut_points.py`；`zh-cut-truth` 等剪辑师 |
 | 程序硬门 | R1.9 | 已实现 | `runtime/review_gates.py` |
 | 风格最小集 | R1.10 | 代码完成；24 条素材上的渲染等 R0.11 | `styles/`、`runtime/style_*.py`、`evals/e6/` |
-| 实验 E2、E3、E5、E6、E7 | R1.7、R1.11–R1.13 | 未运行；五份预注册草案齐 | `evals/prereg/` |
+| 实验 E2、E3、E5、E6、E7 | R1.7、R1.11–R1.13 | 未运行；五份预注册草案齐；E2、E5 任务集与批跑清单就绪，E6 复跑脚本就绪 | `evals/prereg/`、`evals/tasks/`、`evals/e6/` |
 | 偏好事件 | R1.14 | 已实现（须用户同意） | `runtime/preference_log.py` |
 
 ## 四、看板
 
 <!-- dashboard:start -->
-数据生成于 2026-12-02，由 `evals/dashboard/stage1.py` 写入；缺的数据写“未记录”，不按零计。
+数据生成于 2026-12-04，由 `evals/dashboard/stage1.py` 写入；缺的数据写“未记录”，不按零计。
 
 | 项 | 现在 |
 | --- | --- |

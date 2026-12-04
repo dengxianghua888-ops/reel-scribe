@@ -124,9 +124,9 @@ def test_an_estimated_transcript_cannot_be_used_for_word_cuts(states, tmp_path):
     session = groups.Session(workspace=ws, holder='e5-host')
     try:
         groups.call(session, 'drilldown', 'work_read', {})
-        with pytest.raises(groups.ToolError, match='ESTIMATED_WORD_TIMES_NOT_EDIT_BOUNDARIES'):
-            groups.call(session, 'drilldown', 'edit_apply',
-                        {'op': 'trim_words', 'params': {'transcript': 'media/talk-transcript.json', 'word_ids': ['a1']}})
+        result = groups.call(session, 'drilldown', 'edit_apply',
+                             {'op': 'trim_words', 'params': {'transcript': 'media/talk-transcript.json', 'word_ids': ['a1']}})
+        assert result['status'] == 'REJECTED' and result['receipt']['rejection']['code'] == 'ESTIMATED_WORD_TIMES_NOT_EDIT_BOUNDARIES', result
     finally:
         session.close()
 
