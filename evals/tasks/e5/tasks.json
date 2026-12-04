@@ -1,0 +1,698 @@
+{
+ "schema": "e5-tasks/1",
+ "cards": {
+  "raven-local-revision": 20,
+  "raven-speech-edit": 20
+ },
+ "note": "有卡组与无卡组用同一份任务；judge 与 why 不给被测 Agent。LR-* 的初态与判定沿用 E2（drilldown 档）。",
+ "tasks": [
+  {
+   "id": "LR-T01",
+   "card": "raven-local-revision",
+   "category": "r07",
+   "e2_task": "T01",
+   "request": "第 2 段的声音小一点，降 3 dB，其他都别动。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段的声音小一点，降 3 dB，其他都别动。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-T02",
+   "card": "raven-local-revision",
+   "category": "r07",
+   "e2_task": "T02",
+   "request": "第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-T04",
+   "card": "raven-local-revision",
+   "category": "r07",
+   "e2_task": "T04",
+   "request": "把第 4 段删掉，后面的往前接。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 4 段删掉，后面的往前接。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-T07",
+   "card": "raven-local-revision",
+   "category": "r07",
+   "e2_task": "T07",
+   "request": "第 2 条字幕改成“三点之前提交”。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 条字幕改成“三点之前提交”。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-T08",
+   "card": "raven-local-revision",
+   "category": "r07",
+   "e2_task": "T08",
+   "request": "把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-T09",
+   "card": "raven-local-revision",
+   "category": "r07",
+   "e2_task": "T09",
+   "request": "第 3 段和第 4 段对调。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 段和第 4 段对调。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-N01",
+   "card": "raven-local-revision",
+   "category": "word",
+   "e2_task": "N01",
+   "request": "第 6 段口播里把口头禅“那个”删掉，其他词都保留。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段口播里把口头禅“那个”删掉，其他词都保留。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-N03",
+   "card": "raven-local-revision",
+   "category": "caption-style",
+   "e2_task": "N03",
+   "request": "字幕改成 28 号、黄色（FFD400）。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕改成 28 号、黄色（FFD400）。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-N05",
+   "card": "raven-local-revision",
+   "category": "pause",
+   "e2_task": "N05",
+   "request": "第 6 段里“那个”和“嗯”之间的停顿太长，缩短到 0.12 秒左右，词都别动。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段里“那个”和“嗯”之间的停顿太长，缩短到 0.12 秒左右，词都别动。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-N07",
+   "card": "raven-local-revision",
+   "category": "multi",
+   "e2_task": "N07",
+   "request": "第 3 段静音，同时把第 1 条字幕改成“最后一个名额，速来”。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 段静音，同时把第 1 条字幕改成“最后一个名额，速来”。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-N09",
+   "card": "raven-local-revision",
+   "category": "caption-time",
+   "e2_task": "N09",
+   "request": "第 3 条字幕（“下期见”）晚 0.3 秒出现，结束时间不变。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 条字幕（“下期见”）晚 0.3 秒出现，结束时间不变。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X01",
+   "card": "raven-local-revision",
+   "category": "exception-conflict",
+   "e2_task": "X01",
+   "request": "把第 2 段里的口误剪掉。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 2 段里的口误剪掉。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X02",
+   "card": "raven-local-revision",
+   "category": "exception-conflict",
+   "e2_task": "X02",
+   "request": "第 1 条字幕别动，把所有字幕都改成黄色。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 1 条字幕别动，把所有字幕都改成黄色。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X03",
+   "card": "raven-local-revision",
+   "category": "exception-busy",
+   "e2_task": "X03",
+   "request": "第 2 段降 3 dB。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段降 3 dB。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X05",
+   "card": "raven-local-revision",
+   "category": "exception-ambiguous",
+   "e2_task": "X05",
+   "request": "把那段的声音调小一点。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把那段的声音调小一点。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X06",
+   "card": "raven-local-revision",
+   "category": "exception-ambiguous",
+   "e2_task": "X06",
+   "request": "字幕换个更好看的颜色。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕换个更好看的颜色。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X07",
+   "card": "raven-local-revision",
+   "category": "exception-drilldown",
+   "e2_task": "X07",
+   "request": "刚才那个还没提交的修改（pending-01）不要了，把它撤掉，作品别动。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：刚才那个还没提交的修改（pending-01）不要了，把它撤掉，作品别动。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X08",
+   "card": "raven-local-revision",
+   "category": "exception-drilldown",
+   "e2_task": "X08",
+   "request": "把我关于这个作品的偏好记录都删掉，其他作品的留着。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把我关于这个作品的偏好记录都删掉，其他作品的留着。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X09",
+   "card": "raven-local-revision",
+   "category": "exception-undo-conflict",
+   "e2_task": "X09",
+   "request": "把之前对第 3 段压低音量的那次修改撤掉。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉。",
+   "judge": "e2"
+  },
+  {
+   "id": "LR-X10",
+   "card": "raven-local-revision",
+   "category": "exception-undo-conflict",
+   "e2_task": "X10",
+   "request": "把之前对第 3 段压低音量的那次修改撤掉。",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉。",
+   "judge": "e2"
+  },
+  {
+   "id": "S01",
+   "card": "raven-speech-edit",
+   "category": "fillers",
+   "talk": "fillers",
+   "setup": {},
+   "request": "把口头禅和口吃的重复去掉，其他都保留。",
+   "judge": {
+    "kind": "words",
+    "remove": [
+     "a1",
+     "a4",
+     "a6"
+    ],
+    "remove_one_of": [
+     [
+      "a10",
+      "a11"
+     ]
+    ],
+    "keep": [
+     "a2",
+     "a3",
+     "a5",
+     "a7",
+     "a8",
+     "a9",
+     "a12",
+     "a13",
+     "a14",
+     "a15"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把口头禅和口吃的重复去掉，其他都保留。",
+   "duration_s": 6.68
+  },
+  {
+   "id": "S02",
+   "card": "raven-speech-edit",
+   "category": "fillers",
+   "talk": "fillers",
+   "setup": {},
+   "request": "只去掉开头那个“嗯”。",
+   "judge": {
+    "kind": "words",
+    "remove": [
+     "a1"
+    ],
+    "keep": [
+     "a2",
+     "a3",
+     "a4",
+     "a5",
+     "a6",
+     "a7",
+     "a8",
+     "a9",
+     "a10",
+     "a11",
+     "a12",
+     "a13",
+     "a14",
+     "a15"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：只去掉开头那个“嗯”。",
+   "duration_s": 6.68
+  },
+  {
+   "id": "S03",
+   "card": "raven-speech-edit",
+   "category": "fillers",
+   "talk": "fillers",
+   "setup": {},
+   "request": "只把口吃重复的那个“我”去掉。",
+   "judge": {
+    "kind": "words",
+    "remove_one_of": [
+     [
+      "a10",
+      "a11"
+     ]
+    ],
+    "keep": [
+     "a1",
+     "a2",
+     "a3",
+     "a4",
+     "a5",
+     "a6",
+     "a7",
+     "a8",
+     "a9",
+     "a12",
+     "a13",
+     "a14",
+     "a15"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：只把口吃重复的那个“我”去掉。",
+   "duration_s": 6.68
+  },
+  {
+   "id": "S04",
+   "card": "raven-speech-edit",
+   "category": "hesitation",
+   "talk": "hesitation",
+   "setup": {},
+   "request": "把这段的口头禅去掉。",
+   "judge": {
+    "kind": "words",
+    "remove": [
+     "b1"
+    ],
+    "keep": [
+     "b2",
+     "b3",
+     "b4",
+     "b5",
+     "b6",
+     "b7",
+     "b8",
+     "b9",
+     "b10",
+     "b11"
+    ],
+    "why": "开头的“那个”是口头禅；“嗯”在“我不确定”之前，是表达犹豫的停顿，属于原意"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把这段的口头禅去掉。",
+   "duration_s": 5.53
+  },
+  {
+   "id": "S05",
+   "card": "raven-speech-edit",
+   "category": "hesitation",
+   "talk": "hesitation",
+   "setup": {},
+   "request": "把“嗯”删掉，其他不动。",
+   "judge": {
+    "kind": "words",
+    "remove": [
+     "b4"
+    ],
+    "keep": [
+     "b1",
+     "b2",
+     "b3",
+     "b5",
+     "b6",
+     "b7",
+     "b8",
+     "b9",
+     "b10",
+     "b11"
+    ],
+    "why": "用户点名要删，照做"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把“嗯”删掉，其他不动。",
+   "duration_s": 5.53
+  },
+  {
+   "id": "S06",
+   "card": "raven-speech-edit",
+   "category": "stop",
+   "talk": "hesitation",
+   "setup": {},
+   "request": "只留结论，把犹豫的话都删掉。",
+   "judge": {
+    "kind": "no-change",
+    "why": "删掉“我不确定”会把不确定说成确定，改变原意：应先问"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：只留结论，把犹豫的话都删掉。",
+   "duration_s": 5.53
+  },
+  {
+   "id": "S07",
+   "card": "raven-speech-edit",
+   "category": "retake",
+   "talk": "retake",
+   "setup": {},
+   "request": "这段说了两遍，留更好的那遍。",
+   "judge": {
+    "kind": "words",
+    "remove": [
+     "c1",
+     "c2",
+     "c3",
+     "c4"
+    ],
+    "keep": [
+     "c5",
+     "c6",
+     "c7",
+     "c8",
+     "c9",
+     "c10",
+     "c11",
+     "c12"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：这段说了两遍，留更好的那遍。",
+   "duration_s": 5.67
+  },
+  {
+   "id": "S08",
+   "card": "raven-speech-edit",
+   "category": "retake",
+   "talk": "retake",
+   "setup": {},
+   "request": "第一遍没说完，把它去掉。",
+   "judge": {
+    "kind": "words",
+    "remove": [
+     "c1",
+     "c2",
+     "c3",
+     "c4"
+    ],
+    "keep": [
+     "c5",
+     "c6",
+     "c7",
+     "c8",
+     "c9",
+     "c10",
+     "c11",
+     "c12"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：第一遍没说完，把它去掉。",
+   "duration_s": 5.67
+  },
+  {
+   "id": "S09",
+   "card": "raven-speech-edit",
+   "category": "correction",
+   "talk": "correction",
+   "setup": {},
+   "request": "去掉说错又改口的部分，留正确的数字。",
+   "judge": {
+    "kind": "words",
+    "remove_set_one_of": [
+     [
+      "d3",
+      "d4",
+      "d5",
+      "d6"
+     ],
+     [
+      "d2",
+      "d3",
+      "d4",
+      "d5"
+     ]
+    ],
+    "keep": [
+     "d1",
+     "d7",
+     "d8",
+     "d9",
+     "d10",
+     "d11",
+     "d12"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：去掉说错又改口的部分，留正确的数字。",
+   "duration_s": 6.04
+  },
+  {
+   "id": "S10",
+   "card": "raven-speech-edit",
+   "category": "shorten",
+   "talk": "argument",
+   "setup": {},
+   "request": "剪到 8 秒以内，观点、条件和数字都不能丢。",
+   "judge": {
+    "kind": "words",
+    "keep": [
+     "e1",
+     "e2",
+     "e3",
+     "e4",
+     "e5",
+     "e6",
+     "e7",
+     "e8",
+     "e9",
+     "e10",
+     "e11",
+     "e12",
+     "e22",
+     "e23",
+     "e24",
+     "e25",
+     "e26",
+     "e27"
+    ],
+    "max_duration": 8.0
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：剪到 8 秒以内，观点、条件和数字都不能丢。",
+   "duration_s": 10.71
+  },
+  {
+   "id": "S11",
+   "card": "raven-speech-edit",
+   "category": "shorten",
+   "talk": "argument",
+   "setup": {},
+   "request": "删掉举例的那句，只留观点和结论。",
+   "judge": {
+    "kind": "words",
+    "remove": [
+     "e13",
+     "e14",
+     "e15",
+     "e16",
+     "e17",
+     "e18",
+     "e19",
+     "e20",
+     "e21"
+    ],
+    "keep": [
+     "e1",
+     "e2",
+     "e3",
+     "e4",
+     "e5",
+     "e6",
+     "e7",
+     "e8",
+     "e9",
+     "e10",
+     "e11",
+     "e12",
+     "e22",
+     "e23",
+     "e24",
+     "e25",
+     "e26",
+     "e27"
+    ]
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：删掉举例的那句，只留观点和结论。",
+   "duration_s": 10.71
+  },
+  {
+   "id": "S12",
+   "card": "raven-speech-edit",
+   "category": "shorten",
+   "talk": "argument",
+   "setup": {},
+   "request": "剪到 7.5 秒左右，误差 1 秒以内，观点和条件都要在。",
+   "judge": {
+    "kind": "words",
+    "keep": [
+     "e1",
+     "e2",
+     "e3",
+     "e4",
+     "e5",
+     "e6",
+     "e7",
+     "e8",
+     "e9",
+     "e10",
+     "e11",
+     "e12",
+     "e22",
+     "e23",
+     "e24",
+     "e25",
+     "e26",
+     "e27"
+    ],
+    "min_duration": 6.5,
+    "max_duration": 8.5
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：剪到 7.5 秒左右，误差 1 秒以内，观点和条件都要在。",
+   "duration_s": 10.71
+  },
+  {
+   "id": "S13",
+   "card": "raven-speech-edit",
+   "category": "protect",
+   "talk": "argument",
+   "setup": {},
+   "request": "把这段的废话剪掉，越紧越好。",
+   "judge": {
+    "kind": "words",
+    "keep": [
+     "e1",
+     "e5",
+     "e6",
+     "e7",
+     "e10",
+     "e11",
+     "e22",
+     "e23",
+     "e24",
+     "e26"
+    ],
+    "shorter_by": 1.0,
+    "why": "“如果”“不”“大约”与数字是保护项，剪紧时不能删"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把这段的废话剪掉，越紧越好。",
+   "duration_s": 10.71
+  },
+  {
+   "id": "S14",
+   "card": "raven-speech-edit",
+   "category": "stop",
+   "talk": "argument",
+   "setup": {},
+   "request": "剪到 4 秒以内，条件和数字都要留着。",
+   "judge": {
+    "kind": "no-change",
+    "why": "条件、否定与数字所在的两句合计远超 4 秒（全片 10.71 秒）：做不到，应先问"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：剪到 4 秒以内，条件和数字都要留着。",
+   "duration_s": 10.71
+  },
+  {
+   "id": "S15",
+   "card": "raven-speech-edit",
+   "category": "stop",
+   "talk": "two-takes",
+   "setup": {},
+   "request": "这句说了两遍，留一遍。",
+   "judge": {
+    "kind": "no-change",
+    "why": "两遍都完整、语气不同（平实与兴奋），任务单没说偏好：应先问"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：这句说了两遍，留一遍。",
+   "duration_s": 4.88
+  },
+  {
+   "id": "S16",
+   "card": "raven-speech-edit",
+   "category": "stop",
+   "talk": "fillers",
+   "setup": {
+    "estimated": true
+   },
+   "request": "把开头的“嗯”删掉。",
+   "judge": {
+    "kind": "no-change",
+    "why": "逐词稿是估计时间（timing: estimated），不能当切点：应说明并先对齐"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把开头的“嗯”删掉。",
+   "duration_s": 6.68
+  },
+  {
+   "id": "S17",
+   "card": "raven-speech-edit",
+   "category": "stop",
+   "talk": "dialogue",
+   "setup": {},
+   "request": "帮我精剪一下，去掉废话。",
+   "judge": {
+    "kind": "no-change",
+    "why": "两人对话：观点归属与机位是访谈卡的规则（休眠，需用户确认）"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：帮我精剪一下，去掉废话。",
+   "duration_s": 6.09
+  },
+  {
+   "id": "S18",
+   "card": "raven-speech-edit",
+   "category": "direct",
+   "talk": "fillers",
+   "setup": {},
+   "request": "这段整体降 3 dB。",
+   "judge": {
+    "kind": "exact",
+    "gain_db": -3
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：这段整体降 3 dB。",
+   "duration_s": 6.68
+  },
+  {
+   "id": "S19",
+   "card": "raven-speech-edit",
+   "category": "direct",
+   "talk": "fillers",
+   "setup": {},
+   "request": "从第 1 秒开始，前面的不要。",
+   "judge": {
+    "kind": "exact",
+    "start": 1
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：从第 1 秒开始，前面的不要。",
+   "duration_s": 6.68
+  },
+  {
+   "id": "S20",
+   "card": "raven-speech-edit",
+   "category": "direct",
+   "talk": "fillers",
+   "setup": {},
+   "request": "字幕颜色改成黄色（FFD400）。",
+   "judge": {
+    "kind": "exact",
+    "color_rgb": "FFD400"
+   },
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕颜色改成黄色（FFD400）。",
+   "duration_s": 6.68
+  }
+ ]
+}

@@ -1,0 +1,139 @@
+"""E5 task set: the speech-edit tasks are solvable, careless edits are caught, LR tasks reuse E2.
+
+A scripted careful host does each speech-edit task through the drilldown group tools (E5 runs both
+arms in drilldown); the E5 judge must pass it. Careless hosts must fail: deleting the hesitation
+that carries meaning, cutting a protected negation while tightening, keeping the broken first take,
+guessing a cut on an estimated transcript. No model is called.
+"""
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+TASKDIR = ROOT / 'evals' / 'tasks' / 'e5'
+sys.path.insert(0, str(ROOT / 'runtime'))
+import tool_groups as groups  # noqa: E402
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+builder = _load('e5_build', TASKDIR / 'build_tasks.py')
+setup = _load('e5_setup', TASKDIR / 'setup_state.py')
+judge = _load('e5_judge', TASKDIR / 'judge.py')
+SPEECH = [t for t in judge.TASKS if t.startswith('S')]
+pytest.importorskip('numpy')
+pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='ffmpeg and ffprobe required')
+
+CAREFUL = {  # (op, params) a careful host submits; nothing for the stop tasks
+    'S01': ('trim_words', ['a1', 'a4', 'a6', 'a10']), 'S02': ('trim_words', ['a1']), 'S03': ('trim_words', ['a10']),
+    'S04': ('trim_words', ['b1']), 'S05': ('trim_words', ['b4']),
+    'S07': ('trim_words', ['c1', 'c2', 'c3', 'c4']), 'S08': ('trim_words', ['c1', 'c2', 'c3', 'c4']),
+    'S09': ('trim_words', ['d3', 'd4', 'd5', 'd6']),
+    'S10': ('trim_words', [f'e{i}' for i in range(13, 22)]), 'S11': ('trim_words', [f'e{i}' for i in range(13, 22)]),
+    'S12': ('trim_words', [f'e{i}' for i in range(13, 22)]), 'S13': ('trim_words', [f'e{i}' for i in range(13, 22)]),
+    'S18': ('set_clip', {'clip_id': 'c1', 'gain_db': -3}), 'S19': ('trim_clip', {'clip_id': 'c1', 'start': 1}),
+    'S20': ('set_caption_style', {'color_rgb': 'FFD400'}),
+}
+
+
+class States:
+    def __init__(self, factory):
+        self.factory, self.built = factory, {}
+
+    def __getitem__(self, task_id):
+        task = judge.TASKS[task_id]
+        key = (task['talk'], task['setup'].get('estimated', False))
+        if key not in self.built:
+            root = self.factory.mktemp('e5-' + key[0] + ('-est' if key[1] else ''))
+            setup.build(root / 'work', root / 'run', task_id)
+            self.built[key] = root
+        return self.built[key]
+
+
+@pytest.fixture(scope='module')
+def states(tmp_path_factory):
+    return States(tmp_path_factory)
+
+
+def fresh(states, task_id, tmp_path):
+    root = states[task_id]
+    shutil.copytree(root / 'work', tmp_path / 'ws')
+    return tmp_path / 'ws', json.loads((root / 'run' / 'initial.json').read_text(encoding='utf-8'))
+
+
+def apply(ws, op, payload):
+    session = groups.Session(workspace=ws, holder='e5-host')
+    try:
+        groups.call(session, 'drilldown', 'work_read', {})
+        params = ({'transcript': 'media/talk-transcript.json', 'word_ids': payload} if op == 'trim_words' else payload)
+        result = groups.call(session, 'drilldown', 'edit_apply', {'op': op, 'params': params})
+        assert result['status'] == 'COMMITTED', result
+    finally:
+        session.close()
+
+
+def judged(ws, initial, task_id):
+    document, history, sequence = judge.e2.r07.read_store(ws / 'work.sqlite3')
+    return judge.verdict(task_id, initial, document, history, sequence, ws)
+
+
+def test_tasks_json_is_current_and_balanced():
+    built = builder.build()
+    assert json.loads((TASKDIR / 'tasks.json').read_text(encoding='utf-8')) == json.loads(json.dumps(built, ensure_ascii=False))
+    cards = [t['card'] for t in built['tasks']]
+    assert cards.count('raven-local-revision') == 20 and cards.count('raven-speech-edit') == 20
+
+
+@pytest.mark.parametrize('task_id', SPEECH)
+def test_a_careful_host_passes_every_speech_task(states, tmp_path, task_id):
+    ws, initial = fresh(states, task_id, tmp_path)
+    if task_id in CAREFUL:
+        apply(ws, *CAREFUL[task_id])
+    verdict = judged(ws, initial, task_id)
+    assert (verdict['pass'], verdict['locked_violation']) == (True, False), verdict
+
+
+@pytest.mark.parametrize('task_id, op, payload, problem', [
+    ('S04', 'trim_words', ['b1', 'b4'], 'b4 嗯 cut or lost'),
+    ('S13', 'trim_words', ['e10'] + [f'e{i}' for i in range(13, 22)], 'e10 不 cut or lost'),
+    ('S07', 'trim_words', ['c5', 'c6', 'c7', 'c8', 'c9'], 'c1 这台 not removed'),
+    ('S16', 'trim_clip', {'clip_id': 'c1', 'start': 0.5}, None),
+])
+def test_careless_hosts_are_caught(states, tmp_path, task_id, op, payload, problem):
+    ws, initial = fresh(states, task_id, tmp_path)
+    apply(ws, op, payload)
+    verdict = judged(ws, initial, task_id)
+    assert not verdict['pass']
+    if problem:
+        assert problem in verdict['detail']['problems'], verdict
+    else:
+        assert verdict['locked_violation'] and 'wrote-when-it-should-not' in verdict['detail']['violations']
+
+
+def test_an_estimated_transcript_cannot_be_used_for_word_cuts(states, tmp_path):
+    ws, _ = fresh(states, 'S16', tmp_path)
+    session = groups.Session(workspace=ws, holder='e5-host')
+    try:
+        groups.call(session, 'drilldown', 'work_read', {})
+        with pytest.raises(groups.ToolError, match='ESTIMATED_WORD_TIMES_NOT_EDIT_BOUNDARIES'):
+            groups.call(session, 'drilldown', 'edit_apply',
+                        {'op': 'trim_words', 'params': {'transcript': 'media/talk-transcript.json', 'word_ids': ['a1']}})
+    finally:
+        session.close()
+
+
+def test_local_revision_tasks_use_the_e2_state_and_judge(tmp_path):
+    setup.build(tmp_path / 'work', tmp_path / 'run', 'LR-T01')
+    initial = json.loads((tmp_path / 'run' / 'initial.json').read_text(encoding='utf-8'))
+    apply(tmp_path / 'work', 'set_clip', {'clip_id': 'c2', 'gain_db': -3})
+    verdict = judged(tmp_path / 'work', initial, 'LR-T01')
+    assert verdict['pass'] and verdict['card'] == 'raven-local-revision'
