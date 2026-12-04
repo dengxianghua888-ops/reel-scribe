@@ -635,8 +635,10 @@ def _trim_words(doc, p, transcript, digest):
         if _f(clip.get('speed', 1)) != 1:
             raise Rejection('SPEED_CLIP_WORD_EDIT_UNSUPPORTED', ['clips.' + clip['id']], ['先把速度改回 1，或整段修改'])
         start, end = _f(clip['start']), _f(clip['end'])
-        local = [w for w in words if _contains(clip, w)]
-        kept += [w['id'] for w in local if w['id'] not in removed]
+        # Words already cut by the clip edge still have audio in this clip.
+        local = [w for w in words if start < _f(w['end']) and _f(w['start']) < end]
+        kept_words = [w for w in local if w['id'] not in removed]
+        kept += [w['id'] for w in kept_words if _contains(clip, w)]
         cuts, i = [], 0
         while i < len(local):
             if local[i]['id'] not in removed:
@@ -662,7 +664,12 @@ def _trim_words(doc, p, transcript, digest):
             cursor = b
         parts.append((cursor, end))
         parts = [(a, b) for a, b in parts if b - a >= frame]
-        if not parts:
+        for word in kept_words:
+            audible_start = max(start, _f(word['start']))
+            audible_end = min(end, _f(word['end']))
+            if not any(a <= audible_start and audible_end <= b for a, b in parts):
+                tight.append(word['id'])
+        if not parts and not kept_words:
             raise Rejection('USE_REMOVE', ['clips.' + clip['id']], ['这段里的词全部要删时，用 remove 删掉整段'])
         rebuilt[index] = (clip, parts)
     if tight:
@@ -689,6 +696,7 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
     they now start in. rebuilt: {clip index: (clip, [(source start, source end), ...])}."""
     clips = doc['plan']['clips']
     new_clips, renamed = [], {}
+    used_ids = set(order)
     for index, clip in enumerate(clips):
         if index not in rebuilt:
             new_clips.append(clip)
@@ -697,9 +705,10 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
         ids_here = []
         for k, (a, b) in enumerate(parts):
             part_id, n = clip['id'] if k == 0 else f"{clip['id']}-{k + 1}", k + 1
-            while part_id in order and k > 0:
+            while k > 0 and part_id in used_ids:
                 n += 1
                 part_id = f"{clip['id']}-{n}"
+            used_ids.add(part_id)
             ids_here.append(part_id)
             new_clips.append({**clip, 'id': part_id, 'start': _out(a), 'end': _out(b)})
         renamed[clip['id']] = (ids_here, parts, _f(clip['start']), _f(clip['end']))
@@ -725,8 +734,11 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
         if track['anchor_clip_id'] not in renamed:
             continue
         part_ids, parts, start, end = renamed[track['anchor_clip_id']]
-        placed = _place(parts, start + _f(track['offset']), None)
-        if placed is None:
+        anchor_time = start + _f(track['offset'])
+        placed = _place(parts, anchor_time, None)
+        # Caption intervals may be shortened to surviving picture; an audio point may not
+        # silently jump to the next retained frame when its original picture was deleted.
+        if placed is None or (start <= anchor_time < end and not any(a <= anchor_time < b for a, b in parts)):
             raise Rejection('AUDIO_ANCHOR_IN_REMOVED_REGION', ['audio_tracks.' + aid], ['先把这条声音改挂到保留的部分'])
         k, rel_a, _ = placed
         track.update(anchor_clip_id=part_ids[k], offset=_out(rel_a))
