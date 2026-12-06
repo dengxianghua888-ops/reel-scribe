@@ -119,7 +119,7 @@ def render(data):
              f'| 各档工具数 | atomic {b["tiers"]["atomic"]}、composite {b["tiers"]["composite"]}、drilldown {b["tiers"]["drilldown"]}（上限 20） |',
              f'| v2 入口常驻（估算 token） | {b["entry_tokens"]} / {b["entry_budget"]} |',
              f'| 注册表 | 原子 {b["registry"]["atomic"]}、场景工作流 {b["registry"]["complex"]} |',
-             f'| 两张活跃场景卡（字节） | ' + '、'.join(f'{k} {v}' for k, v in b['cards_bytes'].items()) + ' |',
+             '| 两张活跃场景卡（字节） | ' + '、'.join(f'{k} {v}' for k, v in b['cards_bytes'].items()) + ' |',
              f'| 风格最小集 | 包 {len(b["packs"])}、组件 {len(b["components"])}、黄金帧 {b["golden_frames"]} |',
              f'| 写入通道已编译的操作 | {len(b["intent_ops"]["compiled"])} 个；未编译：' + ('、'.join(b['intent_ops']['not_yet']) or '无') + ' |',
              '', '| 实验 | 预注册 | 运行记录 | 报告 | 状态 |', '| --- | --- | --- | --- | --- |']

@@ -11,6 +11,7 @@
 | [harness/](harness/README.md) | 评测批跑骨架（H4）：独立工作目录、重复运行、完整分母、按宿主读取用量 | 可用 |
 | [telemetry.md](telemetry.md) | 成本分母各字段的来源与核对状态（R0.4） | Codex 已按源码核对；Claude Code 子字段待真实输出 |
 | [resources.md](resources.md) | 评测人员、素材与同意书要点（两仓共用） | 待组织者执行 |
+| [materials/](materials/README.md) | 公开素材：Commons 候选登记、许可核对、E6 首段短名单与开头下载、锁文件 | 2026-12-06 起可在云端运行 |
 | reports/ | 实验报告 | 尚无 |
 
 ## 规则

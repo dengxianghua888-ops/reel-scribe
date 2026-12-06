@@ -168,3 +168,23 @@ def test_scoring_rewards_agreement_and_catches_position_bias(built):
     assert bad['flip']['rate'] == 1.0 and not bad['decision']['prescreen_allowed']
     assert score_mod.kappa([('a', 'a'), ('b', 'b'), ('a', 'b'), ('b', 'a')]) == 0.0
     assert score_mod.wilson(0, 10)[0] == 0.0
+
+
+clips_mod = _load('e7_clips', ROOT / 'evals' / 'e7' / 'clips.py')
+
+
+def test_clean_clips_are_cut_from_the_lock_and_carry_their_face_source(tmp_path, monkeypatch):
+    cache = tmp_path / 'cache'
+    cache.mkdir()
+    clip(cache / 'm1.open60.mp4', seconds=8)
+    lock = {'files': [{'id': 'commons-009', 'segment': {'file': 'm1.open60.mp4'}},
+                      {'id': 'commons-010', 'segment': {'file': 'missing.mp4'}}]}
+    clips, no_face = clips_mod.build(lock, cache, tmp_path / 'clips', seconds=3, per_material=2)
+    assert [c['window_s'] for c in clips] == [[0, 3], [3, 6]] and all(abs(duration(c['path']) - 3) < 0.1 for c in clips)
+    assert len(no_face) == 2 and 'face_rect' not in clips[0], 'a flat picture has no face; the box is left to the injector default'
+    monkeypatch.setattr(clips_mod, 'face_box', lambda path, samples=5: [100, 20, 80, 100])
+    clips, no_face = clips_mod.build(lock, cache, tmp_path / 'clips', seconds=3, per_material=1)
+    assert no_face == [] and clips[0]['face_source'] == 'detected-haar'
+    record = inject.inject(clips[0]['path'], tmp_path / 'x.mp4', 'component-over-face', rect=clips[0]['face_rect'],
+                           rect_source=clips[0]['face_source'])
+    assert record['rect'] == [100, 20, 80, 100] and record['rect_source'] == 'detected-haar'

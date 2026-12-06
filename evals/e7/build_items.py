@@ -10,7 +10,7 @@
 
 Inputs, in a JSON config (e7-build/1):
   e6_arms        directories written by evals/e6/arms.py (arms.json, delivered files)
-  clean_clips    [{"path", "face_rect"?}] clips that are fine as they are
+  clean_clips    [{"path", "face_rect"?, "face_source"?}] clips that are fine as they are (evals/e7/clips.py cuts them)
   content        [{"path", "questions": [{"id", "q", "choices", "answer"}]}]
   counts         optional override of {"ab", "deliverable", "content"}
   seed           integer; every random choice comes from it
@@ -111,7 +111,8 @@ def build(config, out, inject_fn=None):
         iid = new_id()
         target = media / f'{iid}.mp4'
         text, typo = rng.choice(TYPOS)
-        record = inject_fn(clip['path'], target, kind, rect=clip.get('face_rect'), text=text, typo=typo)
+        record = inject_fn(clip['path'], target, kind, rect=clip.get('face_rect'), text=text, typo=typo,
+                           **({'rect_source': clip['face_source']} if clip.get('face_source') else {}))
         items.append({'item_id': iid, 'category': 'deliverable', 'question': QUESTIONS['deliverable'],
                       'files': {'clip': f'media/{target.name}'}, 'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}]})
         key[iid] = {'category': 'deliverable', 'defect': record}

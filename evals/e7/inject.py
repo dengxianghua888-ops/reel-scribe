@@ -71,7 +71,8 @@ def _run(args):
         raise InjectError('FFMPEG_FAILED: ' + result.stderr[-400:])
 
 
-def inject(clip, out, defect, rect=None, t=None, text='这台手机续航很长', typo=None, delay_ms=200, start=None, end=None):
+def inject(clip, out, defect, rect=None, t=None, text='这台手机续航很长', typo=None, delay_ms=200, start=None, end=None,
+           rect_source=None):
     """Write an injected copy of clip to out. Returns the e7-defect/1 record."""
     if defect not in DEFECTS:
         raise InjectError('DEFECT_UNKNOWN: ' + str(defect))
@@ -79,7 +80,7 @@ def inject(clip, out, defect, rect=None, t=None, text='这台手机续航很长'
     width, height, duration = info['width'], info['height'], info['duration']
     start = 0.0 if start is None else start
     end = duration if end is None else end
-    rect_source = 'given' if rect else 'default'
+    rect_source = (rect_source or 'given') if rect else 'default'
     rect = list(rect) if rect else default_face(width, height)
     record = {'schema': 'e7-defect/1', 'defect': defect, 'source': {'path': str(clip), 'sha256': _sha(clip)},
               'window_s': [round(start, 3), round(end, 3)]}

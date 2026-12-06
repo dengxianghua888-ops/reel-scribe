@@ -9,8 +9,10 @@ Licences: CC0, public domain, CC BY and CC BY-SA (any version) are allowed; anyt
 ND, and anything unstated, is refused. Every allowed file gets an attribution line for its NOTICE.
 
 Wikimedia's API etiquette: a User-Agent with a way to contact the operator is required (set
-COMMONS_USER_AGENT, e.g. "EvalMaterialFetcher/0.1 (you@example.org)"), one request per second,
-and a 429 stops the run with a message to try later; it is not retried here.
+COMMONS_USER_AGENT, e.g. "EvalMaterialFetcher/0.1 (you@example.org)"), requests are serial and
+paced (COMMONS_PAUSE_S, default 3 s), and a 429 is answered by waiting: Retry-After when the
+server gives it, otherwise 60 s, doubling, at most three waits per request. After that the run
+stops with RATE_LIMITED. The User-Agent never changes between attempts.
 
   python3 evals/materials/fetch.py discover "Category:COSCUP 2022" --use E6-R0.11 E7 --registry evals/materials/registry.json
   python3 evals/materials/fetch.py check --registry evals/materials/registry.json
@@ -25,14 +27,16 @@ import re
 import sys
 import time
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 API = 'https://commons.wikimedia.org/w/api.php'
 VIDEO = re.compile(r'\.(webm|ogv|mp4)$', re.I)
 ALLOWED = re.compile(r'^(cc0|cc-zero|public domain|pd\b.*|cc[ -]by(-sa)?[ -]\d(\.\d)?.*)$', re.I)
 REFUSED = re.compile(r'\b(nc|nd|noncommercial|noderivs)\b', re.I)
-PAUSE_S = 1.0
+PAUSE_S = float(os.environ.get('COMMONS_PAUSE_S', '3'))
+BACKOFF_S = 60.0
+MAX_WAITS = 3
+LAST_HEADERS = {}
 
 
 class FetchError(Exception):
@@ -49,9 +53,42 @@ def _agent():
 
 
 def http_get(url, headers):  # replaced in tests
-    request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.status, response.read()
+    """(status, body) through curl: Commons answered Python's urllib with 429 where curl with the same
+    User-Agent got 200 (2026-12-06), so the transport is curl. No retries here."""
+    import subprocess
+    import tempfile
+    with tempfile.NamedTemporaryFile() as body, tempfile.NamedTemporaryFile() as head:
+        command = ['curl', '-sS', '--compressed', '--max-time', '600', '-o', body.name, '-D', head.name, '-w', '%{http_code}']
+        for name, value in headers.items():
+            command += ['-A', value] if name.lower() == 'user-agent' else ['-H', f'{name}: {value}']
+        done = subprocess.run(command + [url], capture_output=True, text=True)
+        if done.returncode != 0:
+            raise FetchError(f'NETWORK: curl exit {done.returncode}: {done.stderr.strip()[:200]}')
+        LAST_HEADERS.clear()
+        for line in Path(head.name).read_text(encoding='latin-1').splitlines():
+            if ':' in line:
+                name, value = line.split(':', 1)
+                LAST_HEADERS[name.strip().lower()] = value.strip()
+        return int(done.stdout.strip() or 0), Path(body.name).read_bytes()
+
+
+def polite_get(url, headers, label):
+    """GET with Wikimedia's 429 etiquette: wait as asked (Retry-After, else BACKOFF_S doubling), at most MAX_WAITS times."""
+    wait = BACKOFF_S
+    for attempt in range(MAX_WAITS + 1):
+        status, body = http_get(url, headers)
+        print(f'[commons] {status} {label}', file=sys.stderr)
+        if status != 429:
+            return status, body
+        if attempt == MAX_WAITS:
+            break
+        asked = LAST_HEADERS.get('retry-after', '')
+        pause = float(asked) if asked.isdigit() else wait
+        print(f'[commons] waiting {pause:g} s as asked before trying again', file=sys.stderr)
+        time.sleep(pause)
+        wait *= 2
+    raise FetchError(f'RATE_LIMITED: Commons still asks to slow down after {MAX_WAITS} waits; run again later: '
+                     + body[:160].decode('utf-8', 'replace'))
 
 
 def api(params, _last=[0.0]):
@@ -59,10 +96,8 @@ def api(params, _last=[0.0]):
     if wait > 0:
         time.sleep(wait)
     _last[0] = time.monotonic()
-    status, body = http_get(API + '?' + urllib.parse.urlencode({**params, 'format': 'json', 'maxlag': 5}),
-                            {'User-Agent': _agent()})
-    if status == 429:
-        raise FetchError('RATE_LIMITED: Commons asked to slow down; run again later')
+    status, body = polite_get(API + '?' + urllib.parse.urlencode({**params, 'format': 'json', 'maxlag': 5}),
+                              {'User-Agent': _agent()}, params.get('cmtitle') or str(params.get('titles', ''))[:60])
     if status != 200:
         raise FetchError(f'HTTP_{status}')
     return json.loads(body)
@@ -81,15 +116,28 @@ def licence_of(meta):
     return True, short, 'allowed'
 
 
-def discover(category):
-    """Video files directly in a Commons category."""
-    titles, cont = [], {}
+def discover(category, depth=3, _seen=None):
+    """Video files in a Commons category and its subcategories, down to `depth` levels."""
+    seen = _seen if _seen is not None else set()
+    if category in seen:
+        return []
+    seen.add(category)
+    titles, subcats, cont = [], [], {}
     while True:
-        data = api({'action': 'query', 'list': 'categorymembers', 'cmtitle': category, 'cmtype': 'file', 'cmlimit': 200, **cont})
-        titles += [m['title'] for m in data.get('query', {}).get('categorymembers', []) if VIDEO.search(m['title'])]
+        data = api({'action': 'query', 'list': 'categorymembers', 'cmtitle': category, 'cmtype': 'file|subcat',
+                    'cmlimit': 200, **cont})
+        for member in data.get('query', {}).get('categorymembers', []):
+            if member['title'].startswith('Category:'):
+                subcats.append(member['title'])
+            elif VIDEO.search(member['title']):
+                titles.append(member['title'])
         if 'continue' not in data:
-            return titles
+            break
         cont = {'cmcontinue': data['continue']['cmcontinue']}
+    if depth > 0:
+        for sub in subcats:
+            titles += [t for t in discover(sub, depth - 1, seen) if t not in titles]
+    return titles
 
 
 def info(title):
@@ -101,20 +149,99 @@ def info(title):
     return page['imageinfo'][0]
 
 
+def _norm(title):
+    return title.replace('_', ' ').strip()
+
+
+def _next_id(registry):
+    numbers = [int(m.group(1)) for e in registry['candidates'] if (m := re.match(r'commons-(\d+)$', e['id']))]
+    return max(numbers, default=0) + 1
+
+
 def _strip(html):
     return re.sub(r'<[^>]+>', '', html or '').strip()
 
 
+def _batches(titles, most=50, url_budget=6000):
+    """Groups of at most `most` titles whose encoded list stays under `url_budget` characters (Commons answers 414 above ~8 KB)."""
+    batch, size = [], 0
+    for title in titles:
+        cost = len(urllib.parse.quote(title, safe='')) + 3
+        if batch and (len(batch) == most or size + cost > url_budget):
+            yield batch
+            batch, size = [], 0
+        batch.append(title)
+        size += cost
+    if batch:
+        yield batch
+
+
+def infos(titles):
+    """imageinfo for up to 50 titles per request, in URLs of bounded length."""
+    found = {}
+    for batch in _batches(titles):
+        data = api({'action': 'query', 'titles': '|'.join(batch), 'prop': 'imageinfo',
+                    'iiprop': 'url|size|mime|sha1|extmetadata',
+                    'iiextmetadatafilter': 'LicenseShortName|LicenseUrl|Artist|Credit|UsageTerms|ImageDescription'})
+        names = {n['to']: n['from'] for n in data.get('query', {}).get('normalized', [])}
+        for page in data.get('query', {}).get('pages', {}).values():
+            if 'imageinfo' in page:
+                found[names.get(page['title'], page['title'])] = {**page['imageinfo'][0], '_title': page['title']}
+    return found
+
+
 def check(registry):
     """Licence decision for every candidate; writes it back into the registry entries."""
+    found = infos([e['title'] for e in registry['candidates'] if 'licence' not in e])
     for entry in registry['candidates']:
-        meta = info(entry['title'])
+        if 'licence' in entry:
+            continue
+        meta = found.get(entry['title']) or found.get(entry['title'].replace('_', ' '))
+        if meta is None:
+            entry['licence'] = {'allowed': False, 'short': '', 'reason': 'file not found on Commons'}
+            continue
         allowed, short, reason = licence_of(meta.get('extmetadata', {}))
         entry['licence'] = {'allowed': allowed, 'short': short, 'reason': reason,
                             'url': (meta.get('extmetadata', {}).get('LicenseUrl') or {}).get('value'),
                             'author': _strip((meta.get('extmetadata', {}).get('Artist') or {}).get('value'))}
-        entry['media'] = {'url': meta['url'], 'size': meta.get('size'), 'mime': meta.get('mime'), 'sha1': meta.get('sha1')}
+        entry['media'] = {'url': meta['url'], 'size': meta.get('size'), 'mime': meta.get('mime'), 'sha1': meta.get('sha1'),
+                          'duration': meta.get('duration'), 'width': meta.get('width'), 'height': meta.get('height')}
+        description = _strip((meta.get('extmetadata', {}).get('ImageDescription') or {}).get('value'))
+        if description:
+            entry['description'] = description[:300]
     return registry
+
+
+def opening(entry, seconds, cache, chunk_mb=24, max_mb=200):
+    """The first `seconds` of a candidate as an H.264/AAC MP4, from a ranged download of the file's start.
+    Returns (path, bytes downloaded)."""
+    import subprocess
+    cache = Path(cache).expanduser()
+    cache.mkdir(parents=True, exist_ok=True)
+    stem = re.sub(r'[^\w.-]', '_', entry['title'].split(':', 1)[-1]).rsplit('.', 1)[0]
+    head, out = cache / (stem + '.head'), cache / f'{stem}.open{int(seconds)}.mp4'
+    if out.is_file():
+        return out, head.stat().st_size if head.is_file() else None
+    size = entry['media'].get('size') or max_mb * 2 ** 20
+    want = int(min(size, chunk_mb * 2 ** 20))
+    while True:
+        time.sleep(PAUSE_S)
+        status, body = polite_get(entry['media']['url'], {'User-Agent': _agent(), 'Range': f'bytes=0-{want - 1}'},
+                                  f'{entry["title"]} bytes 0-{want - 1}')
+        if status not in (200, 206):
+            raise FetchError(f'HTTP_{status}: ' + entry['title'])
+        head.write_bytes(body)
+        probe = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'packet=pts_time', '-select_streams', 'v:0',
+                                '-of', 'csv=p=0', str(head)], capture_output=True, text=True)
+        times = [float(t) for t in probe.stdout.split() if t.replace('.', '', 1).isdigit()]
+        if (times and max(times) >= seconds) or len(body) >= size:
+            break
+        if want >= max_mb * 2 ** 20:
+            raise FetchError(f'OPENING_TOO_LARGE: {entry["title"]} needs more than {max_mb} MB for {seconds} s')
+        want = int(min(size, want * 2))
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(head), '-t', str(seconds), '-r', '25', '-c:v', 'libx264',
+                    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', str(out)], check=True)
+    return out, len(body)
 
 
 def fetch(registry, cache, lock_path):
@@ -128,9 +255,7 @@ def fetch(registry, cache, lock_path):
         target = cache / name
         if not target.is_file():
             time.sleep(PAUSE_S)
-            status, body = http_get(entry['media']['url'], {'User-Agent': _agent()})
-            if status == 429:
-                raise FetchError('RATE_LIMITED: Commons asked to slow down; run again later')
+            status, body = polite_get(entry['media']['url'], {'User-Agent': _agent()}, entry['title'])
             if status != 200:
                 raise FetchError(f'HTTP_{status}: ' + entry['title'])
             target.write_bytes(body)
@@ -152,8 +277,16 @@ def main(argv=None):
     d.add_argument('category')
     d.add_argument('--use', nargs='*', default=[])
     d.add_argument('--registry', required=True)
+    d.add_argument('--depth', type=int, default=2, help='subcategory levels to follow')
     c = sub.add_parser('check')
     c.add_argument('--registry', required=True)
+    o = sub.add_parser('openings')
+    o.add_argument('--registry', required=True)
+    o.add_argument('--cache', required=True)
+    o.add_argument('--seconds', type=float, default=60)
+    o.add_argument('--use', default='E6-R0.11')
+    o.add_argument('--limit', type=int, default=30)
+    o.add_argument('--lock', required=True)
     f = sub.add_parser('fetch')
     f.add_argument('--registry', required=True)
     f.add_argument('--cache', required=True)
@@ -163,14 +296,38 @@ def main(argv=None):
     registry = json.loads(path.read_text(encoding='utf-8'))
     try:
         if args.command == 'discover':
-            known = {e['title'] for e in registry['candidates']}
-            for title in discover(args.category):
-                if title not in known:
-                    registry['candidates'].append({'id': f'commons-{len(registry["candidates"]) + 1:03d}', 'title': title,
+            known = {_norm(e['title']) for e in registry['candidates']}
+            for title in discover(args.category, depth=args.depth):
+                if _norm(title) not in known:
+                    known.add(_norm(title))
+                    registry['candidates'].append({'id': f'commons-{_next_id(registry):03d}', 'title': title,
                                                    'found_in': args.category, 'use': args.use, 'segments': []})
             path.write_text(json.dumps(registry, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
         elif args.command == 'check':
             path.write_text(json.dumps(check(registry), ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        elif args.command == 'openings':
+            lock_path = Path(args.lock)
+            lock = json.loads(lock_path.read_text(encoding='utf-8')) if lock_path.is_file() else {'schema': 'material-lock/1', 'files': []}
+            have = {f['id'] for f in lock['files']}
+            # the shortlist (evals/materials/select.py) decides which candidates and in what order
+            chosen = sorted((e for e in registry['candidates'] if e.get('licence', {}).get('allowed')
+                             and (e.get('shortlist') or {}).get('tag') == args.use), key=lambda e: e['shortlist']['rank'])
+            for entry in chosen[:args.limit]:
+                if entry['id'] in have:
+                    continue
+                out, fetched = opening(entry, args.seconds, args.cache)
+                lock['files'].append({
+                    'id': entry['id'], 'title': entry['title'], 'page': 'https://commons.wikimedia.org/wiki/' +
+                    urllib.parse.quote(entry['title'].replace(' ', '_')), 'url': entry['media']['url'],
+                    'full_file_sha1': entry['media'].get('sha1'), 'bytes_fetched_from_start': fetched,
+                    'licence': entry['licence'], 'use': [args.use], 'shortlist': entry['shortlist'],
+                    'source_duration_s': entry['media'].get('duration'),
+                    'segment': {'start': 0, 'end': args.seconds, 'file': out.name,
+                                'sha256': hashlib.sha256(out.read_bytes()).hexdigest()},
+                    'notice': f'“{entry["title"].split(":", 1)[-1]}” by {entry["licence"].get("author") or "unknown"}, '
+                              f'{entry["licence"]["short"]}, via Wikimedia Commons; first {args.seconds:g} s, re-encoded'})
+                lock_path.write_text(json.dumps(lock, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+            print(json.dumps({'status': 'OK', 'openings': len(lock['files'])}))
         else:
             lock = fetch(registry, args.cache, args.lock)
             print(json.dumps({'status': 'OK', 'files': len(lock['files'])}))
