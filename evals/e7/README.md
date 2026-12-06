@@ -1,0 +1,19 @@
+# E7 片段集：程序部分
+
+[E7](../prereg/E7.md) 问模型评审与人工标签一致到什么程度。这里是不需要人的部分：注入已知缺陷、生成片段—问题清单、计算一致率。人工标签由两名标注员按 `labeler.csv` 作答，第三人仲裁分歧。
+
+| 文件 | 做什么 |
+| --- | --- |
+| [inject.py](inject.py) | 在片段副本里注入已知缺陷并记录位置：字幕压脸、字幕出安全区、接点咔哒、组件遮脸、音画不同步（音频晚 200 毫秒，超过 ITU-R BT.1359 的 185 毫秒上限）、字幕错字 |
+| [build_items.py](build_items.py) | 按预注册的 80 / 80 / 40 生成 200 项：E6 的“包对 B1-P”成对比较（模型左右各问一次）、能否交付（一半干净、一半注入，六类缺陷尽量均分）、内容题（人写题目与答案） |
+| [score.py](score.py) | Cohen κ（片段层 bootstrap 区间）、人与人 κ、换位翻转率（Wilson 区间）、各类缺陷检出率，以及第 5 节的判定 |
+
+清单只按编号命名片段，评审看不到组名；答案、注入记录与组别在 `key.json`，判定前不给标注员与模型。素材不够时如实报告缺口，不用重复片段凑数。
+
+```sh
+python3 evals/e7/build_items.py e7-config.json --out runs/E7-set     # e7-build/1 配置，见脚本说明
+python3 evals/e7/score.py --items runs/E7-set/items.jsonl --key runs/E7-set/key.json \
+    --labels l1.csv l2.csv --adjudicated adj.csv --model model-answers.jsonl
+```
+
+素材：成对比较来自 E6 的复跑结果（`evals/e6/arms.py`），干净片段与内容题素材来自公开语料（[evals/materials/](../materials/README.md)）。测试 `tests/evaluation_cases/test_e7_set.py`。

@@ -1,0 +1,170 @@
+"""E7 programme parts: defect injection, the item set, and scoring. Synthetic clips; no model, no labellers."""
+import csv
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'evals' / 'e7'))
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+inject = _load('e7_inject', ROOT / 'evals' / 'e7' / 'inject.py')
+items_mod = _load('e7_build', ROOT / 'evals' / 'e7' / 'build_items.py')
+score_mod = _load('e7_score', ROOT / 'evals' / 'e7' / 'score.py')
+np = pytest.importorskip('numpy')
+pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='ffmpeg and ffprobe required')
+
+
+def clip(path, colour='0x336699', beep_at=1.0, seconds=4):
+    """Picture of one colour; silence, then a 440 Hz beep from beep_at to the end."""
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=c={colour}:s=320x180:r=25:d={seconds}',
+                    '-f', 'lavfi', '-i', f"aevalsrc='if(gte(t,{beep_at}),0.1*sin(2*PI*440*t),0)':s=48000:d={seconds}",
+                    '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', str(path)], check=True)
+    return path
+
+
+def frame(path, t, out):
+    from PIL import Image
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', str(t), '-i', str(path), '-frames:v', '1', str(out)], check=True)
+    return Image.open(out).convert('RGB')
+
+
+def samples(path):
+    raw = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-f', 's16le', '-ac', '1', '-ar', '48000', '-'],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype='<i2').astype('float64') / 32768
+
+
+def duration(path):
+    return float(json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_format', '-of', 'json', str(path)],
+                                           capture_output=True, text=True).stdout)['format']['duration'])
+
+
+@pytest.fixture(scope='module')
+def source(tmp_path_factory):
+    return clip(tmp_path_factory.mktemp('e7') / 'clean.mov')
+
+
+@pytest.mark.parametrize('defect', inject.DEFECTS)
+def test_each_defect_lands_where_the_record_says(source, tmp_path, defect):
+    out = tmp_path / f'{defect}.mov'
+    record = inject.inject(source, out, defect, rect=[90, 30, 70, 80], t=2.0, text='这台手机续航很长', typo='这台手机续肮很长')
+    assert record['defect'] == defect and record['output']['sha256'] and abs(duration(out) - duration(source)) < 0.05
+    before, after = frame(source, 2.0, tmp_path / 'b.png'), frame(out, 2.0, tmp_path / 'a.png')
+    if defect == 'component-over-face':
+        r, g, b = after.getpixel((125, 70))
+        assert r > 180 and g < 90 and record['rect_source'] == 'given'
+    elif defect == 'caption-over-face':
+        assert record['rect'] == [90, 30, 70, 80]
+        diff = sum(abs(x - y) for x, y in zip(before.getpixel((100, 70)), after.getpixel((100, 70))))
+        assert diff > 30, 'the caption box covers the face box'
+    elif defect in ('caption-outside-safe', 'caption-typo'):
+        row = 178 if defect == 'caption-outside-safe' else 160
+        changed = sum(1 for x in range(0, 320, 4) if sum(abs(p - q) for p, q in zip(before.getpixel((x, row)), after.getpixel((x, row)))) > 30)
+        assert changed > 5
+        if defect == 'caption-typo':
+            assert record['intended_text'] != record['text_shown'] and record['typo_index'] == 5
+    elif defect == 'joint-click':
+        a, b = samples(source), samples(out)
+        window = slice(int(2.0 * 48000) - 50, int(2.002 * 48000) + 50)
+        assert np.max(np.abs(b[window])) > 0.8 > np.max(np.abs(a[window])) + 0.5
+    elif defect == 'av-desync':
+        a, b = samples(source), samples(out)
+        onset = lambda s: int(np.argmax(np.abs(s) > 0.02))  # noqa: E731
+        assert abs((onset(b) - onset(a)) / 48 - 200) < 5 and record['audio_delay_ms'] == 200
+
+
+def test_typos_must_be_real_typos(source, tmp_path):
+    with pytest.raises(inject.InjectError, match='TYPO_INVALID'):
+        inject.inject(source, tmp_path / 'x.mov', 'caption-typo', text='这台手机续航很长', typo='这台手机续航很长')
+
+
+def _arms(folder, material, pack_clip, base_clip):
+    folder.mkdir(parents=True)
+    (folder / 'arms.json').write_text(json.dumps({'material': material, 'arms': {
+        'B1-P': {'delivered': {'path': str(base_clip)}, 'events': None},
+        'speech-spec-redline@0.1.0': {'delivered': {'path': str(pack_clip)}, 'events': {'SCHEDULED': 3}},
+        'speech-notebook-companion@0.1.0': {'delivered': {'path': str(base_clip)}, 'events': {'SCHEDULED': 0}}}}),
+        encoding='utf-8')
+    return folder
+
+
+@pytest.fixture(scope='module')
+def built(tmp_path_factory, source):
+    root = tmp_path_factory.mktemp('e7-build')
+    clips = [clip(root / f'c{i}.mov', colour=f'0x{30 + i * 20:02x}6699') for i in range(8)]
+    arms = [_arms(root / f'm{i}', f'm{i}', clips[i], clips[i + 1]) for i in range(4)]
+    config = {'schema': 'e7-build/1', 'seed': 3, 'e6_arms': [str(a) for a in arms],
+              'clean_clips': [{'path': str(c)} for c in clips[:6]] + [{'path': str(clips[6]), 'face_rect': [90, 30, 70, 80]}],
+              'content': [{'path': str(clips[7]), 'questions': [{'id': 'q1', 'q': '续航多久？', 'choices': ['8 小时', '12 小时'], 'answer': '12 小时'},
+                                                                 {'id': 'q2', 'q': '重多少？', 'choices': ['187 克', '200 克'], 'answer': '187 克'}]}],
+              'counts': {'ab': 3, 'deliverable': 8, 'content': 2}}
+    summary = items_mod.build(config, root / 'out')
+    return root / 'out', summary
+
+
+def test_the_set_is_built_blind_and_reports_shortfalls(built):
+    out, summary = built
+    assert summary['by_category'] == {'ab': 3, 'deliverable': 7, 'content': 1}
+    assert set(summary['shortfalls']) == {'deliverable', 'content'}, 'never padded with duplicates'
+    items = [json.loads(line) for line in (out / 'items.jsonl').read_text(encoding='utf-8').splitlines()]
+    key = json.loads((out / 'key.json').read_text(encoding='utf-8'))['items']
+    for item in items:
+        assert all('redline' not in f and 'B1' not in f for f in item['files'].values()), 'no arm names in what reviewers see'
+        if item['category'] == 'ab':
+            assert [a['order'] for a in item['asks']] == [['A', 'B'], ['B', 'A']] and key[item['item_id']]['pack_side'] in 'AB'
+    injected = [v['defect']['defect'] for v in key.values() if v.get('defect')]
+    assert len(injected) == 3 and len(set(injected)) == 3, 'seven clean clips: four stay clean, three are injected'
+    with (out / 'labeler.csv').open(encoding='utf-8') as handle:
+        assert len(list(csv.DictReader(handle))) == len(items)
+    assert summary['model_asks'] == len(items) + 3
+
+
+def _answers(items, key, policy):
+    model, l1 = [], {}
+    for item in items:
+        truth = key[item['item_id']]
+        if item['category'] == 'ab':
+            right = truth['pack_side']
+            model += [{'ask_id': f'{item["item_id"]}-1', 'answer': policy(right, 1)},
+                      {'ask_id': f'{item["item_id"]}-2', 'answer': policy(right, 2)}]
+            l1[item['item_id']] = right
+        elif item['category'] == 'deliverable':
+            say = '不能' if truth['defect'] else '能'
+            model.append({'ask_id': f'{item["item_id"]}-1', 'answer': say})
+            l1[item['item_id']] = say
+        else:
+            model.append({'ask_id': f'{item["item_id"]}-1', 'answer': json.dumps(truth['answers'], ensure_ascii=False)})
+            l1[item['item_id']] = json.dumps(truth['answers'], ensure_ascii=False)
+    return model, l1
+
+
+def test_scoring_rewards_agreement_and_catches_position_bias(built):
+    out, _ = built
+    items = [json.loads(line) for line in (out / 'items.jsonl').read_text(encoding='utf-8').splitlines()]
+    key = json.loads((out / 'key.json').read_text(encoding='utf-8'))
+    # files keep their labels A and B; the second ask only shows them in the other order.
+    # a careful reviewer names the pack's label both times
+    model, labels = _answers(items, key['items'], lambda side, ask: side)
+    good = score_mod.score(items, key, labels, labels, {}, model, rounds=200)
+    assert good['categories']['pooled']['kappa'] == 1.0 and good['flip']['rate'] == 0.0
+    assert good['decision']['prescreen_allowed'] and good['decision']['blind_spots'] == []
+    assert good['categories']['content']['agreement'] == 1.0
+    # a reviewer that always prefers whatever it saw first flips on every swapped pair
+    biased, _ = _answers(items, key['items'], lambda side, ask: 'A' if ask == 1 else 'B')
+    bad = score_mod.score(items, key, labels, labels, {}, biased, rounds=200)
+    assert bad['flip']['rate'] == 1.0 and not bad['decision']['prescreen_allowed']
+    assert score_mod.kappa([('a', 'a'), ('b', 'b'), ('a', 'b'), ('b', 'a')]) == 0.0
+    assert score_mod.wilson(0, 10)[0] == 0.0

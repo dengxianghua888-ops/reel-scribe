@@ -1,6 +1,6 @@
 {
  "schema": "stage1-dashboard/1",
- "generated": "2026-12-04",
+ "generated": "2026-12-06",
  "build": {
   "default_exposure": "atomic",
   "v2_activated": false,

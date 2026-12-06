@@ -1,0 +1,50 @@
+{
+ "schema": "material-registry/1",
+ "note": "候选素材；许可以 fetch.py check 的结果为准，媒体不进仓库。分类来自 12 章已用来源与 Commons 中文讲座分类。",
+ "discover": [
+  {
+   "category": "Category:COSCUP 2022",
+   "use": [
+    "E6-R0.11",
+    "E7",
+    "zh-cut-truth"
+   ]
+  },
+  {
+   "category": "Category:COSCUP 2023",
+   "use": [
+    "E6-R0.11",
+    "E7",
+    "zh-cut-truth"
+   ]
+  },
+  {
+   "category": "Category:COSCUP 2024",
+   "use": [
+    "E6-R0.11",
+    "E7",
+    "zh-cut-truth"
+   ]
+  }
+ ],
+ "candidates": [
+  {
+   "id": "commons-001",
+   "title": "File:COSCUP_2022_OpenStreetMap_x_Wikidata_03.webm",
+   "found_in": "本库已用（12 章 COSCUP 现场分享）",
+   "use": [
+    "E6-R0.11",
+    "E7",
+    "zh-cut-truth"
+   ],
+   "segments": [
+    {
+     "use": "E6-R0.11",
+     "start": 0,
+     "end": 60,
+     "note": "首段 60 秒"
+    }
+   ]
+  }
+ ]
+}

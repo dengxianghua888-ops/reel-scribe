@@ -38,7 +38,7 @@
 ## 四、看板
 
 <!-- dashboard:start -->
-数据生成于 2026-12-04，由 `evals/dashboard/stage1.py` 写入；缺的数据写“未记录”，不按零计。
+数据生成于 2026-12-06，由 `evals/dashboard/stage1.py` 写入；缺的数据写“未记录”，不按零计。
 
 | 项 | 现在 |
 | --- | --- |
