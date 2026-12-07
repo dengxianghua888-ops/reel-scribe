@@ -80,6 +80,10 @@ def polite_get(url, headers, label):
         print(f'[commons] {status} {label}', file=sys.stderr)
         if status != 429:
             return status, body
+        if b'noc@wikimedia.org' in body:
+            # the media rate limit for this address: waiting does not lift it, and the page asks to talk to the operators
+            raise FetchError('MEDIA_BLOCKED: Wikimedia limits media downloads from this network address and asks to contact '
+                             'noc@wikimedia.org; run the download from another network or after agreeing an approach with them')
         if attempt == MAX_WAITS:
             break
         asked = LAST_HEADERS.get('retry-after', '')
@@ -270,6 +274,14 @@ def fetch(registry, cache, lock_path):
     return lock
 
 
+def dump_registry(registry):
+    """The registry as text: top-level fields indented, one candidate per line, so diffs stay one line per file."""
+    head = {k: v for k, v in registry.items() if k != 'candidates'}
+    text = json.dumps(head, ensure_ascii=False, indent=1)[:-2]
+    rows = ',\n'.join('  ' + json.dumps(e, ensure_ascii=False, sort_keys=True) for e in registry['candidates'])
+    return text + ',\n "candidates": [\n' + rows + '\n ]\n}\n'
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='command', required=True)
@@ -302,9 +314,9 @@ def main(argv=None):
                     known.add(_norm(title))
                     registry['candidates'].append({'id': f'commons-{_next_id(registry):03d}', 'title': title,
                                                    'found_in': args.category, 'use': args.use, 'segments': []})
-            path.write_text(json.dumps(registry, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+            path.write_text(dump_registry(registry), encoding='utf-8')
         elif args.command == 'check':
-            path.write_text(json.dumps(check(registry), ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+            path.write_text(dump_registry(check(registry)), encoding='utf-8')
         elif args.command == 'openings':
             lock_path = Path(args.lock)
             lock = json.loads(lock_path.read_text(encoding='utf-8')) if lock_path.is_file() else {'schema': 'material-lock/1', 'files': []}

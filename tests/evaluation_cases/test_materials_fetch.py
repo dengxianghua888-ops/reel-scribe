@@ -171,3 +171,28 @@ def test_openings_follow_the_shortlist_and_merge_into_the_lock(monkeypatch, tmp_
     files = json.loads(lock.read_text(encoding='utf-8'))['files']
     assert [f['id'] for f in files] == ['c3', 'c2'] and made == ['c3', 'c2'], 'rank order; unshortlisted never fetched; no repeats'
     assert files[0]['segment']['sha256'] == hashlib.sha256(b'c3').hexdigest() and files[0]['shortlist']['review'] == 'pending'
+
+
+def test_the_media_block_stops_at_once(monkeypatch, tmp_path):
+    monkeypatch.setenv('COMMONS_USER_AGENT', 'Fetcher/0.1 (ops@example.org)')
+    monkeypatch.setattr(fetch, 'PAUSE_S', 0)
+    slept, calls = [], []
+    monkeypatch.setattr(fetch.time, 'sleep', slept.append)
+
+    def blocked(url, headers):
+        calls.append(url)
+        fetch.LAST_HEADERS.clear()
+        fetch.LAST_HEADERS['retry-after'] = '600'
+        return 429, b'<html>Too many requests - please contact noc@wikimedia.org to discuss a less disruptive approach</html>'
+    monkeypatch.setattr(fetch, 'http_get', blocked)
+    entry = {'title': 'File:T.webm', 'media': {'url': 'https://upload.wikimedia.org/t.webm', 'size': 1000}}
+    with pytest.raises(fetch.FetchError, match='MEDIA_BLOCKED'):
+        fetch.opening(entry, 60, tmp_path / 'cache')
+    assert len(calls) == 1 and 600 not in slept, 'no waiting out a block that waiting does not lift'
+
+
+def test_the_registry_is_written_one_candidate_per_line():
+    registry = {'schema': 'material-registry/1', 'discover': [{'category': 'Category:A'}],
+                'candidates': [{'id': 'c1', 'title': 'File:讲座.webm'}, {'id': 'c2', 'title': 'File:B.webm'}]}
+    text = fetch.dump_registry(registry)
+    assert json.loads(text) == registry and sum('"id": "c' in line for line in text.splitlines()) == 2

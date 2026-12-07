@@ -28,13 +28,17 @@ import re
 import subprocess
 import sys
 
-SPEAKING = re.compile(r'专访|访谈|采访|对话|东西问|演讲|演講|讲座|講座|分享|讲述|講述|自述|谈|談|解读|解讀|介绍|介紹|说|說|'
-                      r'教学|教學|教程|课|課|讲解|講解|报告|報告|发言|發言|致辞|致詞|口述|'
-                      r'interview|talk|lecture|speech|presentation|tutorial|explain|keynote|introduc', re.I)
+# words that mean one person talking to the camera, not a news package with narration
+SPEAKING = re.compile(r'专访|專訪|访谈|訪談|东西问|東西問|对话|對話|演讲|演講|讲座|講座|分享会|分享|自述|口述|'
+                      r'教学|教學|教程|课程|課程|讲解|講解|讲述|講述|洋腔队|'
+                      r'interview|talk|lecture|speech|presentation|tutorial|keynote', re.I)
 EXCLUDED = re.compile(r'军|軍|解放军|海警|武警|仪仗|阅兵|閱兵|党|黨|台独|台獨|统一|統一|两岸|兩岸|立法会|立法會|选举|選舉|'
                       r'总统|總統|主席|外交部|涉疆|涉港|涉台|示威|抗议|抗議|暴乱|遇难|罹难|死亡|地震|空难|'
+                      r'习近平|習近平|李克强|李克強|毛泽东|毛澤東|革命|天安门|天安門|宗教|伊斯兰|伊斯蘭|新疆|西藏|润者|潤者|家破人亡|'
                       r'学生|學生|孩子|儿童|兒童|小学|小學|中学|中學|幼儿|幼兒|少年|'
-                      r'主任|部长|部長|省长|省長|市长|市長|书记|書記|大使|发言人|發言人|官员|官員|'
+                      r'主任|部长|部長|省长|省長|市长|市長|书记|書記|大使|发言人|發言人|官员|官員|局长|局長|司长|司長|署长|署長|首相|总理|總理|'
+                      r'秘书长|秘書長|领事|領事|特首|行政长官|行政長官|特区|特區|议员|議員|会长|會長|理事长|理事長|国家安全|國家安全|'
+                      r'案|毒品|冰毒|逮捕|警|'
                       r'military|army|navy|election|president|protest|riot|war\b|child|student', re.I)
 E6_LICENCE = re.compile(r'^(cc0|cc-zero|public domain|pd\b.*|cc[ -]by[ -]\d(\.\d)?( [a-z]{2})?)$', re.I)
 PART = re.compile(r'[\s_-]*(part\s*\d+|第?\s*[0-9一二三四五六七八九十]+\s*[集部讲講节節回]|[（(][上中下0-9一二三]+[）)]|\d{1,2})\s*$', re.I)
@@ -147,7 +151,9 @@ def main(argv=None):
         path = Path(args.registry)
         registry = json.loads(path.read_text(encoding='utf-8'))
         report = shortlist(registry, args.tag, args.per_source)
-        path.write_text(json.dumps(registry, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from fetch import dump_registry
+        path.write_text(dump_registry(registry), encoding='utf-8')
     else:
         path = Path(args.lock)
         lock = verify(json.loads(path.read_text(encoding='utf-8')), args.cache)
