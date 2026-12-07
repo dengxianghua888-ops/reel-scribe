@@ -20,12 +20,22 @@ defects copy the picture.
 import argparse
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 DEFECTS = ('caption-over-face', 'caption-outside-safe', 'joint-click', 'component-over-face', 'av-desync', 'caption-typo')
-FONTS = ('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc')
+# caption font: E7_CAPTION_FONT if set, then Noto Sans CJK where Linux packages and Homebrew put it, then the
+# Chinese system fonts macOS ships, then whatever fontconfig picks for Simplified Chinese
+FONTS = ('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc',
+         '/opt/homebrew/share/fonts/NotoSansCJK-Regular.ttc', '/usr/local/share/fonts/NotoSansCJK-Regular.ttc')
+FONT_DIRS = ('~/Library/Fonts', '/Library/Fonts', '/usr/share/fonts', '/usr/local/share/fonts', '~/.local/share/fonts')
+FONT_NAMES = ('NotoSansCJK*-Regular.ttc', 'NotoSansCJKsc-Regular.otf', 'NotoSansSC-Regular.*', 'SourceHanSans*-Regular.tt[cf]')
+MAC_FONTS = ('/System/Library/Fonts/Hiragino Sans GB.ttc', '/System/Library/Fonts/PingFang.ttc',
+             '/System/Library/Fonts/STHeiti Medium.ttc', '/System/Library/Fonts/STHeiti Light.ttc',
+             '/Library/Fonts/Arial Unicode.ttf', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf')
 
 
 class InjectError(Exception):
@@ -49,10 +59,34 @@ def _probe(path):
 
 
 def _font():
+    """Path of a font with Simplified Chinese glyphs for injected captions."""
+    chosen = os.environ.get('E7_CAPTION_FONT')
+    if chosen:
+        if not Path(chosen).expanduser().is_file():
+            raise InjectError('FONT_MISSING: E7_CAPTION_FONT does not name a file: ' + chosen)
+        return str(Path(chosen).expanduser())
     found = next((f for f in FONTS if Path(f).is_file()), None)
+    for folder in FONT_DIRS:
+        if found:
+            break
+        root = Path(folder).expanduser()
+        if root.is_dir():
+            found = next((str(f) for name in FONT_NAMES for f in sorted(root.rglob(name))), None)
+    found = found or next((f for f in MAC_FONTS if Path(f).is_file()), None)
+    if found is None and shutil.which('fc-match'):
+        match = subprocess.run(['fc-match', '-f', '%{file}', ':lang=zh-cn'], capture_output=True, text=True).stdout.strip()
+        found = match if match and Path(match).is_file() and Path(match).suffix.lower() in ('.ttc', '.otf', '.ttf') else None
     if found is None:
-        raise InjectError('FONT_MISSING: install fonts-noto-cjk')
+        raise InjectError('FONT_MISSING: install Noto Sans CJK (fonts-noto-cjk, or Homebrew font-noto-sans-cjk) '
+                          'or set E7_CAPTION_FONT to a font file with Chinese glyphs')
     return found
+
+
+def _filter_path(path):
+    """A file path as a quoted filter argument: spaces and colons are literal inside single quotes."""
+    if "'" in path:
+        raise InjectError('FONT_PATH_UNSUPPORTED: the font path contains a single quote: ' + path)
+    return "'" + path + "'"
 
 
 def _escape(text):
@@ -99,7 +133,9 @@ def inject(clip, out, defect, rect=None, t=None, text='这台手机续航很长'
         else:
             x, y = '(w-text_w)/2', f'h-text_h-{int(height * 0.08)}'
             record['intended_text'], record['typo_index'] = text, next(i for i, (a, b) in enumerate(zip(text, typo)) if a != b)
-        draw = (f"drawtext=fontfile={_font()}:text='{_escape(shown)}':fontsize={size}:fontcolor=white:"
+        font = _font()
+        record['font'] = Path(font).name
+        draw = (f"drawtext=fontfile={_filter_path(font)}:text='{_escape(shown)}':fontsize={size}:fontcolor=white:"
                 f"box=1:boxcolor=black@0.6:boxborderw={size // 4}:x={x}:y={y}:enable='between(t,{start},{end})'")
         _run(['-i', str(clip), '-vf', draw, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'copy', str(out)])
         record['text_shown'] = shown

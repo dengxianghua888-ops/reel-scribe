@@ -57,8 +57,17 @@ def source(tmp_path_factory):
     return clip(tmp_path_factory.mktemp('e7') / 'clean.mov')
 
 
+def _has_cjk_font():
+    try:
+        return bool(inject._font())
+    except inject.InjectError:
+        return False
+
+
 @pytest.mark.parametrize('defect', inject.DEFECTS)
 def test_each_defect_lands_where_the_record_says(source, tmp_path, defect):
+    if defect.startswith('caption') and not _has_cjk_font():
+        pytest.skip('caption defects need a CJK font (Noto Sans CJK, a macOS Chinese system font, or E7_CAPTION_FONT)')
     out = tmp_path / f'{defect}.mov'
     record = inject.inject(source, out, defect, rect=[90, 30, 70, 80], t=2.0, text='这台手机续航很长', typo='这台手机续肮很长')
     assert record['defect'] == defect and record['output']['sha256'] and abs(duration(out) - duration(source)) < 0.05
@@ -86,6 +95,7 @@ def test_each_defect_lands_where_the_record_says(source, tmp_path, defect):
         assert abs((onset(b) - onset(a)) / 48 - 200) < 5 and record['audio_delay_ms'] == 200
 
 
+@pytest.mark.skipif(not _has_cjk_font(), reason='needs a CJK font')
 def test_typos_must_be_real_typos(source, tmp_path):
     with pytest.raises(inject.InjectError, match='TYPO_INVALID'):
         inject.inject(source, tmp_path / 'x.mov', 'caption-typo', text='这台手机续航很长', typo='这台手机续航很长')
@@ -188,3 +198,19 @@ def test_clean_clips_are_cut_from_the_lock_and_carry_their_face_source(tmp_path,
     record = inject.inject(clips[0]['path'], tmp_path / 'x.mp4', 'component-over-face', rect=clips[0]['face_rect'],
                            rect_source=clips[0]['face_source'])
     assert record['rect'] == [100, 20, 80, 100] and record['rect_source'] == 'detected-haar'
+
+
+def test_the_caption_font_can_be_any_cjk_file_even_with_spaces_in_its_path(source, tmp_path, monkeypatch):
+    try:
+        real = inject._font()
+    except inject.InjectError:
+        pytest.skip('no CJK font on this machine')
+    odd = tmp_path / 'Mac Fonts' / 'Hiragino Sans GB.ttc'
+    odd.parent.mkdir()
+    shutil.copyfile(real, odd)
+    monkeypatch.setenv('E7_CAPTION_FONT', str(odd))
+    record = inject.inject(source, tmp_path / 'typo.mov', 'caption-typo', text='这台手机续航很长', typo='这台手机续肮很长')
+    assert record['font'] == 'Hiragino Sans GB.ttc'
+    monkeypatch.setenv('E7_CAPTION_FONT', str(tmp_path / 'missing.ttc'))
+    with pytest.raises(inject.InjectError, match='FONT_MISSING'):
+        inject._font()

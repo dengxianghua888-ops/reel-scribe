@@ -17,4 +17,6 @@ python3 evals/e7/score.py --items runs/E7-set/items.jsonl --key runs/E7-set/key.
     --labels l1.csv l2.csv --adjudicated adj.csv --model model-answers.jsonl
 ```
 
+字幕类缺陷要一种带中文字形的字体：依次找 `E7_CAPTION_FONT`、Noto Sans CJK（Linux 包或 Homebrew）、macOS 自带的冬青黑体、苹方、华文黑体，最后用 fontconfig 为简体中文选的字体；注入记录写明用了哪个字体文件。找不到时字幕类测试跳过，其余照常。
+
 素材：成对比较来自 E6 的复跑结果（`evals/e6/arms.py`），干净片段与内容题素材来自公开语料（[evals/materials/](../materials/README.md)）。测试 `tests/evaluation_cases/test_e7_set.py`。
