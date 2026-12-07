@@ -105,7 +105,7 @@ def test_blinding_keeps_a_letter_for_b1a_and_is_reproducible(built, material, tm
 
 def test_the_medium_face_is_required_unless_a_substitute_is_allowed():
     definition = arms.load_definition()
-    if any(Path(p).is_file() for p in definition['captions']['font_files']):
+    if any(Path(p).is_file() for p in definition['captions']['font_files']) or arms.find_font(arms.MEDIUM_NAMES):
         pytest.skip('the Medium face is installed here')
     with pytest.raises(arms.ArmError, match='BASELINE_FONT_MISSING'):
         arms.baseline_font(definition)
