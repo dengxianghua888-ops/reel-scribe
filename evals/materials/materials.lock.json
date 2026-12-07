@@ -2377,6 +2377,2060 @@
     "unit": 25,
     "review": "pending"
    }
+  },
+  {
+   "id": "commons-1997",
+   "title": "File:当剪纸遇见动画：向世界讲述中国“年”故事.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E5%BD%93%E5%89%AA%E7%BA%B8%E9%81%87%E8%A7%81%E5%8A%A8%E7%94%BB%EF%BC%9A%E5%90%91%E4%B8%96%E7%95%8C%E8%AE%B2%E8%BF%B0%E4%B8%AD%E5%9B%BD%E2%80%9C%E5%B9%B4%E2%80%9D%E6%95%85%E4%BA%8B.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/d/d1/%E5%BD%93%E5%89%AA%E7%BA%B8%E9%81%87%E8%A7%81%E5%8A%A8%E7%94%BB%EF%BC%9A%E5%90%91%E4%B8%96%E7%95%8C%E8%AE%B2%E8%BF%B0%E4%B8%AD%E5%9B%BD%E2%80%9C%E5%B9%B4%E2%80%9D%E6%95%85%E4%BA%8B.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "e137e81bf3a56b6862bce726ca1895abcac6e032",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "China News Service",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 49,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 241.425,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "当剪纸遇见动画_向世界讲述中国_年_故事.open60.mp4",
+    "sha256": "0af48611d4e77ebc6c3aa978d785819288eff5b69c4f75f3e39e2c62cd79c0c4"
+   },
+   "notice": "“当剪纸遇见动画：向世界讲述中国“年”故事.webm” by China News Service, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.5,
+    "speech_share": 0.97,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-1990",
+   "title": "File:张雨霏：勇敢突破自己 希望把经验分享给更多小运动员.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E5%BC%A0%E9%9B%A8%E9%9C%8F%EF%BC%9A%E5%8B%87%E6%95%A2%E7%AA%81%E7%A0%B4%E8%87%AA%E5%B7%B1_%E5%B8%8C%E6%9C%9B%E6%8A%8A%E7%BB%8F%E9%AA%8C%E5%88%86%E4%BA%AB%E7%BB%99%E6%9B%B4%E5%A4%9A%E5%B0%8F%E8%BF%90%E5%8A%A8%E5%91%98.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/5/53/%E5%BC%A0%E9%9B%A8%E9%9C%8F%EF%BC%9A%E5%8B%87%E6%95%A2%E7%AA%81%E7%A0%B4%E8%87%AA%E5%B7%B1_%E5%B8%8C%E6%9C%9B%E6%8A%8A%E7%BB%8F%E9%AA%8C%E5%88%86%E4%BA%AB%E7%BB%99%E6%9B%B4%E5%A4%9A%E5%B0%8F%E8%BF%90%E5%8A%A8%E5%91%98.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "a53aea6ea7684ec6c4afe67776c1446dcea5a62c",
+   "bytes_fetched_from_start": 18582700,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 50,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 62.817,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "张雨霏_勇敢突破自己_希望把经验分享给更多小运动员.open60.mp4",
+    "sha256": "6f10de3727334c03b77218704bc430aad34789bba5528dea627c2928def0c4e5"
+   },
+   "notice": "“张雨霏：勇敢突破自己 希望把经验分享给更多小运动员.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.8,
+    "speech_share": 0.95,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 26,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-816",
+   "title": "File:2020年8月10日 “我们”回来啦！援鄂医疗队重游湖北.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B48%E6%9C%8810%E6%97%A5_%E2%80%9C%E6%88%91%E4%BB%AC%E2%80%9D%E5%9B%9E%E6%9D%A5%E5%95%A6%EF%BC%81%E6%8F%B4%E9%84%82%E5%8C%BB%E7%96%97%E9%98%9F%E9%87%8D%E6%B8%B8%E6%B9%96%E5%8C%97.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/9/9f/2020%E5%B9%B48%E6%9C%8810%E6%97%A5_%E2%80%9C%E6%88%91%E4%BB%AC%E2%80%9D%E5%9B%9E%E6%9D%A5%E5%95%A6%EF%BC%81%E6%8F%B4%E9%84%82%E5%8C%BB%E7%96%97%E9%98%9F%E9%87%8D%E6%B8%B8%E6%B9%96%E5%8C%97.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "dac8e22e90530e5fdcc270b879a42ad2a91e95d5",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 51,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 217.973,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年8月10日__我们_回来啦_援鄂医疗队重游湖北.open60.mp4",
+    "sha256": "262ae92a2ab5dad848f14c9f15049c0e095e4a335785d888ca179026dc2ecea7"
+   },
+   "notice": "“2020年8月10日 “我们”回来啦！援鄂医疗队重游湖北.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.9,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 27,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-1360",
+   "title": "File:2021年4月20日 土耳其米其林大厨阿萌的“客座世界”.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2021%E5%B9%B44%E6%9C%8820%E6%97%A5_%E5%9C%9F%E8%80%B3%E5%85%B6%E7%B1%B3%E5%85%B6%E6%9E%97%E5%A4%A7%E5%8E%A8%E9%98%BF%E8%90%8C%E7%9A%84%E2%80%9C%E5%AE%A2%E5%BA%A7%E4%B8%96%E7%95%8C%E2%80%9D.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/f/fe/2021%E5%B9%B44%E6%9C%8820%E6%97%A5_%E5%9C%9F%E8%80%B3%E5%85%B6%E7%B1%B3%E5%85%B6%E6%9E%97%E5%A4%A7%E5%8E%A8%E9%98%BF%E8%90%8C%E7%9A%84%E2%80%9C%E5%AE%A2%E5%BA%A7%E4%B8%96%E7%95%8C%E2%80%9D.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "04a984fe659f6dccb7969347937b2cde9b6e2021",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 52,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 191.108,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2021年4月20日_土耳其米其林大厨阿萌的_客座世界_.open60.mp4",
+    "sha256": "c5ee1d158b5f687de4d4844f385a95a0750887ec7dbb6ca2c696bc8e6f0b0a2b"
+   },
+   "notice": "“2021年4月20日 土耳其米其林大厨阿萌的“客座世界”.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.3,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-2133",
+   "title": "File:电影《攀登者》亮相上影节 吴京、章子怡、胡歌分享难忘经历 (5).webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E7%94%B5%E5%BD%B1%E3%80%8A%E6%94%80%E7%99%BB%E8%80%85%E3%80%8B%E4%BA%AE%E7%9B%B8%E4%B8%8A%E5%BD%B1%E8%8A%82_%E5%90%B4%E4%BA%AC%E3%80%81%E7%AB%A0%E5%AD%90%E6%80%A1%E3%80%81%E8%83%A1%E6%AD%8C%E5%88%86%E4%BA%AB%E9%9A%BE%E5%BF%98%E7%BB%8F%E5%8E%86_%285%29.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/0/02/%E7%94%B5%E5%BD%B1%E3%80%8A%E6%94%80%E7%99%BB%E8%80%85%E3%80%8B%E4%BA%AE%E7%9B%B8%E4%B8%8A%E5%BD%B1%E8%8A%82_%E5%90%B4%E4%BA%AC%E3%80%81%E7%AB%A0%E5%AD%90%E6%80%A1%E3%80%81%E8%83%A1%E6%AD%8C%E5%88%86%E4%BA%AB%E9%9A%BE%E5%BF%98%E7%BB%8F%E5%8E%86_%285%29.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "66191b3daa9270dc57871fc3bbb381b4594d297f",
+   "bytes_fetched_from_start": 28056490,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 53,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 62.03,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "电影_攀登者_亮相上影节_吴京_章子怡_胡歌分享难忘经历__5_.open60.mp4",
+    "sha256": "e593d2a53c1e8778cfc0f4d6ae770ababc78a8db33ec2af24d5058430c2b0037"
+   },
+   "notice": "“电影《攀登者》亮相上影节 吴京、章子怡、胡歌分享难忘经历 (5).webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 1.0,
+    "speech_share": 0.95,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 28,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-468",
+   "title": "File:2020年10月30日 山西农业大学曹天文教授收藏10万余昆虫标本 建标本馆普及科学.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B410%E6%9C%8830%E6%97%A5_%E5%B1%B1%E8%A5%BF%E5%86%9C%E4%B8%9A%E5%A4%A7%E5%AD%A6%E6%9B%B9%E5%A4%A9%E6%96%87%E6%95%99%E6%8E%88%E6%94%B6%E8%97%8F10%E4%B8%87%E4%BD%99%E6%98%86%E8%99%AB%E6%A0%87%E6%9C%AC_%E5%BB%BA%E6%A0%87%E6%9C%AC%E9%A6%86%E6%99%AE%E5%8F%8A%E7%A7%91%E5%AD%A6.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/1/1d/2020%E5%B9%B410%E6%9C%8830%E6%97%A5_%E5%B1%B1%E8%A5%BF%E5%86%9C%E4%B8%9A%E5%A4%A7%E5%AD%A6%E6%9B%B9%E5%A4%A9%E6%96%87%E6%95%99%E6%8E%88%E6%94%B6%E8%97%8F10%E4%B8%87%E4%BD%99%E6%98%86%E8%99%AB%E6%A0%87%E6%9C%AC_%E5%BB%BA%E6%A0%87%E6%9C%AC%E9%A6%86%E6%99%AE%E5%8F%8A%E7%A7%91%E5%AD%A6.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "836211c0ff54ddce5d87c3cfd72d68019f01cdc2",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 54,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 237.826,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年10月30日_山西农业大学曹天文教授收藏10万余昆虫标本_建标本馆普及科学.open60.mp4",
+    "sha256": "31554349be09f76901ee4c0488cdde97c9d96e237a857ac701fa335ecc1a1697"
+   },
+   "notice": "“2020年10月30日 山西农业大学曹天文教授收藏10万余昆虫标本 建标本馆普及科学.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.2,
+    "speech_share": 0.98,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-1995",
+   "title": "File:当Labubu穿上夏布绣娃衣：千年技艺对话时尚潮玩.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E5%BD%93Labubu%E7%A9%BF%E4%B8%8A%E5%A4%8F%E5%B8%83%E7%BB%A3%E5%A8%83%E8%A1%A3%EF%BC%9A%E5%8D%83%E5%B9%B4%E6%8A%80%E8%89%BA%E5%AF%B9%E8%AF%9D%E6%97%B6%E5%B0%9A%E6%BD%AE%E7%8E%A9.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/9/95/%E5%BD%93Labubu%E7%A9%BF%E4%B8%8A%E5%A4%8F%E5%B8%83%E7%BB%A3%E5%A8%83%E8%A1%A3%EF%BC%9A%E5%8D%83%E5%B9%B4%E6%8A%80%E8%89%BA%E5%AF%B9%E8%AF%9D%E6%97%B6%E5%B0%9A%E6%BD%AE%E7%8E%A9.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "81ac1cf0b038be47ca49665938dfc3a17a8bffdb",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 55,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 264.288,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "当Labubu穿上夏布绣娃衣_千年技艺对话时尚潮玩.open60.mp4",
+    "sha256": "ddbf4badeaada0a88a5a914570124f02fcb102b330e464668eb89476f804a4ed"
+   },
+   "notice": "“当Labubu穿上夏布绣娃衣：千年技艺对话时尚潮玩.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.7,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 29,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-380",
+   "title": "File:2019年6月20日 专访吴亦凡 ：我最大的危机感来源于自己.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2019%E5%B9%B46%E6%9C%8820%E6%97%A5_%E4%B8%93%E8%AE%BF%E5%90%B4%E4%BA%A6%E5%87%A1_%EF%BC%9A%E6%88%91%E6%9C%80%E5%A4%A7%E7%9A%84%E5%8D%B1%E6%9C%BA%E6%84%9F%E6%9D%A5%E6%BA%90%E4%BA%8E%E8%87%AA%E5%B7%B1.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/3/3a/2019%E5%B9%B46%E6%9C%8820%E6%97%A5_%E4%B8%93%E8%AE%BF%E5%90%B4%E4%BA%A6%E5%87%A1_%EF%BC%9A%E6%88%91%E6%9C%80%E5%A4%A7%E7%9A%84%E5%8D%B1%E6%9C%BA%E6%84%9F%E6%9D%A5%E6%BA%90%E4%BA%8E%E8%87%AA%E5%B7%B1.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "e936fb2896379917243989a33f41f365447971ab",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 56,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 398.253,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2019年6月20日_专访吴亦凡__我最大的危机感来源于自己.open60.mp4",
+    "sha256": "2fce156e66627df9ea8dad79d9b2f8e63a3588c0f765c4d262e99d37632c6d51"
+   },
+   "notice": "“2019年6月20日 专访吴亦凡 ：我最大的危机感来源于自己.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.7,
+    "speech_share": 0.87,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 30,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-2358",
+   "title": "File:专访在费城办作品展的著名艺术家蔡国强.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E4%B8%93%E8%AE%BF%E5%9C%A8%E8%B4%B9%E5%9F%8E%E5%8A%9E%E4%BD%9C%E5%93%81%E5%B1%95%E7%9A%84%E8%91%97%E5%90%8D%E8%89%BA%E6%9C%AF%E5%AE%B6%E8%94%A1%E5%9B%BD%E5%BC%BA.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/b/ba/%E4%B8%93%E8%AE%BF%E5%9C%A8%E8%B4%B9%E5%9F%8E%E5%8A%9E%E4%BD%9C%E5%93%81%E5%B1%95%E7%9A%84%E8%91%97%E5%90%8D%E8%89%BA%E6%9C%AF%E5%AE%B6%E8%94%A1%E5%9B%BD%E5%BC%BA.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "c46fe9d1ee5a1ba12d0b1a78cbb5ea09918ca289",
+   "bytes_fetched_from_start": 50331648,
+   "licence": {
+    "allowed": true,
+    "author": "美国之音中文网",
+    "reason": "allowed",
+    "short": "Public domain",
+    "url": null
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 57,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 530.351,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "专访在费城办作品展的著名艺术家蔡国强.open60.mp4",
+    "sha256": "ee8b2fd822bcfe620a54136aaf9c27849e579bf867d5409c319d4a2f2439d366"
+   },
+   "notice": "“专访在费城办作品展的著名艺术家蔡国强.webm” by 美国之音中文网, Public domain, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.9,
+    "speech_share": 0.93,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 31,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-486",
+   "title": "File:2020年10月9日 台湾“菌菇世家”大陆扎根 “台三代”传承百年老店.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B410%E6%9C%889%E6%97%A5_%E5%8F%B0%E6%B9%BE%E2%80%9C%E8%8F%8C%E8%8F%87%E4%B8%96%E5%AE%B6%E2%80%9D%E5%A4%A7%E9%99%86%E6%89%8E%E6%A0%B9_%E2%80%9C%E5%8F%B0%E4%B8%89%E4%BB%A3%E2%80%9D%E4%BC%A0%E6%89%BF%E7%99%BE%E5%B9%B4%E8%80%81%E5%BA%97.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/2020%E5%B9%B410%E6%9C%889%E6%97%A5_%E5%8F%B0%E6%B9%BE%E2%80%9C%E8%8F%8C%E8%8F%87%E4%B8%96%E5%AE%B6%E2%80%9D%E5%A4%A7%E9%99%86%E6%89%8E%E6%A0%B9_%E2%80%9C%E5%8F%B0%E4%B8%89%E4%BB%A3%E2%80%9D%E4%BC%A0%E6%89%BF%E7%99%BE%E5%B9%B4%E8%80%81%E5%BA%97.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "a40c1a6a634237f0705bad030998d1c07be5274b",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 58,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 176.293,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年10月9日_台湾_菌菇世家_大陆扎根__台三代_传承百年老店.open60.mp4",
+    "sha256": "4761ae655eef240bc8b4d39708819ab4d9cb1be32a6252c05cb3602aab1bc955"
+   },
+   "notice": "“2020年10月9日 台湾“菌菇世家”大陆扎根 “台三代”传承百年老店.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.6,
+    "speech_share": 0.98,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 32,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-1740",
+   "title": "File:专访吴志华：博物馆传承创新开拓观众群 年轻人加入是关键.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E4%B8%93%E8%AE%BF%E5%90%B4%E5%BF%97%E5%8D%8E%EF%BC%9A%E5%8D%9A%E7%89%A9%E9%A6%86%E4%BC%A0%E6%89%BF%E5%88%9B%E6%96%B0%E5%BC%80%E6%8B%93%E8%A7%82%E4%BC%97%E7%BE%A4_%E5%B9%B4%E8%BD%BB%E4%BA%BA%E5%8A%A0%E5%85%A5%E6%98%AF%E5%85%B3%E9%94%AE.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/%E4%B8%93%E8%AE%BF%E5%90%B4%E5%BF%97%E5%8D%8E%EF%BC%9A%E5%8D%9A%E7%89%A9%E9%A6%86%E4%BC%A0%E6%89%BF%E5%88%9B%E6%96%B0%E5%BC%80%E6%8B%93%E8%A7%82%E4%BC%97%E7%BE%A4_%E5%B9%B4%E8%BD%BB%E4%BA%BA%E5%8A%A0%E5%85%A5%E6%98%AF%E5%85%B3%E9%94%AE.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "8904732dd9f63c48397c1b9fc469dbf37dd13e95",
+   "bytes_fetched_from_start": 50331648,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 59,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 274.282,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "专访吴志华_博物馆传承创新开拓观众群_年轻人加入是关键.open60.mp4",
+    "sha256": "9bf435700f6ce178c5a20910b634b680b47122d64b5a65344106bf33ddbb9ed6"
+   },
+   "notice": "“专访吴志华：博物馆传承创新开拓观众群 年轻人加入是关键.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.4,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-278",
+   "title": "File:2018年12月1日 远望7号测控工程师杨国：一年在海上漂200多天 我不后悔.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2018%E5%B9%B412%E6%9C%881%E6%97%A5_%E8%BF%9C%E6%9C%9B7%E5%8F%B7%E6%B5%8B%E6%8E%A7%E5%B7%A5%E7%A8%8B%E5%B8%88%E6%9D%A8%E5%9B%BD%EF%BC%9A%E4%B8%80%E5%B9%B4%E5%9C%A8%E6%B5%B7%E4%B8%8A%E6%BC%82200%E5%A4%9A%E5%A4%A9_%E6%88%91%E4%B8%8D%E5%90%8E%E6%82%94.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/0/03/2018%E5%B9%B412%E6%9C%881%E6%97%A5_%E8%BF%9C%E6%9C%9B7%E5%8F%B7%E6%B5%8B%E6%8E%A7%E5%B7%A5%E7%A8%8B%E5%B8%88%E6%9D%A8%E5%9B%BD%EF%BC%9A%E4%B8%80%E5%B9%B4%E5%9C%A8%E6%B5%B7%E4%B8%8A%E6%BC%82200%E5%A4%9A%E5%A4%A9_%E6%88%91%E4%B8%8D%E5%90%8E%E6%82%94.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "fc5e515c79dbf3499cf84ad37cf095cefc324542",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 60,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 175.55,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2018年12月1日_远望7号测控工程师杨国_一年在海上漂200多天_我不后悔.open60.mp4",
+    "sha256": "8adea24939fe7b4efc47894e68e6e52caad3a812fa7548c45b0989f0ea517d59"
+   },
+   "notice": "“2018年12月1日 远望7号测控工程师杨国：一年在海上漂200多天 我不后悔.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.3,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-2315",
+   "title": "File:马年话马：河南郑州百余件陶瓷文物讲述中国古代马文化.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E9%A9%AC%E5%B9%B4%E8%AF%9D%E9%A9%AC%EF%BC%9A%E6%B2%B3%E5%8D%97%E9%83%91%E5%B7%9E%E7%99%BE%E4%BD%99%E4%BB%B6%E9%99%B6%E7%93%B7%E6%96%87%E7%89%A9%E8%AE%B2%E8%BF%B0%E4%B8%AD%E5%9B%BD%E5%8F%A4%E4%BB%A3%E9%A9%AC%E6%96%87%E5%8C%96.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/7/78/%E9%A9%AC%E5%B9%B4%E8%AF%9D%E9%A9%AC%EF%BC%9A%E6%B2%B3%E5%8D%97%E9%83%91%E5%B7%9E%E7%99%BE%E4%BD%99%E4%BB%B6%E9%99%B6%E7%93%B7%E6%96%87%E7%89%A9%E8%AE%B2%E8%BF%B0%E4%B8%AD%E5%9B%BD%E5%8F%A4%E4%BB%A3%E9%A9%AC%E6%96%87%E5%8C%96.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "791a4763e95e268723da4fa46c2d73f9222cae37",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 61,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 241.704,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "马年话马_河南郑州百余件陶瓷文物讲述中国古代马文化.open60.mp4",
+    "sha256": "96427863e08b44952f749852594308bcd2fd8a3fbfc62d413d8da7f7652073eb"
+   },
+   "notice": "“马年话马：河南郑州百余件陶瓷文物讲述中国古代马文化.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.3,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-082",
+   "title": "File:2020年3月17日 浙江组建中国抗疫医疗专家组赴意大利 希望分享中国抗疫经验.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B43%E6%9C%8817%E6%97%A5_%E6%B5%99%E6%B1%9F%E7%BB%84%E5%BB%BA%E4%B8%AD%E5%9B%BD%E6%8A%97%E7%96%AB%E5%8C%BB%E7%96%97%E4%B8%93%E5%AE%B6%E7%BB%84%E8%B5%B4%E6%84%8F%E5%A4%A7%E5%88%A9_%E5%B8%8C%E6%9C%9B%E5%88%86%E4%BA%AB%E4%B8%AD%E5%9B%BD%E6%8A%97%E7%96%AB%E7%BB%8F%E9%AA%8C.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/e/ec/2020%E5%B9%B43%E6%9C%8817%E6%97%A5_%E6%B5%99%E6%B1%9F%E7%BB%84%E5%BB%BA%E4%B8%AD%E5%9B%BD%E6%8A%97%E7%96%AB%E5%8C%BB%E7%96%97%E4%B8%93%E5%AE%B6%E7%BB%84%E8%B5%B4%E6%84%8F%E5%A4%A7%E5%88%A9_%E5%B8%8C%E6%9C%9B%E5%88%86%E4%BA%AB%E4%B8%AD%E5%9B%BD%E6%8A%97%E7%96%AB%E7%BB%8F%E9%AA%8C.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "bf9c7405beed444715241614c492a1a015122e89",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 62,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 180.00900000000001,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年3月17日_浙江组建中国抗疫医疗专家组赴意大利_希望分享中国抗疫经验.open60.mp4",
+    "sha256": "a6930061128646cb45000997156989415144f1a7e663bbe2944e84d21e3ee544"
+   },
+   "notice": "“2020年3月17日 浙江组建中国抗疫医疗专家组赴意大利 希望分享中国抗疫经验.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.3,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-684",
+   "title": "File:2020年6月30日 超治愈的羊毛手作：她用羊毛讲述内心故事，直抵人心看哭观众.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B46%E6%9C%8830%E6%97%A5_%E8%B6%85%E6%B2%BB%E6%84%88%E7%9A%84%E7%BE%8A%E6%AF%9B%E6%89%8B%E4%BD%9C%EF%BC%9A%E5%A5%B9%E7%94%A8%E7%BE%8A%E6%AF%9B%E8%AE%B2%E8%BF%B0%E5%86%85%E5%BF%83%E6%95%85%E4%BA%8B%EF%BC%8C%E7%9B%B4%E6%8A%B5%E4%BA%BA%E5%BF%83%E7%9C%8B%E5%93%AD%E8%A7%82%E4%BC%97.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/6/67/2020%E5%B9%B46%E6%9C%8830%E6%97%A5_%E8%B6%85%E6%B2%BB%E6%84%88%E7%9A%84%E7%BE%8A%E6%AF%9B%E6%89%8B%E4%BD%9C%EF%BC%9A%E5%A5%B9%E7%94%A8%E7%BE%8A%E6%AF%9B%E8%AE%B2%E8%BF%B0%E5%86%85%E5%BF%83%E6%95%85%E4%BA%8B%EF%BC%8C%E7%9B%B4%E6%8A%B5%E4%BA%BA%E5%BF%83%E7%9C%8B%E5%93%AD%E8%A7%82%E4%BC%97.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "73bacd66a19aefb92bc291819c534a623f944571",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "rank": 63,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 370.575,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年6月30日_超治愈的羊毛手作_她用羊毛讲述内心故事_直抵人心看哭观众.open60.mp4",
+    "sha256": "f17df2ad3cb7613938d18730642a1b2d89167a753dd41ba15f119277665d4bf2"
+   },
+   "notice": "“2020年6月30日 超治愈的羊毛手作：她用羊毛讲述内心故事，直抵人心看哭观众.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.3,
+    "speech_share": 0.97,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-105",
+   "title": "File:2020年3月27日 浙江邵逸夫医院向全球47家医疗机构分享中国抗“疫”经验.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B43%E6%9C%8827%E6%97%A5_%E6%B5%99%E6%B1%9F%E9%82%B5%E9%80%B8%E5%A4%AB%E5%8C%BB%E9%99%A2%E5%90%91%E5%85%A8%E7%90%8347%E5%AE%B6%E5%8C%BB%E7%96%97%E6%9C%BA%E6%9E%84%E5%88%86%E4%BA%AB%E4%B8%AD%E5%9B%BD%E6%8A%97%E2%80%9C%E7%96%AB%E2%80%9D%E7%BB%8F%E9%AA%8C.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/1/17/2020%E5%B9%B43%E6%9C%8827%E6%97%A5_%E6%B5%99%E6%B1%9F%E9%82%B5%E9%80%B8%E5%A4%AB%E5%8C%BB%E9%99%A2%E5%90%91%E5%85%A8%E7%90%8347%E5%AE%B6%E5%8C%BB%E7%96%97%E6%9C%BA%E6%9E%84%E5%88%86%E4%BA%AB%E4%B8%AD%E5%9B%BD%E6%8A%97%E2%80%9C%E7%96%AB%E2%80%9D%E7%BB%8F%E9%AA%8C.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "2b15d8b72bcbfb3bb4b38ce20a0341d3f1f19104",
+   "bytes_fetched_from_start": 23663012,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 64,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 114.296,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年3月27日_浙江邵逸夫医院向全球47家医疗机构分享中国抗_疫_经验.open60.mp4",
+    "sha256": "3caa79cf59a78e1f0d694f1e5ff04f4aaf89f27476c6bde9a7b219c24da2d800"
+   },
+   "notice": "“2020年3月27日 浙江邵逸夫医院向全球47家医疗机构分享中国抗“疫”经验.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.4,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-632",
+   "title": "File:2020年12月8日 上海犹太难民纪念馆完成扩建开馆 “沉浸式”诉说历史往事.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B412%E6%9C%888%E6%97%A5_%E4%B8%8A%E6%B5%B7%E7%8A%B9%E5%A4%AA%E9%9A%BE%E6%B0%91%E7%BA%AA%E5%BF%B5%E9%A6%86%E5%AE%8C%E6%88%90%E6%89%A9%E5%BB%BA%E5%BC%80%E9%A6%86_%E2%80%9C%E6%B2%89%E6%B5%B8%E5%BC%8F%E2%80%9D%E8%AF%89%E8%AF%B4%E5%8E%86%E5%8F%B2%E5%BE%80%E4%BA%8B.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/2/22/2020%E5%B9%B412%E6%9C%888%E6%97%A5_%E4%B8%8A%E6%B5%B7%E7%8A%B9%E5%A4%AA%E9%9A%BE%E6%B0%91%E7%BA%AA%E5%BF%B5%E9%A6%86%E5%AE%8C%E6%88%90%E6%89%A9%E5%BB%BA%E5%BC%80%E9%A6%86_%E2%80%9C%E6%B2%89%E6%B5%B8%E5%BC%8F%E2%80%9D%E8%AF%89%E8%AF%B4%E5%8E%86%E5%8F%B2%E5%BE%80%E4%BA%8B.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "5104eff99c1ebda28bcf0a582b60a4e1bcb05033",
+   "bytes_fetched_from_start": 11712642,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 65,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 171.417,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年12月8日_上海犹太难民纪念馆完成扩建开馆__沉浸式_诉说历史往事.open60.mp4",
+    "sha256": "0ab473e7644939499d0cdfde096e3d0e12c04f7aa2002ad820791cc0c8423bc2"
+   },
+   "notice": "“2020年12月8日 上海犹太难民纪念馆完成扩建开馆 “沉浸式”诉说历史往事.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.3,
+    "speech_share": 0.97,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-880",
+   "title": "File:2020年8月25日 鹅笼酒海、门当户对 这些古代婚配民俗你知道吗？.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B48%E6%9C%8825%E6%97%A5_%E9%B9%85%E7%AC%BC%E9%85%92%E6%B5%B7%E3%80%81%E9%97%A8%E5%BD%93%E6%88%B7%E5%AF%B9_%E8%BF%99%E4%BA%9B%E5%8F%A4%E4%BB%A3%E5%A9%9A%E9%85%8D%E6%B0%91%E4%BF%97%E4%BD%A0%E7%9F%A5%E9%81%93%E5%90%97%EF%BC%9F.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/b/bd/2020%E5%B9%B48%E6%9C%8825%E6%97%A5_%E9%B9%85%E7%AC%BC%E9%85%92%E6%B5%B7%E3%80%81%E9%97%A8%E5%BD%93%E6%88%B7%E5%AF%B9_%E8%BF%99%E4%BA%9B%E5%8F%A4%E4%BB%A3%E5%A9%9A%E9%85%8D%E6%B0%91%E4%BF%97%E4%BD%A0%E7%9F%A5%E9%81%93%E5%90%97%EF%BC%9F.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "3c57035fce4f6e44604db48e76d33b7eac10f7dc",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "NewsInStar",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 66,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 192.826,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年8月25日_鹅笼酒海_门当户对_这些古代婚配民俗你知道吗_.open60.mp4",
+    "sha256": "defad6ab7f1701daaed146f5c1b9e82937dd8b1f4ad0039b51f163effd40c1a7"
+   },
+   "notice": "“2020年8月25日 鹅笼酒海、门当户对 这些古代婚配民俗你知道吗？.webm” by NewsInStar, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.4,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-2347",
+   "title": "File:VOA连线：《大国空巢》探讨中国计划生育 作者遭卫计部封杀.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3AVOA%E8%BF%9E%E7%BA%BF%EF%BC%9A%E3%80%8A%E5%A4%A7%E5%9B%BD%E7%A9%BA%E5%B7%A2%E3%80%8B%E6%8E%A2%E8%AE%A8%E4%B8%AD%E5%9B%BD%E8%AE%A1%E5%88%92%E7%94%9F%E8%82%B2_%E4%BD%9C%E8%80%85%E9%81%AD%E5%8D%AB%E8%AE%A1%E9%83%A8%E5%B0%81%E6%9D%80.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/4/41/VOA%E8%BF%9E%E7%BA%BF%EF%BC%9A%E3%80%8A%E5%A4%A7%E5%9B%BD%E7%A9%BA%E5%B7%A2%E3%80%8B%E6%8E%A2%E8%AE%A8%E4%B8%AD%E5%9B%BD%E8%AE%A1%E5%88%92%E7%94%9F%E8%82%B2_%E4%BD%9C%E8%80%85%E9%81%AD%E5%8D%AB%E8%AE%A1%E9%83%A8%E5%B0%81%E6%9D%80.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "c431de2343bfbc78caf5499653e8b19ab8286aad",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "Voice of America",
+    "reason": "allowed",
+    "short": "Public domain",
+    "url": null
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 67,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 378.64,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "VOA连线__大国空巢_探讨中国计划生育_作者遭卫计部封杀.open60.mp4",
+    "sha256": "24834c5b6e03cd4a8104cb146ddb0eba7e794cc205f0ca76ea077eb052f40807"
+   },
+   "notice": "“VOA连线：《大国空巢》探讨中国计划生育 作者遭卫计部封杀.webm” by Voice of America, Public domain, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 1.0,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 33,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-091",
+   "title": "File:2020年3月22日记者专访第二批中国援意医疗专家组组长 浙江大学医学院附属第一医院常务副院长裘云庆.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B43%E6%9C%8822%E6%97%A5%E8%AE%B0%E8%80%85%E4%B8%93%E8%AE%BF%E7%AC%AC%E4%BA%8C%E6%89%B9%E4%B8%AD%E5%9B%BD%E6%8F%B4%E6%84%8F%E5%8C%BB%E7%96%97%E4%B8%93%E5%AE%B6%E7%BB%84%E7%BB%84%E9%95%BF_%E6%B5%99%E6%B1%9F%E5%A4%A7%E5%AD%A6%E5%8C%BB%E5%AD%A6%E9%99%A2%E9%99%84%E5%B1%9E%E7%AC%AC%E4%B8%80%E5%8C%BB%E9%99%A2%E5%B8%B8%E5%8A%A1%E5%89%AF%E9%99%A2%E9%95%BF%E8%A3%98%E4%BA%91%E5%BA%86.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/c/c0/2020%E5%B9%B43%E6%9C%8822%E6%97%A5%E8%AE%B0%E8%80%85%E4%B8%93%E8%AE%BF%E7%AC%AC%E4%BA%8C%E6%89%B9%E4%B8%AD%E5%9B%BD%E6%8F%B4%E6%84%8F%E5%8C%BB%E7%96%97%E4%B8%93%E5%AE%B6%E7%BB%84%E7%BB%84%E9%95%BF_%E6%B5%99%E6%B1%9F%E5%A4%A7%E5%AD%A6%E5%8C%BB%E5%AD%A6%E9%99%A2%E9%99%84%E5%B1%9E%E7%AC%AC%E4%B8%80%E5%8C%BB%E9%99%A2%E5%B8%B8%E5%8A%A1%E5%89%AF%E9%99%A2%E9%95%BF%E8%A3%98%E4%BA%91%E5%BA%86.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "8a9ee8675bb1c25a2865a3c01209b99b1e7710a5",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 68,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 266.851,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年3月22日记者专访第二批中国援意医疗专家组组长_浙江大学医学院附属第一医院常务副院长裘云庆.open60.mp4",
+    "sha256": "d22a498650d6327f615079211875bf2ac578f6d8be1559565c0ae47bfd178086"
+   },
+   "notice": "“2020年3月22日记者专访第二批中国援意医疗专家组组长 浙江大学医学院附属第一医院常务副院长裘云庆.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.9,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 34,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-537",
+   "title": "File:2020年11月23日 马来西亚科学家吴晖锽广西参与前沿科技研究 受聘成为大学教授.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B411%E6%9C%8823%E6%97%A5_%E9%A9%AC%E6%9D%A5%E8%A5%BF%E4%BA%9A%E7%A7%91%E5%AD%A6%E5%AE%B6%E5%90%B4%E6%99%96%E9%94%BD%E5%B9%BF%E8%A5%BF%E5%8F%82%E4%B8%8E%E5%89%8D%E6%B2%BF%E7%A7%91%E6%8A%80%E7%A0%94%E7%A9%B6_%E5%8F%97%E8%81%98%E6%88%90%E4%B8%BA%E5%A4%A7%E5%AD%A6%E6%95%99%E6%8E%88.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/5/59/2020%E5%B9%B411%E6%9C%8823%E6%97%A5_%E9%A9%AC%E6%9D%A5%E8%A5%BF%E4%BA%9A%E7%A7%91%E5%AD%A6%E5%AE%B6%E5%90%B4%E6%99%96%E9%94%BD%E5%B9%BF%E8%A5%BF%E5%8F%82%E4%B8%8E%E5%89%8D%E6%B2%BF%E7%A7%91%E6%8A%80%E7%A0%94%E7%A9%B6_%E5%8F%97%E8%81%98%E6%88%90%E4%B8%BA%E5%A4%A7%E5%AD%A6%E6%95%99%E6%8E%88.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "d92ff1d321e74a930f3b275b69820ca23568113a",
+   "bytes_fetched_from_start": 19714448,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 69,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 246.441,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年11月23日_马来西亚科学家吴晖锽广西参与前沿科技研究_受聘成为大学教授.open60.mp4",
+    "sha256": "21ac79ee12845c7b3eaf957fd9868aa8b84b17c7b6c070adf4a91b9d10cd13ca"
+   },
+   "notice": "“2020年11月23日 马来西亚科学家吴晖锽广西参与前沿科技研究 受聘成为大学教授.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.4,
+    "speech_share": 0.98,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-843",
+   "title": "File:2020年8月18日 中国医师节：听听离病毒很近的检验科医生的故事.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B48%E6%9C%8818%E6%97%A5_%E4%B8%AD%E5%9B%BD%E5%8C%BB%E5%B8%88%E8%8A%82%EF%BC%9A%E5%90%AC%E5%90%AC%E7%A6%BB%E7%97%85%E6%AF%92%E5%BE%88%E8%BF%91%E7%9A%84%E6%A3%80%E9%AA%8C%E7%A7%91%E5%8C%BB%E7%94%9F%E7%9A%84%E6%95%85%E4%BA%8B.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/2020%E5%B9%B48%E6%9C%8818%E6%97%A5_%E4%B8%AD%E5%9B%BD%E5%8C%BB%E5%B8%88%E8%8A%82%EF%BC%9A%E5%90%AC%E5%90%AC%E7%A6%BB%E7%97%85%E6%AF%92%E5%BE%88%E8%BF%91%E7%9A%84%E6%A3%80%E9%AA%8C%E7%A7%91%E5%8C%BB%E7%94%9F%E7%9A%84%E6%95%85%E4%BA%8B.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "3d826f3b2833948aae64f287eb694363e89fb5fb",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 70,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 279.529,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年8月18日_中国医师节_听听离病毒很近的检验科医生的故事.open60.mp4",
+    "sha256": "1777f7a8b130cab4da70f0306fbe03044fabd0f0438080b97e8eb96b74483613"
+   },
+   "notice": "“2020年8月18日 中国医师节：听听离病毒很近的检验科医生的故事.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.4,
+    "speech_share": 0.92,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-465",
+   "title": "File:2020年10月2日 世界粮食计划署驻华代表屈四喜：中国在扶贫领域为世界树立了典范.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B410%E6%9C%882%E6%97%A5_%E4%B8%96%E7%95%8C%E7%B2%AE%E9%A3%9F%E8%AE%A1%E5%88%92%E7%BD%B2%E9%A9%BB%E5%8D%8E%E4%BB%A3%E8%A1%A8%E5%B1%88%E5%9B%9B%E5%96%9C%EF%BC%9A%E4%B8%AD%E5%9B%BD%E5%9C%A8%E6%89%B6%E8%B4%AB%E9%A2%86%E5%9F%9F%E4%B8%BA%E4%B8%96%E7%95%8C%E6%A0%91%E7%AB%8B%E4%BA%86%E5%85%B8%E8%8C%83.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/8/81/2020%E5%B9%B410%E6%9C%882%E6%97%A5_%E4%B8%96%E7%95%8C%E7%B2%AE%E9%A3%9F%E8%AE%A1%E5%88%92%E7%BD%B2%E9%A9%BB%E5%8D%8E%E4%BB%A3%E8%A1%A8%E5%B1%88%E5%9B%9B%E5%96%9C%EF%BC%9A%E4%B8%AD%E5%9B%BD%E5%9C%A8%E6%89%B6%E8%B4%AB%E9%A2%86%E5%9F%9F%E4%B8%BA%E4%B8%96%E7%95%8C%E6%A0%91%E7%AB%8B%E4%BA%86%E5%85%B8%E8%8C%83.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "be03fbebf6f00c116cf600ff21ebf247e345f0b5",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 71,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 222.548,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年10月2日_世界粮食计划署驻华代表屈四喜_中国在扶贫领域为世界树立了典范.open60.mp4",
+    "sha256": "6148a7786b3e251249d739fc392f2035dd0fe9358a02db2d9d8af9af37bba11d"
+   },
+   "notice": "“2020年10月2日 世界粮食计划署驻华代表屈四喜：中国在扶贫领域为世界树立了典范.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.5,
+    "speech_share": 0.98,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-978",
+   "title": "File:2020年9月1日 猪八戒扮演者马德华分享表演秘诀 75岁不服老.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B49%E6%9C%881%E6%97%A5_%E7%8C%AA%E5%85%AB%E6%88%92%E6%89%AE%E6%BC%94%E8%80%85%E9%A9%AC%E5%BE%B7%E5%8D%8E%E5%88%86%E4%BA%AB%E8%A1%A8%E6%BC%94%E7%A7%98%E8%AF%80_75%E5%B2%81%E4%B8%8D%E6%9C%8D%E8%80%81.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/e/e5/2020%E5%B9%B49%E6%9C%881%E6%97%A5_%E7%8C%AA%E5%85%AB%E6%88%92%E6%89%AE%E6%BC%94%E8%80%85%E9%A9%AC%E5%BE%B7%E5%8D%8E%E5%88%86%E4%BA%AB%E8%A1%A8%E6%BC%94%E7%A7%98%E8%AF%80_75%E5%B2%81%E4%B8%8D%E6%9C%8D%E8%80%81.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "bc7079372f092981a3348d841cdd19c17699a1e7",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "NewsInStar",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 72,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 314.681,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年9月1日_猪八戒扮演者马德华分享表演秘诀_75岁不服老.open60.mp4",
+    "sha256": "53cadfeb61b2d5606261f8d77adb7df54d6d546743af57876b398c61aeb22968"
+   },
+   "notice": "“2020年9月1日 猪八戒扮演者马德华分享表演秘诀 75岁不服老.webm” by NewsInStar, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.5,
+    "speech_share": 0.93,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-119",
+   "title": "File:2020年4月10日 四川5名赴意大利抗“疫”专家平安返川 讲述援意经历.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B44%E6%9C%8810%E6%97%A5_%E5%9B%9B%E5%B7%9D5%E5%90%8D%E8%B5%B4%E6%84%8F%E5%A4%A7%E5%88%A9%E6%8A%97%E2%80%9C%E7%96%AB%E2%80%9D%E4%B8%93%E5%AE%B6%E5%B9%B3%E5%AE%89%E8%BF%94%E5%B7%9D_%E8%AE%B2%E8%BF%B0%E6%8F%B4%E6%84%8F%E7%BB%8F%E5%8E%86.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/c/cb/2020%E5%B9%B44%E6%9C%8810%E6%97%A5_%E5%9B%9B%E5%B7%9D5%E5%90%8D%E8%B5%B4%E6%84%8F%E5%A4%A7%E5%88%A9%E6%8A%97%E2%80%9C%E7%96%AB%E2%80%9D%E4%B8%93%E5%AE%B6%E5%B9%B3%E5%AE%89%E8%BF%94%E5%B7%9D_%E8%AE%B2%E8%BF%B0%E6%8F%B4%E6%84%8F%E7%BB%8F%E5%8E%86.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "c1038467585ca4fb0347c351c5cf4118935a02de",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 73,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 170.697,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年4月10日_四川5名赴意大利抗_疫_专家平安返川_讲述援意经历.open60.mp4",
+    "sha256": "b8dc454f352c4014a5ac433edfbf880107f62fc035a8a9b54030bb2885129e1a"
+   },
+   "notice": "“2020年4月10日 四川5名赴意大利抗“疫”专家平安返川 讲述援意经历.webm” by 中国新闻网, CC BY 4.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.3,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-2241",
+   "title": "File:贾樟柯：中国电影里的时代变迁为何备受国际瞩目？.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E8%B4%BE%E6%A8%9F%E6%9F%AF%EF%BC%9A%E4%B8%AD%E5%9B%BD%E7%94%B5%E5%BD%B1%E9%87%8C%E7%9A%84%E6%97%B6%E4%BB%A3%E5%8F%98%E8%BF%81%E4%B8%BA%E4%BD%95%E5%A4%87%E5%8F%97%E5%9B%BD%E9%99%85%E7%9E%A9%E7%9B%AE%EF%BC%9F.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/5/5b/%E8%B4%BE%E6%A8%9F%E6%9F%AF%EF%BC%9A%E4%B8%AD%E5%9B%BD%E7%94%B5%E5%BD%B1%E9%87%8C%E7%9A%84%E6%97%B6%E4%BB%A3%E5%8F%98%E8%BF%81%E4%B8%BA%E4%BD%95%E5%A4%87%E5%8F%97%E5%9B%BD%E9%99%85%E7%9E%A9%E7%9B%AE%EF%BC%9F.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "2fc85269595b07b7f71eaf1be36756f349231fd8",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "China News Service",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 74,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 262.974,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "贾樟柯_中国电影里的时代变迁为何备受国际瞩目_.open60.mp4",
+    "sha256": "d0a428043ff1e0bc33f06c68424ab4965d248acfc09e92bed82580e5fbe1b657"
+   },
+   "notice": "“贾樟柯：中国电影里的时代变迁为何备受国际瞩目？.webm” by China News Service, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.6,
+    "speech_share": 0.95,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 35,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-1307",
+   "title": "File:2021年4月12日 留守武汉抗“疫”的法国医生：武汉明天会更好.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2021%E5%B9%B44%E6%9C%8812%E6%97%A5_%E7%95%99%E5%AE%88%E6%AD%A6%E6%B1%89%E6%8A%97%E2%80%9C%E7%96%AB%E2%80%9D%E7%9A%84%E6%B3%95%E5%9B%BD%E5%8C%BB%E7%94%9F%EF%BC%9A%E6%AD%A6%E6%B1%89%E6%98%8E%E5%A4%A9%E4%BC%9A%E6%9B%B4%E5%A5%BD.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/2021%E5%B9%B44%E6%9C%8812%E6%97%A5_%E7%95%99%E5%AE%88%E6%AD%A6%E6%B1%89%E6%8A%97%E2%80%9C%E7%96%AB%E2%80%9D%E7%9A%84%E6%B3%95%E5%9B%BD%E5%8C%BB%E7%94%9F%EF%BC%9A%E6%AD%A6%E6%B1%89%E6%98%8E%E5%A4%A9%E4%BC%9A%E6%9B%B4%E5%A5%BD.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "9a15a5cf8654015cdf6a8e603991dc4fc63a385b",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 75,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 185.024,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2021年4月12日_留守武汉抗_疫_的法国医生_武汉明天会更好.open60.mp4",
+    "sha256": "42106166dcf022459c618530a15b8ccc5b7ed686c27abfeb8aa6e04c6c4188d1"
+   },
+   "notice": "“2021年4月12日 留守武汉抗“疫”的法国医生：武汉明天会更好.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.7,
+    "speech_share": 0.95,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 36,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-1626",
+   "title": "File:【东西问】报人金庸：网罗专业人士 将报刊做成品牌.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E3%80%90%E4%B8%9C%E8%A5%BF%E9%97%AE%E3%80%91%E6%8A%A5%E4%BA%BA%E9%87%91%E5%BA%B8%EF%BC%9A%E7%BD%91%E7%BD%97%E4%B8%93%E4%B8%9A%E4%BA%BA%E5%A3%AB_%E5%B0%86%E6%8A%A5%E5%88%8A%E5%81%9A%E6%88%90%E5%93%81%E7%89%8C.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/2/2e/%E3%80%90%E4%B8%9C%E8%A5%BF%E9%97%AE%E3%80%91%E6%8A%A5%E4%BA%BA%E9%87%91%E5%BA%B8%EF%BC%9A%E7%BD%91%E7%BD%97%E4%B8%93%E4%B8%9A%E4%BA%BA%E5%A3%AB_%E5%B0%86%E6%8A%A5%E5%88%8A%E5%81%9A%E6%88%90%E5%93%81%E7%89%8C.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "c3d60ebed93cd95796358907d8f3cb1079429dfe",
+   "bytes_fetched_from_start": 50331648,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 76,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 287.461,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "_东西问_报人金庸_网罗专业人士_将报刊做成品牌.open60.mp4",
+    "sha256": "2ec33f698f5f5c0009b8f8c2810c92f4c593c516d4a143a4b416b7ec1189247c"
+   },
+   "notice": "“【东西问】报人金庸：网罗专业人士 将报刊做成品牌.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.6,
+    "speech_share": 0.93,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 37,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-1613",
+   "title": "File:《沉默的荣耀》导演杨亚洲当过医生学过表演：“真实的力量最动人”.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E3%80%8A%E6%B2%89%E9%BB%98%E7%9A%84%E8%8D%A3%E8%80%80%E3%80%8B%E5%AF%BC%E6%BC%94%E6%9D%A8%E4%BA%9A%E6%B4%B2%E5%BD%93%E8%BF%87%E5%8C%BB%E7%94%9F%E5%AD%A6%E8%BF%87%E8%A1%A8%E6%BC%94%EF%BC%9A%E2%80%9C%E7%9C%9F%E5%AE%9E%E7%9A%84%E5%8A%9B%E9%87%8F%E6%9C%80%E5%8A%A8%E4%BA%BA%E2%80%9D.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/e/ec/%E3%80%8A%E6%B2%89%E9%BB%98%E7%9A%84%E8%8D%A3%E8%80%80%E3%80%8B%E5%AF%BC%E6%BC%94%E6%9D%A8%E4%BA%9A%E6%B4%B2%E5%BD%93%E8%BF%87%E5%8C%BB%E7%94%9F%E5%AD%A6%E8%BF%87%E8%A1%A8%E6%BC%94%EF%BC%9A%E2%80%9C%E7%9C%9F%E5%AE%9E%E7%9A%84%E5%8A%9B%E9%87%8F%E6%9C%80%E5%8A%A8%E4%BA%BA%E2%80%9D.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "e5f2095a39fadef131183df9a87268512730ada9",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 77,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 144.157,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "_沉默的荣耀_导演杨亚洲当过医生学过表演__真实的力量最动人_.open60.mp4",
+    "sha256": "b587a8ddd19dce97135bdf81a94c6a2610d378eab1510253b16c10ff82bdbea8"
+   },
+   "notice": "“《沉默的荣耀》导演杨亚洲当过医生学过表演：“真实的力量最动人”.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.7,
+    "speech_share": 0.88,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 38,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-224",
+   "title": "File:2020年5月27日 乌鲁木齐“分享集市”：优先为低收入人群提供就业机会.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B45%E6%9C%8827%E6%97%A5_%E4%B9%8C%E9%B2%81%E6%9C%A8%E9%BD%90%E2%80%9C%E5%88%86%E4%BA%AB%E9%9B%86%E5%B8%82%E2%80%9D%EF%BC%9A%E4%BC%98%E5%85%88%E4%B8%BA%E4%BD%8E%E6%94%B6%E5%85%A5%E4%BA%BA%E7%BE%A4%E6%8F%90%E4%BE%9B%E5%B0%B1%E4%B8%9A%E6%9C%BA%E4%BC%9A.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/2020%E5%B9%B45%E6%9C%8827%E6%97%A5_%E4%B9%8C%E9%B2%81%E6%9C%A8%E9%BD%90%E2%80%9C%E5%88%86%E4%BA%AB%E9%9B%86%E5%B8%82%E2%80%9D%EF%BC%9A%E4%BC%98%E5%85%88%E4%B8%BA%E4%BD%8E%E6%94%B6%E5%85%A5%E4%BA%BA%E7%BE%A4%E6%8F%90%E4%BE%9B%E5%B0%B1%E4%B8%9A%E6%9C%BA%E4%BC%9A.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "57a6577f3f0ba8ca93a796687786af2ed5f6bc69",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 78,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 165.868,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年5月27日_乌鲁木齐_分享集市__优先为低收入人群提供就业机会.open60.mp4",
+    "sha256": "9c78022aa76b1f97d700ef6149c819b4d84dadac707b02f9adfbd455558eb952"
+   },
+   "notice": "“2020年5月27日 乌鲁木齐“分享集市”：优先为低收入人群提供就业机会.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.4,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-2332",
+   "title": "File:Grace Jin Drexel interviewed by VOA (2026).webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3AGrace_Jin_Drexel_interviewed_by_VOA_%282026%29.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/4/4e/Grace_Jin_Drexel_interviewed_by_VOA_%282026%29.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "c29f8894eaf5f8a15a86285ec6c3f21b1e5a3a58",
+   "bytes_fetched_from_start": 9195728,
+   "licence": {
+    "allowed": true,
+    "author": "VOA",
+    "reason": "allowed",
+    "short": "Public domain",
+    "url": null
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 79,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 120.914,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "Grace_Jin_Drexel_interviewed_by_VOA__2026_.open60.mp4",
+    "sha256": "addbdbbb0f94ab86b8f48eb343e187bb7b6e166f22ee6119135314fa57afb6aa"
+   },
+   "notice": "“Grace Jin Drexel interviewed by VOA (2026).webm” by VOA, Public domain, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 1.0,
+    "speech_share": 0.92,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 39,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-771",
+   "title": "File:2020年7月27日 零食试吃员的背后：吃不下饭 胖了十余斤.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B47%E6%9C%8827%E6%97%A5_%E9%9B%B6%E9%A3%9F%E8%AF%95%E5%90%83%E5%91%98%E7%9A%84%E8%83%8C%E5%90%8E%EF%BC%9A%E5%90%83%E4%B8%8D%E4%B8%8B%E9%A5%AD_%E8%83%96%E4%BA%86%E5%8D%81%E4%BD%99%E6%96%A4.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/d/dd/2020%E5%B9%B47%E6%9C%8827%E6%97%A5_%E9%9B%B6%E9%A3%9F%E8%AF%95%E5%90%83%E5%91%98%E7%9A%84%E8%83%8C%E5%90%8E%EF%BC%9A%E5%90%83%E4%B8%8D%E4%B8%8B%E9%A5%AD_%E8%83%96%E4%BA%86%E5%8D%81%E4%BD%99%E6%96%A4.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "54773b24a5550c93bb17697a567e4ee74c102190",
+   "bytes_fetched_from_start": 20450544,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 80,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 125.744,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年7月27日_零食试吃员的背后_吃不下饭_胖了十余斤.open60.mp4",
+    "sha256": "8268d3667cdd56e96e4caf1e70c04b165bd3ad8ef0a01a753b28737729024558"
+   },
+   "notice": "“2020年7月27日 零食试吃员的背后：吃不下饭 胖了十余斤.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.2,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-2008",
+   "title": "File:手绘动画《继园台七号》在港首映 电影制作耗时七年.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E6%89%8B%E7%BB%98%E5%8A%A8%E7%94%BB%E3%80%8A%E7%BB%A7%E5%9B%AD%E5%8F%B0%E4%B8%83%E5%8F%B7%E3%80%8B%E5%9C%A8%E6%B8%AF%E9%A6%96%E6%98%A0_%E7%94%B5%E5%BD%B1%E5%88%B6%E4%BD%9C%E8%80%97%E6%97%B6%E4%B8%83%E5%B9%B4.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/c/cd/%E6%89%8B%E7%BB%98%E5%8A%A8%E7%94%BB%E3%80%8A%E7%BB%A7%E5%9B%AD%E5%8F%B0%E4%B8%83%E5%8F%B7%E3%80%8B%E5%9C%A8%E6%B8%AF%E9%A6%96%E6%98%A0_%E7%94%B5%E5%BD%B1%E5%88%B6%E4%BD%9C%E8%80%97%E6%97%B6%E4%B8%83%E5%B9%B4.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "15df5e1f8b7620c7831e5034aa714b7385fd2398",
+   "bytes_fetched_from_start": 50331648,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 81,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 187.841,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "手绘动画_继园台七号_在港首映_电影制作耗时七年.open60.mp4",
+    "sha256": "264595b877cbfb2e0ef824b8797921cf625c947b91f5168b524631144d99c252"
+   },
+   "notice": "“手绘动画《继园台七号》在港首映 电影制作耗时七年.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.5,
+    "speech_share": 0.98,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-1454",
+   "title": "File:2023年4月7日 【星访谈】专访冯小刚：创作者需要有生活 不能被“绑架”.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2023%E5%B9%B44%E6%9C%887%E6%97%A5_%E3%80%90%E6%98%9F%E8%AE%BF%E8%B0%88%E3%80%91%E4%B8%93%E8%AE%BF%E5%86%AF%E5%B0%8F%E5%88%9A%EF%BC%9A%E5%88%9B%E4%BD%9C%E8%80%85%E9%9C%80%E8%A6%81%E6%9C%89%E7%94%9F%E6%B4%BB_%E4%B8%8D%E8%83%BD%E8%A2%AB%E2%80%9C%E7%BB%91%E6%9E%B6%E2%80%9D.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/7/7b/2023%E5%B9%B44%E6%9C%887%E6%97%A5_%E3%80%90%E6%98%9F%E8%AE%BF%E8%B0%88%E3%80%91%E4%B8%93%E8%AE%BF%E5%86%AF%E5%B0%8F%E5%88%9A%EF%BC%9A%E5%88%9B%E4%BD%9C%E8%80%85%E9%9C%80%E8%A6%81%E6%9C%89%E7%94%9F%E6%B4%BB_%E4%B8%8D%E8%83%BD%E8%A2%AB%E2%80%9C%E7%BB%91%E6%9E%B6%E2%80%9D.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "d226bc12b8484889501c611f48eb1a651b661556",
+   "bytes_fetched_from_start": 14454468,
+   "licence": {
+    "allowed": true,
+    "author": "China News Service",
+    "reason": "allowed",
+    "short": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 82,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 292.781,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2023年4月7日__星访谈_专访冯小刚_创作者需要有生活_不能被_绑架_.open60.mp4",
+    "sha256": "6385981f490d994b9eb39c3f27571a014390550ec579ef6a0e8ad4e8086d5d25"
+   },
+   "notice": "“2023年4月7日 【星访谈】专访冯小刚：创作者需要有生活 不能被“绑架”.webm” by China News Service, CC BY 4.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.5,
+    "speech_share": 0.85,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-1353",
+   "title": "File:2021年4月1日 中科院新冠疫苗：接种者中和抗体水平是康复患者两倍.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2021%E5%B9%B44%E6%9C%881%E6%97%A5_%E4%B8%AD%E7%A7%91%E9%99%A2%E6%96%B0%E5%86%A0%E7%96%AB%E8%8B%97%EF%BC%9A%E6%8E%A5%E7%A7%8D%E8%80%85%E4%B8%AD%E5%92%8C%E6%8A%97%E4%BD%93%E6%B0%B4%E5%B9%B3%E6%98%AF%E5%BA%B7%E5%A4%8D%E6%82%A3%E8%80%85%E4%B8%A4%E5%80%8D.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/0/08/2021%E5%B9%B44%E6%9C%881%E6%97%A5_%E4%B8%AD%E7%A7%91%E9%99%A2%E6%96%B0%E5%86%A0%E7%96%AB%E8%8B%97%EF%BC%9A%E6%8E%A5%E7%A7%8D%E8%80%85%E4%B8%AD%E5%92%8C%E6%8A%97%E4%BD%93%E6%B0%B4%E5%B9%B3%E6%98%AF%E5%BA%B7%E5%A4%8D%E6%82%A3%E8%80%85%E4%B8%A4%E5%80%8D.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "a8718c1ed3ca47b0331992013414b75d5ef850ad",
+   "bytes_fetched_from_start": 16890186,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 83,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 245.257,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2021年4月1日_中科院新冠疫苗_接种者中和抗体水平是康复患者两倍.open60.mp4",
+    "sha256": "4bb624f1479253c1099e4493b8a2a7248b4484503f136136cbe86854e2a9c800"
+   },
+   "notice": "“2021年4月1日 中科院新冠疫苗：接种者中和抗体水平是康复患者两倍.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.5,
+    "speech_share": 0.98,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
+  },
+  {
+   "id": "commons-1630",
+   "title": "File:【东西问】陈世英：“东方气韵”何以“闪耀”于珠宝世界？.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E3%80%90%E4%B8%9C%E8%A5%BF%E9%97%AE%E3%80%91%E9%99%88%E4%B8%96%E8%8B%B1%EF%BC%9A%E2%80%9C%E4%B8%9C%E6%96%B9%E6%B0%94%E9%9F%B5%E2%80%9D%E4%BD%95%E4%BB%A5%E2%80%9C%E9%97%AA%E8%80%80%E2%80%9D%E4%BA%8E%E7%8F%A0%E5%AE%9D%E4%B8%96%E7%95%8C%EF%BC%9F.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/%E3%80%90%E4%B8%9C%E8%A5%BF%E9%97%AE%E3%80%91%E9%99%88%E4%B8%96%E8%8B%B1%EF%BC%9A%E2%80%9C%E4%B8%9C%E6%96%B9%E6%B0%94%E9%9F%B5%E2%80%9D%E4%BD%95%E4%BB%A5%E2%80%9C%E9%97%AA%E8%80%80%E2%80%9D%E4%BA%8E%E7%8F%A0%E5%AE%9D%E4%B8%96%E7%95%8C%EF%BC%9F.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "6255af164f8cef9a0ef42fa552c30f0ef23d3a8b",
+   "bytes_fetched_from_start": 50331648,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 84,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 255.228,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "_东西问_陈世英__东方气韵_何以_闪耀_于珠宝世界_.open60.mp4",
+    "sha256": "1aee89d676d06bf303de9ff8e38e462022859ce2bbd33f086ac00c960b674011"
+   },
+   "notice": "“【东西问】陈世英：“东方气韵”何以“闪耀”于珠宝世界？.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.7,
+    "speech_share": 0.98,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 40,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-867",
+   "title": "File:2020年8月23日 40余部中外短片山西村庄展映 贾樟柯：乡村电影盛事.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B48%E6%9C%8823%E6%97%A5_40%E4%BD%99%E9%83%A8%E4%B8%AD%E5%A4%96%E7%9F%AD%E7%89%87%E5%B1%B1%E8%A5%BF%E6%9D%91%E5%BA%84%E5%B1%95%E6%98%A0_%E8%B4%BE%E6%A8%9F%E6%9F%AF%EF%BC%9A%E4%B9%A1%E6%9D%91%E7%94%B5%E5%BD%B1%E7%9B%9B%E4%BA%8B.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/2020%E5%B9%B48%E6%9C%8823%E6%97%A5_40%E4%BD%99%E9%83%A8%E4%B8%AD%E5%A4%96%E7%9F%AD%E7%89%87%E5%B1%B1%E8%A5%BF%E6%9D%91%E5%BA%84%E5%B1%95%E6%98%A0_%E8%B4%BE%E6%A8%9F%E6%9F%AF%EF%BC%9A%E4%B9%A1%E6%9D%91%E7%94%B5%E5%BD%B1%E7%9B%9B%E4%BA%8B.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "ba3daf9dffa477aabcfec33c7289717e06505d0a",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 85,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 205.411,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年8月23日_40余部中外短片山西村庄展映_贾樟柯_乡村电影盛事.open60.mp4",
+    "sha256": "d75ff5fa0b14c11a50c39ac7b3f1429680f45473cc2c537fcf4c350997a13361"
+   },
+   "notice": "“2020年8月23日 40余部中外短片山西村庄展映 贾樟柯：乡村电影盛事.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.7,
+    "speech_share": 0.97,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 41,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-1789",
+   "title": "File:中国香港演员长沙“再就业” 北上逐梦打开新可能.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A%E4%B8%AD%E5%9B%BD%E9%A6%99%E6%B8%AF%E6%BC%94%E5%91%98%E9%95%BF%E6%B2%99%E2%80%9C%E5%86%8D%E5%B0%B1%E4%B8%9A%E2%80%9D_%E5%8C%97%E4%B8%8A%E9%80%90%E6%A2%A6%E6%89%93%E5%BC%80%E6%96%B0%E5%8F%AF%E8%83%BD.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/d/d6/%E4%B8%AD%E5%9B%BD%E9%A6%99%E6%B8%AF%E6%BC%94%E5%91%98%E9%95%BF%E6%B2%99%E2%80%9C%E5%86%8D%E5%B0%B1%E4%B8%9A%E2%80%9D_%E5%8C%97%E4%B8%8A%E9%80%90%E6%A2%A6%E6%89%93%E5%BC%80%E6%96%B0%E5%8F%AF%E8%83%BD.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "14d0b523313aa2e2f832f977a22ca1e36c4bb028",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻社",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 86,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 242.81900000000002,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "中国香港演员长沙_再就业__北上逐梦打开新可能.open60.mp4",
+    "sha256": "f67066614c21e873796c3a4663f74fb324af53dd8dd4ecb90e83ae2e6b2869a1"
+   },
+   "notice": "“中国香港演员长沙“再就业” 北上逐梦打开新可能.webm” by 中国新闻社, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.7,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 42,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-121",
+   "title": "File:2020年4月12日 安徽中国科学技术大学附属第一医院远程会诊中心专家远程连线亚欧3国医院 分享中国抗疫经验.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B44%E6%9C%8812%E6%97%A5_%E5%AE%89%E5%BE%BD%E4%B8%AD%E5%9B%BD%E7%A7%91%E5%AD%A6%E6%8A%80%E6%9C%AF%E5%A4%A7%E5%AD%A6%E9%99%84%E5%B1%9E%E7%AC%AC%E4%B8%80%E5%8C%BB%E9%99%A2%E8%BF%9C%E7%A8%8B%E4%BC%9A%E8%AF%8A%E4%B8%AD%E5%BF%83%E4%B8%93%E5%AE%B6%E8%BF%9C%E7%A8%8B%E8%BF%9E%E7%BA%BF%E4%BA%9A%E6%AC%A73%E5%9B%BD%E5%8C%BB%E9%99%A2_%E5%88%86%E4%BA%AB%E4%B8%AD%E5%9B%BD%E6%8A%97%E7%96%AB%E7%BB%8F%E9%AA%8C.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/2020%E5%B9%B44%E6%9C%8812%E6%97%A5_%E5%AE%89%E5%BE%BD%E4%B8%AD%E5%9B%BD%E7%A7%91%E5%AD%A6%E6%8A%80%E6%9C%AF%E5%A4%A7%E5%AD%A6%E9%99%84%E5%B1%9E%E7%AC%AC%E4%B8%80%E5%8C%BB%E9%99%A2%E8%BF%9C%E7%A8%8B%E4%BC%9A%E8%AF%8A%E4%B8%AD%E5%BF%83%E4%B8%93%E5%AE%B6%E8%BF%9C%E7%A8%8B%E8%BF%9E%E7%BA%BF%E4%BA%9A%E6%AC%A73%E5%9B%BD%E5%8C%BB%E9%99%A2_%E5%88%86%E4%BA%AB%E4%B8%AD%E5%9B%BD%E6%8A%97%E7%96%AB%E7%BB%8F%E9%AA%8C.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "a845d4e716871574875dbdf79c25809f261f819f",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 87,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 134.66,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年4月12日_安徽中国科学技术大学附属第一医院远程会诊中心专家远程连线亚欧3国医院_分享中国抗疫经验.open60.mp4",
+    "sha256": "31dd757b2d78eae09a02bb41e3538e0835fd7bfc850215ad351a4ad255bf06a4"
+   },
+   "notice": "“2020年4月12日 安徽中国科学技术大学附属第一医院远程会诊中心专家远程连线亚欧3国医院 分享中国抗疫经验.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.8,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 43,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-347",
+   "title": "File:2019年1月7日 带你走近“书写美国体操历史”的“华人教练”乔良.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2019%E5%B9%B41%E6%9C%887%E6%97%A5_%E5%B8%A6%E4%BD%A0%E8%B5%B0%E8%BF%91%E2%80%9C%E4%B9%A6%E5%86%99%E7%BE%8E%E5%9B%BD%E4%BD%93%E6%93%8D%E5%8E%86%E5%8F%B2%E2%80%9D%E7%9A%84%E2%80%9C%E5%8D%8E%E4%BA%BA%E6%95%99%E7%BB%83%E2%80%9D%E4%B9%94%E8%89%AF.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/2/2e/2019%E5%B9%B41%E6%9C%887%E6%97%A5_%E5%B8%A6%E4%BD%A0%E8%B5%B0%E8%BF%91%E2%80%9C%E4%B9%A6%E5%86%99%E7%BE%8E%E5%9B%BD%E4%BD%93%E6%93%8D%E5%8E%86%E5%8F%B2%E2%80%9D%E7%9A%84%E2%80%9C%E5%8D%8E%E4%BA%BA%E6%95%99%E7%BB%83%E2%80%9D%E4%B9%94%E8%89%AF.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "cc8fba6817954bee2ce36351eea64538cc9cce06",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 88,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 287.865,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2019年1月7日_带你走近_书写美国体操历史_的_华人教练_乔良.open60.mp4",
+    "sha256": "f88f6d3da1efe5d78bb5e0d5fd92cbc7261a027dae8d42d5f1fe63aa88686d7d"
+   },
+   "notice": "“2019年1月7日 带你走近“书写美国体操历史”的“华人教练”乔良.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": true,
+    "face_share": 0.8,
+    "speech_share": 0.93,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "unit": 44,
+    "review": "pending"
+   }
+  },
+  {
+   "id": "commons-583",
+   "title": "File:2020年11月9日 进博会中外展商：收获超出预期.webm",
+   "page": "https://commons.wikimedia.org/wiki/File%3A2020%E5%B9%B411%E6%9C%889%E6%97%A5_%E8%BF%9B%E5%8D%9A%E4%BC%9A%E4%B8%AD%E5%A4%96%E5%B1%95%E5%95%86%EF%BC%9A%E6%94%B6%E8%8E%B7%E8%B6%85%E5%87%BA%E9%A2%84%E6%9C%9F.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/7/7b/2020%E5%B9%B411%E6%9C%889%E6%97%A5_%E8%BF%9B%E5%8D%9A%E4%BC%9A%E4%B8%AD%E5%A4%96%E5%B1%95%E5%95%86%EF%BC%9A%E6%94%B6%E8%8E%B7%E8%B6%85%E5%87%BA%E9%A2%84%E6%9C%9F.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "full_file_sha1": "fc28109fc7194af44f9cc987529767e90a06a90e",
+   "bytes_fetched_from_start": 25165824,
+   "licence": {
+    "allowed": true,
+    "author": "中国新闻网",
+    "reason": "allowed",
+    "short": "CC BY 3.0",
+    "url": "https://creativecommons.org/licenses/by/3.0"
+   },
+   "use": [
+    "E6-R0.11"
+   ],
+   "shortlist": {
+    "extended": true,
+    "rank": 89,
+    "review": "pending",
+    "review_items": [
+     "public figure without consent",
+     "minor",
+     "gender",
+     "age",
+     "topic",
+     "recording"
+    ],
+    "tag": "E6-R0.11"
+   },
+   "source_duration_s": 158.18200000000002,
+   "segment": {
+    "start": 0,
+    "end": 60.0,
+    "file": "2020年11月9日_进博会中外展商_收获超出预期.open60.mp4",
+    "sha256": "b4f9337c55514eac77779afcf4d552bab887d5bdcd5687735e0a35e7ee9a2ce6"
+   },
+   "notice": "“2020年11月9日 进博会中外展商：收获超出预期.webm” by 中国新闻网, CC BY 3.0, via Wikimedia Commons; first 60 s, re-encoded",
+   "verified": {
+    "ok": false,
+    "face_share": 0.3,
+    "speech_share": 1.0,
+    "rule": "face>=0.6, speech>=0.6",
+    "method": "haar frontal face; 100 ms RMS over -40 dBFS and 3x the 5th percentile"
+   },
+   "e6": {
+    "skip": "verify failed"
+   }
   }
  ]
 }
