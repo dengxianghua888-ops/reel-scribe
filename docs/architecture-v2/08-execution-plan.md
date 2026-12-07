@@ -274,7 +274,7 @@ token 按“运行次数 × E0 实测的每次 token”计算，在阶段 0 放�
 | R0.8 | 完成 | `docs/multi-style/schemas/`、`examples/` | 三份交换文件补齐冻结为 `/1`，新增 `preference-event/1`；交接与选片样例取自首次付费试拍 |
 | R0.9 | 完成 | `contracts/generation-task-contract.md`；`tests/runtime/test_generation_moved_work.py` | 作品前进时的采用路径与状态对照；G5–G7 在真实 Work SQLite 上通过 |
 | R0.10 | 进行中 | [即梦能力表](reports/jimeng-capabilities.md) | 按文档与试拍记录整理；`--credit-ceiling` 是否为服务端硬封顶等 4 项待实机核对 |
-| R0.11 | 进行中 | [评测资源表](../../evals/resources.md)、[公开素材](../../evals/materials/README.md) | 素材候选：Commons 2,538 条许可已核，按 §四 合格 90 条、短名单 63 条（2026-12-07）；人物层面核对与覆盖标签待组织者。首段媒体下载被 Wikimedia 对云端出口的限流挡住，待换网络或与其运维商定。评审池与剪辑师排期仍待组织者 |
+| R0.11 | 进行中 | [评测资源表](../../evals/resources.md)、[公开素材](../../evals/materials/README.md) | 素材候选：Commons 2,538 条许可已核，按 §四 合格 90 条，短名单 89 条（2026-12-07）；首段在本地网络下载 48 条、核对通过 27 条，去重后 E6 单元 25 个，全部待人物核对与覆盖标签（核对表与缩略图由 `select.py review-sheet` 生成）。评审池与剪辑师排期仍待组织者 |
 | R0.12 | 完成 | [evals/](../../evals/README.md) | 规则、预注册模板、E1 草案 |
 | R0.13 | 未开始 | — | W4 |
 

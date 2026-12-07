@@ -21,12 +21,14 @@ Two steps, both written before any outcome is seen:
   python3 evals/materials/select.py verify --lock evals/materials/materials.lock.json --cache ~/eval-media
 """
 import argparse
+import csv
 import json
 from pathlib import Path
 import random
 import re
 import subprocess
 import sys
+import unicodedata
 
 # words that mean one person talking to the camera, not a news package with narration
 SPEAKING = re.compile(r'专访|專訪|访谈|訪談|东西问|東西問|对话|對話|演讲|演講|讲座|講座|分享会|分享|自述|口述|'
@@ -44,10 +46,15 @@ E6_LICENCE = re.compile(r'^(cc0|cc-zero|public domain|pd\b.*|cc[ -]by[ -]\d(\.\d
 PART = re.compile(r'[\s_-]*(part\s*\d+|第?\s*[0-9一二三四五六七八九十]+\s*[集部讲講节節回]|[（(][上中下0-9一二三]+[）)]|\d{1,2})\s*$', re.I)
 
 
+DATE = re.compile(r'^\s*(\d{4}年\d{1,2}月(\d{1,2}日)?|\d{8}|\d{4}[-./]\d{1,2}[-./]\d{1,2})\s*')
+
+
 def recording(entry):
-    """Group key: the title without its extension and any part number."""
-    stem = entry['title'].split(':', 1)[-1].rsplit('.', 1)[0].replace('_', ' ').strip()
-    return PART.sub('', stem).strip().lower()
+    """Group key for "the same recording": the title without extension, leading date, part number,
+    punctuation and spacing, so re-uploads that differ only in quotes or date style fall together."""
+    stem = unicodedata.normalize('NFKC', entry['title'].split(':', 1)[-1].rsplit('.', 1)[0]).replace('_', ' ')
+    stem = PART.sub('', DATE.sub('', stem).strip())
+    return re.sub(r'[\W_]+', '', stem).lower()
 
 
 def eligible(entry, min_width=640, min_s=60, max_s=600):
@@ -92,6 +99,116 @@ def shortlist(registry, tag='E6-R0.11', per_source=40, seed=11):
         if tag not in entry.get('use', []):
             entry.setdefault('use', []).append(tag)
     return {'reasons': reasons, 'shortlisted': len(chosen), 'by_source': {s: min(len(g), per_source) for s, g in by_source.items()}}
+
+
+def extend(registry, tag='E6-R0.11', seed=11):
+    """Append every eligible candidate not yet on the shortlist, after the existing ranks, which stay as they
+    are (openings already fetched keep their place). Kept entries that turn out to repeat an earlier-ranked
+    recording are marked `duplicate_of`."""
+    kept = sorted((e for e in registry['candidates'] if (e.get('shortlist') or {}).get('tag') == tag),
+                  key=lambda e: e['shortlist']['rank'])
+    groups = {}
+    for entry in kept:
+        key = recording(entry)
+        if key in groups:
+            entry['shortlist']['duplicate_of'] = groups[key]
+        else:
+            groups[key] = entry['id']
+    reasons, pool = {}, []
+    listed = {e['id'] for e in kept}
+    for entry in sorted(registry['candidates'], key=lambda e: e['id']):
+        if entry['id'] in listed:
+            continue
+        ok, reason = eligible(entry)
+        if ok and recording(entry) in groups:
+            ok, reason = False, 'same-recording'
+        reasons[reason] = reasons.get(reason, 0) + 1
+        if ok:
+            groups[recording(entry)] = entry['id']
+            pool.append(entry)
+    pool.sort(key=lambda e: e['id'])
+    random.Random(seed + len(kept)).shuffle(pool)
+    for rank, entry in enumerate(pool, len(kept) + 1):
+        entry['shortlist'] = {'tag': tag, 'rank': rank, 'review': 'pending', 'extended': True,
+                              'review_items': ['public figure without consent', 'minor', 'gender', 'age', 'topic', 'recording']}
+        if tag not in entry.get('use', []):
+            entry.setdefault('use', []).append(tag)
+    return {'kept': len(kept), 'duplicates_marked': sum('duplicate_of' in e['shortlist'] for e in kept),
+            'appended': len(pool), 'reasons': reasons}
+
+
+def units(lock):
+    """E6 units from the lock, in shortlist order: verified, not excluded by the organiser's review, and one
+    per recording. Writes `e6: {unit: n}` or `e6: {skip: reason}` on every file; returns the counts."""
+    seen, n = {}, 0
+    for item in sorted(lock['files'], key=lambda f: f['shortlist']['rank']):
+        key = recording(item)
+        if not item.get('verified', {}).get('ok'):
+            item['e6'] = {'skip': 'verify failed'}
+        elif item['shortlist'].get('review') == 'excluded':
+            item['e6'] = {'skip': 'excluded by review: ' + item['shortlist'].get('review_note', '')}
+        elif key in seen:
+            item['e6'] = {'skip': 'same recording as ' + seen[key]}
+        else:
+            n += 1
+            seen[key] = item['id']
+            item['e6'] = {'unit': n, 'review': item['shortlist'].get('review', 'pending')}
+    skips = {}
+    for item in lock['files']:
+        if 'skip' in item['e6']:
+            reason = item['e6']['skip'].split(':')[0].split(' as ')[0]
+            skips[reason] = skips.get(reason, 0) + 1
+    return {'units': n, 'units_review_pending': sum(f['e6'].get('review') == 'pending' for f in lock['files'] if 'unit' in f['e6']),
+            'skipped': skips}
+
+
+REVIEW_FIELDS = ['rank', 'id', 'title', 'page', 'sheet', 'review', 'review_note', 'gender', 'age', 'topic', 'recording']
+
+
+def review_sheet(lock, cache, out):
+    """For people-level review: a five-frame contact sheet per verified opening and review.csv to fill in.
+    `review` takes ok, excluded or pending; `review_note` says why. Media stay in the cache."""
+    out = Path(out).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
+    cache = Path(cache).expanduser()
+    rows = []
+    for item in sorted(lock['files'], key=lambda f: f['shortlist']['rank']):
+        if not item.get('verified', {}).get('ok'):
+            continue
+        sheet = out / f'{item["id"]}.jpg'
+        if not sheet.is_file():
+            subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(cache / item['segment']['file']), '-vf',
+                            'fps=1/12,scale=384:-2,tile=5x1', '-frames:v', '1', str(sheet)], check=True)
+        rows.append({'rank': item['shortlist']['rank'], 'id': item['id'], 'title': item['title'].split(':', 1)[-1],
+                     'page': item['page'], 'sheet': sheet.name, 'review': item['shortlist'].get('review', 'pending'),
+                     'review_note': item['shortlist'].get('review_note', ''),
+                     **{k: item['shortlist'].get('tags', {}).get(k, '') for k in ('gender', 'age', 'topic', 'recording')}})
+    with (out / 'review.csv').open('w', encoding='utf-8-sig', newline='') as handle:
+        writer = csv.DictWriter(handle, fieldnames=REVIEW_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    return {'sheets': len(rows), 'csv': str(out / 'review.csv')}
+
+
+def apply_review(lock, csv_path):
+    """Read a filled review.csv back into the lock (shortlist.review, review_note, tags). Unknown values are refused."""
+    by_id = {f['id']: f for f in lock['files']}
+    changed = 0
+    with Path(csv_path).expanduser().open(encoding='utf-8-sig', newline='') as handle:
+        for row in csv.DictReader(handle):
+            item = by_id.get(row['id'])
+            if item is None:
+                raise SystemExit('REVIEW_UNKNOWN_ID: ' + row['id'])
+            review = (row.get('review') or 'pending').strip().lower()
+            if review not in ('ok', 'excluded', 'pending'):
+                raise SystemExit(f'REVIEW_VALUE_INVALID: {row["id"]}: {review} (use ok, excluded or pending)')
+            if review == 'excluded' and not (row.get('review_note') or '').strip():
+                raise SystemExit(f'REVIEW_NOTE_REQUIRED: {row["id"]}: say why it is excluded')
+            item['shortlist'].update(review=review, review_note=(row.get('review_note') or '').strip(),
+                                     tags={k: (row.get(k) or '').strip() for k in ('gender', 'age', 'topic', 'recording')})
+            changed += 1
+    return {'reviewed_rows': changed, 'by_review': {v: sum(f['shortlist'].get('review') == v for f in lock['files'])
+                                                    for v in ('ok', 'excluded', 'pending')}}
 
 
 def speech_share(path, window_s=1.0, frame_s=0.1):
@@ -143,17 +260,36 @@ def main(argv=None):
     s.add_argument('--registry', required=True)
     s.add_argument('--tag', default='E6-R0.11')
     s.add_argument('--per-source', type=int, default=40)
+    s.add_argument('--extend', action='store_true', help='keep existing ranks and append the remaining eligible candidates')
     v = sub.add_parser('verify')
     v.add_argument('--lock', required=True)
     v.add_argument('--cache', required=True)
+    u = sub.add_parser('units')
+    u.add_argument('--lock', required=True)
+    r = sub.add_parser('review-sheet')
+    r.add_argument('--lock', required=True)
+    r.add_argument('--cache', required=True)
+    r.add_argument('--out', required=True)
+    a = sub.add_parser('apply-review')
+    a.add_argument('--lock', required=True)
+    a.add_argument('--csv', required=True)
     args = parser.parse_args(argv)
     if args.command == 'shortlist':
         path = Path(args.registry)
         registry = json.loads(path.read_text(encoding='utf-8'))
-        report = shortlist(registry, args.tag, args.per_source)
+        report = extend(registry, args.tag) if args.extend else shortlist(registry, args.tag, args.per_source)
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from fetch import dump_registry
         path.write_text(dump_registry(registry), encoding='utf-8')
+    elif args.command in ('units', 'apply-review'):
+        path = Path(args.lock)
+        lock = json.loads(path.read_text(encoding='utf-8'))
+        report = units(lock) if args.command == 'units' else apply_review(lock, args.csv)
+        if args.command == 'apply-review':
+            report['units'] = units(lock)
+        path.write_text(json.dumps(lock, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    elif args.command == 'review-sheet':
+        report = review_sheet(json.loads(Path(args.lock).read_text(encoding='utf-8')), args.cache, args.out)
     else:
         path = Path(args.lock)
         lock = verify(json.loads(path.read_text(encoding='utf-8')), args.cache)

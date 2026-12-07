@@ -72,3 +72,79 @@ def test_slices_of_one_recording_count_once():
     report = select.shortlist(registry)
     assert report['shortlisted'] == 3 and report['reasons']['same-recording'] == 2
     assert {e['id'] for e in registry['candidates'] if 'shortlist' in e} == {'a1', 'a3', 'a5'}
+
+
+@pytest.mark.parametrize('a, b', [
+    ('File:武汉：健身热持续升温 大批女学员火力拳开.webm', 'File:武汉：健身热持续升温 大批女学员火力“拳”开.webm'),
+    ('File:20210213 中国哪里最有年味儿 洋教授眼中的中国年.webm', 'File:2021年2月13日 中国哪里最有年味儿？洋教授眼中的中国年.webm'),
+    ('File:COSCUP 2022 OpenStreetMap x Wikidata 02.webm', 'File:COSCUP_2022_OpenStreetMap_x_Wikidata_03.webm'),
+])
+def test_reuploads_that_differ_in_punctuation_or_date_style_are_one_recording(a, b):
+    assert select.recording({'title': a}) == select.recording({'title': b})
+
+
+def test_two_interviews_of_one_speaker_stay_apart():
+    assert select.recording({'title': 'File:徐卓一：初中开始训练 眼镜跨栏没掉过.webm'}) != \
+        select.recording({'title': 'File:徐卓一：期望成为奥运会110米栏前八的第二个中国人.webm'})
+
+
+def test_extending_the_shortlist_keeps_existing_ranks():
+    registry = {'candidates': [entry(f'a{k}', f'File:专访{"甲乙丙丁戊己庚辛壬癸"[k]}老师.webm', 'Category:News') for k in range(10)]
+                + [entry('d1', 'File:2021年2月13日 专访甲老师.webm', 'Category:News')]}
+    select.shortlist(registry, per_source=4)
+    before = {e['id']: e['shortlist']['rank'] for e in registry['candidates'] if 'shortlist' in e}
+    report = select.extend(registry)
+    after = {e['id']: e['shortlist']['rank'] for e in registry['candidates'] if 'shortlist' in e}
+    assert all(after[i] == r for i, r in before.items()), 'fetched openings keep their place'
+    assert sorted(after.values()) == list(range(1, len(after) + 1)) and report['appended'] == len(after) - len(before)
+    assert len(after) == 10, 'the re-upload of 专访甲老师 with a date prefix is not added as a new recording'
+
+
+def test_units_take_verified_unique_reviewed_files_in_rank_order():
+    def item(eid, rank, title, ok=True, review='pending'):
+        return {'id': eid, 'title': title, 'shortlist': {'rank': rank, 'review': review}, 'verified': {'ok': ok}}
+    lock = {'files': [item('c3', 3, 'File:2021年2月13日 洋教授眼中的中国年.webm'), item('c1', 1, 'File:洋教授眼中的中国年.webm', ok=False),
+                      item('c2', 2, 'File:20210213 洋教授眼中的中国年.webm'), item('c4', 4, 'File:专访乙.webm', review='excluded'),
+                      item('c5', 5, 'File:专访丙.webm', review='ok')]}
+    report = select.units(lock)
+    e6 = {f['id']: f['e6'] for f in lock['files']}
+    assert e6['c1'] == {'skip': 'verify failed'} and e6['c2']['unit'] == 1 and e6['c3'] == {'skip': 'same recording as c2'}
+    assert e6['c4']['skip'].startswith('excluded by review') and e6['c5'] == {'unit': 2, 'review': 'ok'}
+    assert report['units'] == 2 and report['units_review_pending'] == 1
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='ffmpeg required')
+def test_review_sheets_and_filled_reviews_flow_back_into_the_units(tmp_path):
+    import csv
+    cache = tmp_path / 'cache'
+    cache.mkdir()
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x180:r=25:d=60', '-c:v', 'libx264',
+                    '-pix_fmt', 'yuv420p', str(cache / 'a.mp4')], check=True)
+
+    def item(eid, rank, title, ok=True):
+        return {'id': eid, 'title': title, 'page': 'https://commons.wikimedia.org/wiki/' + title, 'segment': {'file': 'a.mp4'},
+                'shortlist': {'rank': rank, 'review': 'pending'}, 'verified': {'ok': ok}}
+    lock = {'files': [item('c1', 1, 'File:专访甲.webm'), item('c2', 2, 'File:专访乙.webm'), item('c3', 3, 'File:专访丙.webm', ok=False)]}
+    report = select.review_sheet(lock, cache, tmp_path / 'review')
+    assert report['sheets'] == 2 and (tmp_path / 'review' / 'c1.jpg').is_file() and not (tmp_path / 'review' / 'c3.jpg').exists()
+    path = tmp_path / 'review' / 'review.csv'
+    with path.open(encoding='utf-8-sig', newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    rows[0].update(review='excluded', review_note='知名运动员，未获授权')
+    rows[1].update(review='ok', gender='女', topic='知识')
+    with path.open('w', encoding='utf-8-sig', newline='') as handle:
+        writer = csv.DictWriter(handle, fieldnames=select.REVIEW_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    select.apply_review(lock, path)
+    select.units(lock)
+    e6 = {f['id']: f['e6'] for f in lock['files']}
+    assert e6['c1']['skip'].startswith('excluded by review') and e6['c2'] == {'unit': 1, 'review': 'ok'}
+    assert lock['files'][1]['shortlist']['tags']['topic'] == '知识'
+    rows[1].update(review='maybe')
+    with path.open('w', encoding='utf-8-sig', newline='') as handle:
+        writer = csv.DictWriter(handle, fieldnames=select.REVIEW_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    with pytest.raises(SystemExit, match='REVIEW_VALUE_INVALID'):
+        select.apply_review(lock, path)

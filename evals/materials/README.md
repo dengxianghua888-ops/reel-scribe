@@ -9,7 +9,7 @@ E6 的首段素材（R0.11）、E7 的片段与 `zh-cut-truth` 都只用公开�
 | 文件 | 做什么 |
 | --- | --- |
 | [fetch.py](fetch.py) | `discover` 列出分类（含子分类，`--depth` 控制层数）里的视频，`check` 按 Commons 元数据判许可（每次请求查 50 个），`openings` 只下载文件开头一段并切出首段（E6 R0.11 用），`fetch` 下载整个文件；都写锁文件 |
-| [select.py](select.py) | `shortlist` 按 [resources.md](../resources.md) §四 选 E6 首段候选（许可只要 CC0、公有领域、CC BY；1–10 分钟；单人讲述；排除题材；同一录制只算一条；每个来源设上限；人物层面待组织者核对），`verify` 在下载的首段上核对正脸占比与人声占比 |
+| [select.py](select.py) | `units` 从锁文件按名次取 E6 单元（核对通过、未被核对排除、每段录制一条）；`review-sheet` 为每条通过的首段出一张 5 帧缩略图和一张核对表，`apply-review` 把填好的核对表写回锁文件；`shortlist` 按 [resources.md](../resources.md) §四 选 E6 首段候选（许可只要 CC0、公有领域、CC BY；1–10 分钟；单人讲述；排除题材；同一录制只算一条；每个来源设上限；人物层面待组织者核对），`verify` 在下载的首段上核对正脸占比与人声占比 |
 | [registry.json](registry.json) | 候选登记：分类来源、用途、许可判定、媒体地址、时长与分辨率、短名单名次 |
 
 Wikimedia 的接口礼节：User-Agent 带运维者联系方式（`COMMONS_USER_AGENT`）；请求串行，间隔 3 秒（`COMMONS_PAUSE_S`）；遇到 429 先按服务器给的 Retry-After 等，没给就等 60 秒、每次加倍，同一请求最多等三次，仍是 429 就停下。User-Agent 在重试之间不变。传输用 curl：2026-12-06 同一 User-Agent 下 Python urllib 得到 429、curl 得到 200。
@@ -23,6 +23,10 @@ python3 evals/materials/select.py shortlist --registry evals/materials/registry.
 python3 evals/materials/fetch.py openings --registry evals/materials/registry.json --cache ~/eval-media --seconds 60 \
     --limit 36 --lock evals/materials/materials.lock.json
 python3 evals/materials/select.py verify --lock evals/materials/materials.lock.json --cache ~/eval-media
+python3 evals/materials/select.py units --lock evals/materials/materials.lock.json
+python3 evals/materials/select.py review-sheet --lock evals/materials/materials.lock.json --cache ~/eval-media --out ~/eval-media/review
+#   填好 ~/eval-media/review/review.csv（review 填 ok、excluded 或 pending；excluded 要写理由）后：
+python3 evals/materials/select.py apply-review --lock evals/materials/materials.lock.json --csv ~/eval-media/review/review.csv
 python3 evals/e7/clips.py --lock evals/materials/materials.lock.json --cache ~/eval-media --out ~/eval-media/e7-clips \
     --config-out ~/eval-media/e7-clean.json
 ```
@@ -38,6 +42,8 @@ python3 evals/e7/clips.py --lock evals/materials/materials.lock.json --cache ~/e
 | 许可核对 | 2,538 条全部有许可且在允许范围内：CC BY 3.0 1,819、CC BY 4.0 586、公有领域 105、CC BY-SA 27、CC BY 2.5 1（Commons 本身不收 NC、ND） |
 | E6 首段短名单（`select.py`，[resources.md](../resources.md) §四） | 合格 90 条（满足 R0.11“候选不少于 90 条且许可已核”）；淘汰原因：不是单人讲述 1,061、题材排除 942、时长 402、BY-SA 27、分辨率 15、同一录制 1。每个来源分类最多 60 条，入短名单 63 条，时长 62–530 秒，均值 217 秒；人物层面的核对（未获授权的公众人物、未成年人）与覆盖标签待组织者 |
 | 下载首段 | 2026-12-07 在本地网络运行，下载 48 条，核对通过 27 条、未通过 21 条（正脸占比低于 0.6 共 21 条，人声占比低于 0.6 共 0 条）。60 秒首段 MP4 共 874,232,484 字节，锁文件记录的源首段共 1,364,105,840 字节。 |
+| 短名单补全与重复（2026-12-07） | 同一录制的判定改为忽略开头日期、标点与空格后，短名单里发现两对重复上传（commons-2077 与 2078、1079 与 1137），名次靠后的标 `duplicate_of`；`shortlist --extend` 保留已有名次 1–63，把其余合格候选按种子顺序接在 64–89 |
+| E6 单元（`select.py units`） | 按名次取核对通过、未被核对排除、每段录制一条：**25 个单元**，全部待人物核对。仅按标题看，其中多条是知名人物或新闻报道而非单人口播，核对后可能不足 24，需要用 49–89 名补位 |
 
 接下来二选一：在另一网络（运维者自己的机器）上跑 `openings` 与 `select.py verify`，约 36 条 × 10–25 MB；或由运维者写信给 noc@wikimedia.org 说明用途、数量与节奏，商定后再在云端跑。短名单与锁文件格式不变，两种方式的结果相同。
 <!-- status:end --><!-- status:end -->
