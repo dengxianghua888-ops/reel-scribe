@@ -8,6 +8,35 @@ E6 问“风格包是否胜过基线”（[05 章](../../docs/architecture-v2/05
 - 它的素材画像（`material-profile/1`）：风格包编译要用的信号、人脸框；
 - 一句用户原话（只给 B1-A）与目标画幅。
 
+## 素材准备：`prepare.py`
+
+R0.11 的首段（[锁文件](../materials/materials.lock.json)里的 E6 单元）先要变成上面三样输入。每一步都可中断重跑，在存放首段媒体的机器上运行：
+
+| 步骤 | 做什么 | 产出（`<out>/<素材>/`） |
+| --- | --- | --- |
+| `locks` | 为本地转写原子写模型锁（放进模型目录）与环境锁 | `asr-model.lock.json`、环境锁 |
+| `transcribe` | `speech-transcribe-local`：faster-whisper，中文，词级时间；未经人听 | `asr/transcript.json` |
+| `prompts`、`observe` | 内容观察的提示词；`observe` 经 `--host-command` 调宿主作答，校验通过才保存，也可手工放入答案 | `observe.prompt.md`、`observations.json` |
+| `build` | 剪辑结果、作品库、信号、人脸、画像、风格路由与分配 | `state/`（首段副本与作品库）、`profile.json`、`route.json`、`prepared.json` |
+
+```sh
+python3 evals/e6/prepare.py transcribe --lock evals/materials/materials.lock.json --cache ~/eval-media --out ~/eval-media/e6 \
+    --model-lock <模型目录>/asr-model.lock.json --environment-lock ~/eval-media/e6/asr-environment.lock.json
+python3 evals/e6/prepare.py observe --lock evals/materials/materials.lock.json --out ~/eval-media/e6 --host-command '["claude","-p"]'
+python3 evals/e6/prepare.py build --lock evals/materials/materials.lock.json --cache ~/eval-media --out ~/eval-media/e6
+```
+
+`build` 的规则：
+
+- **剪辑结果**：一个片段，从第一个词前 0.25 秒到“留够 30 秒的最后一个完整句”后 0.35 秒，取整帧。首段按固定时长截取，结尾常在半句里，所以不取最后一个词。字幕按句末标点、逗号、0.4 秒以上的停顿与 18 字切条，去掉两端标点、句内逗号换空格；样式就是 B1-P 的 `cap-baseline-plain`，B1-A 从与 B1-P 相同的起点开始。
+- **信号**：数值与规格对由规则抽取（`runtime/content_signals.py`）；主张、转折、引语、限制、强调词等是模型观察（`content-observations/1`，带模型身份与置信度，只作候选）。没有答案时只有规则信号：依赖模型观察的指标（论证占比等）不写而不是记 0，需要主张的观点大字随之不合格。
+- **人脸**：每秒一帧，取最大的正脸（OpenCV Haar 级联，`runtime/subject_zones.py`）；按头肩宽（脸宽的 3 倍）看左右哪侧空出三成画面；正脸出现在不到一半的帧里时不判断空侧。检测框不是真值，遮挡仍要看成片。
+- **分配**：`style-route` 对全部包求资格与适配分；资格为 `eligible` 或 `eligible-degraded` 且适配分不低于 0.35 的包分到这条素材（预注册第 3 节）。
+- **汇总**：`<out>/prepared.json`（每条素材的信号数、人脸、派生指标、各包结论，以及每个包分到几条素材）、`<out>/materials.json`（给 `b1a.py`）、`<out>/arms.sh`（每条素材一行 `arms.py`，只带分到的包）。这几份带本机路径；`--summary-out evals/e6/prepared.summary.json` 另写一份不含路径与转写文本的摘要，可以提交。
+- 正式运行加 `--reviewed-only`：只用人物层面核对为 ok 的单元。
+
+所有素材用同一句用户原话（`BRIEF`）与同一目标（`GOAL = explain`），画幅按素材本身：首段没有真实的用户请求，逐条编写的措辞会在素材之间引入实验不测的差别。
+
 ## B1-P 与各包：`arms.py`
 
 ```sh
@@ -38,7 +67,7 @@ python3 evals/e6/arms.py --store m01/work.sqlite3 --version <版本> --profile m
 
 ## 字体
 
-B1-P 字幕是思源黑体 Medium，即 Noto Sans CJK SC Medium（OFL-1.1；Debian/Ubuntu 的 `fonts-noto-cjk-extra`）。找不到时脚本拒绝运行；`--allow-font-substitute` 改用 Regular，并在 `arms.json` 的 `deviations` 里写明“不可作 E6 正式数据”，只供试跑。
+B1-P 字幕是思源黑体 Medium，即 Noto Sans CJK SC Medium（OFL-1.1；Debian/Ubuntu 的 `fonts-noto-cjk-extra`）。定义里的路径之外，脚本也在 macOS 的用户与系统字体目录、Homebrew 字体目录里按文件名找同一字面（`NotoSansCJK-Medium.ttc`、`NotoSansCJKsc-Medium.otf`）。找不到时脚本拒绝运行；`--allow-font-substitute` 改用 Regular，并在 `arms.json` 的 `deviations` 里写明“不可作 E6 正式数据”，只供试跑。
 
 ## B1-A：`b1a.py`
 
@@ -59,4 +88,4 @@ python3 evals/harness/run.py runs/E6/b1a/manifest.json --out runs/E6/b1a/runs
 - B1-A 的工具面：MCP 服务的隐藏列表 `EDITING_SKILL_HIDE_TOOLS` 去掉 `style_search`、`style_card`、`guide_search`，列出、说明、调用（含 `invoke`）都不可得；
 - B1-A 能用组件：`invoke style_components` 看可用组件，`edit_apply` 的 `add_component` 直接加入，检查与包相同。
 
-每条素材的用户原话与目标画幅来自 R0.11 素材清单。
+用户原话与目标画幅由 `prepare.py` 写进 `materials.json`：原话各条相同（见上文“素材准备”），画幅按素材。

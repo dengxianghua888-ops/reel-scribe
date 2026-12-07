@@ -45,6 +45,12 @@ import write_channel  # noqa: E402
 
 DEFINITION = Path(__file__).resolve().parent / 'b1p.json'
 REGULAR = ('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 'Noto Sans CJK SC')
+# Where else the same Noto Sans CJK faces are installed (macOS user and system fonts, Homebrew casks, other
+# Linux layouts). Only Noto file names: the family names in the definition must match the font itself.
+FONT_DIRS = ('~/Library/Fonts', '/Library/Fonts', '/opt/homebrew/share/fonts', '/usr/local/share/fonts', '/usr/share/fonts',
+             '~/.local/share/fonts', '~/.fonts')
+MEDIUM_NAMES = ('NotoSansCJK-Medium.ttc', 'NotoSansCJKsc-Medium.otf')
+REGULAR_NAMES = ('NotoSansCJK-Regular.ttc', 'NotoSansCJKsc-Regular.otf')
 
 
 class ArmError(Exception):
@@ -59,15 +65,29 @@ def load_definition(path=DEFINITION):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
-def baseline_font(definition, allow_substitute=False):
+def find_font(names, dirs=FONT_DIRS):
+    for folder in dirs:
+        root = Path(folder).expanduser()
+        if root.is_dir():
+            for name in names:
+                found = sorted(root.rglob(name))
+                if found:
+                    return str(found[0])
+    return None
+
+
+def baseline_font(definition, allow_substitute=False, dirs=FONT_DIRS):
     """(font ref, family, deviation or None). The Medium face is required unless a substitute is allowed."""
     caption = definition['captions']
-    for candidate in caption['font_files']:
-        if Path(candidate).is_file():
-            return {'path': candidate, 'sha256': runtime.sha256(candidate)}, caption['font_family'], None
+    medium = next((c for c in caption['font_files'] if Path(c).is_file()), None) or find_font(MEDIUM_NAMES, dirs)
+    if medium:
+        return {'path': medium, 'sha256': runtime.sha256(medium)}, caption['font_family'], None
     if not allow_substitute:
-        raise ArmError('BASELINE_FONT_MISSING: ' + caption['font_note'])
-    path, family = REGULAR
+        raise ArmError('BASELINE_FONT_MISSING: ' + caption['font_note'] + '；macOS 可装 Noto Sans CJK SC（brew install --cask font-noto-sans-cjk-sc）')
+    path = REGULAR[0] if Path(REGULAR[0]).is_file() else find_font(REGULAR_NAMES, dirs)
+    if not path:
+        raise ArmError('BASELINE_FONT_MISSING: neither the Medium nor the Regular Noto Sans CJK face was found')
+    family = REGULAR[1]
     return ({'path': path, 'sha256': runtime.sha256(path)}, family,
             f'字体替代：{family} Regular 代替 {caption["font_family"]}（--allow-font-substitute）；结果不可作 E6 正式数据')
 
