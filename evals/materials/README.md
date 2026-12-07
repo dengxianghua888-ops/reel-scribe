@@ -45,5 +45,5 @@ python3 evals/e7/clips.py --lock evals/materials/materials.lock.json --cache ~/e
 | 短名单补全与重复（2026-12-07） | 同一录制的判定改为忽略开头日期、标点与空格后，短名单里发现两对重复上传（commons-2077 与 2078、1079 与 1137），名次靠后的标 `duplicate_of`；`shortlist --extend` 保留已有名次 1–63，把其余合格候选按种子顺序接在 64–89 |
 | E6 单元（`select.py units`） | 按名次从 46 条通过核对的首段中排除 2 条重复录制，保留 **44 个单元**，全部待人物核对。 |
 
-接下来二选一：在另一网络（运维者自己的机器）上跑 `openings` 与 `select.py verify`，约 36 条 × 10–25 MB；或由运维者写信给 noc@wikimedia.org 说明用途、数量与节奏，商定后再在云端跑。短名单与锁文件格式不变，两种方式的结果相同。
-<!-- status:end --><!-- status:end -->
+接下来：组织者按 `select.py review-sheet` 生成的缩略图与核对表做人物层面核对（未获授权的公众人物、未成年人）并填覆盖标签，`apply-review` 写回后重跑 `units`；之后按 [E6 素材准备](../e6/README.md#素材准备preparepy)转写、建库与分配风格包。
+<!-- status:end -->
