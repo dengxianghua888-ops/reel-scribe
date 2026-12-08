@@ -1,8 +1,8 @@
 {
  "schema": "coverage-baseline/1",
- "commit": "6da266601e468bf78864671478fd00d8e69e7bef",
- "measured_at": "2026-12-08T13:45:45+00:00",
- "python": "3.13.18",
+ "commit": "6a26d426718927f5dc5506396a540718ee493d32",
+ "measured_at": "2026-12-08T14:55:04+00:00",
+ "python": "3.12.16",
  "coverage": "7.6.10",
  "platform": "Linux",
  "pytest_args": [
@@ -13,39 +13,37 @@
   "tests/editor_adapters",
   "tests/media_import",
   "tests/benchmark",
-  "tests/evaluation_cases",
-  "--deselect",
-  "tests/packaging/test_coverage_baseline.py::test_the_recorded_baseline_is_well_formed"
+  "tests/evaluation_cases"
  ],
  "pytest_exit_code": 0,
- "seconds": 2529,
+ "seconds": 1684,
  "measured_files": {
-  "repository": 113,
+  "repository": 114,
   "copies_verified": 131,
   "copies_deleted_unverified": 10,
   "copies_modified_skipped": 0,
-  "other_files": 22
+  "other_files": 19
  },
  "totals": {
   "all": {
-   "statements": 21739,
-   "missing": 3541,
-   "percent": 83.7
+   "statements": 21781,
+   "missing": 3637,
+   "percent": 83.3
   },
   "runtime": {
    "statements": 15479,
-   "missing": 2247,
-   "percent": 85.5
+   "missing": 2309,
+   "percent": 85.1
   },
   "evals": {
    "statements": 2757,
-   "missing": 518,
-   "percent": 81.2
+   "missing": 533,
+   "percent": 80.7
   },
   "scripts": {
-   "statements": 2073,
-   "missing": 448,
-   "percent": 78.4
+   "statements": 2115,
+   "missing": 467,
+   "percent": 77.9
   },
   "tools": {
    "statements": 1430,
@@ -141,8 +139,8 @@
   },
   "runtime/component_render.py": {
    "statements": 166,
-   "missing": 18,
-   "percent": 89.2
+   "missing": 52,
+   "percent": 68.7
   },
   "runtime/content_signals.py": {
    "statements": 233,
@@ -241,8 +239,8 @@
   },
   "runtime/html_render.py": {
    "statements": 96,
-   "missing": 10,
-   "percent": 89.6
+   "missing": 36,
+   "percent": 62.5
   },
   "runtime/local_undo.py": {
    "statements": 212,
@@ -341,8 +339,8 @@
   },
   "runtime/style_apply.py": {
    "statements": 190,
-   "missing": 19,
-   "percent": 90.0
+   "missing": 20,
+   "percent": 89.5
   },
   "runtime/style_pack_compile.py": {
    "statements": 311,
@@ -361,8 +359,8 @@
   },
   "runtime/style_route.py": {
    "statements": 218,
-   "missing": 10,
-   "percent": 95.4
+   "missing": 11,
+   "percent": 95.0
   },
   "runtime/subject_zones.py": {
    "statements": 67,
@@ -446,8 +444,8 @@
   },
   "evals/e7/clips.py": {
    "statements": 81,
-   "missing": 23,
-   "percent": 71.6
+   "missing": 38,
+   "percent": 53.1
   },
   "evals/e7/inject.py": {
    "statements": 126,
@@ -549,6 +547,11 @@
    "missing": 4,
    "percent": 93.1
   },
+  "scripts/check_new_code_style.py": {
+   "statements": 42,
+   "missing": 22,
+   "percent": 47.6
+  },
   "scripts/check_plugin_surface.py": {
    "statements": 92,
    "missing": 7,
@@ -556,8 +559,8 @@
   },
   "scripts/coverage_baseline.py": {
    "statements": 136,
-   "missing": 55,
-   "percent": 59.6
+   "missing": 52,
+   "percent": 61.8
   },
   "scripts/drama_tools.py": {
    "statements": 64,

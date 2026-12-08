@@ -3,6 +3,7 @@
 
   python3 scripts/coverage_baseline.py run --out DIR [-- PYTEST ARGS]
   python3 scripts/coverage_baseline.py compare CURRENT.json [--baseline PATH] [--strict]
+  python3 scripts/coverage_baseline.py adopt JOB.log [--baseline PATH]
 
 run creates DIR (it must not exist), makes a virtual environment there that sees the installed packages, and puts
 a .pth hook in it. Every Python process started with that interpreter is measured, including `python -I` children
@@ -14,6 +15,10 @@ counted separately. Writes DIR/coverage.json (schema coverage-baseline/1) and re
 
 compare lists the modules whose percentage fell below the baseline. It only reports and exits 0; CI records the
 numbers and does not gate on them. --strict exits 1 when a stage-1 module (STAGE_1) fell.
+
+adopt takes the record that the CI job coverage-record prints into its log (gh api .../actions/jobs/ID/logs) and
+writes it as the baseline. The baseline comes from CI: CI skips the tests that need optional renderers, so a local
+record measures more and would flag drops on every CI run.
 """
 import argparse
 import datetime
@@ -22,6 +27,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import time
@@ -180,6 +186,19 @@ def compare(current, baseline):
             'drops': drops, 'new_modules': sorted(set(current['modules']) - set(baseline['modules']))}
 
 
+def record_from_log(text):
+    """The coverage.json that coverage-record prints between ::group::coverage.json and ::endgroup::."""
+    lines = [re.sub(r'^\d{4}-\d\d-\d\dT[\d:.]+Z ', '', line) for line in text.splitlines()]
+    start = next((i for i, line in enumerate(lines) if line.endswith('[group]coverage.json')), None)
+    if start is None:
+        raise ValueError('RECORD_NOT_IN_LOG: no coverage.json group in this log')
+    end = next(i for i in range(start + 1, len(lines)) if lines[i].endswith('[endgroup]'))
+    record = json.loads('\n'.join(lines[start + 1:end]))
+    if record.get('schema') != SCHEMA or record.get('pytest_exit_code') != 0:
+        raise ValueError('RECORD_NOT_USABLE: wrong schema or failing tests')
+    return record
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = parser.add_subparsers(dest='command', required=True)
@@ -190,7 +209,15 @@ def main(argv=None):
     p.add_argument('current')
     p.add_argument('--baseline', default=str(BASELINE))
     p.add_argument('--strict', action='store_true', help='exit 1 when a stage-1 module fell below the baseline')
+    p = sub.add_parser('adopt')
+    p.add_argument('log', help='log of a coverage-record CI job')
+    p.add_argument('--baseline', default=str(BASELINE))
     args = parser.parse_args(argv)
+    if args.command == 'adopt':
+        record = record_from_log(Path(args.log).read_text(encoding='utf-8', errors='replace'))
+        Path(args.baseline).write_text(json.dumps(record, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        print(json.dumps({'baseline': args.baseline, 'commit': record['commit'], 'totals': record['totals']}, indent=1))
+        return 0
     if args.command == 'run':
         return run(args.out, [a for a in args.pytest_args if a != '--'])
     result = compare(json.loads(Path(args.current).read_text(encoding='utf-8')),

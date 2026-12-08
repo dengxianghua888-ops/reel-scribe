@@ -61,6 +61,25 @@ def test_compare_lists_drops_and_only_strict_mode_fails_on_stage_1(tmp_path):
     assert coverage_baseline.main(['compare', str(paths[0]), '--baseline', str(paths[1]), '--strict']) == 1
 
 
+def test_adopt_reads_the_record_from_a_ci_job_log(tmp_path):
+    record = {'schema': coverage_baseline.SCHEMA, 'commit': 'abc', 'pytest_exit_code': 0,
+              'totals': {'all': {'statements': 2, 'missing': 1, 'percent': 50.0}}, 'modules': {}}
+    body = json.dumps(record, indent=1).splitlines()
+    log = '\n'.join(['2026-12-08T14:25:06.8390676Z {"drops": []}',
+                     '2026-12-08T14:25:06.8400000Z ##[group]coverage.json',
+                     *(f'2026-12-08T14:25:06.84{i:05d}Z {line}' for i, line in enumerate(body)),
+                     '2026-12-08T14:25:06.8500000Z ##[endgroup]'])
+    (tmp_path / 'job.log').write_text(log, encoding='utf-8')
+    target = tmp_path / 'baseline.json'
+    assert coverage_baseline.main(['adopt', str(tmp_path / 'job.log'), '--baseline', str(target)]) == 0
+    assert json.loads(target.read_text(encoding='utf-8')) == record
+    with pytest.raises(ValueError, match='RECORD_NOT_IN_LOG'):
+        coverage_baseline.record_from_log('2026-12-08T14:25:06.8390676Z nothing here')
+    failing = log.replace('"pytest_exit_code": 0', '"pytest_exit_code": 1')
+    with pytest.raises(ValueError, match='RECORD_NOT_USABLE'):
+        coverage_baseline.record_from_log(failing)
+
+
 def test_the_recorded_baseline_is_well_formed():
     baseline = json.loads(coverage_baseline.BASELINE.read_text(encoding='utf-8'))
     assert baseline['schema'] == coverage_baseline.SCHEMA and baseline['pytest_exit_code'] == 0
