@@ -55,19 +55,33 @@ jobs:
   # R0.20: evaluation runs happen on macOS. Fonts come from Homebrew casks under ~/Library/Fonts, FFmpeg from
   # Homebrew, paths from a different home layout; these tests cover the media, font and path handling the E6, E7
   # and R0.7 scripts depend on. Target: under 15 minutes.
+  # Homebrew's `ffmpeg` bottle is built without libass and freetype, so it has no ass, subtitles or drawtext filter
+  # (caption burning, the caption layout check and E7 injection need them). `ffmpeg-full` has them; its bin directory
+  # goes first on PATH because it may be keg-only.
   macos-evaluation-scripts:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install FFmpeg and Noto Sans CJK SC
+      - name: Install FFmpeg (full build) and Noto Sans CJK SC
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: brew install ffmpeg && brew install --cask font-noto-sans-cjk-sc
+        run: |
+          brew install ffmpeg-full
+          brew install --cask font-noto-sans-cjk-sc
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+      - name: Check that FFmpeg has the caption filters
+        run: |
+          command -v ffmpeg ffprobe
+          ffmpeg -hide_banner -version | head -1
+          ffmpeg -hide_banner -filters > "${RUNNER_TEMP}/filters.txt"
+          for name in ass subtitles drawtext; do
+            grep -Eq "^ *[A-Z.|]{2,3} +${name} " "${RUNNER_TEMP}/filters.txt" || { echo "FFmpeg lacks the ${name} filter"; exit 1; }
+          done
       - name: Install test dependencies
         run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 jsonschema==4.26.0 opencv-python-headless==4.10.0.84
       - name: Media, font and path regressions for the evaluation scripts
