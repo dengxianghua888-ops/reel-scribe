@@ -4,9 +4,9 @@
  "prereg": "evals/prereg/R0.7.md",
  "repeats": 3,
  "fixed": {
-  "model": "开工前填写",
-  "reasoning": "开工前填写",
-  "host": "开工前填写",
+  "model": "开工前填写（写死在专用 CODEX_HOME 的配置里）",
+  "reasoning": "开工前填写（同上）",
+  "host": "Codex CLI（Codex App 自带）exec --json，版本开工前填写",
   "toolset": "现行 3 个 MCP 工具（run_operation）",
   "entry_skill": "开工当日提交"
  },
@@ -18,10 +18,18 @@
    "{run_dir}"
   ],
   "command": [
-   "开工前替换为宿主的无界面命令：在 {workdir} 中运行，读取 {prompt_file} 作为委托，加载影述插件与 MCP"
+   "sh",
+   "-c",
+   "exec \"$EVAL_CODEX_BIN\" exec --json --skip-git-repo-check --sandbox workspace-write \"$(cat \"$1\")\"",
+   "sh",
+   "{prompt_file}"
   ],
+  "env": {
+   "EVAL_CODEX_BIN": "本机填写，只写在未入库的 R0.7.manifest.local.json",
+   "CODEX_HOME": "本机填写，只写在未入库的 R0.7.manifest.local.json"
+  },
   "timeout_s": 900,
-  "usage": "codex-jsonl 或 claude-json，按所选宿主"
+  "usage": "codex-jsonl"
  },
  "arms": [
   {
