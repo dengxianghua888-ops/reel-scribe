@@ -77,7 +77,12 @@ jobs:
         run: python scripts/coverage_baseline.py run --out "${RUNNER_TEMP}/coverage"
       - name: Compare with the baseline (report only)
         if: always()
-        run: python scripts/coverage_baseline.py compare "${RUNNER_TEMP}/coverage/coverage.json" | tee "${RUNNER_TEMP}/coverage/compare.json"
+        run: |
+          python scripts/coverage_baseline.py compare "${RUNNER_TEMP}/coverage/coverage.json" | tee "${RUNNER_TEMP}/coverage/compare.json"
+          # The record also goes to the log, which stays readable where artifact storage is not.
+          echo "::group::coverage.json"
+          cat "${RUNNER_TEMP}/coverage/coverage.json"
+          echo "::endgroup::"
       - name: Preserve the coverage record
         if: always()
         uses: actions/upload-artifact@v7
