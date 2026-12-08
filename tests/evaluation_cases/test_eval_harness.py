@@ -1,5 +1,7 @@
 """H4 batch runner: isolation, repeats, full denominator, usage parsing."""
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import sys
@@ -89,6 +91,14 @@ class EvalHarness(unittest.TestCase):
         (out / 'old').write_text('x')
         with self.assertRaisesRegex(harness.HarnessError, 'OUTPUT_NOT_EMPTY'):
             harness.run(self.manifest(['ok']), out)
+
+    def test_hash_state_needs_no_output_directory(self):
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(harness.main(['--hash-state', str(self.state)]), 0)
+        self.assertEqual(printed.getvalue().strip(), harness.tree_sha256(self.state))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            harness.main([str(self.manifest(['ok']))])
 
 
 class UsageParsers(unittest.TestCase):

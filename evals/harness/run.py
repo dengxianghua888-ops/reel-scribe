@@ -233,13 +233,15 @@ def run(manifest_path, out):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("manifest")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("manifest", help="the run manifest, or with --hash-state the initial-state directory")
+    ap.add_argument("--out", help="empty output directory (required unless --hash-state)")
     ap.add_argument("--hash-state", action="store_true", help="print the tree_sha256 of a directory and exit")
     args = ap.parse_args(argv)
     if args.hash_state:
         print(tree_sha256(args.manifest))
         return 0
+    if not args.out:
+        ap.error("--out is required")
     try:
         _, summary = run(args.manifest, args.out)
     except HarnessError as exc:
