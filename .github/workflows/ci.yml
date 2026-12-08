@@ -28,12 +28,15 @@ jobs:
         run: python scripts/verify_library.py structure
   runtime-and-packages:
     runs-on: ubuntu-latest
+    # Normally about 25 minutes; on 2026-12-08 an apt mirror hang kept the install step running for an hour.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install local media tools
+        timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
       - name: Install test dependencies
         run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 ruff==0.16.8 pydantic==2.14.1 PyYAML==6.0.3 opencolorio==2.6.0 jsonschema==4.26.0 coverage==7.6.10
@@ -68,6 +71,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install local media tools
+        timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
       - name: Install test dependencies
         run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 pydantic==2.14.1 PyYAML==6.0.3 opencolorio==2.6.0 jsonschema==4.26.0 coverage==7.6.10
