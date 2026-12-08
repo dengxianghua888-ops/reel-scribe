@@ -52,6 +52,8 @@ jobs:
         run: |
           python -m ruff check runtime scripts tests --select F821,F822,F823,E9,F401,F841
           python -m ruff check tools/editor-adapters --select F821,F822,F823,E9
+      - name: Stricter checks for files outside the legacy list (R1.17)
+        run: python scripts/check_new_code_style.py
   # R1.16: line coverage of the runtime-and-packages tests, counting subprocesses and the packaging tests' relocated
   # copies. Recorded only: coverage.json and the comparison with the committed baseline are uploaded, and stage-1
   # modules that fall below it get a warning annotation. Nothing gates on the numbers. Branch pushes only, so a pull
