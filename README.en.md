@@ -25,6 +25,8 @@ Read the footage · plan the cut · grade, caption and mix step by step · chang
 
 **Reel Scribe (影述)** is a video editing skill library for AI agents. It turns an editor's know-how into workflows and operations an agent can run: cut talking-head videos, make film recaps, shape interviews, grade and caption. Hand it over in one sentence.
 
+> **Still experimental.** The workflows and operations run locally, but whether the results are good has not yet been tested on real footage or with viewers: the editing judgment in all 17 scenario workflows is unvalidated; of the 51 operations, 43 have automated tests on synthetic media and 8 are still experimental; the style cards are written but not evaluated. Evaluation is being prepared for two lines only, talking-head editing and local revision. See the [scenario table](#-editing-scenarios) for where the work goes and the [development status](docs/development-status.md) (Chinese) for details.
+
 - 🎬 **Editing judgment, not just filters**
   - 17 scenario workflows encode the decisions themselves: keep the argument and the pauses in a talk, protect the reveal order in a thriller recap, let viewers keep up with a tutorial.
   - The agent understands the footage and proposes a plan before it touches anything.
@@ -89,17 +91,26 @@ Font, size, color, margins and safe area follow the parameters, and the font fil
 
 ## 🧭 Editing scenarios
 
-| You want to | The agent pays special attention to | Entry |
-|---|---|---|
-| Cut talks and explainers | Removing slips and repeats while keeping the argument, meaning and natural pauses | [Speech edit](workflows/raven-speech-edit/SKILL.md) |
-| Recap a film or series | Characters and causality, reveal order, key scenes, narration vs. original sound | [Film recap](workflows/raven-film-recap/SKILL.md) |
-| Write or revise short dramas | Character goals, state across scenes, storyboards, targeted fixes | [Drama production](workflows/raven-drama-production/SKILL.md) |
-| Make tutorials and courses | Steps, screen focus, caption readability and pacing | [Software tutorial](workflows/raven-software-tutorial/SKILL.md) · [Course and meeting](workflows/raven-course-meeting/SKILL.md) |
-| Edit interviews and multicam | Question and answer, speakers, camera sync and reaction shots | [Interview and multicam](workflows/raven-interview-multicam/SKILL.md) |
-| Cut vlogs, events, documentaries | Turning loose footage into events, journeys and emotional arcs | [Vlog](workflows/raven-vlog-journey/SKILL.md) · [Event highlights](workflows/raven-event-highlights/SKILL.md) · [Documentary](workflows/raven-documentary-story/SKILL.md) |
-| Revise a finished cut, make versions | Changing only the named captions, audio or picture; pacing and aspect ratio | [Local revision](workflows/raven-local-revision/SKILL.md) · [Pacing](workflows/raven-pacing-restructure/SKILL.md) · [Multi-platform](workflows/raven-multiplatform-batch/SKILL.md) |
+All 17 scenario workflows can be loaded and used, but they do not get the same attention, and none of their editing judgment has been tested on real footage yet.
 
-Also: [commerce stories](workflows/raven-commerce-story/SKILL.md), [music montages](workflows/raven-music-montage/SKILL.md), [reference style](workflows/raven-reference-style/SKILL.md), [script-driven production](workflows/raven-script-generation/SKILL.md) and [localization](workflows/raven-localization/SKILL.md).
+| You want to | The agent pays special attention to | Entry | Status |
+|---|---|---|---|
+| Cut talks and explainers | Removing slips and repeats while keeping the argument, meaning and natural pauses | [Speech edit](workflows/raven-speech-edit/SKILL.md) | Stage 1 focus |
+| Change one thing in a finished cut | Changing only the named captions, audio or picture, nothing else | [Local revision](workflows/raven-local-revision/SKILL.md) | Stage 1 focus |
+| Make product and brand videos | Keeping facts apart from expression; selling points backed by footage or source material | [Commerce story](workflows/raven-commerce-story/SKILL.md) | Next stage |
+| Recap a film or series | Characters and causality, reveal order, key scenes, narration vs. original sound | [Film recap](workflows/raven-film-recap/SKILL.md) | Maintained separately |
+| Write or revise short dramas | Character goals, state across scenes, storyboards, targeted fixes | [Drama production](workflows/raven-drama-production/SKILL.md) | Merged into the drama skill |
+| Make tutorials and courses | Steps, screen focus, caption readability and pacing | [Software tutorial](workflows/raven-software-tutorial/SKILL.md) · [Course and meeting](workflows/raven-course-meeting/SKILL.md) | Paused |
+| Edit interviews and multicam | Question and answer, speakers, camera sync and reaction shots | [Interview and multicam](workflows/raven-interview-multicam/SKILL.md) | Paused |
+| Cut vlogs, events, documentaries | Turning loose footage into events, journeys and emotional arcs | [Vlog](workflows/raven-vlog-journey/SKILL.md) · [Event highlights](workflows/raven-event-highlights/SKILL.md) · [Documentary](workflows/raven-documentary-story/SKILL.md) | Paused |
+| Re-pace a cut, make versions | Tightening or stretching, new aspect ratios, every version still telling the whole story | [Pacing](workflows/raven-pacing-restructure/SKILL.md) · [Multi-platform](workflows/raven-multiplatform-batch/SKILL.md) | Paused |
+| Music montages, reference style, script to video, localization | Musical sections and beats, borrowing a reference's techniques, turning scripts into video, translated captions and dubbing | [Music montage](workflows/raven-music-montage/SKILL.md) · [Reference style](workflows/raven-reference-style/SKILL.md) · [Script-driven production](workflows/raven-script-generation/SKILL.md) · [Localization](workflows/raven-localization/SKILL.md) | Paused |
+
+- **Stage 1 focus**: the only two lines being prepared for evaluation on real footage; see the [development status](docs/development-status.md) (Chinese).
+- **Next stage**: work starts once stage 1 is released.
+- **Maintained separately**: film recap has its own production pipeline and is maintained on its own until it moves to the common Work format.
+- **Merged into the drama skill**: the directing side moved to a separate short-drama skill; execution stays in this library.
+- **Paused**: the docs stay and you can still ask for them by name, but they are not being updated, and the new entry will not pick them automatically.
 
 ## 🧰 Capabilities
 
@@ -114,6 +125,8 @@ Under the workflows sit 51 operations that can also be called on their own, plus
 | Color | Color measurement, grade compile and sentence adjustments, reference fitting, consistency checks, LUTs, HDR and Log input, film texture |
 | Works and revisions | Versions, local undo, revision impact, variants and batch renders, style recipe previews |
 | Editor bridges | Blender cut import and readback, Color Balance round trips |
+
+Of the 51 operations, 43 have automated tests on synthetic media and 8 are still experimental (local speech transcription and transcript comparison among them). Grading, Log conversion, film texture, Chinese transcription and recovery from interrupted renders have been run on real footage (records in the [development status](docs/development-status.md), Chinese); how good the picture and sound are has not been evaluated with viewers yet.
 
 See [atomic/](atomic/) for the full list and [registry/router.md](registry/router.md) for task routing. Most docs are in Chinese.
 
@@ -164,7 +177,7 @@ flowchart LR
 |---|---|
 | [workflows/](workflows/) | Editing workflows by scenario |
 | [atomic/](atomic/) | Operations for media, captions, audio, color and timelines |
-| [styles/](styles/) | Narrative, pacing, sound and visual style cards |
+| [styles/](styles/) | Narrative, pacing, sound and visual style cards (written, not yet evaluated) |
 | [contracts/](contracts/) | Inputs, outputs, edit scopes and handoff protocols |
 | [runtime/](runtime/) | The local executor |
 | [registry/](registry/) | Skill index and task routing |

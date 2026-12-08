@@ -25,6 +25,8 @@
 
 **影述（Reel Scribe）** 是一套给 AI Agent 用的视频剪辑技能库。它把剪辑师的经验整理成 Agent 能直接执行的工作流和操作：剪口播、做影视解说、整理访谈、调色加字幕，一句话就能交给 Agent。
 
+> **现在还在实验阶段。** 工作流和原子操作都能在本地跑，但剪出来好不好，还没有经过真实素材和观众评测：17 条场景工作流的剪辑判断都未经验证；51 个原子操作里，43 个有合成素材上的自动测试，8 个仍是实验状态；风格卡都已编写、未经评测。眼下只在口播剪辑和局部修改两条线上准备评测，各场景的投入见[场景表](#-覆盖的剪辑场景)，细节见[开发状态](docs/development-status.md)。
+
 - 🎬 **懂剪辑，不只是套滤镜**
   - 17 条场景工作流，写的是剪辑判断本身：口播要保住观点和停顿，悬疑解说要守住揭示顺序，教程要让观众跟得上操作。
   - Agent 先理解素材、给出方案，再动手。
@@ -89,17 +91,26 @@
 
 ## 🧭 覆盖的剪辑场景
 
-| 你想做的 | Agent 会特别注意 | 入口 |
-|---|---|---|
-| 剪口播、知识分享 | 去掉口误和重复，保住观点、语义和自然停顿 | [口播剪辑](workflows/raven-speech-edit/SKILL.md) |
-| 电影、剧集解说 | 人物和因果、揭示顺序、名场面，旁白和原声怎么分工 | [影视解说](workflows/raven-film-recap/SKILL.md) |
-| 原创短剧、漫剧 | 人物目标、跨场状态、分镜，以及局部返修 | [剧情创作与制作](workflows/raven-drama-production/SKILL.md) |
-| 软件教程、课程 | 操作步骤、画面焦点、字幕可读性和讲解节奏 | [软件教程](workflows/raven-software-tutorial/SKILL.md) · [课程与会议](workflows/raven-course-meeting/SKILL.md) |
-| 访谈、多机位 | 问答关系、说话人、机位同步和反应镜头 | [访谈与多机位](workflows/raven-interview-multicam/SKILL.md) |
-| Vlog、活动、纪录 | 从零散素材里理出事件、人物经历和情绪变化 | [Vlog](workflows/raven-vlog-journey/SKILL.md) · [活动高光](workflows/raven-event-highlights/SKILL.md) · [纪录叙事](workflows/raven-documentary-story/SKILL.md) |
-| 改成片、出多版本 | 只改指定的字幕、声音或画面，调节奏、换画幅 | [局部修改](workflows/raven-local-revision/SKILL.md) · [节奏调整](workflows/raven-pacing-restructure/SKILL.md) · [多平台版本](workflows/raven-multiplatform-batch/SKILL.md) |
+17 条场景工作流都能加载使用，但投入不一样；剪辑判断都还没有经过真实素材评测。
 
-还有[商品叙事](workflows/raven-commerce-story/SKILL.md)、[音乐混剪](workflows/raven-music-montage/SKILL.md)、[参考风格](workflows/raven-reference-style/SKILL.md)、[脚本驱动制作](workflows/raven-script-generation/SKILL.md)和[本地化](workflows/raven-localization/SKILL.md)。
+| 你想做的 | Agent 会特别注意 | 入口 | 开发状态 |
+|---|---|---|---|
+| 剪口播、知识分享 | 去掉口误和重复，保住观点、语义和自然停顿 | [口播剪辑](workflows/raven-speech-edit/SKILL.md) | 阶段 1 主线 |
+| 只改成片里的某一处 | 只改指定的字幕、声音或画面，其余不动 | [局部修改](workflows/raven-local-revision/SKILL.md) | 阶段 1 主线 |
+| 商品种草、品牌视频 | 区分事实与表达，卖点要有画面或资料支撑 | [商品叙事](workflows/raven-commerce-story/SKILL.md) | 下一阶段 |
+| 电影、剧集解说 | 人物和因果、揭示顺序、名场面，旁白和原声怎么分工 | [影视解说](workflows/raven-film-recap/SKILL.md) | 独立维护 |
+| 原创短剧、漫剧 | 人物目标、跨场状态、分镜，以及局部返修 | [剧情创作与制作](workflows/raven-drama-production/SKILL.md) | 并入短剧技能 |
+| 软件教程、课程 | 操作步骤、画面焦点、字幕可读性和讲解节奏 | [软件教程](workflows/raven-software-tutorial/SKILL.md) · [课程与会议](workflows/raven-course-meeting/SKILL.md) | 暂停投入 |
+| 访谈、多机位 | 问答关系、说话人、机位同步和反应镜头 | [访谈与多机位](workflows/raven-interview-multicam/SKILL.md) | 暂停投入 |
+| Vlog、活动、纪录 | 从零散素材里理出事件、人物经历和情绪变化 | [Vlog](workflows/raven-vlog-journey/SKILL.md) · [活动高光](workflows/raven-event-highlights/SKILL.md) · [纪录叙事](workflows/raven-documentary-story/SKILL.md) | 暂停投入 |
+| 调节奏、出多版本 | 压缩或舒展时长、换画幅，每一版叙事完整 | [节奏调整](workflows/raven-pacing-restructure/SKILL.md) · [多平台版本](workflows/raven-multiplatform-batch/SKILL.md) | 暂停投入 |
+| 音乐混剪、参考风格、脚本成片、本地化 | 乐段与卡点、参考片手法的迁移、图文脚本成片、翻译字幕与译配 | [音乐混剪](workflows/raven-music-montage/SKILL.md) · [参考风格](workflows/raven-reference-style/SKILL.md) · [脚本驱动制作](workflows/raven-script-generation/SKILL.md) · [本地化](workflows/raven-localization/SKILL.md) | 暂停投入 |
+
+- **阶段 1 主线**：现在只有这两条线在准备真实素材评测，进度见[开发状态](docs/development-status.md)。
+- **下一阶段**：阶段 1 放行后开始投入。
+- **独立维护**：影视解说自带一套制作流水线，单独维护，以后再并入通用的作品格式。
+- **并入短剧技能**：导演部分并到另一套短剧技能里，本库保留执行部分。
+- **暂停投入**：文档保留，点名时仍能使用，但暂不更新；新版入口启用后不参与自动选择。
 
 ## 🧰 能力一览
 
@@ -114,6 +125,8 @@
 | 调色 | 色彩测量、调色编译与一句话调整、参考图拟合、一致性检查、LUT 套用、HDR 与 Log 输入转换、胶片质感 |
 | 作品与修改 | 作品版本、局部撤销、修改影响分析、变体与批量渲染、风格配方预览 |
 | 编辑器桥接 | Blender 剪切导入与读回、Color Balance 调色互通 |
+
+51 个原子操作里，43 个有合成素材上的自动测试，8 个仍是实验状态（如本地语音转写、转写比对）。调色、Log 转换、胶片质感、中文转写和渲染中断恢复在真实素材上跑通过，记录见[开发状态](docs/development-status.md)；画面和听感的效果还没有做观众评测。
 
 完整列表见 [atomic/](atomic/)，任务路由见 [registry/router.md](registry/router.md)。
 
@@ -164,7 +177,7 @@ flowchart LR
 |---|---|
 | [workflows/](workflows/) | 按场景组织的剪辑工作流 |
 | [atomic/](atomic/) | 素材、字幕、声音、调色、时间线等原子操作 |
-| [styles/](styles/) | 叙事、节奏、声音与视觉风格卡 |
+| [styles/](styles/) | 叙事、节奏、声音与视觉风格卡（已编写，未经评测） |
 | [contracts/](contracts/) | 输入输出、修改范围与作品交接协议 |
 | [runtime/](runtime/) | 本地执行器 |
 | [registry/](registry/) | Skill 索引与任务路由 |

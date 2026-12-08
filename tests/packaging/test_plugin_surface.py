@@ -34,6 +34,25 @@ def test_the_check_catches_drift():
     assert any('25 tools' in p for p in check_plugin_surface.check(plugin=plugin, tier='drilldown', readmes=False))
 
 
+def test_readme_maturity_and_scenario_status_follow_the_registry_and_chapter_03():
+    zh = (ROOT / 'README.md').read_text(encoding='utf-8')
+    en = (ROOT / 'README.en.md').read_text(encoding='utf-8')
+    rows = check_plugin_surface.scenario_problems('README.md', zh, check_plugin_surface.counts(ROOT)['complex_ids'],
+                                                  check_plugin_surface.scenario_status(ROOT))
+    assert rows == [], 'all 17 workflows appear once with their chapter 03 status'
+
+    def problems(**texts):
+        return check_plugin_surface.check(readme_texts={'README.md': zh, 'README.en.md': en, **texts})
+    assert any('says 44 synthetic-tested' in p for p in problems(**{'README.md': zh.replace('43 个有合成素材', '44 个有合成素材')}))
+    assert any('says 9 experimental' in p for p in problems(**{'README.en.md': en.replace('8 are still experimental', '9 are still experimental')}))
+    promoted = zh.replace('[本地化](workflows/raven-localization/SKILL.md) | 暂停投入', '[本地化](workflows/raven-localization/SKILL.md) | 阶段 1 主线')
+    assert promoted != zh
+    assert any('raven-localization is marked "阶段 1 主线"' in p for p in problems(**{'README.md': promoted}))
+    dropped = en.replace(' · [Localization](workflows/raven-localization/SKILL.md)', '')
+    assert dropped != en
+    assert any('leaves out raven-localization' in p for p in problems(**{'README.en.md': dropped}))
+
+
 def test_server_uses_the_configured_default_without_the_variable():
     default = json.loads((ROOT / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8'))['default_exposure']
     env = {k: v for k, v in os.environ.items() if not k.startswith('EDITING_')}

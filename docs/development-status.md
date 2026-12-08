@@ -1,6 +1,15 @@
-# 开发状态：2026-09-27 源码预览，2026-11-29 更新
+# 开发状态：2026-09-27 源码预览，2026-12-08 更新
 
 该快照供阅读、实验和有界接入，不是稳定发行或整库验收声明。
+
+## 2026-12-08 更新
+
+- **场景的开发状态**（阶段 1 主线、下一阶段、独立维护、并入短剧技能、暂停投入）见 [README 场景表](../README.md#-覆盖的剪辑场景)；表中状态与原子操作的成熟度数字由 `scripts/check_plugin_surface.py` 对照注册表和架构 v2 第 03 章核对，CI 中执行。
+- **效果评测（E1–E7）都还没有运行。** 阶段 1 各门槛的逐项状态见源码仓库 `docs/architecture-v2/reports/stage-1.md`。
+- **真实素材上的技术验证记录**：只说明在这些素材上能跑通、数值可以复核，不说明观感好坏；每份记录都列了不能据此声称的内容。
+  - 调色：[色彩链](color-real-run-20261119.md)、[作品调色](color-work-real-run-20261120.md)、[参考图拟合与一句话调整](color-reference-fit-real-run-20261121.md)
+  - 输入转换与质感：[HDR 输入转换](color-input-transform-real-run-20261121.md)（HDR 素材为合成）、[Log 转换](color-log-transform-real-run-20261121.md)、[胶片质感](film-texture-real-run-20261121.md)
+  - 转写与渲染：[中文转写全窗口](real-asr-full-windows-20261113.md)、[渲染中断与恢复](real-failed-render-recovery-20261112.md)、[已有机制在真实素材上的执行](real-mechanisms-20261112.md)
 
 ## 2026-11-29 更新
 
