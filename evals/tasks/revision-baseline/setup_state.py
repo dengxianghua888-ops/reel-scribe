@@ -12,6 +12,7 @@ the agent's work directory; the expected answers live in judge.py, which is neve
 """
 import copy
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -26,16 +27,36 @@ CLIPS = (("c1", "0x3366cc", 330), ("c2", "0xcc3333", 392), ("c3", "0x33aa55", 44
          ("c4", "0xddaa22", 523), ("c5", "0x8844cc", 587))
 STORE = "work.sqlite3"
 WORK_ID = "revision-baseline"
-FONT_NAME = "NotoSansCJK-Regular.ttc"
+# Noto Sans CJK SC as Linux packages ship it (one collection) and as the Homebrew cask does (one file per face);
+# both carry the family name written into the Work below.
+FONT_NAMES = ("NotoSansCJK-Regular.ttc", "NotoSansCJKsc-Regular.otf")
 
 
-def find_font():
-    for root in (Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path.home() / ".fonts"):
+def font_dirs():
+    """Where those files are installed. The batch runner gives every run its own HOME, so user font folders are
+    looked up under the account's real home as well."""
+    homes = [Path.home()]
+    try:
+        import pwd
+        homes.append(Path(pwd.getpwuid(os.getuid()).pw_dir))
+    except (ImportError, KeyError):
+        pass
+    dirs = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path("/opt/homebrew/share/fonts"),
+            Path("/Library/Fonts")]
+    for home in dict.fromkeys(homes):
+        dirs += [home / "Library" / "Fonts", home / ".local" / "share" / "fonts", home / ".fonts"]
+    return dirs
+
+
+def find_font(dirs=None):
+    for root in dirs if dirs is not None else font_dirs():
         if root.is_dir():
-            found = sorted(root.rglob(FONT_NAME))
-            if found:
-                return found[0].resolve()
-    raise SystemExit("BASELINE_FONT_MISSING: install fonts-noto-cjk (" + FONT_NAME + ")")
+            for name in FONT_NAMES:
+                found = sorted(root.rglob(name))
+                if found:
+                    return found[0].resolve()
+    raise SystemExit("BASELINE_FONT_MISSING: install fonts-noto-cjk, or on macOS brew install --cask font-noto-sans-cjk-sc ("
+                     + " or ".join(FONT_NAMES) + ")")
 
 
 def encode(tools, path, color, tone, seconds):

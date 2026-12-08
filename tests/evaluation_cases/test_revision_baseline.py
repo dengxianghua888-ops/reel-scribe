@@ -7,6 +7,7 @@ nothing as a plain failure. Real Work SQLite and FFmpeg media; no model is calle
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -42,6 +43,26 @@ def _font_available():
 
 pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe') and _font_available()),
                                 reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
+
+
+@pytest.mark.parametrize('layout', ['usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+                                    'Users/me/Library/Fonts/NotoSansCJKsc-Regular.otf'])
+def test_the_caption_font_is_found_in_linux_and_homebrew_layouts(tmp_path, layout):
+    font = tmp_path / layout
+    font.parent.mkdir(parents=True)
+    font.write_bytes(b'font')
+    dirs = [tmp_path / 'usr' / 'share' / 'fonts', tmp_path / 'Users' / 'me' / 'Library' / 'Fonts']
+    assert setup_state.find_font(dirs) == font.resolve()
+    font.unlink()
+    with pytest.raises(SystemExit, match='BASELINE_FONT_MISSING'):
+        setup_state.find_font(dirs)
+
+
+def test_user_font_folders_survive_the_per_run_home(monkeypatch, tmp_path):
+    monkeypatch.setenv('HOME', str(tmp_path / 'run-home'))
+    import pwd
+    real = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    assert real / 'Library' / 'Fonts' in setup_state.font_dirs()
 
 
 @pytest.fixture(scope='module')

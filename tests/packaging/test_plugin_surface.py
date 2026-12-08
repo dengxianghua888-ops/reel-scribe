@@ -53,6 +53,21 @@ def test_readme_maturity_and_scenario_status_follow_the_registry_and_chapter_03(
     assert any('leaves out raven-localization' in p for p in problems(**{'README.en.md': dropped}))
 
 
+def test_every_synthetic_tested_operation_is_named_by_a_test(tmp_path):
+    assert check_plugin_surface.untested_operations(ROOT) == []
+    (tmp_path / 'registry').mkdir()
+    (tmp_path / 'tests').mkdir()
+    rows = [{'id': 'audio-extract', 'layer': 'atomic', 'status': 'local-synthetic-tested'},
+            {'id': 'frame-extract', 'layer': 'atomic', 'status': 'local-synthetic-tested'},
+            {'id': 'speech-transcribe-local', 'layer': 'atomic', 'status': 'experimental'}]
+    (tmp_path / 'registry' / 'skills.json').write_text(json.dumps({'entries': rows}), encoding='utf-8')
+    (tmp_path / 'tests' / 'test_x.py').write_text("run({'operation': 'audio-extract'})  # frame-extract only in prose\n",
+                                                  encoding='utf-8')
+    assert check_plugin_surface.untested_operations(tmp_path) == ['frame-extract']
+    shutil.rmtree(tmp_path / 'tests')
+    assert check_plugin_surface.untested_operations(tmp_path) == [], 'packaged copies carry no tests'
+
+
 def test_server_uses_the_configured_default_without_the_variable():
     default = json.loads((ROOT / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8'))['default_exposure']
     env = {k: v for k, v in os.environ.items() if not k.startswith('EDITING_')}

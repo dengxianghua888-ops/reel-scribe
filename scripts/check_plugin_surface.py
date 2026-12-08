@@ -44,6 +44,18 @@ def counts(root):
             'complex_ids': sorted(row['id'] for row in rows if row['layer'] == 'complex')}
 
 
+def untested_operations(root):
+    """Atomic operations the registry marks local-synthetic-tested that no file under tests/ names (R0.21).
+    Naming is a floor, not proof of a meaningful test; empty when the tree has no tests/ (packaged copies)."""
+    tests = Path(root) / 'tests'
+    if not tests.is_dir():
+        return []
+    rows = json.loads((Path(root) / 'registry' / 'skills.json').read_text(encoding='utf-8'))['entries']
+    text = '\n'.join(path.read_text(encoding='utf-8', errors='replace') for path in sorted(tests.rglob('*.py')))
+    return sorted(row['id'] for row in rows if row['layer'] == 'atomic' and row['status'] == 'local-synthetic-tested'
+                  and not re.search(r"['\"]" + re.escape(row['id']) + r"['\"]", text))
+
+
 def scenario_status(root):
     sys.path.insert(0, str(root / 'runtime'))
     try:
@@ -112,6 +124,9 @@ def check(root=ROOT, plugin=None, tier=None, readmes=True, readme_texts=None):
         status = scenario_status(root)
         for name in STATUS_LABELS:
             problems += scenario_problems(name, texts[name], want['complex_ids'], status)
+    untested = untested_operations(root)
+    if untested:
+        problems.append('registry marks these local-synthetic-tested but no test names them: ' + ', '.join(untested))
     long_text = texts['plugin.longDescription']
     named = set(re.findall(r'\b([a-z]+(?:_[a-z]+)+|describe|invoke)\b', long_text))
     unknown = sorted(named - set(tools))

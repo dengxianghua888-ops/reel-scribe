@@ -31,6 +31,7 @@ def entry(eid, title, source='Category:A', allowed=True, width=1280, duration=20
     (entry('c5g', 'File:北京101中学 高三开学 讲解.webm'), 'excluded-topic'),
     (entry('c6', 'File:仪仗方队高擎党旗接受检阅.webm'), 'excluded-topic'),
     (entry('c7', 'File:专访立法会主席：聚焦经济民生.webm'), 'excluded-topic'),
+    (entry('c7b', 'File:专访某教授：中国为何逃不脱专制？.webm'), 'excluded-topic'),
     (entry('c8', 'File:Snowy fairyland in Jilin.webm'), 'not-a-speaker'),
     (entry('c9', 'File:Clip 17.webm', description='An interview with a ceramic artist'), 'ok'),
 ])
@@ -113,6 +114,49 @@ def test_units_take_verified_unique_reviewed_files_in_rank_order():
     assert report['units'] == 2 and report['units_review_pending'] == 1
 
 
+def test_long_talks_join_as_supplement_and_numbered_talks_of_one_track_stay_apart():
+    track = 'COSCUP 2022 OpenStreetMap x Wikidata 開放內容議程軌\n講題：'
+    registry = {'candidates': [entry('a1', 'File:专访甲老师.webm'),
+                               entry('t2', 'File:COSCUP 2022 OSM x Wikidata 02.webm', duration=2018, description=track + '資料庫的資料庫'),
+                               entry('t3', 'File:COSCUP 2022 OSM x Wikidata 03.webm', duration=960, description=track + 'WikiData 與地圖'),
+                               entry('t4', 'File:COSCUP 2022 OSM x Wikidata 04.webm', duration=300, description=track + '帶著相機拍街景')]}
+    select.shortlist(registry, per_source=10)
+    listed = {e['id'] for e in registry['candidates'] if 'shortlist' in e}
+    assert listed == {'a1', 't4'}, 'by default sources stop at 10 minutes'
+    report = select.extend(registry, max_s=3600)
+    channels = {e['id']: e['shortlist'].get('channel') for e in registry['candidates']}
+    assert report['appended'] == 2 and report['long_talk_openings'] == 2
+    assert channels == {'a1': None, 't2': 'long-talk-opening', 't3': 'long-talk-opening', 't4': None}
+    assert select.recording(registry['candidates'][1]) != select.recording(registry['candidates'][2])
+
+
+def _unit_item(eid, rank, author):
+    return {'id': eid, 'title': f'File:专访{"甲乙丙丁戊己庚辛"[rank - 1]}老师.webm', 'licence': {'author': author},
+            'shortlist': {'rank': rank, 'review': 'pending'}, 'verified': {'ok': True}}
+
+
+def test_one_organisation_keeps_at_most_half_of_the_units():
+    authors = ['中国新闻社', 'Voice of America', '中国新闻网', 'China News Service', '中国新闻社', '美国之音中文网',
+               '中国新闻网', '台傳媒ETVNEWS']
+    lock = {'files': [_unit_item(f'c{i}', i, a) for i, a in enumerate(authors, 1)]}
+    report = select.units(lock)
+    e6 = {f['id']: f['e6'] for f in lock['files']}
+    assert [e6[f'c{i}'].get('unit') for i in (1, 2, 3, 4, 6, 8)] == [1, 2, 3, 4, 5, 6], 'kept in rank order'
+    assert e6['c5'] == e6['c7'] == {'skip': 'publisher over half: 中国新闻社'}, 'channels and languages of one agency count once'
+    assert report['units'] == 6 and report['skipped'] == {'publisher over half': 2}
+    assert report['by_organisation'] == {'中国新闻社': 3, '美国之音': 2, '台傳媒ETVNEWS': 1}
+
+
+def test_exactly_half_is_allowed_and_unknown_authors_stand_alone():
+    lock = {'files': [_unit_item('a1', 1, '中新网'), _unit_item('a2', 2, 'VOA'), _unit_item('a3', 3, '中新社'),
+                      _unit_item('a4', 4, 'Vanderbilt University')]}
+    assert select.units(lock)['units'] == 4
+    lock = {'files': [_unit_item('b1', 1, ''), _unit_item('b2', 2, '')]}
+    assert select.units(lock)['units'] == 2
+    lock = {'files': [_unit_item('d1', 1, '中国新闻社'), _unit_item('d2', 2, '中国新闻网')]}
+    assert select.units(lock)['units'] == 0, 'a single organisation is always above half'
+
+
 @pytest.mark.skipif(not shutil.which('ffmpeg'), reason='ffmpeg required')
 def test_review_sheets_and_filled_reviews_flow_back_into_the_units(tmp_path):
     import csv
@@ -131,7 +175,7 @@ def test_review_sheets_and_filled_reviews_flow_back_into_the_units(tmp_path):
     with path.open(encoding='utf-8-sig', newline='') as handle:
         rows = list(csv.DictReader(handle))
     rows[0].update(review='excluded', review_note='知名运动员，未获授权')
-    rows[1].update(review='ok', gender='女', topic='知识')
+    rows[1].update(review='ok', gender='女', topic='知识', hard_subtitles='否', station_logo='有', interviewer_or_broll='no')
     with path.open('w', encoding='utf-8-sig', newline='') as handle:
         writer = csv.DictWriter(handle, fieldnames=select.REVIEW_FIELDS)
         writer.writeheader()
@@ -141,6 +185,28 @@ def test_review_sheets_and_filled_reviews_flow_back_into_the_units(tmp_path):
     e6 = {f['id']: f['e6'] for f in lock['files']}
     assert e6['c1']['skip'].startswith('excluded by review') and e6['c2'] == {'unit': 1, 'review': 'ok'}
     assert lock['files'][1]['shortlist']['tags']['topic'] == '知识'
+    assert lock['files'][1]['shortlist']['screen'] == {'hard_subtitles': 'no', 'station_logo': 'yes', 'interviewer_or_broll': 'no'}
+    assert select.review_sheet(lock, cache, tmp_path / 'again')['sheets'] == 2
+    with (tmp_path / 'again' / 'review.csv').open(encoding='utf-8-sig', newline='') as handle:
+        assert next(r for r in csv.DictReader(handle) if r['id'] == 'c2')['station_logo'] == 'yes', 'filled columns come back'
+
+    def rewrite(**changes):
+        rows[1].update(**changes)
+        with path.open('w', encoding='utf-8-sig', newline='') as handle:
+            writer = csv.DictWriter(handle, fieldnames=select.REVIEW_FIELDS)
+            writer.writeheader()
+            writer.writerows(rows)
+    rewrite(hard_subtitles='是')
+    select.apply_review(lock, path)
+    select.units(lock)
+    assert lock['files'][1]['e6'] == {'skip': 'hard subtitles'}, 'burnt-in subtitles keep a unit out even when reviewed ok'
+    rewrite(hard_subtitles='')
+    with pytest.raises(SystemExit, match='REVIEW_SCREEN_REQUIRED: c2: fill hard_subtitles'):
+        select.apply_review(lock, path)
+    rewrite(hard_subtitles='maybe')
+    with pytest.raises(SystemExit, match='REVIEW_VALUE_INVALID: c2: hard_subtitles'):
+        select.apply_review(lock, path)
+    rows[1].update(hard_subtitles='no')
     rows[1].update(review='maybe')
     with path.open('w', encoding='utf-8-sig', newline='') as handle:
         writer = csv.DictWriter(handle, fieldnames=select.REVIEW_FIELDS)
