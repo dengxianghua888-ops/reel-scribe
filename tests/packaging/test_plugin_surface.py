@@ -43,7 +43,7 @@ def test_readme_maturity_and_scenario_status_follow_the_registry_and_chapter_03(
 
     def problems(**texts):
         return check_plugin_surface.check(readme_texts={'README.md': zh, 'README.en.md': en, **texts})
-    assert any('says 44 synthetic-tested' in p for p in problems(**{'README.md': zh.replace('43 个有合成素材', '44 个有合成素材')}))
+    assert any('says 44 synthetic-tested' in p for p in problems(**{'README.md': zh.replace('43 个在注册表中标为', '44 个在注册表中标为')}))
     assert any('says 9 experimental' in p for p in problems(**{'README.en.md': en.replace('8 are still experimental', '9 are still experimental')}))
     promoted = zh.replace('[本地化](workflows/raven-localization/SKILL.md) | 暂停投入', '[本地化](workflows/raven-localization/SKILL.md) | 阶段 1 主线')
     assert promoted != zh

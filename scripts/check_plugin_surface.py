@@ -9,7 +9,7 @@ and with the tools the MCP server lists by default (contracts/tool-surface.json)
   - every MCP tool named in the long description is listed in the default tier, and in the
     atomic tier all three are named;
   - a stated "N 个工具" equals the number of tools the default tier lists;
-  - in both READMEs, the stated maturity counts ("其中 N 个有合成素材上的自动测试", "N 个仍是实验状态")
+  - in both READMEs, the stated maturity counts ("N 个在注册表中标为合成素材测过", "N 个仍是实验状态")
     equal the registry's atomic statuses, and the scenario table lists every workflow once, with
     the development status chapter 03 gives it (runtime/card_index.py SCENARIO_STATUS).
 
@@ -100,7 +100,7 @@ def check(root=ROOT, plugin=None, tier=None, readmes=True, readme_texts=None):
             texts[name] = (readme_texts or {}).get(name) or (root / name).read_text(encoding='utf-8')
     patterns = {'complex': [r'(\d+) 条场景工作流', r'(\d+) scenario workflows'],
                 'atomic': [r'(\d+) 个(?:可以单独调用的)?原子操作', r'sit (\d+) operations'],
-                'synthetic-tested': [r'(\d+) 个有合成素材上的自动测试', r'(\d+) have automated tests on synthetic media'],
+                'synthetic-tested': [r'(\d+) 个在注册表中标为合成素材测过', r'(\d+) are marked in the registry as tested on synthetic media'],
                 'experimental': [r'(\d+) 个仍是实验状态', r'(\d+) are still experimental']}
     for name, text in texts.items():
         for kind, regexes in patterns.items():

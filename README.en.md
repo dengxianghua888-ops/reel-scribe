@@ -25,7 +25,7 @@ Read the footage · plan the cut · grade, caption and mix step by step · chang
 
 **Reel Scribe (影述)** is a video editing skill library for AI agents. It turns an editor's know-how into workflows and operations an agent can run: cut talking-head videos, make film recaps, shape interviews, grade and caption. Hand it over in one sentence.
 
-> **Still experimental.** The workflows and operations run locally, but whether the results are good has not yet been tested on real footage or with viewers: the editing judgment in all 17 scenario workflows is unvalidated; of the 51 operations, 43 have automated tests on synthetic media and 8 are still experimental; the style cards are written but not evaluated. Evaluation is being prepared for two lines only, talking-head editing and local revision. See the [scenario table](#-editing-scenarios) for where the work goes and the [development status](docs/development-status.md) (Chinese) for details.
+> **Still experimental.** The workflows and operations run locally, but whether the results are good has not yet been tested on real footage or with viewers: the editing judgment in all 17 scenario workflows is unvalidated; of the 51 operations, 43 are marked in the registry as tested on synthetic media (7 of them have no tests in this repository yet; they are being added) and 8 are still experimental; the style cards are written but not evaluated. Evaluation is being prepared for two lines only, talking-head editing and local revision. See the [scenario table](#-editing-scenarios) for where the work goes and the [development status](docs/development-status.md) (Chinese) for details.
 
 - 🎬 **Editing judgment, not just filters**
   - 17 scenario workflows encode the decisions themselves: keep the argument and the pauses in a talk, protect the reveal order in a thriller recap, let viewers keep up with a tutorial.
@@ -126,7 +126,7 @@ Under the workflows sit 51 operations that can also be called on their own, plus
 | Works and revisions | Versions, local undo, revision impact, variants and batch renders, style recipe previews |
 | Editor bridges | Blender cut import and readback, Color Balance round trips |
 
-Of the 51 operations, 43 have automated tests on synthetic media and 8 are still experimental (local speech transcription and transcript comparison among them). Grading, Log conversion, film texture, Chinese transcription and recovery from interrupted renders have been run on real footage (records in the [development status](docs/development-status.md), Chinese); how good the picture and sound are has not been evaluated with viewers yet.
+Of the 51 operations, 43 are marked in the registry as tested on synthetic media; 7 of those (multicam sync and plans, signal scans and event plans, the caption coverage and cue alignment checks, localization plans) have no tests in this repository yet and are being added. 8 are still experimental (local speech transcription and transcript comparison among them). Grading, Log conversion, film texture, Chinese transcription and recovery from interrupted renders have been run on real footage (records in the [development status](docs/development-status.md), Chinese); how good the picture and sound are has not been evaluated with viewers yet.
 
 See [atomic/](atomic/) for the full list and [registry/router.md](registry/router.md) for task routing. Most docs are in Chinese.
 
