@@ -1,0 +1,669 @@
+{
+ "schema": "coverage-baseline/1",
+ "commit": "6da266601e468bf78864671478fd00d8e69e7bef",
+ "measured_at": "2026-12-08T13:45:45+00:00",
+ "python": "3.13.18",
+ "coverage": "7.6.10",
+ "platform": "Linux",
+ "pytest_args": [
+  "-q",
+  "tests/runtime",
+  "tests/packaging",
+  "tests/drama",
+  "tests/editor_adapters",
+  "tests/media_import",
+  "tests/benchmark",
+  "tests/evaluation_cases",
+  "--deselect",
+  "tests/packaging/test_coverage_baseline.py::test_the_recorded_baseline_is_well_formed"
+ ],
+ "pytest_exit_code": 0,
+ "seconds": 2529,
+ "measured_files": {
+  "repository": 113,
+  "copies_verified": 131,
+  "copies_deleted_unverified": 10,
+  "copies_modified_skipped": 0,
+  "other_files": 22
+ },
+ "totals": {
+  "all": {
+   "statements": 21739,
+   "missing": 3541,
+   "percent": 83.7
+  },
+  "runtime": {
+   "statements": 15479,
+   "missing": 2247,
+   "percent": 85.5
+  },
+  "evals": {
+   "statements": 2757,
+   "missing": 518,
+   "percent": 81.2
+  },
+  "scripts": {
+   "statements": 2073,
+   "missing": 448,
+   "percent": 78.4
+  },
+  "tools": {
+   "statements": 1430,
+   "missing": 328,
+   "percent": 77.1
+  }
+ },
+ "modules": {
+  "runtime/artifact_check_ops.py": {
+   "statements": 78,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/asr_ops.py": {
+   "statements": 146,
+   "missing": 54,
+   "percent": 63.0
+  },
+  "runtime/audio_ops.py": {
+   "statements": 57,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/batch_ops.py": {
+   "statements": 359,
+   "missing": 19,
+   "percent": 94.7
+  },
+  "runtime/caption_font_binding.py": {
+   "statements": 35,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/caption_layout.py": {
+   "statements": 98,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/caption_ops.py": {
+   "statements": 48,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/caption_style.py": {
+   "statements": 48,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/card_index.py": {
+   "statements": 189,
+   "missing": 27,
+   "percent": 85.7
+  },
+  "runtime/color_adjust_ops.py": {
+   "statements": 85,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/color_check_ops.py": {
+   "statements": 209,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/color_fit_ops.py": {
+   "statements": 201,
+   "missing": 1,
+   "percent": 99.5
+  },
+  "runtime/color_grade_ops.py": {
+   "statements": 272,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/color_input_ops.py": {
+   "statements": 112,
+   "missing": 3,
+   "percent": 97.3
+  },
+  "runtime/color_numerics.py": {
+   "statements": 184,
+   "missing": 5,
+   "percent": 97.3
+  },
+  "runtime/color_ops.py": {
+   "statements": 216,
+   "missing": 7,
+   "percent": 96.8
+  },
+  "runtime/color_profile_ops.py": {
+   "statements": 257,
+   "missing": 2,
+   "percent": 99.2
+  },
+  "runtime/component_render.py": {
+   "statements": 166,
+   "missing": 18,
+   "percent": 89.2
+  },
+  "runtime/content_signals.py": {
+   "statements": 233,
+   "missing": 9,
+   "percent": 96.1
+  },
+  "runtime/creation_brief_ops.py": {
+   "statements": 148,
+   "missing": 1,
+   "percent": 99.3
+  },
+  "runtime/creation_recommendation_ops.py": {
+   "statements": 204,
+   "missing": 1,
+   "percent": 99.5
+  },
+  "runtime/cue_ops.py": {
+   "statements": 58,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/cut_points.py": {
+   "statements": 211,
+   "missing": 15,
+   "percent": 92.9
+  },
+  "runtime/deepseek_dispatch.py": {
+   "statements": 41,
+   "missing": 7,
+   "percent": 82.9
+  },
+  "runtime/deepseek_text.py": {
+   "statements": 217,
+   "missing": 70,
+   "percent": 67.7
+  },
+  "runtime/delivery_ops.py": {
+   "statements": 128,
+   "missing": 128,
+   "percent": 0.0
+  },
+  "runtime/dependency_discovery.py": {
+   "statements": 515,
+   "missing": 249,
+   "percent": 51.7
+  },
+  "runtime/design_tokens.py": {
+   "statements": 84,
+   "missing": 9,
+   "percent": 89.3
+  },
+  "runtime/drama_binding.py": {
+   "statements": 156,
+   "missing": 3,
+   "percent": 98.1
+  },
+  "runtime/drama_domain.py": {
+   "statements": 576,
+   "missing": 41,
+   "percent": 92.9
+  },
+  "runtime/drama_impact.py": {
+   "statements": 318,
+   "missing": 29,
+   "percent": 90.9
+  },
+  "runtime/editing_runtime.py": {
+   "statements": 1103,
+   "missing": 214,
+   "percent": 80.6
+  },
+  "runtime/evidence_ops.py": {
+   "statements": 151,
+   "missing": 2,
+   "percent": 98.7
+  },
+  "runtime/generation_dispatch.py": {
+   "statements": 52,
+   "missing": 21,
+   "percent": 59.6
+  },
+  "runtime/generation_tasks.py": {
+   "statements": 670,
+   "missing": 96,
+   "percent": 85.7
+  },
+  "runtime/highlight_ops.py": {
+   "statements": 113,
+   "missing": 22,
+   "percent": 80.5
+  },
+  "runtime/host_bridge.py": {
+   "statements": 214,
+   "missing": 214,
+   "percent": 0.0
+  },
+  "runtime/html_render.py": {
+   "statements": 96,
+   "missing": 10,
+   "percent": 89.6
+  },
+  "runtime/local_undo.py": {
+   "statements": 212,
+   "missing": 4,
+   "percent": 98.1
+  },
+  "runtime/localization_ops.py": {
+   "statements": 119,
+   "missing": 19,
+   "percent": 84.0
+  },
+  "runtime/log_ops.py": {
+   "statements": 214,
+   "missing": 5,
+   "percent": 97.7
+  },
+  "runtime/material_profile.py": {
+   "statements": 72,
+   "missing": 2,
+   "percent": 97.2
+  },
+  "runtime/model_text_dispatch.py": {
+   "statements": 48,
+   "missing": 17,
+   "percent": 64.6
+  },
+  "runtime/model_text_generic.py": {
+   "statements": 279,
+   "missing": 93,
+   "percent": 66.7
+  },
+  "runtime/multicam_ops.py": {
+   "statements": 212,
+   "missing": 50,
+   "percent": 76.4
+  },
+  "runtime/overlay_ops.py": {
+   "statements": 94,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/preference_log.py": {
+   "statements": 219,
+   "missing": 19,
+   "percent": 91.3
+  },
+  "runtime/reference_transfer_ops.py": {
+   "statements": 218,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/reframe_ops.py": {
+   "statements": 42,
+   "missing": 16,
+   "percent": 61.9
+  },
+  "runtime/result_preview_ops.py": {
+   "statements": 120,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/review_gates.py": {
+   "statements": 181,
+   "missing": 8,
+   "percent": 95.6
+  },
+  "runtime/revision_impact.py": {
+   "statements": 64,
+   "missing": 2,
+   "percent": 96.9
+  },
+  "runtime/shared_timeline.py": {
+   "statements": 124,
+   "missing": 1,
+   "percent": 99.2
+  },
+  "runtime/source_binding.py": {
+   "statements": 212,
+   "missing": 2,
+   "percent": 99.1
+  },
+  "runtime/speech_ops.py": {
+   "statements": 78,
+   "missing": 4,
+   "percent": 94.9
+  },
+  "runtime/still_color_ops.py": {
+   "statements": 93,
+   "missing": 3,
+   "percent": 96.8
+  },
+  "runtime/still_ops.py": {
+   "statements": 114,
+   "missing": 12,
+   "percent": 89.5
+  },
+  "runtime/style_apply.py": {
+   "statements": 190,
+   "missing": 19,
+   "percent": 90.0
+  },
+  "runtime/style_pack_compile.py": {
+   "statements": 311,
+   "missing": 22,
+   "percent": 92.9
+  },
+  "runtime/style_preview_ops.py": {
+   "statements": 101,
+   "missing": 3,
+   "percent": 97.0
+  },
+  "runtime/style_recipe_ops.py": {
+   "statements": 211,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/style_route.py": {
+   "statements": 218,
+   "missing": 10,
+   "percent": 95.4
+  },
+  "runtime/subject_zones.py": {
+   "statements": 67,
+   "missing": 13,
+   "percent": 80.6
+  },
+  "runtime/text_compare_ops.py": {
+   "statements": 96,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "runtime/text_model_interface.py": {
+   "statements": 26,
+   "missing": 17,
+   "percent": 34.6
+  },
+  "runtime/texture_ops.py": {
+   "statements": 329,
+   "missing": 19,
+   "percent": 94.2
+  },
+  "runtime/tool_groups.py": {
+   "statements": 681,
+   "missing": 103,
+   "percent": 84.9
+  },
+  "runtime/tool_identity.py": {
+   "statements": 80,
+   "missing": 28,
+   "percent": 65.0
+  },
+  "runtime/tutorial_ops.py": {
+   "statements": 145,
+   "missing": 4,
+   "percent": 97.2
+  },
+  "runtime/vorbis_group_clock.py": {
+   "statements": 335,
+   "missing": 264,
+   "percent": 21.2
+  },
+  "runtime/work_color.py": {
+   "statements": 172,
+   "missing": 1,
+   "percent": 99.4
+  },
+  "runtime/work_ops.py": {
+   "statements": 520,
+   "missing": 64,
+   "percent": 87.7
+  },
+  "runtime/write_channel.py": {
+   "statements": 1234,
+   "missing": 146,
+   "percent": 88.2
+  },
+  "evals/dashboard/stage1.py": {
+   "statements": 101,
+   "missing": 14,
+   "percent": 86.1
+  },
+  "evals/e6/arms.py": {
+   "statements": 173,
+   "missing": 24,
+   "percent": 86.1
+  },
+  "evals/e6/b1a.py": {
+   "statements": 46,
+   "missing": 12,
+   "percent": 73.9
+  },
+  "evals/e6/prepare.py": {
+   "statements": 321,
+   "missing": 114,
+   "percent": 64.5
+  },
+  "evals/e7/build_items.py": {
+   "statements": 131,
+   "missing": 12,
+   "percent": 90.8
+  },
+  "evals/e7/clips.py": {
+   "statements": 81,
+   "missing": 23,
+   "percent": 71.6
+  },
+  "evals/e7/inject.py": {
+   "statements": 126,
+   "missing": 31,
+   "percent": 75.4
+  },
+  "evals/e7/score.py": {
+   "statements": 160,
+   "missing": 22,
+   "percent": 86.2
+  },
+  "evals/harness/run.py": {
+   "statements": 181,
+   "missing": 22,
+   "percent": 87.8
+  },
+  "evals/harness/summarize.py": {
+   "statements": 69,
+   "missing": 11,
+   "percent": 84.1
+  },
+  "evals/materials/fetch.py": {
+   "statements": 250,
+   "missing": 47,
+   "percent": 81.2
+  },
+  "evals/materials/select.py": {
+   "statements": 254,
+   "missing": 70,
+   "percent": 72.4
+  },
+  "evals/routing/annotate.py": {
+   "statements": 71,
+   "missing": 18,
+   "percent": 74.6
+  },
+  "evals/tasks/e2-revision/judge.py": {
+   "statements": 230,
+   "missing": 39,
+   "percent": 83.0
+  },
+  "evals/tasks/e2-revision/setup_state.py": {
+   "statements": 92,
+   "missing": 5,
+   "percent": 94.6
+  },
+  "evals/tasks/e5/build_tasks.py": {
+   "statements": 53,
+   "missing": 3,
+   "percent": 94.3
+  },
+  "evals/tasks/e5/judge.py": {
+   "statements": 119,
+   "missing": 31,
+   "percent": 73.9
+  },
+  "evals/tasks/e5/setup_state.py": {
+   "statements": 65,
+   "missing": 4,
+   "percent": 93.8
+  },
+  "evals/tasks/e5/talks.py": {
+   "statements": 12,
+   "missing": 0,
+   "percent": 100.0
+  },
+  "evals/tasks/revision-baseline/judge.py": {
+   "statements": 126,
+   "missing": 13,
+   "percent": 89.7
+  },
+  "evals/tasks/revision-baseline/setup_state.py": {
+   "statements": 96,
+   "missing": 3,
+   "percent": 96.9
+  },
+  "scripts/activate_v2.py": {
+   "statements": 92,
+   "missing": 22,
+   "percent": 76.1
+  },
+  "scripts/build_codex_plugin.py": {
+   "statements": 46,
+   "missing": 2,
+   "percent": 95.7
+  },
+  "scripts/build_film_recovery_bundle.py": {
+   "statements": 31,
+   "missing": 31,
+   "percent": 0.0
+  },
+  "scripts/build_portable_bundle.py": {
+   "statements": 201,
+   "missing": 28,
+   "percent": 86.1
+  },
+  "scripts/check_counts.py": {
+   "statements": 58,
+   "missing": 4,
+   "percent": 93.1
+  },
+  "scripts/check_plugin_surface.py": {
+   "statements": 92,
+   "missing": 7,
+   "percent": 92.4
+  },
+  "scripts/coverage_baseline.py": {
+   "statements": 136,
+   "missing": 55,
+   "percent": 59.6
+  },
+  "scripts/drama_tools.py": {
+   "statements": 64,
+   "missing": 20,
+   "percent": 68.8
+  },
+  "scripts/install_doctor.py": {
+   "statements": 46,
+   "missing": 9,
+   "percent": 80.4
+  },
+  "scripts/mcp_server.py": {
+   "statements": 208,
+   "missing": 19,
+   "percent": 90.9
+  },
+  "scripts/normalize_media.py": {
+   "statements": 179,
+   "missing": 20,
+   "percent": 88.8
+  },
+  "scripts/packaging_common.py": {
+   "statements": 252,
+   "missing": 30,
+   "percent": 88.1
+  },
+  "scripts/recover_film_workspace.py": {
+   "statements": 6,
+   "missing": 6,
+   "percent": 0.0
+  },
+  "scripts/report_benchmark.py": {
+   "statements": 79,
+   "missing": 9,
+   "percent": 88.6
+  },
+  "scripts/resource_edges.py": {
+   "statements": 223,
+   "missing": 118,
+   "percent": 47.1
+  },
+  "scripts/run_local_benchmark.py": {
+   "statements": 46,
+   "missing": 8,
+   "percent": 82.6
+  },
+  "scripts/summarize_evaluation.py": {
+   "statements": 125,
+   "missing": 22,
+   "percent": 82.4
+  },
+  "scripts/validate_evaluation_cases.py": {
+   "statements": 84,
+   "missing": 12,
+   "percent": 85.7
+  },
+  "scripts/verify_library.py": {
+   "statements": 105,
+   "missing": 26,
+   "percent": 75.2
+  },
+  "tools/editor-adapters/analyze_caption_reading_time.py": {
+   "statements": 78,
+   "missing": 5,
+   "percent": 93.6
+  },
+  "tools/editor-adapters/blender_caption_candidate.py": {
+   "statements": 227,
+   "missing": 126,
+   "percent": 44.5
+  },
+  "tools/editor-adapters/blender_color_balance.py": {
+   "statements": 234,
+   "missing": 17,
+   "percent": 92.7
+  },
+  "tools/editor-adapters/blender_cut_import.py": {
+   "statements": 193,
+   "missing": 30,
+   "percent": 84.5
+  },
+  "tools/editor-adapters/blender_cut_readback.py": {
+   "statements": 281,
+   "missing": 76,
+   "percent": 73.0
+  },
+  "tools/editor-adapters/flattened_review_export.py": {
+   "statements": 87,
+   "missing": 39,
+   "percent": 55.2
+  },
+  "tools/editor-adapters/plan_caption_readability.py": {
+   "statements": 111,
+   "missing": 12,
+   "percent": 89.2
+  },
+  "tools/editor-adapters/prepare_narration_grid.py": {
+   "statements": 120,
+   "missing": 12,
+   "percent": 90.0
+  },
+  "tools/editor-adapters/review_caption_translation.py": {
+   "statements": 99,
+   "missing": 11,
+   "percent": 88.9
+  }
+ },
+ "unparsed": []
+}
