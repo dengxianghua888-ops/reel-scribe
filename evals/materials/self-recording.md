@@ -169,4 +169,6 @@ python3 evals/materials/self_recorded.py withdraw --consent-ref SR-007 --cache ~
 
 **人物核对：** 自录素材的屏幕字幕、台标、他人或资料画面三栏照填（R0.18）。
 
+**只用于 E6。** 同意书只覆盖 E6；`evals/e7/clips.py` 切 E7 片段时跳过自录条目。
+
 **只提交锁文件和素材 README 的计数。** 媒体、`intake.csv`、缩略图都不进仓库。

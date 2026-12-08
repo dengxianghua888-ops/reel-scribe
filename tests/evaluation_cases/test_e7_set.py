@@ -188,8 +188,11 @@ def test_clean_clips_are_cut_from_the_lock_and_carry_their_face_source(tmp_path,
     cache.mkdir()
     clip(cache / 'm1.open60.mp4', seconds=8)
     lock = {'files': [{'id': 'commons-009', 'segment': {'file': 'm1.open60.mp4'}},
-                      {'id': 'commons-010', 'segment': {'file': 'missing.mp4'}}]}
+                      {'id': 'commons-010', 'segment': {'file': 'missing.mp4'}},
+                      # consent for a self-recording covers E6 only
+                      {'id': 'self-sr-001', 'channel': 'self-recorded', 'segment': {'file': 'm1.open60.mp4'}}]}
     clips, no_face = clips_mod.build(lock, cache, tmp_path / 'clips', seconds=3, per_material=2)
+    assert {c['material'] for c in clips} == {'commons-009'}
     assert [c['window_s'] for c in clips] == [[0, 3], [3, 6]] and all(abs(duration(c['path']) - 3) < 0.1 for c in clips)
     assert len(no_face) == 2 and 'face_rect' not in clips[0], 'a flat picture has no face; the box is left to the injector default'
     monkeypatch.setattr(clips_mod, 'face_box', lambda path, samples=5: [100, 20, 80, 100])

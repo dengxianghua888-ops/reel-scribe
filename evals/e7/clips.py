@@ -7,6 +7,9 @@ clip (median box, padded to head and shoulders); a clip with no face found keeps
 listed, and build_items.py gives it none of the two face defects. Boxes are
 "detected", not ground truth: the labelling sheet shows them for a person to confirm.
 
+Self-recorded openings (`channel: self-recorded`, E6 supplement channel 2) are skipped: their recording consent
+covers E6 only (evals/resources.md §三).
+
   python3 evals/e7/clips.py --lock evals/materials/materials.lock.json --cache ~/eval-media \
       --out ~/eval-media/e7-clips --seconds 12 --per-material 2 --config-out ~/eval-media/e7-clean.json
 """
@@ -76,7 +79,7 @@ def build(lock, cache, out, seconds=12.0, per_material=2):
     clips, no_face = [], []
     for entry in lock['files']:
         source = cache / entry['segment']['file']
-        if not source.is_file():
+        if entry.get('channel') == 'self-recorded' or not source.is_file():
             continue
         length = duration(source)
         usable = int(length // seconds)

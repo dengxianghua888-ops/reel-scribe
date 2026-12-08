@@ -11,6 +11,7 @@ original file name and folder are not written anywhere, because file names often
 may have one recording; every recording is its own source, so the one-organisation cap never groups them. A
 recording that failed `select.py verify` may be replaced by a new one under the same code (it keeps its rank);
 `withdraw` removes a person's entry and deletes the opening and any derived folders named on the command line.
+The consent covers E6 only; evals/e7/clips.py skips these entries.
 
   python3 evals/materials/self_recorded.py template --out ~/eval-media/self/intake.csv
   python3 evals/materials/self_recorded.py intake --dir ~/eval-media/self --sheet ~/eval-media/self/intake.csv \
