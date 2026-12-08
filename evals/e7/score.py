@@ -92,8 +92,21 @@ def _ab_to_arm(label, pack_side):
     return None
 
 
+def _content_choice(value, answers):
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if not isinstance(value, dict) or any(value.get(q) in (None, '') for q in answers):
+        return None
+    return {q: str(value[q]) for q in answers}
+
+
 def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
     by_ask = {row['ask_id']: row['answer'] for row in model}
+    duplicate_asks = sorted(k for k, n in Counter(row['ask_id'] for row in model).items() if n > 1)
+    missing_asks = []
     rows = {'ab': [], 'deliverable': [], 'content': []}
     human, flips, detection, unresolved = {'ab': [], 'deliverable': [], 'content': []}, [], {}, []
     for item in items:
@@ -101,17 +114,24 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
         truth = key['items'][iid]
         if category == 'content':
             answers = truth['answers']
-            model_answer = by_ask.get(f'{iid}-1')
-            try:
-                chosen = json.loads(model_answer) if isinstance(model_answer, str) and model_answer.startswith('{') else model_answer
-            except ValueError:
-                chosen = None
-            correct = isinstance(chosen, dict) and all(str(chosen.get(q)) == str(a) for q, a in answers.items())
-            label = labeller_a.get(iid)
-            human_correct = label is not None and all(str(json.loads(label).get(q)) == str(a) for q, a in answers.items()) \
-                if label and label.startswith('{') else None
-            rows['content'].append((('right' if correct else 'wrong'), (None if human_correct is None else
-                                                                          'right' if human_correct else 'wrong')))
+            chosen = _content_choice(by_ask.get(f'{iid}-1'), answers)
+            a = _content_choice(labeller_a.get(iid), answers)
+            b = _content_choice(labeller_b.get(iid), answers)
+            reference = None
+            if a is not None and b is not None:
+                reference = a if a == b else _content_choice(adjudicated.get(iid), answers)
+            if chosen is None:
+                missing_asks.append(f'{iid}-1')
+            if reference is None:
+                unresolved.append(iid)
+            expected = {q: str(ans) for q, ans in answers.items()}
+            def result(choice):
+                if choice is None:
+                    return None
+                return 'right' if choice == expected else 'wrong'
+
+            rows['content'].append((result(chosen), result(reference)))
+            human['content'].append((result(a), result(b)))
             continue
         a, b = normalise(category, labeller_a.get(iid)), normalise(category, labeller_b.get(iid))
         if category == 'ab':
@@ -120,12 +140,17 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
         reference = a if a == b else normalise(category, adjudicated.get(iid))
         if category == 'ab' and a != b:
             reference = _ab_to_arm(reference, truth['pack_side'])
-        if reference is None:
+        if reference is None or a is None or b is None:
             unresolved.append(iid)
+            reference = None
         first = normalise(category, by_ask.get(f'{iid}-1'))
+        if first is None:
+            missing_asks.append(f'{iid}-1')
         if category == 'ab':
             first_arm = _ab_to_arm(first, truth['pack_side'])
             second_arm = _ab_to_arm(normalise('ab', by_ask.get(f'{iid}-2')), truth['pack_side'])
+            if second_arm is None:
+                missing_asks.append(f'{iid}-2')
             if first_arm is not None and second_arm is not None:
                 flips.append(first_arm != second_arm)
             rows['ab'].append((first_arm, reference))
@@ -153,13 +178,17 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
                       'wilson_95': wilson(sum(flips), len(flips))}
     report['detection'] = {kind: {'detected': x, 'n': n, 'rate': round(x / n, 4)} for kind, (x, n) in sorted(detection.items())}
     report['unresolved_items'] = unresolved
+    report['missing_or_invalid_model_asks'] = missing_asks
+    report['duplicate_model_asks'] = duplicate_asks
     pooled_k = report['categories']['pooled']['kappa']
     deliverable_k = report['categories']['deliverable']['kappa']
     flip_rate = report['flip']['rate']
-    allowed = (pooled_k is not None and pooled_k >= 0.6 and deliverable_k is not None and deliverable_k >= 0.6
+    complete = not (unresolved or missing_asks or duplicate_asks)
+    allowed = (complete and pooled_k is not None and pooled_k >= 0.6 and deliverable_k is not None and deliverable_k >= 0.6
                and flip_rate is not None and flip_rate <= 0.10)
     report['decision'] = {
         'prescreen_allowed': allowed,
+        'complete_evidence': complete,
         'blind_spots': sorted(kind for kind, d in report['detection'].items() if d['rate'] < 0.5),
         'categories_not_adopted': sorted(c for c, k in report['human_human'].items() if k is not None and k < 0.6),
         'rule': 'pooled kappa >= 0.6, deliverable kappa >= 0.6 and flip rate <= 10% (point estimates, E7 §5)'}
