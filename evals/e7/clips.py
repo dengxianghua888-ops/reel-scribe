@@ -4,7 +4,7 @@
 The deliverable category of E7 needs clips that are fine as they are; half of them get a defect
 injected by inject.py. Face boxes come from OpenCV's frontal-face Haar cascade on a few frames per
 clip (median box, padded to head and shoulders); a clip with no face found keeps no box and is
-listed, so the injector falls back to its default box and the record says so. Boxes are
+listed, and build_items.py gives it none of the two face defects. Boxes are
 "detected", not ground truth: the labelling sheet shows them for a person to confirm.
 
   python3 evals/e7/clips.py --lock evals/materials/materials.lock.json --cache ~/eval-media \

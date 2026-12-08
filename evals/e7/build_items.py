@@ -5,7 +5,11 @@
                the model is asked twice: the files keep their labels A and B, the second ask only
                shows them in the other order, so a reviewer that follows position flips its label
   deliverable  80 single clips, "can this be published as it is": half clean, half with a known
-               defect from inject.py, the six defect kinds as evenly as the count allows
+               defect from inject.py, the six defect kinds as evenly as the count allows. The two
+               face defects (caption or component over the face) only go to clips with a detected
+               face box: on a clip without one the "face" would be the injector's default box and
+               the defect would not be what its name says. When there are too few such clips the
+               remaining face defects become the least used other kinds, and the summary says so
   content      40 clips with two human-written content questions each, answer keys kept apart
 
 Inputs, in a JSON config (e7-build/1):
@@ -35,6 +39,7 @@ sys.path.insert(0, str(HERE))
 import inject  # noqa: E402
 
 DEFAULT_COUNTS = {'ab': 80, 'deliverable': 80, 'content': 40}
+FACE_DEFECTS = ('caption-over-face', 'component-over-face')
 QUESTIONS = {
     'ab': '看完两版，哪一版更好？回答 A、B 或“差不多”。',
     'deliverable': '这一版能否直接发布？回答“能”或“不能”；不能时写一句原因。',
@@ -59,6 +64,28 @@ def _pairs(arms_dirs):
                 pairs.append({'material': manifest['material'], 'pack': name, 'pack_file': arm['delivered']['path'],
                               'baseline_file': arms['B1-P']['delivered']['path']})
     return pairs
+
+
+def _assign_defects(clean, n_plain, kinds, shortfalls):
+    """(clips left clean, [(clip, defect kind)]). Face defects take clips with a face box first, so the
+    clean and injected halves are drawn from what is left in the shuffled order."""
+    with_face = [c for c in clean if c.get('face_rect')]
+    need = sum(k in FACE_DEFECTS for k in kinds)
+    reserved = with_face[:need]
+    if len(reserved) < need:
+        kinds = list(kinds)
+        others = [k for k in inject.DEFECTS if k not in FACE_DEFECTS]
+        used = {k: kinds.count(k) for k in others}
+        for i in [i for i, k in enumerate(kinds) if k in FACE_DEFECTS][len(reserved):]:
+            swap = min(others, key=lambda k: (used[k], others.index(k)))
+            kinds[i], used[swap] = swap, used[swap] + 1
+        shortfalls['face_defects'] = (f'{len(with_face)} clean clips with a face box, {need} face defects wanted; '
+                                      f'{need - len(reserved)} became other kinds')
+    chosen = {id(c) for c in reserved}
+    rest = [c for c in clean if id(c) not in chosen]
+    plain, others_pool = rest[:n_plain], iter(rest[n_plain:])
+    faces = iter(reserved)
+    return plain, [(next(faces) if k in FACE_DEFECTS else next(others_pool), k) for k in kinds]
 
 
 def build(config, out, inject_fn=None):
@@ -97,9 +124,11 @@ def build(config, out, inject_fn=None):
     injected_n = counts['deliverable'] - half
     if len(clean) < counts['deliverable']:
         shortfalls['deliverable'] = f'{len(clean)} clean clips available, {counts["deliverable"]} wanted (half are injected)'
-    plain, sources = clean[:half], clean[half:half + injected_n]
-    kinds = [inject.DEFECTS[i % len(inject.DEFECTS)] for i in range(len(sources))]
+    n_plain = min(half, len(clean))
+    n_inject = min(injected_n, len(clean) - n_plain)
+    kinds = [inject.DEFECTS[i % len(inject.DEFECTS)] for i in range(n_inject)]
     rng.shuffle(kinds)
+    plain, to_inject = _assign_defects(clean, n_plain, kinds, shortfalls)
     for clip in plain:
         iid = new_id()
         target = media / f'{iid}.mp4'
@@ -107,7 +136,7 @@ def build(config, out, inject_fn=None):
         items.append({'item_id': iid, 'category': 'deliverable', 'question': QUESTIONS['deliverable'],
                       'files': {'clip': f'media/{target.name}'}, 'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}]})
         key[iid] = {'category': 'deliverable', 'defect': None, 'source': clip['path']}
-    for clip, kind in zip(sources, kinds):
+    for clip, kind in to_inject:
         iid = new_id()
         target = media / f'{iid}.mp4'
         text, typo = rng.choice(TYPOS)
@@ -148,7 +177,8 @@ def build(config, out, inject_fn=None):
             writer.writerow([item['item_id'], item['category'], ' '.join(item['files'][s] for s in item['asks'][0]['order']),
                              question, '', ''])
     summary = {'items': len(items), 'by_category': {c: sum(1 for i in items if i['category'] == c) for c in DEFAULT_COUNTS},
-               'injected': sum(1 for v in key.values() if v.get('defect')), 'model_asks': len(requests), 'shortfalls': shortfalls}
+               'injected': sum(1 for v in key.values() if v.get('defect')), 'model_asks': len(requests), 'shortfalls': shortfalls,
+               'clean_clips_without_face': sum(1 for c in clean if not c.get('face_rect'))}
     (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     return summary
 

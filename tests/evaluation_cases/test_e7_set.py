@@ -214,3 +214,40 @@ def test_the_caption_font_can_be_any_cjk_file_even_with_spaces_in_its_path(sourc
     monkeypatch.setenv('E7_CAPTION_FONT', str(tmp_path / 'missing.ttc'))
     with pytest.raises(inject.InjectError, match='FONT_MISSING'):
         inject._font()
+
+
+def _stub_inject(source, target, kind, rect=None, **_):
+    Path(target).write_bytes(b'')
+    return {'defect': kind, 'rect': rect, 'source': str(source)}
+
+
+def _deliverable_config(root, faces, plain_clips, n):
+    clips = []
+    for i in range(faces + plain_clips):
+        path = root / f'k{i}.mp4'
+        path.write_bytes(b'x')
+        clips.append({'path': str(path), **({'face_rect': [10, 10, 40, 50], 'face_source': 'detected-haar'} if i < faces else {})})
+    return {'schema': 'e7-build/1', 'seed': 5, 'clean_clips': clips, 'counts': {'ab': 0, 'deliverable': n, 'content': 0}}
+
+
+def test_face_defects_only_go_to_clips_with_a_face_box(tmp_path):
+    config = _deliverable_config(tmp_path, faces=6, plain_clips=18, n=24)
+    summary = items_mod.build(config, tmp_path / 'out', inject_fn=_stub_inject)
+    key = json.loads((tmp_path / 'out' / 'key.json').read_text(encoding='utf-8'))['items']
+    records = [v['defect'] for v in key.values() if v.get('defect')]
+    assert len(records) == 12 and summary['clean_clips_without_face'] == 18 and 'face_defects' not in summary['shortfalls']
+    face = [r for r in records if r['defect'] in items_mod.FACE_DEFECTS]
+    assert len(face) == 4 and all(r['rect'] for r in face), 'each face defect sits on a detected face box'
+    assert sorted({r['defect'] for r in records}) == sorted(inject.DEFECTS), 'all six kinds still appear'
+
+
+def test_too_few_face_clips_turns_face_defects_into_other_kinds(tmp_path):
+    config = _deliverable_config(tmp_path, faces=1, plain_clips=23, n=24)
+    summary = items_mod.build(config, tmp_path / 'out', inject_fn=_stub_inject)
+    key = json.loads((tmp_path / 'out' / 'key.json').read_text(encoding='utf-8'))['items']
+    records = [v['defect'] for v in key.values() if v.get('defect')]
+    face = [r for r in records if r['defect'] in items_mod.FACE_DEFECTS]
+    assert len(records) == 12 and len(face) == 1 and face[0]['rect'], 'the count stays; only one face defect has a face'
+    assert summary['shortfalls']['face_defects'].startswith('1 clean clips with a face box, 4 face defects wanted; 3 became')
+    others = [r['defect'] for r in records if r['defect'] not in items_mod.FACE_DEFECTS]
+    assert max(others.count(k) for k in set(others)) - min(others.count(k) for k in set(others)) <= 1, 'still as even as possible'
