@@ -136,7 +136,8 @@ jobs:
           tests/runtime/test_operation_smoke.py tests/runtime/test_audio_mix_tail.py
           tests/evaluation_cases/test_e6_arms.py tests/evaluation_cases/test_e6_prepare.py
           tests/evaluation_cases/test_e7_set.py tests/evaluation_cases/test_e7_evidence_gate.py
-          tests/evaluation_cases/test_materials_select.py tests/evaluation_cases/test_eval_harness.py
+          tests/evaluation_cases/test_materials_select.py tests/evaluation_cases/test_self_recorded.py
+          tests/evaluation_cases/test_eval_harness.py
           tests/evaluation_cases/test_revision_baseline.py
           --junitxml="${RUNNER_TEMP}/macos-junit.xml"
       - name: Preserve macOS JUnit after failures

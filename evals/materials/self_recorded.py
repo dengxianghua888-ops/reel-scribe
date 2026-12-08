@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""E6 supplement channel 2 (evals/resources.md §四, R0.17): self-recorded talks, made with a signed recording consent.
+
+The organiser collects the original files and fills intake.csv, one row per person. This script cuts the same
+60-second opening every E6 unit gets and appends the file to the material lock, where `select.py verify`, `units`
+and the review flow treat it like any other opening. Recording guide: evals/materials/self-recording.md.
+
+Nothing personal enters the repository. A person is known only by the consent code on their signed form (SR-001);
+the lock keeps that code, the SHA-256 and duration of the original, the opening's hash and the coverage tags. The
+original file name and folder are not written anywhere, because file names often carry names. Each consent code
+may have one recording; every recording is its own source, so the one-organisation cap never groups them. A
+recording that failed `select.py verify` may be replaced by a new one under the same code (it keeps its rank);
+`withdraw` removes a person's entry and deletes the opening and any derived folders named on the command line.
+
+  python3 evals/materials/self_recorded.py template --out ~/eval-media/self/intake.csv
+  python3 evals/materials/self_recorded.py intake --dir ~/eval-media/self --sheet ~/eval-media/self/intake.csv \
+      --cache ~/eval-media --lock evals/materials/materials.lock.json
+  python3 evals/materials/self_recorded.py withdraw --consent-ref SR-007 --cache ~/eval-media \
+      --lock evals/materials/materials.lock.json --derived ~/eval-media/e6 runs/E6
+"""
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fetch import encode_opening  # noqa: E402
+
+CONSENT_REF = re.compile(r'^SR-\d{3}$')
+COLUMNS = ('file', 'consent_ref', 'script', 'gender', 'age', 'topic', 'recording')
+VALUES = {
+    'script': ('观点主张', '讲解陪伴', '参数测评'),  # the three outlines of self-recording.md
+    'gender': ('女', '男', '其他', '未说明'),
+    'age': ('18-29', '30-44', '45-59', '60+'),  # adults only: resources.md §四 excludes minors
+    'topic': ('知识', '测评', '教程', '观点'),
+    'recording': ('安静室内', '嘈杂', '外景'),
+}
+MIN_WIDTH = 1280
+CHANNEL = 'self-recorded'
+
+
+class IntakeError(Exception):
+    pass
+
+
+def template(out):
+    out = Path(out).expanduser()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open('w', encoding='utf-8-sig', newline='') as handle:
+        csv.writer(handle).writerow(COLUMNS)
+    return {'template': str(out), 'columns': list(COLUMNS), 'values': VALUES}
+
+
+def read_sheet(path):
+    """Rows of intake.csv, checked: known columns only, a consent code per row, values from VALUES."""
+    with Path(path).expanduser().open(encoding='utf-8-sig', newline='') as handle:
+        reader = csv.DictReader(handle)
+        extra = [c for c in (reader.fieldnames or []) if c not in COLUMNS]
+        if extra:
+            raise IntakeError('INTAKE_UNKNOWN_COLUMN: ' + ', '.join(extra) + ' (no names or contacts in this sheet)')
+        missing = [c for c in COLUMNS if c not in (reader.fieldnames or [])]
+        if missing:
+            raise IntakeError('INTAKE_COLUMN_MISSING: ' + ', '.join(missing))
+        rows = [{k: (v or '').strip() for k, v in row.items()} for row in reader]
+    seen = set()
+    for row in rows:
+        ref = row['consent_ref']
+        if not CONSENT_REF.match(ref):
+            raise IntakeError(f'INTAKE_CONSENT_REF_INVALID: {ref!r} (the code on the signed form, like SR-001)')
+        if ref in seen:
+            raise IntakeError(f'INTAKE_DUPLICATE_CONSENT: {ref} appears twice; one recording per person')
+        seen.add(ref)
+        for key, allowed in VALUES.items():
+            if row[key] not in allowed:
+                raise IntakeError(f'INTAKE_VALUE_INVALID: {ref}: {key}={row[key]!r} (use {" / ".join(allowed)})')
+    return rows
+
+
+def probe(path):
+    out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration',
+                          '-of', 'json', str(path)], capture_output=True, text=True)
+    if out.returncode != 0:
+        raise IntakeError(f'INTAKE_NOT_MEDIA: {path.name}')
+    data = json.loads(out.stdout)
+    video = next((s for s in data.get('streams', []) if s.get('codec_type') == 'video'), None)
+    audio = any(s.get('codec_type') == 'audio' for s in data.get('streams', []))
+    return video, audio, float(data.get('format', {}).get('duration') or 0)
+
+
+def _sha(path):
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as handle:
+        for block in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def intake(lock, folder, rows, cache, seconds=60.0, tag='E6-R0.11'):
+    """Append one lock entry per row. Rows already in the lock with the same original are skipped. A consent code
+    already used for another recording is refused, unless that recording failed verification: then the new one
+    replaces it in place."""
+    folder, cache = Path(folder).expanduser(), Path(cache).expanduser()
+    cache.mkdir(parents=True, exist_ok=True)
+    known = {f['licence'].get('consent_ref'): f for f in lock['files'] if f.get('channel') == CHANNEL}
+    rank = max((f['shortlist']['rank'] for f in lock['files']), default=0)
+    added, skipped, replaced = [], [], []
+    for row in sorted(rows, key=lambda r: r['consent_ref']):
+        ref, source = row['consent_ref'], folder / row['file']
+        if not source.is_file() or source.parent != folder:
+            raise IntakeError(f'INTAKE_FILE_MISSING: {ref}: the file named in the sheet is not in --dir')
+        original = _sha(source)
+        previous = known.get(ref)
+        if previous is not None and previous['source_sha256'] == original:
+            skipped.append(ref)
+            continue
+        if previous is not None and previous.get('verified', {}).get('ok') is not False:
+            raise IntakeError(f'INTAKE_DUPLICATE_CONSENT: {ref} already has another recording in the lock '
+                              '(only a recording that failed verification can be replaced)')
+        video, audio, duration = probe(source)
+        if video is None or not audio:
+            raise IntakeError(f'INTAKE_STREAMS: {ref}: needs both picture and sound')
+        if int(video.get('width') or 0) < MIN_WIDTH or int(video.get('width') or 0) < int(video.get('height') or 0):
+            raise IntakeError(f'INTAKE_FRAME: {ref}: {video.get("width")}x{video.get("height")}; record landscape, '
+                              f'at least {MIN_WIDTH} px wide')
+        if duration < seconds:
+            raise IntakeError(f'INTAKE_TOO_SHORT: {ref}: {duration:.1f} s; the opening needs {seconds:g} s')
+        uid = 'self-' + ref.lower()
+        out = cache / f'{uid}.open{int(seconds)}.mp4'
+        encode_opening(source, out, seconds)
+        if previous is None:
+            rank += 1
+        entry = {
+            # the code leads the title: select.recording() strips trailing numbers when it groups re-uploads
+            'id': uid, 'title': f'{ref} 自录口播', 'page': None, 'url': None, 'channel': CHANNEL,
+            'licence': {'allowed': True, 'short': 'recording consent', 'author': 'self-recorded ' + ref,
+                        'consent_ref': ref, 'reason': 'evals/resources.md §三 录制同意书'},
+            'use': [tag], 'source_sha256': original, 'source_duration_s': round(duration, 3),
+            'shortlist': {'tag': tag, 'rank': previous['shortlist']['rank'] if previous else rank, 'review': 'pending',
+                          'channel': CHANNEL, 'script': row['script'],
+                          'tags': {k: row[k] for k in ('gender', 'age', 'topic', 'recording')},
+                          'review_items': ['consent form on file', 'gender', 'age', 'topic', 'recording']},
+            'segment': {'start': 0, 'end': seconds, 'file': out.name, 'sha256': _sha(out)},
+            'notice': f'{ref} 自录口播，经录制者书面同意仅用于内部评测，不公开发布；截取开头 {seconds:g} 秒并重新编码'}
+        if previous is None:
+            lock['files'].append(entry)
+            added.append(uid)
+        else:
+            lock['files'][lock['files'].index(previous)] = entry
+            replaced.append(uid)
+    by_script = {}
+    for item in lock['files']:
+        if item.get('channel') == CHANNEL:
+            by_script[item['shortlist']['script']] = by_script.get(item['shortlist']['script'], 0) + 1
+    return {'added': added, 'replaced_failed': replaced, 'already_in_lock': skipped,
+            'self_recorded_total': len(known) + len(added), 'by_script': by_script}
+
+
+def withdraw(lock, ref, cache, derived=()):
+    """A person withdrew consent: drop their lock entry, delete the opening, and delete <dir>/<id> under each derived
+    directory (prepare output, E6 runs). The original recording and the signed form stay with the organiser."""
+    entry = next((f for f in lock['files'] if f.get('channel') == CHANNEL and f['licence'].get('consent_ref') == ref), None)
+    if entry is None:
+        raise IntakeError(f'WITHDRAW_UNKNOWN: {ref} is not in the lock')
+    lock['files'].remove(entry)
+    deleted = []
+    opening = Path(cache).expanduser() / entry['segment']['file']
+    if opening.is_file():
+        opening.unlink()
+        deleted.append(opening.name)
+    for folder in derived:
+        target = Path(folder).expanduser() / entry['id']
+        if target.is_dir():
+            shutil.rmtree(target)
+            deleted.append(str(Path(folder) / entry['id']))
+    return {'withdrawn': entry['id'], 'deleted': deleted,
+            'still_to_do': 'the organiser deletes the original recording; rerun select.py units and scripts/check_counts.py'}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest='command', required=True)
+    t = sub.add_parser('template', help='write an empty intake.csv with the allowed columns')
+    t.add_argument('--out', required=True)
+    i = sub.add_parser('intake')
+    i.add_argument('--dir', required=True, help='folder with the original recordings')
+    i.add_argument('--sheet', required=True, help='intake.csv filled by the organiser')
+    i.add_argument('--cache', required=True, help='where the openings go (same cache as the other openings)')
+    i.add_argument('--lock', required=True)
+    i.add_argument('--seconds', type=float, default=60)
+    i.add_argument('--tag', default='E6-R0.11')
+    w = sub.add_parser('withdraw', help='remove a person who withdrew consent')
+    w.add_argument('--consent-ref', required=True)
+    w.add_argument('--cache', required=True)
+    w.add_argument('--lock', required=True)
+    w.add_argument('--derived', nargs='*', default=[], help='folders holding per-material outputs named by id')
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'template':
+            report = template(args.out)
+        else:
+            path = Path(args.lock)
+            lock = json.loads(path.read_text(encoding='utf-8'))
+            report = (intake(lock, args.dir, read_sheet(args.sheet), args.cache, args.seconds, args.tag)
+                      if args.command == 'intake' else withdraw(lock, args.consent_ref, args.cache, args.derived))
+            path.write_text(json.dumps(lock, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    except IntakeError as exc:
+        print(json.dumps({'status': 'STOPPED', 'error': str(exc)}, ensure_ascii=False))
+        return 1
+    print(json.dumps({'status': 'OK', **report}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

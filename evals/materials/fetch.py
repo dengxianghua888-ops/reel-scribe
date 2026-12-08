@@ -216,6 +216,13 @@ def check(registry):
     return registry
 
 
+def encode_opening(source, out, seconds):
+    """The first `seconds` of `source` as 25 fps H.264/AAC MP4: the one encoding every E6 opening gets."""
+    import subprocess
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(source), '-t', str(seconds), '-r', '25', '-c:v', 'libx264',
+                    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', str(out)], check=True)
+
+
 def opening(entry, seconds, cache, chunk_mb=24, max_mb=200):
     """The first `seconds` of a candidate as an H.264/AAC MP4, from a ranged download of the file's start.
     Returns (path, bytes downloaded)."""
@@ -243,8 +250,7 @@ def opening(entry, seconds, cache, chunk_mb=24, max_mb=200):
         if want >= max_mb * 2 ** 20:
             raise FetchError(f'OPENING_TOO_LARGE: {entry["title"]} needs more than {max_mb} MB for {seconds} s')
         want = int(min(size, want * 2))
-    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(head), '-t', str(seconds), '-r', '25', '-c:v', 'libx264',
-                    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', str(out)], check=True)
+    encode_opening(head, out, seconds)
     return out, len(body)
 
 
