@@ -89,6 +89,17 @@ def _locked(head, want_doc, final, targets):
     return reasons
 
 
+def _talk_layout(clips, talk_sha):
+    """Keep non-talk clips and the talk's slot, ignoring how many pieces it was split into."""
+    layout = []
+    for clip in clips:
+        if clip[0] != talk_sha:
+            layout.append(clip)
+        elif not layout or layout[-1] is not None:
+            layout.append(None)
+    return layout
+
+
 def _talk_parts(doc, talk_sha):
     sources = doc['plan']['sources']
     return [c for c in doc['plan']['clips'] if sources[c['source_id']]['sha256'] == talk_sha]
@@ -205,6 +216,11 @@ def verdict(task_id, initial, final, history, sequence, workdir=None, tier=None)
         detail['matches_expected'] = matches
     elif kind in ('words-removed', 'pauses'):
         reasons += _locked(head, head, final, task['targets'])
+        talk_sha = head['plan']['sources']['talk']['sha256']
+        before = _talk_layout(_canon(head)['clips'], talk_sha)
+        after = _talk_layout(_canon(final)['clips'], talk_sha)
+        if before != after and 'frozen-clips-changed' not in reasons:
+            reasons.append('frozen-clips-changed')
         problems = _talk_checks(task, initial, final)
         passed = committed and history_intact and not problems and not reasons
         detail['talk_problems'] = problems
