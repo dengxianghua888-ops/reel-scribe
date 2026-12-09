@@ -48,9 +48,9 @@ python3 evals/e7/clips.py --lock evals/materials/materials.lock.json --cache ~/e
 | E6 单元（`select.py units`） | 按名次从 46 条通过核对的首段中排除 2 条重复录制，保留 **44 个单元**，全部待人物核对。 |
 | 来源规则（2026-12-08） | 44 个单元里中国新闻社（含中新网、China News Service）39 条，美国之音 4 条，台傳媒 1 条。按同一机构不超过一半重跑 `units`，只剩 **10 个单元**（中国新闻社 5、美国之音 4、台傳媒 1），其余 34 条中国新闻社单元暂不入选。锁文件里的 `e6` 字段仍是旧规则下的结果，没有重写，因为 E6 素材准备正按 44 条转写，转写和观察结果以后可以复用。人物核对写回时会一并重跑，新规则在那一步生效 |
 | 补充渠道 ①（2026-12-08） | `shortlist --extend --max-seconds 3600` 把 8 条长视频接在名次 90–97：7 条 COSCUP 2022 演讲（Wikidata Taiwan，CC BY 4.0），1 条美国之音专访（公有领域）；另有 2 条政治题材，题材排除补上人名后不再入选。整个登记里不属于中国新闻社的合格录制共 18 条：已下载的 10 条只有 5 条通过正脸与人声核对，加上新增的 8 条，即使全部通过，单元上限也只有 26 条（两边各 13），远低于 E6 第一段需要的 72 条（3 个包 × 24 条）。补充渠道 ②（自录口播）需要现在就开始，见 [09 章](../../docs/architecture-v2/09-iteration-plan.md) §八 |
-| 补充渠道 ②（2026-12-08） | 决定现在启用，不等 ① 的核对结果：招募 25–30 人各录一段口播，哪个包先凑够 24 条就先评哪个。录制说明、同意书要点与入库脚本已备好（[self-recording.md](self-recording.md)），等组织者开始招募；锁文件里还没有自录条目 |
+| 补充渠道 ②（2026-12-08） | 决定现在启用，不等 ① 的核对结果：招募 25–30 人各录一段口播，哪个包先凑够 24 条就先评哪个。录制说明、同意书要点与入库脚本已备好（[self-recording.md](self-recording.md)），2026-12-09 起暂缓：还没有组织者，有人后按说明启动。锁文件里还没有自录条目 |
 
-接下来：下载名次 90–97 的首段并核对（`fetch.py openings --limit 97`，然后 `select.py verify`）；组织者按 [self-recording.md](self-recording.md) 招募录制者、签同意书、收文件，用 `self_recorded.py intake` 入库后同样跑 `verify`；组织者按 `select.py review-sheet` 生成的缩略图与核对表做人物层面核对（未获授权的公众人物、未成年人）并填覆盖标签，`apply-review` 写回后重跑 `units`；之后按 [E6 素材准备](../e6/README.md#素材准备preparepy)转写、建库与分配风格包。
+接下来：下载名次 90–97 的首段并核对（`fetch.py openings --limit 97`，然后 `select.py verify`）；组织者按 [self-recording.md](self-recording.md) 招募录制者、签同意书、收文件，用 `self_recorded.py intake` 入库后同样跑 `verify`；组织者按 `select.py review-sheet` 生成的缩略图与核对表做人物层面核对（未获授权的公众人物、未成年人）并填覆盖标签，`apply-review` 写回后重跑 `units`；之后按 [E6 素材准备](../e6/README.md#素材准备preparepy)转写、建库与分配风格包。组织者和标注员 2026-12-09 起暂缓，涉及组织者的两步（自录、人物核对）等有人后再做，其余照常。
 
 当前计数（由 `scripts/check_counts.py` 对照锁文件与登记核对，CI 执行）：登记候选 2,538<!--#materials.candidates--> 条，E6 短名单 97<!--#materials.e6-shortlist--> 条；锁文件里首段 89<!--#materials.lock-files--> 条，核对通过 46<!--#materials.verified--> 条；锁文件记为 E6 单元的 44<!--#materials.e6-units--> 个，按来源规则重算为 10<!--#materials.e6-units-source-rules--> 个，重跑 `units` 后两者一致。
 <!-- status:end -->
