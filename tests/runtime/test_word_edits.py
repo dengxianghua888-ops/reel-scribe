@@ -62,7 +62,7 @@ def transcript(talk, timing='model-aligned'):
 
 
 @pytest.fixture
-def session(media, tmp_path):
+def session(media, tmp_path, request):
     ws = tmp_path / 'ws'
     (ws / 'media').mkdir(parents=True)
     for name in ('talk.mp4', 'ding.wav'):
@@ -81,6 +81,22 @@ def session(media, tmp_path):
                 'audio_tracks': {'ding': {'source': ref(ws / 'media' / 'ding.wav'), 'start': 0, 'end': 0.5,
                                           'anchor_clip_id': 'c1', 'offset': 4.5, 'gain_db': -12}},
                 'style_bindings': {}, 'notes': {}}
+    settings = getattr(request, 'param', {})
+    if 'anchor_offset' in settings:
+        document['audio_tracks']['ding']['offset'] = settings['anchor_offset']
+    if 'word_end' in settings:
+        path = ws / 'talk.words.json'
+        transcript_data = json.loads(path.read_text(encoding='utf-8'))
+        wid, end = settings['word_end']
+        next(w for w in transcript_data['words'] if w['id'] == wid)['end'] = end
+        path.write_text(json.dumps(transcript_data, ensure_ascii=False), encoding='utf-8')
+    if 'clip_span' in settings:
+        document['plan']['clips'][0].update(zip(('start', 'end'), settings['clip_span']))
+        document['captions'] = {}
+        document['audio_tracks'] = {}
+    if settings.get('existing_suffix'):
+        document['plan']['clips'][0]['end'] = 5.5
+        document['plan']['clips'].append({'id': 'c1-2', 'source_id': 'talk', 'start': 5.55, 'end': 6, 'gain_db': 0})
     init = tmp_path / 'init'
     init.mkdir()
     work_ops.work_version({'operation': 'work-version', 'action': 'init', 'store': str(ws / 'talk.sqlite3'), 'work_id': 'talk',
@@ -169,3 +185,70 @@ def test_run_removal_restore_and_partial_restore(session):
     assert [(c['id'], c['start'], c['end']) for c in document['plan']['clips']] == [('c1', 0, 6)]
     assert (document['audio_tracks']['ding']['anchor_clip_id'], document['audio_tracks']['ding']['offset']) == ('c1', 4.5)
     assert all(w['in_timeline'] for w in call(session, 'transcript_words', path='talk.words.json')['words'])
+
+
+@pytest.mark.parametrize('session', [{'existing_suffix': True}], indirect=True)
+def test_word_trim_allocates_unique_ids_for_every_retained_part(session):
+    head(session)
+    done = trim(session, ['w2', 'w5', 'w6'])
+    assert done['status'] == 'COMMITTED', done
+    assert done['receipt']['readback']['status'] == 'verified'
+    assert [clip['id'] for clip in head(session)['plan']['clips']] == ['c1', 'c1-3', 'c1-4', 'c1-2']
+
+
+@pytest.mark.parametrize('session', [{'anchor_offset': 0.75}, {'anchor_offset': 1.05}], indirect=True)
+def test_word_trim_refuses_to_move_audio_with_an_anchor_in_the_removed_region(session):
+    before = head(session)
+    done = trim(session, ['w2'])
+    assert done['receipt']['rejection']['code'] == 'AUDIO_ANCHOR_IN_REMOVED_REGION'
+    assert head(session) == before
+    assert len(call(session, 'work_history')['revisions']) == 1
+
+
+@pytest.mark.parametrize('session', [{'anchor_offset': 1.35}], indirect=True)
+def test_word_trim_keeps_audio_at_the_first_point_of_the_retained_part(session):
+    head(session)
+    done = trim(session, ['w2'])
+    assert done['status'] == 'COMMITTED', done
+    track = head(session)['audio_tracks']['ding']
+    assert (track['anchor_clip_id'], track['offset']) == ('c1-2', 0)
+
+@pytest.mark.parametrize(('session', 'word', 'expected'), [
+    ({'clip_span': (0.45, 6)}, 'w2', [(0.45, 0.75), (1.35, 6)]),
+    ({'clip_span': (0, 5.3)}, 'w8', [(0, 4.35), (4.95, 5.3)]),
+], indirect=['session'])
+def test_word_trim_preserves_neighbor_already_split_by_clip_edge(session, word, expected):
+    head(session)
+    done = trim(session, [word])
+    assert done['status'] == 'COMMITTED', done
+    assert [(c['start'], c['end']) for c in head(session)['plan']['clips']] == expected
+
+
+@pytest.mark.parametrize('session', [{'clip_span': (0, 6), 'word_end': ('w1', 2.3)}], indirect=True)
+def test_word_trim_refuses_to_delete_overlapping_kept_audio(session):
+    before = head(session)
+    result = trim(session, ['w4'], params={'protected_word_ids': ['w1']})
+    assert result['receipt']['rejection']['code'] == 'JOIN_TOO_TIGHT'
+    assert head(session) == before
+
+
+@pytest.mark.parametrize('session', [{'existing_suffix': True}], indirect=True)
+def test_remove_ranges_uses_unique_ids_and_keeps_sound_on_original_picture(session):
+    ranges = [{'source_id': 'talk', 'start': a, 'end': b} for a, b in [(2.6, 2.8), (3.5, 3.7)]]
+    head(session)
+    receipt = call(session, 'edit_apply', op='remove_ranges', params={'ranges': ranges})['receipt']
+    assert receipt['outcome'] == 'committed', receipt
+    doc = head(session)
+    assert [c['id'] for c in doc['plan']['clips']] == ['c1', 'c1-3', 'c1-4', 'c1-2']
+    track = doc['audio_tracks']['ding']
+    assert (track['anchor_clip_id'], track['offset']) == ('c1-4', 0.8)
+
+
+@pytest.mark.parametrize('session', [{'anchor_offset': 2.7}], indirect=True)
+def test_remove_ranges_refuses_to_move_sound_and_does_not_advance_revision(session):
+    before = call(session, 'work_read', full=True)
+    receipt = call(session, 'edit_apply', op='remove_ranges',
+                   params={'ranges': [{'source_id': 'talk', 'start': 2.6, 'end': 2.8}]})['receipt']
+    assert (receipt['outcome'], receipt['rejection']['code']) == ('rejected', 'AUDIO_ANCHOR_IN_REMOVED_REGION'), receipt
+    after = call(session, 'work_read', full=True)
+    assert (after['version'], after['document']) == (before['version'], before['document'])
