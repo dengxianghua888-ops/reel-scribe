@@ -5,7 +5,7 @@ The organiser collects the original files and fills intake.csv, one row per pers
 60-second opening every E6 unit gets and appends the file to the material lock, where `select.py verify`, `units`
 and the review flow treat it like any other opening. Recording guide: evals/materials/self-recording.md.
 
-Nothing personal enters the repository. A person is known only by the consent code on their signed form (SR-001);
+The lock and other self-recording materials must stay outside Git checkouts. A person is known only by the consent code on their signed form (SR-001);
 the lock keeps that code, the SHA-256 and duration of the original, the opening's hash and the coverage tags. The
 original file name and folder are not written anywhere, because file names often carry names. Each consent code
 may have one recording; every recording is its own source, so the one-organisation cap never groups them. A
@@ -15,9 +15,9 @@ The consent covers E6 only; evals/e7/clips.py skips these entries.
 
   python3 evals/materials/self_recorded.py template --out ~/eval-media/self/intake.csv
   python3 evals/materials/self_recorded.py intake --dir ~/eval-media/self --sheet ~/eval-media/self/intake.csv \
-      --cache ~/eval-media --lock evals/materials/materials.lock.json
+      --cache ~/eval-media --lock ~/eval-media/private-materials.lock.json
   python3 evals/materials/self_recorded.py withdraw --consent-ref SR-007 --cache ~/eval-media \
-      --lock evals/materials/materials.lock.json --derived ~/eval-media/e6 runs/E6
+      --lock ~/eval-media/private-materials.lock.json --derived ~/eval-media/e6 ~/eval-media/runs/E6
 """
 import argparse
 import csv
@@ -43,14 +43,32 @@ VALUES = {
 }
 MIN_WIDTH = 1280
 CHANNEL = 'self-recorded'
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class IntakeError(Exception):
     pass
 
 
+def private_path(value, role):
+    """Reject checkout paths before opening a private input or creating an output."""
+    try:
+        given = Path(value).expanduser()
+        path = given.resolve()
+    except (OSError, RuntimeError, ValueError):
+        raise IntakeError(f'PRIVATE_PATH_UNRESOLVED: {role}') from None
+    if REPO_ROOT in (path, *path.parents) or any(
+        marker.is_file() or (marker / 'HEAD').is_file()
+        for marker in (ancestor / '.git' for ancestor in (path, *path.parents))
+    ):
+        raise IntakeError(f'PRIVATE_PATH_IN_REPOSITORY: {role}; use a directory outside Git checkouts')
+    if given.is_symlink():
+        raise IntakeError(f'PRIVATE_PATH_SYMLINK: {role}; specify the actual path')
+    return path
+
+
 def template(out):
-    out = Path(out).expanduser()
+    out = private_path(out, '--out')
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open('w', encoding='utf-8-sig', newline='') as handle:
         csv.writer(handle).writerow(COLUMNS)
@@ -105,7 +123,7 @@ def intake(lock, folder, rows, cache, seconds=60.0, tag='E6-R0.11'):
     """Append one lock entry per row. Rows already in the lock with the same original are skipped. A consent code
     already used for another recording is refused, unless that recording failed verification: then the new one
     replaces it in place."""
-    folder, cache = Path(folder).expanduser(), Path(cache).expanduser()
+    folder, cache = private_path(folder, '--dir'), private_path(cache, '--cache')
     cache.mkdir(parents=True, exist_ok=True)
     known = {f['licence'].get('consent_ref'): f for f in lock['files'] if f.get('channel') == CHANNEL}
     rank = max((f['shortlist']['rank'] for f in lock['files']), default=0)
@@ -114,6 +132,7 @@ def intake(lock, folder, rows, cache, seconds=60.0, tag='E6-R0.11'):
         ref, source = row['consent_ref'], folder / row['file']
         if not source.is_file() or source.parent != folder:
             raise IntakeError(f'INTAKE_FILE_MISSING: {ref}: the file named in the sheet is not in --dir')
+        source = private_path(source, 'original recording')
         original = _sha(source)
         previous = known.get(ref)
         if previous is not None and previous['source_sha256'] == original:
@@ -131,7 +150,7 @@ def intake(lock, folder, rows, cache, seconds=60.0, tag='E6-R0.11'):
         if duration < seconds:
             raise IntakeError(f'INTAKE_TOO_SHORT: {ref}: {duration:.1f} s; the opening needs {seconds:g} s')
         uid = 'self-' + ref.lower()
-        out = cache / f'{uid}.open{int(seconds)}.mp4'
+        out = private_path(cache / f'{uid}.open{int(seconds)}.mp4', 'opening')
         encode_opening(source, out, seconds)
         if previous is None:
             rank += 1
@@ -167,19 +186,20 @@ def withdraw(lock, ref, cache, derived=()):
     entry = next((f for f in lock['files'] if f.get('channel') == CHANNEL and f['licence'].get('consent_ref') == ref), None)
     if entry is None:
         raise IntakeError(f'WITHDRAW_UNKNOWN: {ref} is not in the lock')
+    opening = private_path(private_path(cache, '--cache') / entry['segment']['file'], 'opening')
+    targets = [private_path(private_path(folder, '--derived') / entry['id'], 'derived output')
+               for folder in derived]
     lock['files'].remove(entry)
     deleted = []
-    opening = Path(cache).expanduser() / entry['segment']['file']
     if opening.is_file():
         opening.unlink()
         deleted.append(opening.name)
-    for folder in derived:
-        target = Path(folder).expanduser() / entry['id']
+    for target in targets:
         if target.is_dir():
             shutil.rmtree(target)
-            deleted.append(str(Path(folder) / entry['id']))
+            deleted.append(str(target))
     return {'withdrawn': entry['id'], 'deleted': deleted,
-            'still_to_do': 'the organiser deletes the original recording; rerun select.py units and scripts/check_counts.py'}
+            'still_to_do': 'the organiser deletes the original recording; rerun select.py units against the private lock'}
 
 
 def main(argv=None):
@@ -204,10 +224,17 @@ def main(argv=None):
         if args.command == 'template':
             report = template(args.out)
         else:
-            path = Path(args.lock)
-            lock = json.loads(path.read_text(encoding='utf-8'))
-            report = (intake(lock, args.dir, read_sheet(args.sheet), args.cache, args.seconds, args.tag)
-                      if args.command == 'intake' else withdraw(lock, args.consent_ref, args.cache, args.derived))
+            path = private_path(args.lock, '--lock')
+            cache = private_path(args.cache, '--cache')
+            if args.command == 'intake':
+                folder = private_path(args.dir, '--dir')
+                sheet = private_path(args.sheet, '--sheet')
+                lock = json.loads(path.read_text(encoding='utf-8'))
+                report = intake(lock, folder, read_sheet(sheet), cache, args.seconds, args.tag)
+            else:
+                derived = [private_path(folder, '--derived') for folder in args.derived]
+                lock = json.loads(path.read_text(encoding='utf-8'))
+                report = withdraw(lock, args.consent_ref, cache, derived)
             path.write_text(json.dumps(lock, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     except IntakeError as exc:
         print(json.dumps({'status': 'STOPPED', 'error': str(exc)}, ensure_ascii=False))

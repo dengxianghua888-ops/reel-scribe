@@ -141,3 +141,65 @@ def test_template_lists_the_columns(tmp_path):
     report = self_recorded.template(tmp_path / 'intake.csv')
     header = (tmp_path / 'intake.csv').read_text(encoding='utf-8-sig').strip()
     assert header == ','.join(self_recorded.COLUMNS) and report['values']['age'][0] == '18-29'
+
+@pytest.mark.parametrize('role', ['--lock', '--dir', '--sheet', '--cache', '--derived', '--out'])
+def test_cli_refuses_checkout_paths_before_writing(tmp_path, capsys, monkeypatch, role):
+    private = tmp_path / 'private'
+    private.mkdir()
+    checkout = tmp_path / 'checkout'
+    checkout.mkdir()
+    (checkout / '.git').write_text('gitdir: private-test-only\n')
+    public_lock = checkout / 'public.json'
+    original = '{"files": []}\n'
+    public_lock.write_text(original)
+    alias = private / 'alias.json'
+    alias.symlink_to(public_lock)
+    lock = private / 'private.json'
+    lock.write_text(original)
+    source = private / 'fake.mp4'
+    source.write_bytes(b'synthetic input')
+    sheet = _sheet(private / 'intake.csv', [{'file': source.name, 'consent_ref': 'SR-001', **ROW}])
+    monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
+    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
+    paths = {'--lock': lock, '--dir': private, '--sheet': sheet,
+             '--cache': private / 'cache', '--derived': private / 'runs', '--out': private / 'intake.csv'}
+    paths[role] = alias if role == '--lock' else checkout / 'test-side-effect'
+    command = 'withdraw' if role == '--derived' else 'template' if role == '--out' else 'intake'
+    opts = {'intake': ('--lock', '--dir', '--sheet', '--cache'),
+            'withdraw': ('--lock', '--cache', '--derived'), 'template': ('--out',)}[command]
+    args = [command, *[value for opt in opts for value in (opt, str(paths[opt]))]]
+    if command == 'withdraw':
+        args.extend(('--consent-ref', 'SR-001'))
+    assert self_recorded.main(args) == 1
+    assert json.loads(capsys.readouterr().out)['error'].startswith(f'PRIVATE_PATH_IN_REPOSITORY: {role}')
+    assert public_lock.read_text() == lock.read_text() == original
+    assert not (private / 'cache').exists()
+    assert not (checkout / 'test-side-effect').exists()
+
+
+
+def test_cli_private_round_trip_does_not_change_public_lock(tmp_path, monkeypatch):
+    checkout = tmp_path / 'repo'
+    checkout.mkdir()
+    (checkout / '.git').mkdir()
+    public = checkout / 'materials.lock.json'
+    before = b'{"files": []}\n'
+    public.write_bytes(before)
+    private = tmp_path / 'private'
+    private.mkdir()
+    lock = private / 'private-materials.lock.json'
+    lock.write_bytes(before)
+    source = private / 'fake.mp4'
+    source.write_bytes(b'synthetic input')
+    sheet = _sheet(private / 'intake.csv', [{'file': source.name, 'consent_ref': 'SR-001', **ROW}])
+    monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
+    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
+    cache = private / 'cache'
+    args = ['--lock', str(lock), '--cache', str(cache)]
+    assert self_recorded.main(['intake', '--dir', str(private), '--sheet', str(sheet), *args]) == 0
+    assert len(json.loads(lock.read_text())['files']) == 1
+    assert self_recorded.main(['withdraw', '--consent-ref', 'SR-001', *args]) == 0
+    assert json.loads(lock.read_text()) == {'files': []}
+    assert public.read_bytes() == before
+    assert sorted(p.name for p in checkout.iterdir()) == ['.git', public.name]
+    assert not list(cache.iterdir())
