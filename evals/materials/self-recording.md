@@ -144,7 +144,7 @@ R0.16 素材准备的结果出来后，各包还缺多少条会写在 09 章 §�
 # 仅首次初始化；已有私有锁文件时不覆盖
 (umask 077; mkdir -p ~/eval-media; cp -n evals/materials/materials.lock.json ~/eval-media/private-materials.lock.json)
 
-# 空表
+# 空表：只创建新文件。已有同名表不会覆盖；如需另建，请换文件名。
 python3 evals/materials/self_recorded.py template --out ~/eval-media/self/intake.csv
 
 # 入库：截开头 60 秒，写进锁文件。原文件名和文件夹不会写进锁文件

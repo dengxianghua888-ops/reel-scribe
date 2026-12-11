@@ -137,10 +137,28 @@ def test_each_person_is_a_separate_unit_and_widens_room_under_the_organisation_c
     assert all('unit' in f['e6'] for f in lock['files'] if f['id'].startswith('self-'))
 
 
-def test_template_lists_the_columns(tmp_path):
-    report = self_recorded.template(tmp_path / 'intake.csv')
-    header = (tmp_path / 'intake.csv').read_text(encoding='utf-8-sig').strip()
-    assert header == ','.join(self_recorded.COLUMNS) and report['values']['age'][0] == '18-29'
+def test_cli_template_creates_blank_utf8_bom_sheet(tmp_path, capsys):
+    out = tmp_path / 'new' / 'intake.csv'
+
+    assert self_recorded.main(['template', '--out', str(out)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload['status'] == 'OK'
+    assert payload['values']['age'][0] == '18-29'
+    assert out.read_bytes() == (','.join(self_recorded.COLUMNS) + '\r\n').encode('utf-8-sig')
+
+
+def test_cli_template_preserves_filled_sheet(tmp_path, capsys):
+    out = _sheet(tmp_path / 'intake.csv', [{'file': 'clip.mp4', 'consent_ref': 'SR-001', **ROW}])
+    original = out.read_bytes()
+
+    result = self_recorded.main(['template', '--out', str(out)])
+    assert out.read_bytes() == original
+    assert result == 1
+    assert json.loads(capsys.readouterr().out) == {
+        'status': 'STOPPED',
+        'error': 'INTAKE_TEMPLATE_EXISTS: --out; choose a new path',
+    }
+
 
 @pytest.mark.parametrize('role', ['--lock', '--dir', '--sheet', '--cache', '--derived', '--out'])
 def test_cli_refuses_checkout_paths_before_writing(tmp_path, capsys, monkeypatch, role):

@@ -70,8 +70,11 @@ def private_path(value, role):
 def template(out):
     out = private_path(out, '--out')
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open('w', encoding='utf-8-sig', newline='') as handle:
-        csv.writer(handle).writerow(COLUMNS)
+    try:
+        with out.open('x', encoding='utf-8-sig', newline='') as handle:
+            csv.writer(handle).writerow(COLUMNS)
+    except FileExistsError:
+        raise IntakeError('INTAKE_TEMPLATE_EXISTS: --out; choose a new path') from None
     return {'template': str(out), 'columns': list(COLUMNS), 'values': VALUES}
 
 
