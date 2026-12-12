@@ -80,15 +80,27 @@ def template(out):
 
 def read_sheet(path):
     """Rows of intake.csv, checked: known columns only, a consent code per row, values from VALUES."""
-    with Path(path).expanduser().open(encoding='utf-8-sig', newline='') as handle:
-        reader = csv.DictReader(handle)
-        extra = [c for c in (reader.fieldnames or []) if c not in COLUMNS]
-        if extra:
-            raise IntakeError('INTAKE_UNKNOWN_COLUMN: ' + ', '.join(extra) + ' (no names or contacts in this sheet)')
-        missing = [c for c in COLUMNS if c not in (reader.fieldnames or [])]
-        if missing:
-            raise IntakeError('INTAKE_COLUMN_MISSING: ' + ', '.join(missing))
-        rows = [{k: (v or '').strip() for k, v in row.items()} for row in reader]
+    try:
+        with Path(path).expanduser().open(encoding='utf-8-sig', newline='') as handle:
+            reader = csv.reader(handle, strict=True)
+            columns = next(reader, [])
+            extra = [column for column in columns if column not in COLUMNS]
+            if extra:
+                raise IntakeError('INTAKE_UNKNOWN_COLUMN: expected the template columns (no names or contacts)')
+            missing = [column for column in COLUMNS if column not in columns]
+            if missing:
+                raise IntakeError('INTAKE_COLUMN_MISSING: ' + ', '.join(missing))
+            if len(set(columns)) != len(columns):
+                raise IntakeError('INTAKE_DUPLICATE_COLUMN: each template column must appear once')
+            rows = []
+            for cells in reader:
+                if not cells:
+                    continue
+                if len(cells) != len(columns):
+                    raise IntakeError(f'INTAKE_ROW_WIDTH: line {reader.line_num}; expected {len(columns)} cells')
+                rows.append(dict(zip(columns, (cell.strip() for cell in cells), strict=True)))
+    except (csv.Error, UnicodeError):
+        raise IntakeError('INTAKE_CSV_INVALID: use valid UTF-8 CSV and check quotation marks') from None
     seen = set()
     for row in rows:
         ref = row['consent_ref']

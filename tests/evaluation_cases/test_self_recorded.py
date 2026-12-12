@@ -221,3 +221,44 @@ def test_cli_private_round_trip_does_not_change_public_lock(tmp_path, monkeypatc
     assert public.read_bytes() == before
     assert sorted(p.name for p in checkout.iterdir()) == ['.git', public.name]
     assert not list(cache.iterdir())
+
+
+@pytest.mark.parametrize('problem, expected', [
+    ('duplicate', 'INTAKE_DUPLICATE_COLUMN'),
+    ('wide', 'INTAKE_ROW_WIDTH'),
+    ('short', 'INTAKE_ROW_WIDTH'),
+    ('quoted', 'INTAKE_CSV_INVALID'),
+    ('encoding', 'INTAKE_CSV_INVALID'),
+])
+def test_cli_stops_for_malformed_private_sheet_without_side_effects(tmp_path, capsys, monkeypatch, problem, expected):
+    folder = tmp_path / 'originals'
+    folder.mkdir()
+    (folder / 'fake.mp4').write_bytes(b'synthetic input')
+    monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
+    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
+    sheet, cache, lock = tmp_path / 'sheet.csv', tmp_path / 'cache', tmp_path / 'lock.json'
+    before = b'{"files": []}\n'
+    lock.write_bytes(before)
+    header = list(self_recorded.COLUMNS)
+    row = ['fake.mp4', 'SR-001', *ROW.values()]
+    if problem == 'duplicate':
+        header.insert(1, 'consent_ref')
+        row.insert(1, 'SR-002')
+    body = (','.join(header) + '\n' + ','.join(row) + '\n').encode('utf-8')
+    if problem == 'wide':
+        body = body.rstrip() + b',DONT_LOG_CELL\n'
+    elif problem == 'short':
+        body = (','.join(header) + '\n' + ','.join(row[:-1]) + '\n').encode('utf-8')
+    elif problem == 'quoted':
+        body += b'"DONT_LOG_CELL\n'
+    elif problem == 'encoding':
+        body += b'\xffDONT_LOG_CELL\n'
+    sheet.write_bytes(body)
+
+    result = self_recorded.main(['intake', '--dir', str(folder), '--sheet', str(sheet),
+                                 '--cache', str(cache), '--lock', str(lock)])
+    payload = json.loads(capsys.readouterr().out)
+    assert result == 1 and payload['status'] == 'STOPPED'
+    assert payload['error'].startswith(expected)
+    assert 'DONT_LOG_CELL' not in payload['error'] and str(tmp_path) not in payload['error']
+    assert lock.read_bytes() == before and not cache.exists()
