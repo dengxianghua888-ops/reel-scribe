@@ -138,24 +138,28 @@ R0.16 素材准备的结果出来后，各包还缺多少条会写在 09 章 §�
 
 ## 五、命令（在存放媒体的机器上运行）
 
+先准备一个不在任何 Git 仓库、仅获授权人员可读写的本地目录。本例用 `~/eval-media`；不要用仓库里的忽略目录代替。首次复制公开锁文件作为私有副本，之后只使用这个副本。所有原片、同意书、登记表、开头片段、核对表、实验输出和日志均留在该目录；不要上传或提交。公开锁文件只登记公开素材。
+
 ```bash
-# 空表
+# 仅首次初始化；已有私有锁文件时不覆盖
+(umask 077; mkdir -p ~/eval-media; cp -n evals/materials/materials.lock.json ~/eval-media/private-materials.lock.json)
+
+# 空表：只创建新文件。已有同名表不会覆盖；如需另建，请换文件名。
 python3 evals/materials/self_recorded.py template --out ~/eval-media/self/intake.csv
 
 # 入库：截开头 60 秒，写进锁文件。原文件名和文件夹不会写进锁文件
 python3 evals/materials/self_recorded.py intake --dir ~/eval-media/self --sheet ~/eval-media/self/intake.csv \
-    --cache ~/eval-media --lock evals/materials/materials.lock.json
+    --cache ~/eval-media --lock ~/eval-media/private-materials.lock.json
 
 # 之后与公开素材相同：核对正脸与人声、人物核对、重算单元、核对计数
-python3 evals/materials/select.py verify --lock evals/materials/materials.lock.json --cache ~/eval-media
-python3 evals/materials/select.py review-sheet --lock evals/materials/materials.lock.json --cache ~/eval-media --out ~/eval-media/review
-python3 evals/materials/select.py apply-review --lock evals/materials/materials.lock.json --csv ~/eval-media/review/review.csv
-python3 evals/materials/select.py units --lock evals/materials/materials.lock.json
-python3 scripts/check_counts.py
+python3 evals/materials/select.py verify --lock ~/eval-media/private-materials.lock.json --cache ~/eval-media
+python3 evals/materials/select.py review-sheet --lock ~/eval-media/private-materials.lock.json --cache ~/eval-media --out ~/eval-media/review
+python3 evals/materials/select.py apply-review --lock ~/eval-media/private-materials.lock.json --csv ~/eval-media/review/review.csv
+python3 evals/materials/select.py units --lock ~/eval-media/private-materials.lock.json
 
 # 撤回同意
 python3 evals/materials/self_recorded.py withdraw --consent-ref SR-007 --cache ~/eval-media \
-    --lock evals/materials/materials.lock.json --derived ~/eval-media/e6 runs/E6
+    --lock ~/eval-media/private-materials.lock.json --derived ~/eval-media/e6 ~/eval-media/runs/E6
 ```
 
 **核对标准**与公开素材相同：
@@ -173,4 +177,4 @@ python3 evals/materials/self_recorded.py withdraw --consent-ref SR-007 --cache ~
 
 **只用于 E6。** 同意书只覆盖 E6；`evals/e7/clips.py` 切 E7 片段时跳过自录条目。
 
-**只提交锁文件和素材 README 的计数。** 媒体、`intake.csv`、缩略图都不进仓库。
+**不要提交私有锁文件，也不要把它合并回公开锁。** 记录虽不含文件原名，却包含同意编号、素材哈希及分组标签。可以公开不指向个人的汇总数字；`scripts/check_counts.py` 只核对公开锁文件的公开计数，不能当作私有评测进度。撤回后在仓库外重做对应汇总；如果材料曾被提交，删除当前版本不会移除 Git 历史中的旧记录。

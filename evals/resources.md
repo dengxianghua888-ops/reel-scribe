@@ -49,7 +49,7 @@
 >
 > 报酬：____（由组织者填写）
 
-编号格式为 `SR-` 加三位数字，写进锁文件的 `licence.consent_ref`。没有编号的录制不入库。录制要求见 [`materials/self-recording.md`](materials/self-recording.md)。
+编号格式为 `SR-` 加三位数字，写进仓库外私有锁副本的 `licence.consent_ref`，不写入公开锁文件。没有编号的录制不入库。录制要求见 [`materials/self-recording.md`](materials/self-recording.md)。
 
 ## 四、口播评测素材（E6）
 

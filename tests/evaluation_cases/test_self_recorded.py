@@ -137,7 +137,128 @@ def test_each_person_is_a_separate_unit_and_widens_room_under_the_organisation_c
     assert all('unit' in f['e6'] for f in lock['files'] if f['id'].startswith('self-'))
 
 
-def test_template_lists_the_columns(tmp_path):
-    report = self_recorded.template(tmp_path / 'intake.csv')
-    header = (tmp_path / 'intake.csv').read_text(encoding='utf-8-sig').strip()
-    assert header == ','.join(self_recorded.COLUMNS) and report['values']['age'][0] == '18-29'
+def test_cli_template_creates_blank_utf8_bom_sheet(tmp_path, capsys):
+    out = tmp_path / 'new' / 'intake.csv'
+
+    assert self_recorded.main(['template', '--out', str(out)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload['status'] == 'OK'
+    assert payload['values']['age'][0] == '18-29'
+    assert out.read_bytes() == (','.join(self_recorded.COLUMNS) + '\r\n').encode('utf-8-sig')
+
+
+def test_cli_template_preserves_filled_sheet(tmp_path, capsys):
+    out = _sheet(tmp_path / 'intake.csv', [{'file': 'clip.mp4', 'consent_ref': 'SR-001', **ROW}])
+    original = out.read_bytes()
+
+    result = self_recorded.main(['template', '--out', str(out)])
+    assert out.read_bytes() == original
+    assert result == 1
+    assert json.loads(capsys.readouterr().out) == {
+        'status': 'STOPPED',
+        'error': 'INTAKE_TEMPLATE_EXISTS: --out; choose a new path',
+    }
+
+
+@pytest.mark.parametrize('role', ['--lock', '--dir', '--sheet', '--cache', '--derived', '--out'])
+def test_cli_refuses_checkout_paths_before_writing(tmp_path, capsys, monkeypatch, role):
+    private = tmp_path / 'private'
+    private.mkdir()
+    checkout = tmp_path / 'checkout'
+    checkout.mkdir()
+    (checkout / '.git').write_text('gitdir: private-test-only\n')
+    public_lock = checkout / 'public.json'
+    original = '{"files": []}\n'
+    public_lock.write_text(original)
+    alias = private / 'alias.json'
+    alias.symlink_to(public_lock)
+    lock = private / 'private.json'
+    lock.write_text(original)
+    source = private / 'fake.mp4'
+    source.write_bytes(b'synthetic input')
+    sheet = _sheet(private / 'intake.csv', [{'file': source.name, 'consent_ref': 'SR-001', **ROW}])
+    monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
+    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
+    paths = {'--lock': lock, '--dir': private, '--sheet': sheet,
+             '--cache': private / 'cache', '--derived': private / 'runs', '--out': private / 'intake.csv'}
+    paths[role] = alias if role == '--lock' else checkout / 'test-side-effect'
+    command = 'withdraw' if role == '--derived' else 'template' if role == '--out' else 'intake'
+    opts = {'intake': ('--lock', '--dir', '--sheet', '--cache'),
+            'withdraw': ('--lock', '--cache', '--derived'), 'template': ('--out',)}[command]
+    args = [command, *[value for opt in opts for value in (opt, str(paths[opt]))]]
+    if command == 'withdraw':
+        args.extend(('--consent-ref', 'SR-001'))
+    assert self_recorded.main(args) == 1
+    assert json.loads(capsys.readouterr().out)['error'].startswith(f'PRIVATE_PATH_IN_REPOSITORY: {role}')
+    assert public_lock.read_text() == lock.read_text() == original
+    assert not (private / 'cache').exists()
+    assert not (checkout / 'test-side-effect').exists()
+
+
+
+def test_cli_private_round_trip_does_not_change_public_lock(tmp_path, monkeypatch):
+    checkout = tmp_path / 'repo'
+    checkout.mkdir()
+    (checkout / '.git').mkdir()
+    public = checkout / 'materials.lock.json'
+    before = b'{"files": []}\n'
+    public.write_bytes(before)
+    private = tmp_path / 'private'
+    private.mkdir()
+    lock = private / 'private-materials.lock.json'
+    lock.write_bytes(before)
+    source = private / 'fake.mp4'
+    source.write_bytes(b'synthetic input')
+    sheet = _sheet(private / 'intake.csv', [{'file': source.name, 'consent_ref': 'SR-001', **ROW}])
+    monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
+    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
+    cache = private / 'cache'
+    args = ['--lock', str(lock), '--cache', str(cache)]
+    assert self_recorded.main(['intake', '--dir', str(private), '--sheet', str(sheet), *args]) == 0
+    assert len(json.loads(lock.read_text())['files']) == 1
+    assert self_recorded.main(['withdraw', '--consent-ref', 'SR-001', *args]) == 0
+    assert json.loads(lock.read_text()) == {'files': []}
+    assert public.read_bytes() == before
+    assert sorted(p.name for p in checkout.iterdir()) == ['.git', public.name]
+    assert not list(cache.iterdir())
+
+
+@pytest.mark.parametrize('problem, expected', [
+    ('duplicate', 'INTAKE_DUPLICATE_COLUMN'),
+    ('wide', 'INTAKE_ROW_WIDTH'),
+    ('short', 'INTAKE_ROW_WIDTH'),
+    ('quoted', 'INTAKE_CSV_INVALID'),
+    ('encoding', 'INTAKE_CSV_INVALID'),
+])
+def test_cli_stops_for_malformed_private_sheet_without_side_effects(tmp_path, capsys, monkeypatch, problem, expected):
+    folder = tmp_path / 'originals'
+    folder.mkdir()
+    (folder / 'fake.mp4').write_bytes(b'synthetic input')
+    monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
+    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
+    sheet, cache, lock = tmp_path / 'sheet.csv', tmp_path / 'cache', tmp_path / 'lock.json'
+    before = b'{"files": []}\n'
+    lock.write_bytes(before)
+    header = list(self_recorded.COLUMNS)
+    row = ['fake.mp4', 'SR-001', *ROW.values()]
+    if problem == 'duplicate':
+        header.insert(1, 'consent_ref')
+        row.insert(1, 'SR-002')
+    body = (','.join(header) + '\n' + ','.join(row) + '\n').encode('utf-8')
+    if problem == 'wide':
+        body = body.rstrip() + b',DONT_LOG_CELL\n'
+    elif problem == 'short':
+        body = (','.join(header) + '\n' + ','.join(row[:-1]) + '\n').encode('utf-8')
+    elif problem == 'quoted':
+        body += b'"DONT_LOG_CELL\n'
+    elif problem == 'encoding':
+        body += b'\xffDONT_LOG_CELL\n'
+    sheet.write_bytes(body)
+
+    result = self_recorded.main(['intake', '--dir', str(folder), '--sheet', str(sheet),
+                                 '--cache', str(cache), '--lock', str(lock)])
+    payload = json.loads(capsys.readouterr().out)
+    assert result == 1 and payload['status'] == 'STOPPED'
+    assert payload['error'].startswith(expected)
+    assert 'DONT_LOG_CELL' not in payload['error'] and str(tmp_path) not in payload['error']
+    assert lock.read_bytes() == before and not cache.exists()
