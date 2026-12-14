@@ -1,0 +1,53 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-music-montage",
+ "card_version": "0.1.0",
+ "summary": "音乐与画面素材组织成有乐段结构、视觉母题与情绪变化的混剪",
+ "use_when": [
+  "跟着这首歌的节拍做卡点",
+  "用这首配乐把素材剪成一支情绪短片",
+  "舞蹈表演配合乐句剪长镜头版本",
+  "做一个反节奏的音乐混剪",
+  "副歌部分画面切得更密"
+ ],
+ "not_when": [
+  {
+   "pattern": "体育以真实事件选择为主",
+   "go_to": "raven-event-highlights",
+   "why": "事件高光"
+  },
+  {
+   "pattern": "已给音乐时间点的对齐检查",
+   "go_to": "cue-alignment-check",
+   "why": "纯检查走原子"
+  },
+  {
+   "pattern": "音乐不动只让画面松一点",
+   "go_to": "raven-local-revision",
+   "why": "同作修订"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "是以音乐结构组织画面，还是以真实事件为主的高光？",
+  "options": [
+   {
+    "label": "音乐混剪",
+    "go_to": "raven-music-montage"
+   },
+   {
+    "label": "事件高光",
+    "go_to": "raven-event-highlights"
+   }
+  ]
+ },
+ "material_predicates": [
+  "music_likelihood>=0.5"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

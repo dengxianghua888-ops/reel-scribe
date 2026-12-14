@@ -1,0 +1,39 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-script-generation",
+ "card_version": "0.1.0",
+ "summary": "图文、脚本或图片素材做成声画短片，或为已有作品规划并接入生成候选",
+ "use_when": [
+  "根据这篇文章做一条讲解短片",
+  "这几张图配上文案做成视频",
+  "脚本已经写好，按分镜出片",
+  "片子里缺一个镜头，看能不能补",
+  "没有素材，只有一段文字想做成视频"
+ ],
+ "not_when": [
+  {
+   "pattern": "完整实拍素材剪辑",
+   "go_to": "raven-vlog-journey",
+   "why": "按题材入口"
+  },
+  {
+   "pattern": "明确图片与裁切参数",
+   "go_to": "still-image-render",
+   "why": "参数明确直接走原子"
+  },
+  {
+   "pattern": "原创剧情的剧本与分镜",
+   "go_to": "raven-drama-production",
+   "why": "剧情创作"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

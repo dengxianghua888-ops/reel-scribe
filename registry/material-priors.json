@@ -1,0 +1,19 @@
+{
+ "schema": "material-priors/1",
+ "version": "0.1.0",
+ "notes": "R2 素材先验：只调整检索排序与消歧提示，不单独决定场景。阈值为起点，按评测结果校准。",
+ "rules": [
+  {"id": "pr.no-materials", "when": {"no_materials": true}, "boost": {"raven-script-generation": 0.6, "raven-drama-production": 0.3}, "suppress": {"raven-speech-edit": 0.5, "raven-interview-multicam": 0.5, "raven-music-montage": 0.3}},
+  {"id": "pr.single-talking", "when": {"video_count_max": 1, "video_count_min": 1, "speech_min": 0.6, "visual_change_max": 6, "duration_min": 30, "duration_max": 3600}, "boost": {"raven-speech-edit": 0.5, "raven-course-meeting": 0.3}, "suppress": {"raven-music-montage": 0.5, "raven-event-highlights": 0.3}},
+  {"id": "pr.long-talk", "when": {"speech_min": 0.6, "duration_min": 1200}, "boost": {"raven-course-meeting": 0.4, "raven-interview-multicam": 0.1}},
+  {"id": "pr.multicam", "when": {"multicam": true}, "boost": {"raven-interview-multicam": 0.8}, "suppress": {"raven-speech-edit": 0.3}},
+  {"id": "pr.music-dominant", "when": {"music_min": 0.6, "speech_max": 0.3}, "boost": {"raven-music-montage": 0.6, "raven-pacing-restructure": 0.2}, "suppress": {"raven-speech-edit": 0.5, "raven-course-meeting": 0.4}},
+  {"id": "pr.fast-visual", "when": {"visual_change_min": 20}, "boost": {"raven-event-highlights": 0.3, "raven-music-montage": 0.2}},
+  {"id": "pr.many-short-clips", "when": {"video_count_min": 5, "duration_max": 120}, "boost": {"raven-vlog-journey": 0.4, "raven-music-montage": 0.2, "raven-commerce-story": 0.1}},
+  {"id": "pr.reference-text", "when": {"attachment_kind": "document"}, "boost": {"transcript-reference-compare": 0.3, "raven-speech-edit": 0.1}},
+  {"id": "pr.subtitle-file", "when": {"attachment_kind": "subtitle"}, "boost": {"transcript-import": 0.3, "raven-localization": 0.2}},
+  {"id": "pr.feature-length", "when": {"video_count_min": 1, "duration_min": 3600, "speech_max": 0.7}, "boost": {"raven-film-recap": 0.4, "raven-documentary-story": 0.1}},
+  {"id": "pr.screen-recording-name", "when": {"name_pattern": "录屏|屏幕录制|screen ?record|screencast"}, "boost": {"raven-software-tutorial": 0.5}},
+  {"id": "pr.images-only", "when": {"image_count_min": 1, "video_count_max": 0}, "boost": {"raven-script-generation": 0.4, "raven-music-montage": 0.2}}
+ ]
+}

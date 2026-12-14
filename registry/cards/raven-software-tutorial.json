@@ -1,0 +1,54 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-software-tutorial",
+ "card_version": "0.1.0",
+ "summary": "软件录屏或操作素材剪成教程、问题排查、功能演示与产品工作流视频",
+ "use_when": [
+  "这段录屏剪成新手教程",
+  "把排错过程整理成一步步的演示",
+  "产品功能演示视频，重点放大操作区域",
+  "软件操作录像去掉等待加载的部分",
+  "给录屏配上步骤说明和旁白"
+ ],
+ "not_when": [
+  {
+   "pattern": "课程或会议的知识提炼",
+   "go_to": "raven-course-meeting",
+   "why": "以议题与知识依赖为主"
+  },
+  {
+   "pattern": "已知像素矩形的裁切高亮",
+   "go_to": "screen-focus",
+   "why": "参数明确直接走原子"
+  },
+  {
+   "pattern": "已有教程成片的局部反馈",
+   "go_to": "raven-local-revision",
+   "why": "同一作品的局部修改"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "这是软件操作教程，还是课程/分享的内容精华？",
+  "options": [
+   {
+    "label": "软件操作教程",
+    "go_to": "raven-software-tutorial"
+   },
+   {
+    "label": "课程或分享精华",
+    "go_to": "raven-course-meeting"
+   }
+  ]
+ },
+ "material_predicates": [
+  "has_video",
+  "name~录屏|screen"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

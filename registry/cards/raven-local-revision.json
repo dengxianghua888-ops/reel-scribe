@@ -1,0 +1,28 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-local-revision",
+ "card_version": "0.1.0",
+ "summary": "按自然语言反馈局部修改已有作品，保护冻结范围与人工修改，提交可回退的新版本",
+ "use_when": [
+  "刚才那版把结尾的拥抱换掉，音乐别动",
+  "第二版开头太拖了改一下，其他保持",
+  "把那个镜头换成更自然的",
+  "字幕位置不对往上挪一点，别的不要动",
+  "撤回上一次的修改",
+  "这版结尾不够有力，换个收尾"
+ ],
+ "not_when": [
+  {"pattern": "参数齐全的明确操作，例如第 2 段降 3 dB", "go_to": "timeline-patch", "why": "无需判断，直接执行"},
+  {"pattern": "整体节奏重构或压缩总时长", "go_to": "raven-pacing-restructure", "why": "改动范围是整部作品"},
+  {"pattern": "一次改编出多个平台版本", "go_to": "raven-multiplatform-batch", "why": "版本家族与批量导出"}
+ ],
+ "disambiguation_question": {
+  "text": "是只改这一处，还是整体节奏都要调整？",
+  "options": [
+   {"label": "只改这一处", "go_to": "raven-local-revision"},
+   {"label": "整体节奏调整", "go_to": "raven-pacing-restructure"}
+  ]
+ },
+ "material_predicates": ["work_exists"],
+ "delivery_modes": ["ANALYZE", "PLAN", "REVISION"]
+}

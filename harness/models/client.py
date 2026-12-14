@@ -1,0 +1,279 @@
+"""Provider-neutral chat requests, response parsing, cassettes and a scripted fake model.
+
+Nothing here performs a network call unless ``send`` is given a real transport. Tests use the
+cassette replay or ``FakeModel``; live runs happen only when a person supplies credentials.
+"""
+import copy
+import hashlib
+import json
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from harness import secrets
+from harness.models import catalog
+
+EFFORT_LEVELS = ("off", "low", "medium", "high", "max")
+
+
+class ClientError(ValueError):
+    pass
+
+
+@dataclass
+class ChatRequest:
+    model_id: str
+    messages: list
+    tools: list = field(default_factory=list)  # [{"name", "description", "parameters": JSON Schema}]
+    tool_choice: str | None = None              # None, "auto", "required" or a tool name
+    effort: str | None = None
+    max_tokens: int = 1024
+    strict: bool = False
+    temperature: float | None = None
+
+
+@dataclass
+class HttpRequest:
+    url: str
+    headers: dict
+    body: dict
+    protocol: str
+    credential_env: str | None
+    dropped: list
+
+
+def to_strict_schema(schema):
+    """Make every object property required and close objects; optional ones become nullable.
+
+    This is the subset accepted by strict function-calling modes (for example DeepSeek's beta
+    strict mode). ``restore_optional`` undoes the null-filling on returned arguments.
+    """
+    schema = copy.deepcopy(schema)
+
+    def walk(node):
+        if not isinstance(node, dict):
+            return node
+        if node.get("type") == "object" or "properties" in node:
+            props = node.get("properties", {})
+            required = set(node.get("required", []))
+            for name, sub in props.items():
+                walk(sub)
+                if name not in required:
+                    kind = sub.get("type")
+                    if isinstance(kind, str):
+                        sub["type"] = [kind, "null"]
+                    elif isinstance(kind, list) and "null" not in kind:
+                        sub["type"] = kind + ["null"]
+                    elif kind is None:
+                        props[name] = {"anyOf": [sub, {"type": "null"}]}
+            node["required"] = list(props)
+            node["additionalProperties"] = False
+        if node.get("type") == "array" or "items" in node:
+            walk(node.get("items"))
+        for key in ("anyOf", "oneOf", "allOf"):
+            for sub in node.get(key, []):
+                walk(sub)
+        return node
+
+    return walk(schema)
+
+
+def restore_optional(value, original_schema):
+    """Drop ``None`` values for properties that were optional in the original schema."""
+    if isinstance(value, dict) and isinstance(original_schema, dict):
+        props = original_schema.get("properties", {})
+        required = set(original_schema.get("required", []))
+        out = {}
+        for key, item in value.items():
+            if item is None and key not in required:
+                continue
+            out[key] = restore_optional(item, props.get(key, {}))
+        return out
+    if isinstance(value, list) and isinstance(original_schema, dict):
+        return [restore_optional(v, original_schema.get("items", {})) for v in value]
+    return value
+
+
+def _effort_field(entry, effort, dropped):
+    if effort is None:
+        return {}
+    if effort not in EFFORT_LEVELS:
+        raise ClientError("EFFORT_INVALID")
+    reasoning = entry.get("reasoning") or {}
+    param, levels = reasoning.get("param"), reasoning.get("levels") or {}
+    if param is None or effort not in levels:
+        dropped.append("effort:not-mapped")
+        return {}
+    return {param: levels[effort]}
+
+
+def build(doc, request, region=None, protocol=None):
+    """Translate a ``ChatRequest`` into a provider HTTP request without credentials."""
+    entry = catalog.resolve(doc, request.model_id)
+    prov = catalog.provider(doc, entry["provider"])
+    protocol = protocol or prov["protocols"][0]
+    if protocol not in prov["protocols"]:
+        raise ClientError("PROTOCOL_UNSUPPORTED:" + protocol)
+    if protocol == "openai-responses":
+        raise ClientError("PROTOCOL_NOT_IMPLEMENTED:" + protocol)
+    urls = prov["base_urls"]
+    if request.strict and "strict-beta" in urls and entry.get("strict_schema") == "beta":
+        base = urls["strict-beta"]
+    else:
+        base = urls[region] if region else next(iter(urls.values()))
+    dropped = []
+    tools = []
+    for tool in request.tools:
+        params = to_strict_schema(tool["parameters"]) if request.strict else tool["parameters"]
+        tools.append((tool["name"], tool.get("description", ""), params))
+    body = {"model": entry["api_model"], "max_tokens": request.max_tokens}
+    if request.temperature is not None:
+        if entry.get("sampling_supported") is True or entry.get("sampling_supported") == "unknown":
+            body["temperature"] = request.temperature
+        else:
+            dropped.append("temperature:" + str(entry.get("sampling_supported")))
+    body.update(_effort_field(entry, request.effort, dropped))
+    headers = {"content-type": "application/json"}
+    headers.update(prov.get("extra_headers", {}))
+    if protocol == "openai-chat":
+        body["messages"] = request.messages
+        if tools:
+            body["tools"] = [{"type": "function", "function": dict(
+                {"name": n, "description": d, "parameters": p}, **({"strict": True} if request.strict else {}))}
+                for n, d, p in tools]
+        if request.tool_choice in ("auto", "required"):
+            body["tool_choice"] = request.tool_choice
+        elif request.tool_choice:
+            body["tool_choice"] = {"type": "function", "function": {"name": request.tool_choice}}
+        url = base.rstrip("/") + "/chat/completions"
+    else:
+        system = [m["content"] for m in request.messages if m["role"] == "system"]
+        body["messages"] = [m for m in request.messages if m["role"] != "system"]
+        if system:
+            body["system"] = "\n\n".join(system)
+        if tools:
+            body["tools"] = [{"name": n, "description": d, "input_schema": p} for n, d, p in tools]
+        if request.tool_choice == "required":
+            body["tool_choice"] = {"type": "any"}
+        elif request.tool_choice == "auto":
+            body["tool_choice"] = {"type": "auto"}
+        elif request.tool_choice:
+            body["tool_choice"] = {"type": "tool", "name": request.tool_choice}
+        url = base.rstrip("/") + ("/messages" if base.rstrip("/").endswith("/v1") else "/v1/messages")
+    return HttpRequest(url, headers, body, protocol, prov.get("credential_env"), dropped)
+
+
+def parse(protocol, payload):
+    """Canonical response: text, tool calls with dict arguments, served model, usage."""
+    calls, texts = [], []
+    if protocol == "openai-chat":
+        message = (payload.get("choices") or [{}])[0].get("message", {})
+        if message.get("content"):
+            texts.append(message["content"])
+        for call in message.get("tool_calls") or []:
+            fn = call.get("function", {})
+            args = fn.get("arguments", "{}")
+            try:
+                parsed = json.loads(args) if isinstance(args, str) else args
+            except json.JSONDecodeError:
+                parsed = None
+            calls.append({"name": fn.get("name"), "arguments": parsed, "raw_arguments": args})
+    elif protocol == "anthropic-messages":
+        for block in payload.get("content", []):
+            if block.get("type") == "text":
+                texts.append(block.get("text", ""))
+            elif block.get("type") == "tool_use":
+                calls.append({"name": block.get("name"), "arguments": block.get("input"), "raw_arguments": block.get("input")})
+    else:
+        raise ClientError("PROTOCOL_UNSUPPORTED:" + protocol)
+    return {"text": "\n".join(texts), "tool_calls": calls, "model_served": payload.get("model"),
+            "usage": payload.get("usage", {})}
+
+
+def request_key(http):
+    canonical = json.dumps({"url": http.url, "body": http.body}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class CassetteMiss(KeyError):
+    pass
+
+
+class Cassette:
+    """JSON-lines record/replay keyed by URL and body; headers (and credentials) are never stored."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.entries = {}
+        if self.path.exists():
+            for line in self.path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    row = json.loads(line)
+                    self.entries[row["key"]] = row
+
+    def replay(self, http):
+        key = request_key(http)
+        if key not in self.entries:
+            raise CassetteMiss(key)
+        return copy.deepcopy(self.entries[key]["response"])
+
+    def record(self, http, response):
+        key = request_key(http)
+        row = {"key": key, "url": http.url, "body": http.body, "response": response}
+        self.entries[key] = row
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+class FakeModel:
+    """Scripted responder for offline tests: a list of payloads or a callable(http) -> payload."""
+
+    def __init__(self, script):
+        self.script = script
+        self.calls = []
+
+    def __call__(self, http):
+        self.calls.append(http)
+        if callable(self.script):
+            return self.script(http)
+        if not self.script:
+            raise ClientError("FAKE_SCRIPT_EXHAUSTED")
+        return self.script.pop(0)
+
+
+def urllib_transport(timeout=120):
+    def transport(http, secret):
+        headers = dict(http.headers)
+        if secret is not None:
+            if http.protocol == "anthropic-messages":
+                headers["x-api-key"] = secret.reveal()
+            else:
+                headers["authorization"] = "Bearer " + secret.reveal()
+        data = json.dumps(http.body).encode("utf-8")
+        req = urllib.request.Request(http.url, data=data, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    return transport
+
+
+def send(http, transport, *, environ=None, cassette=None, record=False):
+    """Send through ``transport``; with a cassette, replay first and optionally record misses.
+
+    ``transport`` is called as ``transport(http, secret)`` for live transports or ``transport(http)``
+    for a ``FakeModel``. Credentials are looked up by variable name at call time only.
+    """
+    if cassette is not None:
+        try:
+            return cassette.replay(http)
+        except CassetteMiss:
+            if not record:
+                raise
+    if isinstance(transport, FakeModel):
+        payload = transport(http)
+    else:
+        secret = secrets.require(http.credential_env, environ) if http.credential_env else None
+        payload = transport(http, secret)
+    if cassette is not None and record:
+        cassette.record(http, payload)
+    return payload

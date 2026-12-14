@@ -1,0 +1,54 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-event-highlights",
+ "card_version": "0.1.0",
+ "summary": "体育、游戏或直播素材剪成保留事件上下文与真实结果的高光",
+ "use_when": [
+  "这场球赛剪个进球集锦",
+  "游戏录像里的团战和关键操作剪出来",
+  "直播回放做成高能片段合集",
+  "比赛精彩瞬间配慢放回放",
+  "电竞对局剪一版赛后高光"
+ ],
+ "not_when": [
+  {
+   "pattern": "以音乐结构组织多素材",
+   "go_to": "raven-music-montage",
+   "why": "音乐混剪"
+  },
+  {
+   "pattern": "只测量指定区间的亮度或能量",
+   "go_to": "media-signal-scan",
+   "why": "纯测量走原子"
+  },
+  {
+   "pattern": "课程提炼或电影解说",
+   "go_to": "raven-course-meeting",
+   "why": "不同题材入口"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "是按真实事件选高光，还是跟着音乐做混剪？",
+  "options": [
+   {
+    "label": "按事件选高光",
+    "go_to": "raven-event-highlights"
+   },
+   {
+    "label": "音乐混剪",
+    "go_to": "raven-music-montage"
+   }
+  ]
+ },
+ "material_predicates": [
+  "has_video",
+  "visual_change_per_min>=10"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

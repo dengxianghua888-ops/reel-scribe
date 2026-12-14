@@ -1,0 +1,53 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-localization",
+ "card_version": "0.1.0",
+ "summary": "已有视频做翻译字幕、双语字幕、译配或目标地区版本",
+ "use_when": [
+  "给这条视频加英文字幕",
+  "做中英双语字幕版",
+  "出一个日语配音版本",
+  "做海外版，面向东南亚观众",
+  "只把第三句的译文改一下"
+ ],
+ "not_when": [
+  {
+   "pattern": "已定译文与字幕窗口的计划编译",
+   "go_to": "localization-plan-compile",
+   "why": "参数明确走原子"
+  },
+  {
+   "pattern": "同语种字幕纯样式",
+   "go_to": "caption-burn",
+   "why": "烧录走原子"
+  },
+  {
+   "pattern": "多版本批量队列",
+   "go_to": "raven-multiplatform-batch",
+   "why": "版本家族"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "海外版需要翻译字幕，还是连声音也要译配？",
+  "options": [
+   {
+    "label": "只要字幕",
+    "go_to": "raven-localization"
+   },
+   {
+    "label": "字幕加译配",
+    "go_to": "raven-localization"
+   }
+  ]
+ },
+ "material_predicates": [
+  "has_audio"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

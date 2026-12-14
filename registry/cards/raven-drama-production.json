@@ -1,0 +1,39 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-drama-production",
+ "card_version": "0.1.0",
+ "summary": "原创或授权改编剧情的逐场创作、人物设定、风格资产与镜头计划",
+ "use_when": [
+  "写一个三集的短剧剧本",
+  "这个故事改编成漫剧，先出分镜",
+  "设计主角的人设和每场的情绪",
+  "按场次规划镜头和画面风格",
+  "分章节的剧情短片，先定大纲"
+ ],
+ "not_when": [
+  {
+   "pattern": "已有影片的原声剧情剪辑或解说",
+   "go_to": "raven-film-recap",
+   "why": "已有影视素材"
+  },
+  {
+   "pattern": "单镜补足生成",
+   "go_to": "raven-script-generation",
+   "why": "生成补足"
+  },
+  {
+   "pattern": "已有剧情作品的局部修改",
+   "go_to": "raven-local-revision",
+   "why": "局部修改"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-film-recap",
+ "card_version": "0.1.0",
+ "summary": "电影、剧集素材做成有证据的中文影视解说、原声剧情剪辑或局部修订",
+ "use_when": [
+  "这部电影做成十分钟解说",
+  "把这集电视剧剪成剧情速看",
+  "用原声剪一版剧情向短片，不要旁白",
+  "给这部片子写解说稿再配画面",
+  "几集连续剧串成一个故事线解说"
+ ],
+ "not_when": [
+  {
+   "pattern": "原创或授权改编的短剧、剧本与分镜",
+   "go_to": "raven-drama-production",
+   "why": "从零创作剧情"
+  },
+  {
+   "pattern": "新闻、历史或人物纪实",
+   "go_to": "raven-documentary-story",
+   "why": "非虚构需要来源与语境"
+  },
+  {
+   "pattern": "已有解说成片的局部反馈",
+   "go_to": "raven-local-revision",
+   "why": "同一作品的局部修改"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "是给已有影视作品做解说或剧情剪辑，还是原创剧情创作？",
+  "options": [
+   {
+    "label": "已有影视解说/剧情剪辑",
+    "go_to": "raven-film-recap"
+   },
+   {
+    "label": "原创或改编剧情创作",
+    "go_to": "raven-drama-production"
+   }
+  ]
+ },
+ "material_predicates": [
+  "has_video",
+  "duration_s>=1200"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

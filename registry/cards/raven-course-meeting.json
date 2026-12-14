@@ -1,0 +1,55 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-course-meeting",
+ "card_version": "0.1.0",
+ "summary": "课程、会议或技术分享剪成保留知识依赖与观点归属的精华、章节或议题回顾",
+ "use_when": [
+  "两小时的课剪成二十分钟精华",
+  "会议录像按议题整理成回顾版",
+  "技术分享切成章节，每章能单独看",
+  "把这次讨论的决定和分歧剪出来",
+  "讲座做成速查复习版"
+ ],
+ "not_when": [
+  {
+   "pattern": "软件点击操作教程",
+   "go_to": "raven-software-tutorial",
+   "why": "以操作证据为主"
+  },
+  {
+   "pattern": "以交流和机位为目标的多人素材",
+   "go_to": "raven-interview-multicam",
+   "why": "对话组织"
+  },
+  {
+   "pattern": "单人口播的语义精剪",
+   "go_to": "raven-speech-edit",
+   "why": "逐词精剪"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "要的是知识或议题精华，还是逐句精剪口播？",
+  "options": [
+   {
+    "label": "知识或议题精华",
+    "go_to": "raven-course-meeting"
+   },
+   {
+    "label": "口播逐句精剪",
+    "go_to": "raven-speech-edit"
+   }
+  ]
+ },
+ "material_predicates": [
+  "has_audio",
+  "speech_likelihood>=0.5",
+  "duration_s>=600"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}
