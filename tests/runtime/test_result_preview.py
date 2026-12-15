@@ -1,4 +1,5 @@
 """Explicit preview compilation; synthetic clocks are not real-media validation."""
+from contextlib import closing
 import copy
 import json
 import sys
@@ -34,7 +35,7 @@ def test_preserves_content_and_does_not_commit(case):
     assert candidate['notes']['manual']=='retain this'
     assert candidate['notes']['result_preview']['candidate_tutorial']['result_cues'][0]['start']==1.0
     assert result['shift_seconds']==.4 and not result['committed']
-    with work_ops.connect(q['store']) as db: assert work_ops.load(db)['version']==q['expected_version']
+    with closing(work_ops.connect(q['store'])) as db, db: assert work_ops.load(db)['version']==q['expected_version']
 
 @pytest.mark.parametrize('change,error',[
  (lambda q:q.update(expected_version='0'*64),'WORK_VERSION_CONFLICT'),
@@ -149,7 +150,7 @@ def test_protected_original_units_carriers_dependencies_and_chapter_shift(case):
     assert proof['occurrences'][1]['parts'][0]['clock_rational']['output_start']=='1'
     assert proof['chapters'][0]['start']==.6
     assert not result['protection_shift']['preview_registered_as_evidence']
-    with work_ops.connect(q['store']) as db:assert work_ops.load(db)['document']==doc
+    with closing(work_ops.connect(q['store'])) as db, db:assert work_ops.load(db)['document']==doc
 
 
 def test_protected_shift_requires_explicit_mapping_authorization(case):

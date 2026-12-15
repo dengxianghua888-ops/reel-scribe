@@ -1,4 +1,5 @@
 """Cross-operation handoff; declared fixture observations are not visual acceptance."""
+from contextlib import closing
 import copy
 import json
 from pathlib import Path
@@ -25,7 +26,7 @@ def test_registered_reference_request_compiles_only_target_presentation(referenc
         assert candidate['captions']==doc['captions']
         assert candidate['audio_tracks']==doc['audio_tracks']
         assert compiled['document_sha256']==rt.fingerprint(candidate)
-    with work_ops.connect(request['store']) as db:state=work_ops.load(db)
+    with closing(work_ops.connect(request['store'])) as db, db:state=work_ops.load(db)
     assert state['document']==doc and state['version']==request['expected_version']
     assert prepared['operation']=='style-recipe-preview' and 'reference' not in prepared
 

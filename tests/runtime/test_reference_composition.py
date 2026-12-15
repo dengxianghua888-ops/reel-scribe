@@ -1,4 +1,5 @@
 """Two declared mechanisms, not real style/semantic acceptance."""
+from contextlib import closing
 import copy,json
 from pathlib import Path
 import pytest
@@ -43,7 +44,7 @@ def test_compiles_in_order_without_commit_or_dead_temporary_dependencies(composi
  assert r['reference_output_presence']=='NOT_EVALUATED'
  assert 'reference-composition-' not in json.dumps(r)
  assert not (out/'prepared-request.json').exists()
- with work_ops.connect(q['store']) as db:s=work_ops.load(db)
+ with closing(work_ops.connect(q['store'])) as db, db:s=work_ops.load(db)
  assert s['document']==doc and s['version']==q['expected_version']
 
 @pytest.mark.parametrize('mutate,error',[
@@ -108,7 +109,7 @@ def test_protection_preserved_and_final_scope_not_inferred(composition,work_case
  candidate=json.loads((out/'candidate.json').read_text())['document']
  assert candidate['evidence_protection']==doc['evidence_protection']
  assert r['stages'][0]['result']['protection_shift']['original_carriers_preserved']
- with work_ops.connect(q['store']) as db:assert work_ops.load(db)['document']==doc
+ with closing(work_ops.connect(q['store'])) as db, db:assert work_ops.load(db)['document']==doc
 
 @pytest.mark.parametrize('field',['captions','plan','notes','audio_tracks'])
 def test_second_compiler_cannot_mutate_content(composition,monkeypatch,field):
