@@ -1,4 +1,5 @@
 """Concurrent status observations with real SQLite in both journal modes."""
+from contextlib import closing
 import sqlite3
 import sys
 from pathlib import Path
@@ -11,14 +12,14 @@ import batch_ops
 
 
 def journal(folder, mode):
-    with sqlite3.connect(folder / 'queue.sqlite') as db:
+    with closing(sqlite3.connect(folder / 'queue.sqlite')) as db, db:
         assert db.execute('PRAGMA journal_mode=' + mode).fetchone()[0] == mode.lower()
 
 
 def start_attempt(folder):
     # The same two writes as the worker, committed by a separate connection.
     # timeout=0 ensures status does not leave a read lock blocking this commit.
-    with sqlite3.connect(folder / 'queue.sqlite', timeout=0) as writer:
+    with closing(sqlite3.connect(folder / 'queue.sqlite', timeout=0)) as writer, writer:
         writer.execute('INSERT INTO attempts VALUES(?,?,?,?,?)',
                        ('one', 1, 'RUNNING', str(folder / 'jobs/one/attempt-0001'), None))
         writer.execute("UPDATE jobs SET status='RUNNING',attempt=1 WHERE id='one'")
@@ -115,7 +116,7 @@ def test_exclusive_writer_keeps_existing_nonblocking_status_failure(batch):
 @pytest.mark.parametrize('duplicate', [False, True])
 def test_manifest_metadata_not_dropped_or_overwritten(batch, duplicate):
     folder = batch[0]
-    with sqlite3.connect(folder / 'queue.sqlite') as db:
+    with closing(sqlite3.connect(folder / 'queue.sqlite')) as db, db:
         if duplicate:
             # Simulate a corrupted schema without its required primary key.
             db.execute('CREATE TABLE replacement AS SELECT * FROM metadata')
@@ -132,7 +133,7 @@ def test_manifest_metadata_not_dropped_or_overwritten(batch, duplicate):
 
 def test_queue_capture_keeps_all_attempts_visible(batch):
     folder = batch[0]
-    with sqlite3.connect(folder / 'queue.sqlite') as db:
+    with closing(sqlite3.connect(folder / 'queue.sqlite')) as db, db:
         db.execute('INSERT INTO attempts VALUES(?,?,?,?,?)',
                    ('unindexed', 1, 'RUNNING', '/unindexed/attempt', None))
     db = batch_ops.database(folder)

@@ -1,4 +1,5 @@
 """Offline G1-G4 intent contracts; synthetic bytes are not media acceptance."""
+from contextlib import closing
 import copy
 import hashlib
 import json
@@ -211,7 +212,7 @@ class GenerationIntentContracts(unittest.TestCase):
                 'proof_body': proof_body, 'reuse': reuse}
 
     def ledger(self):
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db, db:
             return {name: db.execute('SELECT * FROM ' + name + ' ORDER BY rowid').fetchall()
                     for name in ('budgets', 'tasks', 'task_events', 'candidate_reviews', 'output_attempts')}
 
@@ -390,7 +391,7 @@ class GenerationIntentContracts(unittest.TestCase):
                     self.assertEqual(status['reserved_micros'], 50)
                     if not lookup:
                         self.assertEqual(status['recovery'], 'QUERY_UNAVAILABLE_HOLD_NO_RESUBMIT')
-                with sqlite3.connect(self.store.path) as db:
+                with closing(sqlite3.connect(self.store.path)) as db, db:
                     self.assertEqual(db.execute('SELECT idempotency_key FROM tasks').fetchall(),
                                      [('unknown',)])
                 self.assertEqual([call[0] for call in adapter.submits], ['unknown'])
@@ -407,7 +408,7 @@ class GenerationIntentContracts(unittest.TestCase):
         self.accept(task, candidate, 'guard')
 
         def ledger():
-            with sqlite3.connect(self.store.path) as db:
+            with closing(sqlite3.connect(self.store.path)) as db, db:
                 return {name: db.execute('SELECT * FROM ' + name + ' ORDER BY rowid').fetchall()
                         for name in ('budgets', 'tasks', 'task_events', 'candidate_reviews', 'output_attempts')}
 

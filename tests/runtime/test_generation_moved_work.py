@@ -5,6 +5,7 @@ changing while it generates. The ordinary adoption gate must refuse; the explici
 branch, a current-use review and the Work-version CAS must adopt without resubmitting.
 Synthetic bytes and declared clocks only: no media decoding or aesthetic acceptance.
 """
+from contextlib import closing
 import copy
 import hashlib
 import json
@@ -178,7 +179,7 @@ class MovedWorkAdoption(unittest.TestCase):
         return candidate, reuse
 
     def ledger(self):
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db, db:
             return {name: db.execute('SELECT * FROM ' + name + ' ORDER BY rowid').fetchall()
                     for name in ('budgets', 'tasks', 'candidate_reviews', 'output_attempts')}
 

@@ -4,6 +4,7 @@ Real temporary SQLite and the existing scope/CAS code run here. The reused
 SyntheticMediaTools fixture declares clock metadata for plain bytes; it does not
 decode media or certify a user project, provider output, or editor round trip.
 """
+from contextlib import closing
 import copy
 import json
 from pathlib import Path
@@ -31,7 +32,7 @@ class WorkCandidateBytesTests(unittest.TestCase):
         self.other['document']['notes']['manual-note'] = 'Unreviewed change B'
 
     def snapshot(self):
-        with sqlite3.connect(self.work['store']) as db:
+        with closing(sqlite3.connect(self.work['store'])) as db, db:
             return (db.execute('SELECT * FROM metadata ORDER BY key').fetchall(),
                     db.execute('SELECT * FROM revisions ORDER BY sequence').fetchall())
 
@@ -103,7 +104,7 @@ class WorkCandidateBytesTests(unittest.TestCase):
         self.assertEqual(count, 2)
         self.assertEqual(head['document']['notes']['manual-note'], 'Reviewed change A')
         self.assertEqual(head['version'], result['version'])
-        with sqlite3.connect(self.work['store']) as db:
+        with closing(sqlite3.connect(self.work['store'])) as db, db:
             extra = json.loads(db.execute('SELECT extra FROM revisions WHERE sequence=2').fetchone()[0])
         self.assertEqual(extra['candidate']['sha256'], self.pinned)
         before = self.snapshot()
