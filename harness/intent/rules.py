@@ -15,9 +15,17 @@ MODES = ("ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION")
 TRACK_WORDS = {"music": "背景音乐|音乐|BGM|配乐|(?i:music|bgm)", "voice": "人声|原声|口播|对白|旁白|解说|(?i:voice|dialogue|vocals?)",
                "audio": "音量|声音"}
 READ_ONLY = {"media-inspect", "frame-extract", "media-qc"}
-_SEP = re.compile(r"[,;!?\n]|\.(?![A-Za-z0-9])")  # a dot inside 1.5 or film.cube does not end a clause
-_FILLER = re.compile(r"麻烦|请|帮我|帮忙|谢谢|辛苦(?:了|一下)?|拜托|好的|可以吗|行吗|就行|就好|一下|吧|呢|啊|了|呀|哈|另外|然后|再|并且|同时|还有|\s")
-_PARAM = re.compile(r"(?i)\d+(?:\.\d+)?|dB|kHz|Hz|单声道|双声道|立体声|mono|stereo|小时|分钟|秒|分|倍速|倍|帧|第|段|个|张|[:\-~到至和与及]")
+# a dot inside 1.5 or film.cube does not end a clause; "剪好以后…" and "…然后…" do
+_SEP = re.compile(r"[,;!?\n]|\.(?![A-Za-z0-9])|(?<=[好完])(?:以后|之后)|(?=然后)")
+# a clause that only states the symptom an explicit operation of the same kind fixes ("声音小了，调大3dB")
+_SYMPTOM = {
+    "gain_db": re.compile(r"(?:声音|音量|人声|原声|音乐|背景音乐|配乐|BGM|bgm)?(?:有点|有些|太|偏|稍微|好像|感觉)?"
+                          r"(?:(?:压|调|拉|降|提|放|加)(?:低|小|高|大)|降低|提高|加大|小|大|轻|响|低|高|吵|弱)"
+                          r"(?:了|点|一点|些)?"),
+    "speed": re.compile(r"(?:速度|语速)?(?:有点|有些|太|偏|稍微|好像|感觉)?(?:(?:加|调|放)(?:快|慢)|快|慢)(?:了|点|一点|些)?"),
+}
+_FILLER = re.compile(r"能不能|可不可以|可以|麻烦|请|帮我|帮忙|谢谢|辛苦(?:了|一下)?|拜托|好的|可以吗|行吗|就行|就好|一下|吧|呢|啊|了|呀|哈|另外|然后|再|并且|同时|还有|\s")
+_PARAM = re.compile(r"(?i)最后|倒数|开头|结尾|末尾|\d+(?:\.\d+)?|dB|kHz|Hz|单声道|双声道|立体声|mono|stereo|小时|分钟|秒|分|倍速|倍|帧|第|段|个|张|[:\-~到至和与及]")
 _JUDGMENT = re.compile(r"精彩|好看|高光|节奏|风格|紧凑|拖|自然|有感觉|抓人|爆款|重复|口误|精华|对话版|vlog|Vlog|解说|混剪|教程")
 
 
@@ -228,6 +236,9 @@ def free_clauses(rules, text, ops, spans):
         if any(re.search(r["regex"], clause) for r in rules["confirmation"]):
             continue
         residue = _FILLER.sub("", _PARAM.sub("", clause))
+        for param, pattern in _SYMPTOM.items():
+            if any(param in op["params"] for op in ops):
+                residue = pattern.sub("", residue)
         if len(residue) >= 2:
             out.append(clause)
     return out
@@ -254,7 +265,8 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         missing.append("delivery-conflict")
     if not materials and not work_exists and mode not in ("PLAN",) and not confirmation:
         missing.append("materials")
-    if re.search(rules["missing"]["pronoun_target"], text) and not work_exists and not materials and not analysis["ordinals"]:
+    # "把那段删了" points into a work or material without saying where; "这段口播" names the material itself
+    if re.search(rules["missing"]["pronoun_target"], text) and (work_exists or materials) and not analysis["ordinals"]:
         missing.append("target")
     if re.search(rules["missing"]["relative_change"], text) and not work_exists:
         missing.append("previous-version")

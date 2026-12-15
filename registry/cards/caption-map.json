@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "caption-map",
+ "card_version": "0.1.0",
+ "summary": "把原文字幕按剪辑计划从源时间映射到成片时间，输出 JSON 与 SRT",
+ "use_when": [
+  "剪完以后把原字幕时间对到成片上",
+  "按剪辑计划重新对齐 srt",
+  "删了几段之后字幕时间轴要跟着改",
+  "生成成片对应的字幕文件"
+ ],
+ "not_when": [
+  {
+   "pattern": "没有字幕原文，需要语音转文字",
+   "go_to": "speech-transcribe-local",
+   "why": "先转写"
+  },
+  {
+   "pattern": "把字幕烧进画面",
+   "go_to": "caption-burn",
+   "why": "烧录而非映射"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_subtitles"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

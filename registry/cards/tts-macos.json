@@ -1,0 +1,34 @@
+{
+ "schema": "capability-card/1",
+ "id": "tts-macos",
+ "card_version": "0.1.0",
+ "summary": "用指定的 macOS 语音和语速把原文合成旁白 WAV",
+ "use_when": [
+  "用 Tingting 的声音把这段话读出来",
+  "生成一段旁白配音，语速 180",
+  "把这份文案合成语音",
+  "做一个 TTS 配音",
+  "把这段文字朗读成音频"
+ ],
+ "not_when": [
+  {
+   "pattern": "写旁白文案",
+   "go_to": "raven-script-generation",
+   "why": "写稿"
+  },
+  {
+   "pattern": "多语言配音版本",
+   "go_to": "raven-localization",
+   "why": "需要译文与配音计划"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_text"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

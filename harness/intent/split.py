@@ -27,6 +27,8 @@ SECONDARY_MARGIN = 1.2
 # "A，然后 B" announces a second job, so each clause needs less evidence to name its own scenario
 SEQUENCED_MIN_LEX = 0.5
 SEQUENCED_MARGIN = 1.15
+SEQUENCED_UNIQUE_MIN_LEX = 0.4  # a sequenced clause whose words point at one scenario only
+SEQUENCE_JOIN = re.compile(r"[好完](?:以后|之后)|然后")
 SEQUENCE_CUE = re.compile(r"^(?:然后|再|另外|顺便|同时|并且|接着|之后|最后|还要|也要|then\b|also\b|and then\b|and also\b|plus\b)",
                           re.I)
 
@@ -48,14 +50,16 @@ def clause_scenarios(r1, retriever, layers):
     """Scenarios that single free clauses name with strong, unambiguous lexical evidence."""
     out = []
     clauses = r1["free_clauses"]
-    sequenced = len(clauses) >= 2 and any(SEQUENCE_CUE.match(c.strip()) for c in clauses[1:])
+    sequenced = len(clauses) >= 2 and (any(SEQUENCE_CUE.match(c.strip()) for c in clauses[1:])
+                                       or bool(SEQUENCE_JOIN.search(r1["normalized"])))
     min_lex, margin = (SEQUENCED_MIN_LEX, SEQUENCED_MARGIN) if sequenced else (SECONDARY_MIN_LEX, SECONDARY_MARGIN)
     for clause in clauses:
         found = [c for c in retriever.search(clause, k=3, layers=layers)["candidates"] if c["source"] == "retrieval"]
         if not found:
             continue
         top, second = found[0], (found[1] if len(found) > 1 else None)
-        if _lex(top) >= min_lex and (second is None or top["score"] >= margin * second["score"]):
+        floor = SEQUENCED_UNIQUE_MIN_LEX if sequenced and second is None else min_lex
+        if _lex(top) >= floor and (second is None or top["score"] >= margin * second["score"]):
             out.append({"target": top["id"], "clause": clause})
     return out
 

@@ -1,0 +1,27 @@
+{
+ "schema": "capability-card/1",
+ "id": "work-batch-render",
+ "card_version": "0.1.0",
+ "summary": "按明确作品版本批量导出，复用已验证结果并有限恢复失败项",
+ "use_when": [
+  "把这几个版本一起导出",
+  "批量渲染所有平台版本",
+  "上次失败的那两个重新导出",
+  "全部版本出 mp4"
+ ],
+ "not_when": [
+  {
+   "pattern": "只导出一个版本",
+   "go_to": "work-render",
+   "why": "单个渲染"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "PRODUCE",
+  "REVISION"
+ ]
+}

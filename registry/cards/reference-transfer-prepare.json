@@ -1,0 +1,28 @@
+{
+ "schema": "capability-card/1",
+ "id": "reference-transfer-prepare",
+ "card_version": "0.1.0",
+ "summary": "逐项记录参考观察的采纳、调整或舍弃，准备呈现或结果先行请求",
+ "use_when": [
+  "参考片这几点哪些采用哪些不要，记一下",
+  "按参考观察准备字幕呈现请求",
+  "参考的结果先行手法用到我的教程",
+  "把参考分析结论逐条落到当前作品"
+ ],
+ "not_when": [
+  {
+   "pattern": "分析参考片",
+   "go_to": "raven-reference-style",
+   "why": "需要参考判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "REVISION"
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "timeline-render",
+ "card_version": "0.1.0",
+ "summary": "按明确片段表、顺序、音量和速度渲染时间线预览",
+ "use_when": [
+  "按这个片段表渲染一个预览",
+  "把这几段按顺序拼起来出个小样",
+  "00:10-00:20 和 01:00-01:15 接在一起导出",
+  "按这份时间线渲染 720p 预览"
+ ],
+ "not_when": [
+  {
+   "pattern": "渲染作品库里的某个版本",
+   "go_to": "work-render",
+   "why": "作品版本渲染"
+  },
+  {
+   "pattern": "决定选哪些片段",
+   "go_to": "raven-pacing-restructure",
+   "why": "需要节奏判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

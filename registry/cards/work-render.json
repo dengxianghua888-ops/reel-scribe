@@ -1,0 +1,32 @@
+{
+ "schema": "capability-card/1",
+ "id": "work-render",
+ "card_version": "0.1.0",
+ "summary": "渲染作品库中的指定版本，把片段、音轨和字幕映射到成片",
+ "use_when": [
+  "把当前版本导出成片",
+  "渲染第 3 版",
+  "导出 1080p 的成片",
+  "按最新版本出一个 mp4"
+ ],
+ "not_when": [
+  {
+   "pattern": "多个版本或多平台批量导出",
+   "go_to": "work-batch-render",
+   "why": "批量"
+  },
+  {
+   "pattern": "只是片段表预览",
+   "go_to": "timeline-render",
+   "why": "不经作品库"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "PRODUCE",
+  "REVISION"
+ ]
+}

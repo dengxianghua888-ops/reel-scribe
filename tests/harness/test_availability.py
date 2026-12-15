@@ -62,3 +62,11 @@ def test_real_inventory_has_the_expected_shape():
     assert a["source"] == "editing-install-diagnostics/1"
     assert set(a) == {"schema", "source", "unavailable", "degraded", "recovery"}
     assert all(isinstance(v, list) for v in a["degraded"].values())
+
+
+def test_blocked_atomic_offers_only_true_fallbacks():
+    a = availability.from_diagnostics(DIAG)
+    rows = [{"kind": "atomic", "target": "speech-transcribe-local", "candidates": []},
+            {"kind": "atomic", "target": "frame-extract", "candidates": []}]
+    got = {g["id"]: g["alternatives"] for g in availability.gaps(rows, a, alternatives=["raven-speech-edit"])}
+    assert got == {"speech-transcribe-local": ["transcript-import"], "frame-extract": []}

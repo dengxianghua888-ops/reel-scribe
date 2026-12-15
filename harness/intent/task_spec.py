@@ -117,6 +117,25 @@ def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, k
     return validate(spec)
 
 
+ATOMIC_MIN_SCORE = 0.65   # chosen on dev (docs/architecture-v3/09 §十一): 9 right, 0 wrong
+ATOMIC_MARGIN = 1.2
+
+
+def _atomic_fallback(r1, decision, retriever):
+    if decision["kind"] != "ask" or decision.get("missing") != ["scenario"] or r1["explicit_ops"]:
+        return None
+    found = [c for c in retriever.search(r1["normalized"], k=3, layers=("atomic",))["candidates"]
+             if c["source"] == "retrieval"]
+    if not found or found[0]["score"] < ATOMIC_MIN_SCORE:
+        return None
+    if len(found) > 1 and found[0]["score"] < ATOMIC_MARGIN * found[1]["score"]:
+        return None
+    target = found[0]["id"]
+    return {"id": "", "kind": "atomic", "target": target, "candidates": [c["id"] for c in found[1:]], "params": {},
+            "stage": split.stage_of(target), "depends_on": [], "anchor": "materials", "complete": False,
+            "missing": ["params"], "source": "retrieval:atomic"}
+
+
 def _complexity(decision, intents, brief):
     if decision["kind"] == "fast_path":
         return "fast"
@@ -180,6 +199,14 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
                                 "why": "原话没有点明场景，按素材特征判断"})
             provenance["scenario"] = "material"
     intents = split.build_intents(r1, decision, secondary)
+    atomic = _atomic_fallback(r1, decision, retriever)
+    if atomic:
+        # no scenario named, one atomic operation clearly named: plan that operation and leave its
+        # parameters to slot filling (R4) instead of asking what kind of video this is
+        intents = split.order([atomic])
+        decision = {"kind": "atomic", "capability": atomic["target"], "was": "ask"}
+        resolved_by, needs_model = "retrieval", True
+        provenance["intents"] = "retrieval"
     target_s = target_duration(r1["normalized"])
     if target_s is not None:
         for row in intents:
@@ -211,6 +238,8 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
     if r1["requires_confirmation"]:
         locked.append("requires_confirmation")
     missing = r1["missing"] + [m for m in res["decision"].get("missing", []) if m not in r1["missing"]]
+    if decision["kind"] == "atomic":
+        missing = [m for m in missing if m != "scenario"] + ["params"]
     ask = _ask(missing, decision, mode)
     spec = {
         "schema": "task-spec/1",

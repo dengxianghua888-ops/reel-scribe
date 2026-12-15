@@ -151,3 +151,42 @@ def test_change_request_on_duration_does_not_inspect(retriever):
     assert all(i["target"] != "media-inspect" for i in spec["intents"])
     spec = compile_("看一下这个视频的时长和分辨率", retriever)
     assert any(i["target"] == "media-inspect" for i in spec["intents"])
+
+
+# --- holdout-v2 defect classes, each guarded by its own dev phrasing ----------------------------
+
+@pytest.mark.parametrize("utterance, expect_target", [
+    ("把那段删掉", True), ("这里剪短一点", True),
+    ("这段口播剪紧凑点", False), ("为这个品牌写一段宣传文案", False), ("把这个 .cube 加上", False)])
+def test_pronoun_asks_for_target_only_when_standalone(utterance, expect_target, retriever):
+    spec = compile_(utterance, retriever, work_exists=True)
+    assert ("target" in spec["missing"]) is expect_target
+
+
+def test_symptom_clause_does_not_block_fast_path(retriever):
+    spec = compile_("第一段人声有点小，调大2dB", retriever, work_exists=True)
+    assert spec["routing"]["decision"] == "fast_path"
+    # a symptom of another kind is still a judgment the operation does not cover
+    assert compile_("画面有点暗，第一段调大2dB", retriever, work_exists=True)["routing"]["decision"] != "fast_path"
+
+
+def test_writing_request_needs_no_materials(retriever):
+    spec = task_spec.compile_spec("写个一分钟的产品介绍文案", retriever=retriever)
+    assert spec["delivery_mode"] == "PLAN" and "materials" not in spec["missing"] and spec["ask"] is None
+
+
+def test_done_then_clause_splits_two_jobs(retriever):
+    spec = compile_("口播剪完以后做成抖音和B站两个版本", retriever, material="talking")
+    assert [i["target"] for i in spec["intents"]] == ["raven-speech-edit", "raven-multiplatform-batch"]
+
+
+def test_clear_atomic_request_becomes_an_atomic_intent(retriever):
+    spec = compile_("相机拍的 log 灰片还原一下", retriever)
+    (row,) = spec["intents"]
+    assert row["kind"] == "atomic" and row["target"] == "color-log-transform" and not row["complete"]
+    assert spec["routing"]["needs_model"] and spec["ask"] is None and "params" in spec["missing"]
+
+
+def test_ambiguous_atomic_request_still_asks(retriever):
+    spec = compile_("左上角加个频道角标", retriever)
+    assert spec["intents"] == [] and spec["ask"]["reason"] == "scenario"

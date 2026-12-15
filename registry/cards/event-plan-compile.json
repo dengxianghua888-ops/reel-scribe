@@ -1,0 +1,29 @@
+{
+ "schema": "capability-card/1",
+ "id": "event-plan-compile",
+ "card_version": "0.1.0",
+ "summary": "把事件阶段、出现实例和回放关系映射到作品，检查顺序与回放字幕",
+ "use_when": [
+  "按这份事件表编成集锦时间线",
+  "把这几次进球和回放按顺序排好",
+  "检查回放片段都有对应字幕",
+  "把已标好的事件阶段映射到成片"
+ ],
+ "not_when": [
+  {
+   "pattern": "识别哪些是精彩事件",
+   "go_to": "raven-event-highlights",
+   "why": "需要事件判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

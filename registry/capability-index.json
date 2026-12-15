@@ -2,9 +2,35 @@
  "schema": "capability-index/1",
  "generated": true,
  "notes": "生成文件，勿手改：由 scripts/build_capability_index.py 从 registry/skills.json 与 registry/cards/ 生成。",
- "index_digest": "ef378cb31c1fcec2402b9a0ffeb2ceaae95e83006053c7a33218f28716309e4b",
+ "index_digest": "02b8eacdd6a422892da5af460363eef6e19480c4a6528462514afbf4da2d83a2",
  "sources": {
   "registry/skills.json": "e3126e66278124452133063f835239c7a9bed2a1838cbbc0620044870af4829e",
+  "registry/cards/audio-envelope.json": "1b4ecaa3f64fefc2b5209c5479dbb07069a23a93cb5304a2236f8dd10f976e78",
+  "registry/cards/audio-extract.json": "97b5276722ab3a24ca7933946ec327589c9880b252013bb1975b147949b5ef89",
+  "registry/cards/audio-mix.json": "3718be1755bbc0cb3bfd6aa9336bcb728f1c71e259cb6f43203e14baf3434ba4",
+  "registry/cards/caption-burn.json": "4cf117322776d65f0209306a581af618027fe92ea096ffdb2b4e18412dec016c",
+  "registry/cards/caption-coverage-check.json": "a9f61ccc03ad5b7304fa8715cd8539d3e64013087c7fd1ae52caec1d14dcbe55",
+  "registry/cards/caption-map.json": "fe2c33fbbe82323be007500c914fa8770762a86620786345c7e5868fe0b6aadb",
+  "registry/cards/color-consistency-check.json": "f00d2b097490e0c623cd9049e2eeaacbbe042cd887e365fdfe781c54112fd5cf",
+  "registry/cards/color-grade-adjust.json": "2cf207f42d873311ede36ebe6b050d1ef2c0e0f7e9f4e875b7a4ca3505806e50",
+  "registry/cards/color-grade-compile.json": "371bf9988ce7f4b978b920abc9d3431dfbd5b0879e8cdbbc928fa08d4e223cc4",
+  "registry/cards/color-input-transform.json": "355b414e158942b987f50c66c8613754889622a07bcb8770561e4526ae73bd90",
+  "registry/cards/color-log-transform.json": "50b70afbbb55ab8a7f2a2a24344e552e8e728121d838e029c59132921f026ea1",
+  "registry/cards/color-lut-apply.json": "f26b2d02bbac70ef7e87c5bfbc666bf40d671b459010a67c4feb432209d376e9",
+  "registry/cards/color-profile-scan.json": "bdccb17e8cf99a4d2fa310e83b40957fd71bcb4cbc849de62588786e5575a77d",
+  "registry/cards/color-reference-fit.json": "f16f8af74df09b9b9f2b377083e9b0b9789b8a77ba7efa6946a58ed8bb2a1a6b",
+  "registry/cards/creation-brief-prepare.json": "faa9e4da8e1eb0a9c8459dfc857b8689ff680d7d1034fed326211df111c65508",
+  "registry/cards/creation-recommendation.json": "542d3c2c6ac867ab14d229c2e792a43c50fa3cfc4b763b95c7c98d45a27034e9",
+  "registry/cards/cue-alignment-check.json": "7dd048a37a51055b17af9f668ebd9a37c71633c696118412094defc28d5a813b",
+  "registry/cards/event-plan-compile.json": "ea7ee2a374a5ca1872e2b0b24bc25979bfd4485575216adf4645f434f175c47e",
+  "registry/cards/evidence-plan-compile.json": "d693424a017cfd24e950c822fc7218ed86c83964477fcbef37ff9138abc2592d",
+  "registry/cards/film-texture-apply.json": "865ec813944e7bc3a31d5dc811cb1f13a4cab965e3d9f43e46867c896337dbfa",
+  "registry/cards/frame-extract.json": "b0c37babb7757026ed39c7d4683caae86e76c57d25b28d37411216bfc8d76257",
+  "registry/cards/localization-plan-compile.json": "dcc0d5a890912dc1bfc3b9f3e23870bf7cb372234f41c934d236473c1676c503",
+  "registry/cards/media-inspect.json": "8a4875da298dc210457325202409b9a2056b5aa32028471726290a9efdaa92a8",
+  "registry/cards/media-qc.json": "2cda9d77bf765960576747364d4bf77a616e9bb4a2d0d154a909b66b4bd19b6b",
+  "registry/cards/media-signal-scan.json": "0ee71f188b55fac3d6d79816924161c8ae79ee666868308fd4c437f3d9fb6d11",
+  "registry/cards/multicam-plan-compile.json": "6751012c43ae669618b3cef460c6a57cba7bc3888afeae2bfd79e63ca8225b77",
   "registry/cards/raven-commerce-story.json": "93d625edc592bc2a7ba48c434bc5bc9edb68b2288f4e57276cec44f17f95a96a",
   "registry/cards/raven-course-meeting.json": "e847be2622f135cb4e7db60d1b7c54132d9fe08dfe61bd89db12a6210714401c",
   "registry/cards/raven-documentary-story.json": "09f2d3ab8d588c7dd8e962c87cb6da30d619add418bc98be882547d52d7d8165",
@@ -22,9 +48,33 @@
   "registry/cards/raven-software-tutorial.json": "cdcced454d3158bacaf72b90aff6af1506a032a912392f3f0f386af0ec318cb1",
   "registry/cards/raven-speech-edit.json": "eb02a95c5ffde58032284b77c4186cdf68c462168a0b383af3b920151f2b2259",
   "registry/cards/raven-vlog-journey.json": "83bc39cddc6ee1bd9d6573ad8b14657eb8bfb62ff2dd85843cd327d5e32139b9",
-  "registry/cards/timeline-patch.json": "f9f5aa8d3e5211f6f8edb1948f11b9d637c8a1301f8ff0d0cf8d5cb2d2317a80"
+  "registry/cards/reference-transfer-prepare.json": "8950fd2e808570cb0d68340bc8d9d9741f8dc194a079953893e474b17524ed3c",
+  "registry/cards/result-preview-compile.json": "0293f753eaac74fd42f3c47ea2ea01320492bd9e16b679be8ef6d931aad8bb52",
+  "registry/cards/revision-impact-inspect.json": "81508433973107dc98522e209648d14b905835101c1d25399723c6fdeb999c4e",
+  "registry/cards/screen-focus.json": "d694bb860d7e400c7a7fa53b63a29cc892a1a8acb1f291adc2d7ad5941e3641f",
+  "registry/cards/speech-plan-compile.json": "72fcab13ba54574644b754b0945ab4b899e91cef6917a360b2549e20be8234da",
+  "registry/cards/speech-transcribe-local.json": "e1960ebb5a04d8eebcc16fcee4b28324e31ddd299dba9695c127061706c91686",
+  "registry/cards/still-color-normalize.json": "a8ac0ee39db0a3cd099ee53837f9aa1b1d68ff9966931f7e64c7e18b5d186a5f",
+  "registry/cards/still-image-render.json": "8bd2e0399862373d75608d5e9e762d26ad04b558887666c9c51ccc8683feb917",
+  "registry/cards/style-recipe-compile.json": "0c590b13235bf4f74dc9386120ae84b13348958b4d056abf4e9c981a612ae786",
+  "registry/cards/style-recipe-preview.json": "32aab3f6bd061130f044348f69d1fcce44ba4a1bc50499b758eb9fe6318224f6",
+  "registry/cards/sync-offset-measure.json": "4adaea5640e0b34580ab7df0864c17ed2028ee69eee37d45a32a20fe98e70e88",
+  "registry/cards/timeline-patch.json": "f9f5aa8d3e5211f6f8edb1948f11b9d637c8a1301f8ff0d0cf8d5cb2d2317a80",
+  "registry/cards/timeline-render.json": "8904b9bfa6a67a0e95ac948ea94dbe60b129f6c19ce3be5558cfd427cafa26af",
+  "registry/cards/timeline-revise.json": "8e98f003debacc76037724cd4b57d8a5b635b467bbd3991e9a6d3e92afc90803",
+  "registry/cards/transcript-import.json": "a475e68136e7fea06b7ee06e08c8921ac6b3d35084bcbfebb7599c0112c68ad0",
+  "registry/cards/transcript-reference-compare.json": "ea9e6d14d67a653d27eb04388fae4d37b15eff8c9a24c1edd3bdd4a3014b1a18",
+  "registry/cards/tts-macos.json": "3bacf13602c94ac9331aea2f08212cebd992bf16351432c2792df1a02ac7de86",
+  "registry/cards/tutorial-artifact-check.json": "3fa64dd40fd2666e80fa09135cfa91647f3b6463722b0b4cd98575af7a77ae16",
+  "registry/cards/tutorial-plan-compile.json": "076921e29d2b66ee66610805691cf67c52904037ea7229b63417089d8ad0c721",
+  "registry/cards/video-reframe.json": "68fa31173d51b9d901899a7a43960cbdd34fc171133aa8067f3b1adcca56c57c",
+  "registry/cards/visual-layer-render.json": "24dd6ef0019a67d78514546fc51301f0dc51b6a3c0ec62ba8a31ab2d814e769b",
+  "registry/cards/work-batch-render.json": "32d961622d1099a965378d4e21bc9b7406305804e3d3b58bebd0101dd7af8e5a",
+  "registry/cards/work-render.json": "3f6cf091135cd81ba1f16786f242d34a5385c9b0aff27ebd893066aed5c9916b",
+  "registry/cards/work-variant-create.json": "12ab5111725f73578a28b780c1e97dd70f4395be2b0eed3e4d8584fc95f89e03",
+  "registry/cards/work-version.json": "369234fa463c56c82dd46051313fb36b4b97e4c77269b5fb6463e9f71a750265"
  },
- "card_count": 18,
+ "card_count": 68,
  "entries": [
   {
    "id": "audio-extract",
@@ -33,13 +83,38 @@
    "entry": "atomic/audio-extract/SKILL.md",
    "title": "指定区间音频提取",
    "description": "按指定源时间范围、采样率和声道数提取 PCM WAV；用于转写或音频处理前准备，不选择台词、不清除停顿。",
-   "summary": "按指定源时间范围、采样率和声道数提取 PCM WAV",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按指定时间范围、采样率和声道把音频提取成 WAV，供转写或后续音频处理",
+   "use_when": [
+    "把这段视频的音频单独导出来",
+    "提取 0 到 30 秒的音频，16k 单声道",
+    "把人声抽成 wav 给转写用",
+    "导出这条素材的原声",
+    "只保留声音另存为音频"
+   ],
+   "not_when": [
+    {
+     "pattern": "把音频混进视频或摆放配乐",
+     "go_to": "audio-mix",
+     "why": "混入而非提取"
+    },
+    {
+     "pattern": "把语音转成文字",
+     "go_to": "speech-transcribe-local",
+     "why": "识别而非提取"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_audio"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "audio-mix",
@@ -48,13 +123,41 @@
    "entry": "atomic/audio-mix/SKILL.md",
    "title": "明确声轨的摆放与混合",
    "description": "将指定音频区间按明确时间位置和增益混入已有视频，保留原视频流；用于已确定的配音或配乐摆放，不选择音乐、不改写旁白、不自动裁短语音。",
-   "summary": "将指定音频区间按明确时间位置和增益混入已有视频，保留原视频流",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把已定的配音或配乐按明确时间位置和增益混入视频，保留原画面",
+   "use_when": [
+    "把这段配乐从第 5 秒开始混进去，降 12 dB",
+    "旁白 wav 放到 00:20 的位置",
+    "把这条音效叠在第 3 秒",
+    "给视频铺上这首背景音乐，音量小一点"
+   ],
+   "not_when": [
+    {
+     "pattern": "已有片段的音量调大调小",
+     "go_to": "timeline-patch",
+     "why": "改已有片段增益"
+    },
+    {
+     "pattern": "挑选配乐或按节拍剪辑",
+     "go_to": "raven-music-montage",
+     "why": "需要音乐与节奏判断"
+    },
+    {
+     "pattern": "生成配音",
+     "go_to": "tts-macos",
+     "why": "合成而非混入"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video",
+    "has_audio"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "caption-burn",
@@ -63,13 +166,42 @@
    "entry": "atomic/caption-burn/SKILL.md",
    "title": "明确样式字幕烧录",
    "description": "按明确输出时间、字体文件、字号、颜色和边距烧录给定字幕；不改文案、不选择关键词、不自动设计字幕风格。",
-   "summary": "按明确输出时间、字体文件、字号、颜色和边距烧录给定字幕",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按指定字体、字号、颜色和边距把给定字幕烧录进视频",
+   "use_when": [
+    "把这个 srt 字幕烧进视频",
+    "字幕用白色 48 号字压到画面底部",
+    "硬字幕压制，字体用这个文件",
+    "把字幕直接烧到画面上",
+    "字幕压进画面里，做成硬字幕"
+   ],
+   "not_when": [
+    {
+     "pattern": "翻译字幕或做双语",
+     "go_to": "raven-localization",
+     "why": "需要译文"
+    },
+    {
+     "pattern": "设计字幕风格或花字",
+     "go_to": "style-recipe-compile",
+     "why": "包装配方"
+    },
+    {
+     "pattern": "字幕时间跟着剪辑走",
+     "go_to": "caption-map",
+     "why": "先映射时间"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video",
+    "has_subtitles"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "caption-map",
@@ -78,13 +210,35 @@
    "entry": "atomic/caption-map/SKILL.md",
    "title": "字幕时间映射",
    "description": "将给定原文字幕按确定剪辑计划从源时间映射到输出时间，生成 JSON 与 SRT；不转写、不校正文案、不选择强调词。",
-   "summary": "将给定原文字幕按确定剪辑计划从源时间映射到输出时间，生成 JSON 与 SRT",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把原文字幕按剪辑计划从源时间映射到成片时间，输出 JSON 与 SRT",
+   "use_when": [
+    "剪完以后把原字幕时间对到成片上",
+    "按剪辑计划重新对齐 srt",
+    "删了几段之后字幕时间轴要跟着改",
+    "生成成片对应的字幕文件"
+   ],
+   "not_when": [
+    {
+     "pattern": "没有字幕原文，需要语音转文字",
+     "go_to": "speech-transcribe-local",
+     "why": "先转写"
+    },
+    {
+     "pattern": "把字幕烧进画面",
+     "go_to": "caption-burn",
+     "why": "烧录而非映射"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_subtitles"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "film-texture-apply",
@@ -93,13 +247,35 @@
    "entry": "atomic/film-texture-apply/SKILL.md",
    "title": "胶片质感（显式参数）",
    "description": "对已声明BT.709或sRGB SDR视频按显式参数依次施加光晕、暗角、颗粒（各自可省略，颗粒带种子可复现），保持帧数与音轨，并在抽样帧上按效果读回实际贡献；不选风格、不声称模拟任何胶片。",
-   "summary": "对已声明BT.709或sRGB SDR视频按显式参数依次施加光晕、暗角、颗粒（各自可省略，颗粒带种子可复现），保持帧数…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按显式参数给 SDR 视频加光晕、暗角和颗粒，并读回实际效果",
+   "use_when": [
+    "加一点胶片颗粒",
+    "四周压个暗角",
+    "高光加点光晕",
+    "颗粒强度 0.3，暗角 0.2"
+   ],
+   "not_when": [
+    {
+     "pattern": "整体调色或套 LUT",
+     "go_to": "color-lut-apply",
+     "why": "调色而非质感"
+    },
+    {
+     "pattern": "模仿某部电影的整体风格",
+     "go_to": "raven-reference-style",
+     "why": "需要参考判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "frame-extract",
@@ -108,13 +284,37 @@
    "entry": "atomic/frame-extract/SKILL.md",
    "title": "指定时间抽帧",
    "description": "按明确时间点从已登记视频抽取画面 PNG；用于建立观察证据，不自行寻找高光或判断最佳镜头。",
-   "summary": "按明确时间点从已登记视频抽取画面 PNG",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按明确时间点从视频抽取 PNG 画面，作为观察证据",
+   "use_when": [
+    "截一下 01:20 那一帧",
+    "在第 5、10、15 秒各抽一帧",
+    "把 00:30 的画面导出成图片",
+    "每隔 10 秒截一张图"
+   ],
+   "not_when": [
+    {
+     "pattern": "找精彩瞬间或最佳镜头",
+     "go_to": "raven-event-highlights",
+     "why": "需要判断"
+    },
+    {
+     "pattern": "把单张图片做成视频",
+     "go_to": "still-image-render",
+     "why": "方向相反"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "media-inspect",
@@ -123,13 +323,32 @@
    "entry": "atomic/media-inspect/SKILL.md",
    "title": "素材身份与规格",
    "description": "读取指定本地音视频的时长、流规格和 SHA-256；用于登记素材或核对已有素材身份，不评价内容或选择素材。",
-   "summary": "读取指定本地音视频的时长、流规格和 SHA-256",
-   "use_when": [],
-   "not_when": [],
+   "summary": "读取音视频的时长、流规格和 SHA-256，用于登记或核对素材",
+   "use_when": [
+    "看一下这个视频的时长和分辨率",
+    "这个文件的帧率和编码是什么",
+    "查一下素材的码率和音轨",
+    "算一下这个文件的哈希"
+   ],
+   "not_when": [
+    {
+     "pattern": "检查导出成片是否符合交付要求",
+     "go_to": "media-qc",
+     "why": "交付检查"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "media-qc",
@@ -138,13 +357,33 @@
    "entry": "atomic/media-qc/SKILL.md",
    "title": "明确规格的技术检查",
    "description": "对指定哈希的视频完整解码并检查显式要求的时长、宽高和音频流；用于技术交付检查，不评价故事、风格或听感。",
-   "summary": "对指定哈希的视频完整解码并检查显式要求的时长、宽高和音频流",
-   "use_when": [],
-   "not_when": [],
+   "summary": "对导出视频完整解码，并核对时长、宽高和音轨等明确要求",
+   "use_when": [
+    "检查导出的视频分辨率对不对",
+    "核对成片时长是不是 60 秒",
+    "验证这个文件有没有音轨、能不能完整解码",
+    "交付前做一遍技术检查",
+    "交付前确认技术参数达标"
+   ],
+   "not_when": [
+    {
+     "pattern": "只想知道素材规格",
+     "go_to": "media-inspect",
+     "why": "读取而非核对"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "speech-plan-compile",
@@ -153,13 +392,36 @@
    "entry": "atomic/speech-plan-compile/SKILL.md",
    "title": "显式逐词决定编译",
    "description": "将已明确选择的连续词 ID 和经上游复核的声学入出点编译为剪辑计划，检查保留词、保护词和被排除词的时间覆盖；不挑 take、不删口癖、不改原话。",
-   "summary": "将已明确选择的连续词 ID 和经上游复核的声学入出点编译为剪辑计划，检查保留词、保护词和被排除词的时间覆盖",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把已选定的词 ID 和声学入出点编译成剪辑计划，检查保留与保护覆盖",
+   "use_when": [
+    "按这份选好的词表生成剪辑计划",
+    "把确认要保留的句子编成时间线计划",
+    "检查删词后保护词有没有被剪掉",
+    "把逐词选择结果转成剪辑片段"
+   ],
+   "not_when": [
+    {
+     "pattern": "决定删哪些口误和重复",
+     "go_to": "raven-speech-edit",
+     "why": "需要语义取舍"
+    },
+    {
+     "pattern": "还没有逐词转写",
+     "go_to": "speech-transcribe-local",
+     "why": "先转写"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_transcript"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "timeline-patch",
@@ -210,13 +472,35 @@
    "entry": "atomic/timeline-render/SKILL.md",
    "title": "片段表执行与渲染",
    "description": "按明确源区间、顺序、音量、恒定速度和输出规格渲染本地时间线预览；只执行已决定的片段表，不选段、不改节奏或生成旁白。",
-   "summary": "按明确源区间、顺序、音量、恒定速度和输出规格渲染本地时间线预览",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按明确片段表、顺序、音量和速度渲染时间线预览",
+   "use_when": [
+    "按这个片段表渲染一个预览",
+    "把这几段按顺序拼起来出个小样",
+    "00:10-00:20 和 01:00-01:15 接在一起导出",
+    "按这份时间线渲染 720p 预览"
+   ],
+   "not_when": [
+    {
+     "pattern": "渲染作品库里的某个版本",
+     "go_to": "work-render",
+     "why": "作品版本渲染"
+    },
+    {
+     "pattern": "决定选哪些片段",
+     "go_to": "raven-pacing-restructure",
+     "why": "需要节奏判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "transcript-import",
@@ -225,13 +509,38 @@
    "entry": "atomic/transcript-import/SKILL.md",
    "title": "逐词稿登记",
    "description": "校验并登记与当前源音视频哈希绑定的逐词转写，保留词 ID、说话人和时间来源；不执行识别、不纠词、不作删减判断。",
-   "summary": "校验并登记与当前源音视频哈希绑定的逐词转写，保留词 ID、说话人和时间来源",
-   "use_when": [],
-   "not_when": [],
+   "summary": "校验并登记与素材哈希绑定的逐词转写，保留词 ID、说话人和时间",
+   "use_when": [
+    "导入我已有的逐词字幕",
+    "这是转写好的 json，登记到这条素材上",
+    "用我提供的文稿时间轴",
+    "把外部识别结果绑到这个视频",
+    "用现成的逐字稿，不用再识别"
+   ],
+   "not_when": [
+    {
+     "pattern": "需要从语音识别",
+     "go_to": "speech-transcribe-local",
+     "why": "识别而非导入"
+    },
+    {
+     "pattern": "比较两份稿子",
+     "go_to": "transcript-reference-compare",
+     "why": "比较而非登记"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_transcript"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "tts-macos",
@@ -240,13 +549,36 @@
    "entry": "atomic/tts-macos/SKILL.md",
    "title": "明确系统语音的本地 TTS",
    "description": "使用明确指定的 macOS 已安装语音、朗读速度和原文生成本地旁白 WAV；只负责合成，不写稿、不选音色、不伪造逐词时间。",
-   "summary": "使用明确指定的 macOS 已安装语音、朗读速度和原文生成本地旁白 WAV",
-   "use_when": [],
-   "not_when": [],
+   "summary": "用指定的 macOS 语音和语速把原文合成旁白 WAV",
+   "use_when": [
+    "用 Tingting 的声音把这段话读出来",
+    "生成一段旁白配音，语速 180",
+    "把这份文案合成语音",
+    "做一个 TTS 配音",
+    "把这段文字朗读成音频"
+   ],
+   "not_when": [
+    {
+     "pattern": "写旁白文案",
+     "go_to": "raven-script-generation",
+     "why": "写稿"
+    },
+    {
+     "pattern": "多语言配音版本",
+     "go_to": "raven-localization",
+     "why": "需要译文与配音计划"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_text"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-film-recap",
@@ -377,13 +709,36 @@
    "entry": "atomic/screen-focus/SKILL.md",
    "title": "录屏裁切与定时高亮",
    "description": "按明确源像素矩形裁切录屏并等比缩放，在指定时间画矩形高亮，保留原音轨；不识别点击目标、不选择焦点、不自动跟踪或设计镜头运动。",
-   "summary": "按明确源像素矩形裁切录屏并等比缩放，在指定时间画矩形高亮，保留原音轨",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按明确矩形裁切录屏并缩放，在指定时间画高亮框",
+   "use_when": [
+    "把录屏里左上角这块放大",
+    "00:12 到 00:18 给这个按钮画个高亮框",
+    "录屏裁到 x=100,y=200 的区域",
+    "放大菜单栏区域，保留原音"
+   ],
+   "not_when": [
+    {
+     "pattern": "做完整的软件教程",
+     "go_to": "raven-software-tutorial",
+     "why": "需要教学步骤"
+    },
+    {
+     "pattern": "普通视频改画幅",
+     "go_to": "video-reframe",
+     "why": "画幅适配"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video",
+    "screen_recording"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "tutorial-plan-compile",
@@ -392,13 +747,31 @@
    "entry": "atomic/tutorial-plan-compile/SKILL.md",
    "title": "教程时间与证据映射",
    "description": "校验明确指定的教程操作前、操作中、结果证据窗口与步骤依赖，并映射至成片时间；不理解软件行为、不决定教学步骤、不判断结果真伪。",
-   "summary": "校验明确指定的教程操作前、操作中、结果证据窗口与步骤依赖，并映射至成片时间",
-   "use_when": [],
-   "not_when": [],
+   "summary": "校验教程操作前后的证据窗口与步骤依赖，并映射到成片时间",
+   "use_when": [
+    "把这些教程步骤的证据窗口映射到成片",
+    "检查每一步的操作前后画面都在",
+    "按步骤依赖生成教程计划",
+    "核对教程步骤顺序和结果证据"
+   ],
+   "not_when": [
+    {
+     "pattern": "决定教学步骤或讲解内容",
+     "go_to": "raven-software-tutorial",
+     "why": "需要理解软件与教学"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-software-tutorial",
@@ -465,13 +838,35 @@
    "entry": "atomic/timeline-revise/SKILL.md",
    "title": "有范围的修改候选",
    "description": "比较当前作品文档与明确候选，在显式片段、字幕、音轨、风格和备注范围内校验增删重排或参数修改，输出差异与失效项；不解释审美反馈、不自动选段、不提交作品。",
-   "summary": "比较当前作品文档与明确候选，在显式片段、字幕、音轨、风格和备注范围内校验增删重排或参数修改，输出差异与失效项",
-   "use_when": [],
-   "not_when": [],
+   "summary": "在明确范围内校验片段增删、重排或参数修改，输出差异与失效项",
+   "use_when": [
+    "把第 3 段删掉",
+    "第二段和第四段换个位置",
+    "在第一段后面插入这段素材",
+    "把这两段合并成一段"
+   ],
+   "not_when": [
+    {
+     "pattern": "只改某段的音量、速度或出入点",
+     "go_to": "timeline-patch",
+     "why": "参数修改"
+    },
+    {
+     "pattern": "节奏不好、太拖等反馈",
+     "go_to": "raven-local-revision",
+     "why": "需要解释反馈"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "work-render",
@@ -480,13 +875,34 @@
    "entry": "atomic/work-render/SKILL.md",
    "title": "版本绑定的作品渲染",
    "description": "渲染本地作品库的指定版本，将已明确的片段、锚定音轨和字幕统一映射到成片并绑定回执；不自动实现风格标签、不做创作判断、不宣称编辑器工程已验收。",
-   "summary": "渲染本地作品库的指定版本，将已明确的片段、锚定音轨和字幕统一映射到成片并绑定回执",
-   "use_when": [],
-   "not_when": [],
+   "summary": "渲染作品库中的指定版本，把片段、音轨和字幕映射到成片",
+   "use_when": [
+    "把当前版本导出成片",
+    "渲染第 3 版",
+    "导出 1080p 的成片",
+    "按最新版本出一个 mp4"
+   ],
+   "not_when": [
+    {
+     "pattern": "多个版本或多平台批量导出",
+     "go_to": "work-batch-render",
+     "why": "批量"
+    },
+    {
+     "pattern": "只是片段表预览",
+     "go_to": "timeline-render",
+     "why": "不经作品库"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "work-version",
@@ -495,13 +911,30 @@
    "entry": "atomic/work-version/SKILL.md",
    "title": "同一作品的版本与恢复",
    "description": "读取同一作品当前版本、提交受限修改、登记保护与恢复；可由编辑器项目历史/API 或本库本地 Work 实现。host-bridge 与 work-delivery 是本地可选操作，不要求所有作品迁入 SQLite。",
-   "summary": "读取同一作品当前版本、提交受限修改、登记保护与恢复",
-   "use_when": [],
-   "not_when": [],
+   "summary": "读取作品当前版本、提交受限修改、登记保护与恢复",
+   "use_when": [
+    "回到上一版",
+    "看一下现在是第几版",
+    "把这一版标记为保护，不要再改",
+    "恢复到第 2 版"
+   ],
+   "not_when": [
+    {
+     "pattern": "从某版派生一个新版本",
+     "go_to": "work-variant-create",
+     "why": "派生而非回退"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "EDITABLE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-local-revision",
@@ -566,13 +999,33 @@
    "entry": "atomic/sync-offset-measure/SKILL.md",
    "title": "测量录制时间偏移",
    "description": "对已指定的参考录音与跟随素材做多窗口波形相关测量，或计算已提供对应标记的恒定时间偏移，报告歧义和漂移；不判断谁在说话、不选择导演镜头、不自动应用同步。",
-   "summary": "对已指定的参考录音与跟随素材做多窗口波形相关测量，或计算已提供对应标记的恒定时间偏移，报告歧义和漂移",
-   "use_when": [],
-   "not_when": [],
+   "summary": "测量参考录音与跟随素材之间的时间偏移，报告歧义和漂移",
+   "use_when": [
+    "两台机位的声音对一下，看差多少",
+    "外录音频和相机声音对齐",
+    "测一下这两路素材的同步偏移",
+    "看看有没有音画漂移"
+   ],
+   "not_when": [
+    {
+     "pattern": "多机位访谈剪成对话版",
+     "go_to": "raven-interview-multicam",
+     "why": "需要机位与对话判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_audio",
+    "multicam"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "multicam-plan-compile",
@@ -581,13 +1034,36 @@
    "entry": "atomic/multicam-plan-compile/SKILL.md",
    "title": "编译明确的多机位剪辑决定",
    "description": "将明确的同步母版、保留会话区间、机位切点与节目音轨编译为同一作品文档，检查偏移证据、帧量化与源覆盖；不选择机位、不判断反应含义、不重排对话。",
-   "summary": "将明确的同步母版、保留会话区间、机位切点与节目音轨编译为同一作品文档，检查偏移证据、帧量化与源覆盖",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把同步母版、保留区间和机位切点编译成作品文档并检查覆盖",
+   "use_when": [
+    "按这些切点生成多机位时间线",
+    "把已选的机位切换编成作品",
+    "按同步结果和切点表出多机位工程",
+    "检查机位切点有没有超出素材范围"
+   ],
+   "not_when": [
+    {
+     "pattern": "决定什么时候切哪个机位",
+     "go_to": "raven-interview-multicam",
+     "why": "需要导演判断"
+    },
+    {
+     "pattern": "还没测同步",
+     "go_to": "sync-offset-measure",
+     "why": "先测偏移"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "multicam"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-interview-multicam",
@@ -654,13 +1130,31 @@
    "entry": "atomic/evidence-plan-compile/SKILL.md",
    "title": "声画证据与章节映射",
    "description": "将上层明确指定的内容单元、来源区间、保留依赖和章节映射到当前作品，检查证据完整覆盖及先修顺序，支持独立录音；不挑重点、不判断建议是否通过、不认证教学完整性。",
-   "summary": "将上层明确指定的内容单元、来源区间、保留依赖和章节映射到当前作品，检查证据完整覆盖及先修顺序，支持独立录音",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把指定内容单元、来源区间和章节映射到作品，检查证据覆盖与先修顺序",
+   "use_when": [
+    "按这份章节表把课程片段编进作品",
+    "把选好的议题片段映射到成片",
+    "检查每个章节引用的原话都在",
+    "按先修顺序排列这些知识点片段"
+   ],
+   "not_when": [
+    {
+     "pattern": "决定课程重点或议题",
+     "go_to": "raven-course-meeting",
+     "why": "需要内容判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-course-meeting",
@@ -728,13 +1222,32 @@
    "entry": "atomic/media-signal-scan/SKILL.md",
    "title": "音视频信号测量",
    "description": "按明确时间范围逐帧测量亮度差和逐窗音频能量，返回给定阈值命中；不检测高光、不判断输赢或兴奋程度。",
-   "summary": "按明确时间范围逐帧测量亮度差和逐窗音频能量，返回给定阈值命中",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按时间范围逐帧测亮度差、逐窗测音频能量，返回阈值命中",
+   "use_when": [
+    "扫一下哪里画面突然变亮",
+    "找出音量超过阈值的时间点",
+    "测一下每一秒的音频能量",
+    "标出画面变化大于 0.3 的帧"
+   ],
+   "not_when": [
+    {
+     "pattern": "找比赛精彩瞬间",
+     "go_to": "raven-event-highlights",
+     "why": "需要事件判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "event-plan-compile",
@@ -743,13 +1256,31 @@
    "entry": "atomic/event-plan-compile/SKILL.md",
    "title": "事件计划编译",
    "description": "将明确的事件阶段、出现实例及回放关系映射到当前作品，检查阶段顺序和实际回放字幕覆盖；不识别事件、不认证结果或语义去重。",
-   "summary": "将明确的事件阶段、出现实例及回放关系映射到当前作品，检查阶段顺序和实际回放字幕覆盖",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把事件阶段、出现实例和回放关系映射到作品，检查顺序与回放字幕",
+   "use_when": [
+    "按这份事件表编成集锦时间线",
+    "把这几次进球和回放按顺序排好",
+    "检查回放片段都有对应字幕",
+    "把已标好的事件阶段映射到成片"
+   ],
+   "not_when": [
+    {
+     "pattern": "识别哪些是精彩事件",
+     "go_to": "raven-event-highlights",
+     "why": "需要事件判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-event-highlights",
@@ -816,13 +1347,30 @@
    "entry": "atomic/audio-envelope/SKILL.md",
    "title": "明确音频包络",
    "description": "按明确源区间、增益、采样率和淡入淡出长度生成WAV，不选择声音或判断对白。",
-   "summary": "按明确源区间、增益、采样率和淡入淡出长度生成WAV，不选择声音或判断对白",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按源区间、增益和淡入淡出长度生成处理后的 WAV",
+   "use_when": [
+    "这段音乐前后各加 2 秒淡入淡出",
+    "把 10 到 40 秒的配乐截出来做成淡出",
+    "这段音频降 6 dB 再导出 wav",
+    "给这段音效加个 0.5 秒淡入"
+   ],
+   "not_when": [
+    {
+     "pattern": "把处理好的音频摆进成片",
+     "go_to": "audio-mix",
+     "why": "混音操作"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_audio"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-vlog-journey",
@@ -888,13 +1436,32 @@
    "entry": "atomic/caption-coverage-check/SKILL.md",
    "title": "指定文字与时间窗覆盖",
    "description": "按明确文字、字幕ID和成片时间窗核对当前作品字幕覆盖，不判断真假、声音或可读性。",
-   "summary": "按明确文字、字幕ID和成片时间窗核对当前作品字幕覆盖，不判断真假、声音或可读性",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按明确文字、字幕 ID 和时间窗核对作品里的字幕覆盖",
+   "use_when": [
+    "检查这几句字幕在成片里都出现了",
+    "核对 00:10 到 00:20 有没有字幕",
+    "看看字幕 ID 12 到 20 有没有漏",
+    "确认关键台词都有字幕"
+   ],
+   "not_when": [
+    {
+     "pattern": "字幕翻译得对不对",
+     "go_to": "raven-localization",
+     "why": "需要语言判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-commerce-story",
@@ -1003,13 +1570,33 @@
    "entry": "atomic/cue-alignment-check/SKILL.md",
    "title": "明确声画时间点的数值检查",
    "description": "按已给音乐源时间标记、当前音轨和指定画面帧检查提前或延后量及容差，返回全部数值匹配结果；不识别节拍、乐段、动作或选择切点，不修改作品。",
-   "summary": "按已给音乐源时间标记、当前音轨和指定画面帧检查提前或延后量及容差，返回全部数值匹配结果",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按给定音乐标记检查画面切点的提前或延后量与容差",
+   "use_when": [
+    "检查切点有没有卡在鼓点上",
+    "这些画面切换和音乐标记差多少帧",
+    "核对卡点误差在两帧以内",
+    "看看第 3 个切点是不是晚了"
+   ],
+   "not_when": [
+    {
+     "pattern": "按音乐节奏剪辑",
+     "go_to": "raven-music-montage",
+     "why": "需要节奏判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists",
+    "has_audio"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-music-montage",
@@ -1130,13 +1717,32 @@
    "entry": "atomic/color-consistency-check/SKILL.md",
    "title": "调色一致性与保护项检查",
    "description": "比较同一时间线调色前后的视频：按调用者声明的色相范围或区域测量保护项的CIEDE2000偏差，并报告逐段闪烁、剪切、合法范围与相邻段漂移，只在声明了阈值或保护项时形成门禁；不评价好看、不识别肤色或人脸、不把颜色推向目标。",
-   "summary": "比较同一时间线调色前后的视频：按调用者声明的色相范围或区域测量保护项的CIEDE2000偏差，并报告逐段闪烁、剪切、合…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "比较调色前后视频，测保护色偏差、闪烁、剪切和相邻段漂移",
+   "use_when": [
+    "检查调色后肤色有没有偏",
+    "看看相邻镜头的颜色差多少",
+    "调色后有没有闪烁或过曝剪切",
+    "核对保护色的色差在阈值内"
+   ],
+   "not_when": [
+    {
+     "pattern": "把颜色调成某种风格",
+     "go_to": "color-grade-compile",
+     "why": "调色而非检查"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "color-reference-fit",
@@ -1145,13 +1751,32 @@
    "entry": "atomic/color-reference-fit/SKILL.md",
    "title": "参考色彩迁移拟合",
    "description": "把目标帧按参考帧的色彩统计（CIELAB均值方差、多元高斯MKL或逐通道直方图）迁移，并拟合成可编辑的ASC CDL或逐通道曲线调色层草案，报告迁移前、理想迁移与拟合后的分布距离和拟合残差；不采用、不选强度、不声称像参考。",
-   "summary": "把目标帧按参考帧的色彩统计（CIELAB均值方差、多元高斯MKL或逐通道直方图）迁移，并拟合成可编辑的ASC CDL或…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按参考帧的色彩统计迁移目标帧，拟合成可编辑的调色层草案",
+   "use_when": [
+    "把这个镜头调成参考图的色调",
+    "按参考帧匹配颜色",
+    "参考这张截图的色彩做个调色草案",
+    "让这一段和那一段颜色接近"
+   ],
+   "not_when": [
+    {
+     "pattern": "整体风格迁移或学习参考片",
+     "go_to": "raven-reference-style",
+     "why": "不只是颜色"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video",
+    "has_image"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "color-grade-adjust",
@@ -1160,13 +1785,30 @@
    "entry": "atomic/color-grade-adjust/SKILL.md",
    "title": "调色反馈的有界调整",
    "description": "把调用者按反馈映射表换算好的色温、色调、亮度、对比、饱和度累计步数（每维至多±3，可由风格卡收紧）转成固定步长的参数增量追加到调色层末尾，并在固定探针色上核对每一维的方向；不解析自然语言、不选风格、不采用。",
-   "summary": "把调用者按反馈映射表换算好的色温、色调、亮度、对比、饱和度累计步数（每维至多±3，可由风格卡收紧）转成固定步长的参数增…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把暖冷、亮暗、对比、饱和的反馈步数换成调色层增量",
+   "use_when": [
+    "再暖一点",
+    "画面亮一点，饱和度低一点",
+    "对比度加一档",
+    "色温冷一点，别太绿"
+   ],
+   "not_when": [
+    {
+     "pattern": "从头设计调色",
+     "go_to": "color-grade-compile",
+     "why": "编译完整调色"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "color-grade-compile",
@@ -1175,13 +1817,28 @@
    "entry": "atomic/color-grade-compile/SKILL.md",
    "title": "参数化调色编译",
    "description": "把明确的曝光、白平衡增益、高光柔和滚降、ASC CDL、曲线、HSL、外部LUT与强度按BT.709或sRGB显示解释编译为3D cube，并按可表示性导出.cc和CLF，报告编译误差；不选风格、不测量或修改媒体。",
-   "summary": "把明确的曝光、白平衡增益、高光柔和滚降、ASC CDL、曲线、HSL、外部LUT与强度按BT.709或sRGB显示解释…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把曝光、白平衡、CDL、曲线、HSL 与 LUT 编译成 3D cube 并导出",
+   "use_when": [
+    "按这些参数生成一个 LUT",
+    "曝光加 0.5，饱和度 1.1，导出 cube",
+    "把 CDL 参数编译成 .cube",
+    "做一个调色 LUT 文件"
+   ],
+   "not_when": [
+    {
+     "pattern": "把现成 LUT 套到视频上",
+     "go_to": "color-lut-apply",
+     "why": "应用而非编译"
+    }
+   ],
    "disambiguation_question": null,
    "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "color-input-transform",
@@ -1190,13 +1847,31 @@
    "entry": "atomic/color-input-transform/SKILL.md",
    "title": "HDR 输入的显式转换",
    "description": "把调用者声明的HLG或PQ（BT.2020）视频按显式选择的色调映射算子与峰值转换为带BT.709 SDR标签的视频，保留帧数与音轨，并报告采样帧的实测峰值亮度、超出SDR参考白与BT.709色域的比例；不猜测素材类型、不自动选算子、不评价观感。",
-   "summary": "把调用者声明的HLG或PQ（BT.2020）视频按显式选择的色调映射算子与峰值转换为带BT.709 SDR标签的视频，…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把 HLG 或 PQ 的 HDR 视频按指定算子转换为 BT.709 SDR",
+   "use_when": [
+    "HDR 视频转成 SDR",
+    "这条 HLG 素材转 709",
+    "PQ 视频做色调映射",
+    "手机拍的 HDR 视频发出去发灰，转成 SDR",
+    "高动态范围（HDR）转标准动态范围（SDR）"
+   ],
+   "not_when": [
+    {
+     "pattern": "相机 Log 素材还原",
+     "go_to": "color-log-transform",
+     "why": "Log 而非 HDR"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "color-log-transform",
@@ -1205,13 +1880,35 @@
    "entry": "atomic/color-log-transform/SKILL.md",
    "title": "相机 Log 输入的显式转换",
    "description": "把调用者声明的相机Log视频（Apple Log、S-Log3、V-Log、LogC等）经带版本号的OpenColorIO内置配置，按调用方选择的显示与视图转换为BT.709或sRGB SDR，保留帧数与音轨，报告LUT烘焙误差、读回误差和超出码值或显示范围的比例；不猜测相机、码值范围或观感。",
-   "summary": "把调用者声明的相机Log视频（Apple Log、S-Log3、V-Log、LogC等）经带版本号的OpenColor…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把声明的相机 Log 视频经 OpenColorIO 转换为 BT.709 SDR",
+   "use_when": [
+    "S-Log3 素材还原成正常色彩",
+    "Apple Log 转 709",
+    "把 V-Log 素材做技术还原",
+    "LogC 素材转成 Rec.709"
+   ],
+   "not_when": [
+    {
+     "pattern": "HDR 转 SDR",
+     "go_to": "color-input-transform",
+     "why": "HLG 或 PQ"
+    },
+    {
+     "pattern": "套风格 LUT",
+     "go_to": "color-lut-apply",
+     "why": "创意调色"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "color-lut-apply",
@@ -1220,13 +1917,35 @@
    "entry": "atomic/color-lut-apply/SKILL.md",
    "title": "显式 LUT 应用",
    "description": "对已声明BT.709 SDR色彩解释和零起点恒定帧率视频应用指定3D cube LUT，保留帧顺序和音轨；不选择风格、不自动匹配参考色调、不做HDR或Log转换。",
-   "summary": "对已声明BT.709 SDR色彩解释和零起点恒定帧率视频应用指定3D cube LUT，保留帧顺序和音轨",
-   "use_when": [],
-   "not_when": [],
+   "summary": "对 BT.709 SDR 视频应用指定 3D cube LUT，保留帧序和音轨",
+   "use_when": [
+    "给视频套上这个 film.cube",
+    "用这个 LUT 调色",
+    "把 LUT 应用到整条视频",
+    "套一下我给的 cube 文件"
+   ],
+   "not_when": [
+    {
+     "pattern": "Log 素材还原",
+     "go_to": "color-log-transform",
+     "why": "技术转换"
+    },
+    {
+     "pattern": "要像参考片的色调",
+     "go_to": "color-reference-fit",
+     "why": "需要拟合"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "color-profile-scan",
@@ -1235,13 +1954,32 @@
    "entry": "atomic/color-profile-scan/SKILL.md",
    "title": "色彩特征测量",
    "description": "按明确区间与显式采样测量已声明BT.709或sRGB SDR视频的影调、剪切、CIELAB、色度、色相分布、调色板与样本漂移；只返回数值，不评价好看、不识别肤色、不推荐风格。",
-   "summary": "按明确区间与显式采样测量已声明BT.709或sRGB SDR视频的影调、剪切、CIELAB、色度、色相分布、调色板与样…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按区间测量 SDR 视频的影调、剪切、色度和调色板等数值",
+   "use_when": [
+    "测一下这段视频的色彩分布",
+    "看看有没有过曝或死黑",
+    "统计这条视频的主色调",
+    "统计一下各段的亮度和饱和度"
+   ],
+   "not_when": [
+    {
+     "pattern": "评价颜色好不好看",
+     "go_to": "raven-reference-style",
+     "why": "需要审美判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-reference-style",
@@ -1293,13 +2031,30 @@
    "entry": "atomic/still-color-normalize/SKILL.md",
    "title": "静图色彩规范化",
    "description": "把带内嵌ICC配置文件（如Adobe RGB、sRGB）或按调用者声明为sRGB的PNG/JPEG/WebP静图用LittleCMS显式转换为无配置文件的sRGB PNG，可按要求应用EXIF方向；不调色、不增强、不猜测未标记图片。",
-   "summary": "把带内嵌ICC配置文件（如Adobe RGB、sRGB）或按调用者声明为sRGB的PNG/JPEG/WebP静图用Li…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把带 ICC 配置的静图显式转换为无配置文件的 sRGB PNG",
+   "use_when": [
+    "这张 Adobe RGB 的图转成 sRGB",
+    "图片放进视频里发灰，先转 sRGB",
+    "把照片按 EXIF 方向摆正并转 sRGB",
+    "统一这些图片的色彩空间"
+   ],
+   "not_when": [
+    {
+     "pattern": "给图片调色",
+     "go_to": "color-grade-compile",
+     "why": "调色而非转换"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_image"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "still-image-render",
@@ -1308,13 +2063,35 @@
    "entry": "atomic/still-image-render/SKILL.md",
    "title": "明确静图运镜",
    "description": "按明确帧数、帧率、画幅和裁切关键帧把单张图片渲染成静止或运镜视频；不设计镜头、不选择图片、不生成主体运动。",
-   "summary": "按明确帧数、帧率、画幅和裁切关键帧把单张图片渲染成静止或运镜视频",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按帧数、帧率、画幅和裁切关键帧把单张图片渲染成静止或运镜视频",
+   "use_when": [
+    "把这张照片做成 5 秒视频",
+    "图片做一个慢慢推近的效果",
+    "用这张封面图生成 3 秒片头",
+    "照片从左往右平移，做成竖版视频"
+   ],
+   "not_when": [
+    {
+     "pattern": "从视频里截图",
+     "go_to": "frame-extract",
+     "why": "方向相反"
+    },
+    {
+     "pattern": "用一组图片讲故事",
+     "go_to": "raven-script-generation",
+     "why": "需要叙事"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_image"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "generation-task",
@@ -1381,13 +2158,31 @@
    "entry": "atomic/localization-plan-compile/SKILL.md",
    "title": "本地化计划编译",
    "description": "将已确定译文、来源单元映射、字幕窗口和完整配音音频编译成字幕与音轨计划，检查版本、声明覆盖、说话人标识、字面术语和实际时长；不翻译、不压缩语义、不选声音、不修改口型。",
-   "summary": "将已确定译文、来源单元映射、字幕窗口和完整配音音频编译成字幕与音轨计划，检查版本、声明覆盖、说话人标识、字面术语和实际…",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把已定译文、字幕窗口和配音音频编译为字幕与音轨计划并核对覆盖",
+   "use_when": [
+    "按这份译文生成英文字幕计划",
+    "把配音音频和译文对齐成音轨计划",
+    "检查译文字幕有没有漏句",
+    "核对配音时长有没有超出字幕窗口"
+   ],
+   "not_when": [
+    {
+     "pattern": "翻译或做本地化版本",
+     "go_to": "raven-localization",
+     "why": "需要语言判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_subtitles"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-localization",
@@ -1453,13 +2248,35 @@
    "entry": "atomic/work-variant-create/SKILL.md",
    "title": "work-variant-create",
    "description": "从指定父作品版本与已声明修改范围派生独立可编辑版本，复核候选差异并记录父子谱系；不决定每版内容、不覆盖父工程或其他版本。",
-   "summary": "从指定父作品版本与已声明修改范围派生独立可编辑版本，复核候选差异并记录父子谱系",
-   "use_when": [],
-   "not_when": [],
+   "summary": "从指定父版本派生可独立编辑的新版本，并记录谱系",
+   "use_when": [
+    "基于这一版另存一个竖版版本",
+    "从第 2 版复制一个新版本再改",
+    "派生一个 30 秒版，不要动原版",
+    "新开一个分支版本"
+   ],
+   "not_when": [
+    {
+     "pattern": "决定每个版本怎么剪",
+     "go_to": "raven-multiplatform-batch",
+     "why": "需要版本叙事判断"
+    },
+    {
+     "pattern": "回到旧版本",
+     "go_to": "work-version",
+     "why": "回退而非派生"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "work-batch-render",
@@ -1468,13 +2285,29 @@
    "entry": "atomic/work-batch-render/SKILL.md",
    "title": "work-batch-render",
    "description": "按明确作品版本执行本地批量导出、已验证结果复用和有限失败恢复，保留不可变尝试记录；不选创作风格、不自动重剪、不发布或提交收费服务。",
-   "summary": "按明确作品版本执行本地批量导出、已验证结果复用和有限失败恢复，保留不可变尝试记录",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按明确作品版本批量导出，复用已验证结果并有限恢复失败项",
+   "use_when": [
+    "把这几个版本一起导出",
+    "批量渲染所有平台版本",
+    "上次失败的那两个重新导出",
+    "全部版本出 mp4"
+   ],
+   "not_when": [
+    {
+     "pattern": "只导出一个版本",
+     "go_to": "work-render",
+     "why": "单个渲染"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "video-reframe",
@@ -1483,13 +2316,35 @@
    "entry": "atomic/video-reframe/SKILL.md",
    "title": "video-reframe",
    "description": "按明确裁切矩形、等比缩放、画布和放置位置执行静态画幅适配，保留帧钟及可复用音轨；不找主体、不追踪说话人、不判断构图。",
-   "summary": "按明确裁切矩形、等比缩放、画布和放置位置执行静态画幅适配，保留帧钟及可复用音轨",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按明确裁切矩形、缩放和画布做静态画幅适配，保留音轨",
+   "use_when": [
+    "横屏视频裁成 9:16 竖屏",
+    "画面居中裁成 1:1",
+    "改成竖版，左右加黑边",
+    "按这个矩形裁切再缩放到 1080x1920"
+   ],
+   "not_when": [
+    {
+     "pattern": "跟着人物自动构图",
+     "go_to": "raven-multiplatform-batch",
+     "why": "需要构图判断"
+    },
+    {
+     "pattern": "录屏局部放大",
+     "go_to": "screen-focus",
+     "why": "录屏聚焦"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-multiplatform-batch",
@@ -1553,13 +2408,34 @@
    "entry": "atomic/speech-transcribe-local/SKILL.md",
    "title": "本地语音观察",
    "description": "使用固定本地模型和显式音轨／窗口生成原始语音观察与逐词候选，不删改文本或作剪辑判断。",
-   "summary": "使用固定本地模型和显式音轨／窗口生成原始语音观察与逐词候选，不删改文本或作剪辑判断",
-   "use_when": [],
-   "not_when": [],
+   "summary": "用固定本地模型对指定音轨生成原始语音观察与逐词候选",
+   "use_when": [
+    "把这段口播转成文字",
+    "语音识别生成逐词时间轴",
+    "给这条视频做本地转写",
+    "识别一下这段访谈说了什么",
+    "把讲话内容听写成文字稿",
+    "语音识别成带时间的文字"
+   ],
+   "not_when": [
+    {
+     "pattern": "已有转写或字幕文件",
+     "go_to": "transcript-import",
+     "why": "导入而非识别"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_audio"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "transcript-reference-compare",
@@ -1568,13 +2444,32 @@
    "entry": "atomic/transcript-reference-compare/SKILL.md",
    "title": "参考稿差异核对",
    "description": "按文件、字段和版本比较参考稿与识别稿文字，保留原文范围；不纠词、不推算声学时间。",
-   "summary": "按文件、字段和版本比较参考稿与识别稿文字，保留原文范围",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按文件和字段比较参考稿与识别稿的文字差异",
+   "use_when": [
+    "对比一下讲稿和识别出来的字幕",
+    "看看识别稿和原稿哪里不一样",
+    "检查转写有没有漏句",
+    "比较两版文稿的差异"
+   ],
+   "not_when": [
+    {
+     "pattern": "改正识别错误后重新登记",
+     "go_to": "transcript-import",
+     "why": "导入已校对稿"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_transcript"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "visual-layer-render",
@@ -1583,13 +2478,31 @@
    "entry": "atomic/visual-layer-render/SKILL.md",
    "title": "显式视频叠层",
    "description": "按明确源帧、输出帧、矩形、透明度和层级叠加视频，保留底片音轨；不选择内容或构图。",
-   "summary": "按明确源帧、输出帧、矩形、透明度和层级叠加视频，保留底片音轨",
-   "use_when": [],
-   "not_when": [],
+   "summary": "按明确帧区间、矩形、透明度和层级叠加画面，保留底片音轨",
+   "use_when": [
+    "把这个 logo 叠在右上角",
+    "画中画放在左下角，半透明",
+    "把这段素材叠加到 00:10-00:20",
+    "加一个水印层",
+    "角落加台标、角标或 logo"
+   ],
+   "not_when": [
+    {
+     "pattern": "设计整体包装风格",
+     "go_to": "style-recipe-compile",
+     "why": "包装配方"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "has_video"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "raven-drama-production",
@@ -1641,13 +2554,35 @@
    "entry": "atomic/style-recipe-compile/SKILL.md",
    "title": "style-recipe-compile",
    "description": "将摘要绑定的显式字幕与音轨包装配方编译为受范围保护的作品候选；不自动选择内容、不渲染、不把风格卡当已验证效果。",
-   "summary": "将摘要绑定的显式字幕与音轨包装配方编译为受范围保护的作品候选",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把显式的字幕与音轨包装配方编译为受范围保护的作品候选",
+   "use_when": [
+    "按这份包装配方生成作品候选",
+    "把字幕样式和音乐配方应用到作品",
+    "按风格卡编译字幕和配乐包装",
+    "套用这套包装参数，不要动剪辑"
+   ],
+   "not_when": [
+    {
+     "pattern": "先看几种包装的效果对比",
+     "go_to": "style-recipe-preview",
+     "why": "预览"
+    },
+    {
+     "pattern": "学参考片的包装",
+     "go_to": "raven-reference-style",
+     "why": "需要参考判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "revision-impact-inspect",
@@ -1656,13 +2591,32 @@
    "entry": "atomic/revision-impact-inspect/SKILL.md",
    "title": "revision-impact-inspect",
    "description": "只读比较受范围约束的作品候选，列出阶段输入变化与版本绑定的复验项；不执行缓存复用、不继承旧版本验收。",
-   "summary": "只读比较受范围约束的作品候选，列出阶段输入变化与版本绑定的复验项",
-   "use_when": [],
-   "not_when": [],
+   "summary": "只读比较作品候选，列出阶段输入变化与需要复验的项",
+   "use_when": [
+    "这次修改会影响哪些部分",
+    "改了第二段之后哪些要重新检查",
+    "看看新版本和旧版本差在哪",
+    "列出这次改动需要重新验收的项"
+   ],
+   "not_when": [
+    {
+     "pattern": "直接执行修改",
+     "go_to": "timeline-revise",
+     "why": "修改而非检查"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "style-recipe-preview",
@@ -1671,13 +2625,31 @@
    "entry": "atomic/style-recipe-preview/SKILL.md",
    "title": "同内容包装配方预览",
    "description": "对同一当前作品的两到四份显式包装配方生成隔离视频预览与参数对照；不提交作品、不自动选风格，不继承真实效果验收。",
-   "summary": "对同一当前作品的两到四份显式包装配方生成隔离视频预览与参数对照",
-   "use_when": [],
-   "not_when": [],
+   "summary": "对同一作品的二到四份包装配方生成隔离预览与参数对照",
+   "use_when": [
+    "这三种字幕风格各出个预览看看",
+    "两套包装配方对比一下",
+    "先预览几种样式再定",
+    "给我看看 A 和 B 两种包装的效果"
+   ],
+   "not_when": [
+    {
+     "pattern": "已经选好，直接应用",
+     "go_to": "style-recipe-compile",
+     "why": "编译而非预览"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "result-preview-compile",
@@ -1686,13 +2658,30 @@
    "entry": "atomic/result-preview-compile/SKILL.md",
    "title": "显式后段画面预览",
    "description": "将明确教程结果源窗前置为标注的后段画面预览，保留完整原流程并按显式范围生成Work候选；不判断因果、不自动参考迁移、不提交作品。",
-   "summary": "将明确教程结果源窗前置为标注的后段画面预览，保留完整原流程并按显式范围生成Work候选",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把教程结果画面前置为标注预览，保留完整原流程",
+   "use_when": [
+    "把教程最后的效果放到开头先展示",
+    "结果先行，片头放成品画面",
+    "开头加一个效果预告，后面完整流程不变",
+    "先给观众看结果再讲步骤"
+   ],
+   "not_when": [
+    {
+     "pattern": "整个教程怎么剪",
+     "go_to": "raven-software-tutorial",
+     "why": "需要教学判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "creation-brief-prepare",
@@ -1701,13 +2690,29 @@
    "entry": "atomic/creation-brief-prepare/SKILL.md",
    "title": "显式简报准备",
    "description": "将明确解析且标明出处的简报绑定当前Work，准备字幕呈现、教程校验或显式口播决定请求并列缺项；不自动推荐、渲染或提交。",
-   "summary": "将明确解析且标明出处的简报绑定当前Work，准备字幕呈现、教程校验或显式口播决定请求并列缺项",
-   "use_when": [],
-   "not_when": [],
+   "summary": "把标明出处的简报绑定当前作品，准备呈现或校验请求并列出缺项",
+   "use_when": [
+    "把这份需求简报绑到当前作品",
+    "按简报整理还缺哪些信息",
+    "根据 brief 准备字幕呈现请求",
+    "登记这次创作的要求和出处"
+   ],
+   "not_when": [
+    {
+     "pattern": "给出推荐方案",
+     "go_to": "creation-recommendation",
+     "why": "推荐而非准备"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "creation-recommendation",
@@ -1716,13 +2721,30 @@
    "entry": "atomic/creation-recommendation/SKILL.md",
    "title": "可解释创作建议",
    "description": "依明确简报推荐受限呈现候选，显式选择、记录反馈并按明确问题准备一轮修正；不自动采纳或认证效果。",
-   "summary": "依明确简报推荐受限呈现候选，显式选择、记录反馈并按明确问题准备一轮修正",
-   "use_when": [],
-   "not_when": [],
+   "summary": "依简报推荐受限的呈现候选，记录选择与反馈并准备一轮修正",
+   "use_when": [
+    "按简报推荐几种字幕呈现方式",
+    "给几个呈现候选让我选",
+    "我选第二个，记录反馈后再改一轮",
+    "根据反馈调整推荐"
+   ],
+   "not_when": [
+    {
+     "pattern": "还没有简报",
+     "go_to": "creation-brief-prepare",
+     "why": "先准备简报"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "reference-transfer-prepare",
@@ -1731,13 +2753,30 @@
    "entry": "atomic/reference-transfer-prepare/SKILL.md",
    "title": "reference-transfer-prepare",
    "description": "逐项记录参考观察的采纳、调整或舍弃，准备字幕呈现或明确教程结果先行请求；保留原流程与保护，不认证观察真伪或提交作品。",
-   "summary": "逐项记录参考观察的采纳、调整或舍弃，准备字幕呈现或明确教程结果先行请求",
-   "use_when": [],
-   "not_when": [],
+   "summary": "逐项记录参考观察的采纳、调整或舍弃，准备呈现或结果先行请求",
+   "use_when": [
+    "参考片这几点哪些采用哪些不要，记一下",
+    "按参考观察准备字幕呈现请求",
+    "参考的结果先行手法用到我的教程",
+    "把参考分析结论逐条落到当前作品"
+   ],
+   "not_when": [
+    {
+     "pattern": "分析参考片",
+     "go_to": "raven-reference-style",
+     "why": "需要参考判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "PLAN",
+    "EDITABLE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   },
   {
    "id": "tutorial-artifact-check",
@@ -1746,13 +2785,32 @@
    "entry": "atomic/tutorial-artifact-check/SKILL.md",
    "title": "教程产物检查链",
    "description": "核验明确教程产物文件身份及声明的检查窗口关联，区分文件缺失和证据链完整；不认证观察真伪、服务端保存或实际教学效果。",
-   "summary": "核验明确教程产物文件身份及声明的检查窗口关联，区分文件缺失和证据链完整",
-   "use_when": [],
-   "not_when": [],
+   "summary": "核验教程产物文件身份与检查窗口关联，区分缺失与证据完整",
+   "use_when": [
+    "检查教程里用到的产物文件都在",
+    "核对教程结果文件和画面对得上",
+    "看看教程证据链完不完整",
+    "确认每一步的产物文件存在"
+   ],
+   "not_when": [
+    {
+     "pattern": "判断教程讲得好不好",
+     "go_to": "raven-software-tutorial",
+     "why": "需要教学判断"
+    }
+   ],
    "disambiguation_question": null,
-   "material_predicates": [],
-   "delivery_modes": null,
-   "card_version": null
+   "material_predicates": [
+    "work_exists"
+   ],
+   "delivery_modes": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ],
+   "card_version": "0.1.0"
   }
  ]
 }

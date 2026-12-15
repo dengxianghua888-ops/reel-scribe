@@ -65,8 +65,19 @@ def diagnose(root=ROOT, **kwargs):
         sys.path.remove(runtime_dir)
 
 
+# An atomic fallback must reach the same user goal by another route. A card's ``not_when`` is not
+# enough: it says "this request is really X" (frame-extract → still-image-render is the opposite
+# direction), not "X can stand in".
+ATOMIC_FALLBACKS = {
+    "speech-transcribe-local": ["transcript-import"],  # no local ASR: import a transcript the user already has
+}
+
+
 def gaps(intents, availability, alternatives=()):
-    """Gap rows for the intents a spec plans, with recovery steps and available alternatives."""
+    """Gap rows for the intents a spec plans, with recovery steps and available alternatives.
+
+    ``alternatives`` are ranked scenarios and apply to scenario intents only.
+    """
     if not availability:
         return []
     unavailable, degraded = set(availability["unavailable"]), availability["degraded"]
@@ -76,7 +87,7 @@ def gaps(intents, availability, alternatives=()):
         for target in targets:
             if target in unavailable:
                 # ranked scenarios can stand in for a scenario, never for an atomic operation
-                pool = alternatives if row["kind"] == "scenario" else ()
+                pool = alternatives if row["kind"] == "scenario" else ATOMIC_FALLBACKS.get(target, ())
                 alt = [a for a in pool if a not in unavailable and a != target][:2]
                 out.append({"id": target, "reason": "capability-unavailable", "blocked": [target],
                             "recovery": availability["recovery"].get(target, []), "alternatives": alt})

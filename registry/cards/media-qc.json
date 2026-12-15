@@ -1,0 +1,31 @@
+{
+ "schema": "capability-card/1",
+ "id": "media-qc",
+ "card_version": "0.1.0",
+ "summary": "对导出视频完整解码，并核对时长、宽高和音轨等明确要求",
+ "use_when": [
+  "检查导出的视频分辨率对不对",
+  "核对成片时长是不是 60 秒",
+  "验证这个文件有没有音轨、能不能完整解码",
+  "交付前做一遍技术检查",
+  "交付前确认技术参数达标"
+ ],
+ "not_when": [
+  {
+   "pattern": "只想知道素材规格",
+   "go_to": "media-inspect",
+   "why": "读取而非核对"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

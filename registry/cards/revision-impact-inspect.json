@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "revision-impact-inspect",
+ "card_version": "0.1.0",
+ "summary": "只读比较作品候选，列出阶段输入变化与需要复验的项",
+ "use_when": [
+  "这次修改会影响哪些部分",
+  "改了第二段之后哪些要重新检查",
+  "看看新版本和旧版本差在哪",
+  "列出这次改动需要重新验收的项"
+ ],
+ "not_when": [
+  {
+   "pattern": "直接执行修改",
+   "go_to": "timeline-revise",
+   "why": "修改而非检查"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

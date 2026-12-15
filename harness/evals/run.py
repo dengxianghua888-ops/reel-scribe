@@ -89,6 +89,10 @@ def score_case(case, retriever=None):
             checks["route_decision"] = bool(want & set(decision["between"]))
         else:
             checks["route_decision"] = False
+    if "atomic_any" in exp:
+        found = (retriever or router.default_retriever()).search(r1["normalized"], k=3, layers=("atomic",))
+        atomic = [c["id"] for c in found["candidates"] if c["source"] == "retrieval"][:3]
+        checks["atomic_recall3"] = bool(set(exp["atomic_any"]) & set(atomic))
     if "frozen" in exp:
         checks["frozen"] = set(exp["frozen"]) <= set(r1["frozen"])
     if "all_except" in exp:

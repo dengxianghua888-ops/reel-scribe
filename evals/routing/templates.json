@@ -2068,6 +2068,607 @@
     ],
     "gaps": []
    }
+  },
+  {
+   "id": "at.audio-extract",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "音轨单独存一份出来",
+    "只要声音，导成音频文件",
+    "把原片里的音频剥离出来",
+    "这段视频我只需要它的声音"
+   ],
+   "expect": {
+    "atomic_any": [
+     "audio-extract"
+    ]
+   }
+  },
+  {
+   "id": "at.audio-mix",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "在片头叠一段背景乐",
+    "配音从一分钟那里开始放进去",
+    "这首歌垫在整个视频下面",
+    "把旁白音频合进视频里"
+   ],
+   "expect": {
+    "atomic_any": [
+     "audio-mix"
+    ]
+   }
+  },
+  {
+   "id": "at.caption-burn",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "字幕要压在画面里，不要外挂",
+    "把字幕做成硬字幕",
+    "字幕直接印在视频上，黄色字",
+    "导出时把字幕一起合成进画面"
+   ],
+   "expect": {
+    "atomic_any": [
+     "caption-burn"
+    ]
+   }
+  },
+  {
+   "id": "at.frame",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "把那一秒的画面存成 png",
+    "给我几张不同时间点的静帧",
+    "导出几张关键时间点的图片",
+    "某个时间点的画面保存下来"
+   ],
+   "expect": {
+    "atomic_any": [
+     "frame-extract"
+    ]
+   }
+  },
+  {
+   "id": "at.inspect",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "这条视频多长、多大分辨率",
+    "素材是什么编码格式",
+    "告诉我这个文件的规格参数",
+    "看看这个视频几帧每秒"
+   ],
+   "expect": {
+    "atomic_any": [
+     "media-inspect"
+    ]
+   }
+  },
+  {
+   "id": "at.qc",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "导出的文件技术上有没有问题",
+    "交片前确认规格达标",
+    "检查成片能不能正常播放、尺寸对不对",
+    "核对一下输出视频的参数"
+   ],
+   "expect": {
+    "atomic_any": [
+     "media-qc"
+    ]
+   }
+  },
+  {
+   "id": "at.transcribe",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "talking"
+   },
+   "patterns": [
+    "把说的话都识别出来",
+    "生成带时间的文字稿",
+    "听写一下这段讲话",
+    "做一份语音转写"
+   ],
+   "expect": {
+    "atomic_any": [
+     "speech-transcribe-local"
+    ]
+   }
+  },
+  {
+   "id": "at.transcript-import",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "talking"
+   },
+   "patterns": [
+    "我这里有现成的字幕稿，直接用",
+    "外面识别好的稿子导进来",
+    "用我手上的逐字稿",
+    "不用识别，用我给的转写文件"
+   ],
+   "expect": {
+    "atomic_any": [
+     "transcript-import"
+    ]
+   }
+  },
+  {
+   "id": "at.tts",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {},
+   "patterns": [
+    "把这段文字念出来做成音频",
+    "帮我配个机器朗读的旁白",
+    "文案生成语音文件",
+    "用系统语音读这段稿子"
+   ],
+   "expect": {
+    "atomic_any": [
+     "tts-macos"
+    ]
+   }
+  },
+  {
+   "id": "at.reframe",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "横版改成竖版",
+    "画面比例改成 1:1",
+    "转成 9:16 适合手机看",
+    "裁成正方形画面"
+   ],
+   "expect": {
+    "atomic_any": [
+     "video-reframe"
+    ]
+   }
+  },
+  {
+   "id": "at.lut",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "用我给的调色预设文件处理一下",
+    "把这个 .cube 加上",
+    "整条片子套个 LUT",
+    "按这个色彩查找表调色"
+   ],
+   "expect": {
+    "atomic_any": [
+     "color-lut-apply"
+    ]
+   }
+  },
+  {
+   "id": "at.log",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "相机拍的 log 灰片还原一下",
+    "灰蒙蒙的 log 素材转成正常颜色",
+    "SLog 素材转换到 709",
+    "log 格式的片子做色彩还原"
+   ],
+   "expect": {
+    "atomic_any": [
+     "color-log-transform"
+    ]
+   }
+  },
+  {
+   "id": "at.hdr",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "HDR 片子转普通 SDR",
+    "高动态范围视频转标准动态范围",
+    "HLG 的视频转换成 709",
+    "把 HDR 素材做成 SDR 版本"
+   ],
+   "expect": {
+    "atomic_any": [
+     "color-input-transform"
+    ]
+   }
+  },
+  {
+   "id": "at.texture",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "加点颗粒感和暗角",
+    "画面四周压暗一点，加点噪点",
+    "给画面加胶片质感的颗粒",
+    "来点光晕和颗粒"
+   ],
+   "expect": {
+    "atomic_any": [
+     "film-texture-apply"
+    ]
+   }
+  },
+  {
+   "id": "at.overlay",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "右下角放个台标",
+    "叠加一个半透明的图层",
+    "画中画放在右上",
+    "打个水印在角落"
+   ],
+   "expect": {
+    "atomic_any": [
+     "visual-layer-render"
+    ]
+   }
+  },
+  {
+   "id": "at.still",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {},
+   "patterns": [
+    "这张图做成几秒钟的视频",
+    "照片加个缓慢放大的动效",
+    "静态图片生成一段视频",
+    "把海报做成 4 秒的视频片段"
+   ],
+   "expect": {
+    "atomic_any": [
+     "still-image-render"
+    ]
+   }
+  },
+  {
+   "id": "at.sync",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "multicam"
+   },
+   "patterns": [
+    "几个机位的音频对齐一下",
+    "测一下两路录音差了多少毫秒",
+    "把外录的声音和画面对上",
+    "多路素材做声音同步"
+   ],
+   "expect": {
+    "atomic_any": [
+     "sync-offset-measure"
+    ]
+   }
+  },
+  {
+   "id": "at.variant",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "work_exists": true
+   },
+   "patterns": [
+    "在这一版基础上另开一个版本",
+    "复制一份当前作品再改",
+    "保留原版，派生一个新版本",
+    "从这版分出一个短版"
+   ],
+   "expect": {
+    "atomic_any": [
+     "work-variant-create"
+    ]
+   }
+  },
+  {
+   "id": "at.version",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "work_exists": true
+   },
+   "patterns": [
+    "退回到之前那一版",
+    "撤销到第二版的状态",
+    "把作品恢复成上一个版本",
+    "现在是哪个版本"
+   ],
+   "expect": {
+    "atomic_any": [
+     "work-version"
+    ]
+   }
+  },
+  {
+   "id": "at.scan",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "哪些地方声音突然变大",
+    "找画面亮度剧烈变化的位置",
+    "测量各时间段的响度",
+    "哪里画面闪了一下"
+   ],
+   "expect": {
+    "atomic_any": [
+     "media-signal-scan"
+    ]
+   }
+  },
+  {
+   "id": "jd.write-text",
+   "class": "judgment",
+   "lang": "zh",
+   "count": 8,
+   "context": {},
+   "wrap": true,
+   "patterns": [
+    "写个一分钟的产品介绍文案",
+    "给新品写一段口播文案",
+    "为这个品牌写一段宣传文案",
+    "写一个两集的短剧故事",
+    "写个vlog脚本"
+   ],
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-script-generation",
+     "raven-drama-production"
+    ],
+    "delivery_mode": "PLAN"
+   }
+  },
+  {
+   "id": "sp.symptom-gain",
+   "class": "single-param",
+   "lang": "zh",
+   "count": 8,
+   "context": {
+    "work_exists": true
+   },
+   "wrap": true,
+   "patterns": [
+    "第三段太吵了，降4dB",
+    "第一段人声有点小，调大2dB",
+    "第二段语速有点快，改成0.8倍速",
+    "第二段配乐调低点，降3dB",
+    "最后一段音乐太响了，降6分贝"
+   ],
+   "expect": {
+    "decision_kinds": [
+     "fast_path"
+    ],
+    "explicit_ops": [
+     "timeline-patch"
+    ]
+   }
+  },
+  {
+   "id": "sp.frame-gap",
+   "class": "single-param",
+   "lang": "zh",
+   "count": 6,
+   "context": {
+    "material": "generic-video"
+   },
+   "wrap": true,
+   "patterns": [
+    "截个02:10的画面",
+    "截个第30秒的图",
+    "帮忙截个1分20秒的画面"
+   ],
+   "expect": {
+    "explicit_ops": [
+     "frame-extract"
+    ]
+   }
+  },
+  {
+   "id": "sp.qc-verify",
+   "class": "single-param",
+   "lang": "zh",
+   "count": 6,
+   "context": {
+    "material": "generic-video"
+   },
+   "wrap": true,
+   "patterns": [
+    "验一下导出视频是不是4K",
+    "确认一下成片是不是720p",
+    "验收一下成片分辨率对不对"
+   ],
+   "expect": {
+    "explicit_ops": [
+     "media-qc"
+    ],
+    "forbid_ops": [
+     "media-inspect"
+    ]
+   }
+  },
+  {
+   "id": "md.editable-more",
+   "class": "mode",
+   "lang": "zh",
+   "count": 6,
+   "context": {
+    "material": "generic-video"
+   },
+   "wrap": true,
+   "patterns": [
+    "要一个之后还能继续编辑的工程",
+    "导出剪映工程，我自己再改",
+    "给我能继续修改的项目文件"
+   ],
+   "expect": {
+    "delivery_mode": "EDITABLE"
+   }
+  },
+  {
+   "id": "split.after",
+   "class": "split",
+   "lang": "zh",
+   "count": 6,
+   "context": {
+    "material": "generic-video"
+   },
+   "wrap": true,
+   "patterns": [
+    "口播剪完以后做成抖音和B站两个版本",
+    "口播精剪好之后再做一个英文字幕版",
+    "旅行vlog剪完以后加日语字幕",
+    "口播剪完然后出个竖屏版"
+   ],
+   "expect": {
+    "intents_by_pattern": [
+     [
+      "raven-speech-edit",
+      "raven-multiplatform-batch"
+     ],
+     [
+      "raven-speech-edit",
+      "raven-localization"
+     ],
+     [
+      "raven-vlog-journey",
+      "raven-localization"
+     ],
+     [
+      "raven-speech-edit",
+      "raven-multiplatform-batch"
+     ]
+    ],
+    "intent_stages_by_pattern": [
+     [
+      "structure",
+      "export"
+     ],
+     [
+      "structure",
+      "packaging"
+     ],
+     [
+      "structure",
+      "packaging"
+     ],
+     [
+      "structure",
+      "export"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ak.which-segment",
+   "class": "ask",
+   "lang": "zh",
+   "count": 6,
+   "context": {
+    "work_exists": true
+   },
+   "wrap": true,
+   "patterns": [
+    "把那段删掉",
+    "这里剪短一点",
+    "那个去掉吧"
+   ],
+   "expect": {
+    "missing": [
+     "target"
+    ]
+   }
+  },
+  {
+   "id": "at.overlay-corner",
+   "class": "atomic",
+   "lang": "zh",
+   "count": 4,
+   "context": {
+    "material": "generic-video"
+   },
+   "patterns": [
+    "左上角加个频道角标",
+    "视频角上放个台标",
+    "右下角叠一个 logo"
+   ],
+   "expect": {
+    "atomic_any": [
+     "visual-layer-render"
+    ]
+   }
   }
  ],
  "metamorphic": [

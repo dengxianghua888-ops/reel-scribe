@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "color-consistency-check",
+ "card_version": "0.1.0",
+ "summary": "比较调色前后视频，测保护色偏差、闪烁、剪切和相邻段漂移",
+ "use_when": [
+  "检查调色后肤色有没有偏",
+  "看看相邻镜头的颜色差多少",
+  "调色后有没有闪烁或过曝剪切",
+  "核对保护色的色差在阈值内"
+ ],
+ "not_when": [
+  {
+   "pattern": "把颜色调成某种风格",
+   "go_to": "color-grade-compile",
+   "why": "调色而非检查"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

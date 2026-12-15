@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "color-reference-fit",
+ "card_version": "0.1.0",
+ "summary": "按参考帧的色彩统计迁移目标帧，拟合成可编辑的调色层草案",
+ "use_when": [
+  "把这个镜头调成参考图的色调",
+  "按参考帧匹配颜色",
+  "参考这张截图的色彩做个调色草案",
+  "让这一段和那一段颜色接近"
+ ],
+ "not_when": [
+  {
+   "pattern": "整体风格迁移或学习参考片",
+   "go_to": "raven-reference-style",
+   "why": "不只是颜色"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video",
+  "has_image"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

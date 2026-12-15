@@ -1,0 +1,29 @@
+{
+ "schema": "capability-card/1",
+ "id": "tutorial-plan-compile",
+ "card_version": "0.1.0",
+ "summary": "校验教程操作前后的证据窗口与步骤依赖，并映射到成片时间",
+ "use_when": [
+  "把这些教程步骤的证据窗口映射到成片",
+  "检查每一步的操作前后画面都在",
+  "按步骤依赖生成教程计划",
+  "核对教程步骤顺序和结果证据"
+ ],
+ "not_when": [
+  {
+   "pattern": "决定教学步骤或讲解内容",
+   "go_to": "raven-software-tutorial",
+   "why": "需要理解软件与教学"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 from harness.evals import schema  # noqa: E402
 
 DEFAULT = [ROOT / "evals" / "routing" / "cases.json", ROOT / "evals" / "routing" / "pairs.json",
-           ROOT / "evals" / "routing" / "sessions.json"]
+           ROOT / "evals" / "routing" / "sessions.json", ROOT / "evals" / "routing" / "holdout-v2.json"]
 
 
 def main(argv=None):
