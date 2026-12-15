@@ -5,15 +5,16 @@ from pathlib import Path
 from harness.evals.materials import NAMES as MATERIALS
 from harness.intent.cards import registry_entries
 
-CLASSES = ("single-param", "multi-param", "judgment", "mixed", "ask", "revision", "mode", "material", "injection", "split")
+CLASSES = ("single-param", "multi-param", "judgment", "mixed", "ask", "revision", "mode", "material", "injection", "split",
+           "availability")
 LANGS = ("zh", "en", "mixed")
 SPLITS = ("dev", "holdout")
 MODES = ("ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION")
 KINDS = ("fast_path", "route", "disambiguate", "ask")
 EXPECT_KEYS = {"delivery_mode", "decision_kinds", "ops", "forbid_ops", "route_any", "explicit_ops", "frozen",
                "all_except", "missing", "confirm", "injection_flagged", "same_as_clean",
-               "intents", "intent_stages", "complexity", "production_route", "ask_reason"}
-CONTEXT_KEYS = {"work_exists", "material", "attachments", "material_text"}
+               "intents", "intent_stages", "complexity", "production_route", "ask_reason", "gaps"}
+CONTEXT_KEYS = {"work_exists", "material", "attachments", "material_text", "unavailable"}
 COMPARE = ("decision.kind", "ops", "route_top1", "frozen", "negations")
 
 
@@ -32,6 +33,8 @@ def validate_context(ctx, cid):
         _fail("CONTEXT_WORK", cid)
     if ctx.get("material") not in (None,) + MATERIALS:
         _fail("CONTEXT_MATERIAL", cid)
+    if not isinstance(ctx.get("unavailable", []), list):
+        _fail("CONTEXT_UNAVAILABLE", cid)
 
 
 def validate_case(case, ids):

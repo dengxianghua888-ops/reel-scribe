@@ -142,7 +142,8 @@ def test_unavailable_capability_is_reported_as_gap(retriever):
     spec = task_spec.compile_spec("把这段口播里的口误和重复删掉", brief=archetype("talking"),
                                   unavailable=("raven-speech-edit",), retriever=retriever)
     assert spec["scenario"] == "raven-speech-edit"
-    assert {"id": "raven-speech-edit", "reason": "capability-unavailable"} in spec["capability_gaps"]
+    assert any(g["id"] == "raven-speech-edit" and g["reason"] == "capability-unavailable"
+               for g in spec["capability_gaps"])
 
 
 def test_change_request_on_duration_does_not_inspect(retriever):

@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from harness import schema_lite
+from harness.intent import availability as avail
 from harness.intent import cards, retrieve, route, split
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -136,9 +137,19 @@ def _production_route(mode, scenario, confirmations, materials, work_exists):
     return "EDIT"
 
 
-def compile_spec(utterance, *, work=None, brief=None, material_text="", unavailable=(), retriever=None):
-    """``work`` is ``None`` or ``{"exists": True, "host": optional, "scenario": optional}``."""
+def compile_spec(utterance, *, work=None, brief=None, material_text="", unavailable=(), availability=None,
+                 retriever=None):
+    """``work`` is ``None`` or ``{"exists": True, "host": optional, "scenario": optional}``.
+
+    ``availability`` comes from ``harness.intent.availability`` (the runtime's dependency inventory);
+    ``unavailable`` is a plain list of ids for callers without one.
+    """
     work = work or {}
+    if unavailable:
+        extra = sorted(set(unavailable) - set((availability or {}).get("unavailable", [])))
+        base = availability or avail.empty()
+        availability = dict(base, unavailable=sorted(set(base["unavailable"]) | set(extra)))
+    unavailable = tuple((availability or {}).get("unavailable", ()))
     work_exists = bool(work.get("exists"))
     retriever = retriever or route.default_retriever()
     res = route.route(utterance, work_exists=work_exists, brief=brief, material_text=material_text,
@@ -193,7 +204,7 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
                        "production_route": "inference", "complexity": "inference",
                        "state_authority": "work" if work.get("host") else "default"})
 
-    gaps = [{"id": i["target"], "reason": "capability-unavailable"} for i in intents if i["target"] in set(unavailable)]
+    gaps = avail.gaps(intents, availability, alternatives=[c["id"] for c in ranked])
     locked = list(r1["locked_fields"])
     if decision["kind"] == "fast_path":
         locked.append("intents")

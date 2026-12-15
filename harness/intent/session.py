@@ -162,11 +162,11 @@ class Session:
 
     # --- one turn --------------------------------------------------------------------------------
 
-    def compile(self, utterance, *, brief=None, material_text="", unavailable=()):
+    def compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
         n = len(self.turns)
         normalized = nz.normalize(utterance)
         materials = len(brief["assets"]) + len(brief.get("attachments", [])) if brief else 0
-        kw = {"brief": brief, "material_text": material_text, "unavailable": unavailable}
+        kw = {"brief": brief, "material_text": material_text, "unavailable": unavailable, "availability": availability}
         prev, active = (self.turns[-1] if self.turns else None), self.active()
         info = {"turn": n, "base_turn": None, "inherited": [], "relative": [], "correction": None, "answered": None}
         base_turn = self._last_delivered()

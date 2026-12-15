@@ -94,6 +94,8 @@ def expand(doc, seed=SEED):
                    "material": tpl["context"].get("material")}
             if "material_text" in tpl["context"]:
                 ctx["material_text"] = _fill(tpl["context"]["material_text"], slots)
+            if "unavailable" in tpl["context"]:
+                ctx["unavailable"] = list(tpl["context"]["unavailable"])
             cases.append({
                 "schema": "route-case/1", "id": f"{tpl['id']}-{k:03d}", "class": tpl["class"], "lang": tpl["lang"],
                 "split": "holdout" if len(patterns) > 1 and index == len(patterns) - 1 else "dev",

@@ -7,7 +7,7 @@
 | 层 | 文件 | 说明 |
 | --- | --- | --- |
 | R0 规范化 | `harness/intent/normalize.py` | 全半角、同音误写、中文数字、`个分贝`/`db`→`dB`、时长与 `mm:ss`、增益、倍速（含 `1.5x`）、画幅、序数（含 `clip 2`、`the second clip`）、平台 |
-| R1 硬规则 | `registry/intent-rules.json` 0.2.1、`harness/intent/rules.py` | 交付形式（含文本交付→PLAN、与成片词冲突时不抢）、冻结与否定、显式参数操作按分句取参、授权确认、缺项 |
+| R1 硬规则 | `registry/intent-rules.json` 0.2.2、`harness/intent/rules.py` | 交付形式（含文本交付→PLAN、与成片词冲突时不抢）、冻结与否定、显式参数操作按分句取参、授权确认、缺项 |
 | R2 素材先验 | `registry/material-priors.json`、`harness/intent/material_brief.py` | 12 条先验；已有作品且未附素材时不触发“无素材”先验 |
 | R3 检索 | `registry/cards/*.json`（17 张，覆盖全部复杂入口与 `timeline-patch`）、`registry/capability-index.json`、`harness/intent/retrieve.py` | 字二元组 BM25 + 可选向量；绝对证据凸组合；先验相乘；邻接同召回；不可用能力降权 |
 | R5 决策 | `harness/intent/route.py`、`scripts/route.py` | `fast_path` / `route` / `disambiguate` / `ask`，追问时仍给出最可能的场景 |
@@ -161,3 +161,21 @@ CI 新增 `routing-harness` 作业：密钥扫描、生成物新鲜度、用例�
 评测：`evals/routing/sessions.json` 30 段对话、64 轮（dev 22 段，holdout 8 段），全部通过；单轮评测不受影响（731 条 99.6%，中文 100%）。**这 30 段对话和代码是同一时间写的，只能当回归集，不能说明对没见过的说法有多准。** 回归下限：对话 ≥ 95%、轮次 ≥ 97%。
 
 还不支持：撤销以前的约束（“背景音乐现在可以动了”）；一句里既有相对修改又有新任务（“再短一点，顺便加英文字幕”）时只处理相对修改；还没有接到真实的版本存储，版本号由调用方报告。
+
+## 十、能力可用性（第 1 批 1.4，12 月 15 日）
+
+`harness/intent/availability.py` 读取运行时自带的只读依赖清单（`runtime/dependency_discovery.inspect`，即 MCP 工具 `diagnose_installation`），整理成路由要用的三样东西：
+
+| 字段 | 含义 | 路由怎么用 |
+| --- | --- | --- |
+| `unavailable` | 自身依赖被阻断的原子；或所有原子依赖都被阻断的复杂入口 | 检索降权（×0.5），任务单列为 `capability-unavailable`，场景级缺口给出可用的相邻场景 |
+| `degraded` | 部分原子分支被阻断的复杂入口，例如没有本地 ASR 时的口播精剪仍可导入文稿 | 不降权，任务单列为 `dependency-degraded` 并写明哪些分支不可用 |
+| `recovery` | 清单自带的恢复步骤 | 原样带进任务单 |
+
+本机（云端容器，Linux）实测：阻断 3 个原子（`speech-transcribe-local` 缺 ASR 绑定、`tts-macos` 非 macOS、`color-log-transform` 缺 OpenColorIO），由此 6 个复杂入口降级；读一次 0.24 秒。依赖齐全不等于操作在真实素材上能用，清单本身也这样声明，这里不多说一句。
+
+原子操作被阻断时，不拿场景排名当替代（场景替代不了“截一帧”）；原子之间的替代等原子卡的 `not_when` 写好后再从卡片取。
+
+新增评测 20 条（场景被阻断仍要认出来并报缺口、原子被阻断、无关缺口不误报），dev 全部通过；顺带补了截帧规则的说法（“截成图片”“导出成静帧”）。命令行：`python3 scripts/route.py "把口播里的口误删掉" --material talking --spec --diagnose`。
+
+还没做：被阻断的原子操作目前只报缺口，不改变快速通道的决定；由第 3 批的计划静态检查拒绝执行并给出恢复步骤。

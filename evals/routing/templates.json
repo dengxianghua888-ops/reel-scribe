@@ -1979,6 +1979,95 @@
      "verify"
     ]
    }
+  },
+  {
+   "id": "av.scenario-blocked",
+   "class": "availability",
+   "lang": "zh",
+   "count": 8,
+   "context": {
+    "material": "talking",
+    "unavailable": [
+     "raven-speech-edit"
+    ]
+   },
+   "wrap": true,
+   "patterns": [
+    "把这段口播里的口误和重复删掉",
+    "口播里的嗯啊和长停顿去掉",
+    "这条口播剪紧凑点，别改意思",
+    "几条重复的take帮我挑最好的留下"
+   ],
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-speech-edit"
+    ],
+    "gaps": [
+     "raven-speech-edit"
+    ]
+   }
+  },
+  {
+   "id": "av.atomic-blocked",
+   "class": "availability",
+   "lang": "zh",
+   "count": 6,
+   "context": {
+    "material": "generic-video",
+    "unavailable": [
+     "frame-extract"
+    ]
+   },
+   "wrap": true,
+   "patterns": [
+    "截一下01:20那一帧",
+    "把第45秒的画面截成图片",
+    "抽一张00:30的截图"
+   ],
+   "expect": {
+    "decision_kinds": [
+     "fast_path"
+    ],
+    "explicit_ops": [
+     "frame-extract"
+    ],
+    "gaps": [
+     "frame-extract"
+    ]
+   }
+  },
+  {
+   "id": "av.unrelated",
+   "class": "availability",
+   "lang": "zh",
+   "count": 6,
+   "context": {
+    "material": "talking",
+    "unavailable": [
+     "raven-localization",
+     "tts-macos"
+    ]
+   },
+   "wrap": true,
+   "patterns": [
+    "把这段口播里的口误和重复删掉",
+    "口播剪得紧凑一点，别改原意",
+    "这段讲解里的废话剪掉"
+   ],
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-speech-edit"
+    ],
+    "gaps": []
+   }
   }
  ],
  "metamorphic": [

@@ -13,7 +13,8 @@ TOL = 1e-6
 def _route(utterance, ctx, retriever=None):
     brief = archetype(ctx.get("material"))
     return router.route(utterance, work_exists=ctx.get("work_exists", False), brief=brief,
-                        material_text=ctx.get("material_text", ""), retriever=retriever)
+                        material_text=ctx.get("material_text", ""), unavailable=ctx.get("unavailable", ()),
+                        retriever=retriever)
 
 
 def _get(params, dotted):
@@ -104,7 +105,7 @@ def score_case(case, retriever=None):
     try:
         spec = task_spec.compile_spec(case["utterance"], work={"exists": ctx.get("work_exists", False)},
                                       brief=archetype(ctx.get("material")), material_text=ctx.get("material_text", ""),
-                                      retriever=retriever)
+                                      unavailable=ctx.get("unavailable", ()), retriever=retriever)
         checks["spec_valid"] = True
     except Exception:
         spec = None
@@ -121,6 +122,8 @@ def score_case(case, retriever=None):
                 checks[key] = spec[key] == exp[key]
         if "ask_reason" in exp:
             checks["ask_reason"] = bool(spec["ask"]) and spec["ask"]["reason"] == exp["ask_reason"]
+        if "gaps" in exp:
+            checks["gaps"] = {g["id"] for g in spec["capability_gaps"]} == set(exp["gaps"])
     # route_top1 / route_recall3 are diagnostics; a case passes on its decision-level checks
     gate = {k: v for k, v in checks.items() if k not in ("route_top1", "route_recall3")}
     return {"id": case["id"], "class": case["class"], "lang": case["lang"], "split": case["split"],

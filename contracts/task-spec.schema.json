@@ -202,10 +202,43 @@
    "type": "array",
    "items": {
     "type": "object",
+    "additionalProperties": false,
     "required": [
      "id",
-     "reason"
-    ]
+     "reason",
+     "blocked",
+     "recovery",
+     "alternatives"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "reason": {
+      "enum": [
+       "capability-unavailable",
+       "dependency-degraded"
+      ]
+     },
+     "blocked": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "recovery": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "alternatives": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
    }
   },
   "injection_flags": {
