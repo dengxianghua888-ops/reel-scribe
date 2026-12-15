@@ -126,12 +126,16 @@ def _open_ledger(store):
     folder = channel_dir(store)
     folder.mkdir(exist_ok=True)
     db = sqlite3.connect(str(folder / 'ledger.sqlite3'), timeout=5, isolation_level=None)
-    db.row_factory = sqlite3.Row
-    db.execute('CREATE TABLE IF NOT EXISTS leases(lease_id TEXT PRIMARY KEY, holder TEXT NOT NULL, '
-               'acquired_at REAL NOT NULL, expires_at REAL NOT NULL, released_at REAL)')
-    db.execute('CREATE TABLE IF NOT EXISTS edits(edit_id TEXT PRIMARY KEY, intent_digest TEXT NOT NULL, '
-               'intent TEXT NOT NULL, state TEXT NOT NULL, proposal TEXT, receipt TEXT, '
-               'updated_at REAL NOT NULL)')
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute('CREATE TABLE IF NOT EXISTS leases(lease_id TEXT PRIMARY KEY, holder TEXT NOT NULL, '
+                   'acquired_at REAL NOT NULL, expires_at REAL NOT NULL, released_at REAL)')
+        db.execute('CREATE TABLE IF NOT EXISTS edits(edit_id TEXT PRIMARY KEY, intent_digest TEXT NOT NULL, '
+                   'intent TEXT NOT NULL, state TEXT NOT NULL, proposal TEXT, receipt TEXT, '
+                   'updated_at REAL NOT NULL)')
+    except BaseException:
+        db.close()  # a busy or corrupt ledger raises here; close before LEDGER_BUSY or the raw error
+        raise
     return db
 
 

@@ -135,10 +135,15 @@ class PreferenceLog:
     def _db(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(str(self.path), timeout=5)
-        db.execute('CREATE TABLE IF NOT EXISTS consents(consent_ref TEXT PRIMARY KEY, document TEXT NOT NULL, '
-                   'scope TEXT NOT NULL, registered_at TEXT NOT NULL, revoked_at TEXT)')
-        db.execute('CREATE TABLE IF NOT EXISTS events(event_id TEXT PRIMARY KEY, kind TEXT NOT NULL, consent_ref TEXT NOT NULL, '
-                   'work_id TEXT, recorded_at TEXT NOT NULL, sha256 TEXT NOT NULL, event TEXT NOT NULL)')
+        try:
+            db.execute('CREATE TABLE IF NOT EXISTS consents(consent_ref TEXT PRIMARY KEY, document TEXT NOT NULL, '
+                       'scope TEXT NOT NULL, registered_at TEXT NOT NULL, revoked_at TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS events(event_id TEXT PRIMARY KEY, kind TEXT NOT NULL, '
+                       'consent_ref TEXT NOT NULL, work_id TEXT, recorded_at TEXT NOT NULL, sha256 TEXT NOT NULL, '
+                       'event TEXT NOT NULL)')
+        except BaseException:
+            db.close()  # a corrupt or locked log must not leave the connection to the garbage collector
+            raise
         return db
 
     def register_consent(self, document):

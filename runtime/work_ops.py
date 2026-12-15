@@ -246,11 +246,16 @@ def connect(path):
     p=Path(path);require(p.is_absolute() and p.is_file(),'WORK_STORE_NOT_FOUND')
     try:
         db=sqlite3.connect(p.resolve().as_uri()+'?mode=rw',uri=True,timeout=0)
-        db.row_factory=sqlite3.Row
-        if db.execute('PRAGMA user_version').fetchone()[0]!=1:
-            db.close();raise ContractError('WORK_STORE_SCHEMA_UNSUPPORTED')
-        return db
     except sqlite3.Error as exc:raise ContractError('WORK_STORE_ERROR: '+str(exc)) from exc
+    try:
+        # The first statement is where a corrupt or locked file fails; close before raising.
+        db.row_factory=sqlite3.Row
+        version=db.execute('PRAGMA user_version').fetchone()[0]
+    except sqlite3.Error as exc:
+        db.close();raise ContractError('WORK_STORE_ERROR: '+str(exc)) from exc
+    if version!=1:
+        db.close();raise ContractError('WORK_STORE_SCHEMA_UNSUPPORTED')
+    return db
 
 
 def load(db,sequence=None):
