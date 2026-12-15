@@ -64,7 +64,7 @@ R0.16 素材准备的结果出来后，各包还缺多少条会写在 09 章 §�
 
 ### 6. 撤回同意
 
-有人撤回同意时，运行 `withdraw`。它会删去锁文件里的记录、首段，以及准备输出与成片目录里以该编号命名的文件夹。原始文件和同意书由组织者删除或按同意书处理。
+有人撤回同意时，运行 `withdraw`。它会删去私有锁副本里的记录、首段，以及准备输出与成片目录里以该编号命名的文件夹。原始文件和同意书由组织者删除或按同意书处理。
 
 ## 二、录制要求（转发给录制者）
 
@@ -147,7 +147,7 @@ R0.16 素材准备的结果出来后，各包还缺多少条会写在 09 章 §�
 # 空表：只创建新文件。已有同名表不会覆盖；如需另建，请换文件名。
 python3 evals/materials/self_recorded.py template --out ~/eval-media/self/intake.csv
 
-# 入库：截开头 60 秒，写进锁文件。原文件名和文件夹不会写进锁文件
+# 入库：截开头 60 秒，写进私有锁副本。原文件名和文件夹不会写进去
 python3 evals/materials/self_recorded.py intake --dir ~/eval-media/self --sheet ~/eval-media/self/intake.csv \
     --cache ~/eval-media --lock ~/eval-media/private-materials.lock.json
 
