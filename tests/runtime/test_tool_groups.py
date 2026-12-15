@@ -4,6 +4,7 @@ driving the R0.7 revision baseline the way a host would.
 The surface checks need no media. The flow checks build the baseline Work with FFmpeg and
 judge every task with the same judge.py the R0.7 experiment uses. No model is called.
 """
+from contextlib import closing
 import importlib.util
 import json
 import os
@@ -386,5 +387,6 @@ def test_caption_style_time_freezes_and_whole_version_restore(workspace):
     restored = call(session, 'edit_apply', op='restore_version', params={'sequence': 1})
     assert restored['status'] == 'COMMITTED', restored
     document, history, sequence = judge.read_store(store)
-    first = setup_state.work_ops.load(setup_state.work_ops.connect(str(store)), 1)['document']
+    with closing(setup_state.work_ops.connect(str(store))) as db:
+        first = setup_state.work_ops.load(db, 1)['document']
     assert document == first and sequence == head + 1 and len(history) == head + 1

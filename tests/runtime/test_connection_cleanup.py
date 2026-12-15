@@ -47,7 +47,7 @@ def corrupt(path):
 def test_work_store_that_fails_its_first_read_is_closed(tmp_path, opened):
     store = corrupt(tmp_path / 'work.sqlite')
     with pytest.raises(rt.ContractError, match='WORK_STORE_ERROR'):
-        work_ops.connect(store)
+        work_ops.connect(store)  # raises
     assert opened == [{'closed': True}]
 
 
@@ -57,7 +57,7 @@ def test_work_store_with_another_schema_is_closed(tmp_path, opened):
         db.execute('PRAGMA user_version=7')
     opened.clear()
     with pytest.raises(rt.ContractError, match='WORK_STORE_SCHEMA_UNSUPPORTED'):
-        work_ops.connect(store)
+        work_ops.connect(store)  # raises
     assert opened == [{'closed': True}]
 
 
