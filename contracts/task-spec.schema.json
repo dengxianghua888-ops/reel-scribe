@@ -228,6 +228,102 @@
      "default"
     ]
    }
+  },
+  "session": {
+   "description": "Present only when the spec was compiled inside a conversation (harness/intent/session.py).",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "turn",
+    "base_turn",
+    "inherited",
+    "relative",
+    "correction",
+    "answered"
+   ],
+   "properties": {
+    "turn": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "base_turn": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "inherited": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "relative": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "param",
+       "from",
+       "to",
+       "step"
+      ],
+      "properties": {
+       "param": {
+        "type": "string"
+       },
+       "from": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "to": {
+        "type": [
+         "number",
+         "string"
+        ]
+       },
+       "step": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "correction": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "required": [
+      "rejected",
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "segment",
+        "scenario",
+        "mode",
+        "unspecified"
+       ]
+      },
+      "rejected": {
+       "type": "object"
+      }
+     }
+    },
+    "answered": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   }
   }
  },
  "$defs": {
@@ -341,7 +437,8 @@
     "fired_rules",
     "priors_fired",
     "rules_version",
-    "index_digest"
+    "index_digest",
+    "retriever_version"
    ],
    "properties": {
     "decision": {
@@ -391,6 +488,9 @@
      ]
     },
     "backend": {
+     "type": "string"
+    },
+    "retriever_version": {
      "type": "string"
     }
    }

@@ -25,7 +25,7 @@ _STOP = set("的了把吧呢啊吗个请")
 # ("剪一版" must not pull towards version families). Delivery-mode words (分析, 方案, 导出) are
 # consumed by R1 and say nothing about the scenario either. Removed from queries and cards alike.
 GENERIC = re.compile(r"能不能|可不可以|可以|麻烦|帮我|帮忙|给我|谢谢|辛苦|看着办|随便|一下|一点|一版|一条|一个|一支|一段|"
-                     r"分析|诊断|评估|点评|方案|思路|建议|导出|出片|渲染|适合|"
+                     r"分析|诊断|评估|点评|方案|思路|建议|导出|出片|渲染|适合|直接|"
                      r"[1一](?:版|条|个|支|段)|这些|那些|这个|那个|这条|那条|这段|那段|剪辑|剪|做|弄|处理|成片|短视频|视频|片子|素材")
 
 
@@ -47,8 +47,21 @@ def tokens(text):
     return out
 
 
+# bump when tokenization, stop words or scoring change: index_digest alone does not pin retrieval
+VERSION = "0.3.0"
+
+# description clauses that say what an entry is NOT for ("不用于…", "单人口播优先口播 Skill") would
+# otherwise count as evidence FOR it; cards carry those cases in ``not_when`` instead
+EXCLUSION = re.compile(r"不用于|不适用|不负责|不处理|不自动|不替代|不做|优先.{0,12}Skill|改用|请用|交给")
+
+
+def positive_description(text):
+    clauses = re.split(r"(?<=[；;。，,])", text)
+    return "".join(c for c in clauses if not EXCLUSION.search(c))
+
+
 def doc_text(row):
-    return " ".join([row["summary"], row["description"]] + list(row.get("use_when", [])))
+    return " ".join([row["summary"], positive_description(row["description"])] + list(row.get("use_when", [])))
 
 
 class BM25:

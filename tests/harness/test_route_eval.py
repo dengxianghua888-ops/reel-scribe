@@ -25,3 +25,10 @@ def test_router_meets_regression_floor():
     assert rep["by"]["class:split"]["rate"] >= 0.95
     assert rep["checks"]["intent_stages"]["rate"] >= 0.95
     assert rep["checks"]["ask_reason"]["rate"] == 1.0
+
+
+def test_session_stack_meets_regression_floor():
+    cases = json.loads((ROOT / "evals/routing/sessions.json").read_text(encoding="utf-8"))["cases"]
+    rep = run.session_report(cases)
+    assert rep["overall"]["rate"] >= 0.95, rep["failures"]
+    assert rep["turns"]["rate"] >= 0.97

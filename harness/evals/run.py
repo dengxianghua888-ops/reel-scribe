@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from harness.evals.materials import archetype
 from harness.intent import route as router
+from harness.intent import session as sessions
 from harness.intent import task_spec
 
 TOL = 1e-6
@@ -139,6 +140,68 @@ def score_pair(pair, retriever=None):
 def _rate(rows, key=None):
     vals = [r["pass"] if key is None else r["checks"][key] for r in rows if key is None or key in r["checks"]]
     return {"n": len(vals), "rate": round(sum(vals) / len(vals), 4) if vals else None}
+
+
+def score_session(case, retriever=None):
+    """Play one conversation through the session stack and check each turn's expectations."""
+    ctx = case["context"]
+    stack = sessions.Session(work_exists=ctx.get("work_exists", False), retriever=retriever)
+    turns, ok = [], True
+    for n, turn in enumerate(case["turns"]):
+        tctx = dict(ctx, **turn.get("context", {}))
+        material = tctx.get("material")
+        try:
+            spec = stack.compile(turn["utterance"], brief=archetype(material) if material else None,
+                                 material_text=tctx.get("material_text", ""))
+        except Exception as exc:  # noqa: BLE001 - a crash is a failed turn, reported with its type
+            turns.append({"turn": n, "utterance": turn["utterance"], "pass": False, "error": type(exc).__name__})
+            ok = False
+            break
+        exp, checks, info = turn.get("expect", {}), {}, spec["session"]
+        if "scenario" in exp:
+            checks["scenario"] = spec["scenario"] == exp["scenario"]
+        if "intents" in exp:
+            checks["intents"] = [i["target"] for i in spec["intents"]] == exp["intents"]
+        for path, want in exp.get("params", {}).items():
+            got = _get(spec["intents"], path)
+            checks["params:" + path] = (abs(got - want) <= TOL if isinstance(want, float) and isinstance(got, (int, float))
+                                        else got == want)
+        for key in ("resolved_by", "delivery_mode"):
+            if key in exp:
+                checks[key] = (spec["routing"]["resolved_by"] if key == "resolved_by" else spec[key]) == exp[key]
+        if "ask_reason" in exp:
+            checks["ask_reason"] = (spec["ask"] or {}).get("reason") == exp["ask_reason"]
+        if "correction" in exp:
+            checks["correction"] = (info["correction"] or {}).get("kind") == exp["correction"]
+        if "base_turn" in exp:
+            checks["base_turn"] = info["base_turn"] == exp["base_turn"]
+        if "frozen" in exp:
+            checks["frozen"] = set(exp["frozen"]) <= set(spec["frozen"])
+        if "negations" in exp:
+            checks["negations"] = set(exp["negations"]) <= {x.get("object") for x in spec["negations"]}
+        if "inherited" in exp:
+            checks["inherited"] = set(exp["inherited"]) <= set(info["inherited"])
+        if "relative" in exp:
+            checks["relative"] = bool(info["relative"]) == exp["relative"]
+        if "option_index" in exp:
+            options = (stack.turns[-2]["spec"]["ask"] or {}).get("options", [])
+            want = options[exp["option_index"]]["go_to"] if exp["option_index"] < len(options) else None
+            checks["option"] = want is not None and spec["scenario"] == want
+        passed = all(checks.values())
+        ok = ok and passed
+        turns.append({"turn": n, "utterance": turn["utterance"], "pass": passed,
+                      "failed": [k for k, v in checks.items() if not v]})
+        if turn.get("deliver"):
+            stack.delivered()
+    return {"id": case["id"], "split": case["split"], "lang": case["lang"], "pass": ok, "turns": turns}
+
+
+def session_report(cases, retriever=None):
+    scored = [score_session(c, retriever) for c in cases]
+    turn_rows = [t for r in scored for t in r["turns"]]
+    return {"schema": "session-eval-report/0", "overall": _rate(scored),
+            "by": {f"split:{s}": _rate([r for r in scored if r["split"] == s]) for s in ("dev", "holdout")},
+            "turns": _rate(turn_rows), "failures": [r for r in scored if not r["pass"]]}
 
 
 def report(cases, pairs, retriever=None):

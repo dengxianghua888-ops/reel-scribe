@@ -18,6 +18,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", default=str(ROOT / "evals/routing/cases.json"))
     parser.add_argument("--pairs", default=str(ROOT / "evals/routing/pairs.json"))
+    parser.add_argument("--sessions", default=str(ROOT / "evals/routing/sessions.json"))
     parser.add_argument("--split", choices=["dev", "holdout", "all"], default="all")
     parser.add_argument("--out")
     parser.add_argument("--show-failures", type=int, default=0)
@@ -34,6 +35,16 @@ def main(argv=None):
     print("  checks:", ", ".join(f"{k}={v['rate']}" for k, v in rep["checks"].items()))
     print("  metamorphic:", ", ".join(f"{k}={v['rate']}" for k, v in rep["metamorphic"].items() if k != "overall"))
     print("  decisions:", rep["decision_mix"])
+    conversations = json.loads(Path(args.sessions).read_text(encoding="utf-8"))["cases"]
+    if args.split != "all":
+        conversations = [c for c in conversations if c["split"] == args.split]
+    srep = run.session_report(conversations)
+    rep["sessions"] = srep
+    print(f"sessions {srep['overall']['n']}: pass {srep['overall']['rate']}   turns {srep['turns']['n']}: "
+          f"pass {srep['turns']['rate']}   " + "  ".join(f"{k}={v['rate']}" for k, v in srep["by"].items() if v["n"]))
+    for row in srep["failures"][:args.show_failures]:
+        bad = [(t["turn"], t["utterance"], t.get("failed") or t.get("error")) for t in row["turns"] if not t["pass"]]
+        print("  SESSION-FAIL", row["id"], bad)
     for row in rep["failures"][:args.show_failures]:
         bad = [k for k, v in row["checks"].items() if not v]
         print("  FAIL", row["id"], row["utterance"], bad, row["decision"].get("kind"), row["top"])

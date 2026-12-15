@@ -159,15 +159,15 @@ def parse_ratio(text):
     return unique
 
 
-_NOUNS = "段|个片段|个镜头|个|条|处|句|版|张|镜头|片段"
+_NOUNS = "段|个片段|个镜头|个|条|处|句|张|镜头|片段"  # 第2版 is a version, never a segment
 
 
 def parse_ordinals(text):
     """第2段 → index 2; 最后一段/最后那个 → index -1; 倒数第2个 → -2."""
     rows = []
-    for m in re.finditer(r"倒数第(\d+)\s*(" + _NOUNS + ")?", text):
+    for m in re.finditer(r"倒数第(\d+)(?!\d)(?!\s*版)\s*(" + _NOUNS + ")?", text):
         rows.append({"index": -int(m.group(1)), "noun": m.group(2), "span": m.span()})
-    for m in re.finditer(r"(?<!倒数)第(\d+)\s*(" + _NOUNS + ")?", text):
+    for m in re.finditer(r"(?<!倒数)第(\d+)(?!\d)(?!\s*版)\s*(" + _NOUNS + ")?", text):
         rows.append({"index": int(m.group(1)), "noun": m.group(2), "span": m.span()})
     for m in re.finditer(r"(最后|结尾|末尾)(?:的)?(?:一|那)?(" + _NOUNS + "|那个)?", text):
         rows.append({"index": -1, "noun": m.group(2), "span": m.span()})

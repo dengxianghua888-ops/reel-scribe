@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate eval case files against route-case/1 and metamorphic-pair/1."""
+"""Validate eval case files against route-case/1, metamorphic-pair/1 and session-case/1."""
 import sys
 from pathlib import Path
 
@@ -7,7 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from harness.evals import schema  # noqa: E402
 
-DEFAULT = [ROOT / "evals" / "routing" / "cases.json", ROOT / "evals" / "routing" / "pairs.json"]
+DEFAULT = [ROOT / "evals" / "routing" / "cases.json", ROOT / "evals" / "routing" / "pairs.json",
+           ROOT / "evals" / "routing" / "sessions.json"]
 
 
 def main(argv=None):

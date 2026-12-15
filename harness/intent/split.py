@@ -94,19 +94,25 @@ def build_intents(r1, decision, secondary=()):
                         "rule": op["rule"], "complete": op["complete"], "missing": op["missing"],
                         "source": "rule:" + op["rule"]})
     rows = []
-    for i, item in enumerate(intents):
+    for item in intents:
         target = item["target"] or (item["candidates"][0] if item["candidates"] else None)
         params = item.get("params", {})
         rows.append({
-            "id": f"i{i + 1}", "kind": item["kind"], "target": item["target"], "candidates": item["candidates"],
+            "id": "", "kind": item["kind"], "target": item["target"], "candidates": item["candidates"],
             "params": params, "stage": stage_of(target, item.get("rule")), "depends_on": [],
             "anchor": "base_version" if "segment" in params else ("materials" if item["kind"] == "atomic" else "none"),
             "complete": item.get("complete", item["target"] is not None), "missing": item.get("missing", []),
             "source": item["source"],
         })
-    rows.sort(key=lambda r: STAGES.index(r["stage"]))
+    return order(rows)
+
+
+def order(rows):
+    """Sort intent rows by stage, renumber them and chain write stages through a single writer."""
+    rows = sorted(rows, key=lambda r: STAGES.index(r["stage"]))
     for n, row in enumerate(rows):
         row["id"] = f"i{n + 1}"
+        row["depends_on"] = []
     previous_writers = []
     for row in rows:
         if row["stage"] in WRITE_STAGES:

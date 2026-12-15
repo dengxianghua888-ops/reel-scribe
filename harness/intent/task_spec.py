@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from harness import schema_lite
-from harness.intent import cards, route, split
+from harness.intent import cards, retrieve, route, split
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "contracts" / "task-spec.schema.json"
@@ -80,6 +80,42 @@ def _ask(missing, decision, mode):
     return None
 
 
+_DURATION = re.compile(r"(?:(?:压缩|缩短|缩|压|剪|控制|改|变|做)(?:成|到|在)|不(?:要)?超过|限制在|保持在)\s*"
+                       r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)(?![\d:])")
+_DURATION_WITHIN = re.compile(r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)\s*(?:以内|之内|内)")
+
+
+def target_duration(normalized):
+    """Target length in seconds named for the whole piece (``压缩到1分钟``, ``90秒以内``), else None."""
+    m = _DURATION.search(normalized) or _DURATION_WITHIN.search(normalized)
+    if not m:
+        return None
+    value = float(m.group(1))
+    return value * 60 if m.group(2) in ("分钟", "分", "min") else value
+
+
+def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, keep_ask=False):
+    """Replace a compiled spec's intents and scenario and bring the derived fields back in line.
+
+    Used by later layers (the session stack) that settle what the single-turn compiler could not.
+    """
+    intents = split.order(intents)
+    spec = dict(spec, intents=intents, scenario=scenario)
+    spec["routing"] = dict(spec["routing"], chosen=scenario, resolved_by=resolved_by, needs_model=False)
+    spec["missing"] = [m for m in spec["missing"] if m != "scenario"]
+    if not keep_ask and spec["ask"] and spec["ask"]["reason"] in ("scenario", "disambiguation"):
+        spec["ask"] = None
+    if intents and all(i["kind"] == "atomic" and i["complete"] for i in intents):
+        spec["complexity"] = "fast"
+    elif len([i for i in intents if i["kind"] == "scenario"]) >= 2:
+        spec["complexity"] = "deep"
+    elif spec["complexity"] == "fast":
+        spec["complexity"] = "standard"
+    spec["production_route"] = _production_route(spec["delivery_mode"], scenario, spec["requires_confirmation"],
+                                                  materials, work_exists)
+    return validate(spec)
+
+
 def _complexity(decision, intents, brief):
     if decision["kind"] == "fast_path":
         return "fast"
@@ -90,10 +126,10 @@ def _complexity(decision, intents, brief):
     return "standard"
 
 
-def _production_route(mode, scenario, r1, materials, work_exists):
+def _production_route(mode, scenario, confirmations, materials, work_exists):
     if mode in READ_ONLY_MODES:
         return "PLAN"
-    if "cf.paid-generation" in r1["requires_confirmation"]:
+    if "cf.paid-generation" in confirmations:
         return "HYBRID" if (materials or work_exists) else "GENERATE"
     if scenario in GENERATIVE and not materials and not work_exists:
         return "GENERATE"
@@ -133,6 +169,13 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
                                 "why": "原话没有点明场景，按素材特征判断"})
             provenance["scenario"] = "material"
     intents = split.build_intents(r1, decision, secondary)
+    target_s = target_duration(r1["normalized"])
+    if target_s is not None:
+        for row in intents:
+            if row["kind"] == "scenario" and row["stage"] == "structure":
+                row["params"] = dict(row["params"], target_duration_s=target_s)
+                provenance["target_duration_s"] = "utterance"
+                break
     scenario = decision.get("capability") if decision["kind"] == "route" else None
     if scenario is None and work.get("scenario") and decision["kind"] == "fast_path":
         scenario = work["scenario"]
@@ -164,7 +207,7 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
         "normalized": r1["normalized"],
         "delivery_mode": mode,
         "scenario": scenario,
-        "production_route": _production_route(mode, scenario, r1, materials, work_exists),
+        "production_route": _production_route(mode, scenario, r1["requires_confirmation"], materials, work_exists),
         "intents": intents,
         "frozen": r1["frozen"],
         "protected": r1["protected"],
@@ -187,6 +230,7 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
             "margin": margin, "needs_model": needs_model, "resolved_by": resolved_by,
             "backend": res["retrieval"]["backend"], "fired_rules": fired, "priors_fired": res["priors"]["fired"],
             "rules_version": r1["rules_version"], "index_digest": _index()["index_digest"],
+            "retriever_version": retrieve.VERSION,
         },
         "capability_gaps": gaps,
         "injection_flags": res["injection_flags"],

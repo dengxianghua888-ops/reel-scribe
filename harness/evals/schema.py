@@ -86,6 +86,39 @@ def validate_pair(pair, ids):
     return pair
 
 
+SESSION_EXPECT = {"scenario", "intents", "params", "resolved_by", "delivery_mode", "ask_reason", "correction",
+                  "base_turn", "frozen", "negations", "inherited", "option_index", "relative"}
+
+
+def validate_session(case, ids):
+    cid = case.get("id") if isinstance(case, dict) else None
+    need = {"schema", "id", "split", "lang", "context", "turns"}
+    if not isinstance(case, dict) or set(case) != need or case["schema"] != "session-case/1":
+        _fail("SESSION_KEYS", cid)
+    if case["split"] not in SPLITS or case["lang"] not in LANGS:
+        _fail("SESSION_LABELS", cid)
+    validate_context(case["context"], cid)
+    if not isinstance(case["turns"], list) or not case["turns"]:
+        _fail("SESSION_TURNS", cid)
+    for n, turn in enumerate(case["turns"]):
+        if not isinstance(turn, dict) or not isinstance(turn.get("utterance"), str) or not turn["utterance"].strip():
+            _fail("TURN_UTTERANCE", f"{cid}#{n}")
+        if set(turn) - {"utterance", "deliver", "context", "expect"}:
+            _fail("TURN_KEYS", f"{cid}#{n}")
+        if "context" in turn:
+            validate_context(turn["context"], f"{cid}#{n}")
+        exp = turn.get("expect", {})
+        if set(exp) - SESSION_EXPECT:
+            _fail("TURN_EXPECT_KEYS", f"{cid}#{n}")
+        for target in [exp.get("scenario")] + list(exp.get("intents", [])):
+            if target is not None and target not in ids:
+                _fail("UNKNOWN_ID:" + str(target), f"{cid}#{n}")
+        if "base_turn" in exp and exp["base_turn"] is not None and not 0 <= exp["base_turn"] < n:
+            _fail("BASE_TURN", f"{cid}#{n}")
+        if "option_index" in exp and n == 0:
+            _fail("OPTION_WITHOUT_QUESTION", f"{cid}#{n}")
+
+
 def validate_file(path, registry_path=None):
     doc = json.loads(Path(path).read_text(encoding="utf-8"))
     ids = {k: v["layer"] for k, v in registry_entries(registry_path).items()}
@@ -94,6 +127,8 @@ def validate_file(path, registry_path=None):
         rows, check = doc["cases"], validate_case
     elif doc.get("schema") == "metamorphic-pair-set/1":
         rows, check = doc["pairs"], validate_pair
+    elif doc.get("schema") == "session-case-set/1":
+        rows, check = doc["cases"], validate_session
     else:
         raise EvalSchemaError("SET_SCHEMA:" + str(path))
     for row in rows:
