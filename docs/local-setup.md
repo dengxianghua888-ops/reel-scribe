@@ -18,7 +18,7 @@ Python 3.9.6 仅是通用库历史开发记录，不是整库支持声明；影�
 工具：
 
 - `list_skills`：列出本地注册；不执行媒体操作。
-- `diagnose_installation`：报告本地依赖，可传入具体 request 检查对应分支。
+- `diagnose_installation`：报告本地依赖，可传入具体 request 检查对应分支。所选操作的结果在 `selected_operation`；`work-version` 下的 `work-delivery`、`host-bridge` 与生成适配的 `generation-task`、`model-text`、`model-text-deepseek` 也接受，后三者不探测远端服务、密钥与网络。
 - `run_operation`：接收明确的 runtime request，写入新的独占工作目录。
 
 工具通过 `tools/list` 显式声明四个布尔注解，按 [MCP ToolAnnotations 规范](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) 描述实际处理器：

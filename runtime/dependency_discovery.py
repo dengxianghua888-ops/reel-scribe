@@ -83,6 +83,18 @@ ATOMIC_REQUIREMENTS = {
     'visual-layer-render': ('ffmpeg', 'ffprobe'),
 }
 
+# Runtime operations that the registry lists under another entry's `runtime_operations`: work-version's delivery
+# history and host bridge, and the generation adapter's provider calls. They get their own local profile and are
+# reported as `selected_operation`, not as atomic rows. Remote providers, credentials and network are never probed.
+SUBOPERATION_REQUIREMENTS = {
+    'host-bridge': (),
+    'work-delivery': ('sqlite',),
+    'generation-task': ('sqlite',),
+    'model-text': ('sqlite',),
+    'model-text-deepseek': ('sqlite',),
+}
+PROVIDER_OPERATIONS = ('generation-task', 'model-text', 'model-text-deepseek')
+
 
 # A request selects one local runtime branch. Missing request data is not a
 # successful branch observation; it is reported as conditional unknown.
@@ -707,7 +719,9 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
     components['audio-time-stretch'] = stretch
     entries = data['entries']
     atomics = {e['id']: e for e in entries if e.get('layer') == 'atomic'}
-    if request is not None and request['operation'] not in atomics:
+    owners = {name: e['id'] for e in entries if e.get('layer') in ('atomic', 'agent-adapter')
+              for name in (e.get('runtime_operations') or [e['id']])}
+    if request is not None and request['operation'] not in owners:
         raise ValueError('REQUEST_LOCAL_ATOMIC_OPERATION_UNKNOWN')
     missing_declarations = sorted(set(atomics) - set(ATOMIC_REQUIREMENTS))
     obsolete_declarations = sorted(set(ATOMIC_REQUIREMENTS) - set(atomics))
@@ -768,6 +782,31 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
                                      'limit': 'Local runtime dependencies only; no generic Agent tool readiness, route, style, host, media, human or production test.'}
     if obsolete_declarations:
         raise ValueError('OBSOLETE_ATOMIC_PROFILES: ' + ','.join(obsolete_declarations))
+    obsolete_sub = sorted(set(SUBOPERATION_REQUIREMENTS) - (set(owners) - set(atomics)))
+    if obsolete_sub:
+        raise ValueError('OBSOLETE_SUBOPERATION_PROFILES: ' + ','.join(obsolete_sub))
+    selected_operation = None
+    if request is not None:
+        operation = request['operation']
+        if operation in atomics:
+            selected_operation = {'operation': operation, 'owner': operation, **atomic_rows[operation]}
+        elif operation not in SUBOPERATION_REQUIREMENTS:
+            selected_operation = {'operation': operation, 'owner': owners[operation],
+                                  'status': 'UNDECLARED_DEPENDENCIES', 'requirements': [],
+                                  'recovery': 'Add an explicit dependency profile before running this operation.'}
+        else:
+            requirements = ('python',) + SUBOPERATION_REQUIREMENTS[operation]
+            status, observations = _capability_status(requirements, components)
+            unknown = []
+            if operation in PROVIDER_OPERATIONS:
+                unknown.append('remote provider, credentials and network are not probed')
+                if status == 'DECLARED_DEPENDENCIES_PRESENT_NOT_EXECUTED':
+                    status = 'CONDITIONAL_DEPENDENCIES_UNKNOWN'
+            selected_operation = {'operation': operation, 'owner': owners[operation], 'status': status,
+                                  'requirements': list(requirements), 'branch': request.get('action'),
+                                  'conditional_unknown': unknown, 'observations': observations,
+                                  'recovery': [components[k]['recovery'] for k in requirements
+                                               if components[k].get('recovery')]}
     overall = ('BUNDLE_DIAGNOSTIC_IDENTITY_FAILED' if bundle_identity['status'] == 'BUNDLE_DIAGNOSTIC_IDENTITY_FAILED'
                else 'DIAGNOSTIC_ONLY_NOT_INSTALLATION_ACCEPTANCE')
     return {'schema': SCHEMA, 'status': overall, 'bundle_identity': bundle_identity,
@@ -781,7 +820,7 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
                                   'visual_layers': len(selected_document.get('visual_layers', []))}
                                  if selected_document is not None else None),
                 'work_content_unknown': work_content_reason} if request else None,
-            'components': components,
+            'components': components, 'selected_operation': selected_operation,
             'optional_package_metadata': packages, 'atomic': atomic_rows, 'complex': complex_rows,
             'missing_atomic_declarations': missing_declarations,
             'unverified': ['FFmpeg codec/filter availability', 'Pillow/NumPy import and execution',
