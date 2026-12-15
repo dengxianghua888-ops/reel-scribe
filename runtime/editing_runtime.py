@@ -129,13 +129,16 @@ def frame_rate(value):
         return Fraction(0)
 
 
-def owned_process(command, timeout=300, cwd=None, env=None):
-    """Stop only this invocation's process group on catchable cancellation."""
+def owned_process(command, timeout=300, cwd=None, env=None, binary=False):
+    """Stop only this invocation's process group on catchable cancellation.
+
+    With binary=True stdout stays bytes (raw decoded frames or samples); stderr is still text.
+    """
     # Decode as UTF-8 regardless of locale; undecodable bytes in tool output
     # (for example container tags) become U+FFFD instead of aborting the run.
-    proc = subprocess.Popen(command, text=True, encoding='utf-8', errors='replace', stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, cwd=cwd, env=env,
-                            pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True)
+    text = {} if binary else {'text': True, 'encoding': 'utf-8', 'errors': 'replace'}
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env,
+                            pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True, **text)
     reason = None
     deadline = time.monotonic() + timeout
     try:
@@ -168,13 +171,18 @@ def owned_process(command, timeout=300, cwd=None, env=None):
             except ProcessLookupError:
                 pass
             stdout, stderr = proc.communicate()
+    if binary:
+        stderr = (stderr or b'').decode('utf-8', 'replace')
     result = subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
     result.pid = proc.pid
     result.termination_reason = reason
     return result
 
 
-def exec_tool(command, timeout=300, cwd=None, env=None):
+def exec_tool(command, timeout=300, cwd=None, env=None, binary=False, failure='TOOL_FAILED', tail=4000):
+    """Run a tool in its own process group: cancellation, timeout, source-binding observation and a
+    tool-termination-N.json diagnostic on failure. binary=True keeps stdout as bytes (the diagnostic then
+    records only its length); `failure` and `tail` shape the error for a non-zero exit."""
     from source_binding import ACTIVE_BINDING
     binding = ACTIVE_BINDING.get()
     touched = []
@@ -182,7 +190,9 @@ def exec_tool(command, timeout=300, cwd=None, env=None):
         command, touched = binding.command(command)
         binding.observe('before-tool-consumption', touched)
     try:
-        result = owned_process(command, timeout=timeout, cwd=cwd, **({"env":env} if env is not None else {}))
+        # Text-mode calls keep the original signature, so wrappers of owned_process (tests, tracing) still fit.
+        result = owned_process(command, timeout=timeout, cwd=cwd, **({"env": env} if env is not None else {}),
+                               **({"binary": True} if binary else {}))
     finally:
         if binding is not None:
             binding.observe('after-tool-consumption', touched)
@@ -190,14 +200,14 @@ def exec_tool(command, timeout=300, cwd=None, env=None):
     if directory is not None and (result.termination_reason is not None or result.returncode != 0):
         sequence = TOOL_DIAGNOSTIC_SEQUENCE.get() + 1
         TOOL_DIAGNOSTIC_SEQUENCE.set(sequence)
+        output = ({'stdout_bytes': len(result.stdout or b'')} if binary else {'stdout': result.stdout})
         write_json(directory / f'tool-termination-{sequence}.json',
                    {'argv': command, 'pid': result.pid, 'exit_code': result.returncode,
-                    'termination_reason': result.termination_reason,
-                    'stdout': result.stdout, 'stderr': result.stderr})
+                    'termination_reason': result.termination_reason, **output, 'stderr': result.stderr})
     if result.termination_reason == 'cancelled':
         raise OperationCancelled('TOOL_CANCELLED: partial outputs retained')
     require(result.termination_reason != 'timeout', 'TOOL_TIMEOUT: partial outputs retained')
-    require(result.returncode == 0, 'TOOL_FAILED: ' + result.stderr[-4000:])
+    require(result.returncode == 0, failure + ': ' + result.stderr[-tail:])
     return result
 
 
