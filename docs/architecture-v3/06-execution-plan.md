@@ -186,6 +186,8 @@ M0 之后分两条轨并行：**路由轨** M1 → M2 → M3，**执行轨** M4 
 | 9 能力卡 | 超出试点：17 张，覆盖全部 17 个复杂入口与 `timeline-patch`；索引由脚本生成，CI 查新鲜度 | `registry/cards/`、`registry/capability-index.json` | `build_capability_index.py --check` |
 | 10 长路由基线与探针 | 未开始：需要密钥 | — | — |
 
+之后的推进顺序见 [10 总路线图](10-roadmap.md)：先把所有免密钥部分建完，需要密钥的测试集中在第 8 批。
+
 额外完成：M0.8 模型目录与自动核实脚本、M0.9 密钥卫生、M1.5 命令行入口 `scripts/route.py`、M1.6 注入防护。代码统一放在顶层 `harness/`，不放表中原写的 `runtime/`，原因见 [09](09-routing-baseline.md) 第一节。
 
 ## 四、与工程方案、v2 的对齐
