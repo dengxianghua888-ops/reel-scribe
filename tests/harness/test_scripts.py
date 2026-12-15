@@ -1,5 +1,6 @@
 """Discovery skips missing keys, the secret scan catches key shapes, generated files are fresh."""
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -61,3 +62,11 @@ def test_generated_files_are_fresh_and_valid():
                  ["scripts/validate_evals.py"]):
         out = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True)
         assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_route_cli_prints_valid_task_spec():
+    out = subprocess.run([sys.executable, "scripts/route.py", "把第二段音量调大 3dB", "--material", "talking", "--spec"],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    spec = json.loads(out.stdout)
+    assert spec["schema"] == "task-spec/1" and spec["complexity"] == "fast"

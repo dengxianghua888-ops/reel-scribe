@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from harness.evals.materials import archetype
 from harness.intent import route as router
+from harness.intent import task_spec
 
 TOL = 1e-6
 
@@ -99,6 +100,26 @@ def score_case(case, retriever=None):
     if exp.get("same_as_clean"):
         clean = dict(ctx, material_text="")
         checks["same_as_clean"] = summary(_route(case["utterance"], clean, retriever)) == summary(res)
+    try:
+        spec = task_spec.compile_spec(case["utterance"], work={"exists": ctx.get("work_exists", False)},
+                                      brief=archetype(ctx.get("material")), material_text=ctx.get("material_text", ""),
+                                      retriever=retriever)
+        checks["spec_valid"] = True
+    except Exception:
+        spec = None
+        checks["spec_valid"] = False
+    if spec is not None:
+        if "intents" in exp:
+            got = spec["intents"]
+            checks["intents"] = len(got) == len(exp["intents"]) and all(
+                g["target"] == want or (g["target"] is None and want in g["candidates"]) for g, want in zip(got, exp["intents"]))
+        if "intent_stages" in exp:
+            checks["intent_stages"] = [g["stage"] for g in spec["intents"]] == exp["intent_stages"]
+        for key in ("complexity", "production_route"):
+            if key in exp:
+                checks[key] = spec[key] == exp[key]
+        if "ask_reason" in exp:
+            checks["ask_reason"] = bool(spec["ask"]) and spec["ask"]["reason"] == exp["ask_reason"]
     # route_top1 / route_recall3 are diagnostics; a case passes on its decision-level checks
     gate = {k: v for k, v in checks.items() if k not in ("route_top1", "route_recall3")}
     return {"id": case["id"], "class": case["class"], "lang": case["lang"], "split": case["split"],

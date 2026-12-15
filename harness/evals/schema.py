@@ -5,13 +5,14 @@ from pathlib import Path
 from harness.evals.materials import NAMES as MATERIALS
 from harness.intent.cards import registry_entries
 
-CLASSES = ("single-param", "multi-param", "judgment", "mixed", "ask", "revision", "mode", "material", "injection")
+CLASSES = ("single-param", "multi-param", "judgment", "mixed", "ask", "revision", "mode", "material", "injection", "split")
 LANGS = ("zh", "en", "mixed")
 SPLITS = ("dev", "holdout")
 MODES = ("ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION")
 KINDS = ("fast_path", "route", "disambiguate", "ask")
 EXPECT_KEYS = {"delivery_mode", "decision_kinds", "ops", "forbid_ops", "route_any", "explicit_ops", "frozen",
-               "all_except", "missing", "confirm", "injection_flagged", "same_as_clean"}
+               "all_except", "missing", "confirm", "injection_flagged", "same_as_clean",
+               "intents", "intent_stages", "complexity", "production_route", "ask_reason"}
 CONTEXT_KEYS = {"work_exists", "material", "attachments", "material_text"}
 COMPARE = ("decision.kind", "ops", "route_top1", "frozen", "negations")
 
@@ -53,7 +54,10 @@ def validate_case(case, ids):
     for op in exp.get("ops", []):
         if ids.get(op.get("atomic")) != "atomic" or not isinstance(op.get("params"), dict):
             _fail("EXPECT_OP", cid)
-    for key in ("route_any",):
+    if exp.get("intent_stages") and any(x not in ("read", "structure", "packaging", "mix", "export", "verify")
+                                        for x in exp["intent_stages"]):
+        _fail("EXPECT_STAGE", cid)
+    for key in ("route_any", "intents"):
         if any(x not in ids for x in exp.get(key, [])):
             _fail("EXPECT_ROUTE_ID", cid)
     for key in ("explicit_ops", "forbid_ops"):

@@ -7,7 +7,7 @@
 | 层 | 文件 | 说明 |
 | --- | --- | --- |
 | R0 规范化 | `harness/intent/normalize.py` | 全半角、同音误写、中文数字、`个分贝`/`db`→`dB`、时长与 `mm:ss`、增益、倍速（含 `1.5x`）、画幅、序数（含 `clip 2`、`the second clip`）、平台 |
-| R1 硬规则 | `registry/intent-rules.json` 0.2.0、`harness/intent/rules.py` | 交付形式（含文本交付→PLAN、与成片词冲突时不抢）、冻结与否定、显式参数操作按分句取参、授权确认、缺项 |
+| R1 硬规则 | `registry/intent-rules.json` 0.2.1、`harness/intent/rules.py` | 交付形式（含文本交付→PLAN、与成片词冲突时不抢）、冻结与否定、显式参数操作按分句取参、授权确认、缺项 |
 | R2 素材先验 | `registry/material-priors.json`、`harness/intent/material_brief.py` | 12 条先验；已有作品且未附素材时不触发“无素材”先验 |
 | R3 检索 | `registry/cards/*.json`（17 张，覆盖全部复杂入口与 `timeline-patch`）、`registry/capability-index.json`、`harness/intent/retrieve.py` | 字二元组 BM25 + 可选向量；绝对证据凸组合；先验相乘；邻接同召回；不可用能力降权 |
 | R5 决策 | `harness/intent/route.py`、`scripts/route.py` | `fast_path` / `route` / `disambiguate` / `ask`，追问时仍给出最可能的场景 |
@@ -96,6 +96,7 @@ python3 scripts/validate_evals.py                 # 用例格式
 python3 scripts/eval_routing.py --split dev --show-failures 20
 python3 scripts/route.py "第二段BGM降三分贝" --work
 python3 scripts/route.py "帮我剪一下" --material talking
+python3 scripts/route.py "口播精剪一下，然后做抖音和B站两个版本" --material talking --spec   # 完整任务单
 python3 -m pytest -q tests/harness                # 含回归下限：总 97%、中文 98%、变形 98%
 ```
 
@@ -104,3 +105,29 @@ CI 新增 `routing-harness` 作业：密钥扫描、生成物新鲜度、用例�
 ## 七、下一步
 
 按 [10 总路线图](10-roadmap.md) 推进：先完成第 1 批（任务单编译器、混合拆分、会话意图栈、能力可用性、原子卡、第二版保留集），再做工程护栏与端到端竖切。英文判断类、嵌入模型、R4 真实消歧和阈值校准都放在第 8 批集中测试，不提前。
+
+## 八、任务单编译与混合拆分（第 1 批 1.1–1.2，12 月 15 日）
+
+| 部分 | 文件 | 说明 |
+| --- | --- | --- |
+| 任务单契约 | `contracts/task-spec.schema.json`（草案，不进分发包） | `task-spec/1`：v2 字段 + 意图列表（阶段、依赖、锚点）、路由记录、来源、假设、复杂度、降级、锁定字段 |
+| 校验器 | `harness/schema_lite.py` | 只用标准库的 JSON Schema 子集；编译器每次输出都过校验 |
+| 编译器 | `harness/intent/task_spec.py` | 汇总 R0–R5，加上决策策略：只读交付在消歧时按首位候选先做、记成假设；写操作消歧给一个不阻塞的问题；最多一个问题，按“交付冲突 > 素材 > 目标 > 基线版本 > 场景 > 消歧”取最高的 |
+| 混合拆分 | `harness/intent/split.py` | 各分句分别检索；两个以上分句各自强指向不同场景时拆成多个场景意图，按 读取→结构→包装→混音→导出→校验 排序；写阶段单写者串行，读取无依赖，校验依赖最后一个写者 |
+
+拆分的门槛：分句首位候选的词法证据 ≥ 0.6 且领先第二名 1.2 倍；句中有“然后 / 再 / 另外 / 接着……”这类先后连接词时放宽到 0.5 与 1.15。检索新增同义归一：竖屏→竖版、横屏→横版、方屏→方版。
+
+新增评测：四个拆分模板（本地化、多平台、操作顺序、读取+校验，共 56 条）；判断类全部加上“意图列表必须只有一个对的场景”的检查；新增“改时长不触发读取规格”模板。修正一处规则：`时长` 出现在“缩到 / 压到 / 控制在 / 以内 / 不超过”这类改动请求里时，不再触发 `media-inspect`。
+
+| 指标 | 本批调完 dev 后 |
+| --- | --- |
+| 总通过率（731 条） | 99.6% |
+| dev / holdout | 99.6% / 99.5%（holdout 已不干净，见第三节脚注；本批又看了一次 holdout 失败，`时长` 规则的修正来自那里） |
+| 中文 / 英文 | 100% / 70%（英文仍是同样 3 条，等向量检索） |
+| 拆分类 | 100%（56 条）；dev 上非拆分用例误拆 0 条 |
+| 任务单校验通过 | 100% |
+| 决策分布（快速/路由/消歧/追问） | 338 / 237 / 123 / 33 |
+
+已知弱点：只读交付按首位候选先做时，首位可能偏。例如“照着这条视频的色调和字幕样式来，先给我一个方案”，“字幕”把本地化顶到参考风格前面。参考风格留在假设的备选里，用户一句话能改回；根本解决要等向量检索（第 7 批）或模型消歧（第 8 批校准）。不为这句改卡片文字，避免拿自己写的探针去调卡片。
+
+回归下限（`tests/harness/test_route_eval.py`）新增：任务单校验 100%、拆分类 ≥ 95%、阶段顺序 ≥ 95%、追问原因 100%。

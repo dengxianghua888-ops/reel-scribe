@@ -20,3 +20,8 @@ def test_router_meets_regression_floor():
     assert rep["metamorphic"]["overall"]["rate"] >= 0.98
     assert rep["checks"]["same_as_clean"]["rate"] == 1.0
     assert rep["checks"]["ops"]["rate"] >= 0.97
+    # task-spec layer (roadmap batch 1.1–1.2)
+    assert rep["checks"]["spec_valid"]["rate"] == 1.0
+    assert rep["by"]["class:split"]["rate"] >= 0.95
+    assert rep["checks"]["intent_stages"]["rate"] >= 0.95
+    assert rep["checks"]["ask_reason"]["rate"] == 1.0

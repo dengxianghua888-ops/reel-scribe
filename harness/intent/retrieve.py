@@ -2,8 +2,8 @@
 
 BM25 is pure standard library and always available. An embedder (local model or an
 OpenAI-compatible endpoint) can be fused in; when it is missing or fails, retrieval stays on
-BM25 and reports ``backend: bm25``. Fusion is a convex combination of max-normalised scores
-of absolute evidence rather than reciprocal-rank fusion: RRF flattens score gaps (1/61 vs 1/62),
+BM25 and reports ``backend: bm25``. Fusion is a convex combination of absolute evidence
+rather than reciprocal-rank fusion: RRF flattens score gaps (1/61 vs 1/62),
 and max-normalisation turns a weak accidental match into full confidence; the router's
 route-or-disambiguate decision needs both the gaps and the absolute level.
 """
@@ -22,13 +22,21 @@ UNAVAILABLE_WEIGHT = 0.5
 _ASCII_WORD = re.compile(r"[A-Za-z][A-Za-z0-9.+-]*|\d+(?:\.\d+)?")
 _STOP = set("的了把吧呢啊吗个请")
 # Words every editing request shares; they carry no scenario signal and only add noise
-# ("剪一版" must not pull towards version families). Removed from queries and cards alike.
+# ("剪一版" must not pull towards version families). Delivery-mode words (分析, 方案, 导出) are
+# consumed by R1 and say nothing about the scenario either. Removed from queries and cards alike.
 GENERIC = re.compile(r"能不能|可不可以|可以|麻烦|帮我|帮忙|给我|谢谢|辛苦|看着办|随便|一下|一点|一版|一条|一个|一支|一段|"
+                     r"分析|诊断|评估|点评|方案|思路|建议|导出|出片|渲染|适合|"
                      r"[1一](?:版|条|个|支|段)|这些|那些|这个|那个|这条|那条|这段|那段|剪辑|剪|做|弄|处理|成片|短视频|视频|片子|素材")
 
 
+SYNONYMS = {"竖屏": "竖版", "横屏": "横版", "方屏": "方版"}
+
+
 def tokens(text):
-    text = GENERIC.sub(" ", nz.normalize(text).lower())
+    text = nz.normalize(text)
+    for a, b in SYNONYMS.items():
+        text = text.replace(a, b)
+    text = GENERIC.sub(" ", text.lower())
     out = [w for w in _ASCII_WORD.findall(text)]
     han = re.sub(r"[A-Za-z0-9.+\-\s,.:;!?\"'()~/]+", "|", text)
     for chunk in han.split("|"):

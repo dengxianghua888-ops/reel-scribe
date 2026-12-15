@@ -71,6 +71,17 @@ def default_summary(description):
     return first if len(first) <= SUMMARY_MAX else first[:SUMMARY_MAX - 1] + "…"
 
 
+def entry_title(entry_path):
+    """First Markdown H1 of the entry SKILL.md, used as a short human label (generated)."""
+    path = ROOT / entry_path
+    if not path.is_file():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return None
+
+
 def build_index(registry_path=None, cards_dir=None):
     entries = registry_entries(registry_path)
     cards = load_cards(cards_dir, set(entries))
@@ -79,6 +90,7 @@ def build_index(registry_path=None, cards_dir=None):
         card = cards.get(cid)
         rows.append({
             "id": cid, "layer": entry["layer"], "status": entry["status"], "entry": entry["entry"],
+            "title": entry_title(entry["entry"]) or cid,
             "description": entry["description"],
             "summary": card["summary"] if card else default_summary(entry["description"]),
             "use_when": card["use_when"] if card else [],

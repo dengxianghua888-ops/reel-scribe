@@ -42,7 +42,8 @@ def _value(expr, slots):
 def _expect(spec, slots, pattern_index):
     out = {}
     for key, val in spec.items():
-        if key == "route_by_pattern":
+        if key.endswith("_by_pattern"):
+            out[key[:-len("_by_pattern")]] = val[pattern_index]
             continue
         if key == "ops":
             out[key] = [{"atomic": op["atomic"], "params": {k: _value(v, slots) for k, v in op["params"].items()}}
@@ -51,8 +52,8 @@ def _expect(spec, slots, pattern_index):
             out[key] = [_value(v, slots) for v in val]
         else:
             out[key] = _value(val, slots)
-    if "route_by_pattern" in spec:
-        out["route_any"] = [spec["route_by_pattern"][pattern_index]]
+    if "route" in out:
+        out["route_any"] = [out.pop("route")]
     return out
 
 
