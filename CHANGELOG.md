@@ -4,6 +4,15 @@
 
 组件版本（含义见[构建与验证](docs/packaging.md#版本号的含义)）：runtime `0.18.0-dev`、MCP/插件 `0.1.0`、影视包 `0.3.0`。
 
+- 端到端竖切（[路线图第 3 批](docs/architecture-v3/10-roadmap.md)，只在源码仓库使用，不随插件包分发）：
+  - [计划图合同](contracts/plan-graph.md) `plan-graph/1` 与六项静态检查（交付模式、冻结目标、类型流、单写者、付费、门覆盖），有错误的计划不执行；
+  - 素材简报改为对真实文件实测（`media-inspect` 与 `media-signal-scan`，每次测量留回执）；
+  - 计划编译器两个模板：快路径（查看参数、抽帧、提取音频、套 LUT、单段增益或变速）与局部修订（`locate`、`choose` 两个判断节点）；作品类计划先快照素材、读作品、渲染基准、预览候选，A3 通过后才提交，再读回、渲染新版本并过 A2、A4；
+  - 串行执行器：每个节点都有回执（执行器节点写 `executor-node-receipt/1`），判断回答必须在程序列出的选项内，绑定后的写入范围再查冻结目标；`trace.jsonl` 与 `plan-run.json` 记录全过程；
+  - 验收门 A0–A4、A6 与 `acceptance-report/1`：冻结片段按每帧平均亮度与 0.1 秒 RMS 窗口逐段比较；读回结论为 `verified`、`unverified` 或 `contradiction`；报告最多写“程序验收通过”，A5 内容检查本批一律不运行；回复从报告生成，A6 拦截没有读回支撑的完成声明；
+  - 运行时回执在计划执行器下追加 `trace: {trace_id, node_id}`（嵌套运行同样带上），单独调用时不变；
+  - 批跑：`scripts/run_vertical_tasks.py` 在确定性合成素材上，用脚本化代理把 20 个任务（快路径、局部修订各 10 个）各跑 3 次，输出 pass^3、重放一致性、调用数与耗时；计划、判断、门结论、提交后的文档、实测期望、静帧、WAV 与解码后的声音须逐字节一致，渲染画面逐帧比较（多线程 x264 在本机约十次有一次编码出略有不同的画面，单线程则每次相同），差异须在容差内；CI 新增 `vertical-slice` 作业。
+
 - 工程护栏（[路线图第 2 批](docs/architecture-v3/10-roadmap.md)）：
   - 派发表、依赖诊断与注册表声明的操作集合由测试锁定一致；`diagnose_installation` 补齐 `host-bridge`、`work-delivery`、`generation-task`、`model-text`、`model-text-deepseek` 五个操作的依赖行（输出新增 `supporting_operations`）；
   - 所有外部进程经同一入口启动；色彩读回、一致性检查、输入转换与同步波形解码改走统一执行通道，失败为 `TOOL_FAILED` 并留诊断文件，取消在 1.3 秒内生效；

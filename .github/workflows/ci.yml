@@ -111,6 +111,51 @@ jobs:
         run: |
           python -m ruff check runtime scripts tests --select F821,F822,F823,E9,F401,F841,B905
           python -m ruff check tools/editor-adapters --select F821,F822,F823,E9,B905
+  vertical-slice:
+    # Roadmap batch 3 release check: 10 fast-path and 10 local-revision tasks, three attempts each, on a
+    # deterministic synthetic fixture with a scripted agent. Program gates only; no keys, no model calls.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/harness-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
+      - name: Install local media tools
+        run: |
+          mkdir -p ~/apt-archives/partial
+          sudo apt-get update
+          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
+          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/harness-requirements.txt
+      - name: End-to-end attempts, honest failure and replay tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q tests/harness/test_vertical_slice.py --durations=10
+      - name: Twenty tasks, three attempts each (pass^3, replay identity, report honesty, trace linking)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/run_vertical_tasks.py --out "${RUNNER_TEMP}/vertical" --repeat 3
+      - name: Preserve the batch summary and every attempt's report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vertical-slice-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/vertical/summary.json
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/attempt.json
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/acceptance-report.json
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/reply.txt
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/run/plan.json
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/run/trace.jsonl
+          if-no-files-found: warn
   test:
     runs-on: ubuntu-latest
     defaults:

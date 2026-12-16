@@ -1,0 +1,615 @@
+{
+ "schema": "vertical-tasks/1",
+ "version": 1,
+ "about": "Batch 3 vertical slice: 10 fast-path and 10 local-revision tasks on the synthetic fixture (harness/evals/vertical_fixtures.py). Answers are the scripted agent's fixed replies to the plan's judgment questions; expectations are checked by measurement. Not a routing set: phrasings were chosen to reach each template, and the routing gaps found while choosing them are recorded in docs/architecture-v3/10-roadmap.md.",
+ "tasks": [
+  {
+   "id": "F01",
+   "suite": "fast-path",
+   "utterance": "看一下这个视频的时长和分辨率",
+   "work": false,
+   "materials": [
+    "clip.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "inspect": {
+     "width": 160,
+     "height": 90,
+     "audio": true
+    }
+   }
+  },
+  {
+   "id": "F02",
+   "suite": "fast-path",
+   "utterance": "在1秒处截一帧",
+   "work": false,
+   "materials": [
+    "clip.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0
+   }
+  },
+  {
+   "id": "F03",
+   "suite": "fast-path",
+   "utterance": "截取0.5秒和1.5秒的画面",
+   "work": false,
+   "materials": [
+    "clip.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0
+   }
+  },
+  {
+   "id": "F04",
+   "suite": "fast-path",
+   "utterance": "提取0秒到2秒的音频，16k单声道",
+   "work": false,
+   "materials": [
+    "clip.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0
+   }
+  },
+  {
+   "id": "F05",
+   "suite": "fast-path",
+   "utterance": "提取0.5秒到1.5秒的音频，48k双声道",
+   "work": false,
+   "materials": [
+    "clip.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0
+   }
+  },
+  {
+   "id": "F06",
+   "suite": "fast-path",
+   "utterance": "第二段降3dB",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "changed_clip_ids": [
+     "b"
+    ],
+    "clip_fields": {
+     "b": {
+      "gain_db": -3.0
+     }
+    },
+    "rms_delta_db": {
+     "clip": "b",
+     "min": -3.5,
+     "max": -2.5
+    }
+   }
+  },
+  {
+   "id": "F07",
+   "suite": "fast-path",
+   "utterance": "第二段音量提高2dB",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "changed_clip_ids": [
+     "b"
+    ],
+    "clip_fields": {
+     "b": {
+      "gain_db": 2.0
+     }
+    },
+    "rms_delta_db": {
+     "clip": "b",
+     "min": 1.5,
+     "max": 2.5
+    }
+   }
+  },
+  {
+   "id": "F08",
+   "suite": "fast-path",
+   "utterance": "第三段降低4dB",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "changed_clip_ids": [
+     "c"
+    ],
+    "clip_fields": {
+     "c": {
+      "gain_db": -4.0
+     }
+    },
+    "rms_delta_db": {
+     "clip": "c",
+     "min": -4.5,
+     "max": -3.5
+    }
+   }
+  },
+  {
+   "id": "F09",
+   "suite": "fast-path",
+   "utterance": "第一段改成1.5倍速",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "changed_clip_ids": [
+     "a"
+    ],
+    "clip_fields": {
+     "a": {
+      "speed": "3/2"
+     }
+    },
+    "duration": {
+     "value": 5.3333,
+     "tolerance": 0.045
+    }
+   }
+  },
+  {
+   "id": "F10",
+   "suite": "fast-path",
+   "utterance": "给视频加上look.cube这个LUT",
+   "work": false,
+   "materials": [
+    "clip.mkv"
+   ],
+   "attachments": [
+    "look.cube"
+   ],
+   "answers": {},
+   "expect": {
+    "judgments": 0
+   }
+  },
+  {
+   "id": "L01",
+   "suite": "local-revision",
+   "utterance": "第二段换个镜头，其他别动",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "b"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "b",
+       "set": {
+        "source": "D.mkv",
+        "start": 0,
+        "end": 2
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "judgments": 2,
+    "changed_clip_ids": [
+     "b"
+    ],
+    "clip_fields": {
+     "b": {
+      "source_id": "m-d",
+      "start": 0,
+      "end": 2
+     }
+    }
+   }
+  },
+  {
+   "id": "L02",
+   "suite": "local-revision",
+   "utterance": "第二段声音太小了，其他不动",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "b"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "b",
+       "set": {
+        "gain_db": 6
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "judgments": 2,
+    "changed_clip_ids": [
+     "b"
+    ],
+    "clip_fields": {
+     "b": {
+      "gain_db": 6
+     }
+    },
+    "rms_delta_db": {
+     "clip": "b",
+     "min": 5.5,
+     "max": 6.5
+    }
+   }
+  },
+  {
+   "id": "L03",
+   "suite": "local-revision",
+   "utterance": "第一段换成D素材的0到2秒，音乐别动",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "a"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "a",
+       "set": {
+        "source": "D.mkv",
+        "start": 0,
+        "end": 2
+       }
+      }
+     ]
+    },
+    "resolve-scenario": "raven-local-revision"
+   },
+   "expect": {
+    "judgments": 3,
+    "changed_clip_ids": [
+     "a"
+    ],
+    "changed_audio_ids": [],
+    "clip_fields": {
+     "a": {
+      "source_id": "m-d",
+      "start": 0,
+      "end": 2
+     }
+    }
+   }
+  },
+  {
+   "id": "L04",
+   "suite": "local-revision",
+   "utterance": "把结尾那段换成D素材后面的部分",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "c"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "c",
+       "set": {
+        "source": "D.mkv",
+        "start": 2,
+        "end": 4
+       }
+      }
+     ]
+    },
+    "resolve-scenario": "raven-local-revision"
+   },
+   "expect": {
+    "judgments": 3,
+    "changed_clip_ids": [
+     "c"
+    ],
+    "clip_fields": {
+     "c": {
+      "source_id": "m-d",
+      "start": 2,
+      "end": 4
+     }
+    }
+   }
+  },
+  {
+   "id": "L05",
+   "suite": "local-revision",
+   "utterance": "背景音乐小一点，其他别动",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "audio_ids": [
+      "music"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "audio_id": "music",
+       "set": {
+        "gain_db": -6
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "judgments": 2,
+    "changed_clip_ids": [],
+    "changed_audio_ids": [
+     "music"
+    ],
+    "audio_gain_db": {
+     "music": -6
+    }
+   }
+  },
+  {
+   "id": "L06",
+   "suite": "local-revision",
+   "utterance": "第一段换个镜头，字幕别动",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "a"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "a",
+       "set": {
+        "source": "D.mkv",
+        "start": 2,
+        "end": 4
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "judgments": 2,
+    "changed_clip_ids": [
+     "a"
+    ],
+    "changed_caption_ids": [],
+    "clip_fields": {
+     "a": {
+      "source_id": "m-d",
+      "start": 2,
+      "end": 4
+     }
+    }
+   }
+  },
+  {
+   "id": "L07",
+   "suite": "local-revision",
+   "utterance": "第三段声音大一点，别的不要动",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "c"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "c",
+       "set": {
+        "gain_db": 3
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "judgments": 2,
+    "changed_clip_ids": [
+     "c"
+    ],
+    "clip_fields": {
+     "c": {
+      "gain_db": 3
+     }
+    },
+    "rms_delta_db": {
+     "clip": "c",
+     "min": 2.5,
+     "max": 3.5
+    }
+   }
+  },
+  {
+   "id": "L08",
+   "suite": "local-revision",
+   "utterance": "中间那段换成D素材开头的两秒",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "b"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "b",
+       "set": {
+        "source": "D.mkv",
+        "start": 0,
+        "end": 2
+       }
+      }
+     ]
+    },
+    "resolve-scenario": "raven-local-revision"
+   },
+   "expect": {
+    "judgments": 3,
+    "changed_clip_ids": [
+     "b"
+    ],
+    "clip_fields": {
+     "b": {
+      "source_id": "m-d",
+      "start": 0,
+      "end": 2
+     }
+    }
+   }
+  },
+  {
+   "id": "L09",
+   "suite": "local-revision",
+   "utterance": "第二段的字幕改成欢迎回来",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "caption_ids": [
+      "cap-b"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "caption_id": "cap-b",
+       "set": {
+        "text": "欢迎回来"
+       }
+      }
+     ]
+    },
+    "resolve-scenario": "raven-local-revision"
+   },
+   "expect": {
+    "judgments": 3,
+    "changed_clip_ids": [],
+    "changed_caption_ids": [
+     "cap-b"
+    ],
+    "caption_text": {
+     "cap-b": "欢迎回来"
+    }
+   }
+  },
+  {
+   "id": "L10",
+   "suite": "local-revision",
+   "utterance": "第三段太吵了，小声一点，其他保持不变",
+   "work": true,
+   "materials": [
+    "D.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "c"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "c",
+       "set": {
+        "gain_db": -6
+       }
+      }
+     ]
+    },
+    "resolve-scenario": "raven-local-revision"
+   },
+   "expect": {
+    "judgments": 3,
+    "changed_clip_ids": [
+     "c"
+    ],
+    "clip_fields": {
+     "c": {
+      "gain_db": -6
+     }
+    },
+    "rms_delta_db": {
+     "clip": "c",
+     "min": -6.5,
+     "max": -5.5
+    }
+   }
+  }
+ ]
+}

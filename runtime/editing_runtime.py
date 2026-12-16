@@ -39,6 +39,8 @@ TOOL_DIAGNOSTIC_SEQUENCE = ContextVar('editing_tool_diagnostic_sequence', defaul
 CLOCK_OBSERVATIONS = ContextVar('editing_clock_observations', default=None)
 # Per-run trace of external tool processes, written to the receipt as tool_calls.
 TOOL_CALLS = ContextVar('editing_tool_calls', default=None)
+# Set by a plan executor: {'trace_id', 'node_id'} stamped on every receipt the node produces, nested runs included.
+RUN_TRACE = ContextVar('editing_run_trace', default=None)
 
 
 class ContractError(ValueError):
@@ -1490,6 +1492,8 @@ def run(request, directory, tools):
     receipt = {'schema': 'operation-receipt/1', 'runtime_version': VERSION,
                'runtime_sha256': sha256(__file__), 'request_sha256': request_sha256,
                'operation': request.get('operation'), 'started_at': started_at}
+    if RUN_TRACE.get() is not None:
+        receipt['trace'] = dict(RUN_TRACE.get())
     directory_token = RUN_DIRECTORY.set(directory)
     sequence_token = TOOL_DIAGNOSTIC_SEQUENCE.set(0)
     clock_token = CLOCK_OBSERVATIONS.set({})

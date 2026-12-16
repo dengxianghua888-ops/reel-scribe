@@ -15,11 +15,11 @@
 | `atomic/` 目录 | 52 |
 | `workflows/` 场景目录 | 17 |
 | 运行时可派发操作 | 56 |
-| CI 作业 | 6 |
+| CI 作业 | 7 |
 
 运行时可派发操作 = 51 个原子 + 注册表 `runtime_operations` 声明的 5 个支撑操作（`work-delivery`、`host-bridge`、`generation-task`、`model-text`、`model-text-deepseek`）。`atomic/` 比原子条目多出的 1 个是 `generation-task` 适配入口。
 
-CI 范围：库结构与多风格示例校验；免密钥路由评测（Python 3.11 / 3.12 / 3.13）；运行时与独立包回归（Python 3.11 / 3.12 / 3.13）；影视子集测试、离线 TTS 兼容与本地对齐工程回归。CI 不安装 Blender，宿主测试不在 CI 中执行；不调用任何模型 Provider。
+CI 范围：库结构与多风格示例校验；免密钥路由评测（Python 3.11 / 3.12 / 3.13）；运行时与独立包回归（Python 3.11 / 3.12 / 3.13）；端到端竖切（合成素材、脚本化代理，20 个任务各 3 次，只含程序验收）；影视子集测试、离线 TTS 兼容与本地对齐工程回归。CI 不安装 Blender，宿主测试不在 CI 中执行；不调用任何模型 Provider。
 
 优先级沿用架构 v2 阶段 0（测量与冻结，源码仓库 `docs/architecture-v2/06-roadmap.md`）：冻结期间不新增路由入口与模型可见注册项。工程与路由的推进顺序见源码仓库 `docs/architecture-v3/10-roadmap.md`；两者不随插件包分发。
 

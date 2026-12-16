@@ -1,0 +1,231 @@
+"""Batch-3 vertical slice: material brief from files, plan compiler, and whole attempts.
+
+The end-to-end cases use the deterministic synthetic fixture and the scripted agent. They prove the
+program around a model: planning, execution, gates, report honesty and trace linking. They do not
+say anything about how a real edit looks or sounds.
+"""
+import copy
+import json
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+from harness import runtime_bridge
+from harness.evals import vertical, vertical_fixtures
+from harness.intent import material_files, task_spec
+from harness.plan import compile as plan_compile
+
+bridge = runtime_bridge.load()
+FFMPEG = os.environ.get("EDITING_FFMPEG") or shutil.which("ffmpeg")
+needs_media = pytest.mark.skipif(not FFMPEG, reason="FFmpeg not installed")
+
+
+def document():
+    src = {name: {"path": f"/fixture/{name}.mkv", "sha256": "0" * 64} for name in "abc"}
+    return {"schema": "work-document/1",
+            "plan": {"schema": "execution-plan/1", "fps": "25", "width": 160, "height": 90, "fit": "contain", "sources": src,
+                     "clips": [{"id": c, "source_id": c, "start": 0, "end": 2, "gain_db": 0} for c in "abc"]},
+            "captions": {f"cap-{c}": {"clip_id": c, "start": 0.3, "end": 1.0, "text": "x"} for c in "abc"},
+            "caption_style": None,
+            "audio_tracks": {"music": {"source": {"path": "/fixture/music.wav", "sha256": "1" * 64}, "start": 0, "end": 5,
+                                       "anchor_clip_id": "a", "offset": 0, "gain_db": 0}},
+            "style_bindings": {}, "notes": {}}
+
+
+def work():
+    doc = document()
+    return {"store": "/fixture/work.sqlite", "state": {"version": "f" * 64, "document_sha256": bridge.rt.fingerprint(doc),
+                                                      "document": doc}}
+
+
+def spec_for(utterance, *, with_work=True, brief=None):
+    return task_spec.compile_spec(utterance, work={"exists": True} if with_work else None, brief=brief)
+
+
+def material(name, kind="video"):
+    streams = [{"codec_type": "video", "width": 160, "height": 90, "color_primaries": "bt709", "color_transfer": "bt709",
+                "color_space": "bt709", "color_range": "tv"}, {"codec_type": "audio"}] if kind == "video" else []
+    return {"name": name, "ref": {"path": f"/fixture/{name}", "sha256": "2" * 64},
+            "probe": {"duration": 2.0, "streams": streams} if kind == "video" else None,
+            "receipts": [], **({"attachment": True} if kind == "lut" else {})}
+
+
+VIDEO_BRIEF = {"assets": [{"name": "clip.mkv", "kind": "video"}], "relations": {"multicam_groups": []}, "attachments": []}
+
+
+# ---------------------------------------------------------------- compiler (no media)
+
+def test_fast_path_gain_compiles_to_the_work_spine_and_passes_static_checks():
+    plan = plan_compile.compile_plan(spec_for("第二段降3dB"), trace_id="t-1", work=work())
+    assert plan["template"] == "fast-path/timeline-patch" and bridge.plan_check.check(plan) == []
+    ids = [n["id"] for n in plan["nodes"]]
+    assert ids == ["snapshot", "read_work", "render_base", "patch", "propose", "revise", "preview", "gate_constraints",
+                   "commit", "readback", "render_head", "gate_tech", "gate_readback"]
+    patch = plan["nodes"][3]
+    assert patch["params"]["changes"] == [{"clip_id": "b", "set": {"gain_db": -3.0}}]
+    assert patch["params"]["expected_revision"] == bridge.rt.fingerprint(document()["plan"])
+    commit = next(n for n in plan["nodes"] if n["id"] == "commit")
+    assert commit["after"] == ["gate_constraints"] and commit["writes"]["clip_ids"] == ["b"]
+    assert plan["base"]["version"] == "f" * 64 and plan["downgrades"] == []
+
+
+def test_gain_is_relative_to_the_current_gain_and_speed_is_exact():
+    current = work()
+    current["state"]["document"]["plan"]["clips"][1]["gain_db"] = -2
+    plan = plan_compile.compile_plan(spec_for("第二段降3dB"), trace_id="t", work=current)
+    assert plan["nodes"][3]["params"]["changes"][0]["set"] == {"gain_db": -5.0}
+    plan = plan_compile.compile_plan(spec_for("第一段改成1.5倍速"), trace_id="t", work=work())
+    assert plan["nodes"][3]["params"]["changes"][0]["set"] == {"speed": "3/2"}
+
+
+def test_speed_without_the_pinned_helper_selects_atempo_explicitly_and_records_a_downgrade():
+    backend, downgrades = plan_compile.time_stretch_backend(bridge)
+    plan = plan_compile.compile_plan(spec_for("第一段改成1.5倍速"), trace_id="t", work=work())
+    renders = {n["id"]: n["params"] for n in plan["nodes"] if n["op"] == "work-render"}
+    if backend is None:
+        assert plan["downgrades"] == [] and all("audio_backend" not in p for p in renders.values())
+    else:
+        assert backend == {"kind": "ffmpeg-atempo"} and plan["downgrades"] == downgrades
+        assert renders["preview"]["audio_backend"] == renders["render_head"]["audio_backend"] == backend
+        assert "audio_backend" not in renders["render_base"]
+
+
+def test_local_revision_binds_writes_to_the_located_target_and_maps_frozen_objects():
+    spec = spec_for("第一段换成D素材的0到2秒，音乐别动")
+    assert spec["routing"]["decision"] == "route" and spec["scenario"] == "raven-local-revision"
+    plan = plan_compile.compile_plan(spec, trace_id="t", work=work(), materials=[material("D.mkv")])
+    assert plan["template"] == "local-revision" and bridge.plan_check.check(plan) == []
+    assert plan["frozen_targets"]["audio_ids"] == ["music"]
+    assert plan["frozen_notes"] == [{"object": "music", "resolved": True, "ids": ["music"]}]
+    nodes = {n["id"]: n for n in plan["nodes"]}
+    assert nodes["locate"]["kind"] == nodes["choose"]["kind"] == "judgment"
+    assert nodes["commit"]["writes"]["clip_ids"] == {"ref": "locate.clip_ids"}
+    assert nodes["propose"]["params"]["materials"] == {"D.mkv": material("D.mkv")["ref"]}
+    assert nodes["gate_constraints"]["inputs"]["writes"] == {"ref": "locate.writes", "type": "json"}
+    assert {n["intent"] for n in plan["nodes"] if "intent" in n} == {spec["intents"][0]["id"]}
+
+
+def test_frozen_objects_without_an_id_mapping_are_reported_not_guessed():
+    spec = dict(spec_for("第二段换个镜头，其他别动"), frozen=["order", "captions"])
+    targets, notes = plan_compile.frozen_targets(spec, document())
+    assert targets["caption_ids"] == ["cap-a", "cap-b", "cap-c"]
+    assert notes[0]["object"] == "order" and notes[0]["resolved"] is False and "A3" in notes[0]["reason"]
+
+
+def test_media_fast_paths_compile_with_their_gates():
+    lut_spec = spec_for("给视频加上look.cube这个LUT", with_work=False, brief=VIDEO_BRIEF)
+    plan = plan_compile.compile_plan(lut_spec, trace_id="t", materials=[material("clip.mkv"), material("look.cube", "lut")])
+    grade = next(n for n in plan["nodes"] if n["id"] == "grade")
+    assert grade["role"] == "deliverable" and grade["params"]["input_color"]["basis"] == "verified-metadata"
+    assert {a["field"] for a in plan["assumptions"]} == {"interpolation"}
+    assert bridge.plan_check.check(plan) == []
+    frames = plan_compile.compile_plan(spec_for("截取0.5秒和1.5秒的画面", with_work=False, brief=VIDEO_BRIEF),
+                                       trace_id="t", materials=[material("clip.mkv")])
+    assert [n["gate"] for n in frames["nodes"] if n["kind"] == "gate"] == ["A2", "A3", "A4"]
+
+
+@pytest.mark.parametrize("utterance,kwargs,code", [
+    ("在1秒处截一帧", {"materials": []}, "PLAN_MATERIAL_REQUIRED"),
+    ("在1秒处截一帧", {"materials": [material("x.mkv"), material("y.mkv")]}, "PLAN_MATERIAL_AMBIGUOUS"),
+    ("给视频加上look.cube这个LUT", {"materials": [material("clip.mkv")]}, "PLAN_LUT_FILE_REQUIRED"),
+])
+def test_missing_or_ambiguous_inputs_become_questions(utterance, kwargs, code):
+    spec = spec_for(utterance, with_work=False, brief=VIDEO_BRIEF)
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(spec, trace_id="t", **kwargs)
+    assert info.value.code == code and info.value.question
+
+
+def test_segment_outside_the_work_and_blocking_questions_do_not_compile():
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(spec_for("第九段降3dB"), trace_id="t", work=work())
+    assert info.value.code == "PLAN_SEGMENT_NOT_FOUND" and "3 段" in info.value.question
+    blocked = spec_for("帮我处理一下", with_work=False)
+    assert blocked["ask"]["blocking"]
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(blocked, trace_id="t")
+    assert info.value.code == "PLAN_BLOCKED_BY_QUESTION"
+
+
+def test_task_file_is_twenty_tasks_in_two_suites_of_ten():
+    tasks = vertical.load_tasks(Path(__file__).resolve().parents[2] / "evals" / "tasks" / "vertical-slice.json")["tasks"]
+    assert [t["suite"] for t in tasks].count("fast-path") == 10
+    assert [t["suite"] for t in tasks].count("local-revision") == 10
+
+
+# ---------------------------------------------------------------- with media
+
+@pytest.fixture(scope="module")
+def fixture(tmp_path_factory):
+    if not FFMPEG:
+        pytest.skip("FFmpeg not installed")
+    try:
+        vertical_fixtures.find_font()
+    except RuntimeError:
+        pytest.skip("Noto Sans CJK not installed")
+    return vertical_fixtures.build(tmp_path_factory.mktemp("vertical") / "fixture")
+
+
+@needs_media
+def test_material_brief_from_files_measures_with_receipts(fixture, tmp_path):
+    media = fixture["media"]
+    brief, materials = material_files.from_files([media["clip.mkv"]["path"], media["music.wav"]["path"]], tmp_path,
+                                                 attachments=[media["look.cube"]["path"]])
+    assert [a["name"] for a in brief["assets"]] == ["clip.mkv", "music.wav"]
+    assert len(brief["measurement"]["receipts"]) == 4  # inspect + signal scan per media file
+    assert all(json.loads(Path(p).read_text(encoding="utf-8"))["status"] == "SUCCEEDED" for p in brief["measurement"]["receipts"])
+    assert materials[-1] == {"name": "look.cube", "ref": media["look.cube"], "probe": None, "receipts": [], "attachment": True}
+    clip = materials[0]
+    assert clip["probe"]["duration"] == pytest.approx(2.0, abs=0.05) and clip["signals"]["audio_rms_db"]
+
+
+def task(task_id):
+    tasks = vertical.load_tasks(Path(__file__).resolve().parents[2] / "evals" / "tasks" / "vertical-slice.json")
+    return copy.deepcopy(next(t for t in tasks["tasks"] if t["id"] == task_id))
+
+
+@needs_media
+def test_fast_path_attempt_passes_with_linked_trace_and_untouched_fixture(fixture, tmp_path):
+    attempt = vertical.run_attempt(task("F06"), fixture, tmp_path / "a", runtime_bridge.tools(), trace_id="t-f06")
+    assert attempt["passed"], attempt
+    assert attempt["linkage"]["status"] == "passed" and attempt["linkage"]["receipts"] >= 13
+    assert attempt["fixture_unchanged"]["ok"] and attempt["report_problems"] == []
+    report = json.loads((tmp_path / "a" / "acceptance-report.json").read_text(encoding="utf-8"))
+    assert report["status"] == "PROGRAM_ACCEPTANCE_PASSED" and report["gates"]["A5"]["status"] == "not_run"
+    assert report["intents"][0]["completed"] and report["intents"][0]["readback"] == "verified"
+    rms = next(r for r in attempt["expectations"] if r["id"] == "rms_delta_db:b")
+    assert -3.5 <= rms["found"] <= -2.5
+
+
+@needs_media
+def test_local_revision_attempts_replay_identically(fixture, tmp_path):
+    tools = runtime_bridge.tools()
+    first = vertical.run_attempt(task("L01"), fixture, tmp_path / "1", tools, trace_id="t-l01-1")
+    second = vertical.run_attempt(task("L01"), fixture, tmp_path / "2", tools, trace_id="t-l01-2")
+    assert first["passed"] and second["passed"], (first, second)
+    assert first["replay_digest"] == second["replay_digest"]
+    assert first["calls"]["judgments"] == 2 and first["calls"]["model_calls"] == 0
+    same = vertical.picture_difference(tools, first["pictures"]["render_head.video"], second["pictures"]["render_head.video"])
+    assert same["within_tolerance"] and same["max_frame_mean_abs"] <= vertical.PICTURE_FRAME_MEAN_ABS_TOLERANCE
+    edited = vertical.picture_difference(tools, first["pictures"]["render_base.video"], first["pictures"]["render_head.video"])
+    assert not edited["identical"] and not edited["within_tolerance"]  # clip b really changed picture
+
+
+@needs_media
+def test_scripted_agent_naming_a_frozen_target_fails_honestly(fixture, tmp_path):
+    bad = task("L03")  # 音乐别动: the agent edits the music anyway
+    bad["answers"]["locate"] = {"audio_ids": ["music"]}
+    bad["answers"]["choose"] = {"edits": [{"audio_id": "music", "set": {"gain_db": -6}}]}
+    bad["expect"] = {"status": "FAILED"}
+    attempt = vertical.run_attempt(bad, fixture, tmp_path / "a", runtime_bridge.tools(), trace_id="t-frozen")
+    assert attempt["passed"] and attempt["status"] == "FAILED"  # passed = failed exactly as expected
+    assert attempt["failed_node"] == "propose" and "PLAN_FROZEN_TARGET_WRITTEN" in attempt["error"]
+    report = json.loads((tmp_path / "a" / "acceptance-report.json").read_text(encoding="utf-8"))
+    assert not any(i["completed"] for i in report["intents"]) and attempt["report_problems"] == []
+    reply = (tmp_path / "a" / "reply.txt").read_text(encoding="utf-8")
+    assert "未通过" in reply and "已完成" not in reply and attempt["a6"] == "passed"
+    nodes = json.loads((tmp_path / "a" / "run" / "plan-run.json").read_text(encoding="utf-8"))["nodes"]
+    assert {n["id"]: n["status"] for n in nodes}["commit"] == "NOT_RUN"
+    assert vertical_fixtures.unchanged(fixture)["ok"]

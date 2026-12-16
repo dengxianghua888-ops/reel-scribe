@@ -1,0 +1,19 @@
+{
+  "schema": "acceptance-profile/1",
+  "id": "base",
+  "extends": null,
+  "gates": {
+    "A0": "blocking", "A1": "blocking", "A2": "blocking", "A3": "blocking", "A4": "blocking",
+    "A5": "not-run", "A6": "blocking"
+  },
+  "thresholds": {
+    "duration_tolerance_frames": 1,
+    "edge_margin_seconds": 0.12,
+    "frozen_luma_tolerance": 2.0,
+    "frozen_rms_tolerance_db": 0.5,
+    "rms_floor_db": -60
+  },
+  "content_checks": [],
+  "readback": {"work": "work-version read after commit", "outputs": "re-hash every produced file", "render": "bound to the committed version"},
+  "report_fields": {"required": ["task_id", "trace_id", "task_spec_digest", "gates", "intents", "not_run", "cost"]}
+}

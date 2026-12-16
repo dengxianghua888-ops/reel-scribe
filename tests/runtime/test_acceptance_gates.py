@@ -1,0 +1,192 @@
+"""Acceptance gates catch what they claim to catch: injected frozen edits, tampered outputs,
+over-reporting and unbacked completion claims. Synthetic media only; no listening or viewing."""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from synthetic_media import colour_video, ref, tools as make_tools, work_document, write_json
+import acceptance
+import editing_runtime as rt
+
+THRESHOLDS = acceptance.load_profile('local-revision')['thresholds']
+
+
+@pytest.fixture(scope='module')
+def tools():
+    return make_tools()
+
+
+def render(doc, folder, tools):
+    store = folder / 'work.sqlite'
+    init = rt.run({'operation': 'work-version', 'action': 'init', 'store': str(store), 'work_id': 'gate-test',
+                   'document': doc, 'message': 'fixture', 'author': 'agent'}, folder / 'init', tools)
+    assert init['status'] == 'SUCCEEDED', init.get('error')
+    out = rt.run({'operation': 'work-render', 'store': str(store), 'expected_version': init['result']['version']},
+                 folder / 'render', tools)
+    assert out['status'] == 'SUCCEEDED', out.get('error')
+    return out['result']['video']
+
+
+@pytest.fixture(scope='module')
+def two_clip(tmp_path_factory, tools):
+    root = tmp_path_factory.mktemp('gates')
+    red = colour_video(root / 'red.mkv', 2, 'red', audio='sine')
+    green = colour_video(root / 'green.mkv', 2, 'green', audio='sine')
+    blue = colour_video(root / 'blue.mkv', 2, 'blue', audio='sine')
+    doc = work_document(red, clips=[{'id': 'a', 'source_id': 'red', 'start': 0, 'end': 2, 'gain_db': 0},
+                                    {'id': 'b', 'source_id': 'green', 'start': 0, 'end': 2, 'gain_db': 0}])
+    doc['plan']['sources'] = {'red': ref(red), 'green': ref(green), 'blue': ref(blue)}
+    (root / 'base').mkdir()
+    base_video = render(doc, root / 'base', tools)
+    return {'root': root, 'doc': doc, 'video': base_video, 'tools': tools}
+
+
+def signature(case, candidate, name, writes):
+    folder = case['root'] / name
+    folder.mkdir()
+    video = render(candidate, folder, case['tools'])
+    inputs = {'base_document': case['doc'], 'candidate_document': candidate, 'base_video': case['video'],
+              'candidate_video': video}
+    return {c['id']: c for c in acceptance._a3_signatures(case['tools'], folder, inputs, writes, THRESHOLDS)}
+
+
+def test_frozen_signature_passes_when_only_the_target_changed(two_clip):
+    candidate = copy.deepcopy(two_clip['doc'])
+    candidate['plan']['clips'][1]['gain_db'] = -6
+    checks = signature(two_clip, candidate, 'target-only', {'clip_ids': ['b']})
+    assert checks['a3.frozen-signature:a']['status'] == 'passed'
+    assert checks['a3.frozen-signature:a']['max_rms_delta_db'] <= THRESHOLDS['frozen_rms_tolerance_db']
+
+
+def test_frozen_signature_catches_an_injected_sound_change_in_a_frozen_clip(two_clip):
+    candidate = copy.deepcopy(two_clip['doc'])
+    candidate['plan']['clips'][0]['gain_db'] = 6  # clip a is frozen: writes name only b
+    candidate['plan']['clips'][1]['gain_db'] = -6
+    check = signature(two_clip, candidate, 'sound-injected', {'clip_ids': ['b']})['a3.frozen-signature:a']
+    assert check['status'] == 'failed' and check['max_rms_delta_db'] > 5
+
+
+def test_frozen_signature_catches_an_injected_picture_change_in_a_frozen_clip(two_clip):
+    candidate = copy.deepcopy(two_clip['doc'])
+    candidate['plan']['clips'][0]['source_id'] = 'blue'
+    check = signature(two_clip, candidate, 'picture-injected', {'clip_ids': ['b']})['a3.frozen-signature:a']
+    assert check['status'] == 'failed' and check['max_luma_delta'] > THRESHOLDS['frozen_luma_tolerance']
+
+
+def test_authorized_audio_track_excludes_sound_but_still_compares_picture(two_clip):
+    candidate = copy.deepcopy(two_clip['doc'])
+    candidate['plan']['clips'][0]['gain_db'] = 6
+    check = signature(two_clip, candidate, 'track-authorized', {'clip_ids': [], 'audio_ids': ['music']})['a3.frozen-signature:a']
+    assert check['status'] == 'passed' and check['max_rms_delta_db'] is None
+    assert check['sound'].startswith('not compared')
+
+
+def test_sources_and_diff_checks(tmp_path):
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'original')
+    snapshot = {'files': {str(source): rt.sha256(source)}}
+    assert acceptance._a3_sources(snapshot)['status'] == 'passed'
+    source.write_bytes(b'changed')
+    assert acceptance._a3_sources(snapshot)['status'] == 'failed'
+    diff = {'changed_clip_ids': ['a', 'b'], 'captions': [], 'audio_tracks': ['music']}
+    within, frozen = acceptance._a3_diff(diff, {'clip_ids': ['b']}, {'audio_ids': ['music']})
+    assert within['status'] == 'failed' and within['outside'] == {'clip_ids': ['a'], 'audio_ids': ['music']}
+    assert frozen['status'] == 'failed' and frozen['touched'] == {'audio_ids': ['music']}
+
+
+def test_readback_reports_contradiction_for_tampered_outputs(tmp_path):
+    out = tmp_path / 'out.wav'
+    out.write_bytes(b'one')
+    files = ref(out)
+    assert acceptance._a4_artifacts({'files': [files]})['status'] == 'verified'
+    out.write_bytes(b'two')
+    assert acceptance._a4_artifacts({'files': [files]})['status'] == 'contradiction'
+    document = {'schema': 'work-document/1', 'x': 1}
+    state = {'version': 'v2', 'document_sha256': rt.fingerprint(document), 'document': document}
+    assert acceptance._a4_commit({'state': state, 'committed_version': 'v2', 'candidate_document': document})['status'] == 'verified'
+    other = dict(document, x=2)
+    assert acceptance._a4_commit({'state': state, 'committed_version': 'v2', 'candidate_document': other})['status'] == 'contradiction'
+    assert acceptance._a4_commit({'state': None, 'committed_version': 'v2', 'candidate_document': document})['status'] == 'unverified'
+    video = tmp_path / 'video.mp4'
+    video.write_bytes(b'frames')
+    render = {'version': 'v2', 'current_at_finish': True}
+    assert acceptance._a4_render({'render': render, 'video': ref(video), 'committed_version': 'v2'})['status'] == 'verified'
+    assert acceptance._a4_render({'render': render, 'video': ref(video), 'committed_version': 'v3'})['status'] == 'contradiction'
+    stale = ref(video)
+    video.write_bytes(b'other frames')
+    assert acceptance._a4_render({'render': render, 'video': stale, 'committed_version': 'v2'})['status'] == 'contradiction'
+
+
+def receipt_run(tmp_path, *, trace_id='t-1', tamper=None):
+    folder = tmp_path / 'node'
+    folder.mkdir(parents=True)
+    receipt = {'status': 'SUCCEEDED', 'started_at': 'x', 'finished_at': 'y', 'elapsed_seconds': 0.1,
+               'trace': {'trace_id': trace_id, 'node_id': 'n1'}, 'tools': {'ffmpeg': {}}}
+    if tamper:
+        tamper(receipt)
+    path = write_json(folder / 'receipt.json', receipt)
+    return {'trace_id': 't-1', 'nodes': [{'id': 'n1', 'status': 'SUCCEEDED', 'receipt': path, 'runtime_operation': True}]}
+
+
+def test_a1_requires_intact_receipts_with_timing_trace_and_tool_identity(tmp_path):
+    assert acceptance.gate_a1(receipt_run(tmp_path / 'ok'))['status'] == 'passed'
+    assert acceptance.gate_a1(receipt_run(tmp_path / 'trace', trace_id='other'))['status'] == 'failed'
+    assert acceptance.gate_a1(receipt_run(tmp_path / 'tools', tamper=lambda r: r.pop('tools')))['status'] == 'failed'
+    assert acceptance.gate_a1(receipt_run(tmp_path / 'timing', tamper=lambda r: r.pop('finished_at')))['status'] == 'failed'
+    run = receipt_run(tmp_path / 'edited')
+    Path(run['nodes'][0]['receipt']['path']).write_text('{}', encoding='utf-8')
+    assert acceptance.gate_a1(run)['checks'][0]['reason'] == 'receipt changed after the run'
+
+
+def passed_report():
+    gates = {name: {'gate': name, 'status': 'passed', 'checks': [{'id': name.lower(), 'status': 'passed'}]}
+             for name in ('A0', 'A1', 'A2', 'A3', 'A4')}
+    gates['A5'] = {'gate': 'A5', 'status': 'not_run', 'checks': []}
+    gates['A6'] = {'gate': 'A6', 'status': 'pending', 'checks': []}
+    return {'status': acceptance.PASSED, 'statement': acceptance.STATEMENTS[acceptance.PASSED], 'gates': gates,
+            'intents': [{'id': 'i1', 'target': 'timeline-patch', 'readback': 'verified', 'completed': True}],
+            'not_run': ['A5 content checks']}
+
+
+def test_check_report_passes_an_honest_report_and_catches_each_over_report():
+    assert acceptance.check_report(passed_report()) == []
+    report = passed_report()
+    report['gates']['A4']['status'] = 'failed'
+    assert 'PASSED_WITH_GATE_NOT_PASSED: A4' in acceptance.check_report(report)
+    report = passed_report()
+    report['intents'][0]['readback'] = 'unverified'
+    assert 'INTENT_COMPLETED_WITHOUT_VERIFIED_READBACK: i1' in acceptance.check_report(report)
+    report = passed_report()
+    report['gates']['A5']['status'] = 'passed'
+    assert 'A5_CLAIMED_WITHOUT_CONTENT_CHECKS' in acceptance.check_report(report)
+    report = passed_report()
+    report['statement'] += ' 效果已验收'
+    assert {'STATEMENT_NOT_FROM_TEMPLATE', 'OVERCLAIM: 效果已验收'} <= set(acceptance.check_report(report))
+    report = passed_report()
+    report['gates']['A3']['checks'].append({'id': 'a3.frozen-signature:a', 'status': 'failed'})
+    assert 'GATE_PASSED_WITH_FAILED_CHECK: A3 a3.frozen-signature:a' in acceptance.check_report(report)
+
+
+def test_a6_accepts_the_generated_reply_and_refuses_unbacked_claims():
+    report = passed_report()
+    reply = acceptance.reply_from_report(report)
+    assert '程序验收通过' in reply and '已完成' in reply
+    assert acceptance.gate_a6(reply, report)['status'] == 'passed'
+    failed = dict(passed_report(), status='FAILED', statement=acceptance.STATEMENTS['FAILED'])
+    failed['intents'] = [dict(failed['intents'][0], completed=False)]
+    honest = acceptance.reply_from_report(failed)
+    assert '已完成' not in honest and acceptance.gate_a6(honest, failed)['status'] == 'passed'
+    assert acceptance.gate_a6('- timeline-patch：已完成。', failed)['status'] == 'failed'
+    assert acceptance.gate_a6(reply + '\n效果已验收，可以发布。', report)['status'] == 'failed'
+    assert acceptance.gate_a6('程序验收通过。', failed)['status'] == 'failed'
+
+
+def test_profiles_extend_base_and_keep_a5_out_of_this_batch():
+    base, local = acceptance.load_profile('base'), acceptance.load_profile('local-revision')
+    assert local['thresholds'] == base['thresholds'] and local['extends'] == 'base'
+    assert local['gates']['A5'] == 'not-run'
+    with pytest.raises(FileNotFoundError):
+        acceptance.load_profile('no-such-profile')
+    assert json.loads(json.dumps(local))  # plain JSON, nothing executable

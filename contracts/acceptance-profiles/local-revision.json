@@ -1,0 +1,6 @@
+{
+  "schema": "acceptance-profile/1",
+  "id": "local-revision",
+  "extends": "base",
+  "content_checks": ["frozen-interval-signature (A3, programmatic)", "target-improvement (A5, not run in batch 3)"]
+}
