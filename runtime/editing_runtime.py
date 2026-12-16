@@ -23,9 +23,10 @@ import importlib.util
 import sys
 import traceback
 import wave
+from datetime import datetime, timezone
 from fractions import Fraction
 
-VERSION = '0.17.0-dev'
+VERSION = '0.18.0-dev'
 
 # A local batch lock must outlive its controller if a render child is still alive.
 # Context-local inheritance leaves ordinary operations unchanged.
@@ -37,6 +38,26 @@ RUN_DIRECTORY = ContextVar('editing_run_directory', default=None)
 TOOL_DIAGNOSTIC_SEQUENCE = ContextVar('editing_tool_diagnostic_sequence', default=0)
 # Per-run reuse of identical decoded-clock observations (see windowed_mix_clock).
 CLOCK_OBSERVATIONS = ContextVar('editing_clock_observations', default=None)
+# Per-run trace of processes started through owned_process: {'calls': [...], 'omitted': n}.
+# A nested run() records its own calls in its own receipt.
+TOOL_CALLS = ContextVar('editing_tool_calls', default=None)
+TOOL_CALL_LIMIT = 1000
+
+
+def _record_tool_call(command, seconds, exit_code, reason):
+    trace = TOOL_CALLS.get()
+    if trace is None:
+        return
+    if len(trace['calls']) >= TOOL_CALL_LIMIT:
+        trace['omitted'] += 1
+        return
+    argv = [str(part) for part in command] if isinstance(command, (list, tuple)) else [str(command)]
+    # Only the executable name and an argument digest (same canonical JSON as request_sha256):
+    # argv carries local paths. A failed call's full argv is in its tool-termination-N.json.
+    trace['calls'].append({'executable': Path(argv[0]).name if argv else '',
+                           'argv_sha256': fingerprint(argv),
+                           'elapsed_seconds': round(seconds, 3), 'exit_code': exit_code,
+                           'termination_reason': reason})
 
 
 class ContractError(ValueError):
@@ -137,6 +158,7 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False):
     # Decode as UTF-8 regardless of locale; undecodable bytes in tool output
     # (for example container tags) become U+FFFD instead of aborting the run.
     text = {} if binary else {'text': True, 'encoding': 'utf-8', 'errors': 'replace'}
+    started = time.monotonic()
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env,
                             pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True, **text)
     reason = None
@@ -173,6 +195,7 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False):
             stdout, stderr = proc.communicate()
     if binary:
         stderr = (stderr or b'').decode('utf-8', 'replace')
+    _record_tool_call(command, time.monotonic() - started, proc.returncode, reason)
     result = subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
     result.pid = proc.pid
     result.termination_reason = reason
@@ -1410,6 +1433,8 @@ def loaded_runtime_modules(snapshot):
 
 
 def run(request, directory, tools):
+    started_at = datetime.now(timezone.utc)
+    clock = time.monotonic()
     require(isinstance(request, dict), 'REQUEST_OBJECT_REQUIRED')
     # Reject NaN/Infinity or non-JSON values before creating a directory that
     # could never receive a request copy or receipt.
@@ -1422,10 +1447,12 @@ def run(request, directory, tools):
     write_json(directory / 'request.json', request)
     receipt = {'schema': 'operation-receipt/1', 'runtime_version': VERSION,
                'runtime_sha256': sha256(__file__), 'request_sha256': request_sha256,
-               'operation': request.get('operation')}
+               'operation': request.get('operation'),
+               'started_at': started_at.isoformat(timespec='milliseconds')}
     directory_token = RUN_DIRECTORY.set(directory)
     sequence_token = TOOL_DIAGNOSTIC_SEQUENCE.set(0)
     clock_token = CLOCK_OBSERVATIONS.set({})
+    calls_token = TOOL_CALLS.set({'calls': [], 'omitted': 0})
     try:
         snapshot = {}
         try:
@@ -1469,10 +1496,19 @@ def run(request, directory, tools):
             (directory / 'internal-error-traceback.txt').write_text(traceback.format_exc(), encoding='utf-8')
         receipt['artifacts'] = [{'path': str(p.relative_to(directory)), 'sha256': sha256(p), 'bytes': p.stat().st_size}
                                 for p in sorted(directory.rglob('*')) if p.is_file()]
+        # Wall clock for when; monotonic clock for how long. Tool calls are this run's own,
+        # not those of nested runs, which have their own receipts.
+        receipt['finished_at'] = datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+        receipt['elapsed_seconds'] = round(time.monotonic() - clock, 3)
+        trace = TOOL_CALLS.get()
+        receipt['tool_calls'] = trace['calls']
+        if trace['omitted']:
+            receipt['tool_calls_omitted'] = trace['omitted']
         write_json(directory / 'receipt.json', receipt)
         return receipt
 
     finally:
+        TOOL_CALLS.reset(calls_token)
         CLOCK_OBSERVATIONS.reset(clock_token)
         TOOL_DIAGNOSTIC_SEQUENCE.reset(sequence_token)
         RUN_DIRECTORY.reset(directory_token)
