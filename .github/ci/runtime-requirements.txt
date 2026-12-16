@@ -1,0 +1,9 @@
+# Runtime and independent package job (.github/workflows/ci.yml: runtime-and-packages).
+pytest==8.4.2
+ruff==0.16.8
+coverage==7.13.0
+numpy==2.3.5
+Pillow==12.3.0
+pydantic==2.14.1
+PyYAML==6.0.3
+opencolorio==2.6.0

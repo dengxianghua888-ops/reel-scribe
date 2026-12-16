@@ -79,7 +79,7 @@ class BM25:
     def scores(self, query):
         q = Counter(tokens(query))
         out = {}
-        for cid, doc, length in zip(self.ids, self.docs, self.lengths):
+        for cid, doc, length in zip(self.ids, self.docs, self.lengths, strict=True):
             s = 0.0
             for term, qf in q.items():
                 f = doc.get(term)
@@ -121,7 +121,7 @@ class SentenceTransformerEmbedder:
 
 
 def _cos(a, b):
-    return sum(x * y for x, y in zip(a, b))
+    return sum(x * y for x, y in zip(a, b, strict=True))
 
 
 class Retriever:
@@ -133,7 +133,7 @@ class Retriever:
         self._vectors = None
         if embedder is not None:
             try:
-                self._vectors = dict(zip(self.rows, embedder.embed([doc_text(r) for r in self.rows.values()])))
+                self._vectors = dict(zip(self.rows, embedder.embed([doc_text(r) for r in self.rows.values()]), strict=True))
                 self.backend = "bm25+" + getattr(embedder, "model_id", "embedder")
             except Exception:  # fall back to BM25 only
                 self.embedder, self._vectors = None, None

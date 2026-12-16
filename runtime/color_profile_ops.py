@@ -74,7 +74,7 @@ def frame_stats(rgb, lab, chroma):
     colorfulness = math.sqrt(rg.std() ** 2 + yb.std() ** 2) + 0.3 * math.sqrt(rg.mean() ** 2 + yb.mean() ** 2)
     return {
         'pixels': int(len(rgb)),
-        'luma': {'mean': _r(luma.mean()), **{'p%02d' % q: _r(x) for q, x in zip(PERCENTILES, p)}},
+        'luma': {'mean': _r(luma.mean()), **{'p%02d' % q: _r(x) for q, x in zip(PERCENTILES, p, strict=True)}},
         'clipping': {'highlight_channel_ratio': _r((rgb >= HIGHLIGHT_CODE).any(axis=1).mean()),
                      'shadow_crush_ratio': _r((rgb <= SHADOW_CODE).all(axis=1).mean())},
         'lab_mean': {'L': _r(lab[:, 0].mean()), 'a': _r(lab[:, 1].mean()), 'b': _r(lab[:, 2].mean())},
@@ -172,7 +172,7 @@ class PooledStats:
         return {
             'pixels': n,
             'luma': {'mean': _r(self.luma_key_sum / LUMA_KEY_MAX / n),
-                     **{'p%02d' % q: _r(x) for q, x in zip(PERCENTILES, luma)}},
+                     **{'p%02d' % q: _r(x) for q, x in zip(PERCENTILES, luma, strict=True)}},
             'clipping': {'highlight_channel_ratio': _r(self.highlight / n), 'shadow_crush_ratio': _r(self.shadow / n)},
             'lab_mean': {'L': _r(lab_mean[0]), 'a': _r(lab_mean[1]), 'b': _r(lab_mean[2])},
             'chroma': {'mean': _r(self.chroma_sum / n), 'p50': _r(chroma[0]), 'p95': _r(chroma[1])},
@@ -212,7 +212,7 @@ def palette(points, k, transfer='bt1886'):
                 centers[index] = members.mean(axis=0)
     shares = np.bincount(assignment, minlength=k) / len(points)
     rows = [{'lab': {'L': _r(c[0], 3), 'a': _r(c[1], 3), 'b': _r(c[2], 3)}, 'share': _r(s),
-             'display_hex': rgb8_hex_from_lab(c, transfer)} for c, s in zip(centers, shares) if s > 0]
+             'display_hex': rgb8_hex_from_lab(c, transfer)} for c, s in zip(centers, shares, strict=True) if s > 0]
     rows.sort(key=lambda row: -row['share'])
     return {'method': 'k-means in CIELAB; maximin initialization; fixed-stride subsample',
             'requested_colors': k, 'found_colors': len(rows), 'points': int(len(points)),
@@ -250,7 +250,7 @@ def _sample_times(spec, start, end, limit):
                 'COLOR_PROFILE_SAMPLE_FIELDS_INVALID')
         times = [number(t, 'time', 0) for t in spec['times']]
         require(len(times) <= limit, 'COLOR_PROFILE_SAMPLE_LIMIT: %d samples requested, max_samples=%d' % (len(times), limit))
-        require(all(a < b for a, b in zip(times, times[1:])), 'COLOR_PROFILE_TIMES_NOT_INCREASING')
+        require(all(a < b for a, b in zip(times, times[1:], strict=False)), 'COLOR_PROFILE_TIMES_NOT_INCREASING')
     require(times and all(start <= t < end for t in times), 'COLOR_PROFILE_TIME_OUTSIDE_RANGE')
     return times
 

@@ -23,7 +23,7 @@ def compatible(left, right):
     allowed = {'audio_tracks': {'gain_db', 'envelope'}, 'visual_layers': {'rect', 'opacity', 'z'}}
     def same_type(a, b):
         return type(a) is type(b) and (not isinstance(a, list) or
-            len(a) == len(b) and all(same_type(x, y) for x, y in zip(a, b)))
+            len(a) == len(b) and all(same_type(x, y) for x, y in zip(a, b, strict=True)))
     try:
         from audio_ops import validate_work_envelope, envelope_sample_count
         from fractions import Fraction

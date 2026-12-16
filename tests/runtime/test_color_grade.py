@@ -114,7 +114,7 @@ def reference_chain(rgb, ops, strength=1.0, transfer='bt1886'):
             if op['type'] == 'white_balance' and op['preserve_luminance']:
                 scale = 0.2126 * gains[0] + 0.7152 * gains[1] + 0.0722 * gains[2]
                 gains = [g / scale for g in gains]
-            out = [_to_code(_to_linear(c, transfer) * g, transfer) for c, g in zip(out, gains)]  # no clamp at 1
+            out = [_to_code(_to_linear(c, transfer) * g, transfer) for c, g in zip(out, gains, strict=True)]  # no clamp at 1
         elif op['type'] == 'highlight_rolloff':
             white = _to_code(2 ** op['headroom_stops'], transfer)
             if op['mode'] == 'per-channel':
@@ -124,10 +124,10 @@ def reference_chain(rgb, ops, strength=1.0, transfer='bt1886'):
                 scale = _shoulder(peak, op['knee'], white) / peak if peak > op['knee'] else 1.0
                 out = [c * scale for c in out]
         elif op['type'] == 'cdl':
-            sop = [min(max(c * s + o, 0.0), 1.0) ** p for c, s, o, p in zip(out, op['slope'], op['offset'], op['power'])]
+            sop = [min(max(c * s + o, 0.0), 1.0) ** p for c, s, o, p in zip(out, op['slope'], op['offset'], op['power'], strict=True)]
             luma = 0.2126 * sop[0] + 0.7152 * sop[1] + 0.0722 * sop[2]
             out = [min(max(luma + op['saturation'] * (c - luma), 0.0), 1.0) for c in sop]
-    return [min(max(a + strength * (b - a), 0.0), 1.0) for a, b in zip(x, out)]
+    return [min(max(a + strength * (b - a), 0.0), 1.0) for a, b in zip(x, out, strict=True)]
 
 
 ROLLOFF = {'type': 'highlight_rolloff', 'knee': 0.8, 'headroom_stops': 1.0, 'mode': 'max-rgb'}
@@ -556,7 +556,7 @@ def test_layers_apply_in_order_to_exact_frame_ranges(tmp_path):
     up = float(np.clip((48 / 255) ** 2.4 * 2, 0, 1) ** (1 / 2.4) * 255)
     expected = {0: up, 19: up, 20: 255 - up, 24: 255 - up, 25: 255 - 48, 49: 255 - 48, 50: 48, 74: 48}
     measured = _rgb_at(result['video']['path'], list(expected))
-    for (frame, value), rgb in zip(expected.items(), measured):
+    for (frame, value), rgb in zip(expected.items(), measured, strict=True):
         assert abs(rgb.mean() - value) < 3, (frame, rgb, value)
 
 

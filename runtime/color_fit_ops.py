@@ -195,10 +195,10 @@ def _fit_curves(target, ideal, bounds=DEFAULT_BOUNDS):
         ys = np.clip(raw, xs - shift, xs + shift)
         clipped[name] = int(np.sum(ys != raw))
         ys = np.clip(np.maximum.accumulate(ys), 0.0, 1.0)
-        op[name] = [[_r(x, 6), _r(y, 6)] for x, y in zip(xs, ys)]
+        op[name] = [[_r(x, 6), _r(y, 6)] for x, y in zip(xs, ys, strict=True)]
     fitted = target.copy()
     for c, name in enumerate(('red', 'green', 'blue')):
-        px, py = zip(*op[name])
+        px, py = zip(*op[name], strict=True)
         fitted[:, c] = pchip(px, py, target[:, c])
     return op, np.clip(fitted, 0.0, 1.0), {'points_clamped': clipped}
 

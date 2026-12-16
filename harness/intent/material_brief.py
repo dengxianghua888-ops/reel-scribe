@@ -49,7 +49,7 @@ def _audio_features(rms_db):
         return {"silence_ratio": None, "loudness_mean_db": None, "speech_likelihood": None, "music_likelihood": None}
     loud = [v for v in rms_db if v > SILENCE_DB]
     silence = 1 - len(loud) / len(rms_db)
-    flips = sum(1 for a, b in zip(rms_db, rms_db[1:]) if (a > SILENCE_DB) != (b > SILENCE_DB))
+    flips = sum(1 for a, b in zip(rms_db, rms_db[1:], strict=False) if (a > SILENCE_DB) != (b > SILENCE_DB))
     flip_rate = flips / max(1, len(rms_db) - 1)
     spread = statistics.pstdev(loud) if len(loud) > 1 else 0.0
     speech = min(1.0, max(0.0, (min(silence, 0.45) / 0.45) * 0.5 + min(flip_rate / 0.15, 1.0) * 0.3 + min(spread / 8.0, 1.0) * 0.2))
@@ -126,7 +126,7 @@ def build(assets, sync=(), attachments=()):
     briefs = [build_asset(a["name"], a.get("probe"), a.get("signals")) for a in assets]
     kinds = [kind_of(x) for x in attachments]
     return {"schema": "material-brief/1", "assets": briefs, "relations": relations(briefs, sync),
-            "attachments": [{"name": Path(x).name, "kind": k} for x, k in zip(attachments, kinds)]}
+            "attachments": [{"name": Path(x).name, "kind": k} for x, k in zip(attachments, kinds, strict=True)]}
 
 
 def load_priors(path=None):

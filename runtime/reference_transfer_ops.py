@@ -160,7 +160,7 @@ def compose(request, directory, tools):
     require(request['scene']=='software','REFERENCE_COMPOSITION_SOFTWARE_ONLY')
     stages=request['stages']
     require(isinstance(stages,list) and len(stages)==2,'REFERENCE_COMPOSITION_TWO_STAGES_REQUIRED')
-    for stage,mechanism,axis in zip(stages,['result-first','caption-presentation'],['narrative','audiovisual']):
+    for stage,mechanism,axis in zip(stages,['result-first','caption-presentation'],['narrative','audiovisual'], strict=True):
         exact_keys(stage,['reference','items'],['reference','items'])
         require(isinstance(stage['items'],list) and len(stage['items'])==1,'REFERENCE_COMPOSITION_ONE_ITEM_PER_STAGE')
         item=stage['items'][0]

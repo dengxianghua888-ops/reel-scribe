@@ -24,18 +24,30 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/docs-requirements.txt
       - name: Check library structure
         run: python scripts/verify_library.py structure
+      - name: Validate multi-style design examples against their draft schemas
+        run: |
+          python -m pip install -r .github/ci/docs-requirements.txt
+          python docs/multi-style/validate_examples.py > "${RUNNER_TEMP}/multi-style.json" || (cat "${RUNNER_TEMP}/multi-style.json"; exit 1)
   routing-harness:
     # Keyless: no provider calls, no model downloads. Live model checks run only by hand with keys.
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: .github/ci/harness-requirements.txt
       - name: Install test dependencies
-        run: python -m pip install pytest==8.4.2 ruff==0.16.8
+        run: python -m pip install -r .github/ci/harness-requirements.txt
       - name: No credentials or .env files in tracked files
         run: python scripts/check_no_secrets.py > "${RUNNER_TEMP}/secret-scan.json" || (cat "${RUNNER_TEMP}/secret-scan.json"; exit 1)
       - name: Generated capability index and route cases are fresh
@@ -46,37 +58,59 @@ jobs:
       - name: Harness tests (catalog, client, rules, retrieval, routing floor)
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python -m pytest -q tests/harness
+        run: python -m pytest -q tests/harness --durations=25
       - name: Routing baseline report
         run: python scripts/eval_routing.py
-      - name: Check fatal Python errors and unused names in harness
-        run: python -m ruff check harness --select F821,F822,F823,E9,F401,F841
+      - name: Check fatal Python errors, unused names and zip() length intent in harness
+        run: python -m ruff check harness --select F821,F822,F823,E9,F401,F841,B905
   runtime-and-packages:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: .github/ci/runtime-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
+        run: |
+          mkdir -p ~/apt-archives/partial
+          sudo apt-get update
+          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
+          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
       - name: Install test dependencies
-        run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 ruff==0.16.8 pydantic==2.14.1 PyYAML==6.0.3 opencolorio==2.6.0
+        run: python -m pip install -r .github/ci/runtime-requirements.txt
       - name: Runtime and independent package regressions
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python -m pytest -q tests/runtime tests/packaging tests/drama tests/editor_adapters tests/media_import tests/benchmark tests/evaluation_cases --junitxml="${RUNNER_TEMP}/runtime-packaging-junit.xml"
+        run: python -m pytest -q tests/runtime tests/packaging tests/drama tests/editor_adapters tests/media_import tests/benchmark tests/evaluation_cases --durations=25 --junitxml="${RUNNER_TEMP}/runtime-packaging-junit.xml"
       - name: Preserve runtime and packaging JUnit after failures
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: runtime-packaging-junit-attempt-${{ github.run_attempt }}
+          name: runtime-packaging-junit-py${{ matrix.python-version }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/runtime-packaging-junit.xml
           if-no-files-found: warn
-      - name: Check fatal Python errors and unused names in shared runtime and packaging
+      - name: Coverage floor for the seven modules first tested in engineering round 1
+        if: matrix.python-version == '3.13'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          python -m ruff check runtime scripts tests --select F821,F822,F823,E9,F401,F841
-          python -m ruff check tools/editor-adapters --select F821,F822,F823,E9
+          python -m coverage run --branch --include="runtime/multicam_ops.py,runtime/highlight_ops.py,runtime/caption_ops.py,runtime/cue_ops.py,runtime/localization_ops.py,runtime/host_bridge.py,runtime/delivery_ops.py" -m pytest -q tests/runtime/test_multicam_sync.py tests/runtime/test_signal_and_events.py tests/runtime/test_caption_cue_localization.py tests/runtime/test_host_bridge.py tests/runtime/test_work_delivery.py
+          python -m coverage report --fail-under=70
+      - name: Check fatal Python errors, unused names and zip() length intent in shared runtime and packaging
+        run: |
+          python -m ruff check runtime scripts tests --select F821,F822,F823,E9,F401,F841,B905
+          python -m ruff check tools/editor-adapters --select F821,F822,F823,E9,B905
   test:
     runs-on: ubuntu-latest
     defaults:

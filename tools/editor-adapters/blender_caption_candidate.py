@@ -256,7 +256,7 @@ def run(args):
     paths = [Path(args.base).resolve(strict=True), Path(args.edited).resolve(strict=True),
              Path(args.caption_map).resolve(strict=True), Path(args.assets_manifest).resolve(strict=True)]
     expected = [args.base_sha256, args.edited_sha256, args.map_sha256, args.assets_sha256]
-    require(all(digest(p) == h for p, h in zip(paths, expected)), "STALE_INPUT")
+    require(all(digest(p) == h for p, h in zip(paths, expected, strict=True)), "STALE_INPUT")
     require(all(p.stat().st_size <= 10_000_000 for p in paths[2:]), "MAP_SIZE_LIMIT")
     data = json.loads(paths[2].read_text(), object_pairs_hook=unique)
     assets = json.loads(paths[3].read_text(), object_pairs_hook=unique)
@@ -277,7 +277,7 @@ def run(args):
     replacements = {c["id"]: c["after"] for c in changes}
     for row in candidate_rows:
         row["text"] = replacements.get(row["id"], row["text"])
-    require(all(digest(p) == h for p, h in zip(paths, expected)), "INPUT_CHANGED_DURING_READ")
+    require(all(digest(p) == h for p, h in zip(paths, expected, strict=True)), "INPUT_CHANGED_DURING_READ")
     result = {"profile": PROFILE, "status": "REVIEW_CANDIDATE_ONLY", "adopted": False,
               "base_sha256": expected[0], "edited_sha256": expected[1], "map_sha256": expected[2], "assets_manifest_sha256": expected[3],
               "quantization": "nearest frame half-up; original seconds and deltas retained",

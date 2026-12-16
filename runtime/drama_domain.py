@@ -659,9 +659,9 @@ def validate_variant(content, variant):
     if not valid_ranges:
         add('VARIANT_RANGE',leaf_ids,'reveal_range_sec','Expected finite range pairs')
     else:
-        for leaf,rng in zip(leaves,ranges):
+        for leaf,rng in zip(leaves,ranges, strict=True):
             if abs(rng[1]-rng[0]-leaf['estimated_duration_sec'])>1e-6: add('VARIANT_RANGE',[leaf['shot_id']],'reveal_range_sec','Range and duration differ')
-        if any(abs(a[1]-b[0])>1e-6 for a,b in zip(ranges,ranges[1:])): add('VARIANT_RANGE',leaf_ids,'reveal_range_sec','Leaves must be contiguous')
+        if any(abs(a[1]-b[0])>1e-6 for a,b in zip(ranges,ranges[1:], strict=False)): add('VARIANT_RANGE',leaf_ids,'reveal_range_sec','Leaves must be contiguous')
         if source.get('planned_range_sec') and [ranges[0][0],ranges[-1][1]]!=source['planned_range_sec']:
             add('VARIANT_RANGE',[source_id],'reveal_range_sec','Replacement must preserve source range')
     duration=sum(s['estimated_duration_sec'] for s in leaves)

@@ -1,4 +1,5 @@
 """Two declared mechanisms, not real style/semantic acceptance."""
+from contextlib import closing
 import copy,json
 from pathlib import Path
 import pytest
@@ -43,7 +44,7 @@ def test_compiles_in_order_without_commit_or_dead_temporary_dependencies(composi
  assert r['reference_output_presence']=='NOT_EVALUATED'
  assert 'reference-composition-' not in json.dumps(r)
  assert not (out/'prepared-request.json').exists()
- with work_ops.connect(q['store']) as db:s=work_ops.load(db)
+ with closing(work_ops.connect(q['store'])) as db, db:s=work_ops.load(db)
  assert s['document']==doc and s['version']==q['expected_version']
 
 @pytest.mark.parametrize('mutate,error',[
@@ -108,7 +109,7 @@ def test_protection_preserved_and_final_scope_not_inferred(composition,work_case
  candidate=json.loads((out/'candidate.json').read_text())['document']
  assert candidate['evidence_protection']==doc['evidence_protection']
  assert r['stages'][0]['result']['protection_shift']['original_carriers_preserved']
- with work_ops.connect(q['store']) as db:assert work_ops.load(db)['document']==doc
+ with closing(work_ops.connect(q['store'])) as db, db:assert work_ops.load(db)['document']==doc
 
 @pytest.mark.parametrize('field',['captions','plan','notes','audio_tracks'])
 def test_second_compiler_cannot_mutate_content(composition,monkeypatch,field):
@@ -120,12 +121,10 @@ def test_second_compiler_cannot_mutate_content(composition,monkeypatch,field):
  with pytest.raises(rt.ContractError,match='COMPOSITION_CONTENT_CHANGED'):mod.execute(q,out,tools)
  assert not (out/'candidate.json').exists()
 
-def test_actual_libass_layout_evidence_survives_temporary_workspace(composition,monkeypatch):
+def test_actual_libass_layout_evidence_survives_temporary_workspace(composition,monkeypatch,cjk_font):
  import caption_layout
  q,out,tools,doc=composition
- font=Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
- if not font.is_file():
-  fonts=list(Path('/usr/share/fonts').rglob('NotoSansCJK-Regular.ttc'));assert fonts,'CJK font required';font=fonts[0]
+ font=cjk_font
  doc=copy.deepcopy(doc);doc['plan'].update(width=960,height=636)
  doc['caption_style'].update(font={'path':str(font),'sha256':rt.sha256(font)},font_family='Noto Sans CJK SC',font_size=24,margin_v=8)
  init=out.parent/'layout-init';init.mkdir();store=out.parent/'layout.sqlite'

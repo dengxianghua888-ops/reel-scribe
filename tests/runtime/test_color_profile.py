@@ -100,7 +100,7 @@ def test_saturated_patch_and_palette_centers_match_analytic_lab(tmp_path, media)
     assert [round(c['share'], 1) for c in colors] == [0.5, 0.5]
     centers = sorted((c['lab']['L'], c['lab']['a'], c['lab']['b']) for c in colors)
     expected = sorted([lab(red), lab(blue)])
-    assert all(delta_e76(a, b) < 2.0 for a, b in zip(centers, expected))
+    assert all(delta_e76(a, b) < 2.0 for a, b in zip(centers, expected, strict=True))
     shares = result['aggregate']['hue_histogram']['shares']
     assert result['aggregate']['hue_histogram']['chromatic_share'] == pytest.approx(1.0, abs=0.02)
     assert sum(shares) == pytest.approx(1.0, abs=1e-6) and sorted(shares)[-2:] == pytest.approx([0.5, 0.5], abs=0.03)

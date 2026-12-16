@@ -83,6 +83,17 @@ ATOMIC_REQUIREMENTS = {
     'visual-layer-render': ('ffmpeg', 'ffprobe'),
 }
 
+# Runtime operations that a registry entry declares through runtime_operations
+# instead of as an atomic id of their own. Remote providers, host adapters and
+# credentials are never probed here; branches that need them stay conditional.
+SUPPORTING_REQUIREMENTS = {
+    'host-bridge': (),
+    'work-delivery': ('sqlite',),
+    'generation-task': ('sqlite',),
+    'model-text': ('sqlite',),
+    'model-text-deepseek': ('sqlite',),
+}
+
 
 # A request selects one local runtime branch. Missing request data is not a
 # successful branch observation; it is reported as conditional unknown.
@@ -90,11 +101,14 @@ BRANCH_KEYS = {'work-version': 'action', 'work-batch-render': 'action',
                'sync-offset-measure': 'method', 'caption-burn': 'font',
                'work-render': 'document', 'speech-transcribe-local': 'locks',
                'style-recipe-compile': 'recipe.layout_constraints',
-               'style-recipe-preview': 'variants[].recipe.layout_constraints'}
+               'style-recipe-preview': 'variants[].recipe.layout_constraints',
+               'work-delivery': 'action', 'generation-task': 'action',
+               'model-text': 'action', 'model-text-deepseek': 'action'}
 
 
 def _selected_requirements(identifier, request):
-    required = list(ATOMIC_REQUIREMENTS[identifier])
+    required = list(ATOMIC_REQUIREMENTS[identifier] if identifier in ATOMIC_REQUIREMENTS
+                    else SUPPORTING_REQUIREMENTS[identifier])
     unknown = []
     branch = None
     if identifier == 'work-version':
@@ -156,6 +170,26 @@ def _selected_requirements(identifier, request):
             branch = 'strength-derived-cube'
         else:
             branch = 'verified-cube-as-is'
+    elif identifier == 'work-delivery':
+        branch = request.get('action') if request else None
+        if branch in ('select', 'restore'):
+            unknown.append('FFmpeg/ffprobe identity recorded in the selected receipt binding')
+        elif branch not in ('read', 'clear'):
+            unknown.append('action: read, select, restore or clear')
+    elif identifier == 'generation-task':
+        branch = request.get('action') if request else None
+        if branch in ('submit', 'poll', 'cancel'):
+            unknown.append('host-injected provider adapter (none bundled; not probed)')
+        elif branch is None:
+            unknown.append('action: store-only action or submit, poll, cancel')
+    elif identifier in ('model-text', 'model-text-deepseek'):
+        branch = request.get('action') if request else None
+        if identifier == 'model-text' and branch == 'profile-list':
+            required.remove('sqlite')
+        elif branch == 'send-once':
+            unknown.append('provider profile, credential and network (not probed)')
+        elif branch is None:
+            unknown.append('action: ledger-only action or send-once')
     elif identifier == 'color-log-transform' and isinstance(request, dict):
         # A caller's vendor cube replaces the OCIO processor; without a request the OCIO branch is assumed.
         if 'lut' in request and 'ocio' not in request:
@@ -681,7 +715,12 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
     components['audio-time-stretch'] = stretch
     entries = data['entries']
     atomics = {e['id']: e for e in entries if e.get('layer') == 'atomic'}
-    if request is not None and request['operation'] not in atomics:
+    supporting = {}
+    for entry in entries:
+        for operation in entry.get('runtime_operations') or ():
+            if operation not in atomics:
+                supporting.setdefault(operation, entry['id'])
+    if request is not None and request['operation'] not in atomics and request['operation'] not in supporting:
         raise ValueError('REQUEST_LOCAL_ATOMIC_OPERATION_UNKNOWN')
     missing_declarations = sorted(set(atomics) - set(ATOMIC_REQUIREMENTS))
     obsolete_declarations = sorted(set(ATOMIC_REQUIREMENTS) - set(atomics))
@@ -721,6 +760,24 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
                                    'recovery': [components[k]['recovery'] for k in requirements if components[k].get('recovery')]}
         if identifier == 'speech-transcribe-local':
             atomic_rows[identifier]['asr_package_metadata'] = {n: packages[n] for n in ASR_PACKAGES}
+    supporting_rows = {}
+    for identifier in sorted(supporting):
+        if identifier not in SUPPORTING_REQUIREMENTS:
+            supporting_rows[identifier] = {'status': 'UNDECLARED_DEPENDENCIES', 'requirements': [],
+                                           'declared_by': supporting[identifier],
+                                           'recovery': 'Add an explicit dependency profile before declaring this runtime operation.'}
+            continue
+        selected = request if request is not None and request['operation'] == identifier else None
+        profile, unknown, branch = _selected_requirements(identifier, selected)
+        requirements = ('python',) + profile
+        status, observations = _capability_status(requirements, components)
+        if unknown and status == 'DECLARED_DEPENDENCIES_PRESENT_NOT_EXECUTED':
+            status = 'CONDITIONAL_DEPENDENCIES_UNKNOWN'
+        supporting_rows[identifier] = {'status': status, 'requirements': list(requirements),
+                                       'declared_by': supporting[identifier], 'branch': branch,
+                                       'conditional_unknown': unknown, 'observations': observations,
+                                       'recovery': [components[k]['recovery'] for k in requirements
+                                                    if components[k].get('recovery')]}
     complex_rows = {}
     for entry in entries:
         if entry.get('layer') != 'complex':
@@ -740,6 +797,7 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
                                      'unknown_atomic_dependencies': unknown,
                                      'atomic_statuses': states,
                                      'limit': 'Local runtime dependencies only; no generic Agent tool readiness, route, style, host, media, human or production test.'}
+    obsolete_declarations += sorted(set(SUPPORTING_REQUIREMENTS) - set(supporting))
     if obsolete_declarations:
         raise ValueError('OBSOLETE_ATOMIC_PROFILES: ' + ','.join(obsolete_declarations))
     overall = ('BUNDLE_DIAGNOSTIC_IDENTITY_FAILED' if bundle_identity['status'] == 'BUNDLE_DIAGNOSTIC_IDENTITY_FAILED'
@@ -758,6 +816,8 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
             'components': components,
             'optional_package_metadata': packages, 'atomic': atomic_rows, 'complex': complex_rows,
             'missing_atomic_declarations': missing_declarations,
+            'supporting_operations': supporting_rows,
+            'missing_operation_declarations': sorted(set(supporting) - set(SUPPORTING_REQUIREMENTS)),
             'unverified': ['FFmpeg codec/filter availability', 'Pillow/NumPy import and execution',
                            'model inference', 'font rendering and license', 'remote providers',
                            'native host discovery', 'media output and creative quality'],

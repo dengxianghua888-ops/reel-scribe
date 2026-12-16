@@ -52,7 +52,7 @@ def validate(data):
     measurements = data['measurements']
     require(isinstance(measurements, list) and len(source) == len(rows) == len(measurements),
             'ROW_SET_MISMATCH')
-    for a, b, measure in zip(source, rows, measurements):
+    for a, b, measure in zip(source, rows, measurements, strict=True):
         require({k: v for k, v in a.items() if k != 'text'} == {k: v for k, v in b.items() if k != 'text'}
                 and nonspace(a['text']) == nonspace(b['text'])
                 and counts(a['text']) == counts(b['text']), 'SOURCE_CANDIDATE_CHANGED')

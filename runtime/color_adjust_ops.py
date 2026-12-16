@@ -64,8 +64,8 @@ def _direction_checks(steps, before_lab, after_lab):
     """Each non-zero dimension must move the probes in its named direction."""
     np = _numpy()
     names = list(PROBES)
-    b = dict(zip(names, before_lab))
-    a = dict(zip(names, after_lab))
+    b = dict(zip(names, before_lab, strict=True))
+    a = dict(zip(names, after_lab, strict=True))
     chroma = lambda lab: float(np.hypot(lab[1], lab[2]))  # noqa: E731
     sign = lambda x: (float(x) > 0) - (float(x) < 0)  # noqa: E731
     checks = {}
@@ -121,7 +121,7 @@ def adjust(request, directory, tools):
               'probe_effect': {name: {'delta_L': _r(a[0] - b[0]), 'delta_a': _r(a[1] - b[1]), 'delta_b': _r(a[2] - b[2]),
                                       'delta_chroma': _r(np.hypot(a[1], a[2]) - np.hypot(b[1], b[2])),
                                       'delta_e2000': _r(d)}
-                               for name, b, a, d in zip(PROBES, before, after, delta)},
+                               for name, b, a, d in zip(PROBES, before, after, delta, strict=True)},
               'direction_checks': checks, 'direction_basis': 'each dimension alone on the base grade; probe_effect is the combined change',
               'adopted': False,
               'limits': ['Steps are fixed increments on fixed probe colors, not perceptual units; footage response varies.',

@@ -54,7 +54,7 @@ def _curve(points, name):
         x, y = (number(v, name) for v in point)
         require(0 <= x <= 1 and 0 <= y <= 1, 'COLOR_GRADE_VALUE_OUT_OF_RANGE: ' + name)
         pairs.append([x, y])
-    require(all(a[0] < b[0] for a, b in zip(pairs, pairs[1:])), 'COLOR_GRADE_CURVE_X_NOT_INCREASING: ' + name)
+    require(all(a[0] < b[0] for a, b in zip(pairs, pairs[1:], strict=False)), 'COLOR_GRADE_CURVE_X_NOT_INCREASING: ' + name)
     require(pairs[0][0] == 0 and pairs[-1][0] == 1, 'COLOR_GRADE_CURVE_DOMAIN_INCOMPLETE: ' + name)
     return pairs
 
@@ -146,7 +146,7 @@ def normalize(grade):
 
 def _luminance_gains(gains):
     from color_numerics import LUMA_709
-    scale = sum(w * g for w, g in zip(LUMA_709, gains))
+    scale = sum(w * g for w, g in zip(LUMA_709, gains, strict=True))
     return [g / scale for g in gains]
 
 
@@ -155,11 +155,11 @@ def _apply_curves(op, x):
     np = numpy()
     out = x
     if 'master' in op:
-        xs, ys = zip(*op['master'])
+        xs, ys = zip(*op['master'], strict=True)
         out = pchip(xs, ys, out)
     for channel, name in enumerate(('red', 'green', 'blue')):
         if name in op:
-            xs, ys = zip(*op[name])
+            xs, ys = zip(*op[name], strict=True)
             out = out.copy()
             out[:, channel] = pchip(xs, ys, out[:, channel])
     return np.clip(out, 0.0, 1.0)

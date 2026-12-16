@@ -239,13 +239,13 @@ def merge_window_playback(windows, observed_intervals):
             try:
                 check(len(positions) == len(anchors) > 0 and
                       all(str(p).isdecimal() for p in positions) and
-                      all(int(a) < int(b) for a, b in zip(positions, positions[1:])),
+                      all(int(a) < int(b) for a, b in zip(positions, positions[1:], strict=False)),
                       'CROSS_WINDOW_RUN_IDENTITY_UNAVAILABLE')
             except (UnsupportedGroup, ValueError, TypeError) as exc:
                 basis['rejected_groups'].append({'window': wi, 'positions': positions, 'reason': str(exc)})
                 continue
             normalized = []
-            for raw_pos, anchor in zip(positions, anchors):
+            for raw_pos, anchor in zip(positions, anchors, strict=True):
                 pos = str(raw_pos)
                 try:
                     g = normalized_group(local[pos], anchor)
@@ -260,7 +260,7 @@ def merge_window_playback(windows, observed_intervals):
                 basis['rejected_groups'].append({'window': wi, 'positions': positions,
                                                 'reason': 'CROSS_WINDOW_RUN_SAMPLES_INCONSISTENT'})
                 continue  # Valid groups remain usable singly, not as a claimed run.
-            edges.update((a['position'], b['position']) for a, b in zip(normalized, normalized[1:])
+            edges.update((a['position'], b['position']) for a, b in zip(normalized, normalized[1:], strict=False)
                          if a is not None and b is not None)
 
     # Do not let a contradictory duplicate be hidden by a later valid window.
@@ -356,7 +356,7 @@ def playback_clock(observed_intervals, observation, blocks, *, stream_index,
                 check(pos not in packet_groups, 'INTERLEAVED_OR_REPEATED_BLOCK_POSITION')
                 positions.append(pos)
             packet_groups.setdefault(pos, []).append(p)
-        check(all(int(a) < int(b) for a, b in zip(positions, positions[1:])),
+        check(all(int(a) < int(b) for a, b in zip(positions, positions[1:], strict=False)),
               'NONMONOTONE_BLOCK_POSITION')
         check(all(str(f.get('pkt_pos')) in packet_groups for f in frames), 'FRAME_POSITION_MISMATCH')
         for f in frames:
@@ -390,13 +390,13 @@ def playback_clock(observed_intervals, observation, blocks, *, stream_index,
                     frame_keys.append(key)
                     sample_by_key[key] = f['nb_samples']
                 check(Counter(packet_keys) == Counter(frame_keys), 'PACKET_FRAME_NOT_BIJECTIVE')
-                check(all(b['pts'] == a['pts']+a['duration'] for a, b in zip(ps, ps[1:])),
+                check(all(b['pts'] == a['pts']+a['duration'] for a, b in zip(ps, ps[1:], strict=False)),
                       'INTERNAL_PACKET_CLOCK_UNEXPLAINED')
                 samples = [sample_by_key[k] for k in packet_keys]
                 # Reject unexplained packet-duration estimates, including a
                 # metadata duration larger than the decoded sample duration.
                 check(all(Fraction(p['duration']) == Fraction(n, sample_rate)//tick
-                          for p, n in zip(ps, samples)), 'PACKET_DURATION_NOT_SAMPLE_FLOOR')
+                          for p, n in zip(ps, samples, strict=True)), 'PACKET_DURATION_NOT_SAMPLE_FLOOR')
                 tracks.add(proof['track_number'])
                 g = {'position': pos, 'anchor': ps[0]['pts']*tick,
                      'samples': sum(samples), 'sample_counts': samples,

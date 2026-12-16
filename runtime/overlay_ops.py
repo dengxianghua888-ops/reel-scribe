@@ -98,11 +98,12 @@ def composite(q,directory,tools):
         '-movflags','+faststart',str(output)])
     after=video_info({'path':str(output),'sha256':sha256(output)},tools)
     require(after['frames']==n and after['fps']==fps and
-            all(abs(a-b)<.00001 for a,b in zip(base['clock'],after['clock'])),'OVERLAY_FRAME_CLOCK_CHANGED')
+            len(base['clock'])==len(after['clock']) and
+            all(abs(a-b)<.00001 for a,b in zip(base['clock'],after['clock'], strict=True)),'OVERLAY_FRAME_CLOCK_CHANGED')
     require((after['video']['width'],after['video']['height'])==(v['width'],v['height']),'OVERLAY_BASE_GEOMETRY_CHANGED')
     before_audio=[s for s in base['media']['streams'] if s['codec_type']=='audio'];after_audio=[s for s in after['media']['streams'] if s['codec_type']=='audio']
     require(len(before_audio)==len(after_audio),'OVERLAY_AUDIO_COUNT_CHANGED');checks=[]
-    for i,(a,b) in enumerate(zip(before_audio,after_audio)):
+    for i,(a,b) in enumerate(zip(before_audio,after_audio, strict=True)):
         require(all(a.get(k)==b.get(k) for k in ['codec_name','sample_rate','channels']),'OVERLAY_AUDIO_FORMAT_CHANGED')
         def coded(path):return exec_tool([tools.binary('ffmpeg'),'-v','error','-i',path,'-map',f'0:a:{i}','-c:a','copy','-f','hash','-hash','sha256','-']).stdout.strip()
         before=coded(base['asset']['path']);require(before==coded(str(output)),'OVERLAY_AUDIO_PAYLOAD_CHANGED');checks.append({'index':i,'coded_hash':before})

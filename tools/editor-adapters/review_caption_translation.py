@@ -124,11 +124,11 @@ def build(args):
     paths = [Path(args.source_map).resolve(strict=True), Path(args.draft).resolve(strict=True),
              Path(args.font).resolve(strict=True)]
     expected = [args.source_sha256, args.draft_sha256, args.font_sha256]
-    source, draft = [read_pinned_json(p, h) for p, h in zip(paths[:2], expected[:2])]
+    source, draft = [read_pinned_json(p, h) for p, h in zip(paths[:2], expected[:2], strict=True)]
     font_bytes = layout.capture_pinned_font(paths[2], expected[2])
     result = review(source, draft, font_bytes, fps=args.fps, frame_end=args.frame_end,
                     minimum=args.minimum_size, maximum=args.maximum_size)
-    require(all(contract.digest(p) == h for p, h in zip(paths, expected)), 'INPUT_CHANGED_DURING_READ')
+    require(all(contract.digest(p) == h for p, h in zip(paths, expected, strict=True)), 'INPUT_CHANGED_DURING_READ')
     result['source_map_sha256'], result['draft_sha256'] = expected[:2]
     result['font'] = {'path': str(paths[2]), 'sha256': expected[2], 'face_index': 0}
     contract.write_candidate(args.output, result)

@@ -1,4 +1,5 @@
 """Real SQLite, synthetic Work metadata; no provider or media quality claims."""
+from contextlib import closing
 import json
 import sqlite3
 import sys
@@ -49,7 +50,7 @@ def invoke(batch, action):
 
 
 def queue_state(folder):
-    with sqlite3.connect(folder / 'queue.sqlite') as db:
+    with closing(sqlite3.connect(folder / 'queue.sqlite')) as db, db:
         return [db.execute('SELECT * FROM ' + table + ' ORDER BY 1').fetchall()
                 for table in ['metadata', 'jobs', 'attempts']]
 

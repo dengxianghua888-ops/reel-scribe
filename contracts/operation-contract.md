@@ -91,6 +91,13 @@ caption-burn 的 cues 使用输出时间，字段为 start/end/text，可选非�
 
 每个运行写 request.json 与 receipt.json，绑定代码版本/哈希、工具二进制哈希、请求指纹、实际产物哈希、成功或错误。含 NaN/Infinity 等非 JSON 值的请求在创建目录前以 `REQUEST_JSON_INVALID` 拒绝；运行中出现未归类的实现缺陷时，仍写 FAILED receipt（`INTERNAL_ERROR: <类型>`、`internal_error: true`）与 `internal-error-traceback.txt`，不留下只有请求的目录。调用方提供的 JSON 控制文件（标记、同步证据、本地化源稿、ASR 锁）按同一有界缓冲完成哈希与解析，不再按路径二次读取。静帧输入同样从已哈希的缓冲解码。单次运行内，对同一已验证内容 SHA、路径、观察窗口与工具实例的解码时钟观察可复用（例如 timeline-patch 的基线与修订计划）；复用不跨来源消费绑定、嵌套运行或不同 ffprobe，来源字节变化仍先在 SHA 检查处失败。SUCCEEDED 只说明该原子操作完成；技术 QC 即使全部通过也返回交付 DEGRADED，因为内容/画面/听检尚未完成。
 
+从 runtime `0.18.0-dev` 起，receipt 追加计时与工具调用轨迹（只加字段，旧回执保持可读）：
+
+- `started_at`、`finished_at`：UTC 时间，ISO 8601，以 `Z` 结尾；`elapsed_seconds`：本次运行的单调时钟耗时（秒）。
+- `tool_calls[]`：本次运行启动的每个外部进程一条，含 `executable`（可执行文件名）、`argv_sha256`（参数列表的规范 JSON 哈希，不记录参数原文）、`elapsed_seconds`、`exit_code`、`termination_reason`（`cancelled`、`timeout`、`signal-N`、`spawn-failed`，未观察到退出时为 `exit-not-observed`，正常结束为 `null`）。嵌套运行（如批量任务的子运行）各记各的轨迹，父运行的 `elapsed_seconds` 包含子运行。
+- 所有外部进程都经同一入口启动：独立进程组、继承本次运行的锁描述符、标准输入为空（不会读到 MCP 的请求流）。原始帧和采样解码与其他 FFmpeg 调用一样支持取消、超时和 `tool-termination-N.json` 诊断；失败记为 `TOOL_FAILED`，不再落成 `INTERNAL_ERROR`。
+- 计时是本机观察值，不是性能承诺；`scripts/report_benchmark.py` 对缺少这些字段的旧回执仍报 `NOT_RECORDED`，不从文件修改时间推断。
+
 技术 QC 的 expected 显式给出 duration、duration_tolerance、width、height、audio_required，并真实完整解码。当前不检测黑帧、静音、峰值、口型或内容错误，不能声称这些检查已通过。
 
 高光相关操作 `media-signal-scan` 与 `event-plan-compile` 见 [高光观察与事件合同](highlight-contract.md)。

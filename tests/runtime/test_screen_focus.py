@@ -91,7 +91,7 @@ def test_changed_source_no_success_map(case):
 def test_real_display_and_source_requests_decode_equally(tmp_path,display_dims,crop,box,thickness):
     source=tmp_path/'source.mp4'
     subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=360x180:rate=10:duration=1','-f','lavfi','-i','sine=frequency=600:duration=1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',str(source)],check=True)
-    q={'operation':'screen-focus','source':{'path':str(source),'sha256':rt.sha256(source)},'crop':dict(zip(['x','y','width','height'],crop)),'output':{'width':240,'height':120},'highlights':[{'start':0,'end':.8,'box':dict(zip(['x','y','width','height'],box)),'thickness':thickness,'color_rgb':'FFAA00'}],
+    q={'operation':'screen-focus','source':{'path':str(source),'sha256':rt.sha256(source)},'crop':dict(zip(['x','y','width','height'],crop, strict=True)),'output':{'width':240,'height':120},'highlights':[{'start':0,'end':.8,'box':dict(zip(['x','y','width','height'],box, strict=True)),'thickness':thickness,'color_rgb':'FFAA00'}],
        'coordinate_space':{'kind':'display','width':display_dims[0],'height':display_dims[1],'source_width':360,'source_height':180}}
     manual=copy.deepcopy(q);manual.pop('coordinate_space')
     from fractions import Fraction

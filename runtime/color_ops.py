@@ -46,12 +46,11 @@ def _rgb_frames(path,indices,width,height,rng,tools):
     Point sampling (no averaging) keeps each analysis pixel a real source pixel, so a
     nonlinear LUT can be predicted per pixel; averaging first does not commute with it.
     """
-    import subprocess
     from editing_runtime import require
     picks='+'.join('eq(n,%d)'%i for i in indices)  # single quotes protect the commas
     vf=(f"select='{picks}',scale={width}:{height}:flags=neighbor:in_color_matrix=bt709:in_range={rng}:out_range=pc,format=rgb24")
-    raw=subprocess.run([tools.binary('ffmpeg'),'-v','error','-i',str(path),'-vf',vf,'-fps_mode','passthrough',
-                        '-f','rawvideo','-pix_fmt','rgb24','-'],capture_output=True,check=True,timeout=600).stdout
+    raw=tools.ff_bytes(['-i',str(path),'-vf',vf,'-fps_mode','passthrough',
+                        '-f','rawvideo','-pix_fmt','rgb24','-'])
     size=width*height*3
     require(len(raw)==size*len(indices),'COLOR_READBACK_DECODE_INCOMPLETE')
     return [raw[k*size:(k+1)*size] for k in range(len(indices))]
@@ -238,7 +237,7 @@ def apply_lut(request,directory,tools):
     tools.ff(['-i',asset['path'],'-vf',filters,'-map','0:v:0','-map','0:a?','-r',str(fps),'-fps_mode','cfr',
               '-c:v','libx264','-crf','18','-preset','medium','-c:a','copy','-colorspace','bt709','-color_trc',trc,'-color_primaries','bt709','-color_range','tv','-movflags','+faststart','graded.mp4'],cwd=directory)
     after=tools.probe(output);av=next(s for s in after['streams'] if s['codec_type']=='video');out_times=frame_clock(output,tools)
-    require(len(out_times)==len(times) and all(abs(a-b)<=.00001 for a,b in zip(times,out_times)),'COLOR_FRAME_CLOCK_CHANGED')
+    require(len(out_times)==len(times) and all(abs(a-b)<=.00001 for a,b in zip(times,out_times, strict=True)),'COLOR_FRAME_CLOCK_CHANGED')
     require(av['width']==video['width'] and av['height']==video['height'],'COLOR_GEOMETRY_CHANGED')
     require(av.get('pix_fmt')==out_fmt,'COLOR_OUTPUT_PIXEL_FORMAT_CHANGED')
     requested_output=expected|{'color_range':'tv'}
@@ -249,7 +248,7 @@ def apply_lut(request,directory,tools):
     audio_after=[s for s in after['streams'] if s['codec_type']=='audio']
     require(len(audio_before)==len(audio_after),'COLOR_AUDIO_STREAM_COUNT_CHANGED')
     audio_checks=[]
-    for i,(a,b) in enumerate(zip(audio_before,audio_after)):
+    for i,(a,b) in enumerate(zip(audio_before,audio_after, strict=True)):
         require(all(a.get(k)==b.get(k) for k in ['codec_name','sample_rate','channels']),'COLOR_AUDIO_FORMAT_CHANGED')
         def coded_hash(path):
             return exec_tool([tools.binary('ffmpeg'),'-v','error','-i',str(path),'-map',f'0:a:{i}',

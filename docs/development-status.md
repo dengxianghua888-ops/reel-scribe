@@ -2,7 +2,30 @@
 
 该快照供阅读、实验和有界接入，不是稳定发行或整库验收声明。
 
-2026-10-25增量：新增实验性[剧情工作流W17](../workflows/raven-drama-production/SKILL.md)、最小领域合同、确定性校验/上下文/修改影响及现有Work附件绑定。原有51条记录保持兼容，当前注册为52条；下面的历史验收统计不据此改分。剧情完整样例为设计候选；实际静帧预演仍有插画目标偏差和可靠听检缺口，AAC有界修订与f32冻结只是独立研究产物，未并入通用`work-render`。具体方法与验证边界见[媒体质量](../workflows/raven-drama-production/references/media-quality-and-revision.md)。
+## 当前工程事实
+
+只记录可由仓库文件核对的工程事实，由 `tests/packaging/test_status_facts.py` 与注册表、目录和 CI 配置逐项比对；不含验收结论。
+
+| 项目 | 数值 |
+|---|---|
+| 注册条目 | 69 |
+| 原子条目 | 51 |
+| 复杂场景条目 | 17 |
+| Agent 适配条目 | 1 |
+| `atomic/` 目录 | 52 |
+| `workflows/` 场景目录 | 17 |
+| 运行时可派发操作 | 56 |
+| CI 作业 | 6 |
+
+运行时可派发操作 = 51 个原子 + 注册表 `runtime_operations` 声明的 5 个支撑操作（`work-delivery`、`host-bridge`、`generation-task`、`model-text`、`model-text-deepseek`）。`atomic/` 比原子条目多出的 1 个是 `generation-task` 适配入口。
+
+CI 范围：库结构与多风格示例校验；免密钥路由评测（Python 3.11 / 3.12 / 3.13）；运行时与独立包回归（Python 3.11 / 3.12 / 3.13）；影视子集测试、离线 TTS 兼容与本地对齐工程回归。CI 不安装 Blender，宿主测试不在 CI 中执行；不调用任何模型 Provider。
+
+优先级沿用架构 v2 阶段 0（测量与冻结，源码仓库 `docs/architecture-v2/06-roadmap.md`）：冻结期间不新增路由入口与模型可见注册项。工程与路由的推进顺序见源码仓库 `docs/architecture-v3/10-roadmap.md`；两者不随插件包分发。
+
+以下各段是 2026-09-27 快照及其后增量的原始记录，保持原文。
+
+2026-10-25增量：新增实验性[剧情工作流W17](../workflows/raven-drama-production/SKILL.md)、最小领域合同、确定性校验/上下文/修改影响及现有Work附件绑定。原有51条记录保持兼容，当时注册为52条；下面的历史验收统计不据此改分。剧情完整样例为设计候选；实际静帧预演仍有插画目标偏差和可靠听检缺口，AAC有界修订与f32冻结只是独立研究产物，未并入通用`work-render`。具体方法与验证边界见[媒体质量](../workflows/raven-drama-production/references/media-quality-and-revision.md)。
 
 当前内部权威 portfolio v0.48 记录 46/112 项出口、0/7 全局门槛，冻结权重得分 25.25/100。它是原验收模型中的证据统计，不是代码完成率。完整机制／效果评测和真人同作品修改链仍未验收。本仓库没有分发完整原始证据，读者可独立运行的范围以源码和实际依赖为准。
 

@@ -1,4 +1,5 @@
 """Real synthetic FFmpeg plumbing; no content, listening or semantic acceptance."""
+from contextlib import closing
 import copy
 import json
 from pathlib import Path
@@ -15,11 +16,10 @@ import shared_timeline
 
 
 @pytest.fixture
-def case(base_case):
+def case(base_case, cjk_font):
     c=base_case;doc=copy.deepcopy(c['document'])
     doc['plan']['clips'][0]['mute']=False
-    font=Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
-    if not font.is_file():pytest.skip('CJK fixture font unavailable')
+    font=cjk_font
     doc['captions']={'label':{'clip_id':'one','start':0,'end':.2,'text':'测试'}}
     doc['caption_style']={'font':{'path':str(font),'sha256':rt.sha256(font)},'font_family':'Noto Sans CJK SC','font_size':12,'margin_v':4,'color_rgb':'FFFFFF'}
     c['store']=c['root']/'caption.sqlite';folder=c['root']/'caption-init';folder.mkdir()
@@ -179,7 +179,7 @@ def test_post_timeline_presentation_runs_independently_and_matches_baseline(case
         for stream in ['video','audio']:
             assert decoded(shared['video']['path'],stream)==decoded(baseline['result']['video']['path'],stream)
     assert decoded(outputs[0],'audio' if kind=='audio' else 'video')!=decoded(outputs[1],'audio' if kind=='audio' else 'video')
-    with work_ops.connect(str(case['store'])) as db:assert work_ops.load(db)['document']==doc
+    with closing(work_ops.connect(str(case['store']))) as db, db:assert work_ops.load(db)['document']==doc
     (case['root']/'blue.mp4').write_bytes(b'changed independent layer source')
     rejected=run(case,'changed-layer-source')
     assert all(e['action']=='PREVIEW_VALIDATION_FAILED' for e in rejected['events'])

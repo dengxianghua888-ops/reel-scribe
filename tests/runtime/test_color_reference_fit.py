@@ -94,7 +94,7 @@ def test_histogram_matching_fits_monotone_channel_curves(tmp_path, target):
     assert op['type'] == 'curves' and set(op) == {'type', 'red', 'green', 'blue'}
     for name in ('red', 'green', 'blue'):
         ys = [y for _, y in op[name]]
-        assert all(a <= b for a, b in zip(ys, ys[1:]))
+        assert all(a <= b for a, b in zip(ys, ys[1:], strict=False))
     mid = dict((x, y) for x, y in op['red'])[0.5]
     assert abs(mid - 0.5 ** 0.8) < 0.005  # red lifted like the reference's x**0.8
     distances = result['distances_to_reference']

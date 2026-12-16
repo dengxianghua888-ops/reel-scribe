@@ -153,7 +153,7 @@ def _refine(request):
     options={x['id']:x for x in base['options']};seen=set();directions=set();anchors=[];unsupported=False
     observations=request['observations']
     require(isinstance(observations,list) and len(observations)==len(ratings),'RECOMMENDATION_OBSERVATION_REQUIRED')
-    for rating,observation in zip(ratings,observations):
+    for rating,observation in zip(ratings,observations, strict=True):
         exact_keys(rating,['id','option_sha256','dimension','verdict','reason'],['id','option_sha256','dimension','verdict','reason'])
         ident=rating['id'];require(isinstance(ident,str) and ident in options and ident not in seen,'RECOMMENDATION_OPTION_UNKNOWN_OR_DUPLICATE');seen.add(ident)
         option=options[ident]

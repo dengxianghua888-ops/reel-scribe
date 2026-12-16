@@ -1,4 +1,5 @@
 """Exercise advertised tools, side effects and recovery through real MCP stdio."""
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -144,7 +145,7 @@ class McpRequestTests(unittest.TestCase):
             self.assertEqual(receipt['operation'], 'generation-task')
             self.assertEqual(receipt['result']['limit_micros'], 1000000)
             self.assertEqual(json.loads((work / 'request.json').read_text()), arguments['request'])
-            with sqlite3.connect(store) as db:
+            with closing(sqlite3.connect(store)) as db, db:
                 self.assertEqual(db.execute('SELECT budget_key, limit_micros, spent_micros FROM budgets').fetchall(),
                                  [('mcp-test', 1000000, 0)])
             before = self.snapshot(directory)

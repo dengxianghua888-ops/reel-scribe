@@ -107,7 +107,7 @@ def compile_localization(request, directory, tools):
         mapping.append(row);covered.update(uids)
     require(covered|set(omitted)==set(units),'SOURCE_COVERAGE_INCOMPLETE')
     ordered=sorted(mapping,key=lambda x:(x['output_window'][0],x['output_window'][1]))
-    require(all(a['output_window'][1]<=b['output_window'][0] for a,b in zip(ordered,ordered[1:])),'OVERLAPPING_TARGET_CUES')
+    require(all(a['output_window'][1]<=b['output_window'][0] for a,b in zip(ordered,ordered[1:], strict=False)),'OVERLAPPING_TARGET_CUES')
     # Repeated unit IDs permit split translation. They do not assert semantic completeness.
     require(isinstance(tr['literal_locks'],list),'LITERAL_LOCKS_REQUIRED')
     lock_ids=set()

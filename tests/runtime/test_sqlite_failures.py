@@ -1,4 +1,5 @@
 """Ledger errors are recoverable domain failures; no remote provider involved."""
+from contextlib import closing
 import sqlite3
 import sys
 from pathlib import Path
@@ -30,7 +31,7 @@ def test_locked_store_is_domain_failure(tmp_path, monkeypatch, store, error):
         kwargs['timeout'] = 0.01
         return connect(*args, **kwargs)
     monkeypatch.setattr(sqlite3, 'connect', fast_connect)
-    with connect(path) as holder:
+    with closing(connect(path)) as holder, holder:
         holder.execute('BEGIN EXCLUSIVE')
         with pytest.raises(error, match='STORE_ERROR'):
             store(path)

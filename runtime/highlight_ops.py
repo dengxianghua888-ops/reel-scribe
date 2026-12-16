@@ -18,7 +18,7 @@ def metadata_rows(path,max_rows):
             try:value=float(value)
             except ValueError:continue
             current[key]=value if math.isfinite(value) else None
-    require(all(a['time']<b['time'] for a,b in zip(rows,rows[1:])),'MEASUREMENT_TIME_NOT_INCREASING')
+    require(all(a['time']<b['time'] for a,b in zip(rows,rows[1:], strict=False)),'MEASUREMENT_TIME_NOT_INCREASING')
     return rows
 
 
@@ -48,7 +48,7 @@ def signal_scan(request,directory,tools):
         result['video']={'config':cfg,'frames':rows,'frame_count':len(rows),'all_decoded_frames_in_requested_interval':True,
             'threshold_crossings':[r['time'] for r in rows if r['mean_absolute_luma_delta'] is not None and r['mean_absolute_luma_delta']>=threshold],
             'first_pts':rows[0]['time'],'last_pts':rows[-1]['time'],
-            'max_pts_gap':max((y['time']-x['time'] for x,y in zip(rows,rows[1:])),default=None),
+            'max_pts_gap':max((y['time']-x['time'] for x,y in zip(rows,rows[1:], strict=False)),default=None),
             'scope':'Every decoded frame measured after spatial downscale. Not object detection, motion tracking, highlight ranking or proof of no missed event. First frame has no cross-boundary delta.'}
     if request['audio'] is not None:
         cfg=request['audio'];exact_keys(cfg,['sample_rate','window_samples','rms_threshold_db'],['sample_rate','window_samples','rms_threshold_db'])

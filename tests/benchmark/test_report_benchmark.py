@@ -99,3 +99,43 @@ def test_plan_replaced_after_artifact_check_rejected(tmp_path, monkeypatch):
         return h
     monkeypatch.setattr(b,'sha',swapped)
     with pytest.raises(ValueError,match='ARTIFACT_SIZE|HASH_MISMATCH'):b.report(tmp_path,[ref])
+
+
+def timed_fixture(tmp_path, name, elapsed, calls):
+    p = tmp_path / name
+    p.write_text(json.dumps({'schema': 'operation-receipt/1', 'operation': 'media-inspect', 'status': 'SUCCEEDED',
+                             'runtime_version': '0.18.0-dev', 'artifacts': [], 'result': {},
+                             'elapsed_seconds': elapsed, 'tool_calls': calls}))
+    return {'path': str(p), 'sha256': b.sha(p)}
+
+
+def call(executable, elapsed=0.5, code=0):
+    return {'executable': executable, 'argv_sha256': '0' * 64, 'elapsed_seconds': elapsed,
+            'exit_code': code, 'termination_reason': None}
+
+
+def test_timed_receipts_report_elapsed_and_tool_calls(tmp_path):
+    refs = [timed_fixture(tmp_path, 'a.json', 1.25, [call('ffprobe'), call('ffmpeg'), call('ffmpeg')]),
+            timed_fixture(tmp_path, 'b.json', 0.75, [call('ffprobe')])]
+    r = b.report(tmp_path, refs)
+    assert r['elapsed_seconds'] == 2.0
+    assert r['ffmpeg_invocations'] == 2
+    assert r['tool_calls_by_executable'] == {'ffprobe': 2, 'ffmpeg': 2}
+    assert r['timing_coverage'] == {'receipts': 2, 'with_elapsed': 2, 'with_tool_calls': 2}
+    assert r['evidence'][0]['tool_calls']['count'] == 3
+
+
+def test_mixed_old_and_new_receipts_stay_not_recorded(tmp_path):
+    refs = [timed_fixture(tmp_path, 'new.json', 1.0, [call('ffmpeg')]), fixture(tmp_path)]
+    r = b.report(tmp_path, refs)
+    assert r['elapsed_seconds'] == r['ffmpeg_invocations'] == r['tool_calls_by_executable'] == 'NOT_RECORDED'
+    assert r['timing_coverage'] == {'receipts': 2, 'with_elapsed': 1, 'with_tool_calls': 1}
+    assert r['evidence'][1]['elapsed_seconds'] == 'NOT_RECORDED'
+    assert r['evidence'][1]['runtime_version'] == 'NOT_RECORDED'
+
+
+def test_invalid_timing_rejected(tmp_path):
+    with pytest.raises(ValueError, match='RECEIPT_ELAPSED_INVALID'):
+        b.report(tmp_path, [timed_fixture(tmp_path, 'bad.json', -1, [])])
+    with pytest.raises(ValueError, match='RECEIPT_TOOL_CALL_INVALID'):
+        b.report(tmp_path, [timed_fixture(tmp_path, 'bad2.json', 1, [{'executable': 3}])])

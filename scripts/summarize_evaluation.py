@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 METRICS = ('scope_coverage', 'routing_mode', 'execution', 'production_usability')
-THRESHOLDS = dict(zip(METRICS, (90, 90, 90, 85)))
+THRESHOLDS = dict(zip(METRICS, (90, 90, 90, 85), strict=True))
 # Version 1 is frozen: extending the live registry must not change old floors.
 PACKAGES = {f'W{i:02d}' for i in range(1, 17)}
 KNOWN_PACKAGES = PACKAGES | {'W17'}
@@ -106,7 +106,7 @@ def summarize(roster, runs_doc, scores_doc, roster_hash):
         'execution': lambda case: case['in_declared_scope'],
         'production_usability': lambda case: case['full_production'],
     }
-    score_fields = dict(zip(METRICS, CHECKS[:4]))
+    score_fields = dict(zip(METRICS, CHECKS[:4], strict=True))
 
     def rate(keys, metric):
         eligible = [key for key in keys if eligibility[metric](cases[key])]

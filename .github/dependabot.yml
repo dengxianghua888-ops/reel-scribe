@@ -1,0 +1,15 @@
+# Version update pull requests only; nothing is merged automatically.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /.github/ci
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /workflows/raven-film-recap/douyin-film-recap
+    schedule:
+      interval: weekly

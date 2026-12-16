@@ -1,0 +1,2 @@
+# Design-stage example validation (docs/multi-style/validate_examples.py); not a runtime dependency.
+jsonschema==4.26.0

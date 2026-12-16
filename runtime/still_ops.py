@@ -12,7 +12,7 @@ MAX_RENDER_PIXELS = 30_000_000_000
 MAX_STILL_BYTES = 512 * 1024 * 1024
 
 def render_still(request,directory,tools):
-    from editing_runtime import exact_keys,source,require,number,sha256,write_json,ContractError,exec_tool,RUN_CANCELLATION,OperationCancelled,frame_rate
+    from editing_runtime import exact_keys,source,require,number,sha256,write_json,ContractError,exec_tool,RUN_CANCELLATION,OperationCancelled,frame_rate,spawn_tool
     try:
         from PIL import Image, __version__ as pillow_version
     except ImportError as exc:
@@ -59,8 +59,7 @@ def render_still(request,directory,tools):
         '-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc',transfer,'-movflags','+faststart',str(output)]
     paths=[];j=0
     with log.open('wb') as err:
-        process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=err,
-                                 start_new_session=True)
+        process=spawn_tool(command,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=err)
         expired = threading.Event()
         finished = threading.Event()
         cancellation = RUN_CANCELLATION.get()
@@ -92,7 +91,7 @@ def render_still(request,directory,tools):
                 while j<len(keyframes)-2 and f>keyframes[j+1]['frame']:j+=1
                 a,b=keyframes[j:j+2];t=(f-a['frame'])/(b['frame']-a['frame'])
                 if request['interpolation']=='smoothstep':t=t*t*(3-2*t)
-                x,y,cw,ch=[av+(bv-av)*t for av,bv in zip(a['rect'],b['rect'])]
+                x,y,cw,ch=[av+(bv-av)*t for av,bv in zip(a['rect'],b['rect'], strict=True)]
                 frame=im.resize((w,h),resample=Image.Resampling.LANCZOS,box=(x,y,x+cw,y+ch))
                 process.stdin.write(frame.tobytes());paths.append({'frame':f,'rect':[x,y,cw,ch]})
             process.stdin.close();process.wait(timeout=ENCODER_TIMEOUT_SEC)

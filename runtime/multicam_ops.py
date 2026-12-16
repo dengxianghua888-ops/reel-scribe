@@ -1,8 +1,19 @@
 """Measured constant offsets and explicit multicamera picture/program-audio mapping."""
 from fractions import Fraction
 import statistics
-import subprocess
 import sys
+
+
+def decode_window(tools,path,start,duration,rate):
+    """Mono float samples of one window, decoded through the runtime's owned process path."""
+    import numpy as np
+    from editing_runtime import require
+    # -ss stays after -i (decode-accurate seek): the measurement depends on it.
+    raw=tools.ff_bytes(['-i',str(path),'-ss',str(start),'-t',str(duration),
+        '-map','0:a:0','-ac','1','-ar',str(rate),'-f','f32le','-'],timeout=300)
+    require(len(raw)%4==0,'SYNC_DECODE_INCOMPLETE')
+    data=np.frombuffer(raw,dtype='<f4').astype(np.float64)
+    require(np.all(np.isfinite(data)),'NONFINITE_AUDIO_SAMPLES');return data
 
 
 def declare_clock(request,directory,tools):
@@ -54,8 +65,8 @@ def sync_measure(request,directory,tools):
         for m in markers:
             exact_keys(m,['reference_time','follower_time'],['reference_time','follower_time'])
             times=[number(m[k+'_time'],k+'_time',0) for k in ['reference','follower']]
-            require(all(t<media[k]['duration'] for t,k in zip(times,['reference','follower'])),'MARKER_OUT_OF_RANGE')
-            require(all(a>b for a,b in zip(times,previous)),'MARKERS_NOT_STRICTLY_CHRONOLOGICAL');previous=times
+            require(all(t<media[k]['duration'] for t,k in zip(times,['reference','follower'], strict=True)),'MARKER_OUT_OF_RANGE')
+            require(all(a>b for a,b in zip(times,previous, strict=True)),'MARKERS_NOT_STRICTLY_CHRONOLOGICAL');previous=times
             measurements.append({**m,'offset_seconds':times[0]-times[1]})
         extra_report={'marker_evidence':evidence,'marker_truth':'caller-declared correspondences; not independently observed'}
     else:
@@ -77,11 +88,7 @@ def sync_measure(request,directory,tools):
         exclusion=number(request['peak_exclusion_seconds'],'peak_exclusion_seconds',1/rate)
         windows=request['windows'];require(isinstance(windows,list) and len(windows)>=2,'TWO_SYNC_WINDOWS_REQUIRED')
         def decode(asset,start,duration):
-            r=subprocess.run([tools.binary('ffmpeg'),'-nostdin','-v','error','-i',asset['path'],'-ss',str(start),'-t',str(duration),
-                '-map','0:a:0','-ac','1','-ar',str(rate),'-f','f32le','-'],capture_output=True,timeout=300)
-            require(r.returncode==0,'SYNC_DECODE_FAILED: '+r.stderr.decode(errors='replace')[-1000:])
-            data=np.frombuffer(r.stdout,dtype='<f4').astype(np.float64)
-            require(np.all(np.isfinite(data)),'NONFINITE_AUDIO_SAMPLES');return data
+            return decode_window(tools,asset['path'],start,duration,rate)
         previous_end=-1
         for i,w in enumerate(windows):
             exact_keys(w,['follower_start','duration','reference_start','reference_end'],['follower_start','duration','reference_start','reference_end'])
@@ -236,7 +243,7 @@ def compile_multicam(request,directory,tools):
           'clips':clips,'allow_source_reuse':request['allow_session_reuse']}
     norm=normalize_plan(plan,tools)
     # Every shot boundary was quantized once on a shared section clock; never sum independent rounded durations.
-    for m,c in zip(mapping,norm['clips']):
+    for m,c in zip(mapping,norm['clips'], strict=True):
         m['output_range']=[c['output_start'],c['output_end']]
         require(abs((c['output_end']-c['output_start'])-(m['actual_session_range'][1]-m['actual_session_range'][0]))<1e-7,'SYNC_FRAME_QUANTIZATION_MISMATCH')
     doc={'schema':'work-document/1','plan':plan,'captions':{},'caption_style':None,'audio_tracks':tracks,'style_bindings':{},

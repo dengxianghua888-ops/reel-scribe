@@ -31,7 +31,7 @@ def compile_evidence(request, directory, tools, *, normalized_document=None, val
         carriers[('clip-video',clip['id'])]=carrier
         if not clip.get('mute',False) and clip['gain_db']>-120 and any(s['codec_type']=='audio' for s in asset['media']['streams']):
             carriers[('clip-audio',clip['id'])]=carrier
-    for aid,track in zip(doc['audio_tracks'],tracks):
+    for aid,track in zip(doc['audio_tracks'],tracks, strict=True):
         if track['gain_db']>-120:
             carriers[('audio-track',aid)]={**track,'source':source(track['source']),
                                            'source_seconds_per_output_second':1.0,'speed_rational':'1'}

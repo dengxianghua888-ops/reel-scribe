@@ -84,7 +84,7 @@ def execute(request,directory,tools):
     plan={'schema':'execution-plan/1',**request['output'],'sources':{'speech':transcript['source']},'clips':clips}
     normalized=normalize_plan(plan,tools)
     # Output frame rounding must not clip the tail of a retained word.
-    for clip,segment in zip(normalized['clips'],request['segments']):
+    for clip,segment in zip(normalized['clips'],request['segments'], strict=True):
         source_coverage_end=clip['start']+clip['output_end']-clip['output_start']
         require(source_coverage_end+1e-8>=max(by_id[x]['end'] for x in segment['word_ids']),'WORD_TRUNCATED_BY_FRAME_QUANTIZATION')
     write_json(directory/'execution-plan.json',plan)

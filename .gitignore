@@ -17,3 +17,5 @@ build/
 !docs/assets/readme/en/showcase.mp4
 *.wav
 *.mp3
+.coverage
+.coverage.*

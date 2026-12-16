@@ -25,7 +25,7 @@ import traceback
 import wave
 from fractions import Fraction
 
-VERSION = '0.17.0-dev'
+VERSION = '0.18.0-dev'
 
 # A local batch lock must outlive its controller if a render child is still alive.
 # Context-local inheritance leaves ordinary operations unchanged.
@@ -37,6 +37,8 @@ RUN_DIRECTORY = ContextVar('editing_run_directory', default=None)
 TOOL_DIAGNOSTIC_SEQUENCE = ContextVar('editing_tool_diagnostic_sequence', default=0)
 # Per-run reuse of identical decoded-clock observations (see windowed_mix_clock).
 CLOCK_OBSERVATIONS = ContextVar('editing_clock_observations', default=None)
+# Per-run trace of external tool processes, written to the receipt as tool_calls.
+TOOL_CALLS = ContextVar('editing_tool_calls', default=None)
 
 
 class ContractError(ValueError):
@@ -129,13 +131,69 @@ def frame_rate(value):
         return Fraction(0)
 
 
-def owned_process(command, timeout=300, cwd=None, env=None):
-    """Stop only this invocation's process group on catchable cancellation."""
+class _TracedProcess(subprocess.Popen):
+    """Records exit code and elapsed time in the run's tool trace the first time an exit is observed."""
+
+    trace = None
+
+    def _observe_exit(self):
+        trace = self.trace
+        if trace is not None and trace['exit_code'] is None and self.returncode is not None:
+            trace['exit_code'] = self.returncode
+            trace['elapsed_seconds'] = round(time.monotonic() - self._trace_started, 6)
+            if self.returncode < 0 and trace['termination_reason'] is None:
+                trace['termination_reason'] = 'signal-%d' % -self.returncode
+
+    def wait(self, timeout=None):
+        code = super().wait(timeout=timeout)
+        self._observe_exit()
+        return code
+
+    def poll(self):
+        code = super().poll()
+        self._observe_exit()
+        return code
+
+
+def _tool_trace(command):
+    argv = [str(argument) for argument in command]
+    return {'executable': Path(argv[0]).name if argv else None, 'argv_sha256': fingerprint(argv),
+            'elapsed_seconds': None, 'exit_code': None, 'termination_reason': None}
+
+
+def spawn_tool(command, **options):
+    """Start an external tool in its own process group, holding the run's lock descriptors.
+
+    Every runtime process starts here, so cancellation can stop the whole group,
+    each call is traced for the receipt, and a tool never reads the caller's
+    stdin (the MCP server's request stream) unless the caller pipes it explicitly.
+    """
+    options.setdefault('stdin', subprocess.DEVNULL)
+    calls = TOOL_CALLS.get()
+    trace = _tool_trace(command) if calls is not None else None
+    started = time.monotonic()
+    try:
+        proc = _TracedProcess(command, pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True, **options)
+    except OSError:
+        if trace is not None:
+            trace.update(termination_reason='spawn-failed', elapsed_seconds=round(time.monotonic() - started, 6))
+            calls.append(trace)
+        raise
+    if trace is not None:
+        proc.trace, proc._trace_started = trace, started
+        calls.append(trace)
+    return proc
+
+
+def owned_process(command, timeout=300, cwd=None, env=None, binary_output=False):
+    """Stop only this invocation's process group on catchable cancellation.
+
+    With binary_output the captured stdout and stderr are bytes, for raw decodes.
+    """
     # Decode as UTF-8 regardless of locale; undecodable bytes in tool output
     # (for example container tags) become U+FFFD instead of aborting the run.
-    proc = subprocess.Popen(command, text=True, encoding='utf-8', errors='replace', stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, cwd=cwd, env=env,
-                            pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True)
+    text = {} if binary_output else {'text': True, 'encoding': 'utf-8', 'errors': 'replace'}
+    proc = spawn_tool(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env, **text)
     reason = None
     deadline = time.monotonic() + timeout
     try:
@@ -168,13 +226,20 @@ def owned_process(command, timeout=300, cwd=None, env=None):
             except ProcessLookupError:
                 pass
             stdout, stderr = proc.communicate()
+        if proc.trace is not None:
+            proc.trace['termination_reason'] = reason
     result = subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
     result.pid = proc.pid
     result.termination_reason = reason
     return result
 
 
-def exec_tool(command, timeout=300, cwd=None, env=None):
+def exec_tool(command, timeout=300, cwd=None, env=None, binary_output=False):
+    """Run one external tool with source binding, cancellation, timeout and failure diagnostics.
+
+    With binary_output, stdout is returned as bytes (raw frames or samples) and the
+    failure diagnostic records its size instead of its content.
+    """
     from source_binding import ACTIVE_BINDING
     binding = ACTIVE_BINDING.get()
     touched = []
@@ -182,10 +247,13 @@ def exec_tool(command, timeout=300, cwd=None, env=None):
         command, touched = binding.command(command)
         binding.observe('before-tool-consumption', touched)
     try:
-        result = owned_process(command, timeout=timeout, cwd=cwd, **({"env":env} if env is not None else {}))
+        # Optional keywords are passed only when set, keeping owned_process a stable seam for test doubles.
+        result = owned_process(command, timeout=timeout, cwd=cwd, **({"env":env} if env is not None else {}),
+                               **({"binary_output":True} if binary_output else {}))
     finally:
         if binding is not None:
             binding.observe('after-tool-consumption', touched)
+    stderr = result.stderr.decode('utf-8', errors='replace') if binary_output else result.stderr
     directory = RUN_DIRECTORY.get()
     if directory is not None and (result.termination_reason is not None or result.returncode != 0):
         sequence = TOOL_DIAGNOSTIC_SEQUENCE.get() + 1
@@ -193,11 +261,12 @@ def exec_tool(command, timeout=300, cwd=None, env=None):
         write_json(directory / f'tool-termination-{sequence}.json',
                    {'argv': command, 'pid': result.pid, 'exit_code': result.returncode,
                     'termination_reason': result.termination_reason,
-                    'stdout': result.stdout, 'stderr': result.stderr})
+                    **({'stdout_bytes': len(result.stdout)} if binary_output else {'stdout': result.stdout}),
+                    'stderr': stderr})
     if result.termination_reason == 'cancelled':
         raise OperationCancelled('TOOL_CANCELLED: partial outputs retained')
     require(result.termination_reason != 'timeout', 'TOOL_TIMEOUT: partial outputs retained')
-    require(result.returncode == 0, 'TOOL_FAILED: ' + result.stderr[-4000:])
+    require(result.returncode == 0, 'TOOL_FAILED: ' + stderr[-4000:])
     return result
 
 
@@ -428,6 +497,13 @@ class Tools:
         result = exec_tool([binary, '-nostdin', '-hide_banner', '-v', 'error', '-n'] + args, cwd=cwd, timeout=timeout, **({'env':env} if env is not None else {}))
         self.binary('ffmpeg')
         return result
+
+    def ff_bytes(self, args, timeout=600):
+        """Decode to stdout: raw frames or samples as bytes, through the same execution path as ff()."""
+        binary = self.binary('ffmpeg')
+        result = exec_tool([binary, '-nostdin', '-v', 'error'] + args, timeout=timeout, binary_output=True)
+        self.binary('ffmpeg')
+        return result.stdout
 
 
 def span(start, end, duration):
@@ -909,7 +985,7 @@ def patch_plan(request, directory, tools):
         require(bool(change['set']), 'EMPTY_CHANGE')
         clips[change['clip_id']].update(change['set'])
     normalize_plan(updated, tools)
-    changed = [a['id'] for a, b in zip(plan['clips'], updated['clips']) if a != b]
+    changed = [a['id'] for a, b in zip(plan['clips'], updated['clips'], strict=True) if a != b]
     write_json(directory / 'execution-plan.json', updated)
     return {'previous_revision': fingerprint(plan), 'revision': fingerprint(updated),
             'changed_clip_ids': changed, 'unchanged_clips': [x['id'] for x in plan['clips'] if x['id'] not in changed],
@@ -1393,6 +1469,11 @@ def loaded_runtime_modules(snapshot):
     return result
 
 
+def _utc_now():
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00', 'Z')
+
+
 def run(request, directory, tools):
     require(isinstance(request, dict), 'REQUEST_OBJECT_REQUIRED')
     # Reject NaN/Infinity or non-JSON values before creating a directory that
@@ -1402,14 +1483,17 @@ def run(request, directory, tools):
     except (TypeError, ValueError) as exc:
         raise ContractError('REQUEST_JSON_INVALID: ' + str(exc)) from exc
     directory = Path(directory).resolve()
+    started = time.monotonic()
+    started_at = _utc_now()
     directory.mkdir(parents=True, exist_ok=False)
     write_json(directory / 'request.json', request)
     receipt = {'schema': 'operation-receipt/1', 'runtime_version': VERSION,
                'runtime_sha256': sha256(__file__), 'request_sha256': request_sha256,
-               'operation': request.get('operation')}
+               'operation': request.get('operation'), 'started_at': started_at}
     directory_token = RUN_DIRECTORY.set(directory)
     sequence_token = TOOL_DIAGNOSTIC_SEQUENCE.set(0)
     clock_token = CLOCK_OBSERVATIONS.set({})
+    calls_token = TOOL_CALLS.set([])
     try:
         snapshot = {}
         try:
@@ -1453,10 +1537,15 @@ def run(request, directory, tools):
             (directory / 'internal-error-traceback.txt').write_text(traceback.format_exc(), encoding='utf-8')
         receipt['artifacts'] = [{'path': str(p.relative_to(directory)), 'sha256': sha256(p), 'bytes': p.stat().st_size}
                                 for p in sorted(directory.rglob('*')) if p.is_file()]
+        receipt['tool_calls'] = [dict(call, termination_reason=call['termination_reason'] or 'exit-not-observed')
+                                 if call['exit_code'] is None else call for call in TOOL_CALLS.get()]
+        receipt['finished_at'] = _utc_now()
+        receipt['elapsed_seconds'] = round(time.monotonic() - started, 6)
         write_json(directory / 'receipt.json', receipt)
         return receipt
 
     finally:
+        TOOL_CALLS.reset(calls_token)
         CLOCK_OBSERVATIONS.reset(clock_token)
         TOOL_DIAGNOSTIC_SEQUENCE.reset(sequence_token)
         RUN_DIRECTORY.reset(directory_token)

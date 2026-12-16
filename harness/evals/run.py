@@ -118,7 +118,7 @@ def score_case(case, retriever=None):
         if "intents" in exp:
             got = spec["intents"]
             checks["intents"] = len(got) == len(exp["intents"]) and all(
-                g["target"] == want or (g["target"] is None and want in g["candidates"]) for g, want in zip(got, exp["intents"]))
+                g["target"] == want or (g["target"] is None and want in g["candidates"]) for g, want in zip(got, exp["intents"], strict=True))
         if "intent_stages" in exp:
             checks["intent_stages"] = [g["stage"] for g in spec["intents"]] == exp["intent_stages"]
         for key in ("complexity", "production_route"):

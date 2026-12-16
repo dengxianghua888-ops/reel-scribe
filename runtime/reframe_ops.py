@@ -34,9 +34,9 @@ def reframe(q,directory,tools):
     tools.ff(['-i',asset['path'],'-vf',filt,'-map','0:v:0','-map','0:a?','-r',str(fps),'-fps_mode','cfr','-c:v','libx264','-crf','18','-c:a','copy','-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-color_range','tv','-movflags','+faststart',str(output)])
     after=tools.probe(output);v=next(s for s in after['streams'] if s['codec_type']=='video');clock=frame_clock(output,tools)
     require(v['width']==width and v['height']==height and frame_rate(v.get('avg_frame_rate'))==fps,'REFRAME_OUTPUT_GEOMETRY_CHANGED')
-    require(len(clock)==len(times) and all(abs(a-b)<.00001 for a,b in zip(times,clock)),'REFRAME_FRAME_CLOCK_CHANGED')
+    require(len(clock)==len(times) and all(abs(a-b)<.00001 for a,b in zip(times,clock, strict=True)),'REFRAME_FRAME_CLOCK_CHANGED')
     before_audio=[s for s in media['streams'] if s['codec_type']=='audio'];after_audio=[s for s in after['streams'] if s['codec_type']=='audio'];require(len(before_audio)==len(after_audio),'REFRAME_AUDIO_COUNT_CHANGED');checks=[]
-    for i,(a,b) in enumerate(zip(before_audio,after_audio)):
+    for i,(a,b) in enumerate(zip(before_audio,after_audio, strict=True)):
         require(all(a.get(k)==b.get(k) for k in ['codec_name','sample_rate','channels']),'REFRAME_AUDIO_FORMAT_CHANGED')
         def coded(path):return exec_tool([tools.binary('ffmpeg'),'-v','error','-i',str(path),'-map',f'0:a:{i}','-c:a','copy','-f','hash','-hash','sha256','-']).stdout.strip()
         before=coded(asset['path']);require(before==coded(output),'REFRAME_AUDIO_PAYLOAD_CHANGED');checks.append({'index':i,'coded_hash':before})

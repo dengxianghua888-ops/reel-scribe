@@ -41,7 +41,7 @@ def validate_document(doc,tools):
             effective=effective_style(doc['caption_style'],override,norm['height'])
             cues[-1].update(style_override=override,effective_style_sha256=fingerprint(effective))
     cues.sort(key=lambda x:(x['start'],x['end']))
-    require(all(a['end']<=b['start'] for a,b in zip(cues,cues[1:])),'OVERLAPPING_CAPTIONS')
+    require(all(a['end']<=b['start'] for a,b in zip(cues,cues[1:], strict=False)),'OVERLAPPING_CAPTIONS')
     style=doc['caption_style']
     if style is not None:
         exact_keys(style,['font','font_family','font_size','margin_v','color_rgb'],['font','font_family','font_size','margin_v','color_rgb'])
@@ -172,7 +172,7 @@ def revision_diff(base,candidate,scope,tools):
     old_cue_map={c['id']:c for c in old_cues};new_cue_map={c['id']:c for c in new_cues}
     affected_captions=[cid for cid,c in new_cue_map.items() if cid in old_cue_map and
                       coverage(old,old_cue_map[cid]['start'],old_cue_map[cid]['end'])!=coverage(new,c['start'],c['end'])]
-    old_audio_map=dict(zip(base['audio_tracks'],old_tracks));new_audio_map=dict(zip(candidate['audio_tracks'],new_tracks))
+    old_audio_map=dict(zip(base['audio_tracks'],old_tracks, strict=True));new_audio_map=dict(zip(candidate['audio_tracks'],new_tracks, strict=True))
     affected_audio=[aid for aid,a in new_audio_map.items() if aid in old_audio_map and
                     coverage(old,old_audio_map[aid]['output_start'],old_audio_map[aid]['output_start']+old_audio_map[aid]['end']-old_audio_map[aid]['start'])!=
                     coverage(new,a['output_start'],a['output_start']+a['end']-a['start'])]

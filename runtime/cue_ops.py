@@ -31,7 +31,7 @@ def alignment_check(request, directory, tools):
         by_id[pid] = point
     checks = request['checks']; require(isinstance(checks, list) and checks, 'CHECKS_REQUIRED')
     clips = {c['id']: c for c in norm['clips']}
-    track_map = dict(zip(doc['audio_tracks'], tracks))
+    track_map = dict(zip(doc['audio_tracks'], tracks, strict=True))
     ids, rows = set(), []
     fps = Fraction(norm['fps'])
     for check in checks:

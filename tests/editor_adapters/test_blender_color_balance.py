@@ -128,7 +128,7 @@ def test_offset_power_slope_equals_the_runtime_cdl_after_the_final_clamp():
                       power=[rng.uniform(0.3, 3) for _ in range(3)])
         settings = cb.grade_to_settings(value)
         expected = runtime_evaluate(value, points)
-        for p, e in zip(points, expected):
+        for p, e in zip(points, expected, strict=True):
             got = [min(max(v, 0.0), 1.0) for v in cb.blender_reference(settings, p)]
             assert got == pytest.approx(list(e), abs=1e-6)  # Blender stores and computes in float32
 
@@ -145,7 +145,7 @@ def test_lift_gamma_gain_reads_back_as_an_equivalent_cdl(inverts):
                            'invert_offset': False, 'invert_power': False, 'color_multiply': 1.0})
         value = cb.settings_to_grade(settings, 'lgg', 'bt709-sdr-display')
         expected = runtime_evaluate(value, points)
-        for p, e in zip(points, expected):
+        for p, e in zip(points, expected, strict=True):
             assert blender_lgg(settings, p) == pytest.approx(list(e), abs=1e-6)  # float32 storage
 
 

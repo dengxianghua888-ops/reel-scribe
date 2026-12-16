@@ -91,7 +91,7 @@ def prepare(db, current, request, tools, *, directory=None):
             containers.append(value)
         if kind == 'audio_track':
             identities = []
-            for state, track in zip([before, after, current], containers):
+            for state, track in zip([before, after, current], containers, strict=True):
                 identity = {k: v for k, v in track.items() if k not in (('gain_db','envelope') if path[-1]=='envelope' else ('gain_db',))}
                 anchor = track.get('anchor_clip_id')
                 if anchor is not None:
@@ -114,7 +114,7 @@ def prepare(db, current, request, tools, *, directory=None):
         if presence[0]:target[path[-1]] = copy.deepcopy(old)
         else:target.pop(path[-1],None)
         records.append({'selection': selection, 'before': old, 'after': edited, 'current': now,
-                        'presence':dict(zip(['before','after','current'],presence)),
+                        'presence':dict(zip(['before','after','current'],presence, strict=True)),
                         'status': 'RESTORE_BEFORE' if changed else 'ALREADY_RESTORED'})
     # Resolve inherited appearance after ALL selected fields, independent of order.
     for record in records:

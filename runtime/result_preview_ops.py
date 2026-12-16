@@ -40,7 +40,7 @@ def protection_shift(base, candidate, duration, directory, tools):
     for oid, occurrence in old.items():
         shifted = new[oid]
         require(len(occurrence['parts']) == len(shifted['parts']), 'RESULT_PREVIEW_PARTS_CHANGED')
-        for a, b in zip(occurrence['parts'], shifted['parts']):
+        for a, b in zip(occurrence['parts'], shifted['parts'], strict=True):
             require(a['carrier'] == b['carrier'], 'RESULT_PREVIEW_CARRIER_CHANGED')
             ca, cb = a['clock_rational'], b['clock_rational']
             require(all(Fraction(ca[k]) == Fraction(cb[k]) for k in ('source_start', 'source_end', 'speed')),

@@ -125,9 +125,8 @@ def apply(rgb, frame_index, effects, transfer):
 
 def _spawn(command, log, **pipes):
     """FFmpeg in its own process group, so the watchdog can kill it and anything it started."""
-    import subprocess
-    from editing_runtime import SUBPROCESS_LOCK_FDS
-    return subprocess.Popen(command, stderr=log, pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True, **pipes)
+    from editing_runtime import spawn_tool
+    return spawn_tool(command, stderr=log, **pipes)
 
 
 def _kill(process):
@@ -382,7 +381,7 @@ def texture(request, directory, tools):
     out_clock = frame_clock(str(output), tools)
     out_frames = len(out_clock)
     require(out_frames == count, 'TEXTURE_FRAME_COUNT_CHANGED: %d -> %d' % (count, out_frames))
-    require(all(abs(t - s) <= 1e-5 for t, s in zip(out_clock, clock)), 'TEXTURE_OUTPUT_CLOCK_MISMATCH')
+    require(all(abs(t - s) <= 1e-5 for t, s in zip(out_clock, clock, strict=True)), 'TEXTURE_OUTPUT_CLOCK_MISMATCH')
     out_video = next(s for s in tools.probe(str(output))['streams'] if s.get('codec_type') == 'video')
     require(_sar(out_video.get('sample_aspect_ratio')) == sar, 'TEXTURE_OUTPUT_SAR_MISMATCH: %s -> %s'
             % (video.get('sample_aspect_ratio'), out_video.get('sample_aspect_ratio')))
@@ -391,7 +390,7 @@ def texture(request, directory, tools):
     outputs = _frames(str(output), indices, width, height, 'tv', tools)
     rows = []
     luma_weights = np.array(LUMA_709)
-    for f, src, out in zip(indices, sources, outputs):
+    for f, src, out in zip(indices, sources, outputs, strict=True):
         full = apply(src, f, effects, transfer)
         # Grain cannot be compared pixel by pixel after 4:2:0 lossy coding, so the gate compares
         # lightly low-passed images; each effect's own contribution is measured separately below.

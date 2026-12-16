@@ -193,9 +193,8 @@ def test_existing_direct_path_api_matches_snapshot(fonts, tmp_path):
     assert module.load_font(path, 40).getlength('Width') == module.load_font(fonts[0], 40).getlength('Width')
 
 
-def test_cjk_font_build(tool, tmp_path, fonts):
-    path = Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
-    assert path.is_file(), 'Runtime/CI setup includes fonts-noto-cjk'
+def test_cjk_font_build(tool, tmp_path, fonts, cjk_font):
+    path = cjk_font
     args = arguments(tool, tmp_path, fonts)
     replace_bytes(args.font, path.read_bytes())
     args.font_sha256 = tool.contract.digest(args.font)

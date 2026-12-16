@@ -78,7 +78,6 @@ def _filter(declared, tonemap, npl, out_fmt):
 
 def _linear_frames(path, frames, declared, npl, width, height, tools):
     """Sampled frames as linear BT.709-primaries float RGB (1.0 = npl nits), before tone mapping."""
-    import subprocess
     from editing_runtime import require
     from color_numerics import numpy
     np = numpy()
@@ -86,8 +85,8 @@ def _linear_frames(path, frames, declared, npl, width, height, tools):
     picks = '+'.join('eq(n,%d)' % f for f in frames)
     vf = (f"select='{picks}',zscale=w={width}:h={height}:f=point:tin={TRANSFERS[declared['transfer']]}:pin=2020:"
           f"min=2020_ncl:rin={rin}:t=linear:npl={npl:g},format=gbrpf32le,zscale=p=709,format=gbrpf32le")
-    raw = subprocess.run([tools.binary('ffmpeg'), '-v', 'error', '-i', str(path), '-vf', vf, '-fps_mode', 'passthrough',
-                          '-f', 'rawvideo', '-pix_fmt', 'gbrpf32le', '-'], capture_output=True, check=True, timeout=600).stdout
+    raw = tools.ff_bytes(['-i', str(path), '-vf', vf, '-fps_mode', 'passthrough',
+                          '-f', 'rawvideo', '-pix_fmt', 'gbrpf32le', '-'])
     size = width * height
     require(len(raw) == size * 3 * 4 * len(frames), 'COLOR_INPUT_DECODE_INCOMPLETE')
     planes = np.frombuffer(raw, dtype='<f4').reshape(len(frames), 3, size)  # planar G, B, R

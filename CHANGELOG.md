@@ -2,7 +2,16 @@
 
 ## Unreleased
 
-组件版本（含义见[构建与验证](docs/packaging.md#版本号的含义)）：runtime `0.17.0-dev`、MCP/插件 `0.1.0`、影视包 `0.3.0`。
+组件版本（含义见[构建与验证](docs/packaging.md#版本号的含义)）：runtime `0.18.0-dev`、MCP/插件 `0.1.0`、影视包 `0.3.0`。
+
+- 工程护栏（[路线图第 2 批](docs/architecture-v3/10-roadmap.md)）：
+  - 派发表、依赖诊断与注册表声明的操作集合由测试锁定一致；`diagnose_installation` 补齐 `host-bridge`、`work-delivery`、`generation-task`、`model-text`、`model-text-deepseek` 五个操作的依赖行（输出新增 `supporting_operations`）；
+  - 所有外部进程经同一入口启动；色彩读回、一致性检查、输入转换与同步波形解码改走统一执行通道，失败为 `TOOL_FAILED` 并留诊断文件，取消在 1.3 秒内生效；
+  - receipt 追加 `started_at`、`finished_at`、`elapsed_seconds`、`tool_calls[]`，运行时升到 `0.18.0-dev`；基准报告读取新字段，旧回执仍为 `NOT_RECORDED`；
+  - 测试环境：缺 CJK 字体时一次性报错并给出安装方式（可用 `EDITING_TEST_CJK_FONT` 指定字体，或 `-m "not cjk_font"` 跳过这些用例），不再静默跳过；测试里的 SQLite 连接全部显式关闭，`ResourceWarning` 与未处理异常警告升级为错误；
+  - CI：依赖版本集中锁定在 `.github/ci/`，Dependabot 每周检查；运行时与路由作业改为 Python 3.11／3.12／3.13 矩阵，带 pip 与 apt 缓存，并输出最慢 25 项耗时；新增多风格示例校验；ruff 增加 B905，全部 `zip()` 写明长度语义；
+  - 文档纠偏：开发状态页新增“当前工程事实”表，由测试对照注册表、目录与 CI 核对；路由说明不再引用未随包的评测文件；
+  - 补测：`sync-offset-measure`（三种方法，已知偏移的合成音轨）、`multicam-plan-compile`、`media-signal-scan`、`evidence-plan-compile`、`event-plan-compile`、`caption-coverage-check`、`cue-alignment-check`、`localization-plan-compile`、`host-bridge`、`work-delivery`、`audio-extract`、`audio-envelope` 都有合成素材的成功与拒绝路径测试；对应 7 个模块分支覆盖率 95%，CI 设 70% 下限；新增测试要求状态为 `local-synthetic-tested` 的每个操作都有测试点名。
 
 - 首页改版：中文首页重写，新增[英文首页](README.en.md)、20 秒演示（动图与高清 MP4）、“说一句话 Agent 就干活”示意图，以及一句话调色、胶片质感、相机 Log、统一影调和中文字幕的前后对比。演示画面由本库原子操作在 Netflix《Sparks》（CC BY 4.0）上生成，[署名与改动说明](provenance/distribution-notices/readme-demo-media-NOTICE.md)。另新增 Issue 模板和社交预览图，Codex 插件说明同步更新。
 - 修复 `film-texture-apply` 遇到 2024:2025 这类像素宽高比时把输出写成 1:1、继而拒绝自己的输出：`setsar` 默认把比值约简到 100 以内的分子分母。
