@@ -1,4 +1,5 @@
 """Reference preparation contracts, synthetic observation declarations, not style QA."""
+from contextlib import closing
 import copy
 from pathlib import Path
 import sys
@@ -12,7 +13,7 @@ import work_ops
 @pytest.fixture
 def reference(case):
  q,out,tools=caption_case(case)
- with work_ops.connect(q['store']) as db:doc=work_ops.load(db)['document']
+ with closing(work_ops.connect(q['store'])) as db, db:doc=work_ops.load(db)['document']
  ref=doc['plan']['sources']['s']
  request={'operation':'reference-transfer-prepare','scene':'speech','store':q['store'],'expected_version':q['expected_version'],
  'reference':ref,'items':[{'id':'caption','axis':'audiovisual','mechanism':'caption-presentation',
@@ -32,7 +33,7 @@ def test_prepare_preserves_work_and_binds_recipe(reference):
  assert r['reference_output_presence']=='NOT_EVALUATED'
  assert r['reference_target_source_matches']==[{'collection':'plan.sources','id':'s','source':doc['plan']['sources']['s']}]
  assert r['style_validation']=='NOT_PERFORMED' and r['downstream_validation']=='NOT_RUN'
- with work_ops.connect(q['store']) as db:s=work_ops.load(db)
+ with closing(work_ops.connect(q['store'])) as db, db:s=work_ops.load(db)
  assert s['document']==doc and s['version']==q['expected_version']
 
 @pytest.mark.parametrize('mutate,error',[
@@ -131,7 +132,7 @@ def test_result_first_uses_existing_compiler_without_publishing_candidate(narrat
  assert not r['rendered'] and not r['applied_to_work']
  assert r['temporary_compiler_result']['preserved_clip_ids']==['full']
  assert not (out/'candidate.json').exists()
- with work_ops.connect(q['store']) as db:state=work_ops.load(db)
+ with closing(work_ops.connect(q['store'])) as db, db:state=work_ops.load(db)
  assert state['document']==doc and state['version']==q['expected_version']
 
 @pytest.mark.parametrize('mutate,error',[
@@ -161,7 +162,7 @@ def test_result_first_preserves_persistent_protection(narrative,work_case):
  q['items'][0]['parameters']['scope']['evidence_mapping']=True
  r=mod.execute(q,out,tools)
  assert r['temporary_compiler_result']['protection_shift']['original_carriers_preserved']
- with work_ops.connect(q['store']) as db:assert work_ops.load(db)['document']==doc
+ with closing(work_ops.connect(q['store'])) as db, db:assert work_ops.load(db)['document']==doc
 
 
 def test_result_first_cannot_disable_protection(narrative,work_case):

@@ -1,0 +1,45 @@
+{
+ "schema": "write-receipt/1",
+ "edit_id": "edit-reunion-007-02",
+ "work_id": "reunion-cut",
+ "base_version": "e709e2f8f948ffeec650cc755fe629cc6f020b746825173183f525f1e88dd2e8",
+ "new_version": null,
+ "intent_digest": "16f5d280d32f1b1391f003f73db43061e0039ab9f312cf12398f64324dc4e12c",
+ "outcome": "rejected",
+ "actual_diff": {
+  "clips": {
+   "changed": [],
+   "shifted": [],
+   "added": [],
+   "removed": []
+  },
+  "captions": [],
+  "audio_tracks": [],
+  "components": []
+ },
+ "readback": {
+  "status": "verified",
+  "method": "拒绝后读回：作品仍为基准版本"
+ },
+ "checks": [
+  {
+   "name": "frozen:audio_tracks.music",
+   "status": "fail",
+   "detail": "候选把音乐压低了 3 dB"
+  }
+ ],
+ "cost": {
+  "duration_s": 0.8,
+  "tokens": "NOT_RECORDED"
+ },
+ "rejection": {
+  "code": "FROZEN_TARGET_CHANGED",
+  "conflicts": [
+   "audio_tracks.music.gain_db"
+  ],
+  "relaxable": [
+   "移除对 audio_tracks.music 的改动",
+   "请用户解除“音乐别动”"
+  ]
+ }
+}

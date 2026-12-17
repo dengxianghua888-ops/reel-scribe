@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "reel-scribe/multi-style/shot-request/1",
-  "title": "shot-request/1 剪辑侧 → 生成侧补镜请求（草案）",
+  "title": "shot-request/1 剪辑侧 → 生成侧补镜请求（v1，2026-11-29 冻结）",
   "description": "影述在剪辑中发现缺镜时发给生成侧。生成侧按风格圣经写成一镜并生成，结果以 generation-return/1 交回。",
   "type": "object",
   "required": ["schema", "request_id", "work", "slot", "purpose", "continuity", "bible_ref", "acceptance"],
   "properties": {
     "schema": {"const": "shot-request/1"},
     "request_id": {"type": "string"},
-    "work": {"type": "object", "required": ["work_id", "version"], "properties": {"work_id": {"type": "string"}, "version": {"type": "string"}}},
+    "work": {"type": "object", "required": ["work_id", "version", "document_sha256"], "properties": {"work_id": {"type": "string"}, "version": {"type": "string"}, "document_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "generation-task 的 task-create 需要完整的作品绑定"}}},
     "route": {"enum": ["GENERATE", "HYBRID"]},
     "slot": {
       "type": "object",
@@ -34,6 +34,15 @@
     "budget": {"type": "object", "properties": {"max_candidates": {"type": "integer"}, "max_credits": {"type": "number"}}}
   },
   "$defs": {
+    "range_use": {
+      "type": "object",
+      "required": ["range", "purpose"],
+      "properties": {
+        "range": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "description": "源帧半开区间"},
+        "purpose": {"type": "string", "description": "这段能满足的用途：观众此刻要知道什么，或补哪个缺口"},
+        "note": {"type": "string"}
+      }
+    },
     "generation_return": {
       "description": "generation-return/1：生成侧回收候选",
       "type": "object",
@@ -49,10 +58,12 @@
             "properties": {
               "take_id": {"type": "string"},
               "task_id": {"type": "string"},
-              "status": {"enum": ["SUCCEEDED", "FAILED", "UNKNOWN"]},
+              "status": {"enum": ["SUCCEEDED", "FAILED", "UNKNOWN"], "description": "摘要：VERIFIED 记 SUCCEEDED；FAILED、COMPLETED_EMPTY、CANCELLED 记 FAILED；其余记 UNKNOWN"},
+              "task_state": {"enum": ["CREATED", "SUBMISSION_UNKNOWN", "QUEUED", "RUNNING", "OUTPUT_UNKNOWN", "AWAITING_RESULT", "COMPLETED_EMPTY", "VERIFIED", "FAILED", "CANCELLED"], "description": "generation-task 合同状态，原样透传"},
               "asset": {"type": "object", "properties": {"path": {"type": "string"}, "sha256": {"type": "string"}}},
               "spec": {"type": "object"},
-              "usable_ranges": {"type": "array"},
+              "usable_ranges": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}},
+              "range_uses": {"type": "array", "items": {"$ref": "#/$defs/range_use"}},
               "defects": {"type": "array"},
               "cost": {"type": "object"},
               "agent_pick": {"type": "boolean"},

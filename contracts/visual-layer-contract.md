@@ -5,7 +5,7 @@
 每层字段：id、source={path,sha256}、source_start_frame、start_frame、duration_frames、rect=[x,y,width,height]、opacity、z、allow_upscale、input_color=bt709-sdr-limited。
 
 - 帧号为零基整数，duration_frames>0，区间 [start_frame,start_frame+duration_frames)。输出第 n 帧使用 source_start_frame+n-start_frame 帧，不自动补尾或循环。
-- 输入为单视频流、零起点 CFR、相同有理帧率、方形像素、无旋转的 yuv420p。BT709 SDR limited 标签冲突拒绝；缺标签依调用者声明，不代表测量色彩正确。
+- 输入为单视频流、零起点 CFR、相同有理帧率、方形像素、无旋转。底片须为 yuv420p；叠层可为 yuv420p，也可为带透明通道的 yuva420p、ProRes 4444（yuva444p10le、yuva444p12le），透明通道与 opacity 相乘后混合，底片仍不透明（架构 v2 R1.10，供 HTML 组件叠在人物画面上）。BT709 SDR limited 标签冲突拒绝；缺标签依调用者声明，不代表测量色彩正确。
 - rect 四值为偶数，宽高至少2且全在底片内，与源视频严格等比例；放大须 allow_upscale=true。裁切/规范化在上游显式完成。
 - opacity 在0到1之间；z 为唯一整数，数值越大越靠上。补充视频音轨不混入，底片所有音轨编码载荷保持。
 - 叠层全程保持 YUVA：缩放显式使用 BT.709 矩阵与有限范围，不透明度直接缩放 alpha 平面，不经 RGB 往返。早先版本用 colorchannelmixer 调不透明度，会隐式经过 BT.601/709 不一致的 RGB 转换，使彩色叠层偏色（如 (30,180,40) 变为 (14,155,32)），灰色不受影响。

@@ -1,0 +1,56 @@
+{
+ "schema": "baseline-definition/1",
+ "id": "B1-P",
+ "version": "1.0.0",
+ "source": "docs/multi-style/09-baseline-eval.md §一 B1-P；冻结后改动须升版本并在 E6 预注册里写明",
+ "shared_cut": "与被测风格包完全相同的剪辑结果：同一个作品、同一版本的片段、顺序、时长与原声",
+ "captions": {
+  "id": "cap-baseline-plain",
+  "font_files": [
+   "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc",
+   "/usr/share/fonts/noto-cjk/NotoSansCJK-Medium.ttc"
+  ],
+  "font_family": "Noto Sans CJK SC Medium",
+  "font_note": "思源黑体 Medium 与 Noto Sans CJK SC Medium 是同一设计（OFL-1.1）；Debian/Ubuntu 由 fonts-noto-cjk-extra 提供",
+  "color_rgb": "FFFFFF",
+  "outline_px_at_1080": 2,
+  "shadow": 0,
+  "size_px_at_1080": {
+   "16:9": 48,
+   "9:16": 56
+  },
+  "margin_v": {
+   "16:9": {
+    "ratio_of_height": 0.05,
+    "why": "字幕安全框 90%（SMPTE ST 2046-1）"
+   },
+   "9:16": {
+    "px_at_1920": 320,
+    "why": "竖屏下方 320 px 安全区（09 章 B0）"
+   }
+  },
+  "grouping": "沿用作品已有的字幕条（整句）；只换样式，去掉逐条样式覆盖"
+ },
+ "components": "无：去掉作品中所有 style. 开头的风格图层",
+ "look": {
+  "rule": "same-as-cut-while-pack-look-unbuilt",
+  "why": "阶段 1 的包不生成调色层（影调刻面未建），各组共用剪辑结果的影调；影调刻面建成后改为 look-neutral（只做曝光与白平衡技术校正）"
+ },
+ "sound": {
+  "rule": "same-as-cut-while-pack-sound-unbuilt",
+  "why": "阶段 1 的包不加音乐音效（声音刻面未建），各组共用剪辑结果的音轨；声音刻面建成后改为无音乐无音效"
+ },
+ "transitions": "硬切（剪辑结果本身）",
+ "pack_arm_captions": {
+  "rule": "same-as-B1-P-while-pack-caption-style-unbuilt",
+  "suppress_during_fullscreen": true,
+  "why": "包的字幕刻面未建：包组也用 cap-baseline-plain，组间只差组件；整屏组件出现时，完全落在其区间内的字幕条让位（风格计划的 suppressed_ranges_ms）"
+ },
+ "delivery": {
+  "integrated_lufs": -14.0,
+  "true_peak_dbtp": -1.0,
+  "lra": 11.0,
+  "method": "FFmpeg loudnorm 两遍（第一遍测量，第二遍按测量值线性归一），画面直接复制",
+  "applied_to": "每一组（B1-P、各包、B1-A）都做同一步，响度不成为组间差别"
+ }
+}

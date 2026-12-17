@@ -1,4 +1,5 @@
 """Real synthetic FFmpeg plumbing; no content, listening or semantic acceptance."""
+from contextlib import closing
 import copy
 import json
 from pathlib import Path
@@ -179,7 +180,7 @@ def test_post_timeline_presentation_runs_independently_and_matches_baseline(case
         for stream in ['video','audio']:
             assert decoded(shared['video']['path'],stream)==decoded(baseline['result']['video']['path'],stream)
     assert decoded(outputs[0],'audio' if kind=='audio' else 'video')!=decoded(outputs[1],'audio' if kind=='audio' else 'video')
-    with work_ops.connect(str(case['store'])) as db:assert work_ops.load(db)['document']==doc
+    with closing(work_ops.connect(str(case['store']))) as db, db:assert work_ops.load(db)['document']==doc
     (case['root']/'blue.mp4').write_bytes(b'changed independent layer source')
     rejected=run(case,'changed-layer-source')
     assert all(e['action']=='PREVIEW_VALIDATION_FAILED' for e in rejected['events'])

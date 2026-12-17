@@ -115,12 +115,11 @@ def _sample_frames(segment, count):
 
 def _luma_frames(path, indices, width, height, tools):
     """Decode exact frame numbers to limited-range 8-bit Y codes without range conversion."""
-    import subprocess
-    from editing_runtime import require
+    from editing_runtime import exec_tool, require
     picks = '+'.join('eq(n,%d)' % i for i in indices)
     vf = f"select='{picks}',scale={width}:{height}:flags=neighbor:in_range=tv:out_range=tv,format=gray"
-    raw = subprocess.run([tools.binary('ffmpeg'), '-v', 'error', '-i', str(path), '-vf', vf, '-fps_mode', 'passthrough',
-                          '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True, check=True, timeout=600).stdout
+    raw = exec_tool([tools.binary('ffmpeg'), '-v', 'error', '-i', str(path), '-vf', vf, '-fps_mode', 'passthrough',
+                     '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], timeout=600, binary=True).stdout
     size = width * height
     require(len(raw) == size * len(indices), 'COLOR_CHECK_DECODE_INCOMPLETE')
     return [raw[k * size:(k + 1) * size] for k in range(len(indices))]

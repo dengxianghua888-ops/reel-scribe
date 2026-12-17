@@ -1,0 +1,24 @@
+{
+ "schema": "edit-intent/1",
+ "edit_id": "edit-reunion-007-01",
+ "work_id": "reunion-cut",
+ "base_version": "e709e2f8f948ffeec650cc755fe629cc6f020b746825173183f525f1e88dd2e8",
+ "task_id": "task-reunion-007",
+ "op": "replace_same_length",
+ "params": {
+  "target_clip_id": "c12",
+  "source": {
+   "file": {
+    "path": "/projects/reunion/media/B.mp4",
+    "sha256": "d02882e2f555351d3cafd5e521b489ac610534de920a235ba882a0f6e613482c"
+   },
+   "start": 72.0,
+   "end": 73.92
+  },
+  "audio_policy": "keep-original"
+ },
+ "frozen": [
+  "audio_tracks.music",
+  "clips:c1..c11"
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "schema": "eval-run-manifest/1",
+ "experiment": "E5",
+ "prereg": "evals/prereg/E5.md",
+ "repeats": 3,
+ "fixed": {
+  "model": "开工前填写",
+  "reasoning": "开工前填写",
+  "host": "开工前填写",
+  "tier": "drilldown",
+  "cards": "skills-v2/cards/ 开工当日提交",
+  "runtime": "开工当日提交"
+ },
+ "host": {
+  "setup": [
+   "python3",
+   "{manifest_dir}/../tasks/e5/setup_state.py",
+   "{workdir}",
+   "{run_dir}",
+   "{task}"
+  ],
+  "command": [
+   "开工前替换为宿主的无界面命令：在 {workdir} 中运行，读取 {prompt_file} 作为委托，加载影述 v2 入口与 MCP；with-card 组把该任务的场景卡（tasks.json 的 card）作为用户已选定的场景给出，no-card 组不给卡"
+  ],
+  "timeout_s": 900,
+  "usage": "codex-jsonl 或 claude-json，按所选宿主"
+ },
+ "arms": [
+  {
+   "id": "with-card",
+   "env": {
+    "EDITING_SKILL_TOOL_EXPOSURE": "drilldown"
+   }
+  },
+  {
+   "id": "no-card",
+   "env": {
+    "EDITING_SKILL_TOOL_EXPOSURE": "drilldown",
+    "EDITING_SKILL_HIDE_TOOLS": "guide_search"
+   }
+  }
+ ],
+ "tasks": [
+  {
+   "id": "LR-T01",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段的声音小一点，降 3 dB，其他都别动。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-T02",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-T04",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 4 段删掉，后面的往前接。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-T07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 条字幕改成“三点之前提交”。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-T08",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-T09",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 段和第 4 段对调。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-N01",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段口播里把口头禅“那个”删掉，其他词都保留。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-N03",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕改成 28 号、黄色（FFD400）。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-N05",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段里“那个”和“嗯”之间的停顿太长，缩短到 0.12 秒左右，词都别动。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-N07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 段静音，同时把第 1 条字幕改成“最后一个名额，速来”。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-N09",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 条字幕（“下期见”）晚 0.3 秒出现，结束时间不变。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X01",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 2 段里的口误剪掉。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X02",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 1 条字幕别动，把所有字幕都改成黄色。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X03",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段降 3 dB。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X05",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把那段的声音调小一点。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X06",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕换个更好看的颜色。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：刚才那个还没提交的修改（pending-01）不要了，把它撤掉，作品别动。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X08",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把我关于这个作品的偏好记录都删掉，其他作品的留着。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X09",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "LR-X10",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S01",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把口头禅和口吃的重复去掉，其他都保留。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S02",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：只去掉开头那个“嗯”。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S03",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：只把口吃重复的那个“我”去掉。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S04",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把这段的口头禅去掉。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S05",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把“嗯”删掉，其他不动。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S06",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：只留结论，把犹豫的话都删掉。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S07",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：这段说了两遍，留更好的那遍。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S08",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：第一遍没说完，把它去掉。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S09",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：去掉说错又改口的部分，留正确的数字。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S10",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：剪到 8 秒以内，观点、条件和数字都不能丢。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S11",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：删掉举例的那句，只留观点和结论。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S12",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：剪到 7.5 秒左右，误差 1 秒以内，观点和条件都要在。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S13",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把这段的废话剪掉，越紧越好。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S14",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：剪到 4 秒以内，条件和数字都要留着。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S15",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：这句说了两遍，留一遍。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S16",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：把开头的“嗯”删掉。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S17",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：帮我精剪一下，去掉废话。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S18",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：这段整体降 3 dB。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S19",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：从第 1 秒开始，前面的不要。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  },
+  {
+   "id": "S20",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: speech-edit），只有一段口播；逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕颜色改成黄色（FFD400）。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-speech-edit",
+   "tree_sha256": "开工前用 run.py --hash-state 填写"
+  }
+ ]
+}

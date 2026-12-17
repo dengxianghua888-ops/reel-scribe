@@ -1,0 +1,197 @@
+"""evals/e6/prepare.py: an opening, its transcript and observations become a Work, a profile and a pack assignment."""
+import hashlib
+import importlib.util
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'runtime'))
+sys.path.insert(0, str(ROOT / 'tests' / 'runtime'))
+sys.path.insert(0, str(ROOT / 'evals' / 'e6'))
+import content_signals as cs  # noqa: E402
+import editing_runtime as runtime  # noqa: E402
+import speech_like  # noqa: E402
+import style_pack_compile as spc  # noqa: E402
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+prepare = _load('e6_prepare', ROOT / 'evals' / 'e6' / 'prepare.py')
+b1a = _load('e6_b1a', ROOT / 'evals' / 'e6' / 'b1a.py')
+
+pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='ffmpeg and ffprobe required')
+
+SENTENCES = [['这款', '手机', '重量', '是', '187', '克'], ['屏幕', '6.7', '英寸'], ['电池', '容量', '5000', '毫安时'],
+             ['续航', '从', '8', '小时', '提升', '到', '12', '小时'], ['但是', '我', '觉得', '它', '太', '重', '了'],
+             ['其实', '轻', '才', '是', '好', '手机'], ['价格', '是', '3999', '元'], ['这', '是', '我', '的', '结论']]
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+@pytest.fixture(scope='module')
+def opening(tmp_path_factory):
+    pytest.importorskip('numpy')
+    tools = runtime.Tools()
+    base = tmp_path_factory.mktemp('e6prep')
+    cache, out = base / 'cache', base / 'out'
+    cache.mkdir()
+    spec, n = [], 0
+    for sentence in SENTENCES:
+        for k, text in enumerate(sentence):
+            n += 1
+            spec.append({'id': f'w{n:03d}', 'text': text, **({'pause_ms': 600} if k == len(sentence) - 1 else {})})
+    words, duration = speech_like.build_words(base / 'voice.wav', tools, spec)
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=c=0x445566:s=640x360:r=25:d={duration + 1.5}',
+                    '-i', str(base / 'voice.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+                    '-af', 'apad', '-t', f'{duration + 1.5}', str(cache / 'open.mp4')], check=True)
+    ends = {s[-1] for s in SENTENCES}
+    transcript = {'schema': 'word-transcript/1', 'language': 'zh', 'timing': 'model-aligned',
+                  'words': [{'id': w['id'], 'text': w['text'] + ('。' if w['text'] in ends and i + 1 < len(words) and
+                                                                words[i + 1]['start'] - w['end'] > 0.5 or i == len(words) - 1 else ''),
+                             'start': w['start'], 'end': w['end'], 'speaker': 'unknown', 'confidence': 0.9}
+                            for i, w in enumerate(words)]}
+    folder = out / 'c1'
+    (folder / 'asr').mkdir(parents=True)
+    path = folder / 'asr' / 'transcript.json'
+    path.write_text(json.dumps(transcript, ensure_ascii=False), encoding='utf-8')
+    ids = {w['text']: w['id'] for w in reversed(transcript['words'])}  # first occurrence of each text
+    by_sentence, cursor = [], 0
+    for sentence in SENTENCES:
+        by_sentence.append([w['id'] for w in transcript['words'][cursor:cursor + len(sentence)]])
+        cursor += len(sentence)
+    observations = {'schema': 'content-observations/1', 'transcript_sha256': sha(path), 'model_identity': 'test-model 1',
+                    'observations': [{'type': 'turn', 'word_ids': [ids['但是']], 'confidence': 0.8},
+                                     {'type': 'claim', 'word_ids': by_sentence[4][1:], 'confidence': 0.8},
+                                     {'type': 'turn', 'word_ids': [ids['其实']], 'confidence': 0.8},
+                                     {'type': 'claim', 'word_ids': by_sentence[5][1:], 'confidence': 0.85},
+                                     {'type': 'claim', 'word_ids': by_sentence[7], 'confidence': 0.7}]}
+    (folder / 'observations.json').write_text(json.dumps(observations, ensure_ascii=False), encoding='utf-8')
+    entry = {'id': 'c1', 'title': 'File:测试口播.webm', 'notice': '“测试口播” by 测试, CC BY 3.0',
+             'segment': {'file': 'open.mp4', 'sha256': sha(cache / 'open.mp4')}, 'e6': {'unit': 1, 'review': 'ok'}}
+    return {'tools': tools, 'cache': cache, 'out': out, 'entry': entry, 'transcript': transcript, 'duration': duration}
+
+
+@pytest.fixture(scope='module')
+def prepared(opening):
+    original = prepare.MIN_CUT_S
+    prepare.MIN_CUT_S = 5.0  # the synthetic opening is about 20 s
+    try:
+        record = prepare.prepare(opening['entry'], opening['cache'], opening['out'], opening['tools'], prepare.arms.load_definition(),
+                                 detector=lambda gray: [(40, 60, 70, 90)], allow_font_substitute=True)
+    finally:
+        prepare.MIN_CUT_S = original
+    return record
+
+
+def test_the_cut_runs_from_the_first_word_to_a_sentence_end(opening, prepared):
+    words = opening['transcript']['words']
+    start, end = prepared['cut']['window']
+    assert prepared['cut']['end'] == 'sentence'
+    assert words[0]['start'] - 0.3 <= start <= words[0]['start'] and words[-1]['end'] <= end <= words[-1]['end'] + 0.4
+    assert abs(start * 25 - round(start * 25)) < 1e-6 and abs(end * 25 - round(end * 25)) < 1e-6, 'whole frames'
+
+
+def test_the_work_has_one_clip_and_sentence_captions(opening, prepared):
+    head = prepare.write_channel._read(prepared['work']['store'])
+    doc = head['document']
+    assert head['version'] == prepared['work']['version'] and head['work_id'] == 'e6-c1'
+    assert [c['id'] for c in doc['plan']['clips']] == ['c1']
+    cues = sorted(doc['captions'].values(), key=lambda c: c['start'])
+    assert len(cues) == prepared['cut']['captions'] >= len(SENTENCES)
+    assert all(a['end'] <= b['start'] for a, b in zip(cues, cues[1:]))
+    assert cues[0]['text'] == '这款手机重量是187克' and not any(c['text'][-1] in '。，' for c in cues)
+    assert Path(doc['plan']['sources']['talk']['path']).parent == Path(prepared['work']['store']).parent / 'media'
+
+
+def test_the_profile_carries_rules_observations_faces_and_follows_the_schema(prepared):
+    profile = json.loads(Path(prepared['profile']).read_text(encoding='utf-8'))
+    jsonschema = pytest.importorskip('jsonschema')
+    assert jsonschema
+    prepare.mp.validate(profile)
+    assert prepared['signals'] == {'numeric': 6, 'spec_pair': 5, 'turn': 2, 'claim': 3}
+    assert [p['fields']['label'] for p in profile['signals'] if p['type'] == 'spec_pair'] == ['重量', '屏幕', '容量', '续航', '价格']
+    assert prepared['model_observations']['model_identity'] == 'test-model 1' and not prepared['model_observations']['issues']
+    assert profile['derived']['free_side'] == 'right' and profile['visual']['subject_tracks'][0]['kind'] == 'face'
+    assert profile['derived']['argument_ratio'] == round(3 / 8, 4)
+    assert profile['work']['version'] == prepared['work']['version'] and profile['context']['goal'] == prepare.GOAL
+    assert 0.08 <= profile['audio']['pause_ratio'] and profile['audio']['speech_rate_cps'] > 3
+
+
+def test_packs_are_assigned_by_eligibility_and_fit_and_the_compiler_schedules_events(prepared):
+    packs = prepared['packs']
+    assert prepared['assigned'] == ['speech-bold-statement@0.1.0', 'speech-spec-redline@0.1.0']
+    assert packs['speech-notebook-companion@0.1.0']['fit'] < 0.35, 'too many figures for hand-written notes'
+    profile = json.loads(Path(prepared['profile']).read_text(encoding='utf-8'))
+    doc = prepare.write_channel._read(prepared['work']['store'])['document']
+    plan = spc.compile_pack('speech-spec-redline@0.1.0', profile, spc.edit_map_from_document(doc), 640, 360, root=ROOT)
+    assert sum(1 for e in plan['events'] if e['status'] == 'SCHEDULED') >= 3
+
+
+def test_summary_writes_b1a_materials_and_arms_lines(opening, prepared):
+    per_pack = prepare.summary([prepared], opening['out'])
+    assert per_pack == {'speech-bold-statement@0.1.0': 1, 'speech-spec-redline@0.1.0': 1}
+    materials = json.loads((opening['out'] / 'materials.json').read_text(encoding='utf-8'))
+    assert materials[0]['brief'] == prepare.BRIEF and materials[0]['aspect'] == '16:9'
+    work = b1a.read_work(materials[0])
+    assert work['version'] == prepared['work']['version'] and work['clips'] == 'clips:c1..c1'
+    line = (opening['out'] / 'arms.sh').read_text(encoding='utf-8').splitlines()[-1]
+    assert '--packs speech-bold-statement@0.1.0,speech-spec-redline@0.1.0' in line and f'--version {work["version"]}' in line
+    public = json.dumps(prepare.public_summary([prepared]), ensure_ascii=False)
+    assert str(opening['out']) not in public and '这款' not in public, 'no local paths, no transcript text'
+    assert json.loads(public)['per_pack'] == per_pack
+
+
+def test_units_order_and_review_filter():
+    lock = {'files': [{'id': 'a', 'e6': {'unit': 2, 'review': 'ok'}}, {'id': 'b', 'e6': {'skip': 'verify failed'}},
+                      {'id': 'c', 'e6': {'unit': 1, 'review': 'pending'}}]}
+    assert [f['id'] for f in prepare.units(lock)] == ['c', 'a']
+    assert [f['id'] for f in prepare.units(lock, reviewed_only=True)] == ['a']
+
+
+def test_a_changed_opening_is_refused(opening, tmp_path):
+    entry = dict(opening['entry'], segment={'file': 'open.mp4', 'sha256': '0' * 64})
+    with pytest.raises(prepare.PrepareError, match='MEDIA_CHANGED'):
+        prepare.media_path(entry, opening['cache'])
+
+
+def test_observe_runs_a_host_and_keeps_only_a_valid_answer(opening, tmp_path):
+    folder = tmp_path / 'c1'
+    shutil.copytree(opening['out'] / 'c1' / 'asr', folder / 'asr')
+    transcript = json.loads((folder / 'asr' / 'transcript.json').read_text(encoding='utf-8'))
+    first = transcript['words'][0]['id']
+    answer = {'schema': 'content-observations/1', 'transcript_sha256': sha(folder / 'asr' / 'transcript.json'),
+              'model_identity': 'stub-host', 'observations': [{'type': 'chapter_boundary', 'word_ids': [first], 'confidence': 0.6}]}
+    host = tmp_path / 'host.py'
+    host.write_text('import json, sys\nsys.stdin.read()\nprint(json.dumps({"result": "```json\\n" + json.dumps(%s) + "\\n```"}))\n'
+                    % json.dumps(answer, ensure_ascii=False), encoding='utf-8')
+    report = prepare.observe(folder, [sys.executable, str(host)])
+    assert report == {'kept': 1, 'issues': [], 'model_identity': 'stub-host'}
+    assert json.loads((folder / 'observations.json').read_text(encoding='utf-8'))['model_identity'] == 'stub-host'
+    assert '[' + first + ']' in (folder / 'observe.prompt.md').read_text(encoding='utf-8')
+    host.write_text('print("no json here")\n', encoding='utf-8')
+    (folder / 'observations.json').unlink()
+    with pytest.raises(cs.SignalError, match='OBSERVATIONS_NOT_FOUND'):
+        prepare.observe(folder, [sys.executable, str(host)])
+    assert not (folder / 'observations.json').exists()
+
+
+def test_the_medium_face_is_found_in_user_font_folders(tmp_path):
+    arms = prepare.arms
+    (tmp_path / 'fonts').mkdir()
+    (tmp_path / 'fonts' / 'NotoSansCJKsc-Medium.otf').write_bytes(b'not a real font')
+    definition = dict(arms.load_definition())
+    definition['captions'] = dict(definition['captions'], font_files=[str(tmp_path / 'missing.ttc')])
+    font, family, deviation = arms.baseline_font(definition, dirs=[str(tmp_path / 'fonts')])
+    assert font['path'].endswith('NotoSansCJKsc-Medium.otf') and family == 'Noto Sans CJK SC Medium' and deviation is None

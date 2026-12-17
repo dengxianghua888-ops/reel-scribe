@@ -1,0 +1,36 @@
+{
+ "schema": "v2-activation/1",
+ "note": "M1 放行后执行：python3 scripts/activate_v2.py --apply。先把现行入口与两张卡存档到 evals/variants/（E3 的长路由组与回滚都用它们），再装入 v2 版本并改写相对链接，最后把默认档改为 drilldown、换上 v2 的插件说明。",
+ "archive": [
+  {
+   "from": "skills/editing-skill-library/SKILL.md",
+   "to": "evals/variants/entry-long-router/SKILL.md"
+  },
+  {
+   "from": "workflows/raven-speech-edit/SKILL.md",
+   "to": "evals/variants/cards-v1/raven-speech-edit/SKILL.md"
+  },
+  {
+   "from": "workflows/raven-local-revision/SKILL.md",
+   "to": "evals/variants/cards-v1/raven-local-revision/SKILL.md"
+  }
+ ],
+ "install": [
+  {
+   "from": "skills-v2/editing-skill-library/SKILL.md",
+   "to": "skills/editing-skill-library/SKILL.md"
+  },
+  {
+   "from": "skills-v2/cards/raven-speech-edit/SKILL.md",
+   "to": "workflows/raven-speech-edit/SKILL.md"
+  },
+  {
+   "from": "skills-v2/cards/raven-local-revision/SKILL.md",
+   "to": "workflows/raven-local-revision/SKILL.md"
+  }
+ ],
+ "default_exposure": "drilldown",
+ "plugin": {
+  "longDescription": "口播、影视解说、教程、访谈、Vlog 等 17 条场景工作流，告诉 Agent 每类内容该怎么剪；51 个原子操作作为内部单元，由本地 stdio MCP 按任务分组成 19 个工具：读作品与历史、提议与提交修改（含按词删改与局部撤销）、预览与程序检查、看素材、检索风格卡与场景卡；其余操作经 describe 与 invoke 下钻。所有修改经写入通道，带修改编号与读回核对。依赖与配置见 docs/local-setup.md。"
+ }
+}

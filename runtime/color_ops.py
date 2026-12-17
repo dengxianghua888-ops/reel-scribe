@@ -46,12 +46,11 @@ def _rgb_frames(path,indices,width,height,rng,tools):
     Point sampling (no averaging) keeps each analysis pixel a real source pixel, so a
     nonlinear LUT can be predicted per pixel; averaging first does not commute with it.
     """
-    import subprocess
-    from editing_runtime import require
+    from editing_runtime import exec_tool, require
     picks='+'.join('eq(n,%d)'%i for i in indices)  # single quotes protect the commas
     vf=(f"select='{picks}',scale={width}:{height}:flags=neighbor:in_color_matrix=bt709:in_range={rng}:out_range=pc,format=rgb24")
-    raw=subprocess.run([tools.binary('ffmpeg'),'-v','error','-i',str(path),'-vf',vf,'-fps_mode','passthrough',
-                        '-f','rawvideo','-pix_fmt','rgb24','-'],capture_output=True,check=True,timeout=600).stdout
+    raw=exec_tool([tools.binary('ffmpeg'),'-v','error','-i',str(path),'-vf',vf,'-fps_mode','passthrough',
+                   '-f','rawvideo','-pix_fmt','rgb24','-'],timeout=600,binary=True).stdout
     size=width*height*3
     require(len(raw)==size*len(indices),'COLOR_READBACK_DECODE_INCOMPLETE')
     return [raw[k*size:(k+1)*size] for k in range(len(indices))]

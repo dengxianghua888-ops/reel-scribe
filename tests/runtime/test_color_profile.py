@@ -188,8 +188,11 @@ def test_doctor_inventories_color_filters_and_declares_scan_dependencies():
     assert filters['status'] == 'OBSERVED_NOT_EXECUTED' and filters['filters']['lut3d'] is True
     assert set(filters['routes']) == {'hdr_to_sdr_zscale_tonemap', 'hdr_to_sdr_libplacebo', 'cube_lut'}
     assert report['atomic']['color-profile-scan']['requirements'] == ['python', 'ffmpeg', 'ffprobe', 'numpy']
+    assert report['components']['ffmpeg-caption-filters']['status'] == 'PRESENT_NOT_EXECUTED'
+    assert 'ffmpeg-caption-filters' in report['atomic']['caption-burn']['requirements']
     missing = dependency_discovery.inspect(root, env={'PATH': ''})
     assert missing['components']['ffmpeg-color-filters']['status'] == 'NEEDS_FFMPEG'
+    assert missing['components']['ffmpeg-caption-filters']['status'] == 'NEEDS_FFMPEG'
 
 
 def test_doctor_filter_parser_reports_missing_hdr_routes(monkeypatch):
@@ -203,6 +206,28 @@ def test_doctor_filter_parser_reports_missing_hdr_routes(monkeypatch):
         {'status': 'PRESENT_IDENTITY_OBSERVED', 'identity': {'resolved_binary': {'path': '/fixture/ffmpeg'}}})
     assert probe['filters']['lut3d'] and probe['filters']['eq'] and probe['filters']['tonemap']
     assert probe['routes'] == {'hdr_to_sdr_zscale_tonemap': False, 'hdr_to_sdr_libplacebo': False, 'cube_lut': True}
+
+
+def test_doctor_blocks_caption_burn_when_ffmpeg_lacks_libass(monkeypatch):
+    """Homebrew's slim ffmpeg bottle has no ass or drawtext filter; the doctor names the gap instead of passing."""
+    import dependency_discovery
+    slim = ' ... lut3d             V->V       Adjust colors using a 3D LUT.\n'
+    full = slim + ' ... ass               V->V       Render ASS subtitles onto input video using the libass library.\n'
+    component = {'status': 'PRESENT_IDENTITY_OBSERVED', 'identity': {'resolved_binary': {'path': '/fixture/ffmpeg'}}}
+    probes = {}
+    for name, listing in (('slim', slim), ('full', full)):
+        monkeypatch.setattr(dependency_discovery.subprocess, 'run',
+                            lambda *a, listing=listing, **k: subprocess.CompletedProcess(a, 0, listing, ''))
+        probes[name] = dependency_discovery._caption_filters_probe(component)
+    assert probes['slim']['status'] == 'MISSING' and 'ffmpeg-full' in probes['slim']['recovery']
+    assert probes['full']['status'] == 'PRESENT_NOT_EXECUTED'
+    assert probes['full']['filters'] == {'ass': True, 'subtitles': False, 'drawtext': False}
+    components = {'ffmpeg': component, 'ffprobe': component, 'ffmpeg-caption-filters': probes['slim']}
+    requirements = dependency_discovery.ATOMIC_REQUIREMENTS['caption-burn']
+    assert dependency_discovery._capability_status(requirements, components)[0] == 'DEPENDENCY_BLOCKED'
+    components['ffmpeg-caption-filters'] = probes['full']
+    assert dependency_discovery._capability_status(requirements, components)[0] == \
+        'DECLARED_DEPENDENCIES_PRESENT_NOT_EXECUTED'
 
 
 def _pooled_reference(rgb):

@@ -44,7 +44,8 @@ def validate_document(doc,tools):
     require(all(a['end']<=b['start'] for a,b in zip(cues,cues[1:])),'OVERLAPPING_CAPTIONS')
     style=doc['caption_style']
     if style is not None:
-        exact_keys(style,['font','font_family','font_size','margin_v','color_rgb'],['font','font_family','font_size','margin_v','color_rgb'])
+        exact_keys(style,['font','font_family','font_size','margin_v','color_rgb','outline_px'],['font','font_family','font_size','margin_v','color_rgb'])
+        require('outline_px' not in style or (type(style['outline_px']) is int and 0<=style['outline_px']<=20),'OUTLINE_INVALID')
         source(style['font'])
         require(isinstance(style['font_family'],str) and style['font_family'].strip(),'FONT_FAMILY_REQUIRED')
         require(type(style['font_size']) is int and 8<=style['font_size']<=300,'FONT_SIZE_INVALID')
@@ -245,11 +246,16 @@ def connect(path):
     p=Path(path);require(p.is_absolute() and p.is_file(),'WORK_STORE_NOT_FOUND')
     try:
         db=sqlite3.connect(p.resolve().as_uri()+'?mode=rw',uri=True,timeout=0)
-        db.row_factory=sqlite3.Row
-        if db.execute('PRAGMA user_version').fetchone()[0]!=1:
-            db.close();raise ContractError('WORK_STORE_SCHEMA_UNSUPPORTED')
-        return db
     except sqlite3.Error as exc:raise ContractError('WORK_STORE_ERROR: '+str(exc)) from exc
+    try:
+        # The first statement is where a corrupt or locked file fails; close before raising.
+        db.row_factory=sqlite3.Row
+        version=db.execute('PRAGMA user_version').fetchone()[0]
+    except sqlite3.Error as exc:
+        db.close();raise ContractError('WORK_STORE_ERROR: '+str(exc)) from exc
+    if version!=1:
+        db.close();raise ContractError('WORK_STORE_SCHEMA_UNSUPPORTED')
+    return db
 
 
 def load(db,sequence=None):
@@ -344,8 +350,15 @@ def work_version(request,directory,tools):
     optional=(['style_resource_relocations'] if action=='restore' else
               ['drama_inheritance'] if action=='init' else
               ['binding_resolution'] if action=='prepare-local-undo' else [])
-    exact_keys(request,['operation','action']+fields[action]+optional,['operation','action']+fields[action])
+    mutating=action in ['commit','set-protection','restore','relink-style-resources']
+    exact_keys(request,['operation','action']+fields[action]+optional+(['write_lease'] if mutating else []),
+               ['operation','action']+fields[action])
     p=Path(request['store']);require(p.is_absolute(),'ABSOLUTE_STORE_PATH_REQUIRED')
+    if mutating:
+        # One pen (architecture v2 V1): while the write channel holds a lease on this Work,
+        # only writes carrying that lease pass. The version check below stays the hard guard.
+        from write_channel import lease_gate
+        lease_gate(p,request.get('write_lease'))
     from drama_binding import (validate_work_attachment, recheck as drama_recheck,
                                public_report, DramaBindingError)
     def check_drama(document, previous=None, expected_base=None):

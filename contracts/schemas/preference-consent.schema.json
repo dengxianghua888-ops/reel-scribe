@@ -1,0 +1,57 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "reel-scribe/contracts/preference-consent/1",
+ "title": "preference-consent/1 偏好记录同意（v1 草案，R1.14）",
+ "description": "用户本人写的同意：允许记录哪些种类的 preference-event/1。没有有效同意的种类一律不写入；可撤回，事件可删除。Agent 不得代写（架构 v2 §三.5：须明确同意）。",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "consent_ref",
+  "granted_by",
+  "granted_at",
+  "scope"
+ ],
+ "properties": {
+  "schema": {
+   "const": "preference-consent/1"
+  },
+  "consent_ref": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$"
+  },
+  "granted_by": {
+   "type": "string",
+   "minLength": 1
+  },
+  "granted_at": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+  },
+  "scope": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "blind-pair",
+     "direction-choice",
+     "adopt",
+     "revert",
+     "user-edit",
+     "take-selection"
+    ]
+   },
+   "minItems": 1,
+   "uniqueItems": true
+  },
+  "retention_days": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "purpose": {
+   "type": "string"
+  },
+  "note": {
+   "type": "string"
+  }
+ }
+}

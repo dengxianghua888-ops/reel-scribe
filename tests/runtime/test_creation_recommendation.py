@@ -1,4 +1,5 @@
 """Deterministic suggestions, not user preference or narrative validation."""
+from contextlib import closing
 import copy,json,sys
 from pathlib import Path
 import pytest
@@ -36,7 +37,7 @@ def test_ranking_explained_and_select_prepares_only(case):
     assert result['prepared_request']['operation']=='style-recipe-preview'
     assert all(x['scope']['freeze_duration'] for x in result['prepared_request']['variants'])
     assert not result['executed'] and r['layout_safety']=='UNKNOWN'
-    with work_ops.connect(q['store']) as db:assert work_ops.load(db)['version']==q['expected_version']
+    with closing(work_ops.connect(q['store'])) as db, db:assert work_ops.load(db)['version']==q['expected_version']
 
 def test_preserve_prefers_current_size(case):
     q,_,_,_=case;q['brief']['goal']='preserve-original';r,_=recommend(case)

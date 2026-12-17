@@ -1,7 +1,6 @@
 """Measured constant offsets and explicit multicamera picture/program-audio mapping."""
 from fractions import Fraction
 import statistics
-import subprocess
 import sys
 
 
@@ -36,7 +35,7 @@ def declare_clock(request,directory,tools):
 
 
 def sync_measure(request,directory,tools):
-    from editing_runtime import exact_keys,require,source,number,span,write_json,ContractError,sha256
+    from editing_runtime import exact_keys,require,source,number,span,write_json,ContractError,sha256,exec_tool
     if request.get('method')=='declared-clock':return declare_clock(request,directory,tools)
     common=['operation','method','reference','follower','max_spread_seconds','min_span_seconds']
     method=request.get('method');require(method in ['audio-correlation','declared-markers'],'SYNC_METHOD_UNSUPPORTED')
@@ -77,9 +76,9 @@ def sync_measure(request,directory,tools):
         exclusion=number(request['peak_exclusion_seconds'],'peak_exclusion_seconds',1/rate)
         windows=request['windows'];require(isinstance(windows,list) and len(windows)>=2,'TWO_SYNC_WINDOWS_REQUIRED')
         def decode(asset,start,duration):
-            r=subprocess.run([tools.binary('ffmpeg'),'-nostdin','-v','error','-i',asset['path'],'-ss',str(start),'-t',str(duration),
-                '-map','0:a:0','-ac','1','-ar',str(rate),'-f','f32le','-'],capture_output=True,timeout=300)
-            require(r.returncode==0,'SYNC_DECODE_FAILED: '+r.stderr.decode(errors='replace')[-1000:])
+            # -ss stays after -i (decode-accurate seek): only the execution channel changed (engineering review 1.2)
+            r=exec_tool([tools.binary('ffmpeg'),'-nostdin','-v','error','-i',asset['path'],'-ss',str(start),'-t',str(duration),
+                '-map','0:a:0','-ac','1','-ar',str(rate),'-f','f32le','-'],timeout=300,binary=True,failure='SYNC_DECODE_FAILED',tail=1000)
             data=np.frombuffer(r.stdout,dtype='<f4').astype(np.float64)
             require(np.all(np.isfinite(data)),'NONFINITE_AUDIO_SAMPLES');return data
         previous_end=-1

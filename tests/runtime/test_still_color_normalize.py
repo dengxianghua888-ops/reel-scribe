@@ -231,7 +231,8 @@ def _png16(path, width=8, height=2):
 def test_sixteen_bit_png_is_refused_not_truncated(tmp_path):
     path = tmp_path / 'deep.png'
     _png16(path)
-    assert Image.open(path).mode == 'RGB'  # the decoded mode alone would hide the 16-bit encoding
+    with Image.open(path) as probe:
+        assert probe.mode == 'RGB'  # the decoded mode alone would hide the 16-bit encoding
     receipt = normalize(tmp_path, path, untagged='assume-srgb')
     assert receipt['status'] == 'FAILED' and 'STILL_NORMALIZE_BIT_DEPTH_UNSUPPORTED: 16-bit PNG' in receipt['error']
     assert not (tmp_path / 'run' / 'normalized.png').exists()

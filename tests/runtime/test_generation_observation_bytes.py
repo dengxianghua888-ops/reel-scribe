@@ -1,4 +1,5 @@
 """Offline byte/currency boundaries; no real provider, media or adoption claim."""
+from contextlib import closing
 import hashlib
 import io
 import json
@@ -86,7 +87,7 @@ class GenerationObservationBytes(unittest.TestCase):
         body['decision'] = 'REJECT'
         review.write_text(json.dumps(body), encoding='utf-8')
         # Simulate a row created by the previous split-read bug. No automatic repair.
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db, db:
             db.execute('UPDATE candidate_reviews SET review_sha256=?', (fixtures.digest(review),))
         before = self.fixture.ledger()
         with self.assertRaisesRegex(generation.Conflict, 'ACCEPTED_REVIEW_OUTPUT_IDENTITY_CHANGED'):
@@ -234,7 +235,7 @@ class TextPrepareByteSnapshot(unittest.TestCase):
 
                 with patch.object(Path, 'open', replace_after_open):
                     result = dispatch(args)
-                with sqlite3.connect(database) as db:
+                with closing(sqlite3.connect(database)) as db, db:
                     frozen = json.loads(db.execute('SELECT body_json FROM calls').fetchone()[0])
                     table = 'budget' if legacy else 'budgets'
                     self.assertEqual(db.execute('SELECT reserved_micros FROM ' + table).fetchone()[0], 0)

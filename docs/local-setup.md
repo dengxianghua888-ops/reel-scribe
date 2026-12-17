@@ -18,7 +18,7 @@ Python 3.9.6 仅是通用库历史开发记录，不是整库支持声明；影�
 工具：
 
 - `list_skills`：列出本地注册；不执行媒体操作。
-- `diagnose_installation`：报告本地依赖，可传入具体 request 检查对应分支。
+- `diagnose_installation`：报告本地依赖，可传入具体 request 检查对应分支。所选操作的结果在 `selected_operation`；`work-version` 下的 `work-delivery`、`host-bridge` 与生成适配的 `generation-task`、`model-text`、`model-text-deepseek` 也接受，后三者不探测远端服务、密钥与网络。
 - `run_operation`：接收明确的 runtime request，写入新的独占工作目录。
 
 工具通过 `tools/list` 显式声明四个布尔注解，按 [MCP ToolAnnotations 规范](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) 描述实际处理器：
@@ -36,6 +36,16 @@ Python 3.9.6 仅是通用库历史开发记录，不是整库支持声明；影�
 这些注解仅是客户端提示，不替代权限、费用授权或验收。服务启动、`tools/list`、`list_skills` 和 `diagnose_installation` 不要求 `DEEPSEEK_API_KEY`；`.mcp.json` 的 `env_vars` 是可传递变量名列表，不是必填凭据声明。只有选定对应 Provider 的发送分支才要求其密钥；本地准备、读取、预算记账等分支不因此要求联网凭据。
 
 执行操作前，在客户端环境中设置 `EDITING_SKILL_WORK_ROOT` 为你选择的绝对目录。每次 `work_dir` 必须是其下尚不存在的新目录。FFmpeg 与 ffprobe 可通过 `EDITING_FFMPEG`、`EDITING_FFPROBE` 指定。不要把密钥写进仓库。
+
+`EDITING_SKILL_TOOL_EXPOSURE` 选择这一进程的工具面（架构 v2 工具组 v1，`runtime/tool_groups.py`）；不设置时用 `contracts/tool-surface.json` 的 `default_exposure`，阶段 1 放行前为 `atomic`：
+
+| 档位 | 列出的工具 |
+| --- | --- |
+| `atomic` | 上表三个工具，行为与之前相同 |
+| `composite` | `list_skills`、`diagnose_installation` 与 15 个分组工具：`work_*`、`edit_*`、`render_preview`、`review_check`、`media_*`、`transcript_words`、`style_search`、`guide_search` |
+| `drilldown` | 同上，再加 `describe` 与 `invoke`；未列出的操作（含直接请求 `run_operation`）经这两个工具下钻 |
+
+后两档按作品 ID 与工作区内的相对路径工作，哈希、版本、写入租约与运行目录由运行时持有。工作区由 `EDITING_SKILL_WORKSPACE`（绝对路径）指定；服务在库根目录启动时必须设置它。运行目录默认在工作区的 `.reel-scribe/runs/` 下，设置了 `EDITING_SKILL_WORK_ROOT` 则用它。分组工具的写入都经写入通道（`runtime/write_channel.py`）：同一进程第一次写某个作品时取得该作品的写入租约，进程退出时释放；租约有效期间，其他写者与不带租约的 `work-version` 写入都会被拒绝。默认档在架构 v2 阶段 1 放行后由 `scripts/activate_v2.py` 改为 `drilldown`，同时换上 v2 入口与两张场景卡，见源码仓库 `docs/architecture-v2/08-execution-plan.md`。
 
 `.codex-plugin/` 和 `.mcp.json` 是待验证的插件接入定义。仓库不附带已安装证明；`contracts/portable-resource-edges.md` 中的个人机器流程属于历史开发说明，不能直接复制本机路径执行。按所用客户端的实际配置方式接入此 stdio 服务。配置中的相对 `args`、`cwd` 与 `env_vars` 字段不能视为跨客户端通用格式；手动接入时使用脚本绝对路径，并按客户端支持的环境变量配置方式设置工作根目录。
 

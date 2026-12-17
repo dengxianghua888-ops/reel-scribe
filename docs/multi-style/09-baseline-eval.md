@@ -13,6 +13,8 @@
 
 ### B0 行业技术基线
 
+> 实现（影述架构 v2 工作包 R1.9）：`runtime/review_gates.py`，经 `review_check` 调用。技术完整性一项不过即不过；字幕时长与阅读速度、行数与行长、安全区、响度与真峰值在 `purpose: release` 时拦截，预览时列为提示。合规与中文排版两道门同在 `review_check` 中。音画同步需要参照，暂不判断。
+
 | 项目 | 规则 | 依据 |
 |---|---|---|
 | 字幕阅读速度 | 简体中文成人内容不超过 9 字/秒，儿童内容不超过 7 字/秒 | [Netflix 简体中文字幕规范](https://backlothelp.netflix.com/hc/en-us/articles/215986007-Chinese-Simplified-Timed-Text-Style-Guide) |
