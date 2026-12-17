@@ -1,0 +1,50 @@
+{
+  "schema": "request-examples/1",
+  "operation": "transcript-reference-compare",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "document": {
+          "audio_stream": 0,
+          "language": "zh",
+          "observed": {
+            "artifact": {
+              "path": "/work/test_unambiguous_witness_selec5/observed.json",
+              "sha256": "3fce60354e899a636900e037b697340259957c51519a0acf8cf2d37585efe030"
+            },
+            "joiner": "",
+            "pointers": [
+              ""
+            ],
+            "role": "model-observation"
+          },
+          "reference": {
+            "artifact": {
+              "path": "/work/test_unambiguous_witness_selec5/reference.json",
+              "sha256": "3fce60354e899a636900e037b697340259957c51519a0acf8cf2d37585efe030"
+            },
+            "joiner": "",
+            "pointers": [
+              ""
+            ],
+            "role": "user-script"
+          },
+          "schema": "text-comparison/1",
+          "source": {
+            "path": "/work/test_unambiguous_witness_selec5/source.wav",
+            "sha256": "56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9"
+          },
+          "window": [
+            0,
+            1
+          ]
+        },
+        "expected_revision": "446b45abbe17f582ca842db69964ea2de584076d6058be1efe2c5fc07d736350",
+        "normalization": "exact",
+        "operation": "transcript-reference-compare"
+      }
+    }
+  ],
+  "invalid": []
+}

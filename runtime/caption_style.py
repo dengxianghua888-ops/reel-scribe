@@ -3,10 +3,10 @@ import copy
 import re
 import hashlib
 import unicodedata
+from contract_core import exact_keys, require
 
 
 def validate_override(value, height, text=None):
-    from editing_runtime import exact_keys, require
     exact_keys(value,['font_size','color_rgb','margin_v','line_breaks'],[])
     require(bool(value),'CAPTION_STYLE_OVERRIDE_EMPTY')
     if 'font_size' in value:
@@ -21,7 +21,6 @@ def validate_override(value, height, text=None):
 
 
 def effective_style(global_style, override, height):
-    from editing_runtime import require
     require(isinstance(global_style,dict),'CAPTION_GLOBAL_STYLE_REQUIRED')
     result=copy.deepcopy(global_style)
     result.update(validate_override(override,height))
@@ -30,7 +29,6 @@ def effective_style(global_style, override, height):
 
 def validate_line_breaks(value, text=None):
     """Validate explicit presentation offsets, never a replacement transcript."""
-    from editing_runtime import exact_keys, require
     exact_keys(value, ['text_sha256', 'offsets'], ['text_sha256', 'offsets'])
     require(isinstance(value['text_sha256'], str) and re.fullmatch('[0-9a-f]{64}', value['text_sha256']), 'CAPTION_BREAK_TEXT_HASH_INVALID')
     offsets=value['offsets']

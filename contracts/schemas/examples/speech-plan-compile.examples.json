@@ -1,0 +1,83 @@
+{
+  "schema": "request-examples/1",
+  "operation": "speech-plan-compile",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "allow_reorder": false,
+        "expected_revision": "ce58c815465f1f229cda1e3670a0556b0be1c9e47e37c0730d11658c80a9027a",
+        "operation": "speech-plan-compile",
+        "output": {
+          "fit": "contain",
+          "fps": "25",
+          "height": 64,
+          "width": 64
+        },
+        "protected_word_ids": [
+          "w1"
+        ],
+        "segments": [
+          {
+            "boundary_evidence": {
+              "artifact": {
+                "path": "/work/test_speech_prepared_request_r0/boundaries.json",
+                "sha256": "ae9972afc55240744290ab5ba877dd776ead1af48edeaee3a7db33b03bec615d"
+              },
+              "method": "alignment-review"
+            },
+            "end": 1,
+            "gain_db": 0,
+            "id": "kept",
+            "start": 0,
+            "word_ids": [
+              "w1",
+              "w2",
+              "w3"
+            ]
+          }
+        ],
+        "transcript": {
+          "language": "zh-CN",
+          "origin": {
+            "method": "synthetic declared boundaries, not real alignment",
+            "reference": "contract test"
+          },
+          "schema": "word-transcript/1",
+          "source": {
+            "path": "/work/test_speech_prepared_request_r0/synthetic.mov",
+            "sha256": "8e7ec52790309730af251b97077c8f9302e0a0e9f9ae20b2e5e7bf729c779a22"
+          },
+          "timing": "model-aligned",
+          "words": [
+            {
+              "confidence": 0.5,
+              "end": 0.4,
+              "id": "w1",
+              "speaker": "s",
+              "start": 0,
+              "text": "不能"
+            },
+            {
+              "confidence": 0.5,
+              "end": 0.6,
+              "id": "w2",
+              "speaker": "s",
+              "start": 0.4,
+              "text": "删"
+            },
+            {
+              "confidence": 0.5,
+              "end": 1,
+              "id": "w3",
+              "speaker": "s",
+              "start": 0.6,
+              "text": "限定"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

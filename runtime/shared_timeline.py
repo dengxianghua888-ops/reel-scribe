@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+from contract_core import require, sha256, write_json
 
 PROVIDER = ContextVar('batch_timeline_provider', default=None)
 
@@ -47,7 +48,6 @@ def compatible(left, right):
                 return False
     # Only a validated finite cue-style map may be omitted from timeline identity.
     def caption_core(document):
-        from editing_runtime import require
         result = copy.deepcopy(document.get('captions', {}))
         require(isinstance(result,dict), 'CAPTION_MAP_INVALID')
         for cue in result.values():
@@ -69,7 +69,6 @@ def compatible(left, right):
 
 
 def checked_bytes(path, sha, size=None):
-    from editing_runtime import require
     p = Path(path)
     require(not p.is_symlink(), 'SHARED_TIMELINE_SYMLINK')
     require(p.stat().st_size <= 16*1024*1024, 'SHARED_TIMELINE_JSON_TOO_LARGE')
@@ -81,14 +80,12 @@ def checked_bytes(path, sha, size=None):
 
 
 def checked_file(path, sha, size):
-    from editing_runtime import require, sha256
     p = Path(path)
     require(not p.is_symlink() and p.is_file() and p.stat().st_size == size and
             sha256(p) == sha, 'SHARED_TIMELINE_ARTIFACT_CHANGED')
 
 
 def copy_bound(source, target, sha, size):
-    from editing_runtime import require
     checked_file(source, sha, size)
     digest = hashlib.sha256(); count = 0
     with Path(source).open('rb') as src, Path(target).open('xb') as dst:
@@ -103,7 +100,6 @@ def copy_bound(source, target, sha, size):
 
 def inspect_lineage(folder, lineage):
     """Recheck donor and local copied bytes; hashes originate in donor receipt."""
-    from editing_runtime import require
     donor = Path(lineage['donor_receipt']['path'])
     raw = checked_bytes(donor, lineage['donor_receipt']['sha256'])
     receipt = json.loads(raw)
@@ -124,7 +120,6 @@ def inspect_lineage(folder, lineage):
 
 
 def obtain(document, request, directory, tools):
-    from editing_runtime import require, write_json
     callback = PROVIDER.get()
     if callback is None:
         return None

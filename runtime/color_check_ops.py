@@ -10,6 +10,7 @@ any colour toward a target.
 import math
 
 from color_numerics import lab_from_rgb01, ciede2000, numpy as _numpy
+from contract_core import exact_keys, number, require, source, write_json
 
 SCHEMA = 'color-consistency/1'
 MAX_SEGMENTS = 256
@@ -30,7 +31,6 @@ def _r(value, digits=4):
 
 
 def _segments(value, frames):
-    from editing_runtime import exact_keys, require
     require(isinstance(value, list) and 1 <= len(value) <= MAX_SEGMENTS, 'COLOR_CHECK_SEGMENTS_INVALID')
     result, seen, previous = [], set(), 0
     for item in value:
@@ -48,7 +48,6 @@ def _segments(value, frames):
 
 
 def _box(box, pid):
-    from editing_runtime import require, number
     require(isinstance(box, list) and len(box) == 4, 'COLOR_CHECK_REGION_BOX_INVALID: ' + pid)
     x0, y0, x1, y1 = (number(x, 'box', 0) for x in box)
     require(x0 < x1 <= 1 and y0 < y1 <= 1, 'COLOR_CHECK_REGION_BOX_INVALID: ' + pid)
@@ -64,7 +63,6 @@ def _box_mask(box, width, height):
 
 
 def _protections(value, segment_ids):
-    from editing_runtime import exact_keys, require, number
     require(isinstance(value, dict) and len(value) <= MAX_PROTECTIONS, 'COLOR_CHECK_PROTECTIONS_INVALID')
     result = {}
     for pid, spec in value.items():
@@ -99,7 +97,6 @@ def _protections(value, segment_ids):
 
 
 def _limits(value):
-    from editing_runtime import exact_keys, require, number
     require(isinstance(value, dict), 'COLOR_CHECK_LIMITS_INVALID')
     exact_keys(value, list(LIMIT_KEYS))
     return {k: number(v, k, 0) for k, v in value.items()}
@@ -115,7 +112,6 @@ def _sample_frames(segment, count):
 
 def _luma_frames(path, indices, width, height, tools):
     """Decode exact frame numbers to limited-range 8-bit Y codes without range conversion."""
-    from editing_runtime import require
     picks = '+'.join('eq(n,%d)' % i for i in indices)
     vf = f"select='{picks}',scale={width}:{height}:flags=neighbor:in_range=tv:out_range=tv,format=gray"
     raw = tools.ff_bytes(['-i', str(path), '-vf', vf, '-fps_mode', 'passthrough',
@@ -126,7 +122,6 @@ def _luma_frames(path, indices, width, height, tools):
 
 
 def _video(asset, input_color, tools):
-    from editing_runtime import require
     from color_profile_ops import _validate_stream
     from color_ops import frame_clock
     media = tools.probe(asset['path'])
@@ -146,7 +141,6 @@ def _hue_mask(lab, h0, h1, min_chroma):
 
 
 def check(request, directory, tools):
-    from editing_runtime import exact_keys, require, source, write_json
     fields = ['operation', 'reference', 'candidate', 'input_color', 'segments', 'samples_per_segment',
               'protections', 'limits']
     exact_keys(request, fields, fields[:6])

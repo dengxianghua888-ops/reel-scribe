@@ -1,8 +1,8 @@
 """Explicit caption text/window coverage, not semantic or rendered readability QA."""
+from contract_core import exact_keys, fingerprint, number, require, span, write_json
 
 
 def coverage_check(request, directory, tools):
-    from editing_runtime import exact_keys, require, fingerprint, span, number, write_json
     from work_ops import validate_document
     fields = ['operation', 'document', 'expected_document_sha256', 'requirements']
     exact_keys(request, fields, fields)

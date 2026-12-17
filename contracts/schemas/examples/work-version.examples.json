@@ -1,0 +1,224 @@
+{
+  "schema": "request-examples/1",
+  "operation": "work-version",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "commit",
+        "author": "agent",
+        "candidate": {
+          "path": "/work/test_fast_path_attempt_passes_0/a/run/nodes/revise/candidate.json",
+          "sha256": "671a7e7e7a929617453b31d51263d5a47036a500e82bd2396cd069a8f4025e79"
+        },
+        "expected_version": "884054408fd2e902470fbd04a01e0523420c2120f162ad7fb97010cca2ba422d",
+        "message": "agent revision: 第二段降3dB",
+        "operation": "work-version",
+        "store": "/work/test_fast_path_attempt_passes_0/a/work/work.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "init",
+        "author": "agent",
+        "document": {
+          "audio_tracks": {},
+          "caption_style": null,
+          "captions": {},
+          "notes": {},
+          "plan": {
+            "clips": [
+              {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 36,
+            "schema": "execution-plan/1",
+            "sources": {
+              "main": {
+                "path": "/work/test_select_rejections0/main.mkv",
+                "sha256": "caef0f4120fb217daaee35480e88017b46b22fb9ed76b7381e0d4ffb2312c1e9"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {}
+        },
+        "message": "synthetic",
+        "operation": "work-version",
+        "store": "/work/test_select_rejections0/work.sqlite",
+        "work_id": "w1"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "init",
+        "author": "agent",
+        "document": {
+          "audio_tracks": {},
+          "caption_style": null,
+          "captions": {},
+          "notes": {
+            "drama_domain_ref": {
+              "base_work_version": "3e4854de6bd35eba0907cf39b5ef6a3c5b4fda47b084b0cdca97a44792eb85af",
+              "content_schema": "drama-content/0.1-design",
+              "manifest": {
+                "path": "/work/test_variant_inherits_checked_0/domain/drama/875677cc9a158d2dc63a6637565f18c5d9f5dbfc7e8fe2641c937fc159f8b82e/PACKAGE-MANIFEST.json",
+                "sha256": "875677cc9a158d2dc63a6637565f18c5d9f5dbfc7e8fe2641c937fc159f8b82e",
+                "size_bytes": 1359
+              },
+              "package_id": "return-key-drama-example",
+              "package_revision": "b1-v-0.1-publish-format",
+              "schema": "drama-domain-ref/0.1"
+            },
+            "manual_note": "Must survive",
+            "variant_lineage": {
+              "candidate": {
+                "path": "/work/test_variant_inherits_checked_0/variant.json",
+                "sha256": "009a1b7a9e197b8bd5d8685bccaa6dc0a4cdd753cf02c5af6289ac9d700725bb"
+              },
+              "inherited_lineage": null,
+              "parent_document_sha256": "e4a76c59db5708e17a6b1fc768b552369aa6c70a1164f9429bc3cf13c2cd65c8",
+              "parent_sequence": 2,
+              "parent_store": "/work/test_variant_inherits_checked_0/work.sqlite3",
+              "parent_version": "f626ed11a8139d0337f46ac1fc53d390b5c588f6dfbd8f195230797da2b1a06c",
+              "parent_work_id": "drama-fixture",
+              "schema": "work-variant/1",
+              "variant_id": "variant-test"
+            }
+          },
+          "plan": {
+            "clips": [
+              {
+                "end": 0.4,
+                "gain_db": 0,
+                "id": "clip",
+                "source_id": "source",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 64,
+            "schema": "execution-plan/1",
+            "sources": {
+              "source": {
+                "path": "/work/test_variant_inherits_checked_0/test-video.mp4",
+                "sha256": "5f5dd3f00ee75e5450cef733d3fdffe380c54060aaf722a03aceff89d7108c31"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {},
+          "visual_layers": {}
+        },
+        "drama_inheritance": {
+          "expected_version": "f626ed11a8139d0337f46ac1fc53d390b5c588f6dfbd8f195230797da2b1a06c",
+          "store": "/work/test_variant_inherits_checked_0/work.sqlite3"
+        },
+        "message": "Create separate test variant",
+        "operation": "work-version",
+        "store": "/work/test_variant_inherits_checked_0/variant.sqlite3",
+        "work_id": "variant-test"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "read",
+        "operation": "work-version",
+        "store": "/work/test_judgments_are_offered_val0/work.sqlite"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "work-version",
+        "action": "prepare-local-undo",
+        "store": "/work/work.sqlite",
+        "expected_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "undo_sequence": 2,
+        "fields": [
+          {
+            "kind": "caption_style",
+            "field": "font_size"
+          }
+        ],
+        "scope": {
+          "clip_ids": [],
+          "source_ids": [],
+          "caption_ids": [],
+          "audio_ids": [],
+          "style_keys": [],
+          "note_keys": [],
+          "output_fields": [],
+          "caption_style": true,
+          "freeze_positions": [
+            "full"
+          ],
+          "freeze_duration": true
+        }
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "work-version",
+        "action": "set-protection",
+        "store": "/work/work.sqlite",
+        "expected_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "protection": null,
+        "change_basis": "user removed the evidence lock",
+        "message": "Clear protection",
+        "author": "agent"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "work-version",
+        "action": "restore",
+        "store": "/work/work.sqlite",
+        "expected_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "target_sequence": 1,
+        "message": "Back to the first cut",
+        "author": "agent"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "work-version",
+        "action": "relink-style-resources",
+        "store": "/work/work.sqlite",
+        "expected_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "relocations": [
+          {
+            "style_key": "title",
+            "from": {
+              "path": "/old/fonts/title.otf",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "to": {
+              "path": "/work/fonts/title.otf",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "message": "Fonts moved",
+        "author": "agent"
+      }
+    }
+  ],
+  "invalid": []
+}

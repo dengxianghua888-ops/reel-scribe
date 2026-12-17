@@ -9,6 +9,7 @@ looks like the reference: a smaller distribution distance is not a judgement.
 Methods are implemented from the published formulas (no GPL color-matcher code).
 """
 from color_numerics import LUMA_709, lab_from_rgb01, rgb01_from_lab, ciede2000, numpy as _numpy
+from contract_core import exact_keys, number, require, source, write_json
 
 SCHEMA = 'color-reference-fit/1'
 METHODS = {'reinhard-lab': 'cdl', 'mvgd': 'cdl', 'histogram': 'curves'}
@@ -34,7 +35,6 @@ def _r(value, digits=4):
 
 
 def _side(spec, name, tools):
-    from editing_runtime import exact_keys, require, source
     from color_check_ops import _video
     exact_keys(spec, ['source', 'input_color', 'frames'], ['source', 'input_color', 'frames'])
     asset = source(spec['source'])
@@ -108,7 +108,6 @@ def _apply_cdl(rgb, slope, offset, saturation):
 
 
 def _bounds(value):
-    from editing_runtime import require, number
     require(isinstance(value, dict) and value and set(value) <= set(DEFAULT_BOUNDS), 'COLOR_FIT_BOUNDS_INVALID')
     result = dict(DEFAULT_BOUNDS)
     for name in CDL_BOUNDS:
@@ -225,7 +224,6 @@ def _distances(reference_lab, candidate_lab):
 
 
 def fit(request, directory, tools):
-    from editing_runtime import exact_keys, require, source, write_json
     fields = ['operation', 'reference', 'target', 'method', 'grade_id']
     exact_keys(request, fields + ['bounds'], fields)
     bounds = _bounds(request['bounds']) if 'bounds' in request else dict(DEFAULT_BOUNDS)

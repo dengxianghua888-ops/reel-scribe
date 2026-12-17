@@ -2,10 +2,10 @@
 import math
 import re
 from pathlib import Path
+from contract_core import exact_keys, fingerprint, number, require, source, span, write_json
 
 
 def metadata_rows(path,max_rows):
-    from editing_runtime import require
     rows=[];current=None
     for line in Path(path).read_text(encoding='utf-8').splitlines():
         if line.startswith('frame:'):
@@ -23,7 +23,6 @@ def metadata_rows(path,max_rows):
 
 
 def signal_scan(request,directory,tools):
-    from editing_runtime import exact_keys,require,source,span,number,write_json
     fields=['operation','source','start','end','video','audio','max_rows']
     exact_keys(request,fields,fields)
     asset=source(request['source']);media=tools.probe(asset['path']);a,b=span(request['start'],request['end'],media['duration'])
@@ -76,7 +75,6 @@ def signal_scan(request,directory,tools):
 
 
 def event_compile(request,directory,tools):
-    from editing_runtime import exact_keys,require,write_json,fingerprint
     from evidence_ops import compile_evidence
     from work_ops import validate_document
     fields=['operation','document','expected_document_sha256','units','occurrences','required_units','chapters','events']

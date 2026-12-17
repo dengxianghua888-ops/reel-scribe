@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 import editing_runtime as runtime
+from kernel_seams import patch_kernel  # noqa: E402
 
 
 @pytest.mark.parametrize('fields,accepted', [
@@ -20,7 +21,7 @@ import editing_runtime as runtime
 ])
 def test_frame_duration_evidence(monkeypatch, fields, accepted):
     frame = dict(media_type='video', stream_index=0, best_effort_timestamp=0, **fields)
-    monkeypatch.setattr(runtime, 'exec_tool', lambda *a, **k: SimpleNamespace(stdout=json.dumps({'frames': [frame]})))
+    patch_kernel(monkeypatch, 'exec_tool', lambda *a, **k: SimpleNamespace(stdout=json.dumps({'frames': [frame]})))
     tools = runtime.Tools()
     monkeypatch.setattr(tools, 'binary', lambda _: 'unused')
     media = {'streams': [{'codec_type': 'video', 'index': 0, 'time_base': '1/25', 'avg_frame_rate': '25/1'}]}

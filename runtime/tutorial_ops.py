@@ -2,10 +2,11 @@
 import re
 import copy
 from fractions import Fraction
+from contract_core import exact_keys, fingerprint, number, require, source, span, write_json
+from timeline_render import normalize_plan
 
 
 def rectangle(value, width, height):
-    from editing_runtime import exact_keys, require
     exact_keys(value, ['x', 'y', 'width', 'height'], ['x', 'y', 'width', 'height'])
     require(all(type(v) is int for v in value.values()), 'INTEGER_RECTANGLE_REQUIRED')
     x, y, w, h = (value[k] for k in ['x', 'y', 'width', 'height'])
@@ -16,7 +17,6 @@ def rectangle(value, width, height):
 
 def resolve_focus_coordinates(request, video):
     """Convert only an explicit full-raster, equal-scale display declaration."""
-    from editing_runtime import exact_keys, require
     crop=copy.deepcopy(request['crop']);highlights=copy.deepcopy(request['highlights'])
     require(isinstance(highlights,list),'HIGHLIGHTS_ARRAY_REQUIRED')
     if 'coordinate_space' not in request:
@@ -53,7 +53,6 @@ def resolve_focus_coordinates(request, video):
 
 
 def screen_focus(request, directory, tools):
-    from editing_runtime import exact_keys, require, source, span, write_json
     exact_keys(request, ['operation', 'source', 'crop', 'output', 'highlights', 'coordinate_space'],
                ['operation', 'source', 'crop', 'output', 'highlights'])
     asset = source(request['source']); media = tools.probe(asset['path'])
@@ -102,7 +101,6 @@ def screen_focus(request, directory, tools):
 
 
 def compile_tutorial(request, directory, tools):
-    from editing_runtime import exact_keys, require, normalize_plan, fingerprint, number, span, source, write_json
     exact_keys(request,['operation','plan','expected_revision','steps','result_cues'],
                ['operation','plan','expected_revision','steps','result_cues'])
     plan=request['plan']

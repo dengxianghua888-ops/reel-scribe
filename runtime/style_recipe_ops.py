@@ -5,8 +5,8 @@ This is not a style recommender, renderer, or semantic/content editor.
 import copy
 import re
 
-from editing_runtime import exact_keys, fingerprint, require, source, write_json
 from work_ops import timeline_revise
+from contract_core import exact_keys, fingerprint, number, require, source, write_json
 
 CAPABILITIES = {'caption-style', 'audio-track-gain', 'caption-cue-style', 'audio-track-envelope', 'color-grade'}
 
@@ -26,7 +26,6 @@ def mapped_actual(document,group,key):
 
 def mapped_equal(group,actual,declared):
     if group=='audio_gain_db':
-        from editing_runtime import number
         a=number(actual,'gain_db');b=number(declared,'gain_db')
         require(-120<=a<=24 and -120<=b<=24,'GAIN_OUT_OF_RANGE')
         return a==b
@@ -66,7 +65,6 @@ def validate_envelope_binding(document):
             if group in ('audio_gain_db','audio_envelope'):
                 require(key in document['audio_tracks'],'AUDIO_TARGET_UNKNOWN')
             if group=='audio_gain_db':
-                from editing_runtime import number
                 require(-120<=number(value,'gain_db')<=24,'GAIN_OUT_OF_RANGE')
             if group=='caption_overrides':
                 require(key in document['captions'],'CAPTION_TARGET_UNKNOWN')
@@ -210,7 +208,6 @@ def execute(request, directory, tools):
         if cue_targets is None:required.append('audio-track-gain')
         values = parameters['audio_gain_db']
         require(isinstance(values, dict) and values, 'AUDIO_GAIN_MAP_REQUIRED')
-        from editing_runtime import number
         for track_id, gain in values.items():
             require(isinstance(track_id, str) and track_id in candidate['audio_tracks'], 'AUDIO_TARGET_UNKNOWN')
             value = number(gain, 'gain_db')

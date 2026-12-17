@@ -1,0 +1,33 @@
+{
+  "schema": "request-examples/1",
+  "operation": "speech-transcribe-local",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "speech-transcribe-local",
+        "source": {
+          "path": "/work/interview.wav",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "audio_stream": 0,
+        "start": 0,
+        "end": 12.5,
+        "model_lock": {
+          "path": "/work/asr/model-lock.json",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "environment_lock": {
+          "path": "/work/asr/environment-lock.json",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "language": "en",
+        "beam_size": 5,
+        "vad_filter": false,
+        "condition_on_previous_text": false,
+        "cpu_threads": 4
+      }
+    }
+  ],
+  "invalid": []
+}

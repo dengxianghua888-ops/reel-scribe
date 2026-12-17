@@ -10,6 +10,9 @@ from pathlib import Path
 import re
 import sqlite3
 from fractions import Fraction
+from contract_core import ContractError, OperationCancelled, exact_keys, fingerprint, number, require, sha256, source, span, write_json
+from media_tools import audio_intersection, windowed_mix_clock
+from timeline_render import normalize_plan
 
 
 def canonical(value):
@@ -17,7 +20,6 @@ def canonical(value):
 
 
 def validate_document(doc,tools):
-    from editing_runtime import exact_keys,require,normalize_plan,number,source,span,audio_intersection,windowed_mix_clock
     exact_keys(doc,['schema','plan','captions','caption_style','audio_tracks','style_bindings','notes','visual_layers','evidence_protection','color'],
                ['schema','plan','captions','caption_style','audio_tracks','style_bindings','notes'])
     require(doc['schema']=='work-document/1','WORK_SCHEMA_UNSUPPORTED')
@@ -36,7 +38,6 @@ def validate_document(doc,tools):
         cues.append({'id':cid,'start':clip['output_start']+a,'end':clip['output_start']+b,'text':cue['text']})
         if 'style_override' in cue:
             from caption_style import effective_style, validate_override
-            from editing_runtime import fingerprint
             override=validate_override(cue['style_override'],norm['height'],cue['text'])
             effective=effective_style(doc['caption_style'],override,norm['height'])
             cues[-1].update(style_override=override,effective_style_sha256=fingerprint(effective))
@@ -92,7 +93,6 @@ def validate_document(doc,tools):
         validate_color(doc,norm,tools)
     canonical(doc)  # Reject NaN and non-JSON state instead of silently coercing it.
     if 'evidence_protection' in doc:
-        from editing_runtime import fingerprint
         from evidence_ops import compile_evidence
         protection=doc['evidence_protection']
         fields=['schema','units','required_units','occurrences','chapters']
@@ -106,7 +106,6 @@ def validate_document(doc,tools):
 
 
 def revision_diff(base,candidate,scope,tools):
-    from editing_runtime import exact_keys,require,fingerprint
     fields=['clip_ids','source_ids','caption_ids','audio_ids','style_keys','note_keys','output_fields','caption_style',
             'freeze_positions','freeze_duration']
     exact_keys(scope,fields+['visual_ids','evidence_mapping','grade_ids','color_inputs','color_checks','color_texture'],fields)
@@ -236,12 +235,10 @@ def revision_diff(base,candidate,scope,tools):
 
 
 def token(work_id,seq,digest):
-    from editing_runtime import fingerprint
     return fingerprint({'work_id':work_id,'sequence':seq,'document_sha256':digest})
 
 
 def connect(path):
-    from editing_runtime import require,ContractError
     p=Path(path);require(p.is_absolute() and p.is_file(),'WORK_STORE_NOT_FOUND')
     try:
         db=sqlite3.connect(p.resolve().as_uri()+'?mode=rw',uri=True,timeout=0)
@@ -253,7 +250,6 @@ def connect(path):
 
 
 def load(db,sequence=None):
-    from editing_runtime import require,fingerprint
     meta=dict(db.execute('SELECT key,value FROM metadata'))
     seq=int(meta['head']) if sequence is None else sequence
     row=db.execute('SELECT * FROM revisions WHERE sequence=?',(seq,)).fetchone()
@@ -264,7 +260,6 @@ def load(db,sequence=None):
 
 
 def append(db,current,document,action,message,author,extra):
-    from editing_runtime import fingerprint,require
     require(isinstance(message,str) and message.strip(),'REVISION_MESSAGE_REQUIRED')
     require(author in ['agent','human'],'AUTHOR_REQUIRED')
     seq=current['sequence']+1;digest=fingerprint(document);version=token(current['work_id'],seq,digest)
@@ -276,7 +271,6 @@ def append(db,current,document,action,message,author,extra):
 
 def _style_target(reference):
     """Observe a prepared regular file; no symlinks, source aliases or old-path reads."""
-    from editing_runtime import exact_keys, require, source
     exact_keys(reference,['path','sha256'],['path','sha256'])
     require(isinstance(reference['path'],str) and Path(reference['path']).is_absolute(),
             'ABSOLUTE_STYLE_RESOURCE_PATH_REQUIRED')
@@ -289,7 +283,6 @@ def _style_target(reference):
 
 def relink_style_resources(document, relocations):
     """Only path maintenance of existing same-byte style cards, without media validation."""
-    from editing_runtime import exact_keys, require, fingerprint
     require(isinstance(relocations,list) and bool(relocations),'STYLE_RELOCATIONS_REQUIRED')
     require(isinstance(document.get('style_bindings'),dict),'STYLE_BINDINGS_REQUIRED')
     updated=copy.deepcopy(document);seen=set();records=[]
@@ -324,14 +317,12 @@ def relink_style_resources(document, relocations):
 
 def recheck_style_resources(records):
     """Repeat target byte and regular-file checks immediately before append."""
-    from editing_runtime import require
     for move in records:
         actual=_style_target(move['to'])
         require(actual==move['target_identity'],'STYLE_RESOURCE_CHANGED_DURING_MAINTENANCE')
 
 
 def work_version(request,directory,tools):
-    from editing_runtime import exact_keys,require,fingerprint,write_json,source,ContractError
     action=request.get('action')
     fields={'init':['store','work_id','document','message','author'],
             'read':['store'],
@@ -513,7 +504,6 @@ def work_version(request,directory,tools):
 
 
 def timeline_revise(request,directory,tools):
-    from editing_runtime import exact_keys,require,fingerprint,write_json
     exact_keys(request,['operation','base_version','document','expected_document_sha256','candidate','scope'],
                ['operation','base_version','document','expected_document_sha256','candidate','scope'])
     require(isinstance(request['base_version'],str) and re.fullmatch('[0-9a-f]{64}',request['base_version']),'BASE_VERSION_REQUIRED')
@@ -527,7 +517,6 @@ def timeline_revise(request,directory,tools):
 
 def render_document(document,directory,tools,*,work_version,audio_backend=None,source_consumption=None):
     from source_binding import consumption_session, document_references
-    from editing_runtime import sha256
     with consumption_session(document_references(document),source_consumption,directory,tools) as (_,bound_tools):
         result=_render_document_bound(document,directory,bound_tools,work_version=work_version,
                                       audio_backend=audio_backend,source_consumption=source_consumption)
@@ -542,7 +531,7 @@ def render_document(document,directory,tools,*,work_version,audio_backend=None,s
 
 def _render_document_bound(document,directory,tools,*,work_version,audio_backend=None,source_consumption=None):
     """Render one immutable WorkDocument; never write to the Work store."""
-    from editing_runtime import run,sha256,write_json,require,fingerprint,OperationCancelled
+    from editing_runtime import run
     doc=copy.deepcopy(document)
     norm,cues,tracks=validate_document(doc,tools)
     child_receipts=[]
@@ -652,7 +641,6 @@ def _render_document_bound(document,directory,tools,*,work_version,audio_backend
 
 
 def work_render(request,directory,tools):
-    from editing_runtime import exact_keys,require,source,write_json,fingerprint
     preview='preview_candidate' in request
     fields=['operation','store','expected_version']+(['preview_candidate'] if preview else [])
     exact_keys(request,fields+['audio_backend','source_consumption'],fields)
@@ -714,7 +702,6 @@ def work_render(request,directory,tools):
 
 
 def execute(request,directory,tools):
-    from editing_runtime import ContractError
     try:
         return {'work-version':work_version,'timeline-revise':timeline_revise,'work-render':work_render}[request['operation']](request,directory,tools)
     except sqlite3.Error as exc:raise ContractError('WORK_STORE_ERROR: '+str(exc)) from exc

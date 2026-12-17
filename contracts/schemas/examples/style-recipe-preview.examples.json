@@ -1,0 +1,225 @@
+{
+  "schema": "request-examples/1",
+  "operation": "style-recipe-preview",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "expected_version": "6008a7146872d7b53fb152b3fa98c6dd5e8cdeb2541425656870844ce89a1b70",
+        "operation": "style-recipe-preview",
+        "source_consumption": {
+          "mode": "snapshot",
+          "schema": "source-consumption/1"
+        },
+        "store": "/work/test_actual_two_variant_render0/work.sqlite",
+        "variants": [
+          {
+            "capabilities": [
+              "audio-track-gain"
+            ],
+            "expected_recipe_sha256": "15bc341f01ea037e6c7c7f5ea13f52386accb369afe6563b2c71b09e37cedc74",
+            "id": "batch-prepare",
+            "recipe": {
+              "id": "quiet",
+              "parameters": {
+                "audio_gain_db": {
+                  "voice": -12
+                }
+              },
+              "schema": "style-recipe/1",
+              "style": {
+                "card": {
+                  "path": "/work/test_actual_two_variant_render0/card.md",
+                  "sha256": "7a7828bf6963e219b7206294125104174bc934b079348231139cda63fb5f3e09"
+                },
+                "family": "synthetic",
+                "style_id": "test",
+                "version": "1"
+              },
+              "version": "1"
+            },
+            "scope": {
+              "audio_ids": [
+                "voice"
+              ],
+              "caption_ids": [],
+              "caption_style": false,
+              "clip_ids": [],
+              "freeze_duration": true,
+              "freeze_positions": [
+                "one"
+              ],
+              "note_keys": [],
+              "output_fields": [],
+              "source_ids": [],
+              "style_keys": [
+                "*"
+              ]
+            }
+          },
+          {
+            "capabilities": [
+              "audio-track-gain"
+            ],
+            "expected_recipe_sha256": "fda6c02fadb5103751a9d75f7fc4312e8250d1cbc7b84a67cf3c9c42fd85d99f",
+            "id": "recovery-batch",
+            "recipe": {
+              "id": "foreground",
+              "parameters": {
+                "audio_gain_db": {
+                  "voice": -3
+                }
+              },
+              "schema": "style-recipe/1",
+              "style": {
+                "card": {
+                  "path": "/work/test_actual_two_variant_render0/card.md",
+                  "sha256": "7a7828bf6963e219b7206294125104174bc934b079348231139cda63fb5f3e09"
+                },
+                "family": "synthetic",
+                "style_id": "test",
+                "version": "1"
+              },
+              "version": "1"
+            },
+            "scope": {
+              "audio_ids": [
+                "voice"
+              ],
+              "caption_ids": [],
+              "caption_style": false,
+              "clip_ids": [],
+              "freeze_duration": true,
+              "freeze_positions": [
+                "one"
+              ],
+              "note_keys": [],
+              "output_fields": [],
+              "source_ids": [],
+              "style_keys": [
+                "*"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "expected_version": "582e7d4190dfcb42b3c576b16da22bb42ec01e4264d611b1100b0cf2e94016b8",
+        "operation": "style-recipe-preview",
+        "store": "/work/test_ab_preview_renders_color_0/preview.sqlite",
+        "variants": [
+          {
+            "capabilities": [
+              "color-grade"
+            ],
+            "expected_recipe_sha256": "3b09e31d7b70bd50b495025bed3baa50d9a325c8114a263e2dde6e43db64505c",
+            "id": "brighter",
+            "recipe": {
+              "id": "look",
+              "parameters": {
+                "color_grade": {
+                  "look": {
+                    "interpretation": "bt709-sdr-display",
+                    "lut_size": 33,
+                    "ops": [
+                      {
+                        "stops": 1,
+                        "type": "exposure"
+                      }
+                    ],
+                    "targets": "*"
+                  }
+                }
+              },
+              "schema": "style-recipe/1",
+              "style": {
+                "card": {
+                  "path": "/work/test_ab_preview_renders_color_0/look-card.md",
+                  "sha256": "a3e6ef43be10a22a0bcd32c76fde76bee66e797023cd51e66ef6475682d56576"
+                },
+                "family": "fixture",
+                "style_id": "look",
+                "version": "1"
+              },
+              "version": "brighter"
+            },
+            "scope": {
+              "audio_ids": [],
+              "caption_ids": [],
+              "caption_style": false,
+              "clip_ids": [],
+              "freeze_duration": false,
+              "freeze_positions": [],
+              "grade_ids": [
+                "look"
+              ],
+              "note_keys": [],
+              "output_fields": [],
+              "source_ids": [],
+              "style_keys": [
+                "*"
+              ]
+            }
+          },
+          {
+            "capabilities": [
+              "color-grade"
+            ],
+            "expected_recipe_sha256": "c38f83a8871979847dddff1ae12dd9aa9adc78dc31579743b022833dfa8782f5",
+            "id": "darker",
+            "recipe": {
+              "id": "look",
+              "parameters": {
+                "color_grade": {
+                  "look": {
+                    "interpretation": "bt709-sdr-display",
+                    "lut_size": 33,
+                    "ops": [
+                      {
+                        "stops": -1,
+                        "type": "exposure"
+                      }
+                    ],
+                    "targets": "*"
+                  }
+                }
+              },
+              "schema": "style-recipe/1",
+              "style": {
+                "card": {
+                  "path": "/work/test_ab_preview_renders_color_0/look-card.md",
+                  "sha256": "a3e6ef43be10a22a0bcd32c76fde76bee66e797023cd51e66ef6475682d56576"
+                },
+                "family": "fixture",
+                "style_id": "look",
+                "version": "1"
+              },
+              "version": "darker"
+            },
+            "scope": {
+              "audio_ids": [],
+              "caption_ids": [],
+              "caption_style": false,
+              "clip_ids": [],
+              "freeze_duration": false,
+              "freeze_positions": [],
+              "grade_ids": [
+                "look"
+              ],
+              "note_keys": [],
+              "output_fields": [],
+              "source_ids": [],
+              "style_keys": [
+                "*"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

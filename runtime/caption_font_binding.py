@@ -4,10 +4,11 @@ from pathlib import Path
 import re
 import shutil
 from xml.sax.saxutils import escape
+from contract_core import require, sha256
+from process_core import exec_tool
 
 
 def prepare(font_path, directory, family):
-    from editing_runtime import exec_tool, require, sha256
     font_path=Path(font_path).resolve()
     directory=Path(directory).resolve()
     directory.mkdir(exist_ok=False)
@@ -29,7 +30,6 @@ def prepare(font_path, directory, family):
 
 
 def verify(stderr, binding, label):
-    from editing_runtime import require, sha256
     (binding['directory']/(label+'.log')).write_text(stderr,encoding='utf-8')
     require(sha256(binding['font_path'])==binding['font_sha256'],'CAPTION_FONT_CHANGED')
     require('Using font provider fontconfig' in stderr,'CAPTION_FONT_PROVIDER_UNVERIFIED')

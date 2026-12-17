@@ -13,6 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 import editing_runtime
+from kernel_seams import patch_kernel  # noqa: E402
 from editing_runtime import ContractError, frame_rate, verified_json
 import overlay_ops
 import reframe_ops
@@ -94,7 +95,7 @@ def test_verified_json_parses_exactly_the_hashed_bytes(tmp_path, monkeypatch):
         path.write_text(json.dumps({'schema': 'substituted'}), encoding='utf-8')
         return result
 
-    monkeypatch.setattr(editing_runtime, 'source', replace_after_hash)
+    patch_kernel(monkeypatch, 'source', replace_after_hash)
     with pytest.raises(ContractError, match='SOURCE_HASH_MISMATCH'):
         verified_json(ref, 'MARKER')
 
@@ -126,7 +127,7 @@ def test_still_image_decodes_the_hashed_buffer(tmp_path, monkeypatch):
             path.write_bytes(substitute.read_bytes())
         return result
 
-    monkeypatch.setattr(editing_runtime, 'source', replace_after_hash)
+    patch_kernel(monkeypatch, 'source', replace_after_hash)
     request = {'operation': 'still-image-render', 'source': ref, 'frames': 2, 'fps': '24',
                'width': 8, 'height': 8, 'interpolation': 'linear', 'background_rgb': [0, 0, 0],
                'allow_upscale': False, 'input_color': 'srgb',
@@ -200,7 +201,7 @@ def test_changed_source_bytes_are_rejected_before_cached_clock_reuse(tmp_path, m
         media.write_bytes(b'version two')  # The patched-plan normalization must not reuse.
         return result
 
-    monkeypatch.setattr(editing_runtime, 'normalize_plan', normalize_then_mutate)
+    patch_kernel(monkeypatch, 'normalize_plan', normalize_then_mutate)
     request = {'operation': 'timeline-patch', 'plan': plan, 'expected_revision': editing_runtime.fingerprint(plan),
                'allowed_clip_ids': ['c1'], 'changes': [{'clip_id': 'c1', 'set': {'gain_db': -3}}]}
     receipt = editing_runtime.run(request, tmp_path / 'run', tools)

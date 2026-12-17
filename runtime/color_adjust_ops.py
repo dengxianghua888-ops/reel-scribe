@@ -7,6 +7,7 @@ that every non-zero step moved the picture in its named direction, and reports t
 change. It interprets no language, chooses no look and adopts nothing.
 """
 from color_numerics import lab_from_rgb01, ciede2000, numpy as _numpy
+from contract_core import exact_keys, require, write_json
 
 SCHEMA = 'color-grade-adjust/1'
 DIMENSIONS = ('warmth', 'tint', 'exposure', 'contrast', 'saturation')
@@ -43,7 +44,6 @@ def adjustment_ops(steps):
 
 
 def _steps(value, caps):
-    from editing_runtime import require
     require(isinstance(value, dict) and value, 'COLOR_ADJUST_STEPS_REQUIRED')
     require(set(value) <= set(DIMENSIONS), 'COLOR_ADJUST_DIMENSION_UNSUPPORTED')
     for name, step in value.items():
@@ -54,7 +54,6 @@ def _steps(value, caps):
 
 
 def _caps(value):
-    from editing_runtime import require
     require(isinstance(value, dict) and set(value) <= set(DIMENSIONS), 'COLOR_ADJUST_CAPS_INVALID')
     require(all(type(v) is int and 0 <= v <= MAX_STEPS for v in value.values()), 'COLOR_ADJUST_CAPS_INVALID')
     return dict(value)
@@ -85,7 +84,6 @@ def _direction_checks(steps, before_lab, after_lab):
 
 
 def adjust(request, directory, tools):
-    from editing_runtime import exact_keys, require, write_json
     from color_grade_ops import normalize, evaluate, INTERPRETATIONS, MAX_OPS
     exact_keys(request, ['operation', 'grade', 'steps', 'caps', 'adjusted_id'], ['operation', 'grade', 'steps', 'adjusted_id'])
     np = _numpy()

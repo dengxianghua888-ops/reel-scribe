@@ -1,6 +1,7 @@
 """Three-way, field-limited undo preparation. SQLite Work remains authoritative."""
 import copy
 import hashlib
+from contract_core import exact_keys, fingerprint, number, require, source
 
 
 GRADE_FIELDS = ('ops', 'strength', 'targets', 'interpretation', 'lut_size')
@@ -13,7 +14,6 @@ def inherited_value(document, cid, key):
 
 
 def prepare(db, current, request, tools, *, directory=None):
-    from editing_runtime import exact_keys, require, fingerprint
     from work_ops import load, revision_diff
     sequence = request['undo_sequence']
     require(type(sequence) is int and 0 < sequence <= current['sequence'], 'UNDO_SEQUENCE_INVALID')
@@ -146,7 +146,6 @@ def prepare(db, current, request, tools, *, directory=None):
 
 def resolve_binding(current, candidate, records, resolution, tools, directory):
     """Derive a new explicit recipe, never relabel the old recipe as still applied."""
-    from editing_runtime import exact_keys, require, fingerprint, source, number
     exact_keys(resolution, ['recipe', 'expected_recipe_sha256', 'derived_recipe_id', 'derived_recipe_version', 'detach_empty_binding'],
                ['recipe', 'expected_recipe_sha256', 'derived_recipe_id', 'derived_recipe_version'])
     recipe = resolution['recipe']

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:color-lut-apply",
+  "title": "color-lut-apply request",
+  "description": "Request for the color-lut-apply runtime operation, defined by atomic/color-lut-apply/SKILL.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields. Cross-field rule stated here too: exactly one of lut or layers, and strength only with lut (runtime codes COLOR_LUT_OR_LAYERS_REQUIRED, COLOR_LAYER_STRENGTH_BELONGS_TO_LAYER).",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "color-lut-apply"
+    },
+    "source": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "input_color": {
+      "type": "object"
+    },
+    "interpolation": {
+      "type": "string"
+    },
+    "lut": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "strength": {
+      "type": "number"
+    },
+    "layers": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "operation",
+    "source",
+    "input_color",
+    "interpolation"
+  ],
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "required": [
+        "lut"
+      ],
+      "not": {
+        "required": [
+          "layers"
+        ]
+      }
+    },
+    {
+      "required": [
+        "layers"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "lut"
+            ]
+          },
+          {
+            "required": [
+              "strength"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

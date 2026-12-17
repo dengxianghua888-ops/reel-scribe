@@ -13,6 +13,7 @@ import shutil
 import tempfile
 import threading
 from pathlib import Path
+from contract_core import exact_keys, require, sha256, source, write_json
 
 SCHEMA = 'color-log-transform/1'
 # Display -> (transfer for CIELAB comparison, output transfer tag, output interpretation space)
@@ -41,7 +42,6 @@ def _r(value, digits=4):
 
 
 def _ocio():
-    from editing_runtime import require
     try:
         import PyOpenColorIO as ocio
     except ImportError:
@@ -61,7 +61,6 @@ def _config(ocio, ref, private):
     reference LUTs outside itself and is refused. OCIO reads an archive's LUTs lazily, so the archive is
     copied into `private` and the copy's bytes are checked against the declared hash before loading.
     """
-    from editing_runtime import require, source, sha256
     if isinstance(ref, str):
         require(ref.startswith('ocio://'), 'COLOR_LOG_CONFIG_UNSUPPORTED')
         require(ref[len('ocio://'):] in list(ocio.BuiltinConfigRegistry()), 'COLOR_LOG_CONFIG_UNSUPPORTED: %s' % ref)
@@ -87,7 +86,6 @@ def processor(request_ocio, colorspace, ocio=None):
     archive with another LUT under the same name would silently reuse the first one's data. The cache is
     cleared and the processor built under one lock; the CPU processor then holds its own copy of the data.
     """
-    from editing_runtime import exact_keys, require
     ocio = ocio or _ocio()
     exact_keys(request_ocio, ['config', 'display', 'view'], ['config', 'display', 'view'])
     with _OCIO_LOCK, tempfile.TemporaryDirectory(prefix='reel-ocio-') as private:
@@ -122,7 +120,6 @@ def apply_exact(cpu, rgb):
 
 
 def _validate_stream(video, declared):
-    from editing_runtime import exact_keys, require
     exact_keys(declared, ['colorspace', 'matrix', 'code_values'], ['colorspace', 'matrix', 'code_values'])
     require(declared['matrix'] in MATRICES, 'COLOR_LOG_MATRIX_UNSUPPORTED')
     require(declared['code_values'] in CODE_VALUES, 'COLOR_LOG_CODE_VALUES_REQUIRED')
@@ -192,7 +189,6 @@ def _bake(cpu, size, transfer):
 
 
 def transform(request, directory, tools):
-    from editing_runtime import exact_keys, require, source, write_json, sha256
     from color_ops import frame_clock
     from color_numerics import numpy, cube_text, lab_from_rgb01, ciede2000
     require(isinstance(request, dict) and (('ocio' in request) != ('lut' in request)), 'COLOR_LOG_OCIO_OR_LUT_REQUIRED')

@@ -11,6 +11,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 import still_ops
 import editing_runtime
+from kernel_seams import patch_kernel  # noqa: E402
 from editing_runtime import ContractError, sha256
 
 
@@ -32,7 +33,7 @@ def test_deadline_includes_blocked_stdin_and_reaps_encoder(tmp_path, monkeypatch
         return child
 
     # Every runtime process starts through spawn_tool, so this sees the real child PID.
-    monkeypatch.setattr(editing_runtime, 'spawn_tool', record_encoder)
+    patch_kernel(monkeypatch, 'spawn_tool', record_encoder)
     request = dict(operation='still-image-render', source={'path': str(source), 'sha256': sha256(source)},
         frames=100, fps=30, width=256, height=256,
         crop_keyframes=[{'frame': 0, 'rect': [0, 0, 256, 256]},

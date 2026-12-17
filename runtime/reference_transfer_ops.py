@@ -3,6 +3,7 @@ import copy
 import json
 import tempfile
 from pathlib import Path
+from contract_core import exact_keys, fingerprint, require, sha256, source, span, write_json
 
 
 def target_source_matches(document, reference):
@@ -20,7 +21,6 @@ def target_source_matches(document, reference):
 
 def result_first_draft(request, item, state, refs, tools):
     """Preflight only. Full proof/scope validation remains the existing compiler's job."""
-    from editing_runtime import exact_keys, require, source, span
     require(request['scene']=='software' and item['decision']=='adapt','REFERENCE_RESULT_FIRST_ADAPT_SOFTWARE_ONLY')
     obs=item['observation'];sequence=obs.get('sequence')
     require(isinstance(sequence,list) and 2<=len(sequence)<=8,'REFERENCE_ORDER_OBSERVATIONS_REQUIRED')
@@ -58,7 +58,6 @@ def result_first_draft(request, item, state, refs, tools):
 def execute(request, directory, tools):
     if "composition" in request:
         return compose(request, directory, tools)
-    from editing_runtime import exact_keys, require, source, span, fingerprint, write_json
     from work_ops import connect, load
     import creation_brief_ops
     fields=['operation','store','expected_version','scene','reference','items']
@@ -148,7 +147,6 @@ def execute(request, directory, tools):
 
 def compose(request, directory, tools):
     """Explicit two-reference compile; no automatic scope union or Work commit."""
-    from editing_runtime import exact_keys, require, source, fingerprint, write_json
     from work_ops import connect, load, work_version, timeline_revise
     import result_preview_ops
     import style_recipe_ops
@@ -235,7 +233,6 @@ def compose(request, directory, tools):
         # Preserve generated proof bytes; never expose deleted scratch references.
         import hashlib
         import os
-        from editing_runtime import sha256
         def publish_ref(value):
             src=Path(value['path'])
             require(src.is_relative_to(root) and not src.is_symlink() and

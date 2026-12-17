@@ -1,9 +1,10 @@
 """Explicit frame-aligned video layers; no asset choice, timing inference or tracking."""
 from fractions import Fraction
+from contract_core import exact_keys, fingerprint, frame_rate, number, require, sha256, source, write_json
+from process_core import exec_tool
 
 
 def video_info(ref, tools):
-    from editing_runtime import source, require, frame_rate
     from color_ops import frame_clock
     asset=source(ref);media=tools.probe(asset['path'])
     videos=[s for s in media['streams'] if s['codec_type']=='video']
@@ -23,7 +24,6 @@ def video_info(ref, tools):
 
 
 def normalize_layers(layers, canvas, fps, frames, tools):
-    from editing_runtime import exact_keys,require,number
     require(isinstance(layers,list),'OVERLAY_LIST_REQUIRED')
     ids=set();zs=set();result=[];cache={}
     fields=['id','source','source_start_frame','start_frame','duration_frames','rect','opacity','z','allow_upscale','input_color']
@@ -43,7 +43,6 @@ def normalize_layers(layers, canvas, fps, frames, tools):
         require(isinstance(rect,list) and len(rect)==4 and all(type(x) is int and x%2==0 for x in rect),'OVERLAY_EVEN_RECT_REQUIRED')
         x,y,w,h=rect;require(x>=0 and y>=0 and w>=2 and h>=2 and x+w<=canvas[0] and y+h<=canvas[1],'OVERLAY_RECT_OUTSIDE_CANVAS')
         # Cache only within this validation; render rechecks source identity afterwards.
-        from editing_runtime import fingerprint
         key=fingerprint(layer['source'])
         info=cache.setdefault(key,video_info(layer['source'],tools)) if key not in cache else cache[key]
         require(info['fps']==fps,'OVERLAY_FPS_MISMATCH_NORMALIZE_EXPLICITLY')
@@ -57,7 +56,6 @@ def normalize_layers(layers, canvas, fps, frames, tools):
 
 
 def work_layers(doc, norm, tools):
-    from editing_runtime import exact_keys,require
     layers=doc.get('visual_layers',{});require(isinstance(layers,dict),'ID_MAP_REQUIRED: visual_layers')
     clips={c['id']:c for c in norm['clips']};out=[]
     fields=['source','source_start_frame','anchor_clip_id','offset_frames','duration_frames','rect','opacity','z','allow_upscale','input_color']
@@ -72,7 +70,6 @@ def work_layers(doc, norm, tools):
 
 
 def composite(q,directory,tools):
-    from editing_runtime import exact_keys,require,source,sha256,exec_tool,write_json
     keys=['operation','source','input_color','layers'];exact_keys(q,keys,keys)
     require(q['input_color']=='bt709-sdr-limited','OVERLAY_COLOR_DECLARATION_REQUIRED')
     base=video_info(q['source'],tools);v=base['video'];fps=base['fps'];n=base['frames']

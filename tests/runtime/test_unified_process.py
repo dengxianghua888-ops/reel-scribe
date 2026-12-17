@@ -150,8 +150,8 @@ def test_tools_never_inherit_the_callers_stdin(tmp_path):
 
 
 ALLOWED = {
-    # The one place processes start; diagnostics probe versions and filters outside any run.
-    'editing_runtime.py': 1, 'dependency_discovery.py': 1, 'tool_identity.py': 1,
+    # The one place processes start (the process kernel); diagnostics probe versions and filters outside any run.
+    'process_core.py': 1, 'dependency_discovery.py': 1, 'tool_identity.py': 1,
 }
 
 

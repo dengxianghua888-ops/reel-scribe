@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:color-reference-fit",
+  "title": "color-reference-fit request",
+  "description": "Request for the color-reference-fit runtime operation, defined by contracts/color-reference-fit-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "color-reference-fit"
+    },
+    "reference": {
+      "type": "object"
+    },
+    "target": {
+      "type": "object"
+    },
+    "method": {
+      "type": "string"
+    },
+    "grade_id": {
+      "type": "string"
+    },
+    "bounds": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "operation",
+    "reference",
+    "target",
+    "method",
+    "grade_id"
+  ],
+  "additionalProperties": false
+}

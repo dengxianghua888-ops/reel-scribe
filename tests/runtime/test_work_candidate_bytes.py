@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_generation_intents as fixtures
+from kernel_seams import kernel_patch
 
 
 class WorkCandidateBytesTests(unittest.TestCase):
@@ -155,7 +156,7 @@ class WorkCandidateBytesTests(unittest.TestCase):
             self.candidate.write_bytes(original)
             return result
 
-        with patch.object(fixtures.editing_runtime, 'source', hash_then_replace), \
+        with kernel_patch('source', hash_then_replace), \
                 patch.object(fixtures.work_ops, 'revision_diff', validate_then_restore), \
                 patch.object(fixtures.work_ops, 'render_document', side_effect=self.rendered) as render:
             with self.assertRaisesRegex(ValueError, 'SOURCE_HASH_MISMATCH'):

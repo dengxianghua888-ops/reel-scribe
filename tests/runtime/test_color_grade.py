@@ -19,6 +19,7 @@ import color_media as cm
 import color_grade_ops as cg
 import color_numerics as cn
 import editing_runtime as rt
+from kernel_seams import patch_kernel  # noqa: E402
 from editing_runtime import ContractError
 
 
@@ -220,7 +221,7 @@ def test_embedded_lut_uses_verified_bytes_and_mix(tmp_path, monkeypatch):
         return result
 
     reference = ref(cube)
-    monkeypatch.setattr(rt, 'source', swap_after_hash)
+    patch_kernel(monkeypatch, 'source', swap_after_hash)
     with pytest.raises(ContractError, match='SOURCE_HASH_MISMATCH'):
         cg.normalize(grade([{'type': 'lut', 'source': reference, 'interpolation': 'tetrahedral'}]))
 

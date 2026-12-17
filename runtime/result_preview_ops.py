@@ -2,11 +2,11 @@
 import copy
 from fractions import Fraction
 from pathlib import Path
+from contract_core import exact_keys, fingerprint, require, source, span, write_json
 
 
 def protection_shift(base, candidate, duration, directory, tools):
     """Ordinary declared-range proof; never promotes preview to an occurrence."""
-    from editing_runtime import require, fingerprint, write_json
     from work_ops import validate_document
     from evidence_ops import compile_evidence
     require(candidate.get('evidence_protection') == base['evidence_protection'],
@@ -58,7 +58,6 @@ def protection_shift(base, candidate, duration, directory, tools):
 
 
 def execute(request, directory, tools):
-    from editing_runtime import exact_keys, require, fingerprint, source, span, write_json
     from work_ops import connect, load, validate_document, timeline_revise
     from tutorial_ops import compile_tutorial
     exact_keys(request, ['operation', 'store', 'expected_version', 'mechanism_card',

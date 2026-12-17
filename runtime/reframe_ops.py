@@ -1,9 +1,10 @@
 """Explicit static crop, scale and canvas placement. No automatic subject selection."""
 from fractions import Fraction
+from contract_core import exact_keys, frame_rate, require, sha256, source, write_json
+from process_core import exec_tool
 
 
 def reframe(q,directory,tools):
-    from editing_runtime import exact_keys,require,source,sha256,exec_tool,write_json,frame_rate
     from color_ops import frame_clock
     keys=['operation','source','crop','canvas','placement','background_rgb','allow_upscale','input_color']
     exact_keys(q,keys,keys);asset=source(q['source']);media=tools.probe(asset['path'])

@@ -1,0 +1,23 @@
+{
+  "schema": "request-examples/1",
+  "operation": "work-variant-create",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "work-variant-create",
+        "parent_store": "/work/work.sqlite",
+        "expected_parent_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "target_store": "/work/variant.sqlite",
+        "variant_id": "child",
+        "candidate": {
+          "path": "/work/candidate.json",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "message": "Vertical cut for mobile",
+        "author": "agent"
+      }
+    }
+  ],
+  "invalid": []
+}

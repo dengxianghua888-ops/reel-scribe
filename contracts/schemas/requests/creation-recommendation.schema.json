@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:creation-recommendation",
+  "title": "creation-recommendation request",
+  "description": "Request for the creation-recommendation runtime operation, defined by contracts/creation-recommendation-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "creation-recommendation"
+    },
+    "action": {
+      "enum": [
+        "recommend",
+        "refine",
+        "select",
+        "feedback"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "action"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "creation-recommendation"
+        },
+        "action": {
+          "const": "recommend"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "type": "string"
+        },
+        "brief": {
+          "type": "object"
+        },
+        "capabilities": {
+          "type": "array"
+        },
+        "parameters": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "expected_version",
+        "brief",
+        "capabilities"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "creation-recommendation"
+        },
+        "action": {
+          "const": "refine"
+        },
+        "recommendation": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "feedback": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "observations": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "recommendation",
+        "feedback",
+        "observations"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "creation-recommendation"
+        },
+        "action": {
+          "const": "select"
+        },
+        "recommendation": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "selections": {
+          "type": "array"
+        },
+        "audio_backend": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "source_consumption": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "recommendation",
+        "selections"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "creation-recommendation"
+        },
+        "action": {
+          "const": "feedback"
+        },
+        "recommendation": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "actor_kind": {
+          "type": "string"
+        },
+        "ratings": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "recommendation",
+        "actor_kind",
+        "ratings"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

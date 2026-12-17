@@ -5,10 +5,10 @@ import json
 import hashlib
 from pathlib import Path
 from fractions import Fraction
+from contract_core import exact_keys, fingerprint, number, require, source, write_json
 
 
 def execute(request, directory, tools):
-    from editing_runtime import exact_keys, require, fingerprint, source, write_json
     from work_ops import connect, load
     fields=['operation','query','brief','store','expected_version','parameters']
     exact_keys(request,fields,fields)
@@ -146,7 +146,6 @@ def execute(request, directory, tools):
                 windows.append((start,effective))
             segments=parameters['segments']
             require(isinstance(segments,list) and segments,'SEGMENTS_REQUIRED')
-            from editing_runtime import number
             boundary_refs=[]
             for segment in segments:
                 segment_fields=['id','word_ids','start','end','gain_db','boundary_evidence']

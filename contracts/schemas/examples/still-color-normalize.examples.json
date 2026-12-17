@@ -1,0 +1,40 @@
+{
+  "schema": "request-examples/1",
+  "operation": "still-color-normalize",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "black_point_compensation": false,
+        "operation": "still-color-normalize",
+        "orientation": "apply",
+        "rendering_intent": "relative-colorimetric",
+        "source": {
+          "path": "/work/test_exif_orientation_is_appli0/rotated.jpg",
+          "sha256": "818984038678b0191d460fd7f6bedfb14533ff89b5857da54633db96e82faa17"
+        },
+        "target": "srgb",
+        "untagged": "assume-srgb"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "origin": "recorded-test-run",
+      "runtime_error": "UNKNOWN_FIELDS: extra",
+      "request": {
+        "black_point_compensation": false,
+        "extra": 1,
+        "operation": "still-color-normalize",
+        "orientation": "require-upright",
+        "rendering_intent": "relative-colorimetric",
+        "source": {
+          "path": "/work/test_request_validation_change5/x.png",
+          "sha256": "d6325bd24a66141e9be518d303852fab10d39cbbf9ed21765cd7e771d51fc5c3"
+        },
+        "target": "srgb",
+        "untagged": "reject"
+      }
+    }
+  ]
+}

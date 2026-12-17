@@ -9,9 +9,9 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from editing_runtime import ContractError, exact_keys, require, source
 from tool_identity import inspect_tool
 from work_ops import connect, load
+from contract_core import ContractError, exact_keys, require, source
 
 
 def _head(db):

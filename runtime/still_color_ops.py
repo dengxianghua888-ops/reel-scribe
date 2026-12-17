@@ -6,6 +6,7 @@ transform. EXIF orientation is applied only when the caller asks for it.
 """
 import hashlib
 import io
+from contract_core import ContractError, exact_keys, require, sha256, source, write_json
 
 MAX_STILL_BYTES = 512 * 1024 * 1024
 MAX_PIXELS = 100_000_000
@@ -24,7 +25,6 @@ def _icc_facts(profile, raw):
 
 
 def normalize_still(request, directory, tools):
-    from editing_runtime import exact_keys, source, require, sha256, write_json, ContractError
     try:
         import numpy as np
         from PIL import Image, ImageCms, ImageOps, __version__ as pillow_version

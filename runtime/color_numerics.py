@@ -7,6 +7,7 @@ declared display transfer: 'bt1886' (BT.1886 gamma 2.4, Lw=1, Lb=0) or 'srgb'
 measured display. Values above 1 extend each curve's power segment.
 """
 import math
+from contract_core import ContractError, require
 
 DISPLAY_GAMMA = 2.4
 # Linear BT.709/sRGB primaries to CIE XYZ (D65); white is the matrix row sum.
@@ -19,7 +20,6 @@ MAX_CUBE_BYTES = 16 * 1024 * 1024
 
 
 def numpy():
-    from editing_runtime import ContractError
     try:
         import numpy as np
     except ImportError as exc:
@@ -156,7 +156,6 @@ def parse_cube_text(text):
     Accepts exactly the subset color-lut-apply has always accepted: TITLE,
     LUT_3D_SIZE 2-65, DOMAIN 0-1, finite values in [0,1], exactly N^3 rows.
     """
-    from editing_runtime import require
     size = None
     rows, seen, data_started = [], set(), False
     for raw in text.splitlines():
@@ -205,7 +204,6 @@ def identity_table(size):
 
 
 def cube_text(table, title):
-    from editing_runtime import require
     np = numpy()
     size = table.shape[0]
     require(table.shape == (size, size, size, 3) and 2 <= size <= 65, 'LUT_SIZE_UNSUPPORTED')
@@ -219,7 +217,6 @@ def cube_text(table, title):
 
 def interpolate(table, rgb, method='tetrahedral'):
     """Sample a [r][g][b] table at (N,3) points in [0,1] (reference implementation)."""
-    from editing_runtime import require
     require(method in ('tetrahedral', 'trilinear'), 'LUT_INTERPOLATION_UNSUPPORTED')
     np = numpy()
     size = table.shape[0]

@@ -1,9 +1,9 @@
 """Explicit source-audio cue to timeline-frame arithmetic. No beat or action inference."""
 from fractions import Fraction
+from contract_core import exact_keys, fingerprint, number, require, source, verified_json, write_json
 
 
 def alignment_check(request, directory, tools):
-    from editing_runtime import exact_keys, require, fingerprint, source, number, write_json, verified_json
     from work_ops import validate_document
     fields = ['operation', 'document', 'expected_document_sha256', 'markers', 'checks']
     exact_keys(request, fields, fields)

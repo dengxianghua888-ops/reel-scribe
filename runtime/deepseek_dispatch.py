@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 from deepseek_text import DeepSeekCallStore, DeepSeekTextClient, DeepSeekError
-from editing_runtime import exact_keys
+from contract_core import exact_keys
 
 
 def execute(request, directory=None, tools=None):

@@ -8,6 +8,7 @@ import hashlib
 import math
 
 from color_numerics import LUMA_709, lab_from_rgb01, rgb01_from_lab, numpy as _numpy
+from contract_core import exact_keys, number, require, source, span, write_json
 
 SCHEMA = 'color-profile/1'
 MAX_SAMPLES = 600
@@ -127,7 +128,6 @@ class PooledStats:
         self.palette_parts = []
 
     def add(self, rgb, lab, linear, chroma):
-        from editing_runtime import require
         np = self.np
         r, g, b = (rgb[:, i].astype(np.int64) for i in range(3))
         key = LUMA_KEY[0] * r + LUMA_KEY[1] * g + LUMA_KEY[2] * b
@@ -235,7 +235,6 @@ def region_stats(count, rgb_sum, lab_sum):
 
 
 def _sample_times(spec, start, end, limit):
-    from editing_runtime import exact_keys, require, number
     exact_keys(spec, ['mode', 'interval_seconds', 'times'], ['mode'])
     require(spec['mode'] in ('interval', 'times'), 'COLOR_PROFILE_SAMPLE_MODE_UNSUPPORTED')
     if spec['mode'] == 'interval':
@@ -256,7 +255,6 @@ def _sample_times(spec, start, end, limit):
 
 
 def _validate_stream(video, input_color):
-    from editing_runtime import exact_keys, require
     exact_keys(input_color, ['space', 'range', 'basis'], ['space', 'range', 'basis'])
     require(input_color['space'] in SPACES, 'COLOR_PROFILE_SPACE_UNSUPPORTED')
     require(input_color['range'] in ('limited', 'full'), 'COLOR_PROFILE_RANGE_REQUIRED')
@@ -280,7 +278,6 @@ def _validate_stream(video, input_color):
 
 
 def _regions(value, width, height):
-    from editing_runtime import require, number
     require(isinstance(value, dict) and 0 < len(value) <= MAX_REGIONS, 'COLOR_PROFILE_REGIONS_INVALID')
     result = {}
     for rid, box in value.items():
@@ -296,7 +293,6 @@ def _regions(value, width, height):
 
 
 def scan(request, directory, tools):
-    from editing_runtime import exact_keys, require, source, span, write_json
     fields = ['operation', 'source', 'start', 'end', 'samples', 'analysis_size', 'input_color',
               'palette_colors', 'max_samples', 'regions']
     exact_keys(request, fields, fields[:-1])

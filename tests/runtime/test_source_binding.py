@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 import editing_runtime as runtime
+from kernel_seams import patch_kernel  # noqa: E402
 import source_binding
 
 
@@ -75,7 +76,7 @@ def inject_during_encode(monkeypatch, original, replacement, *, restore=False, s
                     victim.write_bytes(before)
         return owned(command, timeout=timeout, cwd=cwd)
 
-    monkeypatch.setattr(runtime, 'owned_process', consume)
+    patch_kernel(monkeypatch, 'owned_process', consume)
     return calls
 
 
@@ -271,7 +272,7 @@ def test_work_additional_audio_source_is_bound_through_mix(tmp_path, media, tool
             consumed.extend(x for x in command if 'source-snapshots' in str(x))
         return owned(command, timeout=timeout, cwd=cwd)
 
-    monkeypatch.setattr(runtime, 'owned_process', mutate)
+    patch_kernel(monkeypatch, 'owned_process', mutate)
     folder = tmp_path / 'mixed-failure'
     receipt = runtime.run({'operation': 'work-render', 'store': str(store),
                            'expected_version': initialized['result']['version'],

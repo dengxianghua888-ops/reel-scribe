@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_generation_intents as fixtures
 import batch_ops
+from kernel_seams import kernel_patch
 
 
 @pytest.fixture
@@ -47,7 +48,7 @@ def test_variant_rejects_replacement_after_initial_hash(variant):
             candidate.write_text(json.dumps(changed))
         return result
 
-    with patch.object(fixtures.editing_runtime, 'source', replace_after_hash):
+    with kernel_patch('source', replace_after_hash):
         with pytest.raises(ValueError, match='SOURCE_HASH_MISMATCH'):
             batch_ops.variant_create(request, output, work['tools'])
     assert not Path(request['target_store']).exists()

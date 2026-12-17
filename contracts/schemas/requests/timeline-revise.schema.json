@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:timeline-revise",
+  "title": "timeline-revise request",
+  "description": "Request for the timeline-revise runtime operation, defined by contracts/work-contract.md. Checks field names, required fields and JSON types of nested objects. The runtime alone checks: expected_document_sha256 equals the document fingerprint; the candidate stays inside scope.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "timeline-revise"
+    },
+    "base_version": {
+      "$ref": "#/$defs/sha256"
+    },
+    "document": {
+      "type": "object",
+      "description": "The current work-document/1."
+    },
+    "expected_document_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "candidate": {
+      "type": "object",
+      "description": "The proposed work-document/1."
+    },
+    "scope": {
+      "type": "object",
+      "description": "Authorized revision scope; the runtime rejects changes outside it."
+    }
+  },
+  "required": [
+    "operation",
+    "base_version",
+    "document",
+    "expected_document_sha256",
+    "candidate",
+    "scope"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

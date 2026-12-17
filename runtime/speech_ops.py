@@ -3,10 +3,11 @@
 This module does not transcribe, detect fillers, rank takes, or rewrite speech.
 """
 import copy
+from contract_core import exact_keys, fingerprint, number, require, source, span, write_json
+from timeline_render import normalize_plan
 
 
 def validate_transcript(document, tools):
-    from editing_runtime import exact_keys, require, source, span, number, fingerprint
     exact_keys(document, ['schema','source','language','timing','origin','words'],
                ['schema','source','language','timing','origin','words'])
     require(document['schema']=='word-transcript/1','TRANSCRIPT_SCHEMA_UNSUPPORTED')
@@ -33,7 +34,6 @@ def validate_transcript(document, tools):
 
 
 def execute(request,directory,tools):
-    from editing_runtime import exact_keys, require, fingerprint, span, normalize_plan, write_json, source
     op=request['operation']
     if op=='transcript-import':
         exact_keys(request,['operation','transcript'],['operation','transcript'])

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:revision-impact-inspect",
+  "title": "revision-impact-inspect request",
+  "description": "Request for the revision-impact-inspect runtime operation, defined by contracts/revision-impact-contract.md. Checks field names, required fields and JSON types of nested objects. The runtime alone checks: both fingerprints match; the candidate stays inside scope.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "revision-impact-inspect"
+    },
+    "document": {
+      "type": "object",
+      "description": "The current work-document/1."
+    },
+    "candidate": {
+      "type": "object",
+      "description": "The proposed work-document/1."
+    },
+    "scope": {
+      "type": "object"
+    },
+    "expected_document_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "expected_candidate_sha256": {
+      "$ref": "#/$defs/sha256"
+    }
+  },
+  "required": [
+    "operation",
+    "document",
+    "candidate",
+    "scope",
+    "expected_document_sha256",
+    "expected_candidate_sha256"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

@@ -1,6 +1,8 @@
 """Apply a caller-selected SDR RGB cube LUT. No look selection or color matching."""
 from fractions import Fraction
 import json,math
+from contract_core import exact_keys, frame_rate, number, require, sha256, source, write_json
+from process_core import exec_tool
 
 # Source pixel format -> (bit depth, RGB working format for lut3d, output pixel format).
 PIXEL_FORMATS={**{f:(8,'gbrp','yuv420p') for f in ['yuv420p','yuv422p','yuv444p','yuvj420p','yuvj422p','yuvj444p']},
@@ -19,7 +21,6 @@ MIN_READBACK_BLOCK=8  # noise averages over at least 8x8 pixels whatever the res
 
 def _layers(value,frames):
     """Validate ordered LUT layers; each applies to explicit [start, end) output frame ranges."""
-    from editing_runtime import exact_keys,require,number
     require(isinstance(value,list) and 1<=len(value)<=MAX_LAYERS,'COLOR_LAYERS_INVALID')
     layers=[]
     for index,layer in enumerate(value):
@@ -46,7 +47,6 @@ def _rgb_frames(path,indices,width,height,rng,tools):
     Point sampling (no averaging) keeps each analysis pixel a real source pixel, so a
     nonlinear LUT can be predicted per pixel; averaging first does not commute with it.
     """
-    from editing_runtime import require
     picks='+'.join('eq(n,%d)'%i for i in indices)  # single quotes protect the commas
     vf=(f"select='{picks}',scale={width}:{height}:flags=neighbor:in_color_matrix=bt709:in_range={rng}:out_range=pc,format=rgb24")
     raw=tools.ff_bytes(['-i',str(path),'-vf',vf,'-fps_mode','passthrough',
@@ -84,7 +84,6 @@ def _rgb_stream(path,indices,width,height,rng,tools,label):
 
 def _readback(source_path,output_path,layers,frames,video,color,method,tools):
     """Compare decoded output frames with the numpy prediction of the active layers on the source frame."""
-    from editing_runtime import require
     from color_numerics import numpy,interpolate,lab_from_rgb01,ciede2000
     np=numpy()
     picks=[(a+b-1)//2 for layer in layers for a,b in layer['ranges']]
@@ -141,7 +140,6 @@ def _readback(source_path,output_path,layers,frames,video,color,method,tools):
             'coverage':'middle frame of each range (capped at %d) plus one frame outside every range'%MAX_READBACK_FRAMES}
 
 def validate_cube(path):
-    from editing_runtime import require
     from color_numerics import parse_cube_text, MAX_CUBE_BYTES
     require(path.stat().st_size<=MAX_CUBE_BYTES,'LUT_TOO_LARGE')
     return parse_cube_text(path.read_text(encoding='utf-8-sig'))[0]
@@ -150,7 +148,6 @@ def validate_cube(path):
 def verified_cube(ref):
     """Hash and parse one bounded buffer; return (artifact, info, rows, payload)."""
     import hashlib
-    from editing_runtime import require, source
     from color_numerics import parse_cube_text, MAX_CUBE_BYTES
     artifact=source(ref)
     with open(artifact['path'],'rb') as stream:payload=stream.read(MAX_CUBE_BYTES+1)
@@ -162,7 +159,6 @@ def verified_cube(ref):
     return artifact,info,rows,payload
 
 def frame_clock(path,tools):
-    from editing_runtime import exec_tool,require
     raw=exec_tool([tools.binary('ffprobe'),'-v','error','-select_streams','v:0','-show_frames',
                   '-show_entries','frame=best_effort_timestamp_time','-of','json',str(path)])
     times=[float(f['best_effort_timestamp_time']) for f in json.loads(raw.stdout)['frames']]
@@ -170,7 +166,6 @@ def frame_clock(path,tools):
     return times
 
 def apply_lut(request,directory,tools):
-    from editing_runtime import exact_keys,source,require,write_json,sha256,exec_tool,frame_rate
     keys=['operation','source','input_color','interpolation']
     exact_keys(request,keys+['lut','strength','layers'],keys);asset=source(request['source'])
     layered='layers' in request
@@ -181,7 +176,6 @@ def apply_lut(request,directory,tools):
         lut,cube,lut_rows,lut_payload=verified_cube(request['lut'])
     strength=request.get('strength')
     if strength is not None:
-        from editing_runtime import number
         strength=number(strength,'strength',0);require(0<strength<=1,'LUT_STRENGTH_OUT_OF_RANGE')
     color=request['input_color'];exact_keys(color,['space','range','basis'],['space','range','basis'])
     require(color['space'] in SPACE_TRANSFER,'COLOR_SPACE_UNSUPPORTED');trc=SPACE_TRANSFER[color['space']]

@@ -244,7 +244,7 @@ def declared_entries(root, files):
 
     for name in ('README.md', 'AGENTS.md', 'LICENSES.md', 'scripts/mcp_server.py',
                  'scripts/install_doctor.py', 'scripts/verify_library.py',
-                 'runtime/editing_runtime.py', 'runtime/dependency_discovery.py',
+                 'runtime/editing_runtime.py', 'runtime/operations.py', 'runtime/dependency_discovery.py',
                  'docs/local-setup.md', 'skills/editing-skill-library/SKILL.md'):
         require(name)
     require('.codex-plugin/plugin.json')

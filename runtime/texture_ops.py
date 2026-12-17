@@ -7,6 +7,9 @@ light, grain on code values) and the frames are piped to FFmpeg. Readback recomp
 sampled frames from the decoded source and compares them with the decoded output.
 Nothing here chooses a look or claims a texture resembles any film stock.
 """
+from contract_core import ContractError, OperationCancelled, exact_keys, frame_rate, number, require, sha256, source, write_json
+from process_core import RUN_CANCELLATION, spawn_tool
+
 SCHEMA = 'film-texture/1'
 TRANSFERS = {'bt709-sdr': ('bt1886', 'bt709'), 'srgb-sdr': ('srgb', 'iec61966-2-1')}
 EFFECTS = ('halation', 'vignette', 'grain')
@@ -25,7 +28,6 @@ def _r(value, digits=4):
 
 
 def _validate(effects):
-    from editing_runtime import exact_keys, require, number
     require(isinstance(effects, dict) and effects and set(effects) <= set(EFFECTS), 'TEXTURE_EFFECTS_INVALID')
     result = {}
     if 'halation' in effects:
@@ -125,7 +127,6 @@ def apply(rgb, frame_index, effects, transfer):
 
 def _spawn(command, log, **pipes):
     """FFmpeg in its own process group, so the watchdog can kill it and anything it started."""
-    from editing_runtime import spawn_tool
     return spawn_tool(command, stderr=log, **pipes)
 
 
@@ -151,7 +152,6 @@ class _Watchdog:
     def __init__(self, processes, label, activity=None):
         import threading
         import time
-        from editing_runtime import RUN_CANCELLATION
         self.processes, self.label, self.timeout = processes, label, STALL_TIMEOUT_SEC
         self.activity, self.seen = activity, None
         self.cancellation = RUN_CANCELLATION.get()
@@ -183,7 +183,6 @@ class _Watchdog:
             return
 
     def check(self):
-        from editing_runtime import require, OperationCancelled
         # The event itself is read too: frames can finish faster than the watchdog polls.
         if self.cancelled.is_set() or (self.cancellation is not None and self.cancellation.is_set()):
             raise OperationCancelled('TEXTURE_CANCELLED: %s; partial outputs retained' % self.label)
@@ -231,7 +230,6 @@ def stream_raw_frames(command, count, frame_bytes, label, codes):
     """
     import subprocess
     import tempfile
-    from editing_runtime import require
     failed, incomplete = codes
     with tempfile.TemporaryFile() as log, tempfile.NamedTemporaryFile(suffix='.progress') as progress:
         process = _spawn(command + ['-progress', progress.name, '-'], log, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
@@ -257,7 +255,6 @@ def stream_raw_frames(command, count, frame_bytes, label, codes):
 def _frames(path, indices, width, height, rng, tools, pix_fmt='rgb48le'):
     import subprocess
     import tempfile
-    from editing_runtime import require
     from color_numerics import numpy
     np = numpy()
     picks = '+'.join('eq(n,%d)' % i for i in indices)
@@ -286,7 +283,6 @@ def _frames(path, indices, width, height, rng, tools, pix_fmt='rgb48le'):
 def texture(request, directory, tools):
     import subprocess
     from fractions import Fraction
-    from editing_runtime import exact_keys, require, source, write_json, sha256, frame_rate, ContractError
     from color_ops import frame_clock
     from color_profile_ops import _validate_stream
     from color_numerics import numpy, lab_from_rgb01, ciede2000

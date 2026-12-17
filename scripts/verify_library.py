@@ -24,6 +24,94 @@ def files():
     return sorted(_common.package_files(ROOT))
 
 
+_LINK = re.compile(r'\]\(([^)\s]+)\)')
+
+
+def load_operations(root):
+    """The target root's operation manifest, bound by path rather than through sys.modules."""
+    path = _common.checked_path(root, 'runtime/operations.py')
+    spec = importlib.util.spec_from_file_location('_verify_operations', path)
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(path.read_bytes(), str(path), 'exec'), module.__dict__)
+    return module
+
+
+def _defines(path, name):
+    """True when a module binds ``name`` at top level (def, class, assignment or import)."""
+    import ast
+    for node in ast.parse(path.read_text(encoding='utf-8')).body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name:
+            return True
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and any((a.asname or a.name) == name for a in node.names):
+            return True
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            return True
+    return False
+
+
+def operation_manifest(root, rows, entries, members, effects):
+    """Manifest = registry declarations = entry files = contract links = package members.
+
+    ``rows`` are the manifest rows, ``entries`` the registry entries, ``members`` the
+    resolved package member paths and ``effects`` the manifest's effect vocabulary.
+    Returns error strings; an empty list means all five places agree.
+    """
+    errors = []
+    root = Path(root).resolve()
+    by_id = {entry['id']: entry for entry in entries}
+    atomics = {entry['id'] for entry in entries if entry.get('layer') == 'atomic'}
+    declared = {}
+    for entry in entries:
+        for name in entry.get('runtime_operations') or ():
+            declared.setdefault(name, entry['id'])
+    names = [row.name for row in rows]
+    if len(set(names)) != len(names):
+        errors.append('operation manifest: duplicate operation names')
+    for name in sorted((atomics | set(declared)) - set(names)):
+        errors.append('operation manifest: registry declares ' + name + ' without a manifest row')
+
+    def member(relative, what, name):
+        path = root / relative
+        if not path.is_file():
+            errors.append('operation ' + name + ': ' + what + ' missing ' + relative)
+            return None
+        if path not in members:
+            errors.append('operation ' + name + ': ' + what + ' is not a package member ' + relative)
+        return path
+
+    for row in rows:
+        name = row.name
+        if name not in atomics and name not in declared:
+            errors.append('operation ' + name + ': not declared in the registry')
+        expected_layer = 'atomic' if name in atomics else 'supporting'
+        if row.layer != expected_layer:
+            errors.append('operation ' + name + ': layer ' + str(row.layer) + ' but registry says ' + expected_layer)
+        owner = name if name in atomics else declared.get(name)
+        if row.registry_entry != owner:
+            errors.append('operation ' + name + ': registry_entry ' + str(row.registry_entry) + ' but declared by ' + str(owner))
+        if (not isinstance(row.effects, tuple) or not row.effects or len(set(row.effects)) != len(row.effects)
+                or not set(row.effects) <= set(effects) or ('read-only' in row.effects and len(row.effects) > 1)):
+            errors.append('operation ' + name + ': invalid effects ' + repr(row.effects))
+        if not isinstance(row.requirements, tuple) or not all(isinstance(x, str) for x in row.requirements):
+            errors.append('operation ' + name + ': requirements must be a tuple of names')
+        if row.branch_key is not None and not isinstance(row.branch_key, str):
+            errors.append('operation ' + name + ': branch_key must be a string or None')
+        module = member('runtime/' + str(row.module) + '.py', 'module', name)
+        if module is not None and not _defines(module, row.function):
+            errors.append('operation ' + name + ': ' + str(row.module) + ' does not define ' + str(row.function))
+        contract = member(str(row.contract), 'contract', name)
+        member(row.request_schema, 'request schema', name)
+        registry_row = by_id.get(row.registry_entry)
+        entry = member(registry_row['entry'], 'entry', name) if registry_row else None
+        if entry is not None and contract is not None and contract != entry:
+            text = entry.read_text(encoding='utf-8')
+            links = {(entry.parent / target.split('#')[0]).resolve() for target in _LINK.findall(text)
+                     if not re.match(r'[a-z][a-z0-9+.-]*:', target)}
+            if contract.resolve() not in links:
+                errors.append('operation ' + name + ': contract ' + str(row.contract) + ' is not linked from ' + registry_row['entry'])
+    return errors
+
+
 def structure(inventory=None):
     errors=[]; skills=[]
     for kind in ['atomic','workflows']:
@@ -76,9 +164,17 @@ def structure(inventory=None):
         if not (ROOT/entry['entry']).is_file():errors.append('registry missing entry '+entry['id'])
         for dep in entry.get('atomic_dependencies',[]):
             if dep not in known:errors.append('unknown dependency '+dep)
+    try:
+        manifest=load_operations(ROOT)
+        manifest_members=members if members is not None else set(_common.package_files(ROOT))
+        operation_errors=operation_manifest(ROOT,manifest.OPERATIONS,entries,manifest_members,manifest.EFFECTS)
+        operation_count=len(manifest.OPERATIONS)
+    except (ValueError, OSError, KeyError, SyntaxError, AttributeError) as exc:
+        operation_errors=['operation manifest: '+str(exc)];operation_count=0
+    errors+=operation_errors
     return {'status':'FAILED' if errors else 'PASSED','skills':len(skills),'atomic_skills':sum(s['kind']=='atomic' for s in skills),
             'workflow_skills':sum(s['kind']=='workflows' for s in skills),'style_cards':sum(style_counts.values()),'style_families':style_counts,
-            'local_links_checked':links,'errors':errors,'scope':'structure only; no routing or creative quality inference'}
+            'local_links_checked':links,'runtime_operations':operation_count,'errors':errors,'scope':'structure only; no routing or creative quality inference'}
 
 
 def snapshot(path):

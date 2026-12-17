@@ -10,8 +10,9 @@ import re
 
 from PIL import Image
 
-from editing_runtime import caption_ass, exact_keys, fingerprint, require, sha256, source, write_json
 from work_ops import validate_document
+from contract_core import exact_keys, fingerprint, require, sha256, source, write_json
+from caption_core import caption_ass
 
 
 def rect(value, width, height):

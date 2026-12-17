@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:video-reframe",
+  "title": "video-reframe request",
+  "description": "Request for the video-reframe runtime operation, defined by atomic/video-reframe/SKILL.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "video-reframe"
+    },
+    "source": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "crop": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "multipleOf": 2
+      },
+      "description": "[x, y, width, height] in even pixels."
+    },
+    "canvas": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 8192,
+        "multipleOf": 2
+      }
+    },
+    "placement": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "multipleOf": 2
+      },
+      "description": "[x, y, width, height] in even pixels."
+    },
+    "background_rgb": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      }
+    },
+    "allow_upscale": {
+      "type": "boolean"
+    },
+    "input_color": {
+      "enum": [
+        "bt709-sdr-limited"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "source",
+    "crop",
+    "canvas",
+    "placement",
+    "background_rgb",
+    "allow_upscale",
+    "input_color"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

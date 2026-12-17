@@ -1,0 +1,44 @@
+{
+  "schema": "request-examples/1",
+  "operation": "transcript-import",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "transcript-import",
+        "transcript": {
+          "schema": "word-transcript/1",
+          "source": {
+            "path": "/work/interview.wav",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "language": "en",
+          "timing": "human-checked",
+          "origin": {
+            "method": "manual-alignment",
+            "reference": "reviewed against the waveform"
+          },
+          "words": [
+            {
+              "id": "w1",
+              "text": "Hello",
+              "start": 0.12,
+              "end": 0.48,
+              "speaker": "s1",
+              "confidence": 1
+            },
+            {
+              "id": "w2",
+              "text": "there",
+              "start": 0.52,
+              "end": 0.9,
+              "speaker": "s1",
+              "confidence": 0.97
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

@@ -3,6 +3,7 @@ import importlib.metadata
 import math
 from pathlib import Path
 import sys
+from contract_core import exact_keys, require, sha256, source, span, verified_json, write_json
 
 
 def json_safe_metadata(value, path='$'):
@@ -28,7 +29,6 @@ def json_safe_metadata(value, path='$'):
 
 
 def verify_model(reference):
-    from editing_runtime import source, require, verified_json
     lock_ref,lock=verified_json(reference,'ASR_MODEL_LOCK')
     require(lock.get('schema')=='local-asr-model/1' and lock.get('provider')=='faster-whisper','ASR_MODEL_LOCK_INVALID')
     root=Path(lock_ref['path']).parent; names=set()
@@ -46,7 +46,6 @@ def verify_model(reference):
 
 
 def verify_environment(reference):
-    from editing_runtime import source,require,verified_json
     ref,lock=verified_json(reference,'ASR_ENVIRONMENT_LOCK')
     require(lock.get('schema')=='asr-environment/1','ASR_ENVIRONMENT_LOCK_INVALID')
     require(lock.get('python')==sys.version,'ASR_PYTHON_VERSION_MISMATCH')
@@ -94,7 +93,6 @@ def recognition_pcm(reference):
     import io
     import wave
     import numpy as np
-    from editing_runtime import source,require
     bound=source(reference)
     data=Path(bound['path']).read_bytes()
     require(hashlib.sha256(data).hexdigest()==reference['sha256'],'ASR_PCM_IDENTITY_CHANGED')
@@ -135,7 +133,6 @@ def recognition_pcm(reference):
 
 
 def transcribe(request,directory,tools):
-    from editing_runtime import exact_keys,require,source,span,write_json,sha256
     keys=['operation','source','audio_stream','start','end','model_lock','environment_lock','language','beam_size','vad_filter','condition_on_previous_text','cpu_threads']
     exact_keys(request,keys,keys)
     asset=source(request['source']);media=tools.probe(asset['path']);a,b=span(request['start'],request['end'],media['duration'])

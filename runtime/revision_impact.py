@@ -2,8 +2,8 @@
 
 This is not a cache executor, a QA approval, or a replacement Work authority.
 """
-from editing_runtime import exact_keys, fingerprint, require, write_json
 from work_ops import revision_diff
+from contract_core import exact_keys, fingerprint, require, write_json
 
 STAGES = ('source-analysis', 'content-plan', 'timeline', 'color-grade', 'film-texture', 'caption-layout',
           'audio-mix', 'visual-composition', 'render')

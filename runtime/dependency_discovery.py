@@ -26,84 +26,39 @@ SCHEMA = 'editing-install-diagnostics/1'
 ASR_PACKAGES = ('faster-whisper', 'ctranslate2', 'av', 'tokenizers', 'numpy',
                 'onnxruntime', 'huggingface-hub')
 PACKAGE_NAMES = ('Pillow', 'numpy', 'opencolorio') + ASR_PACKAGES
+
+
+def _own_manifest():
+    """The operation manifest that ships beside this file.
+
+    Bound by path, never through ``sys.modules``: a diagnosis of another root must not
+    read a manifest the calling process already imported from somewhere else.
+    """
+    path = Path(__file__).resolve().parent / 'operations.py'
+    if not path.is_file() or path.is_symlink():
+        raise ValueError('OPERATION_MANIFEST_MISSING_OR_SYMLINK: ' + str(path))
+    spec = importlib.util.spec_from_file_location('_dependency_discovery_operations', path)
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(path.read_bytes(), str(path), 'exec'), module.__dict__)
+    return module.OPERATIONS
+
+
+OPERATIONS = _own_manifest()
 # Profiles describe only this optional local runtime, not requirements for using
-# a generic Skill with the running Agent's own editor tools. Added local atomic
-# IDs fail closed until a dependency profile is declared.
-ATOMIC_REQUIREMENTS = {
-    'audio-extract': ('ffmpeg', 'ffprobe'),
-    'audio-mix': ('ffmpeg', 'ffprobe'),
-    'caption-burn': ('ffmpeg', 'ffprobe'),
-    'caption-map': ('ffprobe',),
-    'frame-extract': ('ffmpeg', 'ffprobe'),
-    'media-inspect': ('ffprobe',),
-    'media-qc': ('ffmpeg', 'ffprobe'),
-    'speech-plan-compile': ('ffprobe',),
-    'timeline-patch': ('ffprobe',),
-    'timeline-render': ('ffmpeg', 'ffprobe'),
-    'transcript-import': ('ffprobe',),
-    'tts-macos': ('say', 'ffmpeg', 'ffprobe'),
-    'screen-focus': ('ffmpeg', 'ffprobe'),
-    'tutorial-plan-compile': ('ffprobe',),
-    'tutorial-artifact-check': ('ffprobe',),
-    'timeline-revise': ('ffprobe',),
-    'style-recipe-compile': ('ffprobe',),
-    'creation-brief-prepare': ('sqlite',),
-    'creation-recommendation': ('sqlite',),
-    'reference-transfer-prepare': ('sqlite', 'ffprobe'),
-    'result-preview-compile': ('sqlite', 'ffprobe'),
-    'style-recipe-preview': ('sqlite', 'ffmpeg', 'ffprobe'),
-    'revision-impact-inspect': ('ffprobe',),
-    'work-render': ('sqlite', 'ffmpeg', 'ffprobe'),
-    'work-version': ('sqlite',),
-    'sync-offset-measure': ('ffprobe',),
-    'multicam-plan-compile': ('ffprobe',),
-    'evidence-plan-compile': ('ffprobe',),
-    'media-signal-scan': ('ffmpeg', 'ffprobe'),
-    'event-plan-compile': ('ffprobe',),
-    'audio-envelope': ('ffmpeg', 'ffprobe'),
-    'caption-coverage-check': ('ffprobe',),
-    'cue-alignment-check': ('ffprobe',),
-    'color-lut-apply': ('ffmpeg', 'ffprobe'),
-    'color-profile-scan': ('ffmpeg', 'ffprobe', 'numpy'),
-    'color-grade-compile': ('numpy',),
-    'still-image-render': ('ffmpeg', 'ffprobe', 'Pillow'),
-    'still-color-normalize': ('Pillow', 'numpy'),
-    'color-consistency-check': ('ffmpeg', 'ffprobe', 'numpy'),
-    'color-reference-fit': ('ffmpeg', 'ffprobe', 'numpy'),
-    'color-grade-adjust': ('numpy',),
-    'color-input-transform': ('ffmpeg', 'ffprobe', 'numpy'),
-    'film-texture-apply': ('ffmpeg', 'ffprobe', 'numpy'),
-    'color-log-transform': ('ffmpeg', 'ffprobe', 'numpy', 'opencolorio'),
-    'localization-plan-compile': ('ffprobe',),
-    'work-variant-create': ('sqlite', 'ffprobe', 'fcntl'),
-    'work-batch-render': ('sqlite', 'fcntl'),
-    'video-reframe': ('ffmpeg', 'ffprobe'),
-    'speech-transcribe-local': ('ffmpeg', 'ffprobe', 'asr-environment', 'asr-model'),
-    'transcript-reference-compare': ('ffprobe',),
-    'visual-layer-render': ('ffmpeg', 'ffprobe'),
-}
+# a generic Skill with the running Agent's own editor tools. They come from the
+# operation manifest (runtime/operations.py); an atomic ID added to the registry
+# without a manifest row fails closed.
+ATOMIC_REQUIREMENTS = {op.name: op.requirements for op in OPERATIONS if op.layer == 'atomic'}
 
 # Runtime operations that a registry entry declares through runtime_operations
 # instead of as an atomic id of their own. Remote providers, host adapters and
 # credentials are never probed here; branches that need them stay conditional.
-SUPPORTING_REQUIREMENTS = {
-    'host-bridge': (),
-    'work-delivery': ('sqlite',),
-    'generation-task': ('sqlite',),
-    'model-text': ('sqlite',),
-    'model-text-deepseek': ('sqlite',),
-}
+SUPPORTING_REQUIREMENTS = {op.name: op.requirements for op in OPERATIONS if op.layer == 'supporting'}
 
 
 # A request selects one local runtime branch. Missing request data is not a
 # successful branch observation; it is reported as conditional unknown.
-BRANCH_KEYS = {'work-version': 'action', 'work-batch-render': 'action',
-               'sync-offset-measure': 'method', 'caption-burn': 'font',
-               'work-render': 'document', 'speech-transcribe-local': 'locks',
-               'style-recipe-compile': 'recipe.layout_constraints',
-               'style-recipe-preview': 'variants[].recipe.layout_constraints',
-               'work-delivery': 'action', 'generation-task': 'action',
-               'model-text': 'action', 'model-text-deepseek': 'action'}
+BRANCH_KEYS = {op.name: op.branch_key for op in OPERATIONS if op.branch_key}
 
 
 def _selected_requirements(identifier, request):
@@ -517,13 +472,18 @@ def _capability_status(requirements, components):
 
 
 _TARGET_RUNTIME_LOCK = RLock()
+# Every module the target editing_runtime needs at import time, plus the helpers its
+# clock observations import, in load order. Each is read from the target root, so a
+# caller's own copy is never mixed in. A test keeps this equal to the import graph.
+TARGET_RUNTIME_MODULES = ('tool_identity', 'vorbis_group_clock', 'contract_core', 'process_core', 'media_tools',
+                          'timeline_render', 'caption_core', 'media_ops', 'operations', 'editing_runtime')
 
 
 @contextmanager
 def _target_clock_runtime(root):
     """Temporarily bind exact target modules; restore caller modules even on error."""
     root = Path(root).resolve()
-    names = ('tool_identity', 'vorbis_group_clock', 'editing_runtime')
+    names = TARGET_RUNTIME_MODULES
     with _TARGET_RUNTIME_LOCK:
         prior = {name: sys.modules.get(name) for name in names}
         identities = []

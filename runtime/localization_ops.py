@@ -1,10 +1,11 @@
 """Compile explicit translated cues and whole dub assets; never translate or rewrite."""
 import math
 import re
+from contract_core import exact_keys, fingerprint, number, require, source, span, verified_json, write_json
+from media_tools import audio_intersection, windowed_mix_clock
 
 
 def compile_localization(request, directory, tools):
-    from editing_runtime import exact_keys, require, fingerprint, source, span, number, write_json, audio_intersection, windowed_mix_clock, verified_json
     from work_ops import validate_document
     fields=['operation','document','expected_document_sha256','source_script','translation','reading_profile']
     exact_keys(request,fields,fields)

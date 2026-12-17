@@ -1,0 +1,40 @@
+{
+  "schema": "request-examples/1",
+  "operation": "visual-layer-render",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "input_color": "bt709-sdr-limited",
+        "layers": [
+          {
+            "allow_upscale": false,
+            "duration_frames": 25,
+            "id": "inset",
+            "input_color": "bt709-sdr-limited",
+            "opacity": 1,
+            "rect": [
+              0,
+              0,
+              48,
+              32
+            ],
+            "source": {
+              "path": "/work/test_visual_layers_keep_bt709_0/green.mp4",
+              "sha256": "0eb4118363e73f3caa2b8b7d603f9e6fab3d9faef07b5ac498f63fee4d5e6466"
+            },
+            "source_start_frame": 0,
+            "start_frame": 0,
+            "z": 1
+          }
+        ],
+        "operation": "visual-layer-render",
+        "source": {
+          "path": "/work/test_visual_layers_keep_bt709_0/base.mp4",
+          "sha256": "09471a0d1d3471d691110148d99476b79cc79c6150528860203eae9f9799e911"
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

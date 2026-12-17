@@ -9,6 +9,7 @@ import copy
 import hashlib
 import json
 from typing import Any, Protocol
+from contract_core import exact_keys, require
 
 
 SNAPSHOT_SCHEMA = "host-neutral-snapshot/1"
@@ -300,7 +301,6 @@ class HostAdapter(Protocol):
 
 def execute(request: dict, directory=None, tools=None) -> dict:
     """Expose the pure bridge through the shared runtime request contract."""
-    from editing_runtime import exact_keys, require
 
     action = request.get("action")
     fields = {

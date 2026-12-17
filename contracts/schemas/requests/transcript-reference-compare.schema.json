@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:transcript-reference-compare",
+  "title": "transcript-reference-compare request",
+  "description": "Request for the transcript-reference-compare runtime operation, defined by contracts/text-comparison-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "transcript-reference-compare"
+    },
+    "document": {
+      "type": "object"
+    },
+    "expected_revision": {
+      "type": "string"
+    },
+    "normalization": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "operation",
+    "document",
+    "expected_revision",
+    "normalization"
+  ],
+  "additionalProperties": false
+}

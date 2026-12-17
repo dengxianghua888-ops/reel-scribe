@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from contract_core import exact_keys, fingerprint, require, sha256, source, write_json
 
 
 def _state(store):
@@ -14,7 +15,6 @@ def _state(store):
 
 
 def _build(request):
-    from editing_runtime import exact_keys, require, source, fingerprint, sha256
     fields=['operation','action','store','expected_version','brief','capabilities']
     exact_keys(request,fields+['parameters'],fields)
     require(request['operation']=='creation-recommendation' and request['action']=='recommend','RECOMMENDATION_ACTION_REQUIRED')
@@ -97,7 +97,6 @@ def _build(request):
 
 
 def _verify_bindings(report):
-    from editing_runtime import source, require
     source(report['card']);source(report['catalog'])
     if 'refinement' in report:
         refs=report['refinement']['request']
@@ -110,7 +109,6 @@ def _verify_bindings(report):
 
 
 def _read_bound_json(ref):
-    from editing_runtime import source, require
     identity=source(ref)
     require(identity['bytes']<=1024*1024,'RECOMMENDATION_REPORT_TOO_LARGE')
     with Path(identity['path']).open('rb') as handle:raw=handle.read(1024*1024+1)
@@ -125,7 +123,6 @@ def _read_bound_json(ref):
 
 
 def _bound_report(ref, allow_refine=True):
-    from editing_runtime import require, fingerprint
     doc=_read_bound_json(ref)
     require(isinstance(doc,dict) and 'request' in doc,'RECOMMENDATION_REPORT_INVALID')
     require(allow_refine or 'refinement' not in doc,'RECOMMENDATION_REFINE_DEPTH_EXCEEDED')
@@ -135,7 +132,6 @@ def _bound_report(ref, allow_refine=True):
 
 
 def _refine(request):
-    from editing_runtime import exact_keys, require, fingerprint, source
     fields=['operation','action','recommendation','feedback','observations']
     exact_keys(request,fields,fields)
     require(request['operation']=='creation-recommendation' and request['action']=='refine','RECOMMENDATION_ACTION_REQUIRED')
@@ -199,7 +195,6 @@ def _refine(request):
 
 
 def execute(request,directory,tools):
-    from editing_runtime import exact_keys, require, fingerprint, write_json, source
     action=request.get('action')
     if action=='refine':
         report=_refine(request);_verify_bindings(report);write_json(directory/'recommendation.json',report);return report

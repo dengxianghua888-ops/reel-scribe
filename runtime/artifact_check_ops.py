@@ -2,10 +2,11 @@
 import copy
 from fractions import Fraction
 from pathlib import Path
+from contract_core import exact_keys, fingerprint, number, require, source, span, write_json
+from timeline_render import normalize_plan
 
 
 def _file(ref):
-    from editing_runtime import exact_keys, require, source
     exact_keys(ref,['path','sha256'],['path','sha256'])
     require(isinstance(ref['path'],str) and Path(ref['path']).is_absolute(),'ARTIFACT_LOCAL_ABSOLUTE_FILE_REQUIRED')
     path=Path(ref['path'])
@@ -15,7 +16,6 @@ def _file(ref):
 
 
 def execute(request,directory,tools):
-    from editing_runtime import exact_keys, require, fingerprint, normalize_plan, span, number, write_json
     from tutorial_ops import compile_tutorial
     fields=['operation','plan','expected_revision','tutorial','checks','artifact_cues']
     exact_keys(request,fields,fields)

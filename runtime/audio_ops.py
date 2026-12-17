@@ -1,8 +1,9 @@
 """Explicit source audio trim, gain and fade envelopes; no sound selection."""
 import wave
+from contract_core import exact_keys, number, require, sha256, source, span, write_json
+from media_tools import audio_intersection, windowed_mix_clock
 
 def envelope(request,directory,tools):
-    from editing_runtime import exact_keys,source,span,number,require,sha256,write_json,audio_intersection,windowed_mix_clock
     keys=['operation','source','start','end','sample_rate','channels','gain_db','fade_in','fade_out','curve']
     exact_keys(request,keys,keys);asset=source(request['source']);media=tools.probe(asset['path'])
     require(any(s['codec_type']=='audio' for s in media['streams']),'NO_AUDIO')
@@ -43,7 +44,6 @@ def envelope_sample_count(seconds, error='ENVELOPE_PLACEMENT_NOT_SAMPLE_ALIGNED'
     """Accept only integral samples, allowing at most two float representation ULPs."""
     import math
     from fractions import Fraction
-    from editing_runtime import require
     value=Fraction(str(seconds))*48000
     if value.denominator==1:
         return int(value)
@@ -56,7 +56,6 @@ def envelope_sample_count(seconds, error='ENVELOPE_PLACEMENT_NOT_SAMPLE_ALIGNED'
 
 
 def validate_work_envelope(value, duration):
-    from editing_runtime import exact_keys, require
     keys=['sample_rate','fade_in_samples','fade_out_samples','curve']
     exact_keys(value,keys,keys)
     require(type(value['sample_rate']) is int and value['sample_rate']==48000,'ENVELOPE_SAMPLE_RATE_INVALID')

@@ -1,0 +1,148 @@
+{
+  "schema": "request-examples/1",
+  "operation": "evidence-plan-compile",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "chapters": [],
+        "document": {
+          "audio_tracks": {},
+          "caption_style": null,
+          "captions": {},
+          "notes": {},
+          "plan": {
+            "clips": [
+              {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 36,
+            "schema": "execution-plan/1",
+            "sources": {
+              "main": {
+                "path": "/work/signals0/cut.mkv",
+                "sha256": "2b4121f9b6728d7db8796981407b7e48e9c6e07fe21c8609ad90e78892be4468"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {}
+        },
+        "expected_document_sha256": "7e836be8e935c164dd844ed42cccb5931883f47183322e6d2cebf16e0f4ebaea",
+        "occurrences": [
+          {
+            "carriers": [
+              {
+                "id": "one",
+                "type": "clip-video"
+              }
+            ],
+            "dependencies": {},
+            "id": "setup-1",
+            "unit_id": "setup"
+          },
+          {
+            "carriers": [
+              {
+                "id": "one",
+                "type": "clip-video"
+              }
+            ],
+            "dependencies": {
+              "setup": "setup-1"
+            },
+            "id": "action-1",
+            "unit_id": "action"
+          },
+          {
+            "carriers": [
+              {
+                "id": "one",
+                "type": "clip-video"
+              }
+            ],
+            "dependencies": {},
+            "id": "outcome-1",
+            "unit_id": "outcome"
+          }
+        ],
+        "operation": "evidence-plan-compile",
+        "required_units": [
+          "setup",
+          "action",
+          "outcome"
+        ],
+        "units": [
+          {
+            "end": 0.6,
+            "evidence": {
+              "path": "/work/signals0/declared-evidence.json",
+              "sha256": "20b20dc07a74cb88abfe8736c9bde36a2de4fa9110241176f64e72614be66d7b"
+            },
+            "id": "setup",
+            "kind": "phase",
+            "label": "Setup",
+            "modality": "video",
+            "requires": [],
+            "source": {
+              "path": "/work/signals0/cut.mkv",
+              "sha256": "2b4121f9b6728d7db8796981407b7e48e9c6e07fe21c8609ad90e78892be4468"
+            },
+            "speaker": "none",
+            "start": 0
+          },
+          {
+            "end": 1.2,
+            "evidence": {
+              "path": "/work/signals0/declared-evidence.json",
+              "sha256": "20b20dc07a74cb88abfe8736c9bde36a2de4fa9110241176f64e72614be66d7b"
+            },
+            "id": "action",
+            "kind": "phase",
+            "label": "Action",
+            "modality": "video",
+            "requires": [
+              {
+                "relation": "prerequisite",
+                "unit_id": "setup"
+              }
+            ],
+            "source": {
+              "path": "/work/signals0/cut.mkv",
+              "sha256": "2b4121f9b6728d7db8796981407b7e48e9c6e07fe21c8609ad90e78892be4468"
+            },
+            "speaker": "none",
+            "start": 0.6
+          },
+          {
+            "end": 1.8,
+            "evidence": {
+              "path": "/work/signals0/declared-evidence.json",
+              "sha256": "20b20dc07a74cb88abfe8736c9bde36a2de4fa9110241176f64e72614be66d7b"
+            },
+            "id": "outcome",
+            "kind": "phase",
+            "label": "Outcome",
+            "modality": "video",
+            "requires": [],
+            "source": {
+              "path": "/work/signals0/cut.mkv",
+              "sha256": "2b4121f9b6728d7db8796981407b7e48e9c6e07fe21c8609ad90e78892be4468"
+            },
+            "speaker": "none",
+            "start": 1.2
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

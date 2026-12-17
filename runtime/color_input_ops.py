@@ -8,6 +8,8 @@ the source on sampled frames (linear peak, share above SDR reference white, shar
 outside the BT.709 gamut) so the caller can judge the chosen peak; it does not
 judge the look. Dolby Vision enhancement data is ignored: only the base layer is read.
 """
+from contract_core import exact_keys, number, require, sha256, source, write_json
+
 SCHEMA = 'color-input-transform/1'
 TRANSFERS = {'hlg': 'arib-std-b67', 'pq': 'smpte2084'}
 OPERATORS = ('clip', 'mobius', 'hable', 'reinhard', 'linear', 'gamma')
@@ -26,7 +28,6 @@ def _r(value, digits=4):
 
 
 def _validate_stream(video, declared):
-    from editing_runtime import exact_keys, require
     exact_keys(declared, ['transfer', 'range', 'basis'], ['transfer', 'range', 'basis'])
     require(declared['transfer'] in TRANSFERS, 'COLOR_INPUT_TRANSFER_UNSUPPORTED')
     require(declared['range'] in ('limited', 'full'), 'COLOR_INPUT_RANGE_REQUIRED')
@@ -44,7 +45,6 @@ def _validate_stream(video, declared):
 
 
 def _tonemap(value):
-    from editing_runtime import exact_keys, require, number
     exact_keys(value, ['operator', 'peak_nits', 'desat', 'param'], ['operator', 'desat'])
     require(value['operator'] in OPERATORS, 'COLOR_INPUT_OPERATOR_UNSUPPORTED')
     desat = number(value['desat'], 'desat', 0)
@@ -78,7 +78,6 @@ def _filter(declared, tonemap, npl, out_fmt):
 
 def _linear_frames(path, frames, declared, npl, width, height, tools):
     """Sampled frames as linear BT.709-primaries float RGB (1.0 = npl nits), before tone mapping."""
-    from editing_runtime import require
     from color_numerics import numpy
     np = numpy()
     rin = 'tv' if declared['range'] == 'limited' else 'full'
@@ -94,7 +93,6 @@ def _linear_frames(path, frames, declared, npl, width, height, tools):
 
 
 def transform(request, directory, tools):
-    from editing_runtime import exact_keys, require, source, write_json, sha256, number
     from color_ops import frame_clock
     from color_numerics import numpy
     fields = ['operation', 'source', 'input', 'nominal_peak_nits', 'tonemap', 'output_pix_fmt', 'sample_frames']

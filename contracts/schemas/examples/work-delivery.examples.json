@@ -1,0 +1,79 @@
+{
+  "schema": "request-examples/1",
+  "operation": "work-delivery",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "clear",
+        "decision": {
+          "actor": "agent",
+          "reason": "synthetic technical candidate",
+          "review_refs": []
+        },
+        "expected_event_id": 1,
+        "expected_version": "a524c5636b39144a0884b2a14263ab547f8287164a0476548b89d70dad2fb5ae",
+        "operation": "work-delivery",
+        "store": "/work/test_select_clear_and_restore_0/work.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "read",
+        "operation": "work-delivery",
+        "store": "/work/test_select_rejections0/work.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "restore",
+        "decision": {
+          "actor": "agent",
+          "reason": "synthetic technical candidate",
+          "review_refs": []
+        },
+        "expected_event_id": 2,
+        "expected_version": "a524c5636b39144a0884b2a14263ab547f8287164a0476548b89d70dad2fb5ae",
+        "operation": "work-delivery",
+        "store": "/work/test_select_clear_and_restore_0/work.sqlite",
+        "target_event_id": 1
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "select",
+        "binding": {
+          "path": "/work/test_select_clear_and_restore_0/delivery/binding.json",
+          "sha256": "cd2106b29d87ac0476060018191029dfffea788655ac4cb37dd92c82d1826d69"
+        },
+        "decision": {
+          "actor": "agent",
+          "reason": "synthetic technical candidate",
+          "review_refs": []
+        },
+        "expected_event_id": null,
+        "expected_version": "a524c5636b39144a0884b2a14263ab547f8287164a0476548b89d70dad2fb5ae",
+        "operation": "work-delivery",
+        "receipt": {
+          "path": "/work/test_select_clear_and_restore_0/delivery/receipt.json",
+          "sha256": "d252238613f66f24e807698dd450fa25a8b892dbed4cb7ca59501ad54972902d"
+        },
+        "store": "/work/test_select_clear_and_restore_0/work.sqlite"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "origin": "recorded-test-run",
+      "runtime_error": "DELIVERY_ACTION_UNSUPPORTED",
+      "request": {
+        "action": "publish",
+        "operation": "work-delivery",
+        "store": "/work/test_restore_and_action_reject0/work.sqlite"
+      }
+    }
+  ]
+}

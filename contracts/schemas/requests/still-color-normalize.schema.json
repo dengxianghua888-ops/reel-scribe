@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:still-color-normalize",
+  "title": "still-color-normalize request",
+  "description": "Request for the still-color-normalize runtime operation, defined by atomic/still-color-normalize/SKILL.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "still-color-normalize"
+    },
+    "source": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "target": {
+      "type": "string"
+    },
+    "rendering_intent": {
+      "type": "string"
+    },
+    "black_point_compensation": {
+      "type": "boolean"
+    },
+    "untagged": {
+      "type": "string"
+    },
+    "orientation": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "operation",
+    "source",
+    "target",
+    "rendering_intent",
+    "black_point_compensation",
+    "untagged",
+    "orientation"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

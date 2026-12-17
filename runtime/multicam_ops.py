@@ -2,12 +2,13 @@
 from fractions import Fraction
 import statistics
 import sys
+from contract_core import ContractError, exact_keys, fingerprint, number, require, sha256, source, span, verified_json, write_json
+from timeline_render import normalize_plan
 
 
 def decode_window(tools,path,start,duration,rate):
     """Mono float samples of one window, decoded through the runtime's owned process path."""
     import numpy as np
-    from editing_runtime import require
     # -ss stays after -i (decode-accurate seek): the measurement depends on it.
     raw=tools.ff_bytes(['-i',str(path),'-ss',str(start),'-t',str(duration),
         '-map','0:a:0','-ac','1','-ar',str(rate),'-f','f32le','-'],timeout=300)
@@ -18,7 +19,6 @@ def decode_window(tools,path,start,duration,rate):
 
 def declare_clock(request,directory,tools):
     """Import explicit external clock metadata without inventing measured markers."""
-    from editing_runtime import exact_keys,require,source,number,span,write_json
     fields=['operation','method','reference','follower','clock_id','reference_origin_seconds',
             'follower_origin_seconds','coverage_session','clock_evidence','uncertainty_seconds']
     exact_keys(request,fields,fields)
@@ -47,7 +47,6 @@ def declare_clock(request,directory,tools):
 
 
 def sync_measure(request,directory,tools):
-    from editing_runtime import exact_keys,require,source,number,span,write_json,ContractError,sha256
     if request.get('method')=='declared-clock':return declare_clock(request,directory,tools)
     common=['operation','method','reference','follower','max_spread_seconds','min_span_seconds']
     method=request.get('method');require(method in ['audio-correlation','declared-markers'],'SYNC_METHOD_UNSUPPORTED')
@@ -157,7 +156,6 @@ def sync_measure(request,directory,tools):
 
 
 def compile_multicam(request,directory,tools):
-    from editing_runtime import exact_keys,require,source,number,span,fingerprint,normalize_plan,write_json,ContractError,verified_json
     from work_ops import validate_document
     exact_keys(request,['operation','master','expected_revision','output','segments','allow_reorder','allow_session_reuse','allow_declared_clock'],
                ['operation','master','expected_revision','output','segments','allow_reorder','allow_session_reuse'])

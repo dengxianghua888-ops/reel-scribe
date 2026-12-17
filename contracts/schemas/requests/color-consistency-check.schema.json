@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:color-consistency-check",
+  "title": "color-consistency-check request",
+  "description": "Request for the color-consistency-check runtime operation, defined by contracts/color-consistency-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "color-consistency-check"
+    },
+    "reference": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "candidate": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "input_color": {
+      "type": "object"
+    },
+    "segments": {
+      "type": "array"
+    },
+    "samples_per_segment": {
+      "type": "number"
+    },
+    "protections": {
+      "type": "object"
+    },
+    "limits": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "operation",
+    "reference",
+    "candidate",
+    "input_color",
+    "segments",
+    "samples_per_segment"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

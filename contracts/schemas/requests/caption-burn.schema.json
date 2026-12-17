@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:caption-burn",
+  "title": "caption-burn request",
+  "description": "Request for the caption-burn runtime operation, defined by contracts/operation-contract.md. Checks field names, required fields and JSON types of nested objects. The runtime alone checks: font_size and margin_v fit the video height; font bytes match sha256.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "caption-burn"
+    },
+    "source": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "font": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/file_ref"
+        },
+        {
+          "properties": {
+            "path": {
+              "pattern": "\\.([Tt][Tt][FfCc]|[Oo][Tt][Ff])$"
+            }
+          }
+        }
+      ],
+      "description": "A .ttf, .otf or .ttc font file."
+    },
+    "font_family": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Letters, digits, underscore, space or hyphen (Unicode letters allowed)."
+    },
+    "font_size": {
+      "type": "number",
+      "minimum": 1,
+      "description": "At most the video height."
+    },
+    "margin_v": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Less than the video height."
+    },
+    "color_rgb": {
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{6}$"
+    },
+    "cues": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "style_override": {
+            "$ref": "#/$defs/style_override"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "operation",
+    "source",
+    "font",
+    "font_family",
+    "font_size",
+    "margin_v",
+    "color_rgb",
+    "cues"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    },
+    "style_override": {
+      "type": "object",
+      "description": "Local caption style override; checked against the frame by the runtime."
+    }
+  }
+}

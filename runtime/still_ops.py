@@ -5,6 +5,8 @@ import os
 import signal
 import threading
 import time
+from contract_core import ContractError, OperationCancelled, exact_keys, frame_rate, number, require, sha256, source, write_json
+from process_core import RUN_CANCELLATION, exec_tool, spawn_tool
 
 ENCODER_TIMEOUT_SEC = 120
 MAX_FRAMES = 36000
@@ -12,7 +14,6 @@ MAX_RENDER_PIXELS = 30_000_000_000
 MAX_STILL_BYTES = 512 * 1024 * 1024
 
 def render_still(request,directory,tools):
-    from editing_runtime import exact_keys,source,require,number,sha256,write_json,ContractError,exec_tool,RUN_CANCELLATION,OperationCancelled,frame_rate,spawn_tool
     try:
         from PIL import Image, __version__ as pillow_version
     except ImportError as exc:

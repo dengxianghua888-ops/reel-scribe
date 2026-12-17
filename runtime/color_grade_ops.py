@@ -9,6 +9,7 @@ and does not apply anything to media; color-lut-apply consumes the cube.
 """
 import json
 from xml.sax.saxutils import escape
+from contract_core import exact_keys, fingerprint, number, require, sha256, write_json
 
 SCHEMA = 'color-grade/1'
 # Declared grade interpretation -> display transfer used for linear light and CIELAB.
@@ -38,7 +39,6 @@ CHAIN_MODEL = ("Operations apply in listed order to display-referred R'G'B' code
 
 
 def _triple(value, name, low, high):
-    from editing_runtime import require, number
     require(isinstance(value, list) and len(value) == 3, 'COLOR_GRADE_TRIPLE_REQUIRED: ' + name)
     values = [number(x, name) for x in value]
     require(all(low <= x <= high for x in values), 'COLOR_GRADE_VALUE_OUT_OF_RANGE: ' + name)
@@ -46,7 +46,6 @@ def _triple(value, name, low, high):
 
 
 def _curve(points, name):
-    from editing_runtime import require, number
     require(isinstance(points, list) and 2 <= len(points) <= MAX_CURVE_POINTS, 'COLOR_GRADE_CURVE_POINTS_INVALID: ' + name)
     pairs = []
     for point in points:
@@ -60,7 +59,6 @@ def _curve(points, name):
 
 
 def _hsl_bands(bands):
-    from editing_runtime import exact_keys, require, number
     names = [name for name, _ in HSL_BANDS]
     require(isinstance(bands, dict) and bands and set(bands) <= set(names), 'COLOR_GRADE_HSL_BANDS_INVALID')
     result = {}
@@ -81,7 +79,6 @@ def _hsl_bands(bands):
 
 def normalize(grade):
     """Validate a grade specification; LUT ops load their verified cube bytes."""
-    from editing_runtime import exact_keys, require, number
     exact_keys(grade, ['schema', 'id', 'interpretation', 'ops', 'strength'], ['schema', 'id', 'interpretation', 'ops'])
     require(grade['schema'] == SCHEMA, 'COLOR_GRADE_SCHEMA_UNSUPPORTED')
     # '#' starts a comment in .cube files, so a title containing it could not be read back by color-lut-apply.
@@ -286,7 +283,6 @@ def _cdl_nodes(op, indent):
 
 
 def cc_text(spec):
-    from editing_runtime import require
     require(len(spec['ops']) == 1 and spec['ops'][0]['type'] == 'cdl' and spec['strength'] == 1,
             'COLOR_GRADE_CDL_NOT_REPRESENTABLE: a .cc carries exactly one ASC CDL at full strength')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -350,7 +346,6 @@ def clf_text(spec, luts, table):
 
 
 def compile_grade(request, directory, tools):
-    from editing_runtime import exact_keys, require, sha256, write_json, fingerprint
     from color_numerics import numpy, identity_table, cube_text
     exact_keys(request, ['operation', 'grade', 'lut_size', 'exports'], ['operation', 'grade', 'lut_size', 'exports'])
     require(request['lut_size'] in LUT_SIZES and type(request['lut_size']) is int, 'COLOR_GRADE_LUT_SIZE_UNSUPPORTED')

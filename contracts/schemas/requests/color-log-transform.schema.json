@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:color-log-transform",
+  "title": "color-log-transform request",
+  "description": "Request for the color-log-transform runtime operation, defined by contracts/color-log-transform-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "color-log-transform"
+    }
+  },
+  "required": [
+    "operation"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "color-log-transform"
+        },
+        "source": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "input": {
+          "type": "object"
+        },
+        "output_pix_fmt": {
+          "type": "string"
+        },
+        "sample_frames": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "ocio": {
+          "type": "object",
+          "properties": {
+            "config": {
+              "type": "string",
+              "minLength": 1
+            },
+            "display": {
+              "type": "string",
+              "minLength": 1
+            },
+            "view": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "config",
+            "display",
+            "view"
+          ],
+          "additionalProperties": false
+        },
+        "lut_size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "operation",
+        "source",
+        "input",
+        "output_pix_fmt",
+        "sample_frames",
+        "ocio",
+        "lut_size"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "color-log-transform"
+        },
+        "source": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "input": {
+          "type": "object"
+        },
+        "output_pix_fmt": {
+          "type": "string"
+        },
+        "sample_frames": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "lut": {
+          "type": "object",
+          "properties": {
+            "cube": {
+              "$ref": "#/$defs/file_ref"
+            },
+            "display": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "cube",
+            "display"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "operation",
+        "source",
+        "input",
+        "output_pix_fmt",
+        "sample_frames",
+        "lut"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

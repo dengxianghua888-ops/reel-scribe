@@ -4,7 +4,6 @@ Copies protect against changes to the originals, not a malicious process running
 as the same user. Boundary checks cannot observe a completed A -> B -> A change.
 """
 from contextlib import contextmanager
-from contextvars import ContextVar
 import copy
 import hashlib
 import os
@@ -12,14 +11,15 @@ from pathlib import Path
 import re
 import shutil
 import time
+from contract_core import exact_keys, require, write_json
+# The binding variable lives in the kernel so tool execution needs no business module.
+from process_core import ACTIVE_BINDING
 
 
-ACTIVE_BINDING = ContextVar('source_consumption_binding', default=None)
 CHUNK_BYTES = 1024 * 1024
 
 
 def selection(spec=None):
-    from editing_runtime import exact_keys, require
     if spec is None:
         spec = {'schema': 'source-consumption/1', 'mode': 'boundary'}
     exact_keys(spec, ['schema', 'mode', 'prepare_timeout_seconds', 'reserve_bytes'], ['schema', 'mode'])
@@ -34,7 +34,6 @@ def selection(spec=None):
 
 def document_references(document):
     """Only declared render resources; do not traverse arbitrary user notes."""
-    from editing_runtime import require
     require(isinstance(document, dict) and isinstance(document.get('plan'), dict) and
             isinstance(document['plan'].get('sources'), dict), 'SOURCES_REQUIRED')
     for field in ('audio_tracks', 'visual_layers'):
@@ -59,13 +58,11 @@ def _stat_identity(info):
 
 
 def _deadline_check(deadline):
-    from editing_runtime import require
     require(time.monotonic() <= deadline, 'SOURCE_PREPARATION_TIMEOUT')
 
 
 def stable_digest(path, deadline):
     """Bounded memory; metadata observes ordinary concurrent replacement/writes."""
-    from editing_runtime import require
     digest = hashlib.sha256()
     with Path(path).open('rb') as stream:
         before = os.fstat(stream.fileno())
@@ -96,7 +93,6 @@ class SourceBinding:
         return time.monotonic() + self.spec['prepare_timeout_seconds']
 
     def prepare(self):
-        from editing_runtime import exact_keys, require
         deadline = self.deadline()
         by_path = {}
         for ref in self.refs:
@@ -185,7 +181,6 @@ class SourceBinding:
         return mapped, touched
 
     def observe(self, phase, items=None, deadline=None):
-        from editing_runtime import require
         deadline = self.deadline() if deadline is None else deadline
         for item in self.sources if items is None else items:
             observation = {'phase': phase, 'path': item['path'], 'expected_sha256': item['sha256']}
@@ -240,7 +235,6 @@ class BoundTools:
 
 @contextmanager
 def consumption_session(refs, spec, directory, tools):
-    from editing_runtime import require, write_json
     selected = selection(spec)
     inherited = ACTIVE_BINDING.get()
     binding = inherited or SourceBinding(refs, selected, directory)

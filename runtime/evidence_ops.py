@@ -1,10 +1,11 @@
 """Map caller-declared evidence onto a work. No semantic classification or selection."""
 from pathlib import Path
 from fractions import Fraction
+from contract_core import exact_keys, fingerprint, require, source, span, write_json
+from media_tools import audio_intersection, require_video_coverage, windowed_mix_clock
 
 
 def compile_evidence(request, directory, tools, *, normalized_document=None, validation_mode='strict'):
-    from editing_runtime import exact_keys, require, source, span, fingerprint, write_json, require_video_coverage, audio_intersection, windowed_mix_clock
     from work_ops import validate_document
     fields=['operation','document','expected_document_sha256','units','occurrences','required_units','chapters']
     exact_keys(request,fields,fields)

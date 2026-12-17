@@ -3,6 +3,8 @@ import copy,hashlib,json,os,re,sqlite3
 from pathlib import Path
 from contextlib import contextmanager
 import fcntl
+from contract_core import ContractError, exact_keys, fingerprint, require, sha256, source, write_json
+from process_core import SUBPROCESS_LOCK_FDS
 
 
 def work_state(store):
@@ -13,7 +15,7 @@ def work_state(store):
 
 
 def variant_create(q,directory,tools):
-    from editing_runtime import exact_keys,require,source,run,write_json
+    from editing_runtime import run
     from work_ops import revision_diff
     keys=['operation','parent_store','expected_parent_version','target_store','variant_id','candidate','message','author']
     exact_keys(q,keys,keys)
@@ -53,13 +55,11 @@ def variant_create(q,directory,tools):
 
 
 def environment(tools):
-    from editing_runtime import sha256
     return {'runtime_files':{p.name:sha256(p) for p in sorted(Path(__file__).parent.glob('*.py'))},'tools':tools.doctor()}
 
 
 @contextmanager
 def exclusive(batch):
-    from editing_runtime import ContractError,SUBPROCESS_LOCK_FDS
     # This inode is never replaced/deleted. Child tools inherit the open lock FD.
     fd=os.open(batch/'worker.lock',os.O_CREAT|os.O_RDWR,0o600)
     try:
@@ -72,7 +72,6 @@ def exclusive(batch):
 
 
 def database(batch):
-    from editing_runtime import require
     p=batch/'queue.sqlite';require(p.is_file(),'BATCH_STORE_NOT_FOUND')
     db=sqlite3.connect(p.as_uri()+'?mode=rw',uri=True,timeout=0);db.row_factory=sqlite3.Row
     try:require(db.execute('PRAGMA user_version').fetchone()[0]==1,'BATCH_SCHEMA_UNSUPPORTED')
@@ -84,7 +83,6 @@ def database(batch):
 def queue_snapshot(db):
     # One statement gives all queue tables the same SQLite read snapshot. Fetch
     # and release it before Python validation or reading any external Work DB.
-    from editing_runtime import require
     cursor=db.execute('''
         SELECT 'metadata' AS kind,key AS id,value,NULL AS ordinal,NULL AS status,
                NULL AS attempt,NULL AS receipt,NULL AS receipt_sha256,NULL AS error,NULL AS path
@@ -126,7 +124,6 @@ def snapshot(db,manifest,queue=None):
 
 def preview_document(spec, state, tools):
     """Read and validate exactly the SHA-bound candidate bytes, without adoption."""
-    from editing_runtime import source,require,exact_keys,fingerprint
     from work_ops import revision_diff
     require(state['version']==spec['expected_version'],'BATCH_WORK_VERSION_CONFLICT')
     ref=source(spec['preview_candidate'])
@@ -148,11 +145,9 @@ def preview_document(spec, state, tools):
 
 
 def render_request(spec):
-    from editing_runtime import require
     from source_binding import selection
     request={'operation':'work-render','store':spec['store'],'expected_version':spec['expected_version']}
     if 'preview_candidate' in spec:
-        from editing_runtime import exact_keys
         exact_keys(spec['preview_candidate'],['path','sha256'],['path','sha256'])
         request['preview_candidate']=copy.deepcopy(spec['preview_candidate'])
     if 'audio_backend' in spec:
@@ -167,7 +162,6 @@ def render_request(spec):
 
 
 def check_receipt(path,spec,env,tools=None):
-    from editing_runtime import require,sha256,fingerprint,source
     from source_binding import selection
     require(path.is_file(),'BATCH_RECEIPT_MISSING')
     rr=json.loads(path.read_text(encoding='utf-8'));folder=path.parent
@@ -258,7 +252,7 @@ def check_receipt(path,spec,env,tools=None):
 
 
 def batch_render(q,directory,tools):
-    from editing_runtime import exact_keys,require,write_json,fingerprint,sha256,run
+    from editing_runtime import run
     from work_ops import validate_document
     action=q.get('action');base=['operation','action','batch_dir']
     extra={'prepare':['batch_id','jobs'],'status':['manifest_sha256'],'run':['manifest_sha256','job_ids','retry_failed']}
@@ -433,6 +427,5 @@ def batch_render(q,directory,tools):
 
 
 def execute(q,directory,tools):
-    from editing_runtime import ContractError
     try:return {'work-variant-create':variant_create,'work-batch-render':batch_render}[q['operation']](q,directory,tools)
     except sqlite3.Error as exc:raise ContractError('BATCH_STORE_ERROR: '+str(exc)) from exc

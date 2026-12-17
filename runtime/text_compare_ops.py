@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from editing_runtime import exact_keys, require, source, fingerprint, span, write_json
+from contract_core import exact_keys, fingerprint, require, source, span, write_json
 
 
 def unique_object(pairs):

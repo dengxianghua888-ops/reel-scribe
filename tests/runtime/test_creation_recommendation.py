@@ -6,6 +6,7 @@ import pytest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'runtime'))
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import editing_runtime as rt
+from kernel_seams import patch_kernel  # noqa: E402
 import creation_recommendation_ops as mod
 import work_ops
 from test_result_preview import case as work_case  # noqa: F401 - pytest fixture registration, including transitive fixtures
@@ -113,7 +114,7 @@ def test_card_mutates_after_reproduction_is_rechecked(case,monkeypatch):
             calls.append(1)
             if len(calls)==3:raise rt.ContractError('SOURCE_HASH_MISMATCH: card changed before publication')
         return original(identity,*args,**kwargs)
-    monkeypatch.setattr(rt,'source',changed);dest=out.parent/'race';dest.mkdir()
+    patch_kernel(monkeypatch,'source',changed);dest=out.parent/'race';dest.mkdir()
     with pytest.raises(rt.ContractError,match='SOURCE_HASH_MISMATCH'):
         mod.execute({'operation':'creation-recommendation','action':'select','recommendation':ref,'selections':selected(r)},dest,tools)
     assert not (dest/'prepared-request.json').exists()

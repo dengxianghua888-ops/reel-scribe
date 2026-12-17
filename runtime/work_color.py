@@ -10,6 +10,7 @@ optional texture (film-texture-apply effects) acts on the whole graded picture
 after that gate, still before audio mix, visual layers and captions.
 """
 from fractions import Fraction
+from contract_core import exact_keys, require
 
 SCHEMA = 'work-color/1'
 SPACES = ('bt709-sdr', 'srgb-sdr')
@@ -32,7 +33,6 @@ def lut_references(document):
 
 
 def _check_input(sid, declared, media):
-    from editing_runtime import exact_keys, require
     from color_ops import SPACE_TRANSFER
     exact_keys(declared, ['space', 'range', 'basis'], ['space', 'range', 'basis'])
     require(declared['space'] in SPACES, 'WORK_COLOR_SPACE_UNSUPPORTED: ' + sid)
@@ -82,7 +82,6 @@ def coverage(norm, clip_ids):
 
 def validate(doc, norm, tools):
     """Validate doc['color'] against the normalized plan; return grades in application order."""
-    from editing_runtime import exact_keys, require
     from color_grade_ops import normalize, LUT_SIZES
     color = doc['color']
     exact_keys(color, ['schema', 'inputs', 'grades', 'order', 'protections', 'limits', 'texture'],
@@ -146,7 +145,6 @@ def texture_plan(doc, norm):
     The texture covers every clip, so every clip's source needs a declared input and all
     of them must share one space: halation and vignette are computed in that space's linear light.
     """
-    from editing_runtime import exact_keys, require
     from texture_ops import _validate
     color = doc.get('color') or {}
     if 'texture' not in color:
@@ -171,7 +169,6 @@ def texture_plan(doc, norm):
 
 def _checks(color, norm):
     """Validate optional protections and limits; return (protections keyed to clip IDs, limits)."""
-    from editing_runtime import exact_keys, require
     from color_check_ops import _protections, _limits
     clips = {c['id']: c for c in norm['clips']}
     value = color.get('protections', {})
@@ -196,7 +193,6 @@ def _checks(color, norm):
 
 def check_request(doc, norm, reference, candidate, space):
     """color-consistency-check request for the graded picture: one segment per clip with a declared input."""
-    from editing_runtime import require
     color = doc['color']
     protections, limits = _checks(color, norm)
     segments = []
@@ -219,7 +215,6 @@ def check_request(doc, norm, reference, candidate, space):
 
 def revision_changes(base, candidate, scope, old_norm, new_norm):
     """Scope checks for color edits and for picture changes under existing grades."""
-    from editing_runtime import require
     old, new = base.get('color'), candidate.get('color')
     old_grades = old['grades'] if old else {}
     new_grades = new['grades'] if new else {}

@@ -1,10 +1,12 @@
-"""One operation set: dispatch table = dependency profiles = registry declarations.
+"""One operation set: manifest = dispatch = dependency profiles = registry declarations.
 
-The dispatch set is read from ``editing_runtime.execute`` itself, so a new
-branch without a dependency profile or registry declaration fails here, and a
-profile or declaration without a branch fails as well.
+``runtime/operations.py`` is the only place an operation is listed. The
+dispatcher looks rows up there, the dependency inventory derives its profiles
+from it, and the registry must declare exactly the same names. A dispatcher
+that grows its own branches again fails here.
 """
 import ast
+import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -15,21 +17,26 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'runtime'))
 import dependency_discovery  # noqa: E402
 import editing_runtime  # noqa: E402
+import operations  # noqa: E402
 
 
-def _dispatch_operations():
-    tree = ast.parse((ROOT / 'runtime' / 'editing_runtime.py').read_text(encoding='utf-8'))
-    execute = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'execute')
-    operations = set()
-    for node in ast.walk(execute):
-        if not (isinstance(node, ast.Compare) and isinstance(node.left, ast.Name) and node.left.id == 'op'):
-            continue
-        for operator, comparator in zip(node.ops, node.comparators, strict=True):
-            if isinstance(operator, ast.Eq) and isinstance(comparator, ast.Constant):
-                operations.add(comparator.value)
-            elif isinstance(operator, ast.In) and isinstance(comparator, (ast.List, ast.Tuple, ast.Set)):
-                operations.update(element.value for element in comparator.elts)
-    return operations
+def _execute_source():
+    source = (ROOT / 'runtime' / 'editing_runtime.py').read_text(encoding='utf-8')
+    tree = ast.parse(source)
+    return next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'execute')
+
+
+def _complexity(function):
+    """McCabe complexity: one plus each decision point."""
+    decisions = (ast.If, ast.For, ast.While, ast.IfExp, ast.ExceptHandler, ast.With, ast.Assert,
+                 ast.comprehension, ast.match_case)
+    score = 1
+    for node in ast.walk(function):
+        if isinstance(node, decisions):
+            score += 1
+        elif isinstance(node, ast.BoolOp):
+            score += len(node.values) - 1
+    return score
 
 
 def _registry():
@@ -43,15 +50,71 @@ def _registry_operations():
     return atomics, declared
 
 
-DISPATCH = _dispatch_operations()
+DISPATCH = set(operations.BY_NAME)
 ATOMICS, DECLARED = _registry_operations()
 PROFILES = set(dependency_discovery.ATOMIC_REQUIREMENTS) | set(dependency_discovery.SUPPORTING_REQUIREMENTS)
 
 
-def test_dispatch_table_is_read_from_source():
-    # Guard the AST reader itself: it must see a known single and a known list branch.
+def test_manifest_lists_every_operation_once():
+    names = [row.name for row in operations.OPERATIONS]
+    assert len(names) == len(set(names)) == 56
     assert {'media-inspect', 'work-variant-create', 'work-batch-render'} <= DISPATCH
-    assert len(DISPATCH) >= 56
+    assert all(operations.find(name).name == name for name in names)
+    assert operations.find(None) is None and operations.find(['media-inspect']) is None
+
+
+def test_execute_is_a_table_lookup():
+    execute = _execute_source()
+    assert _complexity(execute) < 5
+    constants = {node.value for node in ast.walk(execute) if isinstance(node, ast.Constant)}
+    assert not constants & DISPATCH, 'execute names an operation instead of looking it up'
+
+
+def test_every_row_points_at_a_defined_function():
+    for row in operations.OPERATIONS:
+        path = ROOT / 'runtime' / (row.module + '.py')
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        defined = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+        assert row.function in defined, (row.name, row.module, row.function)
+
+
+def test_operation_modules_load_lazily():
+    # The dispatcher imports an operation module on first use, not at start-up.
+    import subprocess
+    probe = (
+        'import sys; sys.path.insert(0, sys.argv[1]); import editing_runtime, operations; '
+        'kernel = set(sys.argv[2].split(",")); '
+        'loaded = {row.module for row in operations.OPERATIONS if row.module in sys.modules}; '
+        'print(sorted(loaded - kernel))')
+    kernel = 'media_ops,timeline_render,caption_core'
+    result = subprocess.run([sys.executable, '-c', probe, str(ROOT / 'runtime'), kernel],
+                            capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == '[]'
+
+
+def test_dependency_profiles_are_the_manifest():
+    assert tuple(map(tuple, dependency_discovery.OPERATIONS)) == tuple(map(tuple, operations.OPERATIONS))
+    for row in operations.OPERATIONS:
+        profiles = (dependency_discovery.ATOMIC_REQUIREMENTS if row.layer == 'atomic'
+                    else dependency_discovery.SUPPORTING_REQUIREMENTS)
+        assert profiles[row.name] == row.requirements
+        assert dependency_discovery.BRANCH_KEYS.get(row.name) == row.branch_key
+
+
+def test_dependency_inventory_reads_its_own_manifest():
+    # A cached ``operations`` module from another root must not leak into the inventory.
+    spec = importlib.util.spec_from_file_location('_other_dependency_discovery',
+                                                  ROOT / 'runtime' / 'dependency_discovery.py')
+    module = importlib.util.module_from_spec(spec)
+    sentinel = type(sys)('operations')
+    sentinel.OPERATIONS = ()
+    prior = sys.modules.get('operations')
+    sys.modules['operations'] = sentinel
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules['operations'] = prior
+    assert len(module.OPERATIONS) == 56
 
 
 def test_dispatch_equals_dependency_profiles():
@@ -61,6 +124,8 @@ def test_dispatch_equals_dependency_profiles():
 
 def test_dispatch_equals_registry_declarations():
     assert DISPATCH == ATOMICS | DECLARED
+    for row in operations.OPERATIONS:
+        assert row.layer == ('atomic' if row.name in ATOMICS else 'supporting'), row.name
 
 
 def test_atomic_and_supporting_profiles_do_not_overlap():
