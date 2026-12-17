@@ -91,7 +91,7 @@ def session(media, tmp_path, request):
         next(w for w in transcript_data['words'] if w['id'] == wid)['end'] = end
         path.write_text(json.dumps(transcript_data, ensure_ascii=False), encoding='utf-8')
     if 'clip_span' in settings:
-        document['plan']['clips'][0].update(zip(('start', 'end'), settings['clip_span']))
+        document['plan']['clips'][0].update(zip(('start', 'end'), settings['clip_span'], strict=True))
         document['captions'] = {}
         document['audio_tracks'] = {}
     if settings.get('existing_suffix'):
