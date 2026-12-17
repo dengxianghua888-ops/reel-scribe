@@ -205,7 +205,7 @@ def run_one(manifest, task, arm, repeat, out):
 
 def run(manifest_path, out):
     manifest = load_manifest(manifest_path)
-    out = Path(out)
+    out = Path(out).resolve()
     if out.exists() and any(out.iterdir()):
         raise HarnessError("OUTPUT_NOT_EMPTY")
     out.mkdir(parents=True, exist_ok=True)

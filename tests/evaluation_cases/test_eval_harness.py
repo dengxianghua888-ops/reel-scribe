@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -78,6 +79,29 @@ class EvalHarness(unittest.TestCase):
         statuses = {(r['task'], r['status']) for r in records}
         self.assertEqual(statuses, {('t0', 'host-error'), ('t1', 'timeout')})
         self.assertEqual(sum(v['attempts'] for v in summary.values()), 12)
+
+    def test_documented_relative_output_works_from_nested_host_cwd(self):
+        manifest = self.manifest(['ok'])
+        body = json.loads(manifest.read_text(encoding='utf-8'))
+        body['repeats'] = 1
+        body['host']['setup'] = [
+            sys.executable, '-c',
+            "import sys; from pathlib import Path; assert Path(sys.argv[1]).is_file()",
+            '{prompt_file}',
+        ]
+        manifest.write_text(json.dumps(body), encoding='utf-8')
+        for name, out in [('relative', 'runs/relative'), ('absolute', str(self.root / 'runs' / 'absolute'))]:
+            with self.subTest(out=name):
+                proc = subprocess.run(
+                    [sys.executable, str(ROOT / 'evals' / 'harness' / 'run.py'), manifest.name, '--out', out],
+                    cwd=self.root, capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(json.loads(proc.stdout)['arms']['with-usage']['by_status'], {'completed': 1})
+                log = self.root / 'runs' / name / 'runs.jsonl'
+                for line in log.read_text(encoding='utf-8').splitlines():
+                    workdir = Path(json.loads(line)['workdir'])
+                    self.assertFalse(workdir.is_absolute())
+                    self.assertTrue((log.parent / workdir / 'state.txt').is_file())
 
     def test_changed_initial_state_is_refused(self):
         path = self.manifest(['ok'])
