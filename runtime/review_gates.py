@@ -23,7 +23,6 @@ label visibility) are reported not-run, never passed.
 """
 import json
 import re
-import subprocess
 from fractions import Fraction
 from pathlib import Path
 
@@ -78,9 +77,11 @@ def _rate(text):
 
 def measure_loudness(tools, path):
     """Integrated loudness (LUFS) and true peak (dBTP) with FFmpeg's ebur128 filter."""
+    from editing_runtime import exec_tool
     binary = tools.binary('ffmpeg')
-    result = subprocess.run([binary, '-nostdin', '-hide_banner', '-nostats', '-i', str(path), '-vn',
-                             '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True, timeout=600)
+    # A failed measurement leaves the values unknown (None) for the gate to report; it is not an error here.
+    result = exec_tool([binary, '-nostdin', '-hide_banner', '-nostats', '-i', str(path), '-vn',
+                        '-af', 'ebur128=peak=true', '-f', 'null', '-'], timeout=600, check=False)
     summary = result.stderr.rsplit('Summary:', 1)[-1]
     integrated = re.search(r'I:\s*(-?[\d.]+|-inf)\s*LUFS', summary)
     peak = re.search(r'True peak:\s*Peak:\s*(-?[\d.]+|-inf)\s*dBFS', summary, re.S)

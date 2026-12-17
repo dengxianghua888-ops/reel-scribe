@@ -184,3 +184,49 @@ def test_sync_decode_failure_is_a_failed_receipt_with_a_diagnostic(fake, tmp_pat
     assert receipt['status'] == 'FAILED' and receipt.get('cancelled') is True, receipt.get('error')
     assert receipt['error'].startswith('TOOL_CANCELLED')
     assert time.monotonic() - started < 10, 'a hung decoder no longer holds the run for its 300 s timeout'
+
+
+# Follow-up (2026-12-17): the internal measurement and rendering modules also run their tools through exec_tool,
+# so cancellation and timeout stop the whole process group (the HTML renderer's browser included) and the calls
+# appear in the receipt's tool_calls. Each keeps its own error code; review_gates keeps a failed loudness
+# measurement as unknown, which is why exec_tool gained check=False.
+CONVERTED = ['cut_points', 'material_profile', 'subject_zones', 'review_gates', 'html_render']
+
+
+@pytest.mark.parametrize('module', CONVERTED)
+def test_measurement_and_render_modules_run_tools_through_exec_tool(module):
+    text = (ROOT / 'runtime' / f'{module}.py').read_text(encoding='utf-8')
+    assert 'subprocess' not in text and 'exec_tool(' in text
+
+
+def test_stdin_input_survives_a_slow_reader_and_needs_binary(tmp_path):
+    payload = bytes(range(256)) * 8192  # 2 MiB, far beyond a pipe buffer: the write spans several 0.1 s polls
+    echo = [sys.executable, '-c', 'import sys, time; time.sleep(0.3); sys.stdout.buffer.write(sys.stdin.buffer.read())']
+    with run_context(tmp_path):
+        assert runtime.exec_tool(echo, timeout=30, binary=True, input=payload).stdout == payload
+        with pytest.raises(runtime.ContractError, match='^TOOL_INPUT_NEEDS_BINARY'):
+            runtime.exec_tool(echo, timeout=30, input=payload)
+
+
+def test_check_false_hands_back_the_exit_but_still_diagnoses_and_stops(fake, tmp_path):
+    path, mode = fake
+    with run_context(tmp_path):
+        mode('fail')
+        result = runtime.exec_tool([str(path)], check=False)
+        assert result.returncode == 3 and 'invalid data' in result.stderr
+        assert json.loads((tmp_path / 'tool-termination-1.json').read_text(encoding='utf-8'))['exit_code'] == 3
+        mode('hang')
+        with pytest.raises(runtime.ContractError, match='^TOOL_TIMEOUT'):
+            runtime.exec_tool([str(path)], timeout=0.5, check=False)
+
+
+@needs_media
+def test_failed_loudness_measurement_stays_unknown_and_is_traced(tmp_path):
+    import review_gates
+    calls = {'calls': [], 'omitted': 0}
+    token = runtime.TOOL_CALLS.set(calls)
+    try:
+        assert review_gates.measure_loudness(runtime.Tools(FFMPEG, FFPROBE), tmp_path / 'missing.mp4') == (None, None)
+    finally:
+        runtime.TOOL_CALLS.reset(token)
+    assert len(calls['calls']) == 1 and calls['calls'][0]['exit_code'] != 0

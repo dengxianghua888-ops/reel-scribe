@@ -150,17 +150,22 @@ def frame_rate(value):
         return Fraction(0)
 
 
-def owned_process(command, timeout=300, cwd=None, env=None, binary=False):
+def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=None):
     """Stop only this invocation's process group on catchable cancellation.
 
     With binary=True stdout stays bytes (raw decoded frames or samples); stderr is still text.
+    input: bytes written to the tool's stdin (binary=True only).
     """
+    require(input is None or (binary and isinstance(input, bytes)), 'TOOL_INPUT_NEEDS_BINARY')
     # Decode as UTF-8 regardless of locale; undecodable bytes in tool output
     # (for example container tags) become U+FFFD instead of aborting the run.
     text = {} if binary else {'text': True, 'encoding': 'utf-8', 'errors': 'replace'}
+    stdin = {} if input is None else {'stdin': subprocess.PIPE}
     started = time.monotonic()
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env,
-                            pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True, **text)
+                            pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True, **stdin, **text)
+    # communicate() takes the input once; a retry after a poll timeout keeps writing where it stopped.
+    pending = input
     reason = None
     deadline = time.monotonic() + timeout
     try:
@@ -174,9 +179,10 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False):
                 reason = 'timeout'
                 break
             try:
-                stdout, stderr = proc.communicate(timeout=min(0.1, remaining))
+                stdout, stderr = proc.communicate(input=pending, timeout=min(0.1, remaining))
                 break
             except subprocess.TimeoutExpired:
+                pending = None
                 continue
     except KeyboardInterrupt:
         reason = 'cancelled'
@@ -202,10 +208,13 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False):
     return result
 
 
-def exec_tool(command, timeout=300, cwd=None, env=None, binary=False, failure='TOOL_FAILED', tail=4000):
+def exec_tool(command, timeout=300, cwd=None, env=None, binary=False, failure='TOOL_FAILED', tail=4000,
+              input=None, check=True):
     """Run a tool in its own process group: cancellation, timeout, source-binding observation and a
     tool-termination-N.json diagnostic on failure. binary=True keeps stdout as bytes (the diagnostic then
-    records only its length); `failure` and `tail` shape the error for a non-zero exit."""
+    records only its length); `failure` and `tail` shape the error for a non-zero exit. input: bytes for
+    stdin (binary=True only). check=False returns a non-zero exit to the caller, which then owns the error;
+    cancellation and timeout still raise."""
     from source_binding import ACTIVE_BINDING
     binding = ACTIVE_BINDING.get()
     touched = []
@@ -215,7 +224,7 @@ def exec_tool(command, timeout=300, cwd=None, env=None, binary=False, failure='T
     try:
         # Text-mode calls keep the original signature, so wrappers of owned_process (tests, tracing) still fit.
         result = owned_process(command, timeout=timeout, cwd=cwd, **({"env": env} if env is not None else {}),
-                               **({"binary": True} if binary else {}))
+                               **({"binary": True} if binary else {}), **({"input": input} if input is not None else {}))
     finally:
         if binding is not None:
             binding.observe('after-tool-consumption', touched)
@@ -230,7 +239,7 @@ def exec_tool(command, timeout=300, cwd=None, env=None, binary=False, failure='T
     if result.termination_reason == 'cancelled':
         raise OperationCancelled('TOOL_CANCELLED: partial outputs retained')
     require(result.termination_reason != 'timeout', 'TOOL_TIMEOUT: partial outputs retained')
-    require(result.returncode == 0, failure + ': ' + result.stderr[-tail:])
+    require(not check or result.returncode == 0, failure + ': ' + result.stderr[-tail:])
     return result
 
 

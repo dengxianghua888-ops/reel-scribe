@@ -19,7 +19,6 @@ detections, not ground truth, and do not replace a person checking occlusion on 
 frames (07 chapter). Internal (visibility: internal): plain runtime functions during the freeze.
 """
 import json
-import subprocess
 
 FREE_MIN = 0.3
 SHOULDERS = 3.0
@@ -28,20 +27,23 @@ MIN_FACE_SHARE = 0.5
 
 
 def probe(path, ffprobe='ffprobe'):
-    out = json.loads(subprocess.run([ffprobe, '-v', 'error', '-select_streams', 'v:0', '-show_entries',
-                                     'stream=width,height:format=duration', '-of', 'json', str(path)],
-                                    capture_output=True, text=True, check=True).stdout)
+    from editing_runtime import exec_tool
+    out = json.loads(exec_tool([ffprobe, '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                                'stream=width,height:format=duration', '-of', 'json', str(path)],
+                               timeout=120, failure='PROBE_FAILED', tail=300).stdout)
     return out['streams'][0]['width'], out['streams'][0]['height'], float(out['format']['duration'])
 
 
 def frames(path, interval_s=1.0, width=640, ffmpeg='ffmpeg', ffprobe='ffprobe'):
     """(source width, source height, [(t seconds, gray frame as a numpy array at the scaled size)])."""
     import numpy as np
+    from editing_runtime import exec_tool
     src_w, src_h, _ = probe(path, ffprobe)
     w = min(width, src_w) // 2 * 2
     h = round(src_h * w / src_w) // 2 * 2
-    raw = subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-i', str(path), '-vf', f'fps=1/{interval_s},scale={w}:{h}',
-                          '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True, check=True).stdout
+    raw = exec_tool([ffmpeg, '-nostdin', '-v', 'error', '-i', str(path), '-vf', f'fps=1/{interval_s},scale={w}:{h}',
+                     '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], timeout=1800, binary=True,
+                    failure='FRAME_DECODE_FAILED', tail=300).stdout
     size = w * h
     return src_w, src_h, [(k * interval_s, np.frombuffer(raw[k * size:(k + 1) * size], dtype='uint8').reshape(h, w))
                           for k in range(len(raw) // size)]

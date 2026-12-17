@@ -25,7 +25,6 @@ missing observation never reads as "zero". Internal (visibility: internal) durin
 import json
 import math
 import re
-import subprocess
 from pathlib import Path
 
 import content_signals as cs
@@ -63,9 +62,10 @@ def speech_measures(words):
 def noise_floor_db(path, window, ffmpeg='ffmpeg'):
     """5th percentile of 100 ms RMS levels (dBFS) of the first audio stream inside the window."""
     import numpy as np
-    raw = subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-ss', f'{window[0]:.3f}', '-t', f'{window[1] - window[0]:.3f}',
-                          '-i', str(path), '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
-                         capture_output=True, check=True).stdout
+    from editing_runtime import exec_tool
+    raw = exec_tool([ffmpeg, '-nostdin', '-v', 'error', '-ss', f'{window[0]:.3f}', '-t', f'{window[1] - window[0]:.3f}',
+                     '-i', str(path), '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
+                    timeout=600, binary=True, failure='NOISE_FLOOR_DECODE_FAILED', tail=300).stdout
     samples = np.frombuffer(raw, dtype='<f4')
     frames = samples[:len(samples) // 1600 * 1600].reshape(-1, 1600)
     if not len(frames):

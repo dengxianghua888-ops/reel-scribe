@@ -22,7 +22,6 @@ Measurements are energy and sample values only; whether a joint is audible is a 
 """
 import json
 import math
-import subprocess
 from pathlib import Path
 
 WINDOW_MS = 40
@@ -65,10 +64,11 @@ def load_audio(path, tools, rate=None):
         raise CutPointError('NO_AUDIO: ' + str(path))
     rate = rate or int(audio['sample_rate'])
     channels = int(audio.get('channels', 1))
-    raw = subprocess.run([tools.binary('ffmpeg'), '-nostdin', '-v', 'error', '-i', str(path), '-map', '0:a:0', '-f', 'f32le',
-                          '-ac', str(channels), '-ar', str(rate), '-'], capture_output=True, timeout=600)
+    from editing_runtime import exec_tool
+    raw = exec_tool([tools.binary('ffmpeg'), '-nostdin', '-v', 'error', '-i', str(path), '-map', '0:a:0', '-f', 'f32le',
+                     '-ac', str(channels), '-ar', str(rate), '-'], timeout=600, binary=True, check=False)
     if raw.returncode != 0:
-        raise CutPointError('AUDIO_DECODE_FAILED: ' + raw.stderr.decode('utf-8', 'replace')[-300:])
+        raise CutPointError('AUDIO_DECODE_FAILED: ' + raw.stderr[-300:])
     return np.frombuffer(raw.stdout, dtype='<f4').reshape(-1, channels), rate
 
 
@@ -308,9 +308,10 @@ def room_tone_fill(path, output, tools, holes=None, tone_from=None, crossfade_ms
     else:
         cmd = [tools.binary('ffmpeg'), '-nostdin', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(rate), '-ac', str(channels),
                '-i', '-', '-c:a', 'pcm_f32le', str(output)]
-    run = subprocess.run(cmd, input=filled.astype('<f4').tobytes(), capture_output=True, timeout=600)
+    from editing_runtime import exec_tool
+    run = exec_tool(cmd, timeout=600, binary=True, input=filled.astype('<f4').tobytes(), check=False)
     if run.returncode != 0:
-        raise CutPointError('ROOM_TONE_WRITE_FAILED: ' + run.stderr.decode('utf-8', 'replace')[-300:])
+        raise CutPointError('ROOM_TONE_WRITE_FAILED: ' + run.stderr[-300:])
     return {'schema': 'room-tone-fill/1', 'rate': rate, 'channels': channels,
             'tone': {'start': round(t0 / rate, 6), 'end': round(t1 / rate, 6), 'rms_db': _db(level)},
             'holes': report, 'output': str(output), 'picture': 'copied' if has_video else 'none',

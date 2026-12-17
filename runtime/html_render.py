@@ -23,7 +23,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
@@ -129,7 +128,9 @@ def render(project, output, fps, tools, workers=1, root=ROOT, container='mp4'):
 
 
 def _render_copy(project, output, fps, tools, workers, entry, env, container='mp4'):
-    lint = subprocess.run(['node', str(entry), 'lint', '.', '--json'], cwd=project, env=env, capture_output=True, text=True, timeout=120)
+    # Through exec_tool: cancellation and timeout stop the whole process group, browser included.
+    from editing_runtime import exec_tool, sha256
+    lint = exec_tool(['node', str(entry), 'lint', '.', '--json'], cwd=project, env=env, timeout=120, check=False)
     try:
         report = json.loads(lint.stdout)
     except ValueError as exc:
@@ -138,14 +139,12 @@ def _render_copy(project, output, fps, tools, workers, entry, env, container='mp
         findings = '; '.join(f'{f.get("code")}' for f in report.get('findings', []) if f.get('severity') in ('error', 'warning'))
         raise RenderError('HTML_LINT: ' + findings)
     output.parent.mkdir(parents=True, exist_ok=True)
-    run = subprocess.run(['node', str(entry), 'render', '.', '-o', str(output), '-f', str(fps), '-w', str(workers),
-                          '--no-browser-gpu', '--quiet', '--format', container], cwd=project, env=env, capture_output=True,
-                         text=True, timeout=1800)
+    run = exec_tool(['node', str(entry), 'render', '.', '-o', str(output), '-f', str(fps), '-w', str(workers),
+                     '--no-browser-gpu', '--quiet', '--format', container], cwd=project, env=env, timeout=1800, check=False)
     if run.returncode != 0 or not output.is_file():
         raise RenderError('HTML_RENDER_FAILED: ' + (run.stderr or run.stdout)[-400:])
-    version = subprocess.run([str(browser()), '--version'], capture_output=True, text=True, timeout=30).stdout.strip()
-    from editing_runtime import sha256
+    version = exec_tool([str(browser()), '--version'], timeout=30, check=False).stdout.strip()
     return {'video': {'path': str(output), 'sha256': sha256(output)},
             'renderer': {'name': 'hyperframes', 'version': PINNED, 'browser': version or str(browser()),
-                         'node': subprocess.run(['node', '--version'], capture_output=True, text=True).stdout.strip(),
+                         'node': exec_tool(['node', '--version'], timeout=30, check=False).stdout.strip(),
                          'offline': True, 'workers': workers, 'container': container}}
