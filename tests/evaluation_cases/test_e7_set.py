@@ -1,5 +1,6 @@
 """E7 programme parts: defect injection, the item set, and scoring. Synthetic clips; no model, no labellers."""
 import csv
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -104,9 +105,9 @@ def test_typos_must_be_real_typos(source, tmp_path):
 def _arms(folder, material, pack_clip, base_clip):
     folder.mkdir(parents=True)
     (folder / 'arms.json').write_text(json.dumps({'material': material, 'arms': {
-        'B1-P': {'delivered': {'path': str(base_clip)}, 'events': None},
-        'speech-spec-redline@0.1.0': {'delivered': {'path': str(pack_clip)}, 'events': {'SCHEDULED': 3}},
-        'speech-notebook-companion@0.1.0': {'delivered': {'path': str(base_clip)}, 'events': {'SCHEDULED': 0}}}}),
+        'B1-P': {'delivered': {'path': str(base_clip), 'sha256': hashlib.sha256(base_clip.read_bytes()).hexdigest()}, 'events': None},
+        'speech-spec-redline@0.1.0': {'delivered': {'path': str(pack_clip), 'sha256': hashlib.sha256(pack_clip.read_bytes()).hexdigest()}, 'events': {'SCHEDULED': 3}},
+        'speech-notebook-companion@0.1.0': {'delivered': {'path': str(base_clip), 'sha256': hashlib.sha256(base_clip.read_bytes()).hexdigest()}, 'events': {'SCHEDULED': 0}}}}),
         encoding='utf-8')
     return folder
 
@@ -117,6 +118,8 @@ def built(tmp_path_factory, source):
     clips = [clip(root / f'c{i}.mov', colour=f'0x{30 + i * 20:02x}6699') for i in range(8)]
     arms = [_arms(root / f'm{i}', f'm{i}', clips[i], clips[i + 1]) for i in range(4)]
     config = {'schema': 'e7-build/1', 'seed': 3, 'e6_arms': [str(a) for a in arms],
+              'approved_ab': {f'm{i}': [hashlib.sha256(c.read_bytes()).hexdigest() for c in clips[i:i + 2]]
+                              for i in range(4)},
               'clean_clips': [{'path': str(c)} for c in clips[:6]] + [{'path': str(clips[6]), 'face_rect': [90, 30, 70, 80]}],
               'content': [{'path': str(clips[7]), 'questions': [{'id': 'q1', 'q': '续航多久？', 'choices': ['8 小时', '12 小时'], 'answer': '12 小时'},
                                                                  {'id': 'q2', 'q': '重多少？', 'choices': ['187 克', '200 克'], 'answer': '187 克'}]}],
