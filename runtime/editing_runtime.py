@@ -15,6 +15,8 @@ import os
 import re
 from pathlib import Path
 import shutil
+import select
+import threading
 import subprocess
 import signal
 import sqlite3
@@ -150,6 +152,26 @@ def frame_rate(value):
         return Fraction(0)
 
 
+def _feed_tool_stdin(fd, data, stop, errors):
+    """Write independently of communicate's output polls; own and close the write end."""
+    try:
+        os.set_blocking(fd, False)
+        pending = memoryview(data)
+        poller = select.poll()
+        poller.register(fd, select.POLLOUT)
+        while pending and not stop.is_set():
+            try:
+                pending = pending[os.write(fd, pending[:65536]):]
+            except BlockingIOError:
+                poller.poll(100)
+            except BrokenPipeError:
+                break
+    except OSError as exc:
+        errors.append(exc)
+    finally:
+        os.close(fd)
+
+
 def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=None):
     """Stop only this invocation's process group on catchable cancellation.
 
@@ -160,45 +182,75 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=
     # Decode as UTF-8 regardless of locale; undecodable bytes in tool output
     # (for example container tags) become U+FFFD instead of aborting the run.
     text = {} if binary else {'text': True, 'encoding': 'utf-8', 'errors': 'replace'}
-    stdin = {} if input is None else {'stdin': subprocess.PIPE}
+    # On CPython 3.12, communicate() does not resume writing stdin after a timed-out poll.
+    # Give the child a pipe, but keep the write end independent of communicate().
     started = time.monotonic()
-    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env,
-                            pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True, **stdin, **text)
-    # communicate() takes the input once; a retry after a poll timeout keeps writing where it stopped.
-    pending = input
-    reason = None
-    deadline = time.monotonic() + timeout
+    read_fd, write_fd = os.pipe() if input is not None else (None, None)
+    stop = threading.Event() if write_fd is not None else None
+    errors = []
+    feeder = None
     try:
-        while True:
-            cancellation = RUN_CANCELLATION.get()
-            if cancellation is not None and cancellation.is_set():
-                reason = 'cancelled'
-                break
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                reason = 'timeout'
-                break
-            try:
-                stdout, stderr = proc.communicate(input=pending, timeout=min(0.1, remaining))
-                break
-            except subprocess.TimeoutExpired:
-                pending = None
-                continue
-    except KeyboardInterrupt:
-        reason = 'cancelled'
-    if reason is not None:
+        proc = subprocess.Popen(command, stdin=read_fd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                cwd=cwd, env=env, pass_fds=SUBPROCESS_LOCK_FDS.get(),
+                                start_new_session=True, **text)
+    except BaseException:
+        if write_fd is not None:
+            os.close(write_fd)
+        raise
+    finally:
+        if read_fd is not None:
+            os.close(read_fd)
+    if write_fd is not None:
+        feeder = threading.Thread(target=_feed_tool_stdin, args=(write_fd, input, stop, errors))
         try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            stdout, stderr = proc.communicate(timeout=2)
-        except subprocess.TimeoutExpired:
+            feeder.start()
+        except RuntimeError:
+            os.close(write_fd)
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            stdout, stderr = proc.communicate()
+            proc.communicate()
+            raise
+    reason = None
+    deadline = time.monotonic() + timeout
+    try:
+        try:
+            while True:
+                cancellation = RUN_CANCELLATION.get()
+                if cancellation is not None and cancellation.is_set():
+                    reason = 'cancelled'
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    reason = 'timeout'
+                    break
+                try:
+                    stdout, stderr = proc.communicate(timeout=min(0.1, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        except KeyboardInterrupt:
+            reason = 'cancelled'
+        if reason is not None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                stdout, stderr = proc.communicate(timeout=2)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                stdout, stderr = proc.communicate()
+    finally:
+        if feeder is not None:
+            stop.set()
+            feeder.join()
+    if errors and reason is None:
+        raise errors[0]
     if binary:
         stderr = (stderr or b'').decode('utf-8', 'replace')
     _record_tool_call(command, time.monotonic() - started, proc.returncode, reason)
