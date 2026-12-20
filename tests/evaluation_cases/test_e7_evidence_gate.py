@@ -37,6 +37,33 @@ class Gate(unittest.TestCase):
         model.append({'ask_id':'c1-1','answer':{'q':'A'}})
         self.assertFalse(score(items,key,labels,labels,{},model,rounds=15)['decision']['prescreen_allowed'])
 
+    def test_low_human_agreement_in_pooled_category_blocks_prescreen(self):
+        for category, overrides in [('ab', {'a1': 'B', 'a2': 'A'}),
+                                    ('deliverable', {'d1': 'no', 'd2': 'yes', 'd3': 'no'})]:
+            with self.subTest(category=category):
+                items, key, labels, model = fixture()
+                adjudicated = {k: labels[k] for k in overrides}
+                report = score(items, key, labels, dict(labels, **overrides), adjudicated, model, rounds=15)
+                self.assertTrue(report['decision']['complete_evidence'])
+                self.assertEqual(report['categories']['pooled']['kappa'], 1.0)
+                self.assertEqual(report['flip']['rate'], 0.0)
+                self.assertEqual(report['decision']['categories_not_adopted'], [category])
+                self.assertFalse(report['decision']['prescreen_allowed'])
+
+    def test_only_content_low_agreement_does_not_block_pooled_decision(self):
+        items, key, labels, model = fixture()
+        other = dict(labels)
+        for i, answer in enumerate(['A', 'B']):
+            iid = f'c{i}'
+            items.append({'item_id': iid, 'category': 'content'})
+            key['items'][iid] = {'answers': {'q': 'A'}}
+            labels[iid] = {'q': answer}
+            other[iid] = {'q': 'B' if answer == 'A' else 'A'}
+            model.append({'ask_id': f'{iid}-1', 'answer': labels[iid]})
+        report = score(items, key, labels, other, {k: labels[k] for k in ['c0', 'c1']}, model, rounds=15)
+        self.assertEqual(report['decision']['categories_not_adopted'], ['content'])
+        self.assertTrue(report['decision']['prescreen_allowed'])
+
     def test_duplicate_model_response(self):
         items,key,labels,model=fixture()
         self.assertFalse(score(items,key,labels,labels,{},model+[model[0]],rounds=15)['decision']['prescreen_allowed'])

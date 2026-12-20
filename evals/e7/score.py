@@ -14,7 +14,7 @@ deliverable -> yes | no, content -> the chosen option per question (scored again
 Reports per category and pooled: raw agreement, Cohen's kappa with an item-level bootstrap 95%
 interval, human-human kappa, the swap flip rate for A/B items (Wilson 95%), defect detection by
 kind, and the decision of §5: pre-screening allowed only when pooled kappa >= 0.6, flip rate <= 10%
-and deliverable kappa >= 0.6.
+and deliverable kappa >= 0.6. A/B and deliverability must also meet the human agreement rule.
 
   python3 evals/e7/score.py --items items.jsonl --key key.json --labels l1.csv l2.csv [--adjudicated adj.csv] \
       --model answers.jsonl
@@ -173,10 +173,13 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
             'kappa': None if kappa(pairs) is None else round(kappa(pairs), 4), 'kappa_95': bootstrap(pairs, rounds) if pairs else None}
     report['categories']['pooled'] = {'n': len(pooled), 'kappa': None if kappa(pooled) is None else round(kappa(pooled), 4),
                                       'kappa_95': bootstrap(pooled, rounds) if pooled else None}
+    not_adopted = []
     for category, pairs in human.items():
         if pairs:
             value = kappa(pairs)
             report['human_human'][category] = None if value is None else round(value, 4)
+            if value is not None and value < 0.6:
+                not_adopted.append(category)
     report['flip'] = {'n': len(flips), 'rate': round(sum(flips) / len(flips), 4) if flips else None,
                       'wilson_95': wilson(sum(flips), len(flips))}
     report['detection'] = {kind: {'detected': x, 'n': n, 'rate': round(x / n, 4)} for kind, (x, n) in sorted(detection.items())}
@@ -196,7 +199,7 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
         'complete_evidence': complete,
         'labels_reliable': labels_reliable,
         'blind_spots': sorted(kind for kind, d in report['detection'].items() if d['rate'] < 0.5),
-        'categories_not_adopted': sorted(c for c, k in report['human_human'].items() if k is not None and k < 0.6),
+        'categories_not_adopted': sorted(not_adopted),
         'rule': ('pooled kappa >= 0.6, deliverable kappa >= 0.6 and flip rate <= 10% (point estimates, E7 §5 rule 1); '
                  'labeller-labeller kappa >= 0.6 on ab and deliverable (rule 4)')}
     return report
