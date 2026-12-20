@@ -1,5 +1,6 @@
 """E7 programme parts: defect injection, the item set, and scoring. Synthetic clips; no model, no labellers."""
 import csv
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -104,9 +105,9 @@ def test_typos_must_be_real_typos(source, tmp_path):
 def _arms(folder, material, pack_clip, base_clip):
     folder.mkdir(parents=True)
     (folder / 'arms.json').write_text(json.dumps({'material': material, 'arms': {
-        'B1-P': {'delivered': {'path': str(base_clip)}, 'events': None},
-        'speech-spec-redline@0.1.0': {'delivered': {'path': str(pack_clip)}, 'events': {'SCHEDULED': 3}},
-        'speech-notebook-companion@0.1.0': {'delivered': {'path': str(base_clip)}, 'events': {'SCHEDULED': 0}}}}),
+        'B1-P': {'delivered': {'path': str(base_clip), 'sha256': hashlib.sha256(base_clip.read_bytes()).hexdigest()}, 'events': None},
+        'speech-spec-redline@0.1.0': {'delivered': {'path': str(pack_clip), 'sha256': hashlib.sha256(pack_clip.read_bytes()).hexdigest()}, 'events': {'SCHEDULED': 3}},
+        'speech-notebook-companion@0.1.0': {'delivered': {'path': str(base_clip), 'sha256': hashlib.sha256(base_clip.read_bytes()).hexdigest()}, 'events': {'SCHEDULED': 0}}}}),
         encoding='utf-8')
     return folder
 
@@ -116,12 +117,16 @@ def built(tmp_path_factory, source):
     root = tmp_path_factory.mktemp('e7-build')
     clips = [clip(root / f'c{i}.mov', colour=f'0x{30 + i * 20:02x}6699') for i in range(8)]
     arms = [_arms(root / f'm{i}', f'm{i}', clips[i], clips[i + 1]) for i in range(4)]
-    # a self-recording's consent covers E6 only: its arms are skipped, never copied into the E7 set
+    # a self-recording's consent covers E6 only: its arms are skipped, never copied into the E7 set, even when an
+    # operator lists its files as approved
     arms.append(_arms(root / 'self', 'self-sr-001', clips[0], clips[1]))
     lock = root / 'lock.json'
     lock.write_text(json.dumps({'files': [{'id': f'm{i}'} for i in range(4)] +
                                          [{'id': 'self-sr-001', 'channel': 'self-recorded'}]}), encoding='utf-8')
+    approved = {f'm{i}': [hashlib.sha256(c.read_bytes()).hexdigest() for c in clips[i:i + 2]] for i in range(4)}
+    approved['self-sr-001'] = approved['m0']
     config = {'schema': 'e7-build/1', 'seed': 3, 'e6_arms': [str(a) for a in arms], 'material_locks': [str(lock)],
+              'approved_ab': approved,
               'clean_clips': [{'path': str(c)} for c in clips[:6]] + [{'path': str(clips[6]), 'face_rect': [90, 30, 70, 80]}],
               'content': [{'path': str(clips[7]), 'questions': [{'id': 'q1', 'q': '续航多久？', 'choices': ['8 小时', '12 小时'], 'answer': '12 小时'},
                                                                  {'id': 'q2', 'q': '重多少？', 'choices': ['187 克', '200 克'], 'answer': '187 克'}]}],
@@ -150,6 +155,8 @@ def test_the_set_is_built_blind_and_reports_shortfalls(built):
 
 
 def test_a_material_without_a_known_consent_is_refused(tmp_path):
+    for name in ('p.mp4', 'b.mp4'):
+        (tmp_path / name).write_bytes(name.encode())  # stand-ins: refused before any media is read
     arms = _arms(tmp_path / 'm01', 'm01', tmp_path / 'p.mp4', tmp_path / 'b.mp4')
     base = {'schema': 'e7-build/1', 'seed': 1, 'e6_arms': [str(arms)], 'counts': {'ab': 1, 'deliverable': 0, 'content': 0}}
     with pytest.raises(items_mod.BuildError, match='E7_MATERIAL_LOCKS_REQUIRED'):

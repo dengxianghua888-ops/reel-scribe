@@ -20,3 +20,9 @@ python3 evals/e7/score.py --items runs/E7-set/items.jsonl --key runs/E7-set/key.
 字幕类缺陷要一种带中文字形的字体：依次找 `E7_CAPTION_FONT`、Noto Sans CJK（Linux 包或 Homebrew）、macOS 自带的冬青黑体、苹方、华文黑体，最后用 fontconfig 为简体中文选的字体；注入记录写明用了哪个字体文件。找不到时字幕类测试跳过，其余照常。
 
 素材：成对比较来自 E6 的复跑结果（`evals/e6/arms.py`），干净片段与内容题素材来自公开语料（[evals/materials/](../materials/README.md)）。测试 `tests/evaluation_cases/test_e7_set.py`。
+
+### E6 成对素材进入 E7 前单独核准
+
+两道检查，缺一不可。第一道由程序做：配置的 `material_locks` 列出素材锁（公开锁；有自录时再加仓库外的私有锁），有 `e6_arms` 时必填。不在任何锁里的素材直接报 `E7_MATERIAL_UNKNOWN`；自录素材一律跳过并计入 `self_recorded_skipped`，因为录制同意书只覆盖 E6，审批清单上列了也不用。第二道由人做：评测组织者核对 E7 用途、接收方和素材授权后，在本地配置的 `approved_ab` 中为每个素材编号登记**实际交付文件**的 SHA-256（键为素材编号，值为获准用在 E7 的文件摘要数组）。不要从 `arms.json` 批量生成这份审批清单，不要把私有清单或授权记录提交仓库。摘要只用来确认文件没换，不能代替授权。
+
+一对里两个版本都须在清单上，缺失则不打开媒体文件，记入数量缺口。已获准文件的实际内容与登记摘要不符则报错。每次用新的输出目录；失败的输出不得分发。此检查仅适用于 E6 成对素材；干净片段与内容题仍须由组织者核对公开语料来源。

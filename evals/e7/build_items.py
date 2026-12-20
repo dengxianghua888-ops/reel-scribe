@@ -18,6 +18,8 @@ Inputs, in a JSON config (e7-build/1):
                  the private copy outside Git); required with e6_arms. A material in no lock is refused; a
                  self-recorded one is skipped and counted, because its recording consent covers E6 only
                  (evals/resources.md, recording consent)
+  approved_ab    operator-reviewed E7 approvals: {material: [delivered SHA-256, ...]}. A pair is used only when
+                 both delivered files are listed for its material and still have those bytes (README, E7 approval)
   clean_clips    [{"path", "face_rect"?, "face_source"?}] clips that are fine as they are (evals/e7/clips.py cuts them)
   content        [{"path", "questions": [{"id", "q", "choices", "answer"}]}]
   counts         optional override of {"ab", "deliverable", "content"}
@@ -32,8 +34,10 @@ Outputs in --out:
 """
 import argparse
 import csv
+import hashlib
 import json
 import random
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -66,7 +70,7 @@ def _channels(lock_paths):
     return channels
 
 
-def _pairs(arms_dirs, channels, consent_skipped):
+def _pairs(arms_dirs, channels, consent_skipped, approved_ab):
     pairs = []
     for folder in arms_dirs:
         manifest = json.loads((Path(folder) / 'arms.json').read_text(encoding='utf-8'))
@@ -76,13 +80,18 @@ def _pairs(arms_dirs, channels, consent_skipped):
         if channels[material] == SELF_RECORDED:
             consent_skipped.append(material)
             continue
+        approved = approved_ab.get(material, [])
+        if not approved:
+            continue
         arms = manifest['arms']
         if 'B1-P' not in arms:
             continue
         for name, arm in sorted(arms.items()):
             if name != 'B1-P' and arm.get('events', {}).get('SCHEDULED', 0) > 0:
-                pairs.append({'material': manifest['material'], 'pack': name, 'pack_file': arm['delivered']['path'],
-                              'baseline_file': arms['B1-P']['delivered']['path']})
+                pack, baseline = arm['delivered'], arms['B1-P']['delivered']
+                if all(side.get('sha256') and side['sha256'] in approved for side in (pack, baseline)):
+                    pairs.append({'material': material, 'pack': name, 'pack_file': pack,
+                                  'baseline_file': baseline})
     return pairs
 
 
@@ -113,6 +122,13 @@ def build(config, out, inject_fn=None):
     inject_fn = inject_fn or inject.inject
     rng = random.Random(config['seed'])
     counts = {**DEFAULT_COUNTS, **config.get('counts', {})}
+    approved_ab = config.get('approved_ab', {})
+    if not isinstance(approved_ab, dict) or any(
+        not isinstance(hashes, list)
+        or any(not isinstance(h, str) or not re.fullmatch(r'[0-9a-f]{64}', h) for h in hashes)
+        for hashes in approved_ab.values()
+    ):
+        raise BuildError('E7_AB_INVALID_APPROVALS: expected material IDs mapped to lists of SHA-256 digests')
     out = Path(out)
     media = out / 'media'
     media.mkdir(parents=True, exist_ok=True)
@@ -124,19 +140,25 @@ def build(config, out, inject_fn=None):
     if arms_dirs and not config.get('material_locks'):
         raise BuildError('E7_MATERIAL_LOCKS_REQUIRED: e6_arms needs material_locks to check each material\'s consent')
     consent_skipped = []
-    pairs = _pairs(arms_dirs, _channels(config.get('material_locks', [])), consent_skipped)
+    pairs = _pairs(arms_dirs, _channels(config.get('material_locks', [])), consent_skipped, approved_ab)
     rng.shuffle(pairs)
     if len(pairs) < counts['ab']:
-        shortfalls['ab'] = f'{len(pairs)} pairs available, {counts["ab"]} wanted'
+        shortfalls['ab'] = f'{len(pairs)} E7-approved pairs available, {counts["ab"]} wanted'
     for pair in pairs[:counts['ab']]:
         iid = new_id()
         pack_side = rng.choice('AB')
         files = {'A': pair['pack_file'] if pack_side == 'A' else pair['baseline_file'],
                  'B': pair['baseline_file'] if pack_side == 'A' else pair['pack_file']}
-        shown = {}
+        verified = {}
         for side, source in files.items():
+            data = Path(source['path']).read_bytes()
+            if hashlib.sha256(data).hexdigest() != source['sha256']:
+                raise BuildError('E7_AB_DIGEST_MISMATCH: approved A/B artifact changed; discard this build')
+            verified[side] = data
+        shown = {}
+        for side, data in verified.items():
             target = media / f'{iid}-{side}.mp4'
-            shutil.copyfile(source, target)
+            target.write_bytes(data)
             shown[side] = f'media/{target.name}'
         items.append({'item_id': iid, 'category': 'ab', 'question': QUESTIONS['ab'], 'files': shown,
                       'asks': [{'ask_id': f'{iid}-1', 'order': ['A', 'B']}, {'ask_id': f'{iid}-2', 'order': ['B', 'A']}]})
