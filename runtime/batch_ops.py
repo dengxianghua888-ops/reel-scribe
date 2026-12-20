@@ -251,80 +251,176 @@ def check_receipt(path,spec,env,tools=None):
     return rr
 
 
-def batch_render(q,directory,tools):
-    from editing_runtime import run
+def _batch_prepare(q,directory,tools,batch):
+    """Check every job against its work store, then write the manifest and an empty queue."""
     from work_ops import validate_document
-    action=q.get('action');base=['operation','action','batch_dir']
-    extra={'prepare':['batch_id','jobs'],'status':['manifest_sha256'],'run':['manifest_sha256','job_ids','retry_failed']}
-    require(action in extra,'BATCH_ACTION_UNSUPPORTED');exact_keys(q,base+extra[action],base+extra[action])
-    batch=Path(q['batch_dir']);require(batch.is_absolute(),'ABSOLUTE_BATCH_PATH_REQUIRED');batch=batch.resolve()
-    require(not batch.is_relative_to(directory) and not directory.is_relative_to(batch),'BATCH_AND_RECEIPT_DIRS_MUST_BE_SEPARATE')
-    if action=='prepare':
-        require(isinstance(q['batch_id'],str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,79}',q['batch_id']),'BATCH_ID_INVALID')
-        require(isinstance(q['jobs'],list) and q['jobs'],'BATCH_JOBS_REQUIRED')
-        jobs=[];ids=set();identities=set()
-        for spec in q['jobs']:
-            keys=['id','store','expected_version'];exact_keys(spec,keys+['audio_backend','source_consumption','preview_candidate'],keys)
-            render_request(spec)
-            jid=spec['id'];require(isinstance(jid,str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,79}',jid) and jid not in ids,'BATCH_JOB_ID_INVALID_OR_DUPLICATE');ids.add(jid)
-            state=work_state(spec['store']);require(state['version']==spec['expected_version'],'BATCH_WORK_VERSION_CONFLICT')
-            validate_document(state['document'],tools)
-            store=str(Path(spec['store']).resolve())
-            candidate_digest=preview_document(spec,state,tools) if 'preview_candidate' in spec else None
-            identity=(store,spec['expected_version'],spec.get('preview_candidate',{}).get('sha256'))
-            require(identity not in identities,'BATCH_DUPLICATE_WORK_VERSION');identities.add(identity)
-            job={'id':jid,'store':store,'expected_version':state['version'],'document_sha256':state['document_sha256']}
-            if 'preview_candidate' in spec:
-                job['preview_candidate']=copy.deepcopy(spec['preview_candidate'])
-                job['candidate_document_sha256']=candidate_digest
-            if 'audio_backend' in spec:job['audio_backend']=copy.deepcopy(spec['audio_backend'])
-            if 'source_consumption' in spec:job['source_consumption']=copy.deepcopy(spec['source_consumption'])
-            jobs.append(job)
-        env=environment(tools);require(all('sha256' in info for info in env['tools'].values()),'BATCH_TOOL_UNAVAILABLE')
-        manifest={'schema':'local-render-batch/1','batch_id':q['batch_id'],'jobs':jobs,'environment':env}
-        batch.mkdir(parents=False,exist_ok=False)
-        write_json(batch/'manifest.json',manifest)
-        with exclusive(batch):
-            db=sqlite3.connect(batch/'queue.sqlite');db.row_factory=sqlite3.Row
-            try:
-                with db:
-                    db.execute('PRAGMA user_version=1')
-                    db.execute('CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
-                    db.execute('INSERT INTO metadata VALUES(?,?)',('manifest_sha256',sha256(batch/'manifest.json')))
-                    db.execute('CREATE TABLE jobs(id TEXT PRIMARY KEY,ordinal INTEGER,status TEXT,attempt INTEGER,receipt TEXT,receipt_sha256 TEXT,error TEXT)')
-                    db.execute('CREATE TABLE attempts(job_id TEXT,number INTEGER,status TEXT,path TEXT,error TEXT,PRIMARY KEY(job_id,number))')
-                    db.executemany('INSERT INTO jobs VALUES(?,?,?,?,?,?,?)',[(j['id'],i,'PENDING',0,None,None,None) for i,j in enumerate(jobs)])
-                result=snapshot(db,manifest)
-            finally:db.close()
-        result['manifest_sha256']=sha256(batch/'manifest.json');write_json(directory/'batch-state.json',result);return result
-    require(batch.is_dir(),'BATCH_NOT_FOUND')
-    # Bind the exact JSON bytes consumed, not a prior read of this pathname.
-    manifest_bytes=(batch/'manifest.json').read_bytes()
-    require(hashlib.sha256(manifest_bytes).hexdigest()==q['manifest_sha256'],'BATCH_MANIFEST_CHANGED')
-    manifest=json.loads(manifest_bytes);require(manifest['schema']=='local-render-batch/1','BATCH_MANIFEST_SCHEMA')
-    def open_bound():
-        db=database(batch)
+    require(isinstance(q['batch_id'],str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,79}',q['batch_id']),'BATCH_ID_INVALID')
+    require(isinstance(q['jobs'],list) and q['jobs'],'BATCH_JOBS_REQUIRED')
+    jobs=[];ids=set();identities=set()
+    for spec in q['jobs']:
+        keys=['id','store','expected_version'];exact_keys(spec,keys+['audio_backend','source_consumption','preview_candidate'],keys)
+        render_request(spec)
+        jid=spec['id'];require(isinstance(jid,str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,79}',jid) and jid not in ids,'BATCH_JOB_ID_INVALID_OR_DUPLICATE');ids.add(jid)
+        state=work_state(spec['store']);require(state['version']==spec['expected_version'],'BATCH_WORK_VERSION_CONFLICT')
+        validate_document(state['document'],tools)
+        store=str(Path(spec['store']).resolve())
+        candidate_digest=preview_document(spec,state,tools) if 'preview_candidate' in spec else None
+        identity=(store,spec['expected_version'],spec.get('preview_candidate',{}).get('sha256'))
+        require(identity not in identities,'BATCH_DUPLICATE_WORK_VERSION');identities.add(identity)
+        job={'id':jid,'store':store,'expected_version':state['version'],'document_sha256':state['document_sha256']}
+        if 'preview_candidate' in spec:
+            job['preview_candidate']=copy.deepcopy(spec['preview_candidate'])
+            job['candidate_document_sha256']=candidate_digest
+        if 'audio_backend' in spec:job['audio_backend']=copy.deepcopy(spec['audio_backend'])
+        if 'source_consumption' in spec:job['source_consumption']=copy.deepcopy(spec['source_consumption'])
+        jobs.append(job)
+    env=environment(tools);require(all('sha256' in info for info in env['tools'].values()),'BATCH_TOOL_UNAVAILABLE')
+    manifest={'schema':'local-render-batch/1','batch_id':q['batch_id'],'jobs':jobs,'environment':env}
+    batch.mkdir(parents=False,exist_ok=False)
+    write_json(batch/'manifest.json',manifest)
+    with exclusive(batch):
+        db=sqlite3.connect(batch/'queue.sqlite');db.row_factory=sqlite3.Row
         try:
-            queue=queue_snapshot(db)
-            require(queue['metadata'].get('manifest_sha256')==q['manifest_sha256'],'BATCH_MANIFEST_DATABASE_MISMATCH')
-            rows=queue['jobs']
-            require([(r['id'],r['ordinal']) for r in rows]==[(j['id'],i) for i,j in enumerate(manifest['jobs'])],'BATCH_JOB_INDEX_MISMATCH')
-            for row in rows:
-                require(row['status'] in ['PENDING','RUNNING','RENDERED','FAILED','INVALID_OUTPUT'] and type(row['attempt']) is int and row['attempt']>=0,'BATCH_JOB_STATE_INVALID')
-                attempts=[a for a in queue['attempts'] if a['job_id']==row['id']]
-                require([a['number'] for a in attempts]==list(range(1,row['attempt']+1)),'BATCH_ATTEMPT_INDEX_MISMATCH')
-                for a in attempts:
-                    require(Path(a['path']).resolve()==batch/'jobs'/row['id']/f"attempt-{a['number']:04d}",'BATCH_ATTEMPT_PATH_INVALID')
-                require(row['status'] not in ['RUNNING','RENDERED','INVALID_OUTPUT'] or row['attempt']>0,'BATCH_ATTEMPT_INDEX_MISMATCH')
-                if row['status']=='RENDERED':require(row['receipt']==str(batch/'jobs'/row['id']/f"attempt-{row['attempt']:04d}"/'receipt.json') and isinstance(row['receipt_sha256'],str),'BATCH_RECEIPT_INDEX_INVALID')
-            return db,queue
-        except Exception:
-            db.close();raise
-    if action=='status':
-        db,queue=open_bound()
-        db.close()
-        result=snapshot(None,manifest,queue)
-        result['artifact_integrity']='NOT_RECHECKED_STATUS_ONLY';write_json(directory/'batch-state.json',result);return result
+            with db:
+                db.execute('PRAGMA user_version=1')
+                db.execute('CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
+                db.execute('INSERT INTO metadata VALUES(?,?)',('manifest_sha256',sha256(batch/'manifest.json')))
+                db.execute('CREATE TABLE jobs(id TEXT PRIMARY KEY,ordinal INTEGER,status TEXT,attempt INTEGER,receipt TEXT,receipt_sha256 TEXT,error TEXT)')
+                db.execute('CREATE TABLE attempts(job_id TEXT,number INTEGER,status TEXT,path TEXT,error TEXT,PRIMARY KEY(job_id,number))')
+                db.executemany('INSERT INTO jobs VALUES(?,?,?,?,?,?,?)',[(j['id'],i,'PENDING',0,None,None,None) for i,j in enumerate(jobs)])
+            result=snapshot(db,manifest)
+        finally:db.close()
+    result['manifest_sha256']=sha256(batch/'manifest.json');write_json(directory/'batch-state.json',result);return result
+
+
+def _open_bound(q,batch,manifest):
+    """Open the queue and check that it still indexes this manifest's jobs and attempts."""
+    db=database(batch)
+    try:
+        queue=queue_snapshot(db)
+        require(queue['metadata'].get('manifest_sha256')==q['manifest_sha256'],'BATCH_MANIFEST_DATABASE_MISMATCH')
+        rows=queue['jobs']
+        require([(r['id'],r['ordinal']) for r in rows]==[(j['id'],i) for i,j in enumerate(manifest['jobs'])],'BATCH_JOB_INDEX_MISMATCH')
+        for row in rows:
+            require(row['status'] in ['PENDING','RUNNING','RENDERED','FAILED','INVALID_OUTPUT'] and type(row['attempt']) is int and row['attempt']>=0,'BATCH_JOB_STATE_INVALID')
+            attempts=[a for a in queue['attempts'] if a['job_id']==row['id']]
+            require([a['number'] for a in attempts]==list(range(1,row['attempt']+1)),'BATCH_ATTEMPT_INDEX_MISMATCH')
+            for a in attempts:
+                require(Path(a['path']).resolve()==batch/'jobs'/row['id']/f"attempt-{a['number']:04d}",'BATCH_ATTEMPT_PATH_INVALID')
+            require(row['status'] not in ['RUNNING','RENDERED','INVALID_OUTPUT'] or row['attempt']>0,'BATCH_ATTEMPT_INDEX_MISMATCH')
+            if row['status']=='RENDERED':require(row['receipt']==str(batch/'jobs'/row['id']/f"attempt-{row['attempt']:04d}"/'receipt.json') and isinstance(row['receipt_sha256'],str),'BATCH_RECEIPT_INDEX_INVALID')
+        return db,queue
+    except Exception:
+        db.close();raise
+
+
+def _batch_status(q,directory,batch,manifest):
+    """Report queue state without rechecking artifacts."""
+    db,queue=_open_bound(q,batch,manifest)
+    db.close()
+    result=snapshot(None,manifest,queue)
+    result['artifact_integrity']='NOT_RECHECKED_STATUS_ONLY';write_json(directory/'batch-state.json',result);return result
+
+
+def _finish(db,jid,attempt,path,rr):
+    """Record the final receipt of one attempt."""
+    status='RENDERED' if rr['status']=='SUCCEEDED' else 'FAILED';error=rr.get('error')
+    with db:
+        db.execute('UPDATE jobs SET status=?,receipt=?,receipt_sha256=?,error=? WHERE id=?',(status,str(path),sha256(path),error,jid))
+        db.execute('UPDATE attempts SET status=?,error=? WHERE job_id=? AND number=?',(status,error,jid,attempt))
+
+
+def _shared_provider(db,specs,spec,env,tools):
+    """Lend an already rendered, rechecked native timeline of the same work from this locked batch."""
+    def shared_provider(document,timeline_request):
+        from shared_timeline import compatible,checked_bytes
+        # Only already successful native timelines in this locked batch.
+        for donor_row in db.execute("SELECT * FROM jobs WHERE status='RENDERED' ORDER BY ordinal").fetchall():
+            donor_spec=specs[donor_row['id']]
+            if (donor_spec['store'],donor_spec['expected_version']) != (spec['store'],spec['expected_version']):continue
+            if any(donor_spec.get(k)!=spec.get(k) for k in ['audio_backend','source_consumption']):continue
+            donor_path=Path(donor_row['receipt'])
+            def recheck(p=donor_path,ds=donor_spec,h=donor_row['receipt_sha256']):
+                original=json.loads(checked_bytes(p,h))
+                checked=check_receipt(p,ds,env,tools)
+                require(checked==original,'SHARED_TIMELINE_RECEIPT_CHANGED')
+                checked_bytes(p,h)
+                return original
+            donor_rr=recheck()
+            if donor_rr['result'].get('timeline_reuse'):continue
+            bound={a['path']:a for a in donor_rr['artifacts']}
+            def read_bound(name):
+                a=bound[name]
+                return json.loads(checked_bytes(donor_path.parent/name,a['sha256'],a['bytes']))
+            other=read_bound('rendered-document.json')
+            if not compatible(other,document):continue
+            child=read_bound('timeline/receipt.json')
+            if child['status']!='SUCCEEDED' or child['request_sha256']!=fingerprint(timeline_request):continue
+            require(read_bound('timeline/request.json')==timeline_request,'SHARED_TIMELINE_REQUEST_CHANGED')
+            require(child['runtime_files']==env['runtime_files'] and child['tools']==env['tools'],'SHARED_TIMELINE_ENVIRONMENT_CHANGED')
+            return ({'path':str(donor_path),'sha256':donor_row['receipt_sha256']},donor_rr,recheck)
+        return None
+    return shared_provider
+
+
+def _batch_job(q,db,specs,env,tools,batch,events,jid):
+    """Advance one selected job: verify, recover, retry or render; a changed work is never overwritten."""
+    from editing_runtime import run
+    spec=specs[jid];row=dict(db.execute('SELECT * FROM jobs WHERE id=?',(jid,)).fetchone())
+    if 'preview_candidate' in spec:
+        try:
+            preview_document(spec,work_state(spec['store']),tools)
+        except (ValueError,OSError,KeyError,sqlite3.Error) as exc:
+            with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('INVALID_OUTPUT' if row['attempt'] else 'FAILED',str(exc),jid))
+            events.append({'job_id':jid,'action':'PREVIEW_VALIDATION_FAILED','error':str(exc)})
+            return
+    if row['status']=='RENDERED':
+        try:
+            require(sha256(Path(row['receipt']))==row['receipt_sha256'],'BATCH_RECEIPT_CHANGED')
+            check_receipt(Path(row['receipt']),spec,env,tools)
+            events.append({'job_id':jid,'action':'REUSED_VERIFIED','attempt':row['attempt']});return
+        except (ValueError,OSError,KeyError) as exc:
+            with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('INVALID_OUTPUT',str(exc),jid))
+            row['status']='INVALID_OUTPUT'
+    if row['status']=='RUNNING':
+        last=db.execute('SELECT * FROM attempts WHERE job_id=? AND number=?',(jid,row['attempt'])).fetchone();receipt=Path(last['path'])/'receipt.json'
+        if receipt.exists():
+            try:
+                rr=check_receipt(receipt,spec,env,tools);_finish(db,jid,row['attempt'],receipt,rr)
+                events.append({'job_id':jid,'action':'RECOVERED_RECEIPT','status':rr['status']});return
+            except (ValueError,OSError,KeyError) as exc:
+                with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('INVALID_OUTPUT',str(exc),jid))
+                row['status']='INVALID_OUTPUT'
+        else:
+            # Exclusive lock acquired: no controller or inherited tool child still owns it.
+            with db:
+                db.execute('UPDATE attempts SET status=?,error=? WHERE job_id=? AND number=?',('INTERRUPTED','lock released and no final receipt',jid,row['attempt']))
+                db.execute('UPDATE jobs SET status=? WHERE id=?',('PENDING',jid))
+            row['status']='PENDING';events.append({'job_id':jid,'action':'INTERRUPTED_ATTEMPT_PRESERVED'})
+    if row['status'] in ['FAILED','INVALID_OUTPUT'] and not q['retry_failed']:
+        events.append({'job_id':jid,'action':'FAILED_LEFT_UNCHANGED'});return
+    try:state=work_state(spec['store'])
+    except (ValueError,OSError,sqlite3.Error) as exc:
+        with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('FAILED',str(exc),jid))
+        events.append({'job_id':jid,'action':'WORK_UNAVAILABLE'});return
+    # A changed version is a new render request, never an implicit overwrite.
+    if state['version']!=spec['expected_version'] or state['document_sha256']!=spec['document_sha256']:
+        with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('FAILED','BATCH_WORK_VERSION_CONFLICT',jid))
+        events.append({'job_id':jid,'action':'VERSION_CONFLICT'});return
+    attempt=row['attempt']+1;path=batch/'jobs'/jid/f'attempt-{attempt:04d}'
+    require(not path.exists(),'BATCH_ATTEMPT_PATH_EXISTS')
+    with db:
+        db.execute('INSERT INTO attempts VALUES(?,?,?,?,?)',(jid,attempt,'RUNNING',str(path),None))
+        db.execute('UPDATE jobs SET status=?,attempt=?,error=? WHERE id=?',('RUNNING',attempt,None,jid))
+    from shared_timeline import provider
+    with provider(_shared_provider(db,specs,spec,env,tools)):
+        rr=run(render_request(spec),path,tools)
+    check_receipt(path/'receipt.json',spec,env,tools);_finish(db,jid,attempt,path/'receipt.json',rr)
+    events.append({'job_id':jid,'action':'RENDER_ATTEMPT','attempt':attempt,'status':rr['status']})
+
+
+def _batch_run(q,directory,tools,batch,manifest):
+    """Run the selected jobs under the batch lock and return the verified queue snapshot."""
     require(isinstance(q['job_ids'],list) and q['job_ids'] and all(isinstance(x,str) for x in q['job_ids']) and len(q['job_ids'])==len(set(q['job_ids'])),'BATCH_JOB_SELECTION_INVALID')
     specs={j['id']:j for j in manifest['jobs']};require(set(q['job_ids'])<=set(specs),'BATCH_JOB_UNKNOWN')
     require(type(q['retry_failed']) is bool,'BATCH_RETRY_BOOLEAN_REQUIRED')
@@ -334,96 +430,31 @@ def batch_render(q,directory,tools):
         # Environment inspection/lock acquisition may outlive the initial read.
         # Refuse observed drift before touching queue state or starting a render.
         require(sha256(batch/'manifest.json')==q['manifest_sha256'],'BATCH_MANIFEST_CHANGED')
-        db,_=open_bound()
+        db,_=_open_bound(q,batch,manifest)
         try:
-            def finish(jid,attempt,path,rr):
-                status='RENDERED' if rr['status']=='SUCCEEDED' else 'FAILED';error=rr.get('error')
-                with db:
-                    db.execute('UPDATE jobs SET status=?,receipt=?,receipt_sha256=?,error=? WHERE id=?',(status,str(path),sha256(path),error,jid))
-                    db.execute('UPDATE attempts SET status=?,error=? WHERE job_id=? AND number=?',(status,error,jid,attempt))
             for jid in q['job_ids']:
-                spec=specs[jid];row=dict(db.execute('SELECT * FROM jobs WHERE id=?',(jid,)).fetchone())
-                if 'preview_candidate' in spec:
-                    try:
-                        preview_document(spec,work_state(spec['store']),tools)
-                    except (ValueError,OSError,KeyError,sqlite3.Error) as exc:
-                        with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('INVALID_OUTPUT' if row['attempt'] else 'FAILED',str(exc),jid))
-                        events.append({'job_id':jid,'action':'PREVIEW_VALIDATION_FAILED','error':str(exc)})
-                        continue
-                if row['status']=='RENDERED':
-                    try:
-                        require(sha256(Path(row['receipt']))==row['receipt_sha256'],'BATCH_RECEIPT_CHANGED')
-                        check_receipt(Path(row['receipt']),spec,env,tools)
-                        events.append({'job_id':jid,'action':'REUSED_VERIFIED','attempt':row['attempt']});continue
-                    except (ValueError,OSError,KeyError) as exc:
-                        with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('INVALID_OUTPUT',str(exc),jid))
-                        row['status']='INVALID_OUTPUT'
-                if row['status']=='RUNNING':
-                    last=db.execute('SELECT * FROM attempts WHERE job_id=? AND number=?',(jid,row['attempt'])).fetchone();receipt=Path(last['path'])/'receipt.json'
-                    if receipt.exists():
-                        try:
-                            rr=check_receipt(receipt,spec,env,tools);finish(jid,row['attempt'],receipt,rr)
-                            events.append({'job_id':jid,'action':'RECOVERED_RECEIPT','status':rr['status']});continue
-                        except (ValueError,OSError,KeyError) as exc:
-                            with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('INVALID_OUTPUT',str(exc),jid))
-                            row['status']='INVALID_OUTPUT'
-                    else:
-                        # Exclusive lock acquired: no controller or inherited tool child still owns it.
-                        with db:
-                            db.execute('UPDATE attempts SET status=?,error=? WHERE job_id=? AND number=?',('INTERRUPTED','lock released and no final receipt',jid,row['attempt']))
-                            db.execute('UPDATE jobs SET status=? WHERE id=?',('PENDING',jid))
-                        row['status']='PENDING';events.append({'job_id':jid,'action':'INTERRUPTED_ATTEMPT_PRESERVED'})
-                if row['status'] in ['FAILED','INVALID_OUTPUT'] and not q['retry_failed']:
-                    events.append({'job_id':jid,'action':'FAILED_LEFT_UNCHANGED'});continue
-                try:state=work_state(spec['store'])
-                except (ValueError,OSError,sqlite3.Error) as exc:
-                    with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('FAILED',str(exc),jid))
-                    events.append({'job_id':jid,'action':'WORK_UNAVAILABLE'});continue
-                # A changed version is a new render request, never an implicit overwrite.
-                if state['version']!=spec['expected_version'] or state['document_sha256']!=spec['document_sha256']:
-                    with db:db.execute('UPDATE jobs SET status=?,error=? WHERE id=?',('FAILED','BATCH_WORK_VERSION_CONFLICT',jid))
-                    events.append({'job_id':jid,'action':'VERSION_CONFLICT'});continue
-                attempt=row['attempt']+1;path=batch/'jobs'/jid/f'attempt-{attempt:04d}'
-                require(not path.exists(),'BATCH_ATTEMPT_PATH_EXISTS')
-                with db:
-                    db.execute('INSERT INTO attempts VALUES(?,?,?,?,?)',(jid,attempt,'RUNNING',str(path),None))
-                    db.execute('UPDATE jobs SET status=?,attempt=?,error=? WHERE id=?',('RUNNING',attempt,None,jid))
-                def shared_provider(document,timeline_request):
-                    from shared_timeline import compatible,checked_bytes
-                    # Only already successful native timelines in this locked batch.
-                    for donor_row in db.execute("SELECT * FROM jobs WHERE status='RENDERED' ORDER BY ordinal").fetchall():
-                        donor_spec=specs[donor_row['id']]
-                        if (donor_spec['store'],donor_spec['expected_version']) != (spec['store'],spec['expected_version']):continue
-                        if any(donor_spec.get(k)!=spec.get(k) for k in ['audio_backend','source_consumption']):continue
-                        donor_path=Path(donor_row['receipt'])
-                        def recheck(p=donor_path,ds=donor_spec,h=donor_row['receipt_sha256']):
-                            original=json.loads(checked_bytes(p,h))
-                            checked=check_receipt(p,ds,env,tools)
-                            require(checked==original,'SHARED_TIMELINE_RECEIPT_CHANGED')
-                            checked_bytes(p,h)
-                            return original
-                        donor_rr=recheck()
-                        if donor_rr['result'].get('timeline_reuse'):continue
-                        bound={a['path']:a for a in donor_rr['artifacts']}
-                        def read_bound(name):
-                            a=bound[name]
-                            return json.loads(checked_bytes(donor_path.parent/name,a['sha256'],a['bytes']))
-                        other=read_bound('rendered-document.json')
-                        if not compatible(other,document):continue
-                        child=read_bound('timeline/receipt.json')
-                        if child['status']!='SUCCEEDED' or child['request_sha256']!=fingerprint(timeline_request):continue
-                        require(read_bound('timeline/request.json')==timeline_request,'SHARED_TIMELINE_REQUEST_CHANGED')
-                        require(child['runtime_files']==env['runtime_files'] and child['tools']==env['tools'],'SHARED_TIMELINE_ENVIRONMENT_CHANGED')
-                        return ({'path':str(donor_path),'sha256':donor_row['receipt_sha256']},donor_rr,recheck)
-                    return None
-                from shared_timeline import provider
-                with provider(shared_provider):
-                    rr=run(render_request(spec),path,tools)
-                check_receipt(path/'receipt.json',spec,env,tools);finish(jid,attempt,path/'receipt.json',rr)
-                events.append({'job_id':jid,'action':'RENDER_ATTEMPT','attempt':attempt,'status':rr['status']})
+                _batch_job(q,db,specs,env,tools,batch,events,jid)
             result=snapshot(db,manifest);result['events']=events;result['artifact_integrity']='SELECTED_COMPLETED_JOBS_VERIFIED'
         finally:db.close()
     write_json(directory/'batch-state.json',result);return result
+
+
+def batch_render(q,directory,tools):
+    action=q.get('action');base=['operation','action','batch_dir']
+    extra={'prepare':['batch_id','jobs'],'status':['manifest_sha256'],'run':['manifest_sha256','job_ids','retry_failed']}
+    require(action in extra,'BATCH_ACTION_UNSUPPORTED');exact_keys(q,base+extra[action],base+extra[action])
+    batch=Path(q['batch_dir']);require(batch.is_absolute(),'ABSOLUTE_BATCH_PATH_REQUIRED');batch=batch.resolve()
+    require(not batch.is_relative_to(directory) and not directory.is_relative_to(batch),'BATCH_AND_RECEIPT_DIRS_MUST_BE_SEPARATE')
+    if action=='prepare':
+        return _batch_prepare(q,directory,tools,batch)
+    require(batch.is_dir(),'BATCH_NOT_FOUND')
+    # Bind the exact JSON bytes consumed, not a prior read of this pathname.
+    manifest_bytes=(batch/'manifest.json').read_bytes()
+    require(hashlib.sha256(manifest_bytes).hexdigest()==q['manifest_sha256'],'BATCH_MANIFEST_CHANGED')
+    manifest=json.loads(manifest_bytes);require(manifest['schema']=='local-render-batch/1','BATCH_MANIFEST_SCHEMA')
+    if action=='status':
+        return _batch_status(q,directory,batch,manifest)
+    return _batch_run(q,directory,tools,batch,manifest)
 
 
 def execute(q,directory,tools):

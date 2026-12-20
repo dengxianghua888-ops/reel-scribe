@@ -79,7 +79,7 @@ jobs:
           cache: pip
           cache-dependency-path: .github/ci/runtime-requirements.txt
       - name: Restore downloaded apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/apt-archives
           key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
@@ -113,6 +113,11 @@ jobs:
         run: |
           python -m ruff check runtime scripts tests --select F821,F822,F823,E9,F401,F841,B905
           python -m ruff check tools/editor-adapters --select F821,F822,F823,E9,B905
+      - name: Keep split hotspots below cyclomatic complexity 25
+        # Engineering round 2.6: these files were split into rule tables and per-action functions.
+        run: >-
+          python -m ruff check --select C901 --config 'lint.mccabe.max-complexity=25'
+          runtime/drama_domain.py runtime/batch_ops.py runtime/work_ops.py scripts/resource_edges.py
   vertical-slice:
     # Roadmap batch 3 release check: 10 fast-path and 10 local-revision tasks, three attempts each, on a
     # deterministic synthetic fixture with a scripted agent. Program gates only; no keys, no model calls.
@@ -125,7 +130,7 @@ jobs:
           cache: pip
           cache-dependency-path: .github/ci/harness-requirements.txt
       - name: Restore downloaded apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/apt-archives
           key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}

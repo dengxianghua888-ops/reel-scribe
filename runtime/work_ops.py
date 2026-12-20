@@ -322,6 +322,185 @@ def recheck_style_resources(records):
         require(actual==move['target_identity'],'STYLE_RESOURCE_CHANGED_DURING_MAINTENANCE')
 
 
+def _check_drama(document, previous=None, expected_base=None):
+    """Recheck a declared drama attachment; None when the document declares none."""
+    from drama_binding import (validate_work_attachment, recheck as drama_recheck,
+                               public_report, DramaBindingError)
+    try:
+        report=validate_work_attachment(document, previous=previous, expected_base=expected_base)
+        if report is not None:
+            drama_recheck(report)
+        return public_report(report) if report is not None else None
+    except (DramaBindingError, OSError) as exc:
+        raise ContractError(str(exc)) from exc
+
+
+def _work_init(request,tools,p):
+    """Create the store with revision 0, inheriting a checked drama domain when declared."""
+    require(isinstance(request['message'],str) and request['message'].strip(),'REVISION_MESSAGE_REQUIRED')
+    require(request['author'] in ['agent','human'],'AUTHOR_REQUIRED')
+    validate_document(request['document'],tools)
+    drama_report=None
+    if 'drama_domain_ref' in request['document']['notes']:
+        # A variant may inherit a checked domain from a real parent revision.
+        inheritance=request.get('drama_inheritance')
+        exact_keys(inheritance,['store','expected_version'],['store','expected_version'])
+        parent_path=Path(inheritance['store'])
+        require(parent_path.is_absolute() and parent_path.resolve()!=p.resolve(),
+                'DRAMA_PARENT_STORE_INVALID')
+        parent_db=connect(parent_path)
+        try:
+            parent=load(parent_db)
+            require(parent['version']==inheritance['expected_version'],'DRAMA_PARENT_VERSION_CONFLICT')
+        finally:parent_db.close()
+        drama_report=_check_drama(request['document'],parent['document'],parent['version'])
+    else:
+        require('drama_inheritance' not in request,'DRAMA_INHERITANCE_WITHOUT_REF')
+    require(isinstance(request['work_id'],str) and bool(re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,79}',request['work_id'])),'WORK_ID_INVALID')
+    require(p.parent.is_dir(),'STORE_PARENT_NOT_FOUND')
+    fd=os.open(p,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600);os.close(fd)
+    db=sqlite3.connect(str(p),timeout=0);db.row_factory=sqlite3.Row
+    try:
+        with db:
+            db.execute('PRAGMA user_version=1')
+            db.execute('CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
+            db.execute('CREATE TABLE revisions(sequence INTEGER PRIMARY KEY,parent INTEGER NOT NULL,version TEXT NOT NULL,digest TEXT NOT NULL,document TEXT NOT NULL,action TEXT NOT NULL,message TEXT NOT NULL,author TEXT NOT NULL,extra TEXT NOT NULL,reserved TEXT)')
+            db.executemany('INSERT INTO metadata VALUES(?,?)',[('work_id',request['work_id']),('head','0')])
+            extra=({'drama_attachment_validation':drama_report,'drama_inheritance':request['drama_inheritance']}
+                   if drama_report else {})
+            state=append(db,{'sequence':0,'work_id':request['work_id']},request['document'],'init',request['message'],request['author'],extra)
+    finally:db.close()
+    result={**state,'action':'init'}
+    if drama_report:result['drama_attachment_validation']=drama_report
+    return result
+
+
+def _work_read(db,current):
+    """Current snapshot and history; a failing drama attachment stays readable for repair."""
+    history=[dict(row) for row in db.execute('SELECT sequence,parent,version,digest,action,message,author,extra FROM revisions ORDER BY sequence')]
+    result={**current,'action':'read','history':history,'external_media_validation':'NOT_RUN'}
+    try:
+        drama_report=_check_drama(current['document'])
+        if drama_report:result['drama_attachment_validation']=drama_report
+    except ContractError as exc:
+        # Keep the authoritative snapshot readable for repair; do not certify its attachment.
+        result['drama_attachment_validation']={'status':'FAIL','error':str(exc),
+            'semantic_review':'NOT_RUN','media_review':'NOT_RUN'}
+    return result
+
+
+def _work_prepare_local_undo(request,directory,tools,db,current):
+    """Write a local-undo candidate and report; no revision."""
+    action=request['action']
+    from local_undo import prepare
+    report,bundle=prepare(db,current,request,tools,directory=directory)
+    result={**current,'action':action,**report}
+    if bundle is not None:
+        if 'binding_resolution' in report:
+            write_json(directory/'derived-recipe.json',report['binding_resolution']['derived_recipe'])
+        write_json(directory/'candidate.json',bundle)
+    write_json(directory/'local-undo-report.json',report)
+    return result
+
+
+def _work_commit(request,directory,tools,db,current):
+    """Append a hash-bound candidate built on the current version."""
+    candidate_ref=source(request['candidate'])
+    candidate_bytes=Path(candidate_ref['path']).read_bytes()
+    require(hashlib.sha256(candidate_bytes).hexdigest()==candidate_ref['sha256'],
+            'SOURCE_HASH_MISMATCH: '+candidate_ref['path'])
+    bundle=json.loads(candidate_bytes.decode('utf-8'))
+    exact_keys(bundle,['schema','base_version','base_document_sha256','document','scope'],['schema','base_version','base_document_sha256','document','scope'])
+    require(bundle['schema']=='work-candidate/1','CANDIDATE_SCHEMA_UNSUPPORTED')
+    require(bundle['base_version']==current['version'] and bundle['base_document_sha256']==current['document_sha256'],'CANDIDATE_BASE_CONFLICT')
+    diff=revision_diff(current['document'],bundle['document'],bundle['scope'],tools)
+    require(diff['document_sha256']!=current['document_sha256'],'NO_CHANGE_TO_COMMIT')
+    drama_report=_check_drama(bundle['document'],current['document'],current['version'])
+    require(source(request['candidate'])==candidate_ref,'CANDIDATE_CHANGED_DURING_VALIDATION')
+    state=append(db,current,bundle['document'],'commit',request['message'],request['author'],
+        {'diff':diff,'candidate':candidate_ref,**({'drama_attachment_validation':drama_report} if drama_report else {})})
+    result={**state,'action':'commit','diff':diff}
+    if drama_report:
+        result['drama_attachment_validation']=drama_report
+    return result
+
+
+def _work_set_protection(request,directory,tools,db,current):
+    """Change evidence protection with an explicit basis."""
+    require(isinstance(request['change_basis'],str) and request['change_basis'].strip(),'PROTECTION_CHANGE_BASIS_REQUIRED')
+    document=copy.deepcopy(current['document'])
+    if request['protection'] is None:
+        document.pop('evidence_protection',None)
+    else:
+        document['evidence_protection']=copy.deepcopy(request['protection'])
+    validate_document(document,tools)
+    require(fingerprint(document)!=current['document_sha256'],'NO_CHANGE_TO_COMMIT')
+    old_protection=current['document'].get('evidence_protection')
+    new_protection=document.get('evidence_protection')
+    extra={'change_basis':request['change_basis'],
+        'previous_protection_sha256':fingerprint(old_protection) if old_protection is not None else None,
+        'protection_sha256':fingerprint(new_protection) if new_protection is not None else None,
+        'authorization':'Explicit operation declaration only; author field is not proof of human approval.'}
+    drama_report=_check_drama(document)
+    if drama_report:extra['drama_attachment_validation']=drama_report
+    state=append(db,current,document,'set-protection',request['message'],request['author'],extra)
+    result={**state,'action':'set-protection',**extra,
+        'invalidated':['evidence-map','content-review','listening-review'],
+        'semantic_review':'NOT_RUN','audibility_legibility':'NOT_RUN'}
+    return result
+
+
+def _work_relink_style_resources(request,directory,tools,db,current):
+    """Relink same-byte style-card paths only."""
+    action=request['action']
+    document,records=relink_style_resources(current['document'],request['relocations'])
+    extra={'relocations':records,'previous_version':current['version'],
+        'previous_document_sha256':current['document_sha256'],
+        'document_sha256':fingerprint(document),'scope':'same-byte style-card paths only',
+        'resource_binding_validation':'HASH_MATCHED','media_validation':'NOT_RUN',
+        'semantic_review':'NOT_RUN','protection_validation':{
+            'mode':'NOT_RUN','validated_this_operation':False,'stored_mapping_unchanged':True,
+            'declared_coverage':'NOT_REVALIDATED'}}
+    recheck_style_resources(records)
+    drama_report=_check_drama(document)
+    if drama_report:extra['drama_attachment_validation']=drama_report
+    state=append(db,current,document,action,request['message'],request['author'],extra)
+    result={**state,'action':action,**extra,'history_preserved':True,
+        'invalidated':['candidate','host-snapshot','render','technical-qc','content-review',
+                       'visual-review','listening-review','evidence-map','delivery-selection']}
+    return result
+
+
+def _work_restore(request,directory,tools,db,current):
+    """Append a historical document as a new revision."""
+    require(type(request['target_sequence']) is int,'SEQUENCE_INTEGER_REQUIRED')
+    target=load(db,request['target_sequence'])
+    document=target['document'];records=[]
+    if 'style_resource_relocations' in request:
+        document,records=relink_style_resources(document,request['style_resource_relocations'])
+    expected_document=fingerprint(document)
+    validate_document(document,tools)
+    require(fingerprint(document)==expected_document,'RESTORE_DOCUMENT_CHANGED_DURING_VALIDATION')
+    recheck_style_resources(records)
+    extra={'restored_from':target['sequence'],'previous_version':current['version']}
+    if records:
+        extra.update(style_resource_relocations=records,
+            target_document_sha256=target['document_sha256'],document_sha256=expected_document,
+            scope='historical content plus same-byte style-card paths; full document validated')
+    drama_report=_check_drama(document)
+    if drama_report:extra['drama_attachment_validation']=drama_report
+    state=append(db,current,document,'restore',request['message'],request['author'],extra)
+    result={**state,'action':'restore',**extra,'history_preserved':True,
+            'invalidated':['render','technical-qc','content-review','visual-review','listening-review','evidence-map']}
+    return result
+
+
+# Actions that append to (or prepare against) the current version.
+_WORK_CHANGES = {'prepare-local-undo': _work_prepare_local_undo, 'commit': _work_commit,
+                 'set-protection': _work_set_protection,
+                 'relink-style-resources': _work_relink_style_resources, 'restore': _work_restore}
+
+
 def work_version(request,directory,tools):
     action=request.get('action')
     fields={'init':['store','work_id','document','message','author'],
@@ -337,153 +516,18 @@ def work_version(request,directory,tools):
               ['binding_resolution'] if action=='prepare-local-undo' else [])
     exact_keys(request,['operation','action']+fields[action]+optional,['operation','action']+fields[action])
     p=Path(request['store']);require(p.is_absolute(),'ABSOLUTE_STORE_PATH_REQUIRED')
-    from drama_binding import (validate_work_attachment, recheck as drama_recheck,
-                               public_report, DramaBindingError)
-    def check_drama(document, previous=None, expected_base=None):
-        try:
-            report=validate_work_attachment(document, previous=previous, expected_base=expected_base)
-            if report is not None:
-                drama_recheck(report)
-            return public_report(report) if report is not None else None
-        except (DramaBindingError, OSError) as exc:
-            raise ContractError(str(exc)) from exc
     if action=='init':
-        require(isinstance(request['message'],str) and request['message'].strip(),'REVISION_MESSAGE_REQUIRED')
-        require(request['author'] in ['agent','human'],'AUTHOR_REQUIRED')
-        validate_document(request['document'],tools)
-        drama_report=None
-        if 'drama_domain_ref' in request['document']['notes']:
-            # A variant may inherit a checked domain from a real parent revision.
-            inheritance=request.get('drama_inheritance')
-            exact_keys(inheritance,['store','expected_version'],['store','expected_version'])
-            parent_path=Path(inheritance['store'])
-            require(parent_path.is_absolute() and parent_path.resolve()!=p.resolve(),
-                    'DRAMA_PARENT_STORE_INVALID')
-            parent_db=connect(parent_path)
-            try:
-                parent=load(parent_db)
-                require(parent['version']==inheritance['expected_version'],'DRAMA_PARENT_VERSION_CONFLICT')
-            finally:parent_db.close()
-            drama_report=check_drama(request['document'],parent['document'],parent['version'])
-        else:
-            require('drama_inheritance' not in request,'DRAMA_INHERITANCE_WITHOUT_REF')
-        require(isinstance(request['work_id'],str) and bool(re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,79}',request['work_id'])),'WORK_ID_INVALID')
-        require(p.parent.is_dir(),'STORE_PARENT_NOT_FOUND')
-        fd=os.open(p,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600);os.close(fd)
-        db=sqlite3.connect(str(p),timeout=0);db.row_factory=sqlite3.Row
-        try:
-            with db:
-                db.execute('PRAGMA user_version=1')
-                db.execute('CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
-                db.execute('CREATE TABLE revisions(sequence INTEGER PRIMARY KEY,parent INTEGER NOT NULL,version TEXT NOT NULL,digest TEXT NOT NULL,document TEXT NOT NULL,action TEXT NOT NULL,message TEXT NOT NULL,author TEXT NOT NULL,extra TEXT NOT NULL,reserved TEXT)')
-                db.executemany('INSERT INTO metadata VALUES(?,?)',[('work_id',request['work_id']),('head','0')])
-                extra=({'drama_attachment_validation':drama_report,'drama_inheritance':request['drama_inheritance']}
-                       if drama_report else {})
-                state=append(db,{'sequence':0,'work_id':request['work_id']},request['document'],'init',request['message'],request['author'],extra)
-        finally:db.close()
-        result={**state,'action':'init'}
-        if drama_report:result['drama_attachment_validation']=drama_report
+        result=_work_init(request,tools,p)
     else:
         db=connect(p)
         try:
             db.execute('BEGIN' if action=='read' else 'BEGIN IMMEDIATE')
             current=load(db)
             if action=='read':
-                history=[dict(row) for row in db.execute('SELECT sequence,parent,version,digest,action,message,author,extra FROM revisions ORDER BY sequence')]
-                result={**current,'action':'read','history':history,'external_media_validation':'NOT_RUN'}
-                try:
-                    drama_report=check_drama(current['document'])
-                    if drama_report:result['drama_attachment_validation']=drama_report
-                except ContractError as exc:
-                    # Keep the authoritative snapshot readable for repair; do not certify its attachment.
-                    result['drama_attachment_validation']={'status':'FAIL','error':str(exc),
-                        'semantic_review':'NOT_RUN','media_review':'NOT_RUN'}
+                result=_work_read(db,current)
             else:
                 require(request['expected_version']==current['version'],'WORK_VERSION_CONFLICT')
-                if action=='prepare-local-undo':
-                    from local_undo import prepare
-                    report,bundle=prepare(db,current,request,tools,directory=directory)
-                    result={**current,'action':action,**report}
-                    if bundle is not None:
-                        if 'binding_resolution' in report:
-                            write_json(directory/'derived-recipe.json',report['binding_resolution']['derived_recipe'])
-                        write_json(directory/'candidate.json',bundle)
-                    write_json(directory/'local-undo-report.json',report)
-                elif action=='commit':
-                    candidate_ref=source(request['candidate'])
-                    candidate_bytes=Path(candidate_ref['path']).read_bytes()
-                    require(hashlib.sha256(candidate_bytes).hexdigest()==candidate_ref['sha256'],
-                            'SOURCE_HASH_MISMATCH: '+candidate_ref['path'])
-                    bundle=json.loads(candidate_bytes.decode('utf-8'))
-                    exact_keys(bundle,['schema','base_version','base_document_sha256','document','scope'],['schema','base_version','base_document_sha256','document','scope'])
-                    require(bundle['schema']=='work-candidate/1','CANDIDATE_SCHEMA_UNSUPPORTED')
-                    require(bundle['base_version']==current['version'] and bundle['base_document_sha256']==current['document_sha256'],'CANDIDATE_BASE_CONFLICT')
-                    diff=revision_diff(current['document'],bundle['document'],bundle['scope'],tools)
-                    require(diff['document_sha256']!=current['document_sha256'],'NO_CHANGE_TO_COMMIT')
-                    drama_report=check_drama(bundle['document'],current['document'],current['version'])
-                    require(source(request['candidate'])==candidate_ref,'CANDIDATE_CHANGED_DURING_VALIDATION')
-                    state=append(db,current,bundle['document'],'commit',request['message'],request['author'],
-                        {'diff':diff,'candidate':candidate_ref,**({'drama_attachment_validation':drama_report} if drama_report else {})})
-                    result={**state,'action':'commit','diff':diff}
-                    if drama_report:
-                        result['drama_attachment_validation']=drama_report
-                elif action=='set-protection':
-                    require(isinstance(request['change_basis'],str) and request['change_basis'].strip(),'PROTECTION_CHANGE_BASIS_REQUIRED')
-                    document=copy.deepcopy(current['document'])
-                    if request['protection'] is None:
-                        document.pop('evidence_protection',None)
-                    else:
-                        document['evidence_protection']=copy.deepcopy(request['protection'])
-                    validate_document(document,tools)
-                    require(fingerprint(document)!=current['document_sha256'],'NO_CHANGE_TO_COMMIT')
-                    old_protection=current['document'].get('evidence_protection')
-                    new_protection=document.get('evidence_protection')
-                    extra={'change_basis':request['change_basis'],
-                        'previous_protection_sha256':fingerprint(old_protection) if old_protection is not None else None,
-                        'protection_sha256':fingerprint(new_protection) if new_protection is not None else None,
-                        'authorization':'Explicit operation declaration only; author field is not proof of human approval.'}
-                    drama_report=check_drama(document)
-                    if drama_report:extra['drama_attachment_validation']=drama_report
-                    state=append(db,current,document,'set-protection',request['message'],request['author'],extra)
-                    result={**state,'action':'set-protection',**extra,
-                        'invalidated':['evidence-map','content-review','listening-review'],
-                        'semantic_review':'NOT_RUN','audibility_legibility':'NOT_RUN'}
-                elif action=='relink-style-resources':
-                    document,records=relink_style_resources(current['document'],request['relocations'])
-                    extra={'relocations':records,'previous_version':current['version'],
-                        'previous_document_sha256':current['document_sha256'],
-                        'document_sha256':fingerprint(document),'scope':'same-byte style-card paths only',
-                        'resource_binding_validation':'HASH_MATCHED','media_validation':'NOT_RUN',
-                        'semantic_review':'NOT_RUN','protection_validation':{
-                            'mode':'NOT_RUN','validated_this_operation':False,'stored_mapping_unchanged':True,
-                            'declared_coverage':'NOT_REVALIDATED'}}
-                    recheck_style_resources(records)
-                    drama_report=check_drama(document)
-                    if drama_report:extra['drama_attachment_validation']=drama_report
-                    state=append(db,current,document,action,request['message'],request['author'],extra)
-                    result={**state,'action':action,**extra,'history_preserved':True,
-                        'invalidated':['candidate','host-snapshot','render','technical-qc','content-review',
-                                       'visual-review','listening-review','evidence-map','delivery-selection']}
-                else:
-                    require(type(request['target_sequence']) is int,'SEQUENCE_INTEGER_REQUIRED')
-                    target=load(db,request['target_sequence'])
-                    document=target['document'];records=[]
-                    if 'style_resource_relocations' in request:
-                        document,records=relink_style_resources(document,request['style_resource_relocations'])
-                    expected_document=fingerprint(document)
-                    validate_document(document,tools)
-                    require(fingerprint(document)==expected_document,'RESTORE_DOCUMENT_CHANGED_DURING_VALIDATION')
-                    recheck_style_resources(records)
-                    extra={'restored_from':target['sequence'],'previous_version':current['version']}
-                    if records:
-                        extra.update(style_resource_relocations=records,
-                            target_document_sha256=target['document_sha256'],document_sha256=expected_document,
-                            scope='historical content plus same-byte style-card paths; full document validated')
-                    drama_report=check_drama(document)
-                    if drama_report:extra['drama_attachment_validation']=drama_report
-                    state=append(db,current,document,'restore',request['message'],request['author'],extra)
-                    result={**state,'action':'restore',**extra,'history_preserved':True,
-                            'invalidated':['render','technical-qc','content-review','visual-review','listening-review','evidence-map']}
+                result=_WORK_CHANGES[action](request,directory,tools,db,current)
             db.commit()
         except sqlite3.OperationalError as exc:
             db.rollback();raise ContractError('WORK_BUSY' if 'locked' in str(exc) else 'WORK_STORE_ERROR: '+str(exc)) from exc

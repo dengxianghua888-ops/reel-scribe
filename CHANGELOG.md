@@ -4,6 +4,15 @@
 
 组件版本（含义见[构建与验证](docs/packaging.md#版本号的含义)）：runtime `0.18.0-dev`、MCP/插件 `0.1.0`、影视包 `0.3.0`。
 
+- 内核与契约（[路线图第 4 批](docs/architecture-v3/10-roadmap.md)，工程方案第二轮）：
+  - 运行时内核拆分：`editing_runtime.py` 只留 `run()`、命令行与派发（1582 行降到 187 行），通用部分移入 `contract_core`、`process_core`、`media_tools`、`timeline_render`、`caption_core`，三个媒体操作移入 `media_ops`；内核不导入任何操作模块，原导入路径经重新导出保持可用；
+  - 单一操作清单 `runtime/operations.py`：56 个操作各一行（模块、函数、依赖、分支键、副作用、合同、注册入口）；派发改为查表并延迟导入，依赖诊断从清单派生，`verify_library.py structure` 核对清单与注册表、合同、原子说明和成员清单；
+  - 56 份请求 JSON Schema（Draft 2020-12，`contracts/schemas/requests/`）与合法／非法示例，CI 逐份校验；差分测试保证 schema 与运行时第一道合同检查的判定一致；运行时本身不依赖 `jsonschema`；
+  - 结构化错误：失败回执追加 `error_detail`（`code`、`kind`、`retryable`、`hint`、`details` 等），原 `error` 字符串逐字不变；未知操作给出最接近的 3 个操作名；
+  - 能力索引每行追加由清单与 schema 生成的机械字段（副作用、依赖、各分支必填／可选字段）；
+  - 复杂度热点拆分：剧情校验改为规则表，批量渲染与作品版本按 `action` 拆分，资源闭包拆出遍历与判定；CI 对这四个文件设 C901 门槛 25；`actions/cache` 升到 v5；
+  - 纯格式化只备好工具（AST 等价脚本与 `.git-blame-ignore-revs`），执行时机待定。
+
 - 端到端竖切（[路线图第 3 批](docs/architecture-v3/10-roadmap.md)，只在源码仓库使用，不随插件包分发）：
   - [计划图合同](contracts/plan-graph.md) `plan-graph/1` 与六项静态检查（交付模式、冻结目标、类型流、单写者、付费、门覆盖），有错误的计划不执行；
   - 素材简报改为对真实文件实测（`media-inspect` 与 `media-signal-scan`，每次测量留回执）；

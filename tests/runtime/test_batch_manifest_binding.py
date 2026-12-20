@@ -134,3 +134,46 @@ def test_unchanged_manifest_status_retains_contract(batch):
     assert result['artifact_integrity'] == 'NOT_RECHECKED_STATUS_ONLY'
     assert fixtures.digest(folder / 'manifest.json') == digest
     assert queue_state(folder) == before
+
+
+def test_a_job_ending_early_leaves_the_next_job_to_run(tmp_path, monkeypatch):
+    """One job's store disappears and another's head moves: both are recorded, neither renders."""
+    contracts = fixtures.GenerationIntentContracts()
+    contracts.setUp()
+    try:
+        work = contracts.work_fixture()
+        work['tools'].doctor = lambda: {'synthetic': {'sha256': 'a' * 64}}
+        second = work['store'].with_name('second-work.sqlite3')
+        second.write_bytes(work['store'].read_bytes())
+        folder = tmp_path / 'batch'
+        (tmp_path / 'prepare').mkdir()
+        version = work['state']['version']
+        prepared = batch_ops.batch_render({
+            'operation': 'work-batch-render', 'action': 'prepare', 'batch_dir': str(folder),
+            'batch_id': 'two-jobs', 'jobs': [
+                {'id': 'one', 'store': str(work['store']), 'expected_version': version},
+                {'id': 'two', 'store': str(second), 'expected_version': version}]},
+            tmp_path / 'prepare', work['tools'])
+        work['store'].unlink()
+        second.unlink()
+        document = dict(work['document'], notes={'manual-note': 'A different head.'})
+        (tmp_path / 'reinit').mkdir()
+        fixtures.work_ops.work_version({
+            'operation': 'work-version', 'action': 'init', 'store': str(second),
+            'work_id': 'current-work', 'document': document, 'author': 'agent',
+            'message': 'Head moved after the batch was approved'}, tmp_path / 'reinit', work['tools'])
+
+        def unexpected_render(*args, **kwargs):
+            raise AssertionError('No job should render')
+        monkeypatch.setattr(fixtures.editing_runtime, 'run', unexpected_render)
+        (tmp_path / 'run').mkdir()
+        result = batch_ops.batch_render({
+            'operation': 'work-batch-render', 'action': 'run', 'batch_dir': str(folder),
+            'manifest_sha256': prepared['manifest_sha256'], 'job_ids': ['one', 'two'],
+            'retry_failed': False}, tmp_path / 'run', work['tools'])
+        assert [(e['job_id'], e['action']) for e in result['events']] == [
+            ('one', 'WORK_UNAVAILABLE'), ('two', 'VERSION_CONFLICT')]
+        assert [(j['id'], j['status']) for j in result['jobs']] == [('one', 'FAILED'), ('two', 'FAILED')]
+        assert not (folder / 'jobs').exists()
+    finally:
+        contracts.doCleanups()
