@@ -65,6 +65,10 @@ def load_definition(path=DEFINITION):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
+# What is left of a cue beside a full-screen component is kept only if at least this long (b1p.json pack_arm_captions).
+MIN_PIECE_S = load_definition()['pack_arm_captions']['min_piece_s']
+
+
 def find_font(names, dirs=FONT_DIRS):
     for folder in dirs:
         root = Path(folder).expanduser()
@@ -125,23 +129,47 @@ def _cue_times(doc, norm):
     return {cid: (starts[c['clip_id']] + float(c['start']), starts[c['clip_id']] + float(c['end'])) for cid, c in doc['captions'].items()}
 
 
-def pack_document(cut, norm, profile, pack, style, tools, cache, root=ROOT):
-    """(document, plan, suppressed caption ids) for one pack on the cut."""
+def give_way(doc, norm, ranges_ms, min_piece_s=MIN_PIECE_S):
+    """Captions give way to full-screen components (b1p.json pack_arm_captions): each cue loses the part inside any
+    window; what is left outside stays, split into pieces when a window falls inside the cue. Pieces shorter than
+    min_piece_s are dropped rather than flashed. Returns {'removed': ids, 'clipped': {id: piece ids}}; doc is changed."""
+    windows = sorted((lo / 1000, hi / 1000) for lo, hi in ranges_ms)
+    starts = {c['id']: c['output_start'] for c in norm['clips']}
+    removed, clipped = [], {}
+    for cid, (a, b) in sorted(_cue_times(doc, norm).items()):
+        overlapping = [(lo, hi) for lo, hi in windows if lo < b and hi > a]
+        if not overlapping:
+            continue
+        pieces, left = [], a
+        for lo, hi in overlapping:
+            pieces.append((left, lo))
+            left = max(left, hi)
+        pieces.append((left, b))
+        pieces = [(x, y) for x, y in pieces if y - x >= min_piece_s]
+        cue = doc['captions'].pop(cid)
+        if not pieces:
+            removed.append(cid)
+            continue
+        offset = starts[cue['clip_id']]
+        ids = [cid] + [f'{cid}~{n}' for n in range(2, len(pieces) + 1)]
+        for pid, (x, y) in zip(ids, pieces):
+            doc['captions'][pid] = {**cue, 'start': round(x - offset, 6), 'end': round(y - offset, 6)}
+        clipped[cid] = ids
+    return {'removed': removed, 'clipped': clipped}
+
+
+def pack_document(cut, norm, profile, pack, style, tools, cache, root=ROOT, min_piece_s=MIN_PIECE_S):
+    """(document, plan, captions that gave way) for one pack on the cut."""
     base = b1p_document(cut, style)
     plan = spc.compile_pack(pack, profile, spc.edit_map_from_document(base), norm['width'], norm['height'], root=root)
     if not spc.render_jobs(plan):  # nothing scheduled: the arm is the cut with baseline captions, recorded as such
-        return base, plan, []
+        return base, plan, {'removed': [], 'clipped': {}}
     plan_sha = spc._sha(plan)
     applied = style_apply.apply_plan(plan, plan_sha, base, norm, tools, cache, root)
     doc = copy.deepcopy(base)
     doc.setdefault('visual_layers', {}).update(applied['layers'])
     doc['notes']['style_plan'] = applied['note']
-    suppressed = []
-    for cid, (a, b) in sorted(_cue_times(doc, norm).items()):
-        if any(lo / 1000 <= a and b <= hi / 1000 for lo, hi in plan['captions']['suppressed_ranges_ms']):
-            suppressed.append(cid)
-            del doc['captions'][cid]
-    return doc, plan, suppressed
+    return doc, plan, give_way(doc, norm, plan['captions']['suppressed_ranges_ms'], min_piece_s)
 
 
 def render(store, version, head_doc, doc, folder, tools):
@@ -196,10 +224,11 @@ def build(store, version, profile, material, out, tools, packs=None, seed=None, 
     style = baseline_caption_style(definition, norm['width'], norm['height'], font_ref, family)
     cache = out / 'style-layers'
     arms = {}
-    docs = {'B1-P': (b1p_document(cut, style), None, [])}
+    docs = {'B1-P': (b1p_document(cut, style), None, {'removed': [], 'clipped': {}})}
     for pack in packs or style_route.registry(root):
-        docs[pack] = pack_document(cut, norm, profile, pack, style, tools, cache, root)
-    for arm, (doc, plan, suppressed) in docs.items():
+        docs[pack] = pack_document(cut, norm, profile, pack, style, tools, cache, root,
+                                   definition['pack_arm_captions']['min_piece_s'])
+    for arm, (doc, plan, gave_way) in docs.items():
         folder = out / arm_folder(arm)
         video = render(store, version, cut, doc, folder, tools)
         delivered = folder / 'delivered.mp4'
@@ -207,7 +236,7 @@ def build(store, version, profile, material, out, tools, packs=None, seed=None, 
         arms[arm] = {'document_sha256': runtime.fingerprint(doc), 'plan_sha256': spc._sha(plan) if plan else None,
                      'events': None if plan is None else {s: sum(1 for e in plan['events'] if e['status'] == s)
                                                           for s in ('SCHEDULED', 'FALLBACK', 'DROPPED')},
-                     'suppressed_captions': suppressed, 'render': {'path': str(video), 'sha256': runtime.sha256(video)},
+                     'suppressed_captions': gave_way['removed'], 'clipped_captions': gave_way['clipped'], 'render': {'path': str(video), 'sha256': runtime.sha256(video)},
                      'delivered': {'path': str(delivered), 'sha256': runtime.sha256(delivered)}, 'loudness': loudness}
         if plan is not None:
             runtime.write_json(folder / 'style-plan.json', plan)

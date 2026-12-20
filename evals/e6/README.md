@@ -49,12 +49,12 @@ python3 evals/e6/arms.py --store m01/work.sqlite3 --version <版本> --profile m
 | 组 | 怎么来 |
 | --- | --- |
 | B1-P | 剪辑结果去掉全部 `style.` 风格图层，字幕换成 `cap-baseline-plain`（[b1p.json](b1p.json)） |
-| 每个包 | 用该包把风格计划编译到同一剪辑结果并应用（`runtime/style_apply.py`），字幕同样是 `cap-baseline-plain`；整屏组件出现时，完全落在其区间内的字幕条让位 |
+| 每个包 | 用该包把风格计划编译到同一剪辑结果并应用（`runtime/style_apply.py`），字幕同样是 `cap-baseline-plain`；整屏组件出现时，字幕条在其区间内的部分让位：整条落在区间内的去掉，部分重叠的裁掉重叠部分（区间在条中间时分成两段），不足 0.3 秒的残段也去掉 |
 
 各组都经 `work-render` 的预览候选渲染（作品本身不变），再做同一步交付：FFmpeg `loudnorm` 两遍归一到 −14 LUFS、真峰值 −1 dBTP，画面直接复制。输出：
 
 - `<组>/delivered.mp4` 与各组的风格计划、候选文档、渲染回执；
-- `arms.json`：每组的文档摘要、计划摘要、事件统计、让位的字幕条、渲染与交付文件的哈希、交付前后的响度；
+- `arms.json`：每组的文档摘要、计划摘要、事件统计、整条让位的字幕条（`suppressed_captions`）与被裁切的字幕条及其分段（`clipped_captions`）、渲染与交付文件的哈希、交付前后的响度；
 - `blind/<字母>.mp4` 与 `blind.json` 给评审：只按字母命名，路径里没有组名（B1-A 的字母先占位，宿主跑完后放入）；
 - `unblind.json`：字母到组。评审结束前不给评审看。
 

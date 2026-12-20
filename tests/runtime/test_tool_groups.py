@@ -318,6 +318,33 @@ def test_read_first_preview_commit_check_and_discard(workspace):
 
 
 @needs_media
+def test_a_cancel_reaches_grouped_writes_and_stops_them_before_commit(workspace, monkeypatch):
+    import threading
+    session, _ = workspace
+    call(session, 'work_read')
+    store = session.workspace / 'work.sqlite3'
+    before = setup_state.read_head(store)['version']
+    # Cancelled before the call: the write channel runs with the event bound, so its tools stop and the edit is refused.
+    cancel = threading.Event()
+    cancel.set()
+    refused = groups.call(session, 'drilldown', 'edit_apply', {'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}},
+                          cancel_event=cancel)
+    assert refused['status'] == 'REJECTED' and refused['receipt']['rejection']['code'] == 'TOOL_CANCELLED', refused
+    # Cancelled while the proposal was being made: nothing is committed, and the proposal waits for edit_commit.
+    late, propose = threading.Event(), channel.propose
+    monkeypatch.setattr(channel, 'propose', lambda *a, **k: (propose(*a, **k), late.set())[0])
+    request = {'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}, 'edit_id': 'cancelled-gain-0001'}
+    with pytest.raises(groups.ToolError, match='CANCELLED_BEFORE_COMMIT'):
+        groups.call(session, 'drilldown', 'edit_apply', request, cancel_event=late)
+    with pytest.raises(groups.ToolError, match='CANCELLED_BEFORE_COMMIT'):
+        groups.call(session, 'drilldown', 'edit_commit', {'edit_id': 'cancelled-gain-0001'}, cancel_event=late)
+    assert setup_state.read_head(store)['version'] == before, 'a cancelled write leaves the Work as it was'
+    assert groups.runtime.RUN_CANCELLATION.get() is None, 'the binding ends with the call'
+    committed = call(session, 'edit_commit', edit_id='cancelled-gain-0001')
+    assert committed['status'] == 'COMMITTED' and setup_state.read_head(store)['version'] != before
+
+
+@needs_media
 def test_stale_view_one_pen_and_direct_requests(workspace):
     session, initial = workspace
     call(session, 'work_read')

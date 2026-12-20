@@ -29,7 +29,8 @@ Outputs in --out:
   media/                  every clip the reviewers see, named by item only
   items.jsonl             what labellers and the model see: item, asks, files, question
   key.json                what nobody under review sees: arms behind A/B, defect records, answers
-  labeler.csv             one row per item for each human labeller (first-order ask)
+  labeler.csv             for each human labeller: one row per item (first-order ask), one per question for content
+                          items (question_id and choices filled; the answer column takes one choice)
   model_requests.jsonl    one row per model ask (A/B items twice, swapped)
 """
 import argparse
@@ -52,7 +53,13 @@ FACE_DEFECTS = ('caption-over-face', 'component-over-face')
 QUESTIONS = {
     'ab': '看完两版，哪一版更好？回答 A、B 或“差不多”。',
     'deliverable': '这一版能否直接发布？回答“能”或“不能”；不能时写一句原因。',
+    'content': '看完回答下面每一题：从该题的选项里照抄一个。',
 }
+CHOICES = {'ab': ['A', 'B', '差不多'], 'deliverable': ['能', '不能']}
+# What score.py reads for a content ask: one object, every question id -> one of its choices copied exactly.
+CONTENT_ANSWER_FORMAT = 'JSON object: {"<question id>": "<one of its choices, copied exactly>"} with every question id'
+CHOICE_SEPARATOR = ' | '
+LABELER_COLUMNS = ['item_id', 'category', 'files', 'question_id', 'question', 'choices', 'answer', 'note']
 TYPOS = [('这台手机续航很长', '这台手机续肮很长'), ('同价位里最轻的一台', '同价位里最经的一台'),
          ('先看续航再谈性能', '先看续航再谈姓能'), ('这个功能真的好用', '这个功能真的好甩')]
 
@@ -207,7 +214,7 @@ def build(config, out, inject_fn=None):
         target = media / f'{iid}.mp4'
         shutil.copyfile(entry['path'], target)
         questions = [{'id': q['id'], 'q': q['q'], 'choices': q['choices']} for q in entry['questions']]
-        items.append({'item_id': iid, 'category': 'content', 'question': '看完回答下面的问题。', 'questions': questions,
+        items.append({'item_id': iid, 'category': 'content', 'question': QUESTIONS['content'], 'questions': questions,
                       'files': {'clip': f'media/{target.name}'}, 'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}]})
         key[iid] = {'category': 'content', 'answers': {q['id']: q['answer'] for q in entry['questions']}}
 
@@ -216,24 +223,36 @@ def build(config, out, inject_fn=None):
             requests.append({'ask_id': ask['ask_id'], 'item_id': item['item_id'], 'category': item['category'],
                              'files_in_order': [item['files'][side] for side in ask['order']],
                              'labels_in_order': ask['order'], 'question': item['question'],
-                             **({'questions': item['questions']} if 'questions' in item else {})})
+                             **({'questions': item['questions'], 'answer_format': CONTENT_ANSWER_FORMAT}
+                                if 'questions' in item else {})})
     (out / 'items.jsonl').write_text(''.join(json.dumps(i, ensure_ascii=False) + '\n' for i in items), encoding='utf-8')
     (out / 'model_requests.jsonl').write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in requests), encoding='utf-8')
     (out / 'key.json').write_text(json.dumps({'schema': 'e7-key/1', 'seed': config['seed'], 'items': key},
                                              ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-    with (out / 'labeler.csv').open('w', newline='', encoding='utf-8') as handle:
-        writer = csv.writer(handle)
-        writer.writerow(['item_id', 'category', 'files', 'question', 'answer', 'note'])
-        for item in items:
-            question = item['question'] + (' ' + ' / '.join(q['q'] for q in item['questions']) if 'questions' in item else '')
-            writer.writerow([item['item_id'], item['category'], ' '.join(item['files'][s] for s in item['asks'][0]['order']),
-                             question, '', ''])
+    write_labeler_sheet(out / 'labeler.csv', items)
     summary = {'items': len(items), 'by_category': {c: sum(1 for i in items if i['category'] == c) for c in DEFAULT_COUNTS},
                'injected': sum(1 for v in key.values() if v.get('defect')), 'model_asks': len(requests), 'shortfalls': shortfalls,
                'self_recorded_skipped': len(consent_skipped),
                'clean_clips_without_face': sum(1 for c in clean if not c.get('face_rect'))}
     (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     return summary
+
+
+def write_labeler_sheet(path, items):
+    """One row per A/B or deliverable item; one row per question for a content item, with its id and choices, so
+    the answer column holds one choice per row and score.py reads the sheet as it comes back (README, 标注表)."""
+    with Path(path).open('w', newline='', encoding='utf-8') as handle:
+        writer = csv.writer(handle)
+        writer.writerow(LABELER_COLUMNS)
+        for item in items:
+            files = ' '.join(item['files'][s] for s in item['asks'][0]['order'])
+            if item['category'] == 'content':
+                for q in item['questions']:
+                    writer.writerow([item['item_id'], 'content', files, q['id'], item['question'] + ' ' + q['q'],
+                                     CHOICE_SEPARATOR.join(q['choices']), '', ''])
+            else:
+                writer.writerow([item['item_id'], item['category'], files, '', item['question'],
+                                 CHOICE_SEPARATOR.join(CHOICES[item['category']]), '', ''])
 
 
 def main(argv=None):

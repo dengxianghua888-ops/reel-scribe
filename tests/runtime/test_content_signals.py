@@ -75,6 +75,19 @@ def test_a_range_across_two_units_keeps_each_unit():
     assert pair['text'] == '重量从1公斤降到800克'
 
 
+@pytest.mark.parametrize('text, value, shown', [('温度-5摄氏度', '-5', '-5摄氏度'), ('今天零下5摄氏度', '-5', '零下5摄氏度'),
+                                                 ('收益为-15%', '-15', '-15%'), ('亏损负3%', '-3', '负3%'),
+                                                 ('零下十五度', '-15', '零下十五度')])
+def test_a_negative_quantity_keeps_its_sign(text, value, shown):
+    numeric = next(s for s in rule(text)[0] if s['type'] == 'numeric')
+    assert (numeric['fields']['value'], numeric['text']) == (value, shown) and numeric['fields']['number'] < 0
+
+
+def test_a_dash_between_numbers_is_not_a_minus():
+    assert [s['fields']['value'] for s in rule('温度5-10度')[0] if s['type'] == 'numeric'] == ['10']
+    assert [s['fields']['value'] for s in rule('负责3个人')[0] if s['type'] == 'numeric'] == ['3']
+
+
 def test_full_width_digits_are_read():
     signals, _ = rule('重量１８７克')
     assert signals[0]['fields']['value'] == '187'

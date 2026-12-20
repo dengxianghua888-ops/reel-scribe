@@ -65,8 +65,10 @@ AMBIGUOUS = ('块', '度', '倍')  # 两块（钱或块状）、三度（温度�
 UNIT_RE = '|'.join(sorted(map(re.escape, KIND), key=len, reverse=True))
 ARABIC = r'\d+(?:,\d{3})*(?:\.\d+)?'
 CN_NUM = rf'[{CN}]+(?:点[零〇一二三四五六七八九]+)?'
+# A minus sign: 零下 or 负 before the number, or a hyphen-like dash that does not follow a digit (5-10度 is a range).
+SIGN = rf'零下|负|(?<![0-9{CN}])[-−－]'
 NUMERIC = re.compile(
-    rf'(?P<pre>大约|大概|差不多|将近|接近|超过|约)?\s*'
+    rf'(?P<pre>大约|大概|差不多|将近|接近|超过|约)?\s*(?P<sign>{SIGN})?\s*'
     rf'(?:(?P<arabic>{ARABIC})(?P<mult>[万亿千百])??|(?P<cn>{CN_NUM}))\s*(?P<approx>多|余|来|几)?\s*'
     rf'(?P<unit>{UNIT_RE})(?P<post>左右)?')
 PERCENT_WORD = re.compile(rf'百分之(?P<pnum>{ARABIC}|{CN_NUM})')
@@ -186,7 +188,9 @@ def rule_signals(transcript, source_id):
             confidence = min(confidence, 0.7)
         if digits == 'cn' and m['approx']:
             value = m['cn']  # 十几、三十多: keep the vague amount as spoken
-        found.append({'a': m.start() if m['pre'] else start, 'b': m.end(), 'number': number,
+        if m['sign']:  # 零下5摄氏度、-15%: the sign is part of the value, never dropped
+            number, value = -number, '-' + value
+        found.append({'a': m.start() if m['pre'] else (m.start('sign') if m['sign'] else start), 'b': m.end(), 'number': number,
                       'fields': {'value': value + (m['approx'] or ''), 'unit': unit, 'kind': kind, 'approximate': approximate,
                                  'number': number}, 'confidence': confidence})
     for m in PERCENT_WORD.finditer(text):

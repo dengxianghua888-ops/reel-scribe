@@ -3,13 +3,14 @@
 
 Inputs:
   items.jsonl, key.json        from build_items.py
-  labels                       two labeller CSVs (item_id, answer) and an optional adjudication CSV for
-                               the items they disagree on; the reference label is their common answer
-                               or the adjudicated one
+  labels                       two labeller CSVs (labeler.csv filled in: item_id, question_id, answer) and an
+                               optional adjudication CSV of the same shape for the items they disagree on; the
+                               reference label is their common answer or the adjudicated one
   model answers (jsonl)        {"ask_id", "answer"} per model ask
 
 Answers are normalised: ab -> A | B | same (then mapped to pack | baseline | same through the key),
-deliverable -> yes | no, content -> the chosen option per question (scored against the key).
+deliverable -> yes | no, content -> the chosen option per question (scored against the key); a content answer
+that is not one of the question's choices counts as missing, not as wrong.
 
 Reports per category and pooled: raw agreement, Cohen's kappa with an item-level bootstrap 95%
 interval, human-human kappa, the swap flip rate for A/B items (Wilson 95%), defect detection by
@@ -80,8 +81,17 @@ def wilson(x, n, z=1.96):
 
 
 def _read_csv(path):
+    """item_id -> answer. Rows with a question_id (content items in labeler.csv) are gathered into
+    {question id: answer} per item, the shape _content_choice reads; a JSON answer in a single row also works."""
+    labels = {}
     with Path(path).open(encoding='utf-8') as handle:
-        return {row['item_id']: row['answer'] for row in csv.DictReader(handle)}
+        for row in csv.DictReader(handle):
+            if (row.get('question_id') or '').strip():
+                gathered = labels.setdefault(row['item_id'], {})
+                gathered[row['question_id'].strip()] = row['answer']
+            else:
+                labels[row['item_id']] = row['answer']
+    return labels
 
 
 def _ab_to_arm(label, pack_side):
@@ -92,7 +102,9 @@ def _ab_to_arm(label, pack_side):
     return None
 
 
-def _content_choice(value, answers):
+def _content_choice(value, answers, choices=None):
+    """{question id: chosen option} when every question has an answer that is one of its choices; else None
+    (counted as missing, never as a wrong answer)."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
@@ -100,7 +112,10 @@ def _content_choice(value, answers):
             return None
     if not isinstance(value, dict) or any(value.get(q) in (None, '') for q in answers):
         return None
-    return {q: str(value[q]) for q in answers}
+    chosen = {q: str(value[q]).strip() for q in answers}
+    if choices and any(q in choices and chosen[q] not in choices[q] for q in answers):
+        return None
+    return chosen
 
 
 PRESCREEN_CATEGORIES = ('ab', 'deliverable')  # the categories the prescreen rule reads (pooled and deliverable kappa)
@@ -117,17 +132,18 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
         truth = key['items'][iid]
         if category == 'content':
             answers = truth['answers']
-            chosen = _content_choice(by_ask.get(f'{iid}-1'), answers)
-            a = _content_choice(labeller_a.get(iid), answers)
-            b = _content_choice(labeller_b.get(iid), answers)
+            choices = {q['id']: [str(c).strip() for c in q['choices']] for q in item.get('questions', [])}
+            chosen = _content_choice(by_ask.get(f'{iid}-1'), answers, choices)
+            a = _content_choice(labeller_a.get(iid), answers, choices)
+            b = _content_choice(labeller_b.get(iid), answers, choices)
             reference = None
             if a is not None and b is not None:
-                reference = a if a == b else _content_choice(adjudicated.get(iid), answers)
+                reference = a if a == b else _content_choice(adjudicated.get(iid), answers, choices)
             if chosen is None:
                 missing_asks.append(f'{iid}-1')
             if reference is None:
                 unresolved.append(iid)
-            expected = {q: str(ans) for q, ans in answers.items()}
+            expected = {q: str(ans).strip() for q, ans in answers.items()}
             def result(choice):
                 if choice is None:
                     return None

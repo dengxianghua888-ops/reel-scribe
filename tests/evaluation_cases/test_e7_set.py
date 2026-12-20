@@ -150,8 +150,47 @@ def test_the_set_is_built_blind_and_reports_shortfalls(built):
     injected = [v['defect']['defect'] for v in key.values() if v.get('defect')]
     assert len(injected) == 3 and len(set(injected)) == 3, 'seven clean clips: four stay clean, three are injected'
     with (out / 'labeler.csv').open(encoding='utf-8') as handle:
-        assert len(list(csv.DictReader(handle))) == len(items)
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == len(items) + 1, 'the content item has two questions, one row each'
     assert summary['model_asks'] == len(items) + 3
+
+
+def test_a_filled_in_labeler_sheet_is_scored_as_it_comes_back(built):
+    """The sheet names each content question and its choices; the scorer reads the answer column per question."""
+    out, _ = built
+    items = [json.loads(line) for line in (out / 'items.jsonl').read_text(encoding='utf-8').splitlines()]
+    key = json.loads((out / 'key.json').read_text(encoding='utf-8'))
+    with (out / 'labeler.csv').open(encoding='utf-8') as handle:
+        rows = list(csv.DictReader(handle))
+    content = [r for r in rows if r['category'] == 'content']
+    assert [(r['question_id'], r['choices']) for r in content] == [('q1', '8 小时 | 12 小时'), ('q2', '187 克 | 200 克')]
+    assert all(r['question_id'] == '' and r['choices'] for r in rows if r['category'] != 'content')
+    requests = [json.loads(line) for line in (out / 'model_requests.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert all('question id' in r['answer_format'] for r in requests if r['category'] == 'content')
+
+    def filled(name, pick):
+        path = out.parent / name
+        with path.open('w', newline='', encoding='utf-8') as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({**row, 'answer': pick(row)})
+        return score_mod._read_csv(path)
+
+    def truth(row):
+        answer = key['items'][row['item_id']]
+        if row['category'] == 'content':
+            return answer['answers'][row['question_id']]
+        return answer['pack_side'] if row['category'] == 'ab' else ('不能' if answer['defect'] else '能')
+
+    labels = filled('l1.csv', truth)
+    model, _ = _answers(items, key['items'], lambda side, ask: side)
+    report = score_mod.score(items, key, labels, labels, {}, model, rounds=50)
+    assert report['categories']['content']['agreement'] == 1.0 and report['unresolved_items'] == []
+    # an answer that is not one of the choices is missing, not wrong: the item waits for a fix or adjudication
+    typo = filled('l2.csv', lambda row: '12小时' if row['question_id'] == 'q1' else truth(row))
+    report = score_mod.score(items, key, labels, typo, {}, model, rounds=50)
+    assert report['unresolved_items'] == [content[0]['item_id']] and not report['decision']['complete_evidence']
 
 
 def test_a_material_without_a_known_consent_is_refused(tmp_path):

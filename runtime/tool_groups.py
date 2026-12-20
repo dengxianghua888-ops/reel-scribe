@@ -430,6 +430,13 @@ def work_diff(session, args, **_):
             'changes': diff_documents(before['document'], after['document'])}
 
 
+def _not_cancelled(cancel_event, edit_id):
+    """The last point a cancel can still stop a write: after it the Work changes and is read back."""
+    if cancel_event is not None and cancel_event.is_set():
+        raise ToolError('CANCELLED_BEFORE_COMMIT', f'cancelled before commit; the Work is unchanged (edit {edit_id})',
+                        'the proposal is kept: commit it later with edit_commit and the same edit_id, or leave it')
+
+
 def _submit(session, store, intent, commit, preview=False, **run):
     lease = session.lease(store)
     result = channel.propose(store, intent, lease, session.tools)
@@ -438,6 +445,7 @@ def _submit(session, store, intent, commit, preview=False, **run):
         if preview and result['outcome'] == 'proposed':
             view['preview'] = _render(session, store, result, **run)
         return view
+    _not_cancelled(run.get('cancel_event'), intent['edit_id'])
     receipt = channel.commit(store, intent['edit_id'], lease, session.tools)
     if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
         session.seen[store] = receipt['new_version']
@@ -526,8 +534,9 @@ def edit_propose(session, args, **run):
 @op('edit_commit', 'edit', 'Commit a proposed edit and read it back. Report "done" only when status is COMMITTED.',
     {'work': WORK, 'edit_id': {'type': 'string'}}, listed=True, access='write',
     backends=['write_channel commit', 'work-version commit'], required=['edit_id'])
-def edit_commit(session, args, **_):
+def edit_commit(session, args, cancel_event=None, **_):
     store = session.store(args.get('work'))
+    _not_cancelled(cancel_event, args['edit_id'])
     try:
         receipt = channel.commit(store, args['edit_id'], session.lease(store), session.tools)
     except channel.ChannelError as exc:
@@ -1045,12 +1054,19 @@ def _check(schema, arguments):
 def _dispatch(session, name, arguments, cancel_event, progress):
     spec = OPS[name]
     _check(spec['schema'], arguments)
+    # Bound for the whole handler, not only the runtime.run calls inside it: the write channel's propose and
+    # commit run tools too, and a cancel must reach them (and stop a write before its commit, _not_cancelled).
+    cancel = runtime.RUN_CANCELLATION.set(cancel_event)
+    report = runtime.RUN_PROGRESS.set(progress)
     try:
         return _public(spec['handler'](session, arguments, cancel_event=cancel_event, progress=progress))
     except channel.ChannelError as exc:
         raise ToolError(exc.code, str(exc)) from exc
     except runtime.ContractError as exc:
         raise ToolError(str(exc).split(':')[0], str(exc)) from exc
+    finally:
+        runtime.RUN_CANCELLATION.reset(cancel)
+        runtime.RUN_PROGRESS.reset(report)
 
 
 def _public(value):
