@@ -61,6 +61,18 @@ class BuildError(Exception):
     pass
 
 
+def _approvals(config):
+    """approved_ab from the config: material id -> list of SHA-256 digests (README, E7 approval)."""
+    approved_ab = config.get('approved_ab', {})
+    if not isinstance(approved_ab, dict) or any(
+        not isinstance(hashes, list)
+        or any(not isinstance(h, str) or not re.fullmatch(r'[0-9a-f]{64}', h) for h in hashes)
+        for hashes in approved_ab.values()
+    ):
+        raise BuildError('E7_AB_INVALID_APPROVALS: expected material IDs mapped to lists of SHA-256 digests')
+    return approved_ab
+
+
 def _channels(lock_paths):
     """Material id -> channel over the given material locks."""
     channels = {}
@@ -122,13 +134,7 @@ def build(config, out, inject_fn=None):
     inject_fn = inject_fn or inject.inject
     rng = random.Random(config['seed'])
     counts = {**DEFAULT_COUNTS, **config.get('counts', {})}
-    approved_ab = config.get('approved_ab', {})
-    if not isinstance(approved_ab, dict) or any(
-        not isinstance(hashes, list)
-        or any(not isinstance(h, str) or not re.fullmatch(r'[0-9a-f]{64}', h) for h in hashes)
-        for hashes in approved_ab.values()
-    ):
-        raise BuildError('E7_AB_INVALID_APPROVALS: expected material IDs mapped to lists of SHA-256 digests')
+    approved_ab = _approvals(config)
     out = Path(out)
     media = out / 'media'
     media.mkdir(parents=True, exist_ok=True)

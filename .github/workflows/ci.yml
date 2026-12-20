@@ -35,6 +35,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          # The pins live in this file, so it is the cache key.
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
       - name: Install local media tools
         timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
@@ -43,7 +46,9 @@ jobs:
       - name: Runtime and independent package regressions
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python -m pytest -q tests/runtime tests/packaging tests/drama tests/editor_adapters tests/media_import tests/benchmark tests/evaluation_cases --junitxml="${RUNNER_TEMP}/runtime-packaging-junit.xml"
+        run: python -m pytest -q --durations=25 tests/runtime tests/packaging tests/drama tests/editor_adapters tests/media_import tests/benchmark tests/evaluation_cases --junitxml="${RUNNER_TEMP}/runtime-packaging-junit.xml"
+      - name: Multi-style exchange examples against their schemas
+        run: python docs/multi-style/validate_examples.py
       - name: Preserve runtime and packaging JUnit after failures
         if: always()
         uses: actions/upload-artifact@v7
@@ -57,6 +62,39 @@ jobs:
           python -m ruff check tools/editor-adapters --select F821,F822,F823,E9
       - name: Stricter checks for files outside the legacy list (R1.17)
         run: python scripts/check_new_code_style.py
+  # Engineering review 1.5: the same suite on the other Pythons in use (3.11 is the film package's minimum; 3.13 is
+  # what current macOS installs bring). db6c1db hung on 3.12 only: communicate() there stops writing stdin after a
+  # poll timeout, while 3.13 resumes, so a run on one version missed it.
+  runtime-python-versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
+      - name: Install local media tools
+        timeout-minutes: 10
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
+      - name: Install test dependencies
+        run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 pydantic==2.14.1 PyYAML==6.0.3 opencolorio==2.6.0 jsonschema==4.26.0
+      - name: Runtime and independent package regressions
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q --durations=25 tests/runtime tests/packaging tests/drama tests/editor_adapters tests/media_import tests/benchmark tests/evaluation_cases --junitxml="${RUNNER_TEMP}/runtime-py${{ matrix.python-version }}-junit.xml"
+      - name: Preserve JUnit after failures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-py${{ matrix.python-version }}-junit-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-py${{ matrix.python-version }}-junit.xml
+          if-no-files-found: warn
   # R1.16: line coverage of the runtime-and-packages tests, counting subprocesses and the packaging tests' relocated
   # copies. Recorded only: coverage.json and the comparison with the committed baseline are uploaded, and stage-1
   # modules that fall below it get a warning annotation. Nothing gates on the numbers. Branch pushes only, so a pull
@@ -70,6 +108,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
       - name: Install local media tools
         timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
@@ -98,7 +138,8 @@ jobs:
           if-no-files-found: warn
   # R0.20: evaluation runs happen on macOS. Fonts come from Homebrew casks under ~/Library/Fonts, FFmpeg from
   # Homebrew, paths from a different home layout; these tests cover the media, font and path handling the E6, E7
-  # and R0.7 scripts depend on. Target: under 15 minutes.
+  # and R0.7 scripts depend on. Target: under 15 minutes. The process-channel and cut-point tests are here because
+  # process groups differ: macOS answers EPERM where Linux answers ESRCH once only zombies remain (f212c17).
   # Homebrew's `ffmpeg` bottle is built without libass and freetype, so it has no ass, subtitles or drawtext filter
   # (caption burning, the caption layout check and E7 injection need them). `ffmpeg-full` has them; its bin directory
   # goes first on PATH because it may be keg-only.
@@ -134,6 +175,7 @@ jobs:
         run: >-
           python -m pytest -q -rs
           tests/runtime/test_operation_smoke.py tests/runtime/test_audio_mix_tail.py
+          tests/runtime/test_process_channel.py tests/runtime/test_cut_points.py
           tests/evaluation_cases/test_e6_arms.py tests/evaluation_cases/test_e6_prepare.py
           tests/evaluation_cases/test_e7_set.py tests/evaluation_cases/test_e7_evidence_gate.py
           tests/evaluation_cases/test_materials_select.py tests/evaluation_cases/test_self_recorded.py

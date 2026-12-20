@@ -96,6 +96,22 @@ class EvalHarness(unittest.TestCase):
             self.assertNotIn('late write', (work / 'state.txt').read_text())
             self.assertEqual(harness.tree_sha256(work), record['final_state_sha256'])
 
+    def test_a_group_of_zombies_counts_as_stopped(self):
+        # macOS answers EPERM, not ESRCH, while the reaped-later leader is the group's only member
+        sent = []
+
+        def killpg(pgid, sig):
+            sent.append(sig)
+            if sig == 0:
+                raise PermissionError(1, 'Operation not permitted')
+        original = harness.os.killpg
+        harness.os.killpg = killpg
+        try:
+            harness._stop_group(12345, grace=0.2)
+        finally:
+            harness.os.killpg = original
+        self.assertEqual(sent, [harness.signal.SIGTERM, 0])
+
     def test_a_relative_output_directory_reaches_the_host(self):
         # setup and host run with cwd=workdir; the paths handed to them must not be relative to the caller
         cwd = os.getcwd()

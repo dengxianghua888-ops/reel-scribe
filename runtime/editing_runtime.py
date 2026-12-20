@@ -152,6 +152,11 @@ def frame_rate(value):
         return Fraction(0)
 
 
+# macOS answers EPERM rather than ESRCH when the group holds only zombies (the leader is reaped later, by
+# communicate()); either way nothing in it can run again.
+_GROUP_GONE = (ProcessLookupError, PermissionError)
+
+
 def _feed_tool_stdin(fd, data, stop, errors):
     """Write independently of communicate's output polls; own and close the write end."""
     try:
@@ -208,7 +213,7 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=
             os.close(write_fd)
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except _GROUP_GONE:
                 pass
             proc.communicate()
             raise
@@ -235,14 +240,14 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=
         if reason is not None:
             try:
                 os.killpg(proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
+            except _GROUP_GONE:
                 pass
             try:
                 stdout, stderr = proc.communicate(timeout=2)
             except subprocess.TimeoutExpired:
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
+                except _GROUP_GONE:
                     pass
                 stdout, stderr = proc.communicate()
     finally:

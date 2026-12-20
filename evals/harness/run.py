@@ -202,18 +202,23 @@ def run_one(manifest, task, arm, repeat, out):
             "verdict": None}
 
 
+# macOS answers EPERM rather than ESRCH when a group holds only zombies (the leader is reaped later, by
+# communicate()); either way nothing in it can run again.
+_GROUP_GONE = (ProcessLookupError, PermissionError)
+
+
 def _stop_group(pgid, grace=2.0):
     """SIGTERM the process group, then SIGKILL whatever is still in it after `grace` seconds."""
     for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, grace)):
         try:
             os.killpg(pgid, sig)
-        except ProcessLookupError:
+        except _GROUP_GONE:
             return
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
             try:
                 os.killpg(pgid, 0)
-            except ProcessLookupError:
+            except _GROUP_GONE:
                 return
             time.sleep(0.05)
 
