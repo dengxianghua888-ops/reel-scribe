@@ -116,7 +116,12 @@ def built(tmp_path_factory, source):
     root = tmp_path_factory.mktemp('e7-build')
     clips = [clip(root / f'c{i}.mov', colour=f'0x{30 + i * 20:02x}6699') for i in range(8)]
     arms = [_arms(root / f'm{i}', f'm{i}', clips[i], clips[i + 1]) for i in range(4)]
-    config = {'schema': 'e7-build/1', 'seed': 3, 'e6_arms': [str(a) for a in arms],
+    # a self-recording's consent covers E6 only: its arms are skipped, never copied into the E7 set
+    arms.append(_arms(root / 'self', 'self-sr-001', clips[0], clips[1]))
+    lock = root / 'lock.json'
+    lock.write_text(json.dumps({'files': [{'id': f'm{i}'} for i in range(4)] +
+                                         [{'id': 'self-sr-001', 'channel': 'self-recorded'}]}), encoding='utf-8')
+    config = {'schema': 'e7-build/1', 'seed': 3, 'e6_arms': [str(a) for a in arms], 'material_locks': [str(lock)],
               'clean_clips': [{'path': str(c)} for c in clips[:6]] + [{'path': str(clips[6]), 'face_rect': [90, 30, 70, 80]}],
               'content': [{'path': str(clips[7]), 'questions': [{'id': 'q1', 'q': '续航多久？', 'choices': ['8 小时', '12 小时'], 'answer': '12 小时'},
                                                                  {'id': 'q2', 'q': '重多少？', 'choices': ['187 克', '200 克'], 'answer': '187 克'}]}],
@@ -131,6 +136,8 @@ def test_the_set_is_built_blind_and_reports_shortfalls(built):
     assert set(summary['shortfalls']) == {'deliverable', 'content'}, 'never padded with duplicates'
     items = [json.loads(line) for line in (out / 'items.jsonl').read_text(encoding='utf-8').splitlines()]
     key = json.loads((out / 'key.json').read_text(encoding='utf-8'))['items']
+    assert summary['self_recorded_skipped'] == 1
+    assert all(v.get('material') != 'self-sr-001' for v in key.values())
     for item in items:
         assert all('redline' not in f and 'B1' not in f for f in item['files'].values()), 'no arm names in what reviewers see'
         if item['category'] == 'ab':
@@ -140,6 +147,17 @@ def test_the_set_is_built_blind_and_reports_shortfalls(built):
     with (out / 'labeler.csv').open(encoding='utf-8') as handle:
         assert len(list(csv.DictReader(handle))) == len(items)
     assert summary['model_asks'] == len(items) + 3
+
+
+def test_a_material_without_a_known_consent_is_refused(tmp_path):
+    arms = _arms(tmp_path / 'm01', 'm01', tmp_path / 'p.mp4', tmp_path / 'b.mp4')
+    base = {'schema': 'e7-build/1', 'seed': 1, 'e6_arms': [str(arms)], 'counts': {'ab': 1, 'deliverable': 0, 'content': 0}}
+    with pytest.raises(items_mod.BuildError, match='E7_MATERIAL_LOCKS_REQUIRED'):
+        items_mod.build(base, tmp_path / 'out')
+    lock = tmp_path / 'lock.json'
+    lock.write_text(json.dumps({'files': [{'id': 'commons-001'}]}), encoding='utf-8')
+    with pytest.raises(items_mod.BuildError, match='E7_MATERIAL_UNKNOWN: m01'):
+        items_mod.build({**base, 'material_locks': [str(lock)]}, tmp_path / 'out')
 
 
 def _answers(items, key, policy):
@@ -176,6 +194,12 @@ def test_scoring_rewards_agreement_and_catches_position_bias(built):
     biased, _ = _answers(items, key['items'], lambda side, ask: 'A' if ask == 1 else 'B')
     bad = score_mod.score(items, key, labels, labels, {}, biased, rounds=200)
     assert bad['flip']['rate'] == 1.0 and not bad['decision']['prescreen_allowed']
+    # labellers who disagree on deliverability make that category unusable (E7 §5 rule 4), even with a perfect model
+    flipped = {i: ({'能': '不能', '不能': '能'}[v] if key['items'][i]['category'] == 'deliverable' else v) for i, v in labels.items()}
+    unreliable = score_mod.score(items, key, labels, flipped, labels, model, rounds=200)
+    assert unreliable['categories']['deliverable']['kappa'] == 1.0 and unreliable['human_human']['deliverable'] < 0.6
+    assert not unreliable['decision']['prescreen_allowed'] and not unreliable['decision']['labels_reliable']
+    assert unreliable['decision']['categories_not_adopted'] == ['deliverable']
     assert score_mod.kappa([('a', 'a'), ('b', 'b'), ('a', 'b'), ('b', 'a')]) == 0.0
     assert score_mod.wilson(0, 10)[0] == 0.0
 

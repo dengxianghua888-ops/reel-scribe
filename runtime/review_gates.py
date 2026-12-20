@@ -138,7 +138,8 @@ def count_chars(text):
 
 
 def b0_captions(captions, style, size, fps, audience='adult'):
-    """Caption delivery rules. captions: [{id, timeline_start, timeline_end, text}] in timeline seconds."""
+    """Caption delivery rules. captions: [{id, timeline_start, timeline_end, text, margin_v?}] in timeline seconds,
+    with the text as presented (explicit line breaks applied) and margin_v when a cue overrides the global style."""
     width, height = size
     portrait = height > width
     per_line = 12 if portrait else 16
@@ -168,8 +169,10 @@ def b0_captions(captions, style, size, fps, audience='adult'):
         rows.append(check('caption-' + name, not found, '；'.join(found) if found else limits[name]))
     if style is not None and captions:
         floor = height * (320 / 1920 if portrait else 0.05)
-        rows.append(check('caption-safe-area', style['margin_v'] >= floor,
-                          f'margin_v {style["margin_v"]} px, at least {floor:.0f} px'))
+        low = [f'{c["id"]} margin_v {c.get("margin_v", style["margin_v"])} px' for c in ordered
+               if c.get('margin_v', style['margin_v']) < floor]
+        rows.append(check('caption-safe-area', not low,
+                          ('；'.join(low) if low else f'margin_v {style["margin_v"]} px') + f', at least {floor:.0f} px'))
     return rows
 
 

@@ -368,6 +368,24 @@ def test_trim_and_insert_keep_anchored_material_on_its_picture(work):
     assert inserted['actual_diff']['clips']['shifted'] == ['c3', 'c4', 'c5']
 
 
+def test_undoing_a_notes_change_opens_exactly_those_notes(work, tmp_path):
+    store, initial = work
+    head = setup_state.read_head(store)
+    document = copy.deepcopy(head['document'])
+    document['notes']['memo'] = {'text': '先留着'}
+    document['captions']['cap1']['text'] = '名额已满'
+    setup_state.commit(store, TOOLS, tmp_path, document, 'human', 'a note and a caption')
+    after = setup_state.read_head(store)
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    undone = channel.submit(store, intent(initial, 'undo_edit', {'sequence': after['sequence']},
+                                          base_version=after['version']), lease, TOOLS)
+    assert undone['outcome'] == 'committed' and undone['readback']['status'] == 'verified', undone.get('rejection')
+    restored = judge.read_store(store)[0]
+    assert 'memo' not in restored['notes'] and restored['captions']['cap1'] == head['document']['captions']['cap1']
+    scope = json.loads(next(c['detail'] for c in undone['checks'] if c['name'] == 'scope'))
+    assert scope['note_keys'] == ['memo']
+
+
 def test_json_entry_point(work, tmp_path, capsys):
     store, initial = work
     lease = channel.handle({'operation': 'edit.lease', 'store': str(store), 'holder': 'cli'})

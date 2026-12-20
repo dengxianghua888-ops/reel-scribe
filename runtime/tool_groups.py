@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import card_index  # noqa: E402
+from caption_style import presentation_text  # noqa: E402
 import editing_runtime as runtime  # noqa: E402
 import preference_log as prefs  # noqa: E402
 import review_gates  # noqa: E402
@@ -92,16 +93,20 @@ class Session:
         self.observed = {}  # store -> last sequence checked for hand edits
 
     def observe(self, event):
-        """Record a derived preference event when the user consented to its kind; never blocks an edit."""
+        """Record a derived preference event when the user consented to its kind; never blocks an edit. It runs
+        after a commit, so a corrupt, locked or unwritable preference store is reported and the edit result stands."""
         if event is None:
             return None
-        consent = self.prefs.active(event['kind'])
-        if consent is None:
-            return None
         try:
+            consent = self.prefs.active(event['kind'])
+            if consent is None:
+                return None
             return self.prefs.record({**event, 'consent_ref': consent})
         except prefs.PreferenceError as exc:
             return {'recorded': False, 'event_id': event['event_id'], 'reason': exc.code}
+        except (sqlite3.Error, OSError) as exc:
+            return {'recorded': False, 'event_id': event['event_id'],
+                    'reason': 'PREFERENCE_STORE_UNAVAILABLE: ' + type(exc).__name__}
 
     # paths -------------------------------------------------------
     def path(self, raw, must_exist=True, name='path'):
@@ -446,8 +451,15 @@ def _with_preference(session, view, receipt, intent):
 
 def _intent(session, store, op_name, params, args):
     head_work = _work_id(store)
+    base = args.get('base_version')
+    if args.get('edit_id') and base is None:
+        # A retry of a recorded edit keeps the version it was first based on, so the same request replays its
+        # receipt; the channel still compares op, params and the rest of the intent with what it recorded.
+        earlier = channel.stored_intent(store, args['edit_id'])
+        if earlier is not None:
+            base = earlier['base_version']
     intent = {'schema': 'edit-intent/1', 'edit_id': args.get('edit_id') or 'tg-' + secrets.token_hex(8),
-              'work_id': head_work, 'base_version': session.base_version(store, args.get('base_version')),
+              'work_id': head_work, 'base_version': session.base_version(store, base),
               'op': op_name, 'params': params, 'frozen': list(args.get('frozen', []))}
     if args.get('note'):
         intent['note'] = args['note']
@@ -617,6 +629,14 @@ def _streams(media):
     return video, audio
 
 
+def presented(document, captions):
+    """Captions as the gates must read them, i.e. as rendered: each cue's explicit line breaks applied, and its own
+    margin_v when its style_override sets one."""
+    overrides = {cid: cue.get('style_override') or {} for cid, cue in document['captions'].items()}
+    return [{**c, 'text': presentation_text(c['text'], overrides[c['id']]),
+             **({'margin_v': overrides[c['id']]['margin_v']} if 'margin_v' in overrides[c['id']] else {})} for c in captions]
+
+
 @op('review_check', 'review', 'Program gates on a render: B0 (technical, caption timing, loudness), Chinese caption '
     'typography, and compliance for a release. Technical failures always block; the rest block only a release. '
     'Not a content or listening review.',
@@ -642,10 +662,11 @@ def review_check(session, args, **run):
     plan = document['plan']
     expected = {'duration': summary['duration_s'], 'width': plan['width'], 'height': plan['height'], 'fps': plan['fps']}
     captions = summary['captions']
+    shown = presented(document, captions)
     b0 = (review_gates.b0_media(session.tools, path, expected, purpose, args.get('loudness', 'streaming')) +
-          review_gates.b0_captions(captions, document['caption_style'], (plan['width'], plan['height']), plan['fps'],
+          review_gates.b0_captions(shown, document['caption_style'], (plan['width'], plan['height']), plan['fps'],
                                    args.get('audience', 'adult')))
-    gates = [review_gates.gate('B0', b0, purpose), review_gates.gate('typography', review_gates.typography(captions), purpose)]
+    gates = [review_gates.gate('B0', b0, purpose), review_gates.gate('typography', review_gates.typography(shown), purpose)]
     if purpose == 'release' or args.get('handoff'):
         if not args.get('handoff'):
             rows = [review_gates.check('handoff', False, '发布需要交接文件（drama-post-handoff/1）里的生成内容声明与交付清单')]

@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -167,26 +168,24 @@ def run_one(manifest, task, arm, repeat, out):
     status, code, stdout, stderr = "completed", None, "", ""
     if manifest["host"].get("setup"):
         setup = [part.format(**values) for part in manifest["host"]["setup"]]
+        limit = manifest["host"].get("setup_timeout_s", 300)
         try:
-            prepared = subprocess.run(setup, cwd=workdir, env=env, capture_output=True, text=True,
-                                      timeout=manifest["host"].get("setup_timeout_s", 300))
-            (run_dir / "setup.txt").write_text(prepared.stdout + prepared.stderr, encoding="utf-8")
-            if prepared.returncode != 0:
-                status, code = "setup-error", prepared.returncode
-        except (OSError, subprocess.TimeoutExpired) as exc:
+            setup_code, setup_out, setup_err = _run_owned(setup, workdir, env, limit)
+            (run_dir / "setup.txt").write_text(setup_out + setup_err, encoding="utf-8")
+            if setup_code is None:
+                status, stderr = "setup-error", f"SETUP_TIMEOUT after {limit} s"
+            elif setup_code != 0:
+                status, code = "setup-error", setup_code
+        except OSError as exc:
             status, stderr = "setup-error", repr(exc)
     try:
         if status == "setup-error":
             raise _Skip()
-        done = subprocess.run(command, cwd=workdir, env=env, capture_output=True, text=True,
-                              timeout=manifest["host"].get("timeout_s", 600))
-        code, stdout, stderr = done.returncode, done.stdout, done.stderr
-        if code != 0:
+        code, stdout, stderr = _run_owned(command, workdir, env, manifest["host"].get("timeout_s", 600))
+        if code is None:
+            status = "timeout"
+        elif code != 0:
             status = "host-error"
-    except subprocess.TimeoutExpired as exc:
-        status = "timeout"
-        stdout = exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-        stderr = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
     except _Skip:
         pass
     except OSError as exc:
@@ -203,9 +202,43 @@ def run_one(manifest, task, arm, repeat, out):
             "verdict": None}
 
 
+def _stop_group(pgid, grace=2.0):
+    """SIGTERM the process group, then SIGKILL whatever is still in it after `grace` seconds."""
+    for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, grace)):
+        try:
+            os.killpg(pgid, sig)
+        except ProcessLookupError:
+            return
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            try:
+                os.killpg(pgid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+
+
+def _run_owned(command, cwd, env, timeout):
+    """(exit code, or None on timeout; stdout; stderr). The command gets its own process group, which is stopped
+    on timeout and again after it exits, so nothing it started keeps editing the work directory after the run
+    is recorded and hashed."""
+    proc = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            encoding="utf-8", errors="replace", start_new_session=True)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+        code = proc.returncode
+    except subprocess.TimeoutExpired:
+        _stop_group(proc.pid)
+        stdout, stderr = proc.communicate()
+        code = None
+    _stop_group(proc.pid)
+    return code, stdout or "", stderr or ""
+
+
 def run(manifest_path, out):
     manifest = load_manifest(manifest_path)
-    out = Path(out)
+    # Absolute: setup and host commands run with cwd=workdir, so relative paths handed to them would not resolve.
+    out = Path(out).resolve()
     if out.exists() and any(out.iterdir()):
         raise HarnessError("OUTPUT_NOT_EMPTY")
     out.mkdir(parents=True, exist_ok=True)

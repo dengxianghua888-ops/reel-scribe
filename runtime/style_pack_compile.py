@@ -300,9 +300,11 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
             lead = timing.get('lead_ms', 0)
             start = max(0, out[0] - lead)
             exit_kind = timing.get('exit', 'end-of-sentence')
-            # the next trigger of this rule takes over where it starts, so a table can light its next row
-            following = next((timeline[s['id']][0][0] - lead for s in signals if s['type'] == signal['type']
-                              and timeline[s['id']][0] and timeline[s['id']][0][0] > out[0]), None)
+            # the next trigger of this rule takes over where it starts, so a table can light its next row; the next
+            # one in output time, since signal ids need not be chronological (an edit map can reorder them)
+            later = [timeline[s['id']][0][0] for s in signals if s['type'] == signal['type']
+                     and timeline[s['id']][0] and timeline[s['id']][0][0] > out[0]]
+            following = min(later) - lead if later else None
             if exit_kind == 'on-topic-change':
                 until = min([b for b in boundaries if b > out[1]][:1] + ([following] if following else []) + [total_ms])
                 hold = until - start - enter_ms - exit_ms

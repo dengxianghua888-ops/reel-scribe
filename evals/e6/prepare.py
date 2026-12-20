@@ -133,18 +133,34 @@ def environment_lock(out, packages=ASR_PACKAGES):
 
 # ---------------------------------------------------------------- transcription
 
+def _reusable(asr, media, model_lock_path, environment_lock_path):
+    """An earlier transcript is kept only when it is ready, was made from these media bytes and these two
+    locks (input-binding.json), and transcript.json still has the bytes asr-result.json recorded."""
+    try:
+        result = json.loads((asr / 'asr-result.json').read_text(encoding='utf-8'))
+        binding = json.loads((asr / 'input-binding.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    if result.get('state') != 'MODEL_TRANSCRIPT_READY':
+        return False
+    wanted = {'source': media, 'model_lock': model_lock_path, 'environment_lock': environment_lock_path}
+    if any((binding.get(key) or {}).get('sha256') != _sha(path) for key, path in wanted.items()):
+        return False
+    transcript = asr / 'transcript.json'
+    return transcript.is_file() and (result.get('transcript') or {}).get('sha256') == _sha(transcript)
+
+
 def transcribe(entry, cache, out, model_lock_path, environment_lock_path, tools, threads=None):
     folder = Path(out).expanduser() / entry['id']
     asr = folder / 'asr'
-    result = asr / 'asr-result.json'
-    if result.is_file() and json.loads(result.read_text(encoding='utf-8')).get('state') == 'MODEL_TRANSCRIPT_READY':
+    media = media_path(entry, cache)
+    if _reusable(asr, media, model_lock_path, environment_lock_path):
         return {'id': entry['id'], 'state': 'MODEL_TRANSCRIPT_READY', 'resumed': True}
-    if asr.exists():
+    if asr.exists():  # failed, stale or made from other inputs: kept aside, never reused
         k = 1
         while (folder / f'asr.failed-{k}').exists():
             k += 1
         asr.rename(folder / f'asr.failed-{k}')
-    media = media_path(entry, cache)
     probe = tools.probe(str(media))
     audio = next(s['index'] for s in probe['streams'] if s['codec_type'] == 'audio')
     request = {'operation': 'speech-transcribe-local', 'source': ref(media), 'audio_stream': audio, 'start': 0,

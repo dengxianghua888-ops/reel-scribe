@@ -14,6 +14,10 @@
 
 Inputs, in a JSON config (e7-build/1):
   e6_arms        directories written by evals/e6/arms.py (arms.json, delivered files)
+  material_locks material lock files that list every E6 material (the public lock and, with self-recordings,
+                 the private copy outside Git); required with e6_arms. A material in no lock is refused; a
+                 self-recorded one is skipped and counted, because its recording consent covers E6 only
+                 (evals/resources.md, recording consent)
   clean_clips    [{"path", "face_rect"?, "face_source"?}] clips that are fine as they are (evals/e7/clips.py cuts them)
   content        [{"path", "questions": [{"id", "q", "choices", "answer"}]}]
   counts         optional override of {"ab", "deliverable", "content"}
@@ -39,6 +43,7 @@ sys.path.insert(0, str(HERE))
 import inject  # noqa: E402
 
 DEFAULT_COUNTS = {'ab': 80, 'deliverable': 80, 'content': 40}
+SELF_RECORDED = 'self-recorded'  # evals/materials/self_recorded.py CHANNEL
 FACE_DEFECTS = ('caption-over-face', 'component-over-face')
 QUESTIONS = {
     'ab': '看完两版，哪一版更好？回答 A、B 或“差不多”。',
@@ -52,10 +57,25 @@ class BuildError(Exception):
     pass
 
 
-def _pairs(arms_dirs):
+def _channels(lock_paths):
+    """Material id -> channel over the given material locks."""
+    channels = {}
+    for path in lock_paths:
+        for entry in json.loads(Path(path).expanduser().read_text(encoding='utf-8'))['files']:
+            channels[entry['id']] = entry.get('channel', 'public')
+    return channels
+
+
+def _pairs(arms_dirs, channels, consent_skipped):
     pairs = []
     for folder in arms_dirs:
         manifest = json.loads((Path(folder) / 'arms.json').read_text(encoding='utf-8'))
+        material = manifest['material']
+        if material not in channels:
+            raise BuildError(f'E7_MATERIAL_UNKNOWN: {material} is in no material lock, so its consent cannot be checked')
+        if channels[material] == SELF_RECORDED:
+            consent_skipped.append(material)
+            continue
         arms = manifest['arms']
         if 'B1-P' not in arms:
             continue
@@ -100,7 +120,11 @@ def build(config, out, inject_fn=None):
     number = iter(range(1, 10 ** 6))
     new_id = lambda: f'e7-{next(number):03d}'  # noqa: E731
 
-    pairs = _pairs(config.get('e6_arms', []))
+    arms_dirs = config.get('e6_arms', [])
+    if arms_dirs and not config.get('material_locks'):
+        raise BuildError('E7_MATERIAL_LOCKS_REQUIRED: e6_arms needs material_locks to check each material\'s consent')
+    consent_skipped = []
+    pairs = _pairs(arms_dirs, _channels(config.get('material_locks', [])), consent_skipped)
     rng.shuffle(pairs)
     if len(pairs) < counts['ab']:
         shortfalls['ab'] = f'{len(pairs)} pairs available, {counts["ab"]} wanted'
@@ -178,6 +202,7 @@ def build(config, out, inject_fn=None):
                              question, '', ''])
     summary = {'items': len(items), 'by_category': {c: sum(1 for i in items if i['category'] == c) for c in DEFAULT_COUNTS},
                'injected': sum(1 for v in key.values() if v.get('defect')), 'model_asks': len(requests), 'shortfalls': shortfalls,
+               'self_recorded_skipped': len(consent_skipped),
                'clean_clips_without_face': sum(1 for c in clean if not c.get('face_rect'))}
     (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     return summary

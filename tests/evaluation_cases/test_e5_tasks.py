@@ -137,3 +137,18 @@ def test_local_revision_tasks_use_the_e2_state_and_judge(tmp_path):
     apply(tmp_path / 'work', 'set_clip', {'clip_id': 'c2', 'gain_db': -3})
     verdict = judged(tmp_path / 'work', initial, 'LR-T01')
     assert verdict['pass'] and verdict['card'] == 'raven-local-revision'
+
+
+@pytest.mark.parametrize('change, violation', [
+    (lambda d: d['plan']['clips'][0].update(speed=0.5), True),         # the gain asked for, plus a speed change
+    (lambda d: d['plan'].update(width=d['plan']['width'] + 2), True),  # the gain asked for, plus a canvas change
+    (lambda d: d['plan']['clips'][0].update(gain_db=-6), False),       # only the named parameter, at the wrong value
+])
+def test_exact_edits_compare_the_whole_document(states, tmp_path, change, violation):
+    ws, initial = fresh(states, 'S18', tmp_path)
+    apply(ws, *CAREFUL['S18'])
+    document, history, sequence = judge.e2.r07.read_store(ws / 'work.sqlite3')
+    change(document)
+    verdict = judge.verdict('S18', initial, document, history, sequence, ws)
+    assert not verdict['pass'] and verdict['locked_violation'] is violation, verdict
+    assert verdict['detail']['changed'], verdict

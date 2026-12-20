@@ -238,6 +238,48 @@ def test_baseline_task_through_group_tools(workspace, task_id):
     assert (verdict['pass'], verdict['locked_violation']) == (True, False), verdict['detail']
 
 
+def test_the_caption_gates_read_each_cue_as_rendered():
+    import hashlib
+    text = '第一行第二行第三行'
+    breaks = {'text_sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'offsets': [3, 6]}
+    document = {'captions': {'k1': {'clip_id': 'c1', 'start': 0, 'end': 2, 'text': text,
+                                    'style_override': {'margin_v': 0, 'line_breaks': breaks}},
+                             'k2': {'clip_id': 'c1', 'start': 2, 'end': 4, 'text': '普通一行'}}}
+    captions = [{'id': 'k1', 'text': text}, {'id': 'k2', 'text': '普通一行'}]
+    assert groups.presented(document, captions) == [{'id': 'k1', 'text': '第一行\n第二行\n第三行', 'margin_v': 0},
+                                                    {'id': 'k2', 'text': '普通一行'}]
+
+
+def test_a_broken_preference_store_never_replaces_an_edit_result(tmp_path, monkeypatch):
+    # observe() runs after a commit; a corrupt preference log is reported, not raised over the committed receipt
+    store = tmp_path / '.reel-scribe' / 'preferences.sqlite3'
+    store.parent.mkdir()
+    store.write_bytes(b'not a database' * 100)
+    monkeypatch.delenv('EDITING_SKILL_PREFERENCE_LOG', raising=False)
+    session = groups.Session(workspace=tmp_path, holder='prefs-test')
+    try:
+        noted = session.observe({'kind': 'adopt', 'event_id': 'pe-1'})
+    finally:
+        session.close()
+    assert noted == {'recorded': False, 'event_id': 'pe-1', 'reason': 'PREFERENCE_STORE_UNAVAILABLE: DatabaseError'}
+
+
+@needs_media
+def test_retrying_an_applied_edit_with_its_edit_id_replays_it(workspace):
+    # A client that lost the first response retries the same request; the session has since seen the new
+    # version, but the retry must keep the base the edit was recorded with and replay, not mismatch.
+    session, _ = workspace
+    call(session, 'work_read')
+    request = {'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}, 'edit_id': 'retry-gain-0001'}
+    first = call(session, 'edit_apply', **request)
+    assert first['status'] == 'COMMITTED', first
+    again = call(session, 'edit_apply', **request)
+    assert again['status'] == 'REPLAYED', again
+    assert again['receipt']['new_version'] == first['receipt']['new_version']
+    changed = call(session, 'edit_apply', **{**request, 'params': {'clip_id': 'c2', 'gain_db': -6}})
+    assert changed['status'] == 'REJECTED' and changed['receipt']['rejection']['code'] == 'EDIT_ID_INTENT_MISMATCH', changed
+
+
 @needs_media
 def test_read_first_preview_commit_check_and_discard(workspace):
     session, initial = workspace

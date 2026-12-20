@@ -68,6 +68,13 @@ def test_spec_pairs_need_a_known_attribute_and_read_from_to():
     assert not any(s['type'] == 'spec_pair' and '台' in s['text'] for s in signals), 'a count is not a spec'
 
 
+def test_a_range_across_two_units_keeps_each_unit():
+    signals, _ = rule('重量从1公斤降到800克')
+    pair = next(s for s in signals if s['type'] == 'spec_pair')
+    assert (pair['fields']['value'], pair['fields']['unit']) == ('1公斤 → 800克', '')
+    assert pair['text'] == '重量从1公斤降到800克'
+
+
 def test_full_width_digits_are_read():
     signals, _ = rule('重量１８７克')
     assert signals[0]['fields']['value'] == '187'

@@ -551,7 +551,13 @@ def _audio_policy(clip, policy):
 def _anchored(doc, clip_ids):
     caps = [f'captions.{k}' for k, cue in doc['captions'].items() if cue['clip_id'] in clip_ids]
     audio = [f'audio_tracks.{k}' for k, t in doc['audio_tracks'].items() if t['anchor_clip_id'] in clip_ids]
-    return caps + audio
+    visual = [f'visual_layers.{k}' for k, layer in doc.get('visual_layers', {}).items()
+              if layer.get('anchor_clip_id') in clip_ids]
+    return caps + audio + visual
+
+
+def _fps(doc):
+    return _f(doc['plan']['fps'])
 
 
 # ---------------------------------------------------------------- word-level edits
@@ -696,8 +702,8 @@ def _trim_words(doc, p, transcript, digest):
 
 
 def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
-    """Replace each rebuilt clip by its kept parts; re-anchor captions and anchored sound to the part
-    they now start in. rebuilt: {clip index: (clip, [(source start, source end), ...])}."""
+    """Replace each rebuilt clip by its kept parts; re-anchor captions, anchored sound and visual layers to
+    the part they now start in. rebuilt: {clip index: (clip, [(source start, source end), ...])}."""
     clips = doc['plan']['clips']
     new_clips, renamed = [], {}
     used_ids = set(order)
@@ -746,6 +752,31 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
             raise Rejection('AUDIO_ANCHOR_IN_REMOVED_REGION', ['audio_tracks.' + aid], ['先把这条声音改挂到保留的部分'])
         k, rel_a, _ = placed
         track.update(anchor_clip_id=part_ids[k], offset=_out(rel_a))
+    fps = _fps(doc)
+    for lid, layer in doc.get('visual_layers', {}).items():
+        if layer.get('anchor_clip_id') not in renamed:
+            continue
+        part_ids, parts, start, end = renamed[layer['anchor_clip_id']]
+        a = start + Fraction(layer['offset_frames']) / fps
+        b = a + Fraction(layer['duration_frames']) / fps
+        if not start <= a < end:
+            raise Rejection('VISUAL_LAYER_OUTSIDE_ANCHOR', ['visual_layers.' + lid],
+                            ['先把这个图层改挂到它开始所在的片段，再删'])
+        placed = _place(parts, a, min(b, end))
+        if placed is None or not any(x <= a < y for x, y in parts):
+            raise Rejection('VISUAL_LAYER_IN_REMOVED_REGION', ['visual_layers.' + lid],
+                            ['这个图层开始处的画面被删了：先把它移到保留的部分，或请用户确认删除它'])
+        k, rel_a, joined_end = placed
+        # Like a caption, the layer stays on the picture it covered: a cut inside its span shortens it.
+        frames = round((joined_end - rel_a + max(b - end, 0)) * fps)
+        if frames < 1:
+            raise Rejection('VISUAL_LAYER_IN_REMOVED_REGION', ['visual_layers.' + lid],
+                            ['这个图层盖着的画面几乎都被删了：先删除或移动它'])
+        if frames != layer['duration_frames']:
+            extra_checks.append({'name': 'visual-layer-shortened:' + lid, 'status': 'not-run',
+                                 'detail': f"图层跨过删掉的区间，从 {layer['duration_frames']} 帧缩短为 {frames} 帧；"
+                                           '组件的出场动画可能被截掉，需要时重新应用风格计划'})
+        layer.update(anchor_clip_id=part_ids[k], offset_frames=round(rel_a * fps), duration_frames=frames)
     return renamed
 
 
@@ -1043,7 +1074,7 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         if not s1 < e1:
             raise Rejection('TRIM_RANGE_INVALID', ['clips.' + clip['id']], ['入点必须早于出点'])
         clip['start'], clip['end'] = _out(s1), _out(e1)
-        # Keep captions and anchored sound on the picture they were placed on.
+        # Keep captions, anchored sound and visual layers on the picture they were placed on.
         shift, old_len, new_len = (s1 - s0) / speed, (e0 - s0) / speed, (e1 - s1) / speed
         lost = []
         for cid, cue in doc['captions'].items():
@@ -1062,9 +1093,19 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
                 lost.append('audio_tracks.' + aid)
             elif shift:
                 track['offset'] = _out(offset)
+        fps = _fps(doc)
+        for lid, layer in doc.get('visual_layers', {}).items():
+            if layer.get('anchor_clip_id') != clip['id']:
+                continue
+            a = layer['offset_frames'] - shift * fps
+            old_end = layer['offset_frames'] + layer['duration_frames']
+            if a < 0 or (old_end <= old_len * fps and a + layer['duration_frames'] > new_len * fps):
+                lost.append('visual_layers.' + lid)
+            elif shift:
+                layer['offset_frames'] = round(a)
         if lost:
             raise Rejection('TRIM_UNCOVERS_ANCHORED', lost,
-                            ['少裁一些，保留这些字幕或声音所在的画面', '先把它们改短或改挂到别的片段'])
+                            ['少裁一些，保留这些字幕、声音或图层所在的画面', '先把它们改短或改挂到别的片段'])
         footprint, first = [clip['id']], i
     elif op == 'replace_same_length':
         i = _index(doc, p['target_clip_id'])
@@ -1102,7 +1143,7 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         hanging = _anchored(doc, set(ids))
         if hanging:
             raise Rejection('ANCHORED_TO_REMOVED', hanging,
-                            ['先删除或改挂这些字幕与声音', '只删除没有挂载内容的片段'])
+                            ['先删除或改挂这些字幕、声音与图层', '只删除没有挂载内容的片段'])
         doc['plan']['clips'] = [c for c in clips if c['id'] not in ids]
         footprint, first = list(ids), min(indices)
     elif op == 'reorder':
@@ -1350,9 +1391,11 @@ def _build(store, intent, digest, head, tools, folder):
     visual_ids = sorted(set(dry['visual_layers']) | set(dry['visual_revalidation_declared']))
     grade_ids = sorted(set(dry['color_grades']) | set(dry['color_revalidation_declared']))
     wide = intent['op'] == 'restore_version'  # a whole earlier document: open exactly what differs
+    # An undo opens the notes it put back (the three-way check in _undo has already run).
+    undone_notes = sorted({row['path'][2] for row in extra.get('undo_paths', []) if row['path'][0] == 'notes'})
     scope = {'clip_ids': sorted(footprint), 'source_ids': sorted(dry['sources']), 'caption_ids': caption_ids,
              'audio_ids': audio_ids, 'style_keys': sorted(dry['style_bindings']) if wide else [],
-             'note_keys': sorted(dry['notes']) if wide else (['style_plan'] if intent['op'] in STYLE_OPS else []),
+             'note_keys': sorted(dry['notes']) if wide else (['style_plan'] if intent['op'] in STYLE_OPS else undone_notes),
              'output_fields': sorted(dry['output_fields']) if wide else [],
              'caption_style': dry['caption_style_changed'], **freeze,
              **({'visual_ids': visual_ids} if visual_ids else {}), **({'grade_ids': grade_ids} if grade_ids else {}),

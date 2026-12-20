@@ -3,9 +3,11 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,13 +19,18 @@ summarize = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(summarize)
 
 FAKE_HOST = r'''
-import json, os, sys, time
+import json, os, subprocess, sys, time
 from pathlib import Path
 work, prompt, arm = Path(sys.argv[1]), Path(sys.argv[2]).read_text(encoding="utf-8"), sys.argv[3]
 cache = Path(os.environ["XDG_CACHE_HOME"])
 was_empty = not any(cache.iterdir())
 (cache / "seen").write_text("x")
 (work / "state.txt").write_text((work / "state.txt").read_text() + "edited by " + arm + "\n")
+if "spawn" in prompt:  # a helper that would keep editing the work after the host is stopped
+    subprocess.Popen([sys.executable, "-c", "import sys, time; time.sleep(1.5); "
+                      "open(sys.argv[1], 'a').write('late write\\n')", str(work / "state.txt")],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(5)
 if "sleep" in prompt:
     time.sleep(5)
 if "fail" in prompt:
@@ -78,6 +85,25 @@ class EvalHarness(unittest.TestCase):
         statuses = {(r['task'], r['status']) for r in records}
         self.assertEqual(statuses, {('t0', 'host-error'), ('t1', 'timeout')})
         self.assertEqual(sum(v['attempts'] for v in summary.values()), 12)
+
+    def test_a_timed_out_host_leaves_nothing_running_in_the_work(self):
+        records, _ = harness.run(self.manifest(['spawn'], timeout=1), self.root / 'out')
+        time.sleep(2)  # a surviving helper would have written by now
+        for record in records:
+            work = self.root / 'out' / record['workdir']
+            self.assertEqual(record['status'], 'timeout')
+            self.assertNotIn('late write', (work / 'state.txt').read_text())
+            self.assertEqual(harness.tree_sha256(work), record['final_state_sha256'])
+
+    def test_a_relative_output_directory_reaches_the_host(self):
+        # setup and host run with cwd=workdir; the paths handed to them must not be relative to the caller
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        try:
+            _, summary = harness.run(self.manifest(['ok']), 'out-relative')
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(summary['with-usage']['by_status'], {'completed': 3})
 
     def test_changed_initial_state_is_refused(self):
         path = self.manifest(['ok'])

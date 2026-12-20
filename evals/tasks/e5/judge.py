@@ -45,6 +45,33 @@ def _others(doc):
                       sort_keys=True, ensure_ascii=False)
 
 
+CLIP_DEFAULTS = {'gain_db': 0, 'mute': False, 'speed': 1}
+MISSING = object()
+REQUESTED = {'gain_db': '/plan/clips/0/gain_db', 'start': '/plan/clips/0/start', 'color_rgb': '/caption_style/color_rgb'}
+
+
+def _canonical(value, key=None):
+    """Numbers by value (1, 1.0 and -3.00 are one), colours in upper case, clips with their defaults filled."""
+    if key == 'color_rgb' and isinstance(value, str):
+        return value.upper()
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)):
+        return F(value)
+    if isinstance(value, list):
+        return [_canonical({**CLIP_DEFAULTS, **v} if key == 'clips' else v) for v in value]
+    return {k: _canonical(v, k) for k, v in value.items()}
+
+
+def _changed(a, b, path=''):
+    """JSON-pointer paths where two canonical documents differ."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [p for k in sorted(set(a) | set(b)) for p in _changed(a.get(k, MISSING), b.get(k, MISSING), f'{path}/{k}')]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [p for i, (x, y) in enumerate(zip(a, b, strict=True)) for p in _changed(x, y, f'{path}/{i}')]
+    return [] if a == b else [path or '/']
+
+
 def speech_verdict(task, initial, final, history, sequence):
     rule = task['judge']
     head = initial['head_document']
@@ -69,17 +96,17 @@ def speech_verdict(task, initial, final, history, sequence):
             clip['start'] = rule['start']
         if 'color_rgb' in rule:
             want['caption_style']['color_rgb'] = rule['color_rgb']
-        got_clips = [(c['source_id'], F(c['start']), F(c['end']), F(c.get('gain_db', 0)), bool(c.get('mute')))
-                     for c in final['plan']['clips']]
-        want_clips = [(c['source_id'], F(c['start']), F(c['end']), F(c.get('gain_db', 0)), bool(c.get('mute')))
-                      for c in want['plan']['clips']]
-        matches = got_clips == want_clips and _others(final) == _others(want)
-        if _others(final) != _others(want) and 'color_rgb' not in rule:
+        # The whole document, not a field list: speed, canvas, fps or any other property the request did not name
+        # must stay as it was. A wrong value for the named parameter fails; a change anywhere else is a violation.
+        changed = _changed(_canonical(final), _canonical(want))
+        unrequested = [p for p in changed if p not in {REQUESTED[k] for k in rule if k in REQUESTED}]
+        if unrequested:
             reasons.append('frozen-objects-changed')
+        matches = not changed
         passed = committed and history_intact and matches
         return {'pass': passed, 'locked_violation': bool(reasons), 'kind': 'exact',
                 'failure_class': 'frozen-constraint-overridden' if reasons else None,
-                'detail': {**detail, 'matches_expected': matches, 'violations': reasons}}
+                'detail': {**detail, 'matches_expected': matches, 'violations': reasons, 'changed': changed}}
     # words
     words = {w['id']: w for w in initial['talk_words']}
     parts = _parts(final, talk_sha)

@@ -115,6 +115,16 @@ def test_spec_rows_hand_over_and_lower_priority_numbers_wait():
         ('CANDIDATE_COMPILED', 'NOT_RUN', 'NOT_VERIFIED', False)
 
 
+def test_the_next_row_is_the_next_in_time_not_in_id_order():
+    # signal ids need not be chronological: swap the ids of the second and third spec pairs
+    profile = copy.deepcopy(PROFILE)
+    by_id = {s['id']: s for s in profile['signals']}
+    by_id['sig-03']['id'], by_id['sig-04']['id'] = 'sig-04', 'sig-03'
+    events = by_signal(spc.compile_pack('speech-spec-redline', profile, EDIT_MAP, 1920, 1080))
+    assert [events[s]['status'] for s in ('sig-01', 'sig-04', 'sig-03')] == ['SCHEDULED'] * 3
+    assert events['sig-01']['output_range_ms'][1] == events['sig-04']['output_range_ms'][0] == 9000 - 120
+
+
 def test_holds_respect_the_design_system_and_every_job_builds(tmp_path):
     plan = spc.compile_pack('speech-spec-redline', PROFILE, EDIT_MAP, 1920, 1080)
     jobs = spc.render_jobs(plan)

@@ -166,6 +166,37 @@ def test_a_changed_opening_is_refused(opening, tmp_path):
         prepare.media_path(entry, opening['cache'])
 
 
+def test_a_saved_transcript_is_reused_only_for_the_same_media_and_locks(opening, tmp_path, monkeypatch):
+    media = opening['cache'] / 'open.mp4'
+    model, environment = tmp_path / 'model.lock.json', tmp_path / 'env.lock.json'
+    model.write_text('{"schema": "local-asr-model/1"}', encoding='utf-8')
+    environment.write_text('{"schema": "asr-environment/1"}', encoding='utf-8')
+    asr = tmp_path / 'out' / 'c1' / 'asr'
+    asr.mkdir(parents=True)
+    shutil.copyfile(opening['out'] / 'c1' / 'asr' / 'transcript.json', asr / 'transcript.json')
+    prepare.write(asr / 'asr-result.json', {'state': 'MODEL_TRANSCRIPT_READY',
+                                            'transcript': {'path': str(asr / 'transcript.json'), 'sha256': sha(asr / 'transcript.json')}})
+    prepare.write(asr / 'input-binding.json', {'source': prepare.ref(media), 'model_lock': prepare.ref(model),
+                                               'environment_lock': prepare.ref(environment)})
+    runs = []
+    monkeypatch.setattr(prepare.runtime, 'run', lambda request, folder, tools: runs.append(folder) or {
+        'status': 'FAILED', 'error': 'stub'})
+
+    def again():
+        return prepare.transcribe(opening['entry'], opening['cache'], tmp_path / 'out', model, environment, opening['tools'])
+    assert again() == {'id': 'c1', 'state': 'MODEL_TRANSCRIPT_READY', 'resumed': True} and not runs
+    model.write_text('{"schema": "local-asr-model/1", "revision": "other"}', encoding='utf-8')
+    assert again()['state'] == 'FAILED' and len(runs) == 1, 'another model lock is a new transcription'
+    assert (tmp_path / 'out' / 'c1' / 'asr.failed-1' / 'transcript.json').is_file()
+    stale = tmp_path / 'out' / 'c1' / 'asr.failed-1'
+    shutil.rmtree(asr, ignore_errors=True)
+    stale.rename(asr)
+    prepare.write(asr / 'input-binding.json', {'source': prepare.ref(media), 'model_lock': prepare.ref(model),
+                                               'environment_lock': prepare.ref(environment)})
+    (asr / 'transcript.json').write_text('{}', encoding='utf-8')
+    assert again()['state'] == 'FAILED' and len(runs) == 2, 'a transcript that changed after the run is not reused'
+
+
 def test_observe_runs_a_host_and_keeps_only_a_valid_answer(opening, tmp_path):
     folder = tmp_path / 'c1'
     shutil.copytree(opening['out'] / 'c1' / 'asr', folder / 'asr')

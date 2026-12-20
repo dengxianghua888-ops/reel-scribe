@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import signal
 import sqlite3
+import threading
 import time
 import importlib.util
 import sys
@@ -164,8 +165,24 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=
     started = time.monotonic()
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env,
                             pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True, **stdin, **text)
-    # communicate() takes the input once; a retry after a poll timeout keeps writing where it stopped.
-    pending = input
+    # A thread feeds stdin and closes it. communicate() never sees the pipe: before Python 3.13 a
+    # communicate() retry after a poll timeout stops writing the rest of the input, and the tool waits forever.
+    writer = None
+    if input is not None:
+        pipe, proc.stdin = proc.stdin, None
+
+        def feed():
+            try:
+                pipe.write(input)
+            except (BrokenPipeError, ValueError, OSError):
+                pass  # the tool stopped reading: it exited, failed or was stopped
+            finally:
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+        writer = threading.Thread(target=feed, name='tool-stdin', daemon=True)
+        writer.start()
     reason = None
     deadline = time.monotonic() + timeout
     try:
@@ -179,10 +196,9 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=
                 reason = 'timeout'
                 break
             try:
-                stdout, stderr = proc.communicate(input=pending, timeout=min(0.1, remaining))
+                stdout, stderr = proc.communicate(timeout=min(0.1, remaining))
                 break
             except subprocess.TimeoutExpired:
-                pending = None
                 continue
     except KeyboardInterrupt:
         reason = 'cancelled'
@@ -199,6 +215,8 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=
             except ProcessLookupError:
                 pass
             stdout, stderr = proc.communicate()
+    if writer is not None:
+        writer.join(timeout=2)
     if binary:
         stderr = (stderr or b'').decode('utf-8', 'replace')
     _record_tool_call(command, time.monotonic() - started, proc.returncode, reason)

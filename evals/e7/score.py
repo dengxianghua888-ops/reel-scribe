@@ -103,6 +103,9 @@ def _content_choice(value, answers):
     return {q: str(value[q]) for q in answers}
 
 
+PRESCREEN_CATEGORIES = ('ab', 'deliverable')  # the categories the prescreen rule reads (pooled and deliverable kappa)
+
+
 def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
     by_ask = {row['ask_id']: row['answer'] for row in model}
     duplicate_asks = sorted(k for k, n in Counter(row['ask_id'] for row in model).items() if n > 1)
@@ -184,14 +187,18 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
     deliverable_k = report['categories']['deliverable']['kappa']
     flip_rate = report['flip']['rate']
     complete = not (unresolved or missing_asks or duplicate_asks)
-    allowed = (complete and pooled_k is not None and pooled_k >= 0.6 and deliverable_k is not None and deliverable_k >= 0.6
-               and flip_rate is not None and flip_rate <= 0.10)
+    # §5 rule 4: a category whose two labellers agree below 0.6 is not adopted, so the prescreen cannot rest on it.
+    labels_reliable = all((report['human_human'].get(c) or 0) >= 0.6 for c in PRESCREEN_CATEGORIES)
+    allowed = (complete and labels_reliable and pooled_k is not None and pooled_k >= 0.6
+               and deliverable_k is not None and deliverable_k >= 0.6 and flip_rate is not None and flip_rate <= 0.10)
     report['decision'] = {
         'prescreen_allowed': allowed,
         'complete_evidence': complete,
+        'labels_reliable': labels_reliable,
         'blind_spots': sorted(kind for kind, d in report['detection'].items() if d['rate'] < 0.5),
         'categories_not_adopted': sorted(c for c, k in report['human_human'].items() if k is not None and k < 0.6),
-        'rule': 'pooled kappa >= 0.6, deliverable kappa >= 0.6 and flip rate <= 10% (point estimates, E7 §5)'}
+        'rule': ('pooled kappa >= 0.6, deliverable kappa >= 0.6 and flip rate <= 10% (point estimates, E7 §5 rule 1); '
+                 'labeller-labeller kappa >= 0.6 on ab and deliverable (rule 4)')}
     return report
 
 

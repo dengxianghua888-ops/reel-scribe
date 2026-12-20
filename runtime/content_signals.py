@@ -4,7 +4,8 @@
 Two kinds of signal, both anchored to word IDs and source times:
 
   rule    numeric (an explicit number plus a unit) and spec_pair (a known attribute name right
-          before such a number, or "从 A 到 B" after one). Deterministic regular expressions over the
+          before such a number, or "从 A 到 B" after one; when A and B use different units each keeps its
+          own and the pair's unit is empty). Deterministic regular expressions over the
           transcript text; vague amounts ("三十多年", "大约 5 公斤") are kept with approximate=true and
           lower confidence; dates ("2023年") and ordinals ("第3个") are not numbers. Each occurrence is
           its own signal, so a value said at the start and again later gives two.
@@ -217,7 +218,11 @@ def rule_signals(transcript, source_id):
         approximate, confidence = f['fields']['approximate'], 0.9
         nxt = found[n + 1] if n + 1 < len(found) else None
         if nxt and RANGE_LINK.match(text[f['b']:nxt['a']]) and nxt['fields']['kind'] == f['fields']['kind']:
-            value, unit, b = f'{value} → {nxt["fields"]["value"]}', nxt['fields']['unit'], nxt['b']
+            if nxt['fields']['unit'] == unit:
+                value = f'{value} → {nxt["fields"]["value"]}'
+            else:  # 从1公斤降到800克: each end keeps its own unit, the shared one stays empty
+                value, unit = f'{value}{unit} → {nxt["fields"]["value"]}{nxt["fields"]["unit"]}', ''
+            b = nxt['b']
             approximate = approximate or nxt['fields']['approximate']
             used.add(n + 1)
         if approximate:

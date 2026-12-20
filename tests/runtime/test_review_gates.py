@@ -66,6 +66,10 @@ def test_caption_delivery_rules():
     assert all(r['status'] == 'pass' for r in gates.b0_captions(good, {'margin_v': 12}, (320, 180), '25'))
     portrait = by_name(gates.b0_captions([cue('a', 0, 2, '竖屏一行最多十二个字这里十三')], {'margin_v': 100}, (1080, 1920), '30'))
     assert portrait['caption-line-length']['status'] == 'fail' and portrait['caption-safe-area']['status'] == 'fail'
+    # a cue's own margin and its explicit line breaks are what is rendered, so they are what is checked
+    override = by_name(gates.b0_captions([{**cue('a', 0, 2, '一\n二\n三'), 'margin_v': 0}], {'margin_v': 12}, (320, 180), '25'))
+    assert override['caption-safe-area']['status'] == 'fail' and 'a margin_v 0 px' in override['caption-safe-area']['detail']
+    assert override['caption-lines']['status'] == 'fail'
     children = by_name(gates.b0_captions([cue('a', 0, 1, '八个字的一句话呀')], None, (320, 180), '25', audience='children'))
     assert children['caption-reading-speed']['status'] == 'fail'
 
