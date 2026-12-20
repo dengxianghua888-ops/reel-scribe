@@ -197,6 +197,10 @@ CI 复核（`vertical-slice` 作业，GitHub 托管 Linux，Python 3.12，批跑
 - **9 个操作只有构造示例**：`color-log-transform`、`frame-extract`、`generation-task`、`screen-focus`、`speech-transcribe-local`、`transcript-import`、`tts-macos`、`video-reframe`、`work-variant-create` 的合法示例是按合同构造的，测试运行中没有录到它们的成功请求。
 - **`set-protection` 仍没有成功路径测试**：本批给 `relink-style-resources` 补了成功与拒绝路径、给 `set-protection` 补了两条拒绝路径（均先在拆分前的代码上确认通过）；设置保护需要一份能通过证据编译的保护声明，成功路径留到第 5 批的合成任务集。
 - **副作用字段还没接到 MCP**：清单的 `effects` 已进能力索引，MCP 工具注解与权限提示在第 3 轮 3.3 接入。
-- **CI 动作版本**：`actions/cache` 已从 v4 升到 v5（第 3 批记下的 Node.js 20 提示），以 CI 结果为准。
+- **CI 动作版本**：`actions/cache` 已从 v4 升到 v5，第 3 批记下的 Node.js 20 提示在提交 adeba4d 的 CI 上不再出现（已解决）。
+
+CI 复核（提交 adeba4d）：12 个作业全部通过，包括 `library` 作业的 56 份请求 schema 示例校验、三个 Python 版本的复杂度门槛与回归，以及 `vertical-slice` 竖切批跑；没有任何运行器警告。
+
+**第 4 批放行：通过。** 放行条件三项都满足：工程方案第二轮 2.1–2.4、2.6 的验收全部通过（2.5 纯格式化按方案等你决定时机，工具已备好）；56 份请求 schema 在 CI 中校验示例请求；能力索引的机械字段由清单生成，并由测试核对与清单一致。下一批是第 5 批标准验收铺开。
 
 
