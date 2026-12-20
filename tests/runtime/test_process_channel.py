@@ -230,3 +230,29 @@ def test_failed_loudness_measurement_stays_unknown_and_is_traced(tmp_path):
     finally:
         runtime.TOOL_CALLS.reset(token)
     assert len(calls['calls']) == 1 and calls['calls'][0]['exit_code'] != 0
+
+
+def test_binary_stdin_writer_stops_when_unread(tmp_path):
+    payload = b'x' * (2 * 1024 * 1024)
+    command = [sys.executable, '-c', 'import time; time.sleep(60)']
+    with run_context(tmp_path), pytest.raises(runtime.ContractError, match='^TOOL_TIMEOUT'):
+        runtime.exec_tool(command, timeout=0.5, binary=True, input=payload)
+    cancel = threading.Event()
+    cancellation_path = tmp_path / 'cancel'
+    cancellation_path.mkdir()
+    timer = threading.Timer(0.3, cancel.set)
+    with run_context(cancellation_path, cancel):
+        timer.start()
+        try:
+            with pytest.raises(runtime.OperationCancelled, match='^TOOL_CANCELLED'):
+                runtime.exec_tool(command, timeout=3, binary=True, input=payload)
+        finally:
+            timer.join()
+
+
+def test_binary_stdin_allows_empty_payload_and_early_close(tmp_path):
+    with run_context(tmp_path):
+        read = [sys.executable, '-c', 'import sys; print(len(sys.stdin.buffer.read()))']
+        assert runtime.exec_tool(read, binary=True, input=b'').stdout == b'0\n'
+        early = [sys.executable, '-c', 'print("ok")']
+        assert runtime.exec_tool(early, binary=True, input=b'x' * (2 * 1024 * 1024)).stdout == b'ok\n'
