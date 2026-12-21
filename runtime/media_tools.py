@@ -22,7 +22,12 @@ class Tools:
         self._identity_lock = {}
         self._tool_blocked = {}
 
-    def binary(self, name):
+    def binary(self, name, full=False):
+        """Resolved executable after checking its chain identity against the one locked for this run.
+
+        Calls during a run compare file state and rehash only on change (``tool_identity``);
+        ``full=True`` hashes every file of the chain, as the run's start and end checks do.
+        """
         path = getattr(self, name)
         require(path and Path(path).is_file(), 'DEPENDENCY_UNAVAILABLE: ' + name)
         require(
@@ -32,7 +37,7 @@ class Tools:
         resolved = str(Path(path).resolve())
         from tool_identity import inspect_tool
 
-        identity = inspect_tool(resolved, run_version=False)
+        identity = inspect_tool(resolved, run_version=False, trust_unchanged=not full)
         require(
             identity['status'] == 'RESOLVED_EXECUTABLE_CHAIN',
             'TOOL_IDENTITY_UNRESOLVED: ' + name + ': ' + identity.get('error', 'unknown'),

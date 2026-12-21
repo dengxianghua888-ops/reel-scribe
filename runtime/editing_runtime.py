@@ -163,8 +163,9 @@ def run(request, directory, tools):
             if progress is not None:
                 progress('Executing operation')
             result = execute(request, directory, tools)
+            # End-of-run check: hash every locked chain in full (calls in between compared file state).
             for name in tuple(getattr(tools, '_identity_lock', {})):
-                tools.binary(name)
+                tools.binary(name, full=True)
             receipt['loaded_runtime_modules'] = loaded_runtime_modules(snapshot)
             receipt['result'] = result
             receipt['status'] = 'SUCCEEDED'
