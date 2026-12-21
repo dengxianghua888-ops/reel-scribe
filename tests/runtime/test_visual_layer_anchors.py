@@ -183,3 +183,57 @@ def test_a_cut_through_the_layers_first_frame_is_refused():
 def test_a_layer_that_starts_outside_its_clip_is_not_guessed():
     error = rejected(document(offset=-10), 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 1.0, 'end': 1.6}]})
     assert error.code == 'VISUAL_LAYER_OUTSIDE_ANCHOR'
+
+
+def test_restoring_a_cut_keeps_sound_that_started_before_the_right_part_on_its_picture():
+    """Cutting 0.8-1.4 s out of a 6 s clip leaves parts [0, 0.8] and [1.4, 6]. Music anchored to the right part at
+    -0.5 s starts at 0.3 s, on the left part's picture; restoring the word in the gap anchors it to the joined clip
+    at 0.3 s, where that picture is, not at 0.9 s (the right part's source difference added on)."""
+    doc = document()
+    doc['plan']['clips'] = [{'id': 'c1', 'source_id': 's1', 'start': 0, 'end': 6, 'gain_db': 0}]
+    doc['visual_layers'] = {}
+    cut, _ = compile_op(doc, 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 0.8, 'end': 1.4}]})
+    assert [c['id'] for c in cut['plan']['clips']] == ['c1', 'c1-2']
+    cut['audio_tracks'] = {'music': {'source': 's1', 'start': 0, 'end': 3, 'anchor_clip_id': 'c1-2', 'offset': -0.5,
+                                     'gain_db': 0},
+                           'hit': {'source': 's1', 'start': 0, 'end': 1, 'anchor_clip_id': 'c1-2', 'offset': 0.4,
+                                   'gain_db': 0}}
+    words = {'source': {'sha256': '0' * 64}, 'words': [
+        {'id': 'w1', 'start': 0.1, 'end': 0.6, 'text': '一'}, {'id': 'w2', 'start': 0.85, 'end': 1.25, 'text': '句'},
+        {'id': 'w3', 'start': 1.5, 'end': 5.8, 'text': '话'}]}
+    intent = {'schema': 'edit-intent/1', 'edit_id': 'e2', 'work_id': 'w', 'base_version': 'v', 'op': 'restore_words',
+              'params': {'transcript': 'talk.words.json', 'word_ids': ['w2']}, 'frozen': []}
+    restored = channel.compile_intent(intent, copy.deepcopy(cut), None, '0' * 64, None, words)[0]
+    music, hit = restored['audio_tracks']['music'], restored['audio_tracks']['hit']
+    assert (music['anchor_clip_id'], music['offset']) == ('c1', 0.3)
+    assert (hit['anchor_clip_id'], hit['offset']) == ('c1', 1.8), 'sound on the right part still moves with it'
+
+
+def test_trimming_a_clip_moves_sound_anchored_elsewhere_that_starts_on_it():
+    """A short sound anchored to c1 at 5 s starts on c2's picture. Trimming 0.6 s off c2's head moves that picture to
+    4.4 s, and the sound with it; one that started inside the trimmed head is refused."""
+    doc = document()
+    doc['audio_tracks'] = {'hit': {'source': 's1', 'start': 0, 'end': 1, 'anchor_clip_id': 'c1', 'offset': 5,
+                                   'gain_db': 0}}
+    candidate, _ = compile_op(doc, 'trim_clip', {'clip_id': 'c2', 'start': 4.6})
+    assert (candidate['audio_tracks']['hit']['anchor_clip_id'], candidate['audio_tracks']['hit']['offset']) == ('c1', 4.4)
+    doc['audio_tracks']['hit']['offset'] = 4.3
+    error = rejected(doc, 'trim_clip', {'clip_id': 'c2', 'start': 4.6})
+    assert error.code == 'TRIM_UNCOVERS_ANCHORED' and error.conflicts == ['audio_tracks.hit']
+
+
+def test_inserting_or_reordering_between_what_a_caption_spans_is_refused():
+    """A caption on c1 over 2-6 s runs into c2. Inserting a clip between c1 and c2, or swapping them, would put its
+    end on other picture, so both are refused; inserting after c2 leaves it where it was."""
+    doc = document()
+    doc['captions'] = {'k': {'clip_id': 'c1', 'start': 2.0, 'end': 6.0, 'text': '跨段的一句'}}
+    insert = {'after_clip_id': 'c1', 'source': {'source_id': 's1', 'start': 0, 'end': 1}, 'audio_policy': 'take-new'}
+    error = rejected(doc, 'insert', insert)
+    assert error.code == 'INSERT_SPLITS_ANCHORED' and error.conflicts == ['captions.k'], 'the layer at 2-3 s stays inside c1'
+    after, _ = compile_op(doc, 'insert', dict(insert, after_clip_id='c2'))
+    assert after['captions']['k'] == doc['captions']['k']
+    error = rejected(doc, 'reorder', {'clip_ids': ['c2', 'c1']})
+    assert error.code == 'REORDER_SPLITS_ANCHORED' and 'captions.k' in error.conflicts
+    doc['captions']['k']['end'] = 3.0
+    swapped, _ = compile_op(doc, 'reorder', {'clip_ids': ['c2', 'c1']})
+    assert [c['id'] for c in swapped['plan']['clips']] == ['c2', 'c1'] and swapped['captions']['k'] == doc['captions']['k']

@@ -887,9 +887,10 @@ def _piecewise(pieces):
     """moved(t, start) -> (new t, kept) for (old start, old end, new start, new length) pieces of a timeline, in order:
     a moment in a piece keeps its distance from the piece start; one between pieces maps to the end of the piece
     before it, kept False. An end exactly where a removed stretch begins is kept (its last picture survives); a
-    start there is not (its first picture is gone)."""
+    start there is not (its first picture is gone). An end exactly where a piece begins belongs to the piece before
+    it (its last picture is the one before that point), so it stays there when the pieces move apart."""
     def moved(t, start=False):
-        before = [p for p in pieces if p[0] <= t]
+        before = [p for p in pieces if (p[0] <= t if start else p[0] < t)]
         if not before:
             return Fraction(0), False
         old_start, old_end, new_start, length = before[-1]
@@ -1011,11 +1012,7 @@ def _restore_words(doc, p, transcript):
                             ['把同一切口里的词一起恢复：' + '、'.join(gap), '恢复后再删掉不要的词'])
         if left.get('gain_db') != right.get('gain_db') or bool(left.get('mute')) != bool(right.get('mute')):
             raise Rejection('RESTORE_PARTS_DIFFER', ['clips.' + left['id'], 'clips.' + right['id']], ['先把两段的音量与静音设成一致'])
-        shift = _f(right['start']) - _f(left['start'])
         left['end'] = right['end']
-        for track in doc['audio_tracks'].values():  # sound keeps its offset from the picture it was anchored to
-            if track['anchor_clip_id'] == right['id']:
-                track.update(anchor_clip_id=left['id'], offset=_out(_f(track['offset']) + shift))
         into[right['id']] = left['id']
         del clips[index + 1]
         restored += gap
@@ -1030,8 +1027,9 @@ def _restore_words(doc, p, transcript):
 
 def _move_overlays(doc, old_spans, new_spans, moved, target=None):
     """Move every caption and visual layer through moved(), old timeline -> new (rendered frames), so both ends stay
-    on the picture they covered; target maps an anchor that no longer exists to the clip that took it over. Returns
-    the ids whose start or end picture is gone (moved says not kept); those are left as they were."""
+    on the picture they covered, and every anchored sound so it starts on the same picture, wherever that is (also
+    outside its anchor clip); target maps an anchor that no longer exists to the clip that took it over. Returns
+    the ids whose start or end picture is gone (moved says not kept); then nothing is changed."""
     target = target or (lambda cid: cid)
     fps, lost, updates = _fps(doc), [], []
 
@@ -1055,6 +1053,19 @@ def _move_overlays(doc, old_spans, new_spans, moved, target=None):
             else:
                 updates.append((layer, {'anchor_clip_id': anchor, 'offset_frames': round(a * fps),
                                         'duration_frames': round((b - a) * fps)}))
+    for aid, track in doc['audio_tracks'].items():
+        if track['anchor_clip_id'] not in old_spans:
+            continue
+        anchor, offset = target(track['anchor_clip_id']), _f(track['offset'])
+        old_t = old_spans[track['anchor_clip_id']][0] + offset
+        if old_t >= 0:  # before the timeline starts there is no picture to follow
+            new_t, kept = moved(old_t, start=True)
+            if not kept:
+                lost.append('audio_tracks.' + aid)
+                continue
+            offset = new_t - new_spans[anchor][0]
+        if (anchor, offset) != (track['anchor_clip_id'], _f(track['offset'])):
+            updates.append((track, {'anchor_clip_id': anchor, 'offset': _out(offset)}))
     if not lost:
         for item, fields in updates:
             item.update(fields)
@@ -1062,9 +1073,10 @@ def _move_overlays(doc, old_spans, new_spans, moved, target=None):
 
 
 def _rejoin_overlays(doc, order, into, original, old_spans):
-    """After restore_words merged clips (into: right part id -> the part it joined), move captions and visual layers
-    so both their ends stay on the picture they covered: one anchored to a right part moves onto the joined clip,
-    and an end that ran past a join on the cut timeline moves past the restored gap with it."""
+    """After restore_words merged clips (into: right part id -> the part it joined), move captions, visual layers and
+    anchored sound so they stay on the picture they covered: one anchored to a right part moves onto the joined
+    clip, an end that ran past a join on the cut timeline moves past the restored gap with it, and sound that
+    started before a right part (a negative offset) keeps starting on the picture it started on."""
     def target(cid):
         while cid in into:
             cid = into[cid]
@@ -1073,6 +1085,20 @@ def _rejoin_overlays(doc, order, into, original, old_spans):
     moved = _piecewise([(a, b, new_spans[target(cid)][0] + original[cid] - original[target(cid)], b - a)
                         for cid in order for a, b in [old_spans[cid]]])
     _move_overlays(doc, old_spans, new_spans, moved, target)  # nothing is removed by a restore, so nothing is lost
+
+
+def _refuse_split(doc, old_spans, code, relax):
+    """insert and reorder move whole clips, and everything anchored moves with its clip. A caption, visual layer or
+    sound that reaches past its anchor clip onto a neighbour would then sit on other picture when that neighbour no
+    longer follows (or precedes) the anchor the same way: refuse instead of silently moving it there."""
+    new_spans, _ = timeline_spans(doc, rendered=True)
+    moved = _piecewise([(a, b, new_spans[cid][0], b - a) for cid, (a, b) in old_spans.items()])
+    trial = copy.deepcopy(doc)
+    lost = _move_overlays(trial, old_spans, new_spans, moved)
+    split = lost + [f'{field}.{key}' for field in ('captions', 'visual_layers', 'audio_tracks')
+                    for key, item in (trial.get(field) or {}).items() if item != doc[field][key]]
+    if split:
+        raise Rejection(code, sorted(set(split)), relax)
 
 
 def _undo(doc, before, after, sequence):
@@ -1240,22 +1266,14 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         clip['start'], clip['end'] = _out(s1), _out(e1)
         new_spans, _ = timeline_spans(doc, rendered=True)
         # Keep captions, anchored sound and visual layers on the picture they were placed on, wherever they are
-        # anchored: an end that runs into this clip from an earlier one moves with the picture it covered too.
-        shift = (s1 - s0) / speed
+        # anchored: an end that runs into this clip from an earlier one, or sound anchored elsewhere that starts on
+        # this clip, moves with the picture too; sound that starts on another clip's picture stays there.
         kept_a, kept_b = max(s0, s1), min(e0, e1)
         moved = _piecewise([(a, b, new_spans[cid][0], b - a) if cid != clip['id'] else
                             (a + (kept_a - s0) / speed, a + (kept_b - s0) / speed, new_spans[cid][0] + (kept_a - s1) / speed,
                              (kept_b - kept_a) / speed)
                             for cid, (a, b) in old_spans.items()])
         lost = _move_overlays(doc, old_spans, new_spans, moved)
-        for aid, track in doc['audio_tracks'].items():
-            if track['anchor_clip_id'] != clip['id'] or _f(track['offset']) < 0:
-                continue  # sound that starts before this clip starts on the picture before it, which a trim leaves alone
-            offset = _f(track['offset']) - shift
-            if offset < 0:
-                lost.append('audio_tracks.' + aid)
-            elif shift:
-                track['offset'] = _out(offset)
         if lost:
             raise Rejection('TRIM_UNCOVERS_ANCHORED', lost,
                             ['少裁一些，保留这些字幕、声音或图层所在的画面', '先把它们改短或改挂到别的片段'])
@@ -1282,7 +1300,9 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         clip = {'id': new_id, 'source_id': _source(doc, p['source'], store), 'start': _out(start), 'end': _out(end),
                 'gain_db': 0}
         _audio_policy(clip, p['audio_policy'])
+        old_spans, _ = timeline_spans(doc, rendered=True)
         clips.insert(i + 1, clip)
+        _refuse_split(doc, old_spans, 'INSERT_SPLITS_ANCHORED', ['插在别处，或先把这些字幕、声音或图层改短、改挂到插入点一侧'])
         footprint, first = [new_id], i + 1
         extra['inserted_clip_id'] = new_id
     elif op == 'remove':
@@ -1311,7 +1331,9 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         new = list(clips)
         for pos, cid in zip(positions, ids):
             new[pos] = by_id[cid]
+        old_spans, _ = timeline_spans(doc, rendered=True)
         doc['plan']['clips'] = new
+        _refuse_split(doc, old_spans, 'REORDER_SPLITS_ANCHORED', ['先把这些字幕、声音或图层改短或改挂，让它们只落在自己挂的片段里'])
         footprint, first, last = list(ids), positions[0], positions[-1]
     elif op == 'mix_audio':
         track = doc['audio_tracks'].get(p['track_id'])
