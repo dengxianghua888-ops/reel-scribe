@@ -743,7 +743,8 @@ def _trim_words(doc, p, transcript, digest, store=None):
 
 def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
     """Replace each rebuilt clip by its kept parts; re-anchor captions, anchored sound and visual layers to
-    the part they now start in. rebuilt: {clip index: (clip, [(source start, source end), ...])}."""
+    the part they now start in, and shorten a visual layer wherever a cut falls inside its span, also in a
+    clip after its anchor. rebuilt: {clip index: (clip, [(source start, source end), ...])}."""
     clips = doc['plan']['clips']
     new_clips, renamed = [], {}
     used_ids = set(order)
@@ -762,8 +763,11 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
             ids_here.append(part_id)
             new_clips.append({**clip, 'id': part_id, 'start': _out(a), 'end': _out(b)})
         renamed[clip['id']] = (ids_here, parts, _f(clip['start']), _f(clip['end']))
+    old_spans, _ = timeline_spans(doc, rendered=True)
     doc['plan']['clips'] = new_clips
     fps = _fps(doc)
+    new_spans, _ = timeline_spans(doc, rendered=True)
+    moved = _timeline_map(clips, renamed, old_spans, new_spans)
     for cid, cue in doc['captions'].items():
         if cue['clip_id'] not in renamed:
             continue
@@ -799,21 +803,34 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
         k, rel_a, _ = placed
         track.update(anchor_clip_id=part_ids[k], offset=_out(rel_a))
     for lid, layer in doc.get('visual_layers', {}).items():
-        if layer.get('anchor_clip_id') not in renamed:
+        anchor = layer.get('anchor_clip_id')
+        if anchor not in old_spans:
             continue
-        part_ids, parts, start, end = renamed[layer['anchor_clip_id']]
-        a = start + Fraction(layer['offset_frames']) / fps
-        b = a + Fraction(layer['duration_frames']) / fps
-        if not start <= a < end:
-            raise Rejection('VISUAL_LAYER_OUTSIDE_ANCHOR', ['visual_layers.' + lid],
-                            ['先把这个图层改挂到它开始所在的片段，再删'])
-        placed = _place(parts, a, min(b, end), fps)
-        if placed is None or not any(x <= a < y for x, y in parts):
-            raise Rejection('VISUAL_LAYER_IN_REMOVED_REGION', ['visual_layers.' + lid],
-                            ['这个图层开始处的画面被删了：先把它移到保留的部分，或请用户确认删除它'])
-        k, rel_a, joined_end = placed
-        # Like a caption, the layer stays on the picture it covered: a cut inside its span shortens it.
-        frames = round((joined_end - rel_a + max(b - end, 0)) * fps)
+        # The layer on the old timeline: it may run past its anchor into later clips, cut or not.
+        old_a = old_spans[anchor][0] + Fraction(layer['offset_frames']) / fps
+        old_b = old_a + Fraction(layer['duration_frames']) / fps
+        if anchor in renamed:
+            part_ids, parts, start, end = renamed[anchor]
+            a = start + Fraction(layer['offset_frames']) / fps
+            if not start <= a < end:
+                raise Rejection('VISUAL_LAYER_OUTSIDE_ANCHOR', ['visual_layers.' + lid],
+                                ['先把这个图层改挂到它开始所在的片段，再删'])
+            placed = _place(parts, a, None)
+            if placed is None or not any(x <= a < y for x, y in parts):
+                raise Rejection('VISUAL_LAYER_IN_REMOVED_REGION', ['visual_layers.' + lid],
+                                ['这个图层开始处的画面被删了：先把它移到保留的部分，或请用户确认删除它'])
+            k, rel_a, _ = placed
+            new_anchor, new_a = part_ids[k], new_spans[part_ids[k]][0] + rel_a
+        else:
+            new_a, kept = moved(old_a)
+            if not kept:
+                raise Rejection('VISUAL_LAYER_IN_REMOVED_REGION', ['visual_layers.' + lid],
+                                ['这个图层开始处的画面被删了：先把它移到保留的部分，或请用户确认删除它'])
+            new_anchor = anchor
+        # Like a caption, the layer stays on the picture it covered: a cut anywhere inside its span, in the anchor
+        # or in a later clip, shortens it, and its end lands on the same picture as before.
+        frames = round((moved(old_b)[0] - new_a) * fps)
+        rel_a = new_a - new_spans[new_anchor][0]
         if frames < 1:
             raise Rejection('VISUAL_LAYER_IN_REMOVED_REGION', ['visual_layers.' + lid],
                             ['这个图层盖着的画面几乎都被删了：先删除或移动它'])
@@ -821,8 +838,34 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
             extra_checks.append({'name': 'visual-layer-shortened:' + lid, 'status': 'not-run',
                                  'detail': f"图层跨过删掉的区间，从 {layer['duration_frames']} 帧缩短为 {frames} 帧；"
                                            '组件的出场动画可能被截掉，需要时重新应用风格计划'})
-        layer.update(anchor_clip_id=part_ids[k], offset_frames=round(rel_a * fps), duration_frames=frames)
+        layer.update(anchor_clip_id=new_anchor, offset_frames=round(rel_a * fps), duration_frames=frames)
     return renamed
+
+
+def _timeline_map(old_clips, renamed, old_spans, new_spans):
+    """Old timeline seconds -> (new timeline seconds, kept) through the clips cut here, in rendered frames
+    (timeline_spans(rendered=True)). A moment inside a removed range maps to the cut, with kept False."""
+    pieces = []  # (old start, old end, new start, new length): the old timeline that survives, in order
+    for clip in old_clips:
+        old_start, old_end = old_spans[clip['id']]
+        if clip['id'] not in renamed:
+            pieces.append((old_start, old_end, new_spans[clip['id']][0], old_end - old_start))
+            continue
+        part_ids, parts, start, _ = renamed[clip['id']]
+        speed = _f(clip.get('speed', 1))
+        for part_id, (a, b) in zip(part_ids, parts):
+            new_start, new_end = new_spans[part_id]
+            pieces.append((old_start + (a - start) / speed, old_start + (b - start) / speed, new_start, new_end - new_start))
+
+    def moved(t):
+        before = [p for p in pieces if p[0] <= t]
+        if not before:
+            return Fraction(0), False
+        old_start, old_end, new_start, length = before[-1]
+        if t < old_end:
+            return new_start + min(t - old_start, length), True
+        return new_start + length, t == old_end
+    return moved
 
 
 def _place(parts, a, b, fps=None):

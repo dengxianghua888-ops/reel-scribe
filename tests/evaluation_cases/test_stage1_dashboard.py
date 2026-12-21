@@ -39,13 +39,16 @@ def test_ledgers_and_run_logs_are_counted(tmp_path):
     runs = tmp_path / 'runs'
     runs.mkdir()
     (runs / 'runs.jsonl').write_text('\n'.join(json.dumps(r) for r in (
-        {'experiment': 'E2', 'status': 'completed', 'usage': {'total_tokens': 1000}},
-        {'experiment': 'E2', 'status': 'timeout', 'usage': {'total_tokens': 'NOT_RECORDED'}})) + '\n', encoding='utf-8')
+        # the fields evals/harness/run.py parse_usage writes: input and output, never a total
+        {'experiment': 'E2', 'status': 'completed', 'usage': {'input_tokens': 800, 'output_tokens': 200}},
+        {'experiment': 'E2', 'status': 'completed', 'usage': {'input_tokens': 500, 'output_tokens': 'NOT_RECORDED'}},
+        {'experiment': 'E2', 'status': 'timeout', 'usage': {'input_tokens': 'NOT_RECORDED', 'output_tokens': 'NOT_RECORDED'}})) + '\n',
+        encoding='utf-8')
     data = dashboard.collect([tmp_path / 'w'], [runs], generated='2026-12-02')
     ledger = data['interface']['ledgers']
     assert ledger['edits'] == {'committed': 2, 'rejected': 1} and ledger['rejection_rate'] == round(1 / 3, 4)
     assert ledger['contradiction_rate'] == 0.5 and ledger['rejection_codes'] == {'FROZEN_TARGET_CHANGED': 1}
-    assert data['interface']['runs'] == {'attempts': 2, 'status': {'completed': 1, 'timeout': 1}, 'tokens_recorded': 1,
+    assert data['interface']['runs'] == {'attempts': 3, 'status': {'completed': 2, 'timeout': 1}, 'tokens_recorded': 1,
                                          'tokens_mean': 1000}
     assert data['experiments']['E2']['state'] == 'running'
 

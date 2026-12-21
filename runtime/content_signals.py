@@ -67,11 +67,13 @@ ARABIC = r'\d+(?:,\d{3})*(?:\.\d+)?'
 CN_NUM = rf'[{CN}]+(?:点[零〇一二三四五六七八九]+)?'
 # A minus sign: 零下 or 负 before the number, or a hyphen-like dash that does not follow a digit (5-10度 is a range).
 SIGN = rf'零下|负|(?<![0-9{CN}])[-−－]'
+PRE = '大约|大概|差不多|将近|接近|超过|约'  # an approximate amount: lower confidence, never shown as exact
 NUMERIC = re.compile(
-    rf'(?P<pre>大约|大概|差不多|将近|接近|超过|约)?\s*(?P<sign>{SIGN})?\s*'
+    rf'(?P<pre>{PRE})?\s*(?P<sign>{SIGN})?\s*'
     rf'(?:(?P<arabic>{ARABIC})(?P<mult>[万亿千百])??|(?P<cn>{CN_NUM}))\s*(?P<approx>多|余|来|几)?\s*'
     rf'(?P<unit>{UNIT_RE})(?P<post>左右)?')
-PERCENT_WORD = re.compile(rf'(?P<sign>{SIGN})?\s*百分之(?P<pnum>{ARABIC}|{CN_NUM})')
+PERCENT_WORD = re.compile(rf'(?P<pre>{PRE})?\s*(?P<sign>{SIGN})?\s*百分之(?P<pnum>{ARABIC}|{CN_NUM})(?P<approx>多|几)?'
+                          rf'(?:\s*(?P<post>左右))?')
 SPEC_LABELS = ('重量', '体重', '身高', '高度', '长度', '宽度', '厚度', '尺寸', '屏幕', '面积', '容量', '电池', '续航', '功率', '电压', '速度',
                '时速', '温度', '价格', '售价', '定价', '成本', '预算', '收入', '营收', '利润', '销量', '销售额', '产量', '人口', '年龄', '距离',
                '里程', '排量', '油耗', '内存', '存储', '像素', '分辨率', '帧率', '刷新率', '亮度', '频率', '时长', '寿命', '保质期', '工期',
@@ -198,12 +200,17 @@ def rule_signals(transcript, source_id):
         if parsed is None:
             skipped['unparsed'] += 1
             continue
-        number, value, _ = parsed
-        if m['sign']:  # 负百分之十五: the same sign rule as the digits above
+        number, value, digits = parsed
+        # The same rules as the digits above: 负百分之十五 keeps its sign, 大约百分之十五左右 and 百分之三十多 are approximate.
+        approximate = bool(m['pre'] or m['approx'] or m['post'])
+        if digits == 'cn' and m['approx']:
+            value = m['pnum']
+        if m['sign']:
             number, value = -number, '-' + value
-        found.append({'a': m.start(), 'b': m.end(), 'number': number,
-                      'fields': {'value': value, 'unit': '%', 'kind': 'percent', 'approximate': False, 'number': number},
-                      'confidence': 0.9})
+        lead = len(m.group()) - len(m.group().lstrip())
+        found.append({'a': m.start() + lead, 'b': m.end(), 'number': number,
+                      'fields': {'value': value + (m['approx'] or ''), 'unit': '%', 'kind': 'percent', 'approximate': approximate,
+                                 'number': number}, 'confidence': 0.7 if approximate else 0.9})
     found.sort(key=lambda f: (f['a'], f['b']))
     signals, k = [], 0
     for f in found:

@@ -7,7 +7,8 @@ Collects only what can be read, never estimates:
   experiments  for E1-E7: preregistration, run log and report present or not;
   interface    from Work ledgers (<store>.channel/ledger.sqlite3) found under --stores: edits by state,
                rejection rate and codes, readback levels, operations; from harness run logs
-               (runs.jsonl) under --runs: attempts by status and recorded usage.
+               (runs.jsonl) under --runs: attempts by status and recorded usage (tokens = input + output, only where
+               the host reported both).
 
 Missing data is NOT_RECORDED, never zero. Writes stage-1-dashboard.json and replaces the block
 between the dashboard markers in docs/architecture-v2/reports/stage-1.md.
@@ -99,14 +100,22 @@ def ledger_metrics(stores):
             'contradiction_rate': round(readback['contradiction'] / sum(readback.values()), 4) if readback else NR}
 
 
+def _total_tokens(record):
+    """input + output tokens as evals/harness/run.py records them (parse_usage); None unless both were reported."""
+    usage = record.get('usage') or {}
+    counts = [usage.get('input_tokens'), usage.get('output_tokens')]
+    if all(isinstance(c, int) and not isinstance(c, bool) and c >= 0 for c in counts):
+        return sum(counts)
+    return None
+
+
 def run_metrics(runs):
     records = [json.loads(line) for d in runs for p in Path(d).rglob('runs.jsonl')
                for line in p.read_text(encoding='utf-8').splitlines() if line.strip()]
     if not records:
         return {'attempts': 0, 'note': NR}
     status = collections.Counter(r.get('status') for r in records)
-    tokens = [r.get('usage', {}).get('total_tokens') for r in records]
-    known = [t for t in tokens if isinstance(t, (int, float))]
+    known = [t for t in map(_total_tokens, records) if t is not None]
     return {'attempts': len(records), 'status': dict(status),
             'tokens_recorded': len(known), 'tokens_mean': round(sum(known) / len(known)) if known else NR}
 

@@ -73,6 +73,18 @@ def test_a_cut_inside_the_layer_shortens_it_and_says_so():
     assert any(c['name'] == 'visual-layer-shortened:L' for c in extra['checks'])
 
 
+def test_a_cut_in_a_later_clip_the_layer_runs_into_shortens_it_too():
+    """A layer on c1 from 2 s for 100 frames runs on to 6 s, into c2. Cutting 4.4-5.0 s out of c2 removes 15 of its
+    frames; the layer keeps its anchor and start and ends on the same picture, at 5.4 s on the new timeline."""
+    candidate, extra = compile_op(document(duration=100), 'remove_ranges',
+                                  {'ranges': [{'source_id': 's1', 'start': 4.4, 'end': 5.0}]})
+    layer = candidate['visual_layers']['L']
+    assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 50, 85)
+    assert any(c['name'] == 'visual-layer-shortened:L' for c in extra['checks'])
+    untouched, _ = compile_op(document(duration=40), 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 4.4, 'end': 5.0}]})
+    assert untouched['visual_layers']['L']['duration_frames'] == 40, 'a layer that ends before the cut keeps its length'
+
+
 def test_a_cut_through_the_layers_first_frame_is_refused():
     error = rejected(document(), 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 1.9, 'end': 2.1}]})
     assert error.code == 'VISUAL_LAYER_IN_REMOVED_REGION' and error.conflicts == ['visual_layers.L']
