@@ -129,6 +129,15 @@ def edit_map_from_document(document):
     return out
 
 
+def source_mismatches(profile, edit_map):
+    """Source ids the profile describes as other bytes than the edit map cuts from. Signals are placed by source id
+    and time, so a profile of another recording under the same id (E6 names every source talk) would put that
+    recording's claims on this footage. Compared only where both sides know the byte hash."""
+    known = {s.get('source_id'): (s.get('identity') or {}).get('sha256') for s in profile.get('sources', [])}
+    return sorted({seg['source_id'] for seg in edit_map
+                   if known.get(seg['source_id']) and seg.get('source_sha256') and seg['source_sha256'] != known[seg['source_id']]})
+
+
 def _remap(signal, edit_map):
     """(output range, None) or (None, reason). A signal must lie inside one kept range."""
     evidence = signal.get('evidence', {})
@@ -268,6 +277,10 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
         components[ref], digests[ref] = facet, digest
     degrades = [{'facet': kind, 'missing': facets[kind], 'fallback': UNBUILT[kind]}
                 for kind in sorted(UNBUILT) if facets.get(kind)]
+    mismatched = source_mismatches(profile, edit_map)
+    if mismatched:
+        raise PackError('PROFILE_SOURCE_MISMATCH: ' + ', '.join(mismatched) + ': the profile describes other bytes '
+                        'than the Work cuts from; build the profile again from this media')
     signals = sorted(profile.get('signals', []), key=lambda s: s['id'])
     timeline = {}
     for signal in signals:

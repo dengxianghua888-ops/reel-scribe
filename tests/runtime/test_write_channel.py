@@ -367,6 +367,38 @@ def test_crash_between_store_commit_and_ledger_is_recovered(work, tmp_path):
     assert receipt['new_version'] == judge.read_store(store)[1][-1]
 
 
+def test_another_edit_with_the_same_candidate_is_not_taken_for_this_one(work):
+    """Two edit ids ask for the same change on the same base, so their candidates hash the same. The first lands and
+    a later edit moves the gain on. Committing the second then fails its version check, and the revision the first
+    one wrote is not this edit's: it is rejected, never reported as committed at the old revision."""
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    first, second, third, fourth = (intent(initial, 'set_clip', {'clip_id': 'c2', 'gain_db': -3},
+                                           edit_id=f'edit-twin-000{n}') for n in (1, 2, 4, 5))
+    proposals = [channel.propose(store, want, lease, TOOLS) for want in (first, second, third, fourth)]
+    assert len({proposal['candidate']['sha256'] for proposal in proposals}) == 1
+    assert channel.commit(store, first['edit_id'], lease, TOOLS)['outcome'] == 'committed'
+    head = judge.read_store(store)[1][-1]
+    later = channel.submit(store, intent(initial, 'set_clip', {'clip_id': 'c2', 'gain_db': -6}, base_version=head,
+                                         edit_id='edit-twin-0003'), lease, TOOLS)
+    assert later['outcome'] == 'committed', later.get('rejection')
+    receipt = channel.commit(store, second['edit_id'], lease, TOOLS)
+    assert receipt['outcome'] == 'rejected', receipt
+    assert receipt['rejection']['code'] in ('WORK_VERSION_CONFLICT', 'CANDIDATE_BASE_CONFLICT')
+    assert receipt['readback']['status'] == 'verified' and conforms('write-receipt', receipt)
+    assert sequence(store) == initial['head_sequence'] + 2
+    # The same holds for a twin whose commit had crashed half way and is resumed, and for one that is discarded.
+    ledger = sqlite3.connect(str(channel.channel_dir(store) / 'ledger.sqlite3'))
+    ledger.execute("UPDATE edits SET state='committing' WHERE edit_id=?", (third['edit_id'],))
+    ledger.commit()
+    ledger.close()
+    resumed = channel.commit(store, third['edit_id'], lease, TOOLS)
+    assert resumed['outcome'] == 'rejected' and resumed['readback']['status'] == 'verified', resumed
+    assert sequence(store) == initial['head_sequence'] + 2
+    dropped = channel.discard(store, fourth['edit_id'], lease)
+    assert dropped['readback']['status'] == 'verified', dropped['readback']
+
+
 @pytest.mark.parametrize('order', ['retry-lands-first', 'retry-conflicts-after-landing'])
 def test_overlapping_commits_of_one_edit_record_one_committed_edit(work, monkeypatch, order):
     """A client retries commit while the first call is still running. Whichever store write loses the race fails

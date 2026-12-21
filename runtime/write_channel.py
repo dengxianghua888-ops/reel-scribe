@@ -282,8 +282,13 @@ def read_revision(store, sequence):
     return _read(store, sequence)
 
 
-def _landed(store, candidate_sha):
-    """A revision committed from this candidate, if one exists (recovery after a crash)."""
+def _landed(store, candidate):
+    """A revision committed from this edit's own candidate, if one exists (recovery after a crash).
+
+    Matched on the whole candidate reference: two edits that ask for the same change on the same base write
+    identical candidate bytes, but each under its own edit folder, so the hash alone would take another
+    edit's revision for this one."""
+    want = (str(Path(candidate['path']).resolve()), candidate['sha256'])
     try:
         db = work_ops.connect(str(store))
         try:
@@ -294,8 +299,8 @@ def _landed(store, candidate_sha):
     except sqlite3.OperationalError as exc:
         raise ChannelError('WORK_BUSY: ' + str(exc)) from exc
     for row in rows:
-        extra = json.loads(row['extra'])
-        if (extra.get('candidate') or {}).get('sha256') == candidate_sha:
+        landed = json.loads(row['extra']).get('candidate') or {}
+        if isinstance(landed.get('path'), str) and (str(Path(landed['path']).resolve()), landed.get('sha256')) == want:
             return row['sequence'], row['version']
     return None
 
@@ -741,6 +746,27 @@ def _trim_words(doc, p, transcript, digest, store=None):
                                             'kept': kept}, 'word_times': times, 'checks': extra_checks}
 
 
+def _retarget_color(doc, parts_of, extra_checks):
+    """Point explicit color targets (grades and protections) at what is left of each clip: every kept part of a
+    split clip, nothing of a removed one. A grade names whole clips, so without this the parts after a cut would
+    silently lose it. parts_of: {old clip id: [new clip ids]}. Refuses when a target list would be left empty."""
+    color, moved = doc.get('color') or {}, []
+    for kind in ('grades', 'protections'):
+        for key, spec in sorted((color.get(kind) or {}).items()):
+            targets = spec.get('targets')
+            if not isinstance(targets, list) or not any(t in parts_of for t in targets):
+                continue
+            new = list(dict.fromkeys(n for t in targets for n in parts_of.get(t, [t])))
+            if not new:
+                raise Rejection('COLOR_TARGETS_REMOVED', [f'color.{kind}.{key}'],
+                                ['这条调色或色彩保护只作用在要删的片段上：先改它的目标，或请用户确认'])
+            if new != targets:
+                spec['targets'] = new
+                moved.append(f'color.{kind}.{key}: ' + '、'.join(new))
+    if moved:
+        extra_checks.append({'name': 'color-targets', 'status': 'pass', 'detail': '；'.join(moved)})
+
+
 def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
     """Replace each rebuilt clip by its kept parts; re-anchor captions, anchored sound and visual layers to
     the part they now start in, and shorten a caption or visual layer wherever a cut falls inside its span, also
@@ -764,6 +790,7 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
             ids_here.append(part_id)
             new_clips.append({**clip, 'id': part_id, 'start': _out(a), 'end': _out(b)})
         renamed[clip['id']] = (ids_here, parts, _f(clip['start']), _f(clip['end']))
+    _retarget_color(doc, {old: ids_here for old, (ids_here, *_) in renamed.items()}, extra_checks)
     old_spans, _ = timeline_spans(doc, rendered=True)
     doc['plan']['clips'] = new_clips
     fps = _fps(doc)
@@ -1001,7 +1028,7 @@ def _restore_words(doc, p, transcript):
         if not found:
             raise Rejection('RESTORE_LOCATION_UNKNOWN', [wid], ['这个词不在两段相邻片段的切口里：用 insert 放回这段'])
         pairs.setdefault(found[0], []).append(wid)
-    restored, into = [], {}
+    restored, into, color_moves = [], {}, []
     old_spans, _ = timeline_spans(doc, rendered=True)
     original = {c['id']: _f(c['start']) for c in clips}
     for index in sorted(pairs, reverse=True):
@@ -1013,6 +1040,11 @@ def _restore_words(doc, p, transcript):
                             ['把同一切口里的词一起恢复：' + '、'.join(gap), '恢复后再删掉不要的词'])
         if left.get('gain_db') != right.get('gain_db') or bool(left.get('mute')) != bool(right.get('mute')):
             raise Rejection('RESTORE_PARTS_DIFFER', ['clips.' + left['id'], 'clips.' + right['id']], ['先把两段的音量与静音设成一致'])
+        for kind in ('grades', 'protections'):  # a grade names whole clips: the joined clip is graded as one
+            for key, spec in sorted(((doc.get('color') or {}).get(kind) or {}).items()):
+                if isinstance(spec.get('targets'), list) and (left['id'] in spec['targets']) != (right['id'] in spec['targets']):
+                    raise Rejection('RESTORE_PARTS_DIFFER', [f'color.{kind}.{key}'], ['先让两段的调色与色彩保护目标一致'])
+        _retarget_color(doc, {right['id']: [left['id']]}, color_moves)
         left['end'] = right['end']
         into[right['id']] = left['id']
         del clips[index + 1]
@@ -1020,6 +1052,7 @@ def _restore_words(doc, p, transcript):
     _rejoin_overlays(doc, order, into, original, old_spans)
     touched = sorted({order[i] for i in pairs} | {order[i + 1] for i in pairs})
     checks = [{'name': 'caption-text', 'status': 'not-run', 'detail': '字幕文字不会自动补回恢复的词；需要时用 edit_caption'}]
+    checks += color_moves
     times = [{'id': w['id'], 'start': w['start'], 'end': w['end']} for w in words if w['id'] in set(restored)]
     return touched, min(pairs), {'word_edit': {'source_sha256': transcript['source']['sha256'], 'restored': sorted(restored),
                                               'kept': []}, 'word_times': times, 'checks': checks}
@@ -1604,6 +1637,8 @@ def _build(store, intent, digest, head, tools, folder):
              **({'visual_ids': visual_ids} if visual_ids else {}), **({'grade_ids': grade_ids} if grade_ids else {}),
              **({k: True for k, flag in (('color_inputs', 'color_inputs_changed'), ('color_checks', 'color_checks_changed'),
                                          ('color_texture', 'color_texture_changed')) if wide and dry.get(flag)})}
+    if dry.get('color_checks_changed') and any(c['name'] == 'color-targets' for c in word_checks):
+        scope['color_checks'] = True  # protections followed the clips they name through a cut (_retarget_color)
     folder.mkdir(parents=True, exist_ok=True)
     revise = folder / ('revise-' + secrets.token_hex(4))
     revise.mkdir()
@@ -1649,13 +1684,13 @@ def _receipt(intent, digest, outcome, new_version, diff, readback, checks, start
     return receipt
 
 
-def _rejected(store, intent, digest, rejection, head_version, started, candidate_sha=None):
+def _rejected(store, intent, digest, rejection, head_version, started, candidate=None):
     """A rejected receipt. Readback confirms nothing was written: the head is unchanged, or,
     for a refused commit, no revision carries this edit's candidate."""
     try:
-        if candidate_sha is not None:
+        if candidate is not None:
             readback = ({'status': 'verified', 'method': 'work-version 读回：没有任何版本来自本次候选，本次未写入'}
-                        if _landed(store, candidate_sha) is None else
+                        if _landed(store, candidate) is None else
                         {'status': 'contradiction', 'method': 'work-version 读回',
                          'detail': '提交被拒，但作品中有版本来自本次候选'})
         else:
@@ -1792,7 +1827,7 @@ def commit(store, edit_id, lease_id, tools, author='agent', reader=None, now=Non
         resumed = row['state'] == 'committing'
         db.execute("UPDATE edits SET state='committing', updated_at=? WHERE edit_id=?", (time.time(), edit_id))
     intent, proposal, digest = json.loads(row['intent']), json.loads(row['proposal']), row['intent_digest']
-    landed = _landed(store, proposal['candidate']['sha256']) if resumed else None
+    landed = _landed(store, proposal['candidate']) if resumed else None
     if landed is None:
         folder = channel_dir(store) / 'edits' / _key(edit_id) / ('commit-' + secrets.token_hex(4))
         folder.mkdir(parents=True)
@@ -1813,12 +1848,12 @@ def commit(store, edit_id, lease_id, tools, author='agent', reader=None, now=Non
                 raise ChannelError(str(exc)) from exc
             # An overlapping call for the same edit (a client retry) may have landed this very candidate: then the
             # version moved under us because of the edit itself, and it is committed, not rejected.
-            landed = _landed(store, proposal['candidate']['sha256'])
+            landed = _landed(store, proposal['candidate'])
             if landed is None:
                 relax = (['重读作品，基于新版本用新的 edit_id 重提'] if code in ('WORK_VERSION_CONFLICT', 'CANDIDATE_BASE_CONFLICT')
                          else ['按报错修正意图后用新的 edit_id 重提'])
                 receipt = _rejected(store, intent, digest, Rejection(code, [str(exc)], relax, proposal['checks']),
-                                    proposal['base_version'], started, candidate_sha=proposal['candidate']['sha256'])
+                                    proposal['base_version'], started, candidate=proposal['candidate'])
                 with _txn(store) as db:
                     settled = _settled(db, edit_id)
                     if settled is None:
@@ -1862,7 +1897,7 @@ def discard(store, edit_id, lease_id, now=None):
         if row['state'] == 'rejected':
             return json.loads(row['receipt'])
         intent, proposal = json.loads(row['intent']), json.loads(row['proposal'])
-        landed = _landed(store, proposal['candidate']['sha256'])
+        landed = _landed(store, proposal['candidate'])
         readback = ({'status': 'verified', 'method': 'work-version 读回：没有任何版本来自本次候选，作品未改动'}
                     if landed is None else
                     {'status': 'contradiction', 'method': 'work-version 读回', 'detail': '候选已丢弃，但作品中有版本来自它'})

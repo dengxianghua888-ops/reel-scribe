@@ -56,6 +56,21 @@ def by_signal(plan):
     return {e['signal_id']: e for e in plan['events']}
 
 
+def test_a_profile_of_other_bytes_under_the_same_source_id_is_refused():
+    """Signals are placed by source id and time. A profile built from another recording that happens to share the
+    id would put its claims on this footage; where both sides know the byte hash, they must agree."""
+    profile = copy.deepcopy(PROFILE)
+    profile['sources'][0]['identity'] = {'sha256': 'a' * 64}
+    other = [{**seg, 'source_sha256': 'b' * 64} for seg in EDIT_MAP]
+    with pytest.raises(spc.PackError, match='PROFILE_SOURCE_MISMATCH: src-main'):
+        spc.compile_pack('speech-spec-redline', profile, other, 1920, 1080)
+    same = [{**seg, 'source_sha256': 'a' * 64} for seg in EDIT_MAP]
+    assert spc.compile_pack('speech-spec-redline', profile, same, 1920, 1080)['events']
+    unhashed = copy.deepcopy(profile)  # a host asset id without a byte hash cannot be compared, and is not refused
+    unhashed['sources'][0]['identity'] = {'host_asset_id': 'asset-1', 'host_revision': '3', 'bytes_hash_unknown': True}
+    assert spc.compile_pack('speech-spec-redline', unhashed, other, 1920, 1080)['events']
+
+
 # ---------------------------------------------------------------- packs
 
 @pytest.mark.parametrize('pack', PACKS)

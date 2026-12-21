@@ -99,6 +99,14 @@ def session(media, tmp_path, request):
                                                'anchor_clip_id': 'c1', 'offset_frames': 115, 'duration_frames': 5,
                                                'rect': [0, 0, 64, 36], 'opacity': 1, 'z': 1, 'allow_upscale': False,
                                                'input_color': 'bt709-sdr-limited'}}
+    if settings.get('graded'):  # a manual grade and a protected region on c1 alone, as a colourist would set them
+        document['color'] = {'schema': 'work-color/1',
+                             'inputs': {'talk': {'space': 'bt709-sdr', 'range': 'limited', 'basis': 'caller-declared'}},
+                             'grades': {'warm': {'targets': ['c1'], 'interpretation': 'bt709-sdr-display', 'lut_size': 33,
+                                                 'ops': [{'type': 'exposure', 'stops': 0.5}]}},
+                             'order': ['warm'],
+                             'protections': {'face': {'kind': 'region', 'targets': ['c1'], 'box': [0.1, 0.1, 0.9, 0.9],
+                                                      'max_median_delta_e2000': 2.0, 'action': 'fail'}}}
     if settings.get('existing_suffix'):
         document['plan']['clips'][0]['end'] = 5.5
         document['plan']['clips'].append({'id': 'c1-2', 'source_id': 'talk', 'start': 5.55, 'end': 6, 'gain_db': 0})
@@ -205,6 +213,52 @@ def test_restoring_words_brings_a_visual_layer_back_onto_the_rejoined_clip(sessi
     assert [(c['id'], c['start'], c['end']) for c in document['plan']['clips']] == [('c1', 0, 6)]
     layer = document['visual_layers']['inset']
     assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 115, 5)
+
+
+@pytest.mark.parametrize('session', [{'graded': True}], indirect=True)
+def test_a_grade_on_a_split_clip_covers_every_part_that_is_left(session):
+    """A grade and a protection name whole clips. Cutting c1 leaves c1, c1-2 and c1-3: all three are what is left of
+    the graded clip, so all three stay graded and checked; restoring the cuts joins them back under one name."""
+    import work_color
+    head(session)
+    cut = trim(session, ['w2'])
+    assert cut['status'] == 'COMMITTED', cut
+    ranges = [{'source_id': 'talk', 'start': 3.5, 'end': 3.7}]
+    removed = call(session, 'edit_apply', op='remove_ranges', params={'ranges': ranges})['receipt']
+    assert removed['outcome'] == 'committed', removed
+    doc = head(session)
+    parts = [c['id'] for c in doc['plan']['clips']]
+    assert len(parts) == 3
+    assert doc['color']['grades']['warm']['targets'] == parts
+    assert doc['color']['protections']['face']['targets'] == parts
+    norm = runtime.normalize_plan(doc['plan'], runtime.Tools())
+    total = norm['clips'][-1]['output_end_frame']
+    assert work_color.frame_ranges(norm, set(doc['color']['grades']['warm']['targets'])) == [[0, total]]
+    assert any(c['name'] == 'color-targets' for c in removed['checks'])
+    restored = call(session, 'edit_apply', op='restore_words', params={'transcript': 'talk.words.json', 'word_ids': ['w2']})
+    assert restored['status'] == 'COMMITTED', restored
+    doc = head(session)
+    assert doc['color']['grades']['warm']['targets'] == [c['id'] for c in doc['plan']['clips']]
+    assert doc['color']['protections']['face']['targets'] == [c['id'] for c in doc['plan']['clips']]
+
+
+@pytest.mark.parametrize('session', [{'graded': True}], indirect=True)
+def test_restoring_a_cut_between_a_graded_and_an_ungraded_part_is_refused(session):
+    """When only one side of a cut is graded, the rejoined clip cannot be graded as both: refuse."""
+    import write_channel
+    head(session)
+    assert trim(session, ['w2'])['status'] == 'COMMITTED'
+    doc = head(session)
+    ws = Path(doc['plan']['sources']['talk']['path']).parents[1]
+    first = doc['plan']['clips'][0]['id']
+    for kind, key in (('grades', 'warm'), ('protections', 'face')):
+        changed = json.loads(json.dumps(doc))
+        changed['color'][kind][key]['targets'] = [first]
+        words = json.loads((ws / 'talk.words.json').read_text(encoding='utf-8'))
+        with pytest.raises(write_channel.Rejection) as refused:
+            write_channel.compile_intent({'op': 'restore_words', 'params': {'transcript': 'talk.words.json', 'word_ids': ['w2']}},
+                                         changed, ws / 'talk.sqlite3', 'digest', transcript=words)
+        assert (refused.value.code, refused.value.conflicts) == ('RESTORE_PARTS_DIFFER', [f'color.{kind}.{key}'])
 
 
 @pytest.mark.parametrize('session', [{'existing_suffix': True}], indirect=True)
