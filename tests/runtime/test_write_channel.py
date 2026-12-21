@@ -366,6 +366,38 @@ def test_crash_between_store_commit_and_ledger_is_recovered(work, tmp_path):
     assert receipt['new_version'] == judge.read_store(store)[1][-1]
 
 
+@pytest.mark.parametrize('order', ['retry-lands-first', 'retry-conflicts-after-landing'])
+def test_overlapping_commits_of_one_edit_record_one_committed_edit(work, monkeypatch, order):
+    """A client retries commit while the first call is still running. Whichever store write loses the race fails
+    its version check because of the edit itself; that is not a rejection, and it never overwrites the record."""
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    want = intent_for('T01', initial)
+    channel.propose(store, want, lease, TOOLS)
+    real, calls, retried = channel.work_ops.work_version, [], {}
+
+    def interleaved(request, folder, tools):
+        calls.append(request['expected_version'])
+        if len(calls) == 1 and order == 'retry-lands-first':  # the retry runs to the end before the first writes
+            retried['receipt'] = channel.commit(store, want['edit_id'], lease, TOOLS)
+        if len(calls) == 1 and order == 'retry-conflicts-after-landing':
+            state = real(request, folder, tools)  # the first lands; the retry already looked and found nothing
+            retried['receipt'] = channel.commit(store, want['edit_id'], lease, TOOLS)
+            return state
+        return real(request, folder, tools)
+
+    monkeypatch.setattr(channel, '_landed', lambda store, sha, real_landed=channel._landed:
+                        None if len(calls) == 1 and not retried else real_landed(store, sha))
+    monkeypatch.setattr(channel.work_ops, 'work_version', interleaved)
+    first = channel.commit(store, want['edit_id'], lease, TOOLS)
+    assert len(calls) == 2
+    outcomes = {first['outcome'], retried['receipt']['outcome']}
+    assert outcomes == {'committed', 'replayed'}, (first, retried['receipt'])
+    assert first['new_version'] == retried['receipt']['new_version'] == judge.read_store(store)[1][-1]
+    assert sequence(store) == initial['head_sequence'] + 1
+    assert channel.commit(store, want['edit_id'], lease, TOOLS)['outcome'] == 'replayed'
+
+
 def test_trim_and_insert_keep_anchored_material_on_its_picture(work):
     store, initial = work
     lease = channel.open_lease(store, 'test-host')['lease_id']

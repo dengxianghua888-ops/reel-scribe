@@ -17,8 +17,8 @@ Two steps, both written before any outcome is seen:
    activity in at least 60% of one-second windows (see `speech_share`). Openings that fail stay in the lock, marked, and are
    not used as E6 units.
 
-  python3 evals/materials/select.py shortlist --registry evals/materials/registry.json --tag E6-R0.11 --per-source 40
-  python3 evals/materials/select.py verify --lock evals/materials/materials.lock.json --cache ~/eval-media
+  python3 evals/materials/select_materials.py shortlist --registry evals/materials/registry.json --tag E6-R0.11 --per-source 40
+  python3 evals/materials/select_materials.py verify --lock evals/materials/materials.lock.json --cache ~/eval-media
 """
 import argparse
 import csv

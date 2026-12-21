@@ -6,6 +6,7 @@ ResourceWarning, but CI runs 3.12, so the rule is checked in the source.
 """
 from pathlib import Path
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 CALL = re.compile(r'\bconnect\(')
@@ -41,3 +42,13 @@ def test_tests_close_their_sqlite_connections():
         for number in offenders(path.read_text(encoding='utf-8')):
             found.append(f'{path.relative_to(ROOT)}:{number}')
     assert not found, 'bind the connection and close it, or use `with closing(connect(...)) as db, db:` at ' + ', '.join(found)
+
+
+def test_no_script_shadows_a_standard_library_module():
+    """A script's own folder comes first on sys.path, so a file named like a standard-library module that the
+    interpreter does not build in (select on pyenv builds, for one) is imported in its place: subprocess imports
+    selectors, which imports select, and the script fails before it parses its arguments."""
+    skip = {'node_modules', '.git', '.venv'}
+    found = sorted(str(p.relative_to(ROOT)) for p in ROOT.rglob('*.py')
+                   if p.stem in sys.stdlib_module_names and not skip & set(p.relative_to(ROOT).parts))
+    assert found == [], found

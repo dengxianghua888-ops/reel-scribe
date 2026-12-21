@@ -327,7 +327,7 @@ def main(argv=None):
             lock_path = Path(args.lock)
             lock = json.loads(lock_path.read_text(encoding='utf-8')) if lock_path.is_file() else {'schema': 'material-lock/1', 'files': []}
             have = {f['id'] for f in lock['files']}
-            # the shortlist (evals/materials/select.py) decides which candidates and in what order
+            # the shortlist (evals/materials/select_materials.py) decides which candidates and in what order
             chosen = sorted((e for e in registry['candidates'] if e.get('licence', {}).get('allowed')
                              and (e.get('shortlist') or {}).get('tag') == args.use), key=lambda e: e['shortlist']['rank'])
             for entry in chosen[:args.limit]:

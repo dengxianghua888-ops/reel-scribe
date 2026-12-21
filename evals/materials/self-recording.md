@@ -64,7 +64,7 @@ R0.16 素材准备的结果出来后，各包还缺多少条会写在 09 章 §�
 
 ### 6. 撤回同意
 
-有人撤回同意时，运行 `withdraw`。它会删去私有锁副本里的记录、首段，以及准备输出与成片目录里以该编号命名的文件夹。原始文件和同意书由组织者删除或按同意书处理。
+有人撤回同意时，运行 `withdraw`。它会删去私有锁副本里的记录、首段，以及 `--derived` 各目录下（任意深度）以该编号命名的文件夹：准备输出、`arms.py` 成片目录，以及 B1-A 批跑以任务名 `e6-b1a-<编号>` 命名的运行目录和任务单。仍提到该编号的汇总文件（`prepared.json`、`materials.json`、`arms.sh`、`manifest.json`、`runs.jsonl` 等）列在输出的 `still_naming_it` 里，由组织者去掉该素材后重新生成。原始文件和同意书由组织者删除或按同意书处理。
 
 ## 二、录制要求（转发给录制者）
 
@@ -152,10 +152,10 @@ python3 evals/materials/self_recorded.py intake --dir ~/eval-media/self --sheet 
     --cache ~/eval-media --lock ~/eval-media/private-materials.lock.json
 
 # 之后与公开素材相同：核对正脸与人声、人物核对、重算单元、核对计数
-python3 evals/materials/select.py verify --lock ~/eval-media/private-materials.lock.json --cache ~/eval-media
-python3 evals/materials/select.py review-sheet --lock ~/eval-media/private-materials.lock.json --cache ~/eval-media --out ~/eval-media/review
-python3 evals/materials/select.py apply-review --lock ~/eval-media/private-materials.lock.json --csv ~/eval-media/review/review.csv
-python3 evals/materials/select.py units --lock ~/eval-media/private-materials.lock.json
+python3 evals/materials/select_materials.py verify --lock ~/eval-media/private-materials.lock.json --cache ~/eval-media
+python3 evals/materials/select_materials.py review-sheet --lock ~/eval-media/private-materials.lock.json --cache ~/eval-media --out ~/eval-media/review
+python3 evals/materials/select_materials.py apply-review --lock ~/eval-media/private-materials.lock.json --csv ~/eval-media/review/review.csv
+python3 evals/materials/select_materials.py units --lock ~/eval-media/private-materials.lock.json
 
 # 撤回同意
 python3 evals/materials/self_recorded.py withdraw --consent-ref SR-007 --cache ~/eval-media \

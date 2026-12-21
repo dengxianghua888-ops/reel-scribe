@@ -6,7 +6,7 @@ evals/e7/inject.py
 evals/e7/score.py
 evals/harness/run.py
 evals/materials/fetch.py
-evals/materials/select.py
+evals/materials/select_materials.py
 evals/routing/annotate.py
 evals/tasks/e2-revision/judge.py
 evals/tasks/e2-revision/setup_state.py

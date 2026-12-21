@@ -210,3 +210,13 @@ def test_edit_map_from_a_work_document():
                     'clips': [{'source_id': 'src-main', 'start': '0', 'end': '42'},
                               {'source_id': 'src-main', 'start': '48', 'end': '60'}]}}
     assert spc.edit_map_from_document(doc) == [{**seg, 'source_sha256': 'a' * 64} for seg in EDIT_MAP]
+    assert spc.edit_map_from_document({'plan': {**doc['plan'], 'fps': '25'}}) == spc.edit_map_from_document(doc)
+
+
+def test_edit_map_positions_are_whole_output_frames():
+    """Sixty 0.51 s clips at 25 fps render as 13 frames each: the 60th starts at 30.68 s, not 30.09 s, and a signal
+    one second into it must be placed one second into the rendered clip."""
+    doc = {'plan': {'fps': '25', 'sources': {'s': {'sha256': 'b' * 64}},
+                    'clips': [{'source_id': 's', 'start': 0, 'end': 0.51} for _ in range(60)]}}
+    edit_map = spc.edit_map_from_document(doc)
+    assert edit_map[59]['output_start_ms'] == 30680 and edit_map[1]['output_start_ms'] == 520

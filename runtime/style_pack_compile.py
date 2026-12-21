@@ -115,14 +115,17 @@ def _component_digest(ref, root):
 
 def edit_map_from_document(document):
     """Kept source ranges in output order from a Work document: clips play back to back. Each range names the
-    digest of the media it cuts from, so a plan compiled for other bytes under the same source id is stale."""
+    digest of the media it cuts from, so a plan compiled for other bytes under the same source id is stale.
+    With the Work's frame rate, each clip lasts a whole number of output frames, rounded as the renderer rounds
+    it (editing_runtime.normalize_plan), so output positions follow the rendered picture."""
     sources = document['plan'].get('sources', {})
+    fps = Fraction(str(document['plan']['fps'])) if document['plan'].get('fps') is not None else None
     out, cursor = [], Fraction(0)
     for clip in document['plan']['clips']:
         start, end = Fraction(str(clip['start'])), Fraction(str(clip['end']))
         out.append({'source_id': clip['source_id'], 'source_sha256': sources.get(clip['source_id'], {}).get('sha256'),
                     'source_range_ms': [round(start * 1000), round(end * 1000)], 'output_start_ms': round(cursor * 1000)})
-        cursor += end - start
+        cursor += (end - start) if fps is None else Fraction(round((end - start) * fps)) / fps
     return out
 
 

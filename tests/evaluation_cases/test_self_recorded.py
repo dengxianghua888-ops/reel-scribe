@@ -21,7 +21,7 @@ def _load(name, path):
 
 
 self_recorded = _load('materials_self_recorded', ROOT / 'evals' / 'materials' / 'self_recorded.py')
-select = _load('materials_select_for_self', ROOT / 'evals' / 'materials' / 'select.py')
+select = _load('materials_select_for_self', ROOT / 'evals' / 'materials' / 'select_materials.py')
 needs_ffmpeg = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='ffmpeg required')
 
 ROW = {'script': '观点主张', 'gender': '女', 'age': '30-44', 'topic': '观点', 'recording': '安静室内'}
@@ -96,9 +96,20 @@ def test_intake_cuts_the_opening_and_keeps_no_file_name(tmp_path):
     # withdrawal removes the entry, the opening and the derived folder
     derived = tmp_path / 'prepared'
     (derived / 'self-sr-002').mkdir(parents=True)
-    out = self_recorded.withdraw(lock, 'SR-002', cache, [derived])
+    b1a = tmp_path / 'runs-E6' / 'b1a'  # b1a.py --out, then run.py --out <that>/runs
+    for repeat in ('r1', 'r2'):
+        (b1a / 'runs' / 'runs' / 'e6-b1a-self-sr-002' / 'B1-A' / repeat / 'work').mkdir(parents=True)
+    (b1a / 'runs' / 'runs' / 'e6-b1a-self-sr-001' / 'B1-A' / 'r1' / 'work').mkdir(parents=True)
+    (b1a / 'e6-b1a-self-sr-002.task.json').write_text('{}')
+    (b1a / 'e6-b1a-self-sr-001.task.json').write_text('{}')
+    (b1a / 'manifest.json').write_text('{"tasks": [{"id": "e6-b1a-self-sr-001"}, {"id": "e6-b1a-self-sr-002"}]}')
+    out = self_recorded.withdraw(lock, 'SR-002', cache, [derived, tmp_path / 'runs-E6'])
     assert out['withdrawn'] == 'self-sr-002' and [f['id'] for f in lock['files']] == ['commons-1', 'self-sr-001']
     assert not (cache / 'self-sr-002.open60.mp4').exists() and not (derived / 'self-sr-002').exists()
+    assert not (b1a / 'runs' / 'runs' / 'e6-b1a-self-sr-002').exists() and not (b1a / 'e6-b1a-self-sr-002.task.json').exists()
+    assert (b1a / 'runs' / 'runs' / 'e6-b1a-self-sr-001' / 'B1-A' / 'r1' / 'work').is_dir()
+    assert (b1a / 'e6-b1a-self-sr-001.task.json').is_file()
+    assert out['still_naming_it'] == [str((b1a / 'manifest.json').resolve())]
     with pytest.raises(self_recorded.IntakeError, match='WITHDRAW_UNKNOWN'):
         self_recorded.withdraw(lock, 'SR-002', cache)
 

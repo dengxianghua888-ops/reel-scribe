@@ -49,7 +49,7 @@ def counts(root=ROOT):
         values['materials.lock-files'] = len(lock['files'])
         values['materials.verified'] = sum(bool(f.get('verified', {}).get('ok')) for f in lock['files'])
         values['materials.e6-units'] = sum('unit' in f.get('e6', {}) for f in lock['files'])
-        select = _load('count_select', materials / 'select.py')
+        select = _load('count_select', materials / 'select_materials.py')
         values['materials.e6-units-source-rules'] = select.units(copy.deepcopy(lock))['units']
     return values
 

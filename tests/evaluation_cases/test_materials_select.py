@@ -1,4 +1,4 @@
-"""evals/materials/select.py: the shortlist rules for E6 R0.11 and the speech check on openings."""
+"""evals/materials/select_materials.py: the shortlist rules for E6 R0.11 and the speech check on openings."""
 import importlib.util
 from pathlib import Path
 import shutil
@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('materials_select', ROOT / 'evals' / 'materials' / 'select.py')
+spec = importlib.util.spec_from_file_location('materials_select', ROOT / 'evals' / 'materials' / 'select_materials.py')
 select = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(select)
 

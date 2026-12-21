@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """E6 material preparation: from an R0.11 opening to a Work, a material profile and the pack assignment.
 
-For every E6 unit in the material lock (evals/materials/select.py units) this builds what arms.py
+For every E6 unit in the material lock (evals/materials/select_materials.py units) this builds what arms.py
 and b1a.py take as input. Steps, each resumable and run on the machine that holds the media:
 
   locks       ASR model and environment locks (local-asr-model/1, asr-environment/1) for the

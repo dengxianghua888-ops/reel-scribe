@@ -1,6 +1,6 @@
 {
  "schema": "material-registry/1",
- "note": "候选素材；许可以 fetch.py check 的结果为准，E6 短名单按 select.py 的规则（evals/resources.md §四），媒体不进仓库。2026-12-06 在云端会话中遍历下列分类。",
+ "note": "候选素材；许可以 fetch.py check 的结果为准，E6 短名单按 select_materials.py 的规则（evals/resources.md §四），媒体不进仓库。2026-12-06 在云端会话中遍历下列分类。",
  "discover": [
   {
    "category": "Category:COSCUP 2022",

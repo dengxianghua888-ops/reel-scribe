@@ -2,14 +2,14 @@
 """E6 supplement channel 2 (evals/resources.md §四, R0.17): self-recorded talks, made with a signed recording consent.
 
 The organiser collects the original files and fills intake.csv, one row per person. This script cuts the same
-60-second opening every E6 unit gets and appends the file to the material lock, where `select.py verify`, `units`
+60-second opening every E6 unit gets and appends the file to the material lock, where `select_materials.py verify`, `units`
 and the review flow treat it like any other opening. Recording guide: evals/materials/self-recording.md.
 
 The lock and other self-recording materials must stay outside Git checkouts. A person is known only by the consent code on their signed form (SR-001);
 the lock keeps that code, the SHA-256 and duration of the original, the opening's hash and the coverage tags. The
 original file name and folder are not written anywhere, because file names often carry names. Each consent code
 may have one recording; every recording is its own source, so the one-organisation cap never groups them. A
-recording that failed `select.py verify` may be replaced by a new one under the same code (it keeps its rank);
+recording that failed `select_materials.py verify` may be replaced by a new one under the same code (it keeps its rank);
 `withdraw` removes a person's entry and deletes the opening and any derived folders named on the command line.
 The consent covers E6 only; evals/e7/clips.py skips these entries.
 
@@ -23,6 +23,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -195,26 +196,69 @@ def intake(lock, folder, rows, cache, seconds=60.0, tag='E6-R0.11'):
             'self_recorded_total': len(known) + len(added), 'by_script': by_script}
 
 
+B1A_PREFIX = 'e6-b1a-'  # evals/e6/b1a.py names its task (and so the harness run folder) e6-b1a-<material id>
+LISTING_SUFFIXES = ('.json', '.jsonl', '.sh', '.csv', '.txt')
+
+
+def _named_for(folder, material):
+    """Everything under folder named for the material, at any depth: its prepare and arms.py folders (<id>), the
+    harness run folders of its B1-A task (runs/e6-b1a-<id>/B1-A/r<n>/work) and the B1-A task spec. Symbolic links
+    are matched by name but not followed."""
+    dirs, files = {material, B1A_PREFIX + material}, {B1A_PREFIX + material + '.task.json'}
+    found = []
+    for root, subdirs, names in os.walk(folder):
+        here = Path(root)
+        for name in list(subdirs):
+            if name in dirs:
+                found.append(here / name)
+                subdirs.remove(name)
+        found.extend(here / name for name in names if name in files or name in dirs)
+    return found
+
+
+def _listings_naming(folder, material):
+    """Batch listings that still name the material (prepared.json, materials.json, arms.sh, manifest.json,
+    runs.jsonl ...): they cover several materials, so they are rebuilt without it rather than edited here."""
+    out = []
+    for root, _, names in os.walk(folder):
+        for name in names:
+            path = Path(root) / name
+            if path.suffix in LISTING_SUFFIXES and not path.is_symlink():
+                try:
+                    if material in path.read_text(encoding='utf-8', errors='replace'):
+                        out.append(str(path))
+                except OSError:
+                    out.append(str(path))
+    return sorted(out)
+
+
 def withdraw(lock, ref, cache, derived=()):
-    """A person withdrew consent: drop their lock entry, delete the opening, and delete <dir>/<id> under each derived
-    directory (prepare output, E6 runs). The original recording and the signed form stay with the organiser."""
+    """A person withdrew consent: drop their lock entry, delete the opening, and delete what each derived directory
+    (prepare output, E6 runs, B1-A batch) holds for that material: folders named by its id or by its B1-A task
+    (e6-b1a-<id>) at any depth, and the B1-A task spec. Batch listings that still name it are reported for
+    rebuilding. The original recording and the signed form stay with the organiser."""
     entry = next((f for f in lock['files'] if f.get('channel') == CHANNEL and f['licence'].get('consent_ref') == ref), None)
     if entry is None:
         raise IntakeError(f'WITHDRAW_UNKNOWN: {ref} is not in the lock')
     opening = private_path(private_path(cache, '--cache') / entry['segment']['file'], 'opening')
-    targets = [private_path(private_path(folder, '--derived') / entry['id'], 'derived output')
-               for folder in derived]
+    folders = [private_path(folder, '--derived') for folder in derived]
+    targets = [target for folder in folders if folder.is_dir() for target in _named_for(folder, entry['id'])]
     lock['files'].remove(entry)
     deleted = []
     if opening.is_file():
         opening.unlink()
         deleted.append(opening.name)
     for target in targets:
-        if target.is_dir():
+        if target.is_dir() and not target.is_symlink():
             shutil.rmtree(target)
-            deleted.append(str(target))
-    return {'withdrawn': entry['id'], 'deleted': deleted,
-            'still_to_do': 'the organiser deletes the original recording; rerun select.py units against the private lock'}
+        else:
+            target.unlink()
+        deleted.append(str(target))
+    listings = [path for folder in folders if folder.is_dir() for path in _listings_naming(folder, entry['id'])]
+    still = 'the organiser deletes the original recording; rerun select_materials.py units against the private lock'
+    if listings:
+        still += '; rebuild the listed batch files without this material (prepare.py, b1a.py, the harness summary)'
+    return {'withdrawn': entry['id'], 'deleted': deleted, 'still_naming_it': listings, 'still_to_do': still}
 
 
 def main(argv=None):

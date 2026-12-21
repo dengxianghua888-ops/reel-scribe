@@ -1640,27 +1640,45 @@ def commit(store, edit_id, lease_id, tools, author='agent', reader=None, now=Non
             code = str(exc).split(':')[0]
             if code in ('WORK_BUSY', 'WORK_LEASE_HELD', 'WORK_LEASE_NOT_ACTIVE', 'WORK_LEASE_UNREADABLE') \
                     or code.startswith('WORK_STORE'):
-                with _txn(store) as db:
-                    db.execute("UPDATE edits SET state='proposed', updated_at=? WHERE edit_id=?", (time.time(), edit_id))
+                with _txn(store) as db:  # a concurrent call may have finished it meanwhile: leave that as it is
+                    db.execute("UPDATE edits SET state='proposed', updated_at=? WHERE edit_id=? AND state='committing'",
+                               (time.time(), edit_id))
                 raise ChannelError(str(exc)) from exc
-            relax = (['重读作品，基于新版本用新的 edit_id 重提'] if code in ('WORK_VERSION_CONFLICT', 'CANDIDATE_BASE_CONFLICT')
-                     else ['按报错修正意图后用新的 edit_id 重提'])
-            receipt = _rejected(store, intent, digest, Rejection(code, [str(exc)], relax, proposal['checks']),
-                                proposal['base_version'], started, candidate_sha=proposal['candidate']['sha256'])
-            with _txn(store) as db:
-                db.execute("UPDATE edits SET state='rejected', receipt=?, updated_at=? WHERE edit_id=?",
-                           (work_ops.canonical(receipt), time.time(), edit_id))
-            return receipt
+            # An overlapping call for the same edit (a client retry) may have landed this very candidate: then the
+            # version moved under us because of the edit itself, and it is committed, not rejected.
+            landed = _landed(store, proposal['candidate']['sha256'])
+            if landed is None:
+                relax = (['重读作品，基于新版本用新的 edit_id 重提'] if code in ('WORK_VERSION_CONFLICT', 'CANDIDATE_BASE_CONFLICT')
+                         else ['按报错修正意图后用新的 edit_id 重提'])
+                receipt = _rejected(store, intent, digest, Rejection(code, [str(exc)], relax, proposal['checks']),
+                                    proposal['base_version'], started, candidate_sha=proposal['candidate']['sha256'])
+                with _txn(store) as db:
+                    settled = _settled(db, edit_id)
+                    if settled is None:
+                        db.execute("UPDATE edits SET state='rejected', receipt=?, updated_at=? WHERE edit_id=?",
+                                   (work_ops.canonical(receipt), time.time(), edit_id))
+                return receipt if settled is None else settled
     sequence, version = landed
     readback = _readback(store, intent, proposal, sequence, version, reader or read_revision)
     checks = proposal['checks'] + [{'name': 'readback', 'status': 'pass' if readback['status'] == 'verified' else 'fail',
                                     **({'detail': readback['detail']} if 'detail' in readback else {})}]
     receipt = _receipt(intent, digest, 'committed', version, proposal['predicted_diff'], readback, checks, started)
     with _txn(store) as db:
+        row = db.execute('SELECT * FROM edits WHERE edit_id=?', (edit_id,)).fetchone()
+        if row['state'] == 'committed':  # an overlapping call recorded it first: one receipt per edit
+            return _replay(row)
         db.execute("UPDATE edits SET state='committed', receipt=?, updated_at=? WHERE edit_id=?",
                    (work_ops.canonical(receipt), time.time(), edit_id))
     runtime.write_json(channel_dir(store) / 'edits' / _key(edit_id) / 'receipt.json', receipt)
     return receipt
+
+
+def _settled(db, edit_id):
+    """The final receipt an overlapping call already recorded for this edit, or None while it is still open."""
+    row = db.execute('SELECT * FROM edits WHERE edit_id=?', (edit_id,)).fetchone()
+    if row['state'] == 'committed':
+        return _replay(row)
+    return json.loads(row['receipt']) if row['state'] == 'rejected' else None
 
 
 def discard(store, edit_id, lease_id, now=None):
