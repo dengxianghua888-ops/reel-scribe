@@ -2,6 +2,7 @@
 
 Standard library only; imports no other runtime module.
 """
+
 import hashlib
 import json
 import math
@@ -54,8 +55,9 @@ def sha256(path):
 
 
 def fingerprint(value):
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
-                                     separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+    ).hexdigest()
 
 
 def number(value, name, minimum=None):
@@ -68,8 +70,12 @@ def number(value, name, minimum=None):
 def exact_keys(obj, allowed, required=()):
     require(isinstance(obj, dict), 'OBJECT_REQUIRED', retryable=False)
     unknown = sorted(set(obj) - set(allowed))
-    require(not unknown, 'UNKNOWN_FIELDS: ' + ','.join(unknown), retryable=False,
-            details={'fields': unknown, 'allowed': sorted(set(allowed))})
+    require(
+        not unknown,
+        'UNKNOWN_FIELDS: ' + ','.join(unknown),
+        retryable=False,
+        details={'fields': unknown, 'allowed': sorted(set(allowed))},
+    )
     missing = sorted(set(required) - set(obj))
     require(not missing, 'MISSING_FIELDS: ' + ','.join(missing), retryable=False, details={'fields': missing})
 
@@ -98,6 +104,7 @@ def error_detail(exc):
         detail = {'code': 'STORE_' + type(exc).__name__.upper(), 'kind': 'store'}
     elif isinstance(exc, OSError):
         import errno
+
         name = errno.errorcode.get(exc.errno) if exc.errno is not None else None
         detail = {'code': 'OS_' + name if name else 'OS_ERROR', 'kind': 'os'}
     elif isinstance(exc, ValueError):
@@ -120,8 +127,12 @@ def write_json(path, value):
 def source(ref, hash_required=True):
     exact_keys(ref, ['path', 'sha256'], ['path', 'sha256'] if hash_required else ['path'])
     if hash_required or 'sha256' in ref:
-        require(isinstance(ref.get('sha256'), str) and bool(re.fullmatch('[0-9a-f]{64}', ref['sha256'])), 'SHA256_REQUIRED',
-                retryable=False, hint='Give the lowercase hexadecimal SHA-256 of the file bytes.')
+        require(
+            isinstance(ref.get('sha256'), str) and bool(re.fullmatch('[0-9a-f]{64}', ref['sha256'])),
+            'SHA256_REQUIRED',
+            retryable=False,
+            hint='Give the lowercase hexadecimal SHA-256 of the file bytes.',
+        )
     require(isinstance(ref['path'], str) and bool(ref['path']), 'SOURCE_PATH_REQUIRED', retryable=False)
     p = Path(ref['path']).expanduser()
     require(p.is_absolute(), 'ABSOLUTE_SOURCE_PATH_REQUIRED', retryable=False)
@@ -146,8 +157,7 @@ def verified_json(ref, label, limit=VERIFIED_JSON_LIMIT):
     with open(artifact['path'], 'rb') as stream:
         payload = stream.read(limit + 1)
     require(len(payload) <= limit, label + '_FILE_TOO_LARGE')
-    require(hashlib.sha256(payload).hexdigest() == artifact['sha256'],
-            'SOURCE_HASH_MISMATCH: ' + artifact['path'])
+    require(hashlib.sha256(payload).hexdigest() == artifact['sha256'], 'SOURCE_HASH_MISMATCH: ' + artifact['path'])
     artifact['bytes'] = len(payload)
     try:
         data = json.loads(payload.decode('utf-8'))

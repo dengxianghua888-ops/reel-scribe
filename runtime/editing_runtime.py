@@ -10,6 +10,7 @@ that import no operation module: contract_core, process_core, media_tools,
 timeline_render and caption_core. Their names are re-exported here so existing
 ``from editing_runtime import ...`` paths keep working.
 """
+
 import argparse
 import importlib.util
 import json
@@ -19,17 +20,55 @@ import sys
 import time
 import traceback
 
-from contract_core import (ContractError, OperationCancelled, VERIFIED_JSON_LIMIT, error_code, error_detail,  # noqa: F401
-                           exact_keys, fingerprint, frame_rate, number, require, sha256, source, span, verified_json,
-                           write_json)
-from process_core import (ACTIVE_BINDING, CLOCK_OBSERVATIONS, RUN_CANCELLATION, RUN_DIRECTORY,  # noqa: F401
-                          RUN_PROGRESS, RUN_TRACE, SUBPROCESS_LOCK_FDS, TOOL_CALLS, TOOL_DIAGNOSTIC_SEQUENCE,
-                          exec_tool, owned_process, spawn_tool)
-from media_tools import (Tools, audio_intersection, require_video_coverage,  # noqa: F401
-                         windowed_mix_clock)
-from timeline_render import (RUBBERBAND_STREAM_SHA256, RUBBERBAND_V4_SHA256, analyze_target_pcm,  # noqa: F401
-                             exec_rubberband, normalize_plan, patch_plan, prepare_rubberband_audio, render,
-                             selected_audio_backend, timeline_render)
+from contract_core import (  # noqa: F401
+    ContractError,
+    OperationCancelled,
+    VERIFIED_JSON_LIMIT,
+    error_code,
+    error_detail,
+    exact_keys,
+    fingerprint,
+    frame_rate,
+    number,
+    require,
+    sha256,
+    source,
+    span,
+    verified_json,
+    write_json,
+)
+from process_core import (  # noqa: F401
+    ACTIVE_BINDING,
+    CLOCK_OBSERVATIONS,
+    RUN_CANCELLATION,
+    RUN_DIRECTORY,
+    RUN_PROGRESS,
+    RUN_TRACE,
+    SUBPROCESS_LOCK_FDS,
+    TOOL_CALLS,
+    TOOL_DIAGNOSTIC_SEQUENCE,
+    exec_tool,
+    owned_process,
+    spawn_tool,
+)
+from media_tools import (  # noqa: F401
+    Tools,
+    audio_intersection,
+    require_video_coverage,
+    windowed_mix_clock,
+)
+from timeline_render import (  # noqa: F401
+    RUBBERBAND_STREAM_SHA256,
+    RUBBERBAND_V4_SHA256,
+    analyze_target_pcm,
+    exec_rubberband,
+    normalize_plan,
+    patch_plan,
+    prepare_rubberband_audio,
+    render,
+    selected_audio_backend,
+    timeline_render,
+)
 from caption_core import caption_ass, caption_burn, map_captions  # noqa: F401
 from media_ops import audio_extract, audio_mix, frame_extract, media_inspect, media_qc, tts_macos  # noqa: F401
 import operations
@@ -43,8 +82,12 @@ def execute(request, directory, tools):
     operation = operations.find(name)
     if operation is None:
         close = operations.nearest(name)
-        raise ContractError('UNSUPPORTED_OPERATION: ' + str(name), retryable=False, details={'nearest': close},
-                            hint='Operation names are listed in runtime/operations.py; nearest: ' + ', '.join(close) + '.')
+        raise ContractError(
+            'UNSUPPORTED_OPERATION: ' + str(name),
+            retryable=False,
+            details={'nearest': close},
+            hint='Operation names are listed in runtime/operations.py; nearest: ' + ', '.join(close) + '.',
+        )
     function = getattr(importlib.import_module(operation.module), operation.function)
     return function(request, directory, tools)
 
@@ -73,6 +116,7 @@ def loaded_runtime_modules(snapshot):
 
 def _utc_now():
     from datetime import datetime, timezone
+
     return datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00', 'Z')
 
 
@@ -89,9 +133,14 @@ def run(request, directory, tools):
     started_at = _utc_now()
     directory.mkdir(parents=True, exist_ok=False)
     write_json(directory / 'request.json', request)
-    receipt = {'schema': 'operation-receipt/1', 'runtime_version': VERSION,
-               'runtime_sha256': sha256(__file__), 'request_sha256': request_sha256,
-               'operation': request.get('operation'), 'started_at': started_at}
+    receipt = {
+        'schema': 'operation-receipt/1',
+        'runtime_version': VERSION,
+        'runtime_sha256': sha256(__file__),
+        'request_sha256': request_sha256,
+        'operation': request.get('operation'),
+        'started_at': started_at,
+    }
     if RUN_TRACE.get() is not None:
         receipt['trace'] = dict(RUN_TRACE.get())
     directory_token = RUN_DIRECTORY.set(directory)
@@ -144,10 +193,17 @@ def run(request, directory, tools):
             receipt['error_detail'] = error_detail(exc)
             receipt['internal_error'] = True
             (directory / 'internal-error-traceback.txt').write_text(traceback.format_exc(), encoding='utf-8')
-        receipt['artifacts'] = [{'path': str(p.relative_to(directory)), 'sha256': sha256(p), 'bytes': p.stat().st_size}
-                                for p in sorted(directory.rglob('*')) if p.is_file()]
-        receipt['tool_calls'] = [dict(call, termination_reason=call['termination_reason'] or 'exit-not-observed')
-                                 if call['exit_code'] is None else call for call in TOOL_CALLS.get()]
+        receipt['artifacts'] = [
+            {'path': str(p.relative_to(directory)), 'sha256': sha256(p), 'bytes': p.stat().st_size}
+            for p in sorted(directory.rglob('*'))
+            if p.is_file()
+        ]
+        receipt['tool_calls'] = [
+            dict(call, termination_reason=call['termination_reason'] or 'exit-not-observed')
+            if call['exit_code'] is None
+            else call
+            for call in TOOL_CALLS.get()
+        ]
         receipt['finished_at'] = _utc_now()
         receipt['elapsed_seconds'] = round(time.monotonic() - started, 6)
         write_json(directory / 'receipt.json', receipt)

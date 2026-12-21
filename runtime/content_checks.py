@@ -19,6 +19,7 @@ or ``not_run`` (always with a reason). They catch defects a program can see:
 None of them says how anything looks or sounds. A passed row means the program found none of the
 defects it measures, nothing more.
 """
+
 from __future__ import annotations
 
 import copy
@@ -32,18 +33,32 @@ from contract_core import ContractError
 
 DEFAULTS = {
     'word_interior_margin_seconds': 0.03,
-    'flash_min_delta': 9.0, 'flash_sandwich_ratio': 0.5, 'flash_max_frames': 2,
-    'black_mean_max': 28.0, 'black_p90_max': 36.0,
-    'click_window_seconds': 0.005, 'click_ratio_min': 6.0, 'click_abs_min': 0.01, 'click_curvature_ratio_min': 3.5,
-    'av_offset_max_seconds': 0.06, 'av_search_seconds': 0.3, 'av_min_clip_seconds': 0.8,
+    'flash_min_delta': 9.0,
+    'flash_sandwich_ratio': 0.5,
+    'flash_max_frames': 2,
+    'black_mean_max': 28.0,
+    'black_p90_max': 36.0,
+    'click_window_seconds': 0.005,
+    'click_ratio_min': 6.0,
+    'click_abs_min': 0.01,
+    'click_curvature_ratio_min': 3.5,
+    'av_offset_max_seconds': 0.06,
+    'av_search_seconds': 0.3,
+    'av_min_clip_seconds': 0.8,
     'av_audio_peak_min': 0.6,
-    'caption_max_cps': 9.0, 'caption_max_cpl': 16, 'caption_safe_margins': [0.05, 0.05, 0.05, 0.05],
+    'caption_max_cps': 9.0,
+    'caption_max_cpl': 16,
+    'caption_safe_margins': [0.05, 0.05, 0.05, 0.05],
     'loudness_tolerance_lu': 1.5,
-    'frozen_spectral_tolerance_db': 0.5, 'frozen_spectral_range_db': 40.0, 'frozen_phash_max_bits': 6,
+    'frozen_spectral_tolerance_db': 0.5,
+    'frozen_spectral_range_db': 40.0,
+    'frozen_phash_max_bits': 6,
     'frozen_luma_tolerance': 2.0,
     'colour_delta_e_max': 2.5,
-    'highlight_duration_tolerance_seconds': 0.5, 'highlight_peak_coverage_min': 1.0,
-    'beat_tolerance_seconds': 0.08, 'beat_share_min': 0.8,
+    'highlight_duration_tolerance_seconds': 0.5,
+    'highlight_peak_coverage_min': 1.0,
+    'beat_tolerance_seconds': 0.08,
+    'beat_share_min': 0.8,
 }
 NO_LINE_START = set('，。、；：？！…）》」』】〕〉,.;:?!)%')
 NO_LINE_END = set('（《「『【〔〈(')
@@ -96,9 +111,21 @@ def sound(tools, path, rate=48000):
     key = _cached(path, 'audio', rate)
     if key in _CACHE:
         return _CACHE[key]
-    raw = tools.ff_bytes(['-i', str(path), '-map', '0:a:0',
-                          '-af', f'aresample={rate}:async=1:min_hard_comp=0.001:first_pts=0',
-                          '-ac', '1', '-f', 'f32le', '-'])
+    raw = tools.ff_bytes(
+        [
+            '-i',
+            str(path),
+            '-map',
+            '0:a:0',
+            '-af',
+            f'aresample={rate}:async=1:min_hard_comp=0.001:first_pts=0',
+            '-ac',
+            '1',
+            '-f',
+            'f32le',
+            '-',
+        ]
+    )
     return _remember(key, np.frombuffer(raw, '<f4').astype(np.float64))
 
 
@@ -108,6 +135,7 @@ def has_audio(tools, path):
 
 # ---------------------------------------------------------------- plan geometry
 
+
 def cut_times(norm):
     """Output seconds of every picture cut (start of each clip after the first)."""
     return [float(Fraction(c['output_start_frame']) / Fraction(norm['fps'])) for c in norm['clips'][1:]]
@@ -116,7 +144,9 @@ def cut_times(norm):
 def _planned_source_seconds(norm, clip, output_frame):
     fps = Fraction(norm['fps'])
     mapping = clip['source_to_output_map']
-    return Fraction(str(mapping['source_start'])) + (Fraction(output_frame - clip['output_start_frame']) / fps) * Fraction(clip['speed'])
+    return Fraction(str(mapping['source_start'])) + (
+        Fraction(output_frame - clip['output_start_frame']) / fps
+    ) * Fraction(clip['speed'])
 
 
 def _source_frame(norm, clip, output_frame):
@@ -135,6 +165,7 @@ def _speed_one(clip):
 
 # ---------------------------------------------------------------- speech
 
+
 def kept_spans(norm, source_id):
     spans = []
     for clip in norm['clips']:
@@ -147,8 +178,9 @@ def kept_spans(norm, source_id):
 def kept_words(norm, source_id, transcript, margin=0.0):
     """Words of ``transcript`` heard in the output: fully inside one kept source span."""
     spans = kept_spans(norm, source_id)
-    return [w for w in transcript['words']
-            if any(a - margin <= w['start'] and w['end'] <= b + margin for a, b in spans)]
+    return [
+        w for w in transcript['words'] if any(a - margin <= w['start'] and w['end'] <= b + margin for a, b in spans)
+    ]
 
 
 def cut_in_word(norm, transcripts, thresholds):
@@ -165,9 +197,16 @@ def cut_in_word(norm, transcripts, thresholds):
             inside = [w for w in transcript['words'] if w['start'] + margin < at < w['end'] - margin]
             if inside:
                 word = inside[0]
-                rows.append(_row(f'a5.cut-in-word:{clip["id"]}:{edge}', 'failed', source_time=round(at, 4),
-                                 word=word['id'], word_span=[word['start'], word['end']],
-                                 depth=round(min(at - word['start'], word['end'] - at), 4)))
+                rows.append(
+                    _row(
+                        f'a5.cut-in-word:{clip["id"]}:{edge}',
+                        'failed',
+                        source_time=round(at, 4),
+                        word=word['id'],
+                        word_span=[word['start'], word['end']],
+                        depth=round(min(at - word['start'], word['end'] - at), 4),
+                    )
+                )
     if edges == 0:
         return [_row('a5.cut-in-word', 'not_applicable', reason='no clip comes from a transcribed source')]
     if not rows:
@@ -221,16 +260,29 @@ def kept_text(expected_text, recognized_output, recognized_source, thresholds):
     recogniser's own errors out of the verdict. Without both, the check does not run.
     """
     if recognized_output is None or recognized_source is None:
-        return [_row('a5.kept-text', 'not_run',
-                     reason='no same-engine recognition of the output and the source spans was supplied')]
+        return [
+            _row(
+                'a5.kept-text',
+                'not_run',
+                reason='no same-engine recognition of the output and the source spans was supplied',
+            )
+        ]
     want, got = _plain(recognized_source), _plain(recognized_output)
     rate = edit_distance(want, got) / max(len(want), 1)
     limit = thresholds.get('kept_text_max_error_rate', 0.05)
-    return [_row('a5.kept-text', 'passed' if rate <= limit else 'failed', character_error_rate=round(rate, 4),
-                 limit=limit, expected=_plain(expected_text))]
+    return [
+        _row(
+            'a5.kept-text',
+            'passed' if rate <= limit else 'failed',
+            character_error_rate=round(rate, 4),
+            limit=limit,
+            expected=_plain(expected_text),
+        )
+    ]
 
 
 # ---------------------------------------------------------------- picture
+
 
 def _distance(a, b):
     np = numpy()
@@ -264,7 +316,11 @@ def flash_frames(thumbs, cuts, thresholds, *, within=None, planned=None):
     """
     n = len(thumbs)
     from_source = 0
-    t_min, ratio, longest = thresholds['flash_min_delta'], thresholds['flash_sandwich_ratio'], int(thresholds['flash_max_frames'])
+    t_min, ratio, longest = (
+        thresholds['flash_min_delta'],
+        thresholds['flash_sandwich_ratio'],
+        int(thresholds['flash_max_frames']),
+    )
     found, i = [], 0
     while i < n:
         hit = None
@@ -288,9 +344,14 @@ def flash_frames(thumbs, cuts, thresholds, *, within=None, planned=None):
                 hit = {'start_frame': i, 'frames': length, 'min_delta': round(min(gaps), 2), 'at_cut': at_cut}
                 break
         if hit:
-            in_source = (planned is not None and not hit['at_cut']
-                         and all(k < len(planned) and planned[k] is not None and _distance(thumbs[k], planned[k]) < t_min
-                                 for k in range(i, i + hit['frames'])))
+            in_source = (
+                planned is not None
+                and not hit['at_cut']
+                and all(
+                    k < len(planned) and planned[k] is not None and _distance(thumbs[k], planned[k]) < t_min
+                    for k in range(i, i + hit['frames'])
+                )
+            )
             if in_source:
                 from_source += 1
             elif _inside(i, within):
@@ -306,7 +367,10 @@ def flash_frames(thumbs, cuts, thresholds, *, within=None, planned=None):
 def _black(thumb, thresholds):
     np = numpy()
     luma = thumb[0]
-    return float(luma.mean()) <= thresholds['black_mean_max'] and float(np.percentile(luma, 90)) <= thresholds['black_p90_max']
+    return (
+        float(luma.mean()) <= thresholds['black_mean_max']
+        and float(np.percentile(luma, 90)) <= thresholds['black_p90_max']
+    )
 
 
 def black_frames(tools, output, norm, thresholds, *, within=None):
@@ -360,7 +424,9 @@ def colour_cast(tools, output, norm, thresholds, *, samples=5):
         if clip['frames'] < 3:
             continue
         src = frames(tools, norm['sources'][clip['source_id']]['path'], 64, 36, fps=str(fps))
-        picks = np.linspace(clip['output_start_frame'] + 1, clip['output_end_frame'] - 2, num=min(samples, clip['frames'] - 2))
+        picks = np.linspace(
+            clip['output_start_frame'] + 1, clip['output_end_frame'] - 2, num=min(samples, clip['frames'] - 2)
+        )
         deltas = []
         for f in sorted({int(round(x)) for x in picks}):
             s = _source_frame(norm, clip, f)
@@ -373,12 +439,19 @@ def colour_cast(tools, output, norm, thresholds, *, samples=5):
         if delta > thresholds['colour_delta_e_max']:
             rows.append(_row('a5.colour-cast:' + clip['id'], 'failed', median_delta_e2000=round(delta, 3)))
     if not rows:
-        rows.append(_row('a5.colour-cast', 'passed', max_median_delta_e2000=round(worst, 3),
-                         limit=thresholds['colour_delta_e_max']))
+        rows.append(
+            _row(
+                'a5.colour-cast',
+                'passed',
+                max_median_delta_e2000=round(worst, 3),
+                limit=thresholds['colour_delta_e_max'],
+            )
+        )
     return rows
 
 
 # ---------------------------------------------------------------- sound
+
 
 def _local_ratio(np, signal, n, win, guard, context):
     """Peak of ``signal`` within ``win`` of sample ``n`` over the 99.5th percentile of its surroundings."""
@@ -386,7 +459,7 @@ def _local_ratio(np, signal, n, win, guard, context):
     if a >= b:
         return None, None
     peak = float(signal[a:b].max())
-    around = np.concatenate([signal[max(0, n - context):max(0, n - guard)], signal[n + guard:n + context]])
+    around = np.concatenate([signal[max(0, n - context) : max(0, n - guard)], signal[n + guard : n + context]])
     base = float(np.percentile(around, 99.5)) if around.size else 0.0
     return peak, peak / max(base, 1e-6)
 
@@ -417,12 +490,25 @@ def cut_clicks(samples, rate, cuts, thresholds):
         worst = max(worst, ratio if audible else 0.0)
         worst_curvature = max(worst_curvature, bend if audible else 0.0)
         if audible and (ratio >= thresholds['click_ratio_min'] or bend >= thresholds['click_curvature_ratio_min']):
-            found.append({'cut_seconds': round(at, 4), 'jump': round(peak, 4), 'ratio': round(ratio, 2),
-                          'curvature_ratio': round(bend, 2)})
+            found.append(
+                {
+                    'cut_seconds': round(at, 4),
+                    'jump': round(peak, 4),
+                    'ratio': round(ratio, 2),
+                    'curvature_ratio': round(bend, 2),
+                }
+            )
     if found:
         return [_row('a5.cut-clicks', 'failed', clicks=found, count=len(found))]
-    return [_row('a5.cut-clicks', 'passed', cuts=len(cuts), worst_ratio=round(worst, 2),
-                 worst_curvature_ratio=round(worst_curvature, 2))]
+    return [
+        _row(
+            'a5.cut-clicks',
+            'passed',
+            cuts=len(cuts),
+            worst_ratio=round(worst, 2),
+            worst_curvature_ratio=round(worst_curvature, 2),
+        )
+    ]
 
 
 def _envelope(np, samples, rate, step):
@@ -434,12 +520,12 @@ def _envelope(np, samples, rate, step):
 def _best_lag(np, out, src, search):
     """Lag (in steps) of ``out`` inside ``src``, where ``src`` is ``out``'s planned span widened by ``search``."""
     a = out - out.mean()
-    norm_a = float(np.sqrt(np.sum(a ** 2))) or 1.0
+    norm_a = float(np.sqrt(np.sum(a**2))) or 1.0
     scores = []
     for lag in range(0, len(src) - len(out) + 1):
-        b = src[lag:lag + len(out)]
+        b = src[lag : lag + len(out)]
         b = b - b.mean()
-        scores.append(float(np.dot(a, b)) / (norm_a * (float(np.sqrt(np.sum(b ** 2))) or 1.0)))
+        scores.append(float(np.dot(a, b)) / (norm_a * (float(np.sqrt(np.sum(b**2))) or 1.0)))
     best = int(np.argmax(scores))
     return best - search, scores[best]
 
@@ -458,7 +544,12 @@ def av_offset(tools, output, norm, thresholds):
     for clip in norm['clips']:
         src_path = norm['sources'][clip['source_id']]['path']
         length = (clip['output_end_frame'] - clip['output_start_frame']) / float(fps)
-        if not _speed_one(clip) or clip.get('mute') or length < thresholds['av_min_clip_seconds'] or not has_audio(tools, src_path):
+        if (
+            not _speed_one(clip)
+            or clip.get('mute')
+            or length < thresholds['av_min_clip_seconds']
+            or not has_audio(tools, src_path)
+        ):
             skipped.append(clip['id'])
             continue
         mapping = clip['source_to_output_map']
@@ -466,12 +557,12 @@ def av_offset(tools, output, norm, thresholds):
         o0, o1 = float(mapping['output_start']), float(mapping['output_end'])
         s0 = float(mapping['source_start'])
         pad = int(search / step)
-        out_env = _envelope(np, out_audio[int(o0 * rate):int(o1 * rate)], rate, step)
+        out_env = _envelope(np, out_audio[int(o0 * rate) : int(o1 * rate)], rate, step)
         lo = int((s0 - search) * rate)
         if lo < 0 or int((s0 + (o1 - o0) + search) * rate) > len(src_audio):
             skipped.append(clip['id'])
             continue
-        src_env = _envelope(np, src_audio[lo:lo + int((o1 - o0 + 2 * search) * rate)], rate, step)
+        src_env = _envelope(np, src_audio[lo : lo + int((o1 - o0 + 2 * search) * rate)], rate, step)
         if len(src_env) < len(out_env) + 1 or float(out_env.std()) == 0:
             skipped.append(clip['id'])
             continue
@@ -485,8 +576,14 @@ def av_offset(tools, output, norm, thresholds):
         for lag in range(-search_frames, search_frames + 1):
             if base + lag < 0 or base + lag + (last - first) > len(src_pic) or last > len(out_pic):
                 continue
-            costs[lag] = float(np.mean(np.abs(out_pic[first:last].astype(np.int16) -
-                                              src_pic[base + lag:base + lag + (last - first)].astype(np.int16))))
+            costs[lag] = float(
+                np.mean(
+                    np.abs(
+                        out_pic[first:last].astype(np.int16)
+                        - src_pic[base + lag : base + lag + (last - first)].astype(np.int16)
+                    )
+                )
+            )
         picture_lag, picture_known = 0, False
         if costs:
             best = min(costs, key=costs.get)
@@ -496,19 +593,38 @@ def av_offset(tools, output, norm, thresholds):
         # Positive: the picture shows later source content than the sound (picture leads).
         picture_lead = float(Fraction(base + picture_lag) / fps - _planned_source_seconds(norm, clip, first))
         offset = picture_lead - lag_a * step
-        measured.append({'clip': clip['id'], 'sound_lag': round(lag_a * step, 4), 'picture_lag_frames': picture_lag,
-                         'picture_lag_known': picture_known, 'picture_lead': round(picture_lead, 4), 'peak': round(peak, 3),
-                         'offset': round(offset, 4)})
+        measured.append(
+            {
+                'clip': clip['id'],
+                'sound_lag': round(lag_a * step, 4),
+                'picture_lag_frames': picture_lag,
+                'picture_lag_known': picture_known,
+                'picture_lead': round(picture_lead, 4),
+                'peak': round(peak, 3),
+                'offset': round(offset, 4),
+            }
+        )
     reliable = [m for m in measured if m['peak'] >= thresholds['av_audio_peak_min']]
     if not reliable:
-        return [_row('a5.av-offset', 'not_run', reason='no clip long enough with a measurable sound pattern',
-                     skipped=skipped)]
+        return [
+            _row(
+                'a5.av-offset', 'not_run', reason='no clip long enough with a measurable sound pattern', skipped=skipped
+            )
+        ]
     # The renderer's own frame quantisation lets the picture lead by up to one frame; that much is allowed.
     low, high = -thresholds['av_offset_max_seconds'], thresholds['av_offset_max_seconds'] + 1 / float(fps)
     bad = [m for m in reliable if not low <= m['offset'] <= high]
     worst = max(reliable, key=lambda m: abs(m['offset']))['offset']
-    return [_row('a5.av-offset', 'failed' if bad else 'passed', worst_offset=round(worst, 4),
-                 allowed=[round(low, 4), round(high, 4)], clips=reliable, skipped=skipped)]
+    return [
+        _row(
+            'a5.av-offset',
+            'failed' if bad else 'passed',
+            worst_offset=round(worst, 4),
+            allowed=[round(low, 4), round(high, 4)],
+            clips=reliable,
+            skipped=skipped,
+        )
+    ]
 
 
 def integrated_loudness(tools, path, folder):
@@ -518,10 +634,25 @@ def integrated_loudness(tools, path, folder):
     target = folder / 'loudness.txt'
     if target.exists():
         target.unlink()
-    tools.ff(['-i', str(path), '-map', '0:a:0', '-af',
-              'ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.I:file=loudness.txt', '-f', 'null', '-'], cwd=folder)
-    values = [line.split('=', 1)[1] for line in target.read_text(encoding='utf-8').splitlines()
-              if line.startswith('lavfi.r128.I=')]
+    tools.ff(
+        [
+            '-i',
+            str(path),
+            '-map',
+            '0:a:0',
+            '-af',
+            'ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.I:file=loudness.txt',
+            '-f',
+            'null',
+            '-',
+        ],
+        cwd=folder,
+    )
+    values = [
+        line.split('=', 1)[1]
+        for line in target.read_text(encoding='utf-8').splitlines()
+        if line.startswith('lavfi.r128.I=')
+    ]
     if not values:
         raise ContractError('LOUDNESS_UNMEASURED')
     return float(values[-1])
@@ -535,11 +666,19 @@ def loudness(tools, output, folder, thresholds):
         return [_row('a5.loudness', 'failed', reason='no sound to measure', target_lufs=target)]
     value = integrated_loudness(tools, output, folder)
     ok = abs(value - target) <= thresholds['loudness_tolerance_lu']
-    return [_row('a5.loudness', 'passed' if ok else 'failed', integrated_lufs=round(value, 2), target_lufs=target,
-                 tolerance_lu=thresholds['loudness_tolerance_lu'])]
+    return [
+        _row(
+            'a5.loudness',
+            'passed' if ok else 'failed',
+            integrated_lufs=round(value, 2),
+            target_lufs=target,
+            tolerance_lu=thresholds['loudness_tolerance_lu'],
+        )
+    ]
 
 
 # ---------------------------------------------------------------- captions
+
 
 def document_cues(document, norm):
     """Cue windows in output seconds, computed without the document validator (which refuses overlaps)."""
@@ -561,8 +700,11 @@ def caption_timing(cues, thresholds, *, only=None):
     rows = []
     for a, b in zip(cues, cues[1:], strict=False):
         if b['start'] < a['end'] - 1e-3 and (only is None or {a['id'], b['id']} & set(only)):
-            rows.append(_row(f'a5.caption-overlap:{a["id"]}:{b["id"]}', 'failed',
-                             overlap_seconds=round(a['end'] - b['start'], 3)))
+            rows.append(
+                _row(
+                    f'a5.caption-overlap:{a["id"]}:{b["id"]}', 'failed', overlap_seconds=round(a['end'] - b['start'], 3)
+                )
+            )
     for cue in cues:
         if only is not None and cue['id'] not in only:
             continue
@@ -571,11 +713,17 @@ def caption_timing(cues, thresholds, *, only=None):
         length = max(cue['end'] - cue['start'], 1e-3)
         cps = chars / length
         if cps > thresholds['caption_max_cps']:
-            rows.append(_row('a5.caption-cps:' + cue['id'], 'failed', cps=round(cps, 2), limit=thresholds['caption_max_cps']))
+            rows.append(
+                _row('a5.caption-cps:' + cue['id'], 'failed', cps=round(cps, 2), limit=thresholds['caption_max_cps'])
+            )
         longest = max(len(_plain(line)) for line in lines)
         if longest > thresholds['caption_max_cpl']:
             rows.append(_row('a5.caption-cpl:' + cue['id'], 'failed', cpl=longest, limit=thresholds['caption_max_cpl']))
-        bad = [line for line in lines if line.strip() and (line.strip()[0] in NO_LINE_START or line.strip()[-1] in NO_LINE_END)]
+        bad = [
+            line
+            for line in lines
+            if line.strip() and (line.strip()[0] in NO_LINE_START or line.strip()[-1] in NO_LINE_END)
+        ]
         if len(lines) > 1 and bad:
             rows.append(_row('a5.caption-punctuation:' + cue['id'], 'failed', lines=bad))
     if not rows:
@@ -600,13 +748,21 @@ def safe_area_constraints(width, height, margins, protected=()):
             lower = min(lower, r['y'])
     band = {'x': left, 'y': upper, 'width': width - left - right, 'height': max(1, lower - upper)}
     strips = []
-    for strip_id, rect in (('left', (0, 0, left, height)), ('right', (width - right, 0, right, height)),
-                           ('top', (left, 0, width - left - right, top)), ('bottom', (left, height - bottom, width - left - right, bottom))):
+    for strip_id, rect in (
+        ('left', (0, 0, left, height)),
+        ('right', (width - right, 0, right, height)),
+        ('top', (left, 0, width - left - right, top)),
+        ('bottom', (left, height - bottom, width - left - right, bottom)),
+    ):
         if rect[2] > 0 and rect[3] > 0:
             strips.append({'id': strip_id, 'rect': dict(zip(('x', 'y', 'width', 'height'), rect, strict=True))})
     strips += [{'id': 'named:' + str(region['id']), 'rect': dict(region['rect'])} for region in protected]
-    return {'schema': 'caption-layout/1', 'canvas': {'width': width, 'height': height}, 'subtitle_band': band,
-            'protected_regions': strips}
+    return {
+        'schema': 'caption-layout/1',
+        'canvas': {'width': width, 'height': height},
+        'subtitle_band': band,
+        'protected_regions': strips,
+    }
 
 
 def caption_safe_area(tools, document, folder, thresholds, *, only=None, protected=()):
@@ -614,6 +770,7 @@ def caption_safe_area(tools, document, folder, thresholds, *, only=None, protect
     if not document.get('captions'):
         return [_row('a5.caption-safe-area', 'not_applicable', reason='no captions')]
     from caption_layout import check as layout_check
+
     doc = copy.deepcopy(document)
     if only is not None:
         doc['captions'] = {k: v for k, v in doc['captions'].items() if k in only}
@@ -625,13 +782,29 @@ def caption_safe_area(tools, document, folder, thresholds, *, only=None, protect
         result = layout_check(doc, constraints, Path(folder), tools)
     except ContractError as exc:
         code = str(exc).split(':', 1)[0]
-        if code in ('LAYOUT_GLYPHS_CLIPPED', 'LAYOUT_CANVAS_EDGE_UNSAFE', 'LAYOUT_GLYPHS_OUTSIDE_DECLARED_BAND',
-                    'LAYOUT_ACTUAL_PIXELS_OVERLAP'):
+        if code in (
+            'LAYOUT_GLYPHS_CLIPPED',
+            'LAYOUT_CANVAS_EDGE_UNSAFE',
+            'LAYOUT_GLYPHS_OUTSIDE_DECLARED_BAND',
+            'LAYOUT_ACTUAL_PIXELS_OVERLAP',
+        ):
             return [_row('a5.caption-safe-area', 'failed', code=code, band=constraints['subtitle_band'])]
         return [_row('a5.caption-safe-area', 'not_run', reason='layout measurement refused: ' + str(exc))]
     boxes = [o['bbox'] for o in result['observations']]
-    return [_row('a5.caption-safe-area', 'passed', cues=len(boxes), band=constraints['subtitle_band'],
-                 union_bbox=[min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)])]
+    return [
+        _row(
+            'a5.caption-safe-area',
+            'passed',
+            cues=len(boxes),
+            band=constraints['subtitle_band'],
+            union_bbox=[
+                min(b[0] for b in boxes),
+                min(b[1] for b in boxes),
+                max(b[2] for b in boxes),
+                max(b[3] for b in boxes),
+            ],
+        )
+    ]
 
 
 # ---------------------------------------------------------------- frozen intervals
@@ -665,7 +838,7 @@ def _spectral_levels(np, samples, size=2048):
         return None
     window = np.hanning(size)
     count = 1 + (len(samples) - size) // hop
-    frames_ = np.stack([samples[i * hop:i * hop + size] * window for i in range(count)])
+    frames_ = np.stack([samples[i * hop : i * hop + size] * window for i in range(count)])
     power = np.abs(np.fft.rfft(frames_, axis=1)) ** 2 + 1e-20
     return 10 * np.log10(power)
 
@@ -698,7 +871,11 @@ def frozen_interval(tools, base_video, candidate_video, pairs, thresholds, *, fp
         detail = {}
         ok = True
         if compare_sound:
-            change = frozen_sound(xa[int(round(a0 * rate)):int(round(a1 * rate))], xb[int(round(b0 * rate)):int(round(b1 * rate))], thresholds)
+            change = frozen_sound(
+                xa[int(round(a0 * rate)) : int(round(a1 * rate))],
+                xb[int(round(b0 * rate)) : int(round(b1 * rate))],
+                thresholds,
+            )
             detail['spectral_change_db'] = None if change is None else round(change, 3)
             ok &= change is None or change <= thresholds['frozen_spectral_tolerance_db']
         bits, means = 0, 0.0
@@ -712,22 +889,44 @@ def frozen_interval(tools, base_video, candidate_video, pairs, thresholds, *, fp
                     bits = max(bits, int(np.sum(ha != hb)))
                 means = max(means, abs(float(pa[fa][0].mean()) - float(pb[fb][0].mean())))
         ok &= bits <= thresholds['frozen_phash_max_bits'] and means <= thresholds['frozen_luma_tolerance']
-        rows.append(_row('a5.frozen-interval:' + clip_id, 'passed' if ok else 'failed', phash_bits=bits,
-                         mean_level_delta=round(means, 3), sound='compared' if compare_sound else 'not compared', **detail))
+        rows.append(
+            _row(
+                'a5.frozen-interval:' + clip_id,
+                'passed' if ok else 'failed',
+                phash_bits=bits,
+                mean_level_delta=round(means, 3),
+                sound='compared' if compare_sound else 'not compared',
+                **detail,
+            )
+        )
     return rows
 
 
 # ---------------------------------------------------------------- highlights and music
 
+
 def highlight_coverage(segments, peaks, target_seconds, thresholds):
     """Total duration within tolerance of the target; every peak candidate inside a chosen segment."""
     total = sum(b - a for a, b in segments)
-    rows = [_row('a5.highlight-duration', 'passed' if abs(total - target_seconds) <= thresholds['highlight_duration_tolerance_seconds']
-                 else 'failed', total=round(total, 3), target=target_seconds)]
+    rows = [
+        _row(
+            'a5.highlight-duration',
+            'passed' if abs(total - target_seconds) <= thresholds['highlight_duration_tolerance_seconds'] else 'failed',
+            total=round(total, 3),
+            target=target_seconds,
+        )
+    ]
     covered = [p for p in peaks if any(a <= p <= b for a, b in segments)]
     share = len(covered) / len(peaks) if peaks else 1.0
-    rows.append(_row('a5.highlight-peaks', 'passed' if share >= thresholds['highlight_peak_coverage_min'] else 'failed',
-                     covered=len(covered), peaks=len(peaks), share=round(share, 3)))
+    rows.append(
+        _row(
+            'a5.highlight-peaks',
+            'passed' if share >= thresholds['highlight_peak_coverage_min'] else 'failed',
+            covered=len(covered),
+            peaks=len(peaks),
+            share=round(share, 3),
+        )
+    )
     return rows
 
 
@@ -736,5 +935,12 @@ def cuts_on_beats(cuts, beats, thresholds):
         return [_row('a5.cuts-on-beats', 'not_applicable', reason='no cut')]
     near = [c for c in cuts if any(abs(c - b) <= thresholds['beat_tolerance_seconds'] for b in beats)]
     share = len(near) / len(cuts)
-    return [_row('a5.cuts-on-beats', 'passed' if share >= thresholds['beat_share_min'] else 'failed',
-                 share=round(share, 3), cuts=len(cuts), limit=thresholds['beat_share_min'])]
+    return [
+        _row(
+            'a5.cuts-on-beats',
+            'passed' if share >= thresholds['beat_share_min'] else 'failed',
+            share=round(share, 3),
+            cuts=len(cuts),
+            limit=thresholds['beat_share_min'],
+        )
+    ]

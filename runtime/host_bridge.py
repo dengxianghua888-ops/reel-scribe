@@ -3,6 +3,7 @@
 No editor API is selected here. A concrete adapter must provide an atomic host
 compare-and-swap. This module never writes Work SQLite or host projects.
 """
+
 from __future__ import annotations
 
 import copy
@@ -18,7 +19,17 @@ WORK_SCHEMA = "work-document/1"
 SECTIONS = ("sources", "clips", "captions", "audio_tracks", "style_bindings", "notes", "visual_layers")
 SINGLETONS = ("clip_order", "caption_style", "evidence_protection")
 PLAN_FIELDS = ("fps", "width", "height", "fit", "allow_source_reuse")
-WORK_FIELDS = {"schema", "plan", "captions", "caption_style", "audio_tracks", "style_bindings", "notes", "visual_layers", "evidence_protection"}
+WORK_FIELDS = {
+    "schema",
+    "plan",
+    "captions",
+    "caption_style",
+    "audio_tracks",
+    "style_bindings",
+    "notes",
+    "visual_layers",
+    "evidence_protection",
+}
 
 
 class BridgeError(ValueError):
@@ -44,10 +55,16 @@ def _work_state(state: dict) -> dict:
     doc = state["document"]
     _require(isinstance(doc, dict) and doc.get("schema") == WORK_SCHEMA, "WORK_DOCUMENT_SCHEMA_INVALID")
     _require(_digest(doc) == state["document_sha256"], "WORK_DOCUMENT_HASH_MISMATCH")
-    token = _digest({"work_id": state["work_id"], "sequence": state["sequence"], "document_sha256": state["document_sha256"]})
+    token = _digest(
+        {"work_id": state["work_id"], "sequence": state["sequence"], "document_sha256": state["document_sha256"]}
+    )
     _require(token == state["version"], "WORK_VERSION_HASH_MISMATCH")
-    _require(isinstance(doc.get("plan"), dict) and isinstance(doc["plan"].get("clips"), list)
-             and isinstance(doc["plan"].get("sources"), dict), "WORK_PLAN_INVALID")
+    _require(
+        isinstance(doc.get("plan"), dict)
+        and isinstance(doc["plan"].get("clips"), list)
+        and isinstance(doc["plan"].get("sources"), dict),
+        "WORK_PLAN_INVALID",
+    )
     for field in ("captions", "audio_tracks", "style_bindings", "notes"):
         _require(isinstance(doc.get(field), dict), "WORK_FIELD_INVALID: " + field)
     _require(not set(doc).difference(WORK_FIELDS), "WORK_FIELD_UNSUPPORTED")
@@ -81,8 +98,7 @@ def _projection(doc: dict) -> dict:
     }
 
 
-def export_snapshot(state: dict, project_id: str, host_revision: str,
-                    previous_snapshot: dict | None = None) -> dict:
+def export_snapshot(state: dict, project_id: str, host_revision: str, previous_snapshot: dict | None = None) -> dict:
     """Map a verified Work state into a neutral host snapshot, retaining native sidecars."""
     state = _work_state(state)
     _require(isinstance(project_id, str) and bool(project_id), "HOST_PROJECT_ID_REQUIRED")
@@ -93,13 +109,22 @@ def export_snapshot(state: dict, project_id: str, host_revision: str,
         _require(previous_snapshot["project_id"] == project_id, "HOST_PROJECT_CONFLICT")
         _require(previous_snapshot["work_ref"]["work_id"] == state["work_id"], "WORK_ID_CONFLICT")
         imported = import_snapshot(previous_snapshot)
-        _require(imported["document_sha256"] == previous_snapshot["work_ref"]["document_sha256"],
-                 "HOST_MANUAL_EDIT_REQUIRES_PATCH")
+        _require(
+            imported["document_sha256"] == previous_snapshot["work_ref"]["document_sha256"],
+            "HOST_MANUAL_EDIT_REQUIRES_PATCH",
+        )
         sidecar = {k: copy.deepcopy(previous_snapshot[k]) for k in sidecar}
     mapped = _projection(state["document"])
-    return {"schema": SNAPSHOT_SCHEMA, "project_id": project_id, "host_revision": host_revision,
-            "work_ref": _work_ref(state), "mapped": mapped, **sidecar,
-            "mapped_document_sha256": state["document_sha256"], "sync_status": "MATCHED_WORK"}
+    return {
+        "schema": SNAPSHOT_SCHEMA,
+        "project_id": project_id,
+        "host_revision": host_revision,
+        "work_ref": _work_ref(state),
+        "mapped": mapped,
+        **sidecar,
+        "mapped_document_sha256": state["document_sha256"],
+        "sync_status": "MATCHED_WORK",
+    }
 
 
 def _snapshot(snapshot: dict) -> dict:
@@ -108,16 +133,24 @@ def _snapshot(snapshot: dict) -> dict:
         _require(key in snapshot, "HOST_SNAPSHOT_INCOMPLETE: " + key)
     _require(isinstance(snapshot["project_id"], str) and bool(snapshot["project_id"]), "HOST_PROJECT_ID_REQUIRED")
     _require(isinstance(snapshot["host_revision"], str) and bool(snapshot["host_revision"]), "HOST_REVISION_REQUIRED")
-    _require(isinstance(snapshot["host_opaque"], dict) and isinstance(snapshot["host_opaque_entities"], dict), "HOST_OPAQUE_INVALID")
+    _require(
+        isinstance(snapshot["host_opaque"], dict) and isinstance(snapshot["host_opaque_entities"], dict),
+        "HOST_OPAQUE_INVALID",
+    )
     work_ref = snapshot["work_ref"]
-    _require(isinstance(work_ref, dict) and set(work_ref) == {"work_id", "sequence", "version", "document_sha256"},
-             "HOST_WORK_REF_INVALID")
+    _require(
+        isinstance(work_ref, dict) and set(work_ref) == {"work_id", "sequence", "version", "document_sha256"},
+        "HOST_WORK_REF_INVALID",
+    )
     mapped = snapshot["mapped"]
     _require(isinstance(mapped, dict), "HOST_MAPPING_INVALID")
     for key in ("settings",) + SECTIONS:
         _require(isinstance(mapped.get(key), dict), "HOST_MAPPING_INVALID: " + key)
     _require(isinstance(mapped.get("clip_order"), list), "HOST_CLIP_ORDER_INVALID")
-    _require(set(mapped["clip_order"]) == set(mapped["clips"]) and len(mapped["clip_order"]) == len(mapped["clips"]), "HOST_CLIP_ORDER_CONFLICT")
+    _require(
+        set(mapped["clip_order"]) == set(mapped["clips"]) and len(mapped["clip_order"]) == len(mapped["clips"]),
+        "HOST_CLIP_ORDER_CONFLICT",
+    )
     return snapshot
 
 
@@ -128,9 +161,15 @@ def import_snapshot(snapshot: dict) -> dict:
     plan = copy.deepcopy(m["settings"])
     plan["sources"] = copy.deepcopy(m["sources"])
     plan["clips"] = [copy.deepcopy(m["clips"][cid]) for cid in m["clip_order"]]
-    doc = {"schema": WORK_SCHEMA, "plan": plan, "captions": copy.deepcopy(m["captions"]),
-           "caption_style": copy.deepcopy(m["caption_style"]), "audio_tracks": copy.deepcopy(m["audio_tracks"]),
-           "style_bindings": copy.deepcopy(m["style_bindings"]), "notes": copy.deepcopy(m["notes"])}
+    doc = {
+        "schema": WORK_SCHEMA,
+        "plan": plan,
+        "captions": copy.deepcopy(m["captions"]),
+        "caption_style": copy.deepcopy(m["caption_style"]),
+        "audio_tracks": copy.deepcopy(m["audio_tracks"]),
+        "style_bindings": copy.deepcopy(m["style_bindings"]),
+        "notes": copy.deepcopy(m["notes"]),
+    }
     if m.get("visual_layers_present", False):
         doc["visual_layers"] = copy.deepcopy(m["visual_layers"])
     if m.get("evidence_protection_present", False):
@@ -141,11 +180,16 @@ def import_snapshot(snapshot: dict) -> dict:
     for section, entities in snapshot["host_opaque_entities"].items():
         if entities:
             unsupported.append("host_opaque_entities." + section)
-    return {"document": doc, "document_sha256": _digest(doc), "expected_work_ref": copy.deepcopy(snapshot["work_ref"]),
-            "host_revision": snapshot["host_revision"], "unsupported_host_fields": unsupported,
-            "host_opaque": copy.deepcopy(snapshot["host_opaque"]),
-            "host_opaque_entities": copy.deepcopy(snapshot["host_opaque_entities"]),
-            "complete_host_roundtrip": not unsupported}
+    return {
+        "document": doc,
+        "document_sha256": _digest(doc),
+        "expected_work_ref": copy.deepcopy(snapshot["work_ref"]),
+        "host_revision": snapshot["host_revision"],
+        "unsupported_host_fields": unsupported,
+        "host_opaque": copy.deepcopy(snapshot["host_opaque"]),
+        "host_opaque_entities": copy.deepcopy(snapshot["host_opaque_entities"]),
+        "complete_host_roundtrip": not unsupported,
+    }
 
 
 def _scope(scope: dict) -> dict:
@@ -154,8 +198,12 @@ def _scope(scope: dict) -> dict:
     _require(set(scope) == allowed, "BRIDGE_SCOPE_KEYS_INVALID")
     for key in SECTIONS + ("settings",):
         values = scope[key]
-        _require(isinstance(values, list) and all(isinstance(v, str) and v for v in values)
-                 and len(values) == len(set(values)), "BRIDGE_SCOPE_IDS_INVALID: " + key)
+        _require(
+            isinstance(values, list)
+            and all(isinstance(v, str) and v for v in values)
+            and len(values) == len(set(values)),
+            "BRIDGE_SCOPE_IDS_INVALID: " + key,
+        )
     for key in SINGLETONS:
         _require(type(scope[key]) is bool, "BRIDGE_SCOPE_FLAG_INVALID: " + key)
     _require(set(scope["settings"]) <= set(PLAN_FIELDS), "BRIDGE_SETTING_UNSUPPORTED")
@@ -171,14 +219,28 @@ def _ops(base: dict, target: dict, scope: dict) -> list[dict]:
         _require(changed <= set(scope[section]), "BRIDGE_OUTSIDE_SCOPE: " + section)
         for key in sorted(changed):
             present = key in before
-            ops.append({"section": section, "id": key, "before_exists": present,
-                        "before_sha256": _digest(before[key]) if present else None,
-                        "after_exists": key in after, "value": copy.deepcopy(after[key]) if key in after else None})
+            ops.append(
+                {
+                    "section": section,
+                    "id": key,
+                    "before_exists": present,
+                    "before_sha256": _digest(before[key]) if present else None,
+                    "after_exists": key in after,
+                    "value": copy.deepcopy(after[key]) if key in after else None,
+                }
+            )
     for section in SINGLETONS:
         if base[section] != target[section]:
             _require(scope[section], "BRIDGE_OUTSIDE_SCOPE: " + section)
-            ops.append({"section": section, "before_exists": True, "before_sha256": _digest(base[section]),
-                        "after_exists": True, "value": copy.deepcopy(target[section])})
+            ops.append(
+                {
+                    "section": section,
+                    "before_exists": True,
+                    "before_sha256": _digest(base[section]),
+                    "after_exists": True,
+                    "value": copy.deepcopy(target[section]),
+                }
+            )
     for key in ("evidence_protection_present", "visual_layers_present"):
         if base[key] != target[key]:
             raise BridgeError("BRIDGE_MEMBERSHIP_CHANGE_REQUIRES_EXPLICIT_WORK_OPERATION: " + key)
@@ -197,11 +259,17 @@ def prepare_patch(base_snapshot: dict, target_work_state: dict, scope: dict) -> 
     _require(base_doc["document_sha256"] == base_ref["document_sha256"], "BASE_HOST_WORK_DIVERGED")
     target = _projection(target_work_state["document"])
     ops = _ops(base_snapshot["mapped"], target, scope)
-    return {"schema": PATCH_SCHEMA, "project_id": base_snapshot["project_id"],
-            "expected_host_revision": base_snapshot["host_revision"], "expected_work_ref": copy.deepcopy(base_ref),
-            "target_work_ref": _work_ref(target_work_state), "scope": copy.deepcopy(scope), "operations": ops,
-            "unsupported_host_fields": base_doc["unsupported_host_fields"],
-            "host_write_status": "PREPARED_ONLY_REQUIRES_ADAPTER_CAS"}
+    return {
+        "schema": PATCH_SCHEMA,
+        "project_id": base_snapshot["project_id"],
+        "expected_host_revision": base_snapshot["host_revision"],
+        "expected_work_ref": copy.deepcopy(base_ref),
+        "target_work_ref": _work_ref(target_work_state),
+        "scope": copy.deepcopy(scope),
+        "operations": ops,
+        "unsupported_host_fields": base_doc["unsupported_host_fields"],
+        "host_write_status": "PREPARED_ONLY_REQUIRES_ADAPTER_CAS",
+    }
 
 
 def rebase_patch(patch: dict, latest_snapshot: dict) -> dict:
@@ -219,8 +287,10 @@ def rebase_patch(patch: dict, latest_snapshot: dict) -> dict:
         else:
             exists = True
             value = latest_snapshot["mapped"][section]
-        _require(exists == op["before_exists"] and (not exists or _digest(value) == op["before_sha256"]),
-                 "HOST_TARGET_MANUAL_EDIT_CONFLICT: " + section + ("." + op["id"] if "id" in op else ""))
+        _require(
+            exists == op["before_exists"] and (not exists or _digest(value) == op["before_sha256"]),
+            "HOST_TARGET_MANUAL_EDIT_CONFLICT: " + section + ("." + op["id"] if "id" in op else ""),
+        )
     rebound = copy.deepcopy(patch)
     rebound["expected_host_revision"] = latest_snapshot["host_revision"]
     return rebound
@@ -231,8 +301,12 @@ def apply_patch_preview(current_snapshot: dict, patch: dict, new_host_revision: 
     _snapshot(current_snapshot)
     _require(current_snapshot["host_revision"] == patch.get("expected_host_revision"), "HOST_REVISION_CONFLICT")
     rebase_patch(patch, current_snapshot)
-    _require(isinstance(new_host_revision, str) and bool(new_host_revision)
-             and new_host_revision != current_snapshot["host_revision"], "NEW_HOST_REVISION_REQUIRED")
+    _require(
+        isinstance(new_host_revision, str)
+        and bool(new_host_revision)
+        and new_host_revision != current_snapshot["host_revision"],
+        "NEW_HOST_REVISION_REQUIRED",
+    )
     candidate = copy.deepcopy(current_snapshot)
     for op in patch["operations"]:
         if "id" in op:
@@ -247,7 +321,11 @@ def apply_patch_preview(current_snapshot: dict, patch: dict, new_host_revision: 
     candidate["work_ref"] = copy.deepcopy(patch["target_work_ref"])
     mapped_digest = import_snapshot(candidate)["document_sha256"]
     candidate["mapped_document_sha256"] = mapped_digest
-    candidate["sync_status"] = "MATCHED_WORK" if mapped_digest == patch["target_work_ref"]["document_sha256"] else "HOST_DIVERGED_REVIEW_REQUIRED"
+    candidate["sync_status"] = (
+        "MATCHED_WORK"
+        if mapped_digest == patch["target_work_ref"]["document_sha256"]
+        else "HOST_DIVERGED_REVIEW_REQUIRED"
+    )
     return candidate
 
 
@@ -264,8 +342,10 @@ def prepare_import(snapshot: dict, current_work_state: dict) -> dict:
         changed[section] = sorted(k for k in set(a) | set(b) if k not in a or k not in b or a[k] != b[k])
     for section in SINGLETONS:
         changed[section] = base[section] != snapshot["mapped"][section]
-    _require(base["evidence_protection_present"] == snapshot["mapped"]["evidence_protection_present"],
-             "PROTECTION_MEMBERSHIP_REQUIRES_SET_PROTECTION")
+    _require(
+        base["evidence_protection_present"] == snapshot["mapped"]["evidence_protection_present"],
+        "PROTECTION_MEMBERSHIP_REQUIRES_SET_PROTECTION",
+    )
     _require(not changed["evidence_protection"], "PROTECTION_CHANGE_REQUIRES_SET_PROTECTION")
     _require(set(changed["settings"]) <= set(PLAN_FIELDS), "WORK_SETTING_UNSUPPORTED")
     clip_ids = set(changed["clips"])
@@ -275,19 +355,35 @@ def prepare_import(snapshot: dict, current_work_state: dict) -> dict:
     for source_id in changed["sources"]:
         clip_ids.update(c["id"] for c in current["document"]["plan"]["clips"] if c["source_id"] == source_id)
         clip_ids.update(c["id"] for c in imported["document"]["plan"]["clips"] if c["source_id"] == source_id)
-    scope = {"clip_ids": sorted(clip_ids), "source_ids": changed["sources"],
-             "caption_ids": changed["captions"], "audio_ids": changed["audio_tracks"],
-             "style_keys": changed["style_bindings"], "note_keys": changed["notes"],
-             "visual_ids": changed["visual_layers"], "output_fields": changed["settings"],
-             "caption_style": changed["caption_style"], "freeze_positions": [], "freeze_duration": False,
-             "evidence_mapping": False}
-    return {"schema": "host-work-import-proposal/1", "host_revision": snapshot["host_revision"],
-            "expected_work_version": current["version"], "changed": changed,
-            "candidate": {"schema": "work-candidate/1", "base_version": current["version"],
-                          "base_document_sha256": current["document_sha256"],
-                          "document": imported["document"], "scope": scope},
-            "unsupported_host_fields": imported["unsupported_host_fields"],
-            "status": "REVIEW_REQUIRED_NO_WORK_COMMIT"}
+    scope = {
+        "clip_ids": sorted(clip_ids),
+        "source_ids": changed["sources"],
+        "caption_ids": changed["captions"],
+        "audio_ids": changed["audio_tracks"],
+        "style_keys": changed["style_bindings"],
+        "note_keys": changed["notes"],
+        "visual_ids": changed["visual_layers"],
+        "output_fields": changed["settings"],
+        "caption_style": changed["caption_style"],
+        "freeze_positions": [],
+        "freeze_duration": False,
+        "evidence_mapping": False,
+    }
+    return {
+        "schema": "host-work-import-proposal/1",
+        "host_revision": snapshot["host_revision"],
+        "expected_work_version": current["version"],
+        "changed": changed,
+        "candidate": {
+            "schema": "work-candidate/1",
+            "base_version": current["version"],
+            "base_document_sha256": current["document_sha256"],
+            "document": imported["document"],
+            "scope": scope,
+        },
+        "unsupported_host_fields": imported["unsupported_host_fields"],
+        "status": "REVIEW_REQUIRED_NO_WORK_COMMIT",
+    }
 
 
 class HostAdapter(Protocol):
@@ -295,8 +391,9 @@ class HostAdapter(Protocol):
 
     def read_snapshot(self, project_id: str) -> dict: ...
 
-    def compare_and_swap(self, project_id: str, expected_revision: str,
-                         patch: dict, expected_entity_hashes: list[dict]) -> dict: ...
+    def compare_and_swap(
+        self, project_id: str, expected_revision: str, patch: dict, expected_entity_hashes: list[dict]
+    ) -> dict: ...
 
 
 def execute(request: dict, directory=None, tools=None) -> dict:
@@ -313,11 +410,11 @@ def execute(request: dict, directory=None, tools=None) -> dict:
     }
     require(action in fields, "HOST_BRIDGE_ACTION_UNSUPPORTED")
     optional = ["previous_snapshot"] if action == "export" else []
-    exact_keys(request, ["operation", "action"] + fields[action] + optional,
-               ["operation", "action"] + fields[action])
+    exact_keys(request, ["operation", "action"] + fields[action] + optional, ["operation", "action"] + fields[action])
     if action == "export":
-        return export_snapshot(request["work_state"], request["project_id"],
-                               request["host_revision"], request.get("previous_snapshot"))
+        return export_snapshot(
+            request["work_state"], request["project_id"], request["host_revision"], request.get("previous_snapshot")
+        )
     if action == "import":
         return import_snapshot(request["snapshot"])
     if action == "prepare-patch":

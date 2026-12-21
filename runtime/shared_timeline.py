@@ -1,4 +1,5 @@
 """Batch-local verified timeline reuse, never final-output or QA reuse."""
+
 from contextvars import ContextVar
 from contextlib import contextmanager
 import copy
@@ -22,17 +23,24 @@ def provider(callback):
 def compatible(left, right):
     """Only post-timeline presentation parameters may differ; never layer identity."""
     allowed = {'audio_tracks': {'gain_db', 'envelope'}, 'visual_layers': {'rect', 'opacity', 'z'}}
+
     def same_type(a, b):
-        return type(a) is type(b) and (not isinstance(a, list) or
-            len(a) == len(b) and all(same_type(x, y) for x, y in zip(a, b, strict=True)))
+        return type(a) is type(b) and (
+            not isinstance(a, list) or len(a) == len(b) and all(same_type(x, y) for x, y in zip(a, b, strict=True))
+        )
+
     try:
         from audio_ops import validate_work_envelope, envelope_sample_count
         from fractions import Fraction
-        for document in (left,right):
-            for track in document.get('audio_tracks',{}).values():
+
+        for document in (left, right):
+            for track in document.get('audio_tracks', {}).values():
                 if 'envelope' in track:
-                    validate_work_envelope(track['envelope'],Fraction(envelope_sample_count(track['end'])-envelope_sample_count(track['start']),48000))
-    except (ValueError,TypeError,KeyError,AttributeError):
+                    validate_work_envelope(
+                        track['envelope'],
+                        Fraction(envelope_sample_count(track['end']) - envelope_sample_count(track['start']), 48000),
+                    )
+    except (ValueError, TypeError, KeyError, AttributeError):
         return False
     for field, mutable in allowed.items():
         before, after = left.get(field, {}), right.get(field, {})
@@ -40,59 +48,77 @@ def compatible(left, right):
             return False
         for key, value in before.items():
             other = after[key]
-            if not isinstance(value, dict) or not isinstance(other, dict) or (value.keys()-mutable) != (other.keys()-mutable):
+            if (
+                not isinstance(value, dict)
+                or not isinstance(other, dict)
+                or (value.keys() - mutable) != (other.keys() - mutable)
+            ):
                 return False
             if any(value[k] != other[k] for k in value if k not in mutable):
                 return False
             if any(not same_type(value[k], other[k]) for k in mutable if k in value and k in other):
                 return False
+
     # Only a validated finite cue-style map may be omitted from timeline identity.
     def caption_core(document):
         result = copy.deepcopy(document.get('captions', {}))
-        require(isinstance(result,dict), 'CAPTION_MAP_INVALID')
+        require(isinstance(result, dict), 'CAPTION_MAP_INVALID')
         for cue in result.values():
-            require(isinstance(cue,dict), 'CAPTION_INVALID')
-            if 'style_override' not in cue:continue
+            require(isinstance(cue, dict), 'CAPTION_INVALID')
+            if 'style_override' not in cue:
+                continue
             from caption_style import validate_override
-            height=document['plan']['height']
-            require(type(height) is int and height>0, 'CAPTION_OVERRIDE_CANVAS_INVALID')
-            validate_override(cue['style_override'], height,cue['text'])
+
+            height = document['plan']['height']
+            require(type(height) is int and height > 0, 'CAPTION_OVERRIDE_CANVAS_INVALID')
+            validate_override(cue['style_override'], height, cue['text'])
             cue.pop('style_override')
         return result
+
     try:
-        if caption_core(left)!=caption_core(right):return False
-    except (ValueError,TypeError,KeyError):return False
-    excluded = {'captions', 'caption_style' , 'style_bindings', *allowed}
+        if caption_core(left) != caption_core(right):
+            return False
+    except (ValueError, TypeError, KeyError):
+        return False
+    excluded = {'captions', 'caption_style', 'style_bindings', *allowed}
+
     def core(d):
         return {k: v for k, v in d.items() if k not in excluded}
+
     return core(left) == core(right)
 
 
 def checked_bytes(path, sha, size=None):
     p = Path(path)
     require(not p.is_symlink(), 'SHARED_TIMELINE_SYMLINK')
-    require(p.stat().st_size <= 16*1024*1024, 'SHARED_TIMELINE_JSON_TOO_LARGE')
-    with p.open('rb') as stream:raw = stream.read(16*1024*1024+1)
-    require(hashlib.sha256(raw).hexdigest() == sha and
-            (size is None or len(raw) == size), 'SHARED_TIMELINE_ARTIFACT_CHANGED')
+    require(p.stat().st_size <= 16 * 1024 * 1024, 'SHARED_TIMELINE_JSON_TOO_LARGE')
+    with p.open('rb') as stream:
+        raw = stream.read(16 * 1024 * 1024 + 1)
+    require(
+        hashlib.sha256(raw).hexdigest() == sha and (size is None or len(raw) == size),
+        'SHARED_TIMELINE_ARTIFACT_CHANGED',
+    )
     return raw
-
 
 
 def checked_file(path, sha, size):
     p = Path(path)
-    require(not p.is_symlink() and p.is_file() and p.stat().st_size == size and
-            sha256(p) == sha, 'SHARED_TIMELINE_ARTIFACT_CHANGED')
+    require(
+        not p.is_symlink() and p.is_file() and p.stat().st_size == size and sha256(p) == sha,
+        'SHARED_TIMELINE_ARTIFACT_CHANGED',
+    )
 
 
 def copy_bound(source, target, sha, size):
     checked_file(source, sha, size)
-    digest = hashlib.sha256(); count = 0
+    digest = hashlib.sha256()
+    count = 0
     with Path(source).open('rb') as src, Path(target).open('xb') as dst:
-        while chunk := src.read(1024*1024):
+        while chunk := src.read(1024 * 1024):
             count += len(chunk)
             require(count <= size, 'SHARED_TIMELINE_ARTIFACT_CHANGED')
-            digest.update(chunk); dst.write(chunk)
+            digest.update(chunk)
+            dst.write(chunk)
     require(count == size and digest.hexdigest() == sha, 'SHARED_TIMELINE_ARTIFACT_CHANGED')
     checked_file(source, sha, size)
     checked_file(target, sha, size)
@@ -107,8 +133,11 @@ def inspect_lineage(folder, lineage):
     require(not receipt['result'].get('timeline_reuse'), 'SHARED_TIMELINE_CHAIN_UNSUPPORTED')
     expected = [a for a in receipt['artifacts'] if a['path'].startswith('timeline/')]
     require(expected == lineage['artifacts'], 'SHARED_TIMELINE_ARTIFACT_SET_CHANGED')
-    require(any(a['path'] == 'timeline/preview.mp4' for a in expected) and
-            any(a['path'] == 'timeline/receipt.json' for a in expected), 'SHARED_TIMELINE_INCOMPLETE')
+    require(
+        any(a['path'] == 'timeline/preview.mp4' for a in expected)
+        and any(a['path'] == 'timeline/receipt.json' for a in expected),
+        'SHARED_TIMELINE_INCOMPLETE',
+    )
     for item in expected:
         relative = Path(item['path'])
         require(not relative.is_absolute() and '..' not in relative.parts, 'SHARED_TIMELINE_PATH_INVALID')
@@ -128,10 +157,15 @@ def obtain(document, request, directory, tools):
         return None
     donor, receipt, recheck = selected
     expected = [a for a in receipt['artifacts'] if a['path'].startswith('timeline/')]
-    lineage = {'schema': 'shared-timeline/1', 'donor_receipt': copy.deepcopy(donor),
-               'artifacts': copy.deepcopy(expected), 'stage': 'timeline-render',
-               'execution': 'REUSED_VERIFIED_NOT_EXECUTED', 'qa_inherited': False}
-    require(not (directory/'timeline').exists(), 'SHARED_TIMELINE_TARGET_EXISTS')
+    lineage = {
+        'schema': 'shared-timeline/1',
+        'donor_receipt': copy.deepcopy(donor),
+        'artifacts': copy.deepcopy(expected),
+        'stage': 'timeline-render',
+        'execution': 'REUSED_VERIFIED_NOT_EXECUTED',
+        'qa_inherited': False,
+    }
+    require(not (directory / 'timeline').exists(), 'SHARED_TIMELINE_TARGET_EXISTS')
     for item in expected:
         relative = Path(item['path'])
         require(not relative.is_absolute() and '..' not in relative.parts, 'SHARED_TIMELINE_PATH_INVALID')
@@ -142,5 +176,5 @@ def obtain(document, request, directory, tools):
         copy_bound(source, target, item['sha256'], item['bytes'])
     inspect_lineage(directory, lineage)
     recheck()
-    write_json(directory/'timeline-reuse.json', lineage)
+    write_json(directory / 'timeline-reuse.json', lineage)
     return lineage, recheck

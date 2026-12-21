@@ -3,6 +3,7 @@
 Copies protect against changes to the originals, not a malicious process running
 as the same user. Boundary checks cannot observe a completed A -> B -> A change.
 """
+
 from contextlib import contextmanager
 import copy
 import hashlib
@@ -12,6 +13,7 @@ import re
 import shutil
 import time
 from contract_core import exact_keys, require, write_json
+
 # The binding variable lives in the kernel so tool execution needs no business module.
 from process_core import ACTIVE_BINDING
 
@@ -34,8 +36,12 @@ def selection(spec=None):
 
 def document_references(document):
     """Only declared render resources; do not traverse arbitrary user notes."""
-    require(isinstance(document, dict) and isinstance(document.get('plan'), dict) and
-            isinstance(document['plan'].get('sources'), dict), 'SOURCES_REQUIRED')
+    require(
+        isinstance(document, dict)
+        and isinstance(document.get('plan'), dict)
+        and isinstance(document['plan'].get('sources'), dict),
+        'SOURCES_REQUIRED',
+    )
     for field in ('audio_tracks', 'visual_layers'):
         require(isinstance(document.get(field, {}), dict), 'ID_MAP_REQUIRED: ' + field)
     refs = list(document['plan']['sources'].values())
@@ -44,6 +50,7 @@ def document_references(document):
     if document.get('caption_style'):
         refs.append(document['caption_style']['font'])
     from work_color import lut_references
+
     refs.extend(lut_references(document))
     return refs
 
@@ -73,8 +80,10 @@ def stable_digest(path, deadline):
                 break
             digest.update(chunk)
         after = os.fstat(stream.fileno())
-    require(_stat_identity(before) == _stat_identity(after) == _stat_identity(Path(path).stat()),
-            'SOURCE_CHANGED_DURING_READ: ' + str(path))
+    require(
+        _stat_identity(before) == _stat_identity(after) == _stat_identity(Path(path).stat()),
+        'SOURCE_CHANGED_DURING_READ: ' + str(path),
+    )
     return digest.hexdigest(), after.st_size
 
 
@@ -97,8 +106,10 @@ class SourceBinding:
         by_path = {}
         for ref in self.refs:
             exact_keys(ref, ['path', 'sha256'], ['path', 'sha256'])
-            require(isinstance(ref['path'], str) and Path(ref['path']).expanduser().is_absolute(),
-                    'ABSOLUTE_SOURCE_PATH_REQUIRED')
+            require(
+                isinstance(ref['path'], str) and Path(ref['path']).expanduser().is_absolute(),
+                'ABSOLUTE_SOURCE_PATH_REQUIRED',
+            )
             require(isinstance(ref['sha256'], str) and re.fullmatch('[0-9a-f]{64}', ref['sha256']), 'SHA256_REQUIRED')
             logical = str(Path(ref['path']).expanduser())
             resolved = str(Path(logical).resolve(strict=True))
@@ -112,16 +123,24 @@ class SourceBinding:
                 continue
             digest, size = stable_digest(resolved, deadline)
             require(digest == ref['sha256'], 'SOURCE_HASH_MISMATCH: ' + logical)
-            item = {'logical_paths': [logical], 'path': resolved, 'sha256': digest, 'bytes': size,
-                    'execution_path': resolved}
+            item = {
+                'logical_paths': [logical],
+                'path': resolved,
+                'sha256': digest,
+                'bytes': size,
+                'execution_path': resolved,
+            }
             by_path[resolved] = item
             self.sources.append(item)
             self.paths[logical] = self.paths[resolved] = item
         if self.spec['mode'] == 'snapshot':
             required = sum(s['bytes'] for s in self.sources) + self.spec['reserve_bytes']
             free = shutil.disk_usage(self.directory).free
-            self.preparation.update(snapshot_bytes=sum(s['bytes'] for s in self.sources),
-                                    required_free_bytes=required, observed_free_bytes=free)
+            self.preparation.update(
+                snapshot_bytes=sum(s['bytes'] for s in self.sources),
+                required_free_bytes=required,
+                observed_free_bytes=free,
+            )
             require(free >= required, 'SOURCE_SNAPSHOT_DISK_INSUFFICIENT')
             target = self.directory / 'source-snapshots'
             target.mkdir(mode=0o700, exist_ok=False)
@@ -144,8 +163,12 @@ class SourceBinding:
                             digest.update(chunk)
                         dst.flush()
                         os.fsync(dst.fileno())
-                        require(_stat_identity(before) == _stat_identity(os.fstat(src.fileno())) ==
-                                _stat_identity(Path(item['path']).stat()), 'SOURCE_CHANGED_DURING_COPY')
+                        require(
+                            _stat_identity(before)
+                            == _stat_identity(os.fstat(src.fileno()))
+                            == _stat_identity(Path(item['path']).stat()),
+                            'SOURCE_CHANGED_DURING_COPY',
+                        )
                     require(digest.hexdigest() == item['sha256'], 'SOURCE_CHANGED_DURING_COPY')
                     actual, size = stable_digest(partial, deadline)
                     require(actual == item['sha256'] and size == item['bytes'], 'SOURCE_SNAPSHOT_COPY_MISMATCH')
@@ -162,9 +185,13 @@ class SourceBinding:
         self.observe('prepared', deadline=deadline)
 
     def covers(self, refs):
-        return all(isinstance(ref, dict) and isinstance(ref.get('path'), str) and
-                   str(Path(ref['path']).expanduser()) in self.paths and
-                   self.paths[str(Path(ref['path']).expanduser())]['sha256'] == ref.get('sha256') for ref in refs)
+        return all(
+            isinstance(ref, dict)
+            and isinstance(ref.get('path'), str)
+            and str(Path(ref['path']).expanduser()) in self.paths
+            and self.paths[str(Path(ref['path']).expanduser())]['sha256'] == ref.get('sha256')
+            for ref in refs
+        )
 
     def execution_path(self, path):
         item = self.paths.get(str(path))
@@ -193,12 +220,19 @@ class SourceBinding:
                 require(digest == item['sha256'] and size == item['bytes'], 'SOURCE_IDENTITY_CHANGED: ' + item['path'])
                 if self.spec['mode'] == 'snapshot':
                     snapshot = Path(item['execution_path'])
-                    require(self.directory.resolve() == self.root and not snapshot.is_symlink() and
-                            not snapshot.parent.is_symlink() and snapshot.resolve().is_relative_to(self.root),
-                            'SOURCE_SNAPSHOT_PATH_CHANGED')
+                    require(
+                        self.directory.resolve() == self.root
+                        and not snapshot.is_symlink()
+                        and not snapshot.parent.is_symlink()
+                        and snapshot.resolve().is_relative_to(self.root),
+                        'SOURCE_SNAPSHOT_PATH_CHANGED',
+                    )
                     identity = snapshot.stat()
-                    require(identity.st_nlink == 1 and {'device': identity.st_dev, 'inode': identity.st_ino} ==
-                            item['snapshot_file_identity'], 'SOURCE_SNAPSHOT_FILE_CHANGED')
+                    require(
+                        identity.st_nlink == 1
+                        and {'device': identity.st_dev, 'inode': identity.st_ino} == item['snapshot_file_identity'],
+                        'SOURCE_SNAPSHOT_FILE_CHANGED',
+                    )
                     digest, size = stable_digest(snapshot, deadline)
                     observation['snapshot_sha256'] = digest
                     require(digest == item['sha256'] and size == item['bytes'], 'SOURCE_SNAPSHOT_IDENTITY_CHANGED')
@@ -208,18 +242,25 @@ class SourceBinding:
                 raise
 
     def evidence(self, status, error=None):
-        return {'schema': 'source-consumption-receipt/1', 'selection': self.spec,
-                'status': status, 'adoptable': status == 'VERIFIED',
-                'preparation': copy.deepcopy(self.preparation),
-                'sources': copy.deepcopy(self.sources), 'observations': copy.deepcopy(self.observations),
-                'protection': 'task-owned independent copies; no isolation from malicious same-user processes'
-                              if self.spec['mode'] == 'snapshot' else 'pre/post full hashes; A-to-B-to-A can be unobserved',
-                'creative_or_sample_precision_evidence': 'NOT_GRANTED',
-                **({'error': error} if error else {})}
+        return {
+            'schema': 'source-consumption-receipt/1',
+            'selection': self.spec,
+            'status': status,
+            'adoptable': status == 'VERIFIED',
+            'preparation': copy.deepcopy(self.preparation),
+            'sources': copy.deepcopy(self.sources),
+            'observations': copy.deepcopy(self.observations),
+            'protection': 'task-owned independent copies; no isolation from malicious same-user processes'
+            if self.spec['mode'] == 'snapshot'
+            else 'pre/post full hashes; A-to-B-to-A can be unobserved',
+            'creative_or_sample_precision_evidence': 'NOT_GRANTED',
+            **({'error': error} if error else {}),
+        }
 
 
 class BoundTools:
     """Map Python clock readers too; subprocess mapping is also enforced below."""
+
     def __init__(self, tools, binding):
         self.tools = tools
         self.binding = binding
@@ -227,8 +268,10 @@ class BoundTools:
     def __getattr__(self, name):
         target = getattr(self.tools, name)
         if name in ('probe', 'selected_video_clock', 'selected_audio_clock'):
+
             def consume(path, *args, **kwargs):
                 return target(self.binding.execution_path(path), *args, **kwargs)
+
             return consume
         return target
 

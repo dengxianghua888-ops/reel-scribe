@@ -3,6 +3,7 @@
 Only native binaries or exact two-line /bin/sh exec wrappers are recognized.
 Identity does not certify shared libraries, plugins, model files or provenance.
 """
+
 import hashlib
 import json
 import os
@@ -22,7 +23,10 @@ def digest(path):
 def native_kind(header):
     if header[:4] == b"\x7fELF":
         return "elf"
-    if header[:4] in [bytes.fromhex(x) for x in ["feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"]]:
+    if header[:4] in [
+        bytes.fromhex(x)
+        for x in ["feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"]
+    ]:
         return "mach-o"
     return None
 
@@ -33,9 +37,15 @@ def inspect_tool(path, max_wrappers=8, run_version=True):
     Version is invoked on the resolved binary only, with argv=[binary,-version].
     Normal caller execution routing remains the originally configured path.
     """
-    report = {"schema": "tool-executable-chain/1", "requested_path": str(path),
-              "status": "UNRESOLVED", "chain": [], "version": None,
-              "version_probe": "NOT_RUN", "scope": "executable chain only; not dynamic dependencies or authenticity"}
+    report = {
+        "schema": "tool-executable-chain/1",
+        "requested_path": str(path),
+        "status": "UNRESOLVED",
+        "chain": [],
+        "version": None,
+        "version_probe": "NOT_RUN",
+        "scope": "executable chain only; not dynamic dependencies or authenticity",
+    }
     try:
         if type(max_wrappers) is not int or not 0 <= max_wrappers <= 32:
             raise ValueError("INVALID_WRAPPER_LIMIT")
@@ -77,24 +87,40 @@ def inspect_tool(path, max_wrappers=8, run_version=True):
             if not os.access(resolved, os.X_OK):
                 raise ValueError("TOOL_NOT_EXECUTABLE")
             interpreter = Path("/bin/sh").resolve(strict=True)
-            row.update(kind="literal-exec-wrapper", target=match.group(1),
-                       interpreter={"path": str(interpreter), "sha256": digest(interpreter)})
+            row.update(
+                kind="literal-exec-wrapper",
+                target=match.group(1),
+                interpreter={"path": str(interpreter), "sha256": digest(interpreter)},
+            )
             current = Path(match.group(1))
             wrappers += 1
         if run_version:
-            completed = subprocess.run([report["resolved_binary"]["path"], "-version"],
-                                       capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=15)
-            report["version_probe"] = "SUCCEEDED" if completed.returncode == 0 and completed.stdout.splitlines() else "FAILED"
+            completed = subprocess.run(
+                [report["resolved_binary"]["path"], "-version"],
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                timeout=15,
+            )
+            report["version_probe"] = (
+                "SUCCEEDED" if completed.returncode == 0 and completed.stdout.splitlines() else "FAILED"
+            )
             report["version_returncode"] = completed.returncode
             if report["version_probe"] == "SUCCEEDED":
                 report["version"] = completed.stdout.splitlines()[0]
         for row in report["chain"]:
-            if str(Path(row["requested_path"]).resolve(strict=True)) != row["path"] or digest(row["path"]) != row["sha256"]:
+            if (
+                str(Path(row["requested_path"]).resolve(strict=True)) != row["path"]
+                or digest(row["path"]) != row["sha256"]
+            ):
                 raise ValueError("TOOL_CHAIN_CHANGED_DURING_OBSERVATION")
             if "interpreter" in row and digest(row["interpreter"]["path"]) != row["interpreter"]["sha256"]:
                 raise ValueError("TOOL_INTERPRETER_CHANGED_DURING_OBSERVATION")
         report["status"] = "RESOLVED_EXECUTABLE_CHAIN"
-        report["identity_sha256"] = hashlib.sha256(json.dumps(report["chain"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        report["identity_sha256"] = hashlib.sha256(
+            json.dumps(report["chain"], sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
         report["status"] = "UNRESOLVED"
         report["error"] = str(exc)

@@ -2,15 +2,24 @@
 
 This is not a cache executor, a QA approval, or a replacement Work authority.
 """
+
 from work_ops import revision_diff
 from contract_core import exact_keys, fingerprint, require, write_json
 
-STAGES = ('source-analysis', 'content-plan', 'timeline', 'color-grade', 'film-texture', 'caption-layout',
-          'audio-mix', 'visual-composition', 'render')
+STAGES = (
+    'source-analysis',
+    'content-plan',
+    'timeline',
+    'color-grade',
+    'film-texture',
+    'caption-layout',
+    'audio-mix',
+    'visual-composition',
+    'render',
+)
 
 
-def analyze(base, candidate, scope, tools, *, expected_base_sha256,
-            expected_candidate_sha256):
+def analyze(base, candidate, scope, tools, *, expected_base_sha256, expected_candidate_sha256):
     """Validate the full revision, then conservatively plan downstream work.
 
     Unchanged input dependencies are only hints. Existing QA invalidations are
@@ -31,38 +40,49 @@ def analyze(base, candidate, scope, tools, *, expected_base_sha256,
     # already passed source hashing and Work scope/clock/protection checks.
     if diff['sources']:
         affect('source-identity', STAGES)
-    clips_changed = bool(diff['changed_clip_ids'] or diff['shifted_clip_ids'] or
-                         diff['old_order'] != diff['new_order'])
+    clips_changed = bool(diff['changed_clip_ids'] or diff['shifted_clip_ids'] or diff['old_order'] != diff['new_order'])
     if clips_changed:
         affect('clip-content-or-timing', STAGES[1:])
     if diff['output_fields']:
         # fps/geometry can change sampling, overlays, cue layout and mux timing.
         affect('output-specification', STAGES[1:])
     if diff['captions']:
-        text_changed = any(base['captions'].get(key, {}).get('text') !=
-                           candidate['captions'].get(key, {}).get('text')
-                           for key in diff['captions'])
-        presentation_only = all(key in base['captions'] and key in candidate['captions'] and
-            {k:v for k,v in base['captions'][key].items() if k!='style_override'} ==
-            {k:v for k,v in candidate['captions'][key].items() if k!='style_override'} for key in diff['captions'])
-        affect('caption-text' if text_changed else 'caption-local-presentation' if presentation_only else 'caption-placement',
-               ('caption-layout', 'visual-composition', 'render'))
+        text_changed = any(
+            base['captions'].get(key, {}).get('text') != candidate['captions'].get(key, {}).get('text')
+            for key in diff['captions']
+        )
+        presentation_only = all(
+            key in base['captions']
+            and key in candidate['captions']
+            and {k: v for k, v in base['captions'][key].items() if k != 'style_override'}
+            == {k: v for k, v in candidate['captions'][key].items() if k != 'style_override'}
+            for key in diff['captions']
+        )
+        affect(
+            'caption-text'
+            if text_changed
+            else 'caption-local-presentation'
+            if presentation_only
+            else 'caption-placement',
+            ('caption-layout', 'visual-composition', 'render'),
+        )
     if diff['caption_style_changed']:
         affect('caption-presentation', ('caption-layout', 'visual-composition', 'render'))
     # Audio/overlay assets live outside plan.sources. New, removed or replaced
     # references change media understanding, not merely gain/opacity. Do not
     # label analysis/content inputs unchanged just because plan.sources match.
-    for field, category in [('audio_tracks', 'audio-source-identity'),
-                            ('visual_layers', 'visual-source-identity')]:
+    for field, category in [('audio_tracks', 'audio-source-identity'), ('visual_layers', 'visual-source-identity')]:
         before = base.get(field, {})
         after = candidate.get(field, {})
-        if any(before.get(key, {}).get('source') != after.get(key, {}).get('source')
-               for key in diff[field]):
+        if any(before.get(key, {}).get('source') != after.get(key, {}).get('source') for key in diff[field]):
             affect(category, STAGES)
         window_fields = ('start', 'end') if field == 'audio_tracks' else ('source_start_frame', 'duration_frames')
-        if any(key in before and key in after and
-               any(before[key].get(part) != after[key].get(part) for part in window_fields)
-               for key in diff[field]):
+        if any(
+            key in before
+            and key in after
+            and any(before[key].get(part) != after[key].get(part) for part in window_fields)
+            for key in diff[field]
+        ):
             affect('audio-source-window' if field == 'audio_tracks' else 'visual-source-window', STAGES)
     if diff['audio_tracks'] or diff['audio_mapping_changed']:
         affect('audio-track-or-mapping', ('audio-mix', 'render'))
@@ -115,12 +135,16 @@ def analyze(base, candidate, scope, tools, *, expected_base_sha256,
 
 
 def execute(request, directory, tools):
-    fields = ['operation', 'document', 'candidate', 'scope',
-              'expected_document_sha256', 'expected_candidate_sha256']
+    fields = ['operation', 'document', 'candidate', 'scope', 'expected_document_sha256', 'expected_candidate_sha256']
     exact_keys(request, fields, fields)
     require(request['operation'] == 'revision-impact-inspect', 'OPERATION_UNSUPPORTED')
-    result = analyze(request['document'], request['candidate'], request['scope'], tools,
-                     expected_base_sha256=request['expected_document_sha256'],
-                     expected_candidate_sha256=request['expected_candidate_sha256'])
+    result = analyze(
+        request['document'],
+        request['candidate'],
+        request['scope'],
+        tools,
+        expected_base_sha256=request['expected_document_sha256'],
+        expected_candidate_sha256=request['expected_candidate_sha256'],
+    )
     write_json(directory / 'revision-impact.json', result)
     return result

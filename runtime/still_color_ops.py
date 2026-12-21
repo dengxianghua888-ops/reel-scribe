@@ -4,6 +4,7 @@ The embedded ICC profile (or an explicit caller policy for untagged images) is
 the only color evidence used. LittleCMS, through Pillow ImageCms, performs the
 transform. EXIF orientation is applied only when the caller asks for it.
 """
+
 import hashlib
 import io
 from contract_core import ContractError, exact_keys, require, sha256, source, write_json
@@ -18,10 +19,16 @@ INTENTS = ('relative-colorimetric', 'perceptual')
 
 def _icc_facts(profile, raw):
     from PIL import ImageCms
+
     core = profile.profile
-    return {'description': (ImageCms.getProfileDescription(profile) or '').strip(),
-            'color_space': core.xcolor_space.strip(), 'device_class': core.device_class.strip(),
-            'version': round(float(core.version), 2), 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+    return {
+        'description': (ImageCms.getProfileDescription(profile) or '').strip(),
+        'color_space': core.xcolor_space.strip(),
+        'device_class': core.device_class.strip(),
+        'version': round(float(core.version), 2),
+        'bytes': len(raw),
+        'sha256': hashlib.sha256(raw).hexdigest(),
+    }
 
 
 def normalize_still(request, directory, tools):
@@ -75,24 +82,43 @@ def normalize_still(request, directory, tools):
         except (OSError, ImageCms.PyCMSError) as exc:
             raise ContractError('STILL_NORMALIZE_ICC_INVALID') from exc
         facts = _icc_facts(profile, icc)
-        require(facts['color_space'] == MODES[base.mode].strip(), 'STILL_NORMALIZE_PROFILE_MODE_MISMATCH: %s profile on %s pixels'
-                % (facts['color_space'], base.mode))
-        require(facts['device_class'] in DEVICE_CLASSES, 'STILL_NORMALIZE_PROFILE_CLASS_UNSUPPORTED: ' + facts['device_class'])
+        require(
+            facts['color_space'] == MODES[base.mode].strip(),
+            'STILL_NORMALIZE_PROFILE_MODE_MISMATCH: %s profile on %s pixels' % (facts['color_space'], base.mode),
+        )
+        require(
+            facts['device_class'] in DEVICE_CLASSES,
+            'STILL_NORMALIZE_PROFILE_CLASS_UNSUPPORTED: ' + facts['device_class'],
+        )
         flags = ImageCms.Flags.BLACKPOINTCOMPENSATION if request['black_point_compensation'] else ImageCms.Flags.NONE
         transform = ImageCms.buildTransform(
-            profile, ImageCms.createProfile('sRGB'), base.mode, 'RGB',
-            renderingIntent=(ImageCms.Intent.RELATIVE_COLORIMETRIC if intent == 'relative-colorimetric'
-                             else ImageCms.Intent.PERCEPTUAL), flags=flags)
+            profile,
+            ImageCms.createProfile('sRGB'),
+            base.mode,
+            'RGB',
+            renderingIntent=(
+                ImageCms.Intent.RELATIVE_COLORIMETRIC
+                if intent == 'relative-colorimetric'
+                else ImageCms.Intent.PERCEPTUAL
+            ),
+            flags=flags,
+        )
         converted = ImageCms.applyTransform(base, transform)
         basis = {'kind': 'embedded-icc', 'icc': facts, 'png_color_chunks': chunks}
-        engine = {'name': 'LittleCMS via Pillow ImageCms', 'littlecms': ImageCms.core.littlecms_version,
-                  'pillow': pillow_version, 'rendering_intent': intent,
-                  'black_point_compensation': request['black_point_compensation'],
-                  'destination': 'LittleCMS built-in sRGB (IEC 61966-2-1)'}
+        engine = {
+            'name': 'LittleCMS via Pillow ImageCms',
+            'littlecms': ImageCms.core.littlecms_version,
+            'pillow': pillow_version,
+            'rendering_intent': intent,
+            'black_point_compensation': request['black_point_compensation'],
+            'destination': 'LittleCMS built-in sRGB (IEC 61966-2-1)',
+        }
     else:
         require(base.mode != 'CMYK', 'STILL_NORMALIZE_CMYK_PROFILE_REQUIRED')
-        require('srgb' in chunks or not {'gamma', 'chromaticity'} & set(chunks),
-                'STILL_NORMALIZE_PNG_COLOR_CHUNKS_UNSUPPORTED: gAMA/cHRM without an ICC profile are not interpreted')
+        require(
+            'srgb' in chunks or not {'gamma', 'chromaticity'} & set(chunks),
+            'STILL_NORMALIZE_PNG_COLOR_CHUNKS_UNSUPPORTED: gAMA/cHRM without an ICC profile are not interpreted',
+        )
         if 'srgb' in chunks:
             kind = 'png-srgb-chunk'
         else:
@@ -105,30 +131,51 @@ def normalize_still(request, directory, tools):
     if base.mode in ('RGB', 'L'):
         before = np.asarray(base.convert('RGB'), dtype=np.int16)
         delta = np.abs(np.asarray(converted, dtype=np.int16) - before)
-        change = {'max': int(delta.max()), 'mean': round(float(delta.mean()), 4),
-                  'basis': '8-bit code values before and after, per channel'}
+        change = {
+            'max': int(delta.max()),
+            'mean': round(float(delta.mean()), 4),
+            'basis': '8-bit code values before and after, per channel',
+        }
     if alpha is not None:
         converted.putalpha(alpha)
     converted.info = {}
     output = directory / 'normalized.png'
     converted.save(output, format='PNG', icc_profile=None)
     with Image.open(output) as check:
-        require(check.format == 'PNG' and check.mode in ('RGB', 'RGBA') and not check.info.get('icc_profile')
-                and not check.getexif(), 'STILL_NORMALIZE_OUTPUT_CHECK_FAILED')
+        require(
+            check.format == 'PNG'
+            and check.mode in ('RGB', 'RGBA')
+            and not check.info.get('icc_profile')
+            and not check.getexif(),
+            'STILL_NORMALIZE_OUTPUT_CHECK_FAILED',
+        )
         written = {'mode': check.mode, 'size': list(check.size)}
     require(sha256(asset['path']) == asset['sha256'], 'STILL_SOURCE_CHANGED_DURING_NORMALIZE')
-    result = {'schema': 'still-color-normalize/1', 'source': asset, 'source_image': source_image,
-              'source_color': basis, 'transform': engine,
-              'orientation': {'exif': orientation, 'applied': orientation != 1},
-              'alpha': 'copied unchanged' if alpha is not None else 'none',
-              'code_value_change': change,
-              'output': {'path': str(output), 'sha256': sha256(output), 'format': 'PNG', **written,
-                         'icc_profile': None, 'color': 'sRGB (IEC 61966-2-1) code values, untagged'},
-              'next_step': 'still-image-render with input_color=srgb, then color atomics with space srgb-sdr',
-              'effect_review': 'NOT_RUN',
-              'limits': ['8-bit output; 16-bit and float stills are refused rather than truncated.',
-                         'Out-of-gamut colors follow the chosen rendering intent; nothing is enhanced or graded.',
-                         'Untagged images are sRGB only by caller declaration; that is not verified color evidence.',
-                         'Gray and CMYK profiles are converted by LittleCMS; this library tests RGB matrix/TRC profiles.']}
+    result = {
+        'schema': 'still-color-normalize/1',
+        'source': asset,
+        'source_image': source_image,
+        'source_color': basis,
+        'transform': engine,
+        'orientation': {'exif': orientation, 'applied': orientation != 1},
+        'alpha': 'copied unchanged' if alpha is not None else 'none',
+        'code_value_change': change,
+        'output': {
+            'path': str(output),
+            'sha256': sha256(output),
+            'format': 'PNG',
+            **written,
+            'icc_profile': None,
+            'color': 'sRGB (IEC 61966-2-1) code values, untagged',
+        },
+        'next_step': 'still-image-render with input_color=srgb, then color atomics with space srgb-sdr',
+        'effect_review': 'NOT_RUN',
+        'limits': [
+            '8-bit output; 16-bit and float stills are refused rather than truncated.',
+            'Out-of-gamut colors follow the chosen rendering intent; nothing is enhanced or graded.',
+            'Untagged images are sRGB only by caller declaration; that is not verified color evidence.',
+            'Gray and CMYK profiles are converted by LittleCMS; this library tests RGB matrix/TRC profiles.',
+        ],
+    }
     write_json(directory / 'still-color-normalize.json', result)
     return result

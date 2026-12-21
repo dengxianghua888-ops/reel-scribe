@@ -3,6 +3,7 @@
 Imports only the standard library and contract_core. The source-consumption
 binding context variable lives here so tool execution needs no business module.
 """
+
 from contextvars import ContextVar
 import os
 from pathlib import Path
@@ -56,8 +57,13 @@ class _TracedProcess(subprocess.Popen):
 
 def _tool_trace(command):
     argv = [str(argument) for argument in command]
-    return {'executable': Path(argv[0]).name if argv else None, 'argv_sha256': fingerprint(argv),
-            'elapsed_seconds': None, 'exit_code': None, 'termination_reason': None}
+    return {
+        'executable': Path(argv[0]).name if argv else None,
+        'argv_sha256': fingerprint(argv),
+        'elapsed_seconds': None,
+        'exit_code': None,
+        'termination_reason': None,
+    }
 
 
 def spawn_tool(command, **options):
@@ -146,8 +152,13 @@ def exec_tool(command, timeout=300, cwd=None, env=None, binary_output=False):
         binding.observe('before-tool-consumption', touched)
     try:
         # Optional keywords are passed only when set, keeping owned_process a stable seam for test doubles.
-        result = owned_process(command, timeout=timeout, cwd=cwd, **({"env":env} if env is not None else {}),
-                               **({"binary_output":True} if binary_output else {}))
+        result = owned_process(
+            command,
+            timeout=timeout,
+            cwd=cwd,
+            **({"env": env} if env is not None else {}),
+            **({"binary_output": True} if binary_output else {}),
+        )
     finally:
         if binding is not None:
             binding.observe('after-tool-consumption', touched)
@@ -156,11 +167,17 @@ def exec_tool(command, timeout=300, cwd=None, env=None, binary_output=False):
     if directory is not None and (result.termination_reason is not None or result.returncode != 0):
         sequence = TOOL_DIAGNOSTIC_SEQUENCE.get() + 1
         TOOL_DIAGNOSTIC_SEQUENCE.set(sequence)
-        write_json(directory / f'tool-termination-{sequence}.json',
-                   {'argv': command, 'pid': result.pid, 'exit_code': result.returncode,
-                    'termination_reason': result.termination_reason,
-                    **({'stdout_bytes': len(result.stdout)} if binary_output else {'stdout': result.stdout}),
-                    'stderr': stderr})
+        write_json(
+            directory / f'tool-termination-{sequence}.json',
+            {
+                'argv': command,
+                'pid': result.pid,
+                'exit_code': result.returncode,
+                'termination_reason': result.termination_reason,
+                **({'stdout_bytes': len(result.stdout)} if binary_output else {'stdout': result.stdout}),
+                'stderr': stderr,
+            },
+        )
     if result.termination_reason == 'cancelled':
         raise OperationCancelled('TOOL_CANCELLED: partial outputs retained')
     require(result.termination_reason != 'timeout', 'TOOL_TIMEOUT: partial outputs retained')

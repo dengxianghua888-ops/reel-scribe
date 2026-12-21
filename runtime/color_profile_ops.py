@@ -4,6 +4,7 @@ Every number is an observation of decoded, downscaled sample frames under the
 recorded interpretation. Nothing here ranks looks, detects skin or faces,
 chooses a style, or certifies that unsampled frames share these statistics.
 """
+
 import hashlib
 import math
 
@@ -24,8 +25,17 @@ HIGHLIGHT_CODE = 254
 SHADOW_CODE = 1
 PALETTE_POINTS = 20000
 PALETTE_ITERATIONS = 25
-SDR_PIXEL_FORMATS = {'yuv420p', 'yuv422p', 'yuv444p', 'yuvj420p', 'yuvj422p', 'yuvj444p',
-                     'yuv420p10le', 'yuv422p10le', 'yuv444p10le'}
+SDR_PIXEL_FORMATS = {
+    'yuv420p',
+    'yuv422p',
+    'yuv444p',
+    'yuvj420p',
+    'yuvj422p',
+    'yuvj444p',
+    'yuv420p10le',
+    'yuv422p10le',
+    'yuv444p10le',
+}
 HDR_TRANSFERS = {'arib-std-b67', 'smpte2084'}
 WIDE_PRIMARIES = {'bt2020', 'smpte431', 'smpte432'}
 UNKNOWN = {None, 'unknown', 'unspecified'}
@@ -38,12 +48,18 @@ CHROMA_BIN = 1.0 / 1024
 CHROMA_BINS = 192 * 1024  # BT.709 gamut chroma stays below ~134
 # Declared input space -> (display transfer, expected transfer tag, recorded interpretation).
 SPACES = {
-    'bt709-sdr': ('bt1886', 'bt709',
-                  "BT.709 Y'CbCr decoded by FFmpeg swscale (area downscale) to full-range 8-bit R'G'B'; "
-                  "BT.1886 display EOTF with gamma 2.4 (Lw=1, Lb=0) to linear light; BT.709 primaries to CIE XYZ D65; CIELAB"),
-    'srgb-sdr': ('srgb', 'iec61966-2-1',
-                 "BT.709-matrix Y'CbCr decoded by FFmpeg swscale (area downscale) to full-range 8-bit R'G'B'; "
-                 "IEC 61966-2-1 sRGB piecewise EOTF to linear light; BT.709/sRGB primaries to CIE XYZ D65; CIELAB"),
+    'bt709-sdr': (
+        'bt1886',
+        'bt709',
+        "BT.709 Y'CbCr decoded by FFmpeg swscale (area downscale) to full-range 8-bit R'G'B'; "
+        "BT.1886 display EOTF with gamma 2.4 (Lw=1, Lb=0) to linear light; BT.709 primaries to CIE XYZ D65; CIELAB",
+    ),
+    'srgb-sdr': (
+        'srgb',
+        'iec61966-2-1',
+        "BT.709-matrix Y'CbCr decoded by FFmpeg swscale (area downscale) to full-range 8-bit R'G'B'; "
+        "IEC 61966-2-1 sRGB piecewise EOTF to linear light; BT.709/sRGB primaries to CIE XYZ D65; CIELAB",
+    ),
 }
 
 
@@ -76,10 +92,16 @@ def frame_stats(rgb, lab, chroma):
     return {
         'pixels': int(len(rgb)),
         'luma': {'mean': _r(luma.mean()), **{'p%02d' % q: _r(x) for q, x in zip(PERCENTILES, p, strict=True)}},
-        'clipping': {'highlight_channel_ratio': _r((rgb >= HIGHLIGHT_CODE).any(axis=1).mean()),
-                     'shadow_crush_ratio': _r((rgb <= SHADOW_CODE).all(axis=1).mean())},
+        'clipping': {
+            'highlight_channel_ratio': _r((rgb >= HIGHLIGHT_CODE).any(axis=1).mean()),
+            'shadow_crush_ratio': _r((rgb <= SHADOW_CODE).all(axis=1).mean()),
+        },
         'lab_mean': {'L': _r(lab[:, 0].mean()), 'a': _r(lab[:, 1].mean()), 'b': _r(lab[:, 2].mean())},
-        'chroma': {'mean': _r(chroma.mean()), 'p50': _r(np.percentile(chroma, 50)), 'p95': _r(np.percentile(chroma, 95))},
+        'chroma': {
+            'mean': _r(chroma.mean()),
+            'p50': _r(np.percentile(chroma, 50)),
+            'p95': _r(np.percentile(chroma, 95)),
+        },
         'colorfulness_hasler_susstrunk': _r(colorfulness),
     }
 
@@ -123,8 +145,11 @@ class PooledStats:
         self.chroma_sum = 0.0
         self.neutral = self.chromatic = 0
         self.hue = np.zeros(HUE_BINS, dtype=np.int64)
-        self.palette_index = (None if total_pixels <= PALETTE_POINTS else
-                              np.linspace(0, total_pixels - 1, PALETTE_POINTS).round().astype(np.int64))
+        self.palette_index = (
+            None
+            if total_pixels <= PALETTE_POINTS
+            else np.linspace(0, total_pixels - 1, PALETTE_POINTS).round().astype(np.int64)
+        )
         self.palette_parts = []
 
     def add(self, rgb, lab, linear, chroma):
@@ -154,7 +179,9 @@ class PooledStats:
         if self.palette_index is None:
             self.palette_parts.append(lab.copy())
         else:
-            local = self.palette_index[(self.palette_index >= self.n) & (self.palette_index < self.n + len(lab))] - self.n
+            local = (
+                self.palette_index[(self.palette_index >= self.n) & (self.palette_index < self.n + len(lab))] - self.n
+            )
             self.palette_parts.append(lab[local])
         self.n += len(rgb)
 
@@ -167,28 +194,40 @@ class PooledStats:
         chroma = histogram_percentiles(self.chroma_hist, lambda i: (i + 0.5) * CHROMA_BIN, (50, 95))
         lab_mean = self.lab_sum / n
         means = self.linear_sum / n
-        colorfulness = (math.sqrt(_variance(*self.rg, n) + _variance(*self.yb2, n) / 4)
-                        + 0.3 * math.hypot(self.rg[0] / n, self.yb2[0] / (2 * n)))
+        colorfulness = math.sqrt(_variance(*self.rg, n) + _variance(*self.yb2, n) / 4) + 0.3 * math.hypot(
+            self.rg[0] / n, self.yb2[0] / (2 * n)
+        )
         return {
             'pixels': n,
-            'luma': {'mean': _r(self.luma_key_sum / LUMA_KEY_MAX / n),
-                     **{'p%02d' % q: _r(x) for q, x in zip(PERCENTILES, luma, strict=True)}},
+            'luma': {
+                'mean': _r(self.luma_key_sum / LUMA_KEY_MAX / n),
+                **{'p%02d' % q: _r(x) for q, x in zip(PERCENTILES, luma, strict=True)},
+            },
             'clipping': {'highlight_channel_ratio': _r(self.highlight / n), 'shadow_crush_ratio': _r(self.shadow / n)},
             'lab_mean': {'L': _r(lab_mean[0]), 'a': _r(lab_mean[1]), 'b': _r(lab_mean[2])},
             'chroma': {'mean': _r(self.chroma_sum / n), 'p50': _r(chroma[0]), 'p95': _r(chroma[1])},
             'colorfulness_hasler_susstrunk': _r(colorfulness),
-            'neutral_estimate': {'pixel_share': _r(self.neutral / n),
-                                 'a_mean': _r(self.neutral_ab[0] / self.neutral) if self.neutral else None,
-                                 'b_mean': _r(self.neutral_ab[1] / self.neutral) if self.neutral else None,
-                                 'reading': 'positive b* = yellow/warm, negative = blue/cool; positive a* = magenta, negative = green'},
-            'gray_world_linear_ratio': {'r_over_g': _r(means[0] / means[1]) if means[1] > 0 else None,
-                                        'b_over_g': _r(means[2] / means[1]) if means[1] > 0 else None},
-            'hue_histogram': {'bin_degrees': 360 // HUE_BINS, 'chromatic_min_chroma': CHROMATIC_MIN,
-                              'chromatic_share': _r(self.chromatic / n),
-                              'shares': [_r(c / self.chromatic) if self.chromatic else 0.0 for c in self.hue.tolist()]},
-            'precision': {'pooling': 'streamed per sample; memory does not grow with samples x pixels',
-                          'luma_percentiles': "exact: histogram of the integer key 2126R'+7152G'+722B'",
-                          'chroma_percentiles': 'histogram bin centers; bin width %s chroma units' % CHROMA_BIN},
+            'neutral_estimate': {
+                'pixel_share': _r(self.neutral / n),
+                'a_mean': _r(self.neutral_ab[0] / self.neutral) if self.neutral else None,
+                'b_mean': _r(self.neutral_ab[1] / self.neutral) if self.neutral else None,
+                'reading': 'positive b* = yellow/warm, negative = blue/cool; positive a* = magenta, negative = green',
+            },
+            'gray_world_linear_ratio': {
+                'r_over_g': _r(means[0] / means[1]) if means[1] > 0 else None,
+                'b_over_g': _r(means[2] / means[1]) if means[1] > 0 else None,
+            },
+            'hue_histogram': {
+                'bin_degrees': 360 // HUE_BINS,
+                'chromatic_min_chroma': CHROMATIC_MIN,
+                'chromatic_share': _r(self.chromatic / n),
+                'shares': [_r(c / self.chromatic) if self.chromatic else 0.0 for c in self.hue.tolist()],
+            },
+            'precision': {
+                'pooling': 'streamed per sample; memory does not grow with samples x pixels',
+                'luma_percentiles': "exact: histogram of the integer key 2126R'+7152G'+722B'",
+                'chroma_percentiles': 'histogram bin centers; bin width %s chroma units' % CHROMA_BIN,
+            },
         }
 
 
@@ -211,12 +250,24 @@ def palette(points, k, transfer='bt1886'):
             if len(members):
                 centers[index] = members.mean(axis=0)
     shares = np.bincount(assignment, minlength=k) / len(points)
-    rows = [{'lab': {'L': _r(c[0], 3), 'a': _r(c[1], 3), 'b': _r(c[2], 3)}, 'share': _r(s),
-             'display_hex': rgb8_hex_from_lab(c, transfer)} for c, s in zip(centers, shares, strict=True) if s > 0]
+    rows = [
+        {
+            'lab': {'L': _r(c[0], 3), 'a': _r(c[1], 3), 'b': _r(c[2], 3)},
+            'share': _r(s),
+            'display_hex': rgb8_hex_from_lab(c, transfer),
+        }
+        for c, s in zip(centers, shares, strict=True)
+        if s > 0
+    ]
     rows.sort(key=lambda row: -row['share'])
-    return {'method': 'k-means in CIELAB; maximin initialization; fixed-stride subsample',
-            'requested_colors': k, 'found_colors': len(rows), 'points': int(len(points)),
-            'max_iterations': PALETTE_ITERATIONS, 'colors': rows}
+    return {
+        'method': 'k-means in CIELAB; maximin initialization; fixed-stride subsample',
+        'requested_colors': k,
+        'found_colors': len(rows),
+        'points': int(len(points)),
+        'max_iterations': PALETTE_ITERATIONS,
+        'colors': rows,
+    }
 
 
 def region_stats(count, rgb_sum, lab_sum):
@@ -227,11 +278,18 @@ def region_stats(count, rgb_sum, lab_sum):
     cb, cr = (v[2] - y) / 1.8556, (v[0] - y) / 1.5748
     angle = math.degrees(math.atan2(cr, cb)) % 360.0
     mean = lab_sum / count
-    return {'pixels': int(count), 'lab_mean': {'L': _r(mean[0]), 'a': _r(mean[1]), 'b': _r(mean[2])},
-            'chroma_of_mean': _r(math.hypot(mean[1], mean[2])),
-            'hue_of_mean_degrees': _r(math.degrees(math.atan2(mean[2], mean[1])) % 360.0),
-            'vectorscope': {'cb': _r(cb), 'cr': _r(cr), 'angle_degrees': _r(angle),
-                            'skin_line_offset_degrees': _r(((angle - SKIN_LINE_DEGREES + 180.0) % 360.0) - 180.0)}}
+    return {
+        'pixels': int(count),
+        'lab_mean': {'L': _r(mean[0]), 'a': _r(mean[1]), 'b': _r(mean[2])},
+        'chroma_of_mean': _r(math.hypot(mean[1], mean[2])),
+        'hue_of_mean_degrees': _r(math.degrees(math.atan2(mean[2], mean[1])) % 360.0),
+        'vectorscope': {
+            'cb': _r(cb),
+            'cr': _r(cr),
+            'angle_degrees': _r(angle),
+            'skin_line_offset_degrees': _r(((angle - SKIN_LINE_DEGREES + 180.0) % 360.0) - 180.0),
+        },
+    }
 
 
 def _sample_times(spec, start, end, limit):
@@ -245,10 +303,15 @@ def _sample_times(spec, start, end, limit):
         require(count <= limit, 'COLOR_PROFILE_SAMPLE_LIMIT: %d samples requested, max_samples=%d' % (count, limit))
         times = [start + k * step for k in range(count)]
     else:
-        require('interval_seconds' not in spec and isinstance(spec.get('times'), list) and spec['times'],
-                'COLOR_PROFILE_SAMPLE_FIELDS_INVALID')
+        require(
+            'interval_seconds' not in spec and isinstance(spec.get('times'), list) and spec['times'],
+            'COLOR_PROFILE_SAMPLE_FIELDS_INVALID',
+        )
         times = [number(t, 'time', 0) for t in spec['times']]
-        require(len(times) <= limit, 'COLOR_PROFILE_SAMPLE_LIMIT: %d samples requested, max_samples=%d' % (len(times), limit))
+        require(
+            len(times) <= limit,
+            'COLOR_PROFILE_SAMPLE_LIMIT: %d samples requested, max_samples=%d' % (len(times), limit),
+        )
         require(all(a < b for a, b in zip(times, times[1:], strict=False)), 'COLOR_PROFILE_TIMES_NOT_INCREASING')
     require(times and all(start <= t < end for t in times), 'COLOR_PROFILE_TIME_OUTSIDE_RANGE')
     return times
@@ -260,21 +323,32 @@ def _validate_stream(video, input_color):
     require(input_color['range'] in ('limited', 'full'), 'COLOR_PROFILE_RANGE_REQUIRED')
     require(input_color['basis'] in ('verified-metadata', 'caller-declared'), 'COLOR_PROFILE_BASIS_REQUIRED')
     transfer, primaries = video.get('color_transfer'), video.get('color_primaries')
-    require(transfer not in HDR_TRANSFERS, 'COLOR_PROFILE_HDR_TRANSFER_UNSUPPORTED: %s; convert to declared SDR BT.709 first (color-input-transform)' % transfer)
+    require(
+        transfer not in HDR_TRANSFERS,
+        'COLOR_PROFILE_HDR_TRANSFER_UNSUPPORTED: %s; convert to declared SDR BT.709 first (color-input-transform)'
+        % transfer,
+    )
     require(primaries not in WIDE_PRIMARIES, 'COLOR_PROFILE_WIDE_GAMUT_UNSUPPORTED: %s' % primaries)
     pix_fmt = video.get('pix_fmt')
     require(pix_fmt in SDR_PIXEL_FORMATS, 'COLOR_PROFILE_PIXEL_FORMAT_UNSUPPORTED: %s' % pix_fmt)
     if pix_fmt.startswith('yuvj'):
         require(input_color['range'] == 'full', 'COLOR_PROFILE_METADATA_CONFLICT: full-range pixel format')
-    expected = {'color_transfer': SPACES[input_color['space']][1], 'color_primaries': 'bt709', 'color_space': 'bt709',
-                'color_range': 'tv' if input_color['range'] == 'limited' else 'pc'}
+    expected = {
+        'color_transfer': SPACES[input_color['space']][1],
+        'color_primaries': 'bt709',
+        'color_space': 'bt709',
+        'color_range': 'tv' if input_color['range'] == 'limited' else 'pc',
+    }
     observed = {key: video.get(key) for key in expected}
     for key, value in expected.items():
         require(observed[key] in UNKNOWN or observed[key] == value, 'COLOR_PROFILE_METADATA_CONFLICT: ' + key)
         if input_color['basis'] == 'verified-metadata':
             require(observed[key] == value, 'COLOR_PROFILE_METADATA_REQUIRED: ' + key)
-    return {'pix_fmt': pix_fmt, 'observed_tags': observed,
-            'unobserved_tags': sorted(k for k, v in observed.items() if v in UNKNOWN)}
+    return {
+        'pix_fmt': pix_fmt,
+        'observed_tags': observed,
+        'unobserved_tags': sorted(k for k, v in observed.items() if v in UNKNOWN),
+    }
 
 
 def _regions(value, width, height):
@@ -293,8 +367,18 @@ def _regions(value, width, height):
 
 
 def scan(request, directory, tools):
-    fields = ['operation', 'source', 'start', 'end', 'samples', 'analysis_size', 'input_color',
-              'palette_colors', 'max_samples', 'regions']
+    fields = [
+        'operation',
+        'source',
+        'start',
+        'end',
+        'samples',
+        'analysis_size',
+        'input_color',
+        'palette_colors',
+        'max_samples',
+        'regions',
+    ]
     exact_keys(request, fields, fields[:-1])
     np = _numpy()
     asset = source(request['source'])
@@ -308,8 +392,10 @@ def scan(request, directory, tools):
     require(type(limit) is int and 1 <= limit <= MAX_SAMPLES, 'COLOR_PROFILE_MAX_SAMPLES_INVALID')
     times = _sample_times(request['samples'], start, end, limit)
     size = request['analysis_size']
-    require(isinstance(size, list) and len(size) == 2 and all(type(x) is int and MIN_SIDE <= x <= MAX_SIDE for x in size),
-            'COLOR_PROFILE_ANALYSIS_SIZE_INVALID')
+    require(
+        isinstance(size, list) and len(size) == 2 and all(type(x) is int and MIN_SIDE <= x <= MAX_SIDE for x in size),
+        'COLOR_PROFILE_ANALYSIS_SIZE_INVALID',
+    )
     width, height = size
     k = request['palette_colors']
     require(type(k) is int and 1 <= k <= 8, 'COLOR_PROFILE_PALETTE_COLORS_INVALID')
@@ -323,8 +409,25 @@ def scan(request, directory, tools):
     region_sums = {rid: [0, np.zeros(3, dtype=np.int64), np.zeros(3)] for rid in regions}
     for index, t in enumerate(times):
         raw = folder / f'{index:04d}.rgb'
-        tools.ff(['-ss', f'{t:.6f}', '-i', asset['path'], '-map', '0:v:0', '-frames:v', '1', '-vf', vf,
-                  '-f', 'rawvideo', '-pix_fmt', 'rgb24', str(raw)])
+        tools.ff(
+            [
+                '-ss',
+                f'{t:.6f}',
+                '-i',
+                asset['path'],
+                '-map',
+                '0:v:0',
+                '-frames:v',
+                '1',
+                '-vf',
+                vf,
+                '-f',
+                'rawvideo',
+                '-pix_fmt',
+                'rgb24',
+                str(raw),
+            ]
+        )
         require(raw.is_file(), 'COLOR_PROFILE_FRAME_NOT_DECODED: %.6f' % t)
         payload = raw.read_bytes()
         raw.unlink()
@@ -350,26 +453,55 @@ def scan(request, directory, tools):
     if len(means) >= 2:
         array = np.array(means)
         steps = np.sqrt(((array[1:] - array[:-1]) ** 2).sum(axis=1))
-        temporal.update({'max_consecutive_delta_e76': _r(steps.max()), 'mean_consecutive_delta_e76': _r(steps.mean()),
-                         'std': {'L': _r(array[:, 0].std()), 'a': _r(array[:, 1].std()), 'b': _r(array[:, 2].std())}})
-    region_rows = {rid: {'box': regions[rid]['box'], 'declared_by': 'caller', **region_stats(*acc)}
-                   for rid, acc in region_sums.items()}
+        temporal.update(
+            {
+                'max_consecutive_delta_e76': _r(steps.max()),
+                'mean_consecutive_delta_e76': _r(steps.mean()),
+                'std': {'L': _r(array[:, 0].std()), 'a': _r(array[:, 1].std()), 'b': _r(array[:, 2].std())},
+            }
+        )
+    region_rows = {
+        rid: {'box': regions[rid]['box'], 'declared_by': 'caller', **region_stats(*acc)}
+        for rid, acc in region_sums.items()
+    }
     source(request['source'])  # Bytes must still match after all decoding.
-    result = {'schema': SCHEMA, 'source': asset, 'stream': {'index': videos[0].get('index'), 'selector': 'v:0', **stream},
-              'input_color': request['input_color'], 'interpretation': SPACES[request['input_color']['space']][2],
-              'sampling': {'mode': request['samples']['mode'], 'count': len(times), 'requested_times': [_r(t) for t in times],
-                           'analysis_size': [width, height], 'downscale': 'swscale area',
-                           'time_precision': 'decoder-selected frame at or after requested timestamp',
-                           'coverage': 'sampled frames only; unsampled frames are not observed',
-                           'temporary_raw_frames_removed': True},
-              'thresholds': {'highlight_channel_code': HIGHLIGHT_CODE, 'shadow_code': SHADOW_CODE,
-                             'chromatic_min_chroma': CHROMATIC_MIN, 'neutral_max_chroma': NEUTRAL_CHROMA_MAX,
-                             'neutral_l_range': list(NEUTRAL_L_RANGE), 'skin_line_reference_degrees': SKIN_LINE_DEGREES},
-              'aggregate': aggregate, 'palette': palette(pooled.palette_points(), k, transfer), 'temporal': temporal, 'regions': region_rows,
-              'samples': samples, 'aesthetic_judgement': 'NOT_PROVIDED', 'skin_detection': 'NOT_PERFORMED',
-              'limits': ['Statistics describe sampled, downscaled frames under the recorded interpretation only.',
-                         'The display transfer (BT.1886 gamma 2.4 or sRGB) is the declared assumption, not a measured display.',
-                         'Skin-line offsets apply only to caller-declared regions; the line is a guide, not a target.',
-                         'HDR, log, wide-gamut and inputs whose tags contradict the declared space are refused rather than reinterpreted.']}
+    result = {
+        'schema': SCHEMA,
+        'source': asset,
+        'stream': {'index': videos[0].get('index'), 'selector': 'v:0', **stream},
+        'input_color': request['input_color'],
+        'interpretation': SPACES[request['input_color']['space']][2],
+        'sampling': {
+            'mode': request['samples']['mode'],
+            'count': len(times),
+            'requested_times': [_r(t) for t in times],
+            'analysis_size': [width, height],
+            'downscale': 'swscale area',
+            'time_precision': 'decoder-selected frame at or after requested timestamp',
+            'coverage': 'sampled frames only; unsampled frames are not observed',
+            'temporary_raw_frames_removed': True,
+        },
+        'thresholds': {
+            'highlight_channel_code': HIGHLIGHT_CODE,
+            'shadow_code': SHADOW_CODE,
+            'chromatic_min_chroma': CHROMATIC_MIN,
+            'neutral_max_chroma': NEUTRAL_CHROMA_MAX,
+            'neutral_l_range': list(NEUTRAL_L_RANGE),
+            'skin_line_reference_degrees': SKIN_LINE_DEGREES,
+        },
+        'aggregate': aggregate,
+        'palette': palette(pooled.palette_points(), k, transfer),
+        'temporal': temporal,
+        'regions': region_rows,
+        'samples': samples,
+        'aesthetic_judgement': 'NOT_PROVIDED',
+        'skin_detection': 'NOT_PERFORMED',
+        'limits': [
+            'Statistics describe sampled, downscaled frames under the recorded interpretation only.',
+            'The display transfer (BT.1886 gamma 2.4 or sRGB) is the declared assumption, not a measured display.',
+            'Skin-line offsets apply only to caller-declared regions; the line is a guide, not a target.',
+            'HDR, log, wide-gamut and inputs whose tags contradict the declared space are refused rather than reinterpreted.',
+        ],
+    }
     write_json(directory / 'color-profile.json', result)
     return result

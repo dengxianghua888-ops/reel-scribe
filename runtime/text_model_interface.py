@@ -3,6 +3,7 @@
 Each client owns its provider-specific HTTP format. The durable store decides
 whether a call can be sent; registry lookup by itself never sends or retries.
 """
+
 from typing import Any, Dict, Protocol
 
 
@@ -10,8 +11,7 @@ class TextModelClient(Protocol):
     provider_id: str
     base_url: str
 
-    def send(self, body: Dict[str, Any]) -> Dict[str, Any]:
-        ...
+    def send(self, body: Dict[str, Any]) -> Dict[str, Any]: ...
 
 
 class TextModelRegistry:
@@ -21,7 +21,12 @@ class TextModelRegistry:
     def register(self, client: TextModelClient):
         provider = getattr(client, "provider_id", None)
         endpoint = getattr(client, "base_url", None)
-        if not isinstance(provider, str) or not provider or not isinstance(endpoint, str) or not endpoint.startswith("https://"):
+        if (
+            not isinstance(provider, str)
+            or not provider
+            or not isinstance(endpoint, str)
+            or not endpoint.startswith("https://")
+        ):
             raise ValueError("TEXT_MODEL_CLIENT_IDENTITY_INVALID")
         if not callable(getattr(client, "send", None)):
             raise ValueError("TEXT_MODEL_SEND_REQUIRED")

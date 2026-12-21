@@ -6,14 +6,13 @@ declared display transfer: 'bt1886' (BT.1886 gamma 2.4, Lw=1, Lb=0) or 'srgb'
 (the IEC 61966-2-1 piecewise curve). Either is a declared assumption, not a
 measured display. Values above 1 extend each curve's power segment.
 """
+
 import math
 from contract_core import ContractError, require
 
 DISPLAY_GAMMA = 2.4
 # Linear BT.709/sRGB primaries to CIE XYZ (D65); white is the matrix row sum.
-RGB_TO_XYZ = ((0.4123908, 0.3575843, 0.1804808),
-              (0.2126390, 0.7151687, 0.0721923),
-              (0.0193308, 0.1191948, 0.9505322))
+RGB_TO_XYZ = ((0.4123908, 0.3575843, 0.1804808), (0.2126390, 0.7151687, 0.0721923), (0.0193308, 0.1191948, 0.9505322))
 LUMA_709 = (0.2126, 0.7152, 0.0722)
 TRANSFERS = ('bt1886', 'srgb')
 MAX_CUBE_BYTES = 16 * 1024 * 1024
@@ -32,7 +31,7 @@ def eotf(code, transfer='bt1886'):
     np = numpy()
     code = np.maximum(np.asarray(code, dtype=float), 0.0)
     if transfer == 'bt1886':
-        return code ** DISPLAY_GAMMA
+        return code**DISPLAY_GAMMA
     if transfer == 'srgb':
         return np.where(code <= 0.04045, code / 12.92, ((code + 0.055) / 1.055) ** 2.4)
     raise ValueError('COLOR_TRANSFER_UNSUPPORTED: %s' % transfer)
@@ -56,7 +55,7 @@ def lab_from_rgb01(rgb, transfer='bt1886'):
     matrix = np.array(RGB_TO_XYZ)
     t = (linear @ matrix.T) / matrix.sum(axis=1)
     delta = 6.0 / 29.0
-    f = np.where(t > delta ** 3, np.cbrt(t), t / (3 * delta ** 2) + 4.0 / 29.0)
+    f = np.where(t > delta**3, np.cbrt(t), t / (3 * delta**2) + 4.0 / 29.0)
     lab = np.stack([116.0 * f[:, 1] - 16.0, 500.0 * (f[:, 0] - f[:, 1]), 200.0 * (f[:, 1] - f[:, 2])], axis=1)
     return lab, linear
 
@@ -68,7 +67,7 @@ def rgb01_from_lab(lab, transfer='bt1886'):
     delta = 6.0 / 29.0
     fy = (lab[:, 0] + 16.0) / 116.0
     f = np.stack([fy + lab[:, 1] / 500.0, fy, fy - lab[:, 2] / 200.0], axis=1)
-    t = np.where(f > delta, f ** 3, 3 * delta ** 2 * (f - 4.0 / 29.0))
+    t = np.where(f > delta, f**3, 3 * delta**2 * (f - 4.0 / 29.0))
     matrix = np.array(RGB_TO_XYZ)
     linear = (t * matrix.sum(axis=1)) @ np.linalg.inv(matrix).T
     return inverse_eotf(np.clip(linear, 0.0, 1.0), transfer)
@@ -104,8 +103,8 @@ def pchip(x, y, values):
     k = np.clip(np.searchsorted(x, v, side='right') - 1, 0, len(x) - 2)
     h = x[k + 1] - x[k]
     t = (v - x[k]) / h
-    h00, h10 = 2 * t ** 3 - 3 * t ** 2 + 1, t ** 3 - 2 * t ** 2 + t
-    h01, h11 = -2 * t ** 3 + 3 * t ** 2, t ** 3 - t ** 2
+    h00, h10 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t
+    h01, h11 = -2 * t**3 + 3 * t**2, t**3 - t**2
     return h00 * y[k] + h10 * h * m[k] + h01 * y[k + 1] + h11 * h * m[k + 1]
 
 
@@ -126,7 +125,7 @@ def ciede2000(lab1, lab2):
     l1, a1, b1 = lab1.T
     l2, a2, b2 = lab2.T
     c_bar = (np.hypot(a1, b1) + np.hypot(a2, b2)) / 2
-    g = 0.5 * (1 - np.sqrt(c_bar ** 7 / (c_bar ** 7 + 25.0 ** 7)))
+    g = 0.5 * (1 - np.sqrt(c_bar**7 / (c_bar**7 + 25.0**7)))
     a1p, a2p = (1 + g) * a1, (1 + g) * a2
     c1p, c2p = np.hypot(a1p, b1), np.hypot(a2p, b2)
     h1p = np.where(c1p == 0, 0.0, np.degrees(np.arctan2(b1, a1p)) % 360)
@@ -138,12 +137,20 @@ def ciede2000(lab1, lab2):
     d_h = 2 * np.sqrt(c1p * c2p) * np.sin(np.radians(dh / 2))
     l_bar, cp_bar = (l1 + l2) / 2, (c1p + c2p) / 2
     total = h1p + h2p
-    h_bar = np.where(zero, total, np.where(np.abs(h1p - h2p) <= 180, total / 2,
-                                           np.where(total < 360, (total + 360) / 2, (total - 360) / 2)))
-    t = (1 - 0.17 * np.cos(np.radians(h_bar - 30)) + 0.24 * np.cos(np.radians(2 * h_bar))
-         + 0.32 * np.cos(np.radians(3 * h_bar + 6)) - 0.20 * np.cos(np.radians(4 * h_bar - 63)))
+    h_bar = np.where(
+        zero,
+        total,
+        np.where(np.abs(h1p - h2p) <= 180, total / 2, np.where(total < 360, (total + 360) / 2, (total - 360) / 2)),
+    )
+    t = (
+        1
+        - 0.17 * np.cos(np.radians(h_bar - 30))
+        + 0.24 * np.cos(np.radians(2 * h_bar))
+        + 0.32 * np.cos(np.radians(3 * h_bar + 6))
+        - 0.20 * np.cos(np.radians(4 * h_bar - 63))
+    )
     d_theta = 30 * np.exp(-(((h_bar - 275) / 25) ** 2))
-    r_c = 2 * np.sqrt(cp_bar ** 7 / (cp_bar ** 7 + 25.0 ** 7))
+    r_c = 2 * np.sqrt(cp_bar**7 / (cp_bar**7 + 25.0**7))
     s_l = 1 + 0.015 * (l_bar - 50) ** 2 / np.sqrt(20 + (l_bar - 50) ** 2)
     s_c, s_h = 1 + 0.045 * cp_bar, 1 + 0.015 * cp_bar * t
     r_t = -np.sin(np.radians(2 * d_theta)) * r_c
@@ -176,7 +183,9 @@ def parse_cube_text(text):
             else:
                 require(len(parts) == 4, 'LUT_DOMAIN_INVALID')
                 values = [float(x) for x in parts[1:]]
-                require(values == ([0., 0., 0.] if key == 'DOMAIN_MIN' else [1., 1., 1.]), 'LUT_DOMAIN_UNSUPPORTED')
+                require(
+                    values == ([0.0, 0.0, 0.0] if key == 'DOMAIN_MIN' else [1.0, 1.0, 1.0]), 'LUT_DOMAIN_UNSUPPORTED'
+                )
         else:
             require(size is not None, 'LUT_SIZE_REQUIRED_BEFORE_DATA')
             data_started = True
@@ -184,10 +193,14 @@ def parse_cube_text(text):
             values = [float(x) for x in parts]
             require(all(math.isfinite(x) and 0 <= x <= 1 for x in values), 'LUT_VALUE_OUT_OF_RANGE')
             rows.append(values)
-            require(len(rows) <= size ** 3, 'LUT_TOO_MANY_ROWS')
-    require(size is not None and len(rows) == size ** 3, 'LUT_INCOMPLETE')
-    return {'size': size, 'rows': len(rows), 'domain': [0, 1],
-            'ordering': 'red fastest, then green, then blue; caller supplies intended mapping'}, rows
+            require(len(rows) <= size**3, 'LUT_TOO_MANY_ROWS')
+    require(size is not None and len(rows) == size**3, 'LUT_INCOMPLETE')
+    return {
+        'size': size,
+        'rows': len(rows),
+        'domain': [0, 1],
+        'ordering': 'red fastest, then green, then blue; caller supplies intended mapping',
+    }, rows
 
 
 def table_from_rows(rows, size):

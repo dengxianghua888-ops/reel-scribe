@@ -8,6 +8,7 @@ the fit residual. It adopts nothing, chooses no look and never claims the result
 looks like the reference: a smaller distribution distance is not a judgement.
 Methods are implemented from the published formulas (no GPL color-matcher code).
 """
+
 from color_numerics import LUMA_709, lab_from_rgb01, rgb01_from_lab, ciede2000, numpy as _numpy
 from contract_core import exact_keys, number, require, source, write_json
 
@@ -36,18 +37,25 @@ def _r(value, digits=4):
 
 def _side(spec, name, tools):
     from color_check_ops import _video
+
     exact_keys(spec, ['source', 'input_color', 'frames'], ['source', 'input_color', 'frames'])
     asset = source(spec['source'])
     video = _video(asset, spec['input_color'], tools)
     frames = spec['frames']
-    require(isinstance(frames, list) and 1 <= len(frames) <= MAX_FRAMES and all(type(f) is int for f in frames)
-            and len(set(frames)) == len(frames) and all(0 <= f < video['frames'] for f in frames),
-            'COLOR_FIT_FRAMES_INVALID: ' + name)
+    require(
+        isinstance(frames, list)
+        and 1 <= len(frames) <= MAX_FRAMES
+        and all(type(f) is int for f in frames)
+        and len(set(frames)) == len(frames)
+        and all(0 <= f < video['frames'] for f in frames),
+        'COLOR_FIT_FRAMES_INVALID: ' + name,
+    )
     return asset, video, sorted(frames)
 
 
 def _pixels(asset, video, frames, input_color, tools):
     from color_ops import _rgb_frames
+
     np = _numpy()
     width = min(ANALYSIS_WIDTH, video['width'])
     height = max(2, round(width * video['height'] / video['width'] / 2) * 2)
@@ -79,8 +87,10 @@ def _ideal(method, target, reference, transfer):
         mu_t, mu_r = t_lab.mean(axis=0), r_lab.mean(axis=0)
         scale = r_lab.std(axis=0) / np.maximum(t_lab.std(axis=0), SIGMA_FLOOR)
         return np.clip(rgb01_from_lab((t_lab - mu_t) * scale + mu_r, transfer), 0.0, 1.0), {
-            'target_lab_mean': [_r(v) for v in mu_t], 'reference_lab_mean': [_r(v) for v in mu_r],
-            'lab_std_scale': [_r(v) for v in scale]}
+            'target_lab_mean': [_r(v) for v in mu_t],
+            'reference_lab_mean': [_r(v) for v in mu_r],
+            'lab_std_scale': [_r(v) for v in scale],
+        }
     if method == 'mvgd':
         mu_t, mu_r = target.mean(axis=0), reference.mean(axis=0)
         eye = np.eye(3) * COV_EPSILON
@@ -89,7 +99,8 @@ def _ideal(method, target, reference, transfer):
         inverse_root = np.linalg.inv(root)
         transform = inverse_root @ _sqrtm(root @ cov_r @ root) @ inverse_root
         return np.clip((target - mu_t) @ transform.T + mu_r, 0.0, 1.0), {
-            'linear_map': [[_r(v, 6) for v in row] for row in transform]}
+            'linear_map': [[_r(v, 6) for v in row] for row in transform]
+        }
     # Histogram: each channel's target quantile maps to the same reference quantile.
     out = np.empty_like(target)
     for c in range(3):
@@ -155,7 +166,7 @@ def _fit_cdl(target, ideal, transfer, bounds=DEFAULT_BOUNDS):
         return float(((fitted - ideal_lab) ** 2).sum(axis=1).mean())
 
     low, high = bounds['saturation']
-    golden = (5 ** 0.5 - 1) / 2
+    golden = (5**0.5 - 1) / 2
     a, b = high - golden * (high - low), low + golden * (high - low)
     fa, fb = error(a), error(b)
     for _ in range(40):
@@ -171,15 +182,23 @@ def _fit_cdl(target, ideal, transfer, bounds=DEFAULT_BOUNDS):
     clipped = {}
     slope, offset = solve(saturation, clipped)
     edges = bounds['saturation']
-    clipped['saturation'] = bool(edges != DEFAULT_BOUNDS['saturation'] and min(abs(saturation - e) for e in edges) < 1e-3)
-    op = {'type': 'cdl', 'slope': [_r(v, 6) for v in slope], 'offset': [_r(v, 6) for v in offset],
-          'power': [1.0, 1.0, 1.0], 'saturation': _r(saturation, 6)}
+    clipped['saturation'] = bool(
+        edges != DEFAULT_BOUNDS['saturation'] and min(abs(saturation - e) for e in edges) < 1e-3
+    )
+    op = {
+        'type': 'cdl',
+        'slope': [_r(v, 6) for v in slope],
+        'offset': [_r(v, 6) for v in offset],
+        'power': [1.0, 1.0, 1.0],
+        'saturation': _r(saturation, 6),
+    }
     return op, _apply_cdl(target, np.array(op['slope']), np.array(op['offset']), op['saturation']), clipped
 
 
 def _fit_curves(target, ideal, bounds=DEFAULT_BOUNDS):
     """Per-channel monotone curves through the matched quantile mapping at fixed code values."""
     from color_numerics import pchip
+
     np = _numpy()
     xs = np.linspace(0.0, 1.0, CURVE_POINTS)
     op = {'type': 'curves'}
@@ -213,14 +232,23 @@ def _distances(reference_lab, candidate_lab):
     sliced = float(np.mean([np.abs(np.sort(a @ d) - np.sort(b @ d)).mean() for d in directions]))
     js = {}
     for index, (name, (low, high, bins)) in enumerate(JS_BINS.items()):
-        p = np.histogram(np.clip(reference_lab[:, index], low, high), bins=bins, range=(low, high))[0].astype(float) + 1e-12
-        q = np.histogram(np.clip(candidate_lab[:, index], low, high), bins=bins, range=(low, high))[0].astype(float) + 1e-12
+        p = (
+            np.histogram(np.clip(reference_lab[:, index], low, high), bins=bins, range=(low, high))[0].astype(float)
+            + 1e-12
+        )
+        q = (
+            np.histogram(np.clip(candidate_lab[:, index], low, high), bins=bins, range=(low, high))[0].astype(float)
+            + 1e-12
+        )
         p, q = p / p.sum(), q / q.sum()
         m = (p + q) / 2
         js[name] = float(0.5 * (p * np.log2(p / m)).sum() + 0.5 * (q * np.log2(q / m)).sum())
-    return {'mean_color_delta_e2000': _r(mean), 'sliced_wasserstein_lab': _r(sliced),
-            'js_divergence_lab': _r(float(np.mean(list(js.values()))), 6),
-            'js_divergence_lab_channels': {k: _r(v, 6) for k, v in js.items()}}
+    return {
+        'mean_color_delta_e2000': _r(mean),
+        'sliced_wasserstein_lab': _r(sliced),
+        'js_divergence_lab': _r(float(np.mean(list(js.values()))), 6),
+        'js_divergence_lab_channels': {k: _r(v, 6) for k, v in js.items()},
+    }
 
 
 def fit(request, directory, tools):
@@ -231,8 +259,10 @@ def fit(request, directory, tools):
     method = request['method']
     require(method in METHODS, 'COLOR_FIT_METHOD_UNSUPPORTED')
     gid = request['grade_id']
-    require(isinstance(gid, str) and gid.strip() and len(gid) <= 120 and not set(gid) & {'"', '\n', '\r', '#'},
-            'COLOR_GRADE_ID_INVALID')
+    require(
+        isinstance(gid, str) and gid.strip() and len(gid) <= 120 and not set(gid) & {'"', '\n', '\r', '#'},
+        'COLOR_GRADE_ID_INVALID',
+    )
     r_asset, r_video, r_frames = _side(request['reference'], 'reference', tools)
     t_asset, t_video, t_frames = _side(request['target'], 'target', tools)
     r_space, t_space = request['reference']['input_color']['space'], request['target']['input_color']['space']
@@ -246,39 +276,73 @@ def fit(request, directory, tools):
     reference, target = _subsample(reference, FIT_PIXELS), _subsample(target, FIT_PIXELS)
     reference_lab = lab_from_rgb01(reference, transfer)[0]
     ideal, details = _ideal(method, target, reference, transfer)
-    op, fitted, clipped = (_fit_cdl(target, ideal, transfer, bounds) if METHODS[method] == 'cdl'
-                           else _fit_curves(target, ideal, bounds))
-    applied = [k for k in ((CDL_BOUNDS) if METHODS[method] == 'cdl' else ('curve_max_shift',)) if k in request.get('bounds', {})]
+    op, fitted, clipped = (
+        _fit_cdl(target, ideal, transfer, bounds) if METHODS[method] == 'cdl' else _fit_curves(target, ideal, bounds)
+    )
+    applied = [
+        k
+        for k in ((CDL_BOUNDS) if METHODS[method] == 'cdl' else ('curve_max_shift',))
+        if k in request.get('bounds', {})
+    ]
     target_lab, ideal_lab, fitted_lab = (lab_from_rgb01(x, transfer)[0] for x in (target, ideal, fitted))
     residual = ciede2000(ideal_lab, fitted_lab)
     grade = {'schema': 'color-grade/1', 'id': gid, 'interpretation': INTERPRETATIONS[t_space], 'ops': [op]}
     from color_grade_ops import normalize, evaluate
+
     spec = normalize(grade)
     check = ciede2000(lab_from_rgb01(evaluate(*spec, target), transfer)[0], fitted_lab)
     require(float(np.max(check)) < 0.05, 'COLOR_FIT_GRADE_MISMATCH')  # the suggested grade reproduces the fit
     source(request['reference']['source'])
     source(request['target']['source'])  # bytes must still match after decoding
-    result = {'schema': SCHEMA, 'method': method, 'model': METHODS[method],
-              'reference': {'source': r_asset, 'input_color': request['reference']['input_color'], 'frames': r_frames,
-                            'analysis_size': r_size},
-              'target': {'source': t_asset, 'input_color': request['target']['input_color'], 'frames': t_frames,
-                         'analysis_size': t_size},
-              'pixels': {'reference': int(len(reference)), 'target': int(len(target)),
-                         'sampling': 'point-sampled frames, then an evenly strided subsample of at most %d pixels' % FIT_PIXELS},
-              'method_details': details, 'grade': grade, 'adopted': False, 'strength': 'NOT_CHOSEN',
-              'bounds': {'applied': {k: list(bounds[k]) if isinstance(bounds[k], tuple) else bounds[k] for k in applied},
-                         'ignored': sorted(set(request.get('bounds', {})) - set(applied)), 'hit': clipped},
-              'distances_to_reference': {'before': _distances(reference_lab, target_lab),
-                                         'ideal_transfer': _distances(reference_lab, ideal_lab),
-                                         'fitted_grade': _distances(reference_lab, fitted_lab)},
-              'fit_residual_delta_e2000': {'median': _r(np.median(residual)), 'p95': _r(np.percentile(residual, 95))},
-              'domain': ('reference converted through CIELAB into the target interpretation' if r_space != t_space
-                         else 'shared interpretation'),
-              'aesthetic_judgement': 'NOT_PROVIDED',
-              'limits': ['Distances compare color distributions of the sampled frames; smaller is not "looks like".',
-                         'Statistics ignore content and layout: different scenes with matched statistics can still look unrelated.',
-                         'histogram matches channels independently and can shift hues; mvgd mixes channels, which a CDL '
-                         'approximates only through saturation, so its fit residual is reported.',
-                         'The grade is a candidate for color-grade-compile; adoption, strength and protections stay with the caller.']}
+    result = {
+        'schema': SCHEMA,
+        'method': method,
+        'model': METHODS[method],
+        'reference': {
+            'source': r_asset,
+            'input_color': request['reference']['input_color'],
+            'frames': r_frames,
+            'analysis_size': r_size,
+        },
+        'target': {
+            'source': t_asset,
+            'input_color': request['target']['input_color'],
+            'frames': t_frames,
+            'analysis_size': t_size,
+        },
+        'pixels': {
+            'reference': int(len(reference)),
+            'target': int(len(target)),
+            'sampling': 'point-sampled frames, then an evenly strided subsample of at most %d pixels' % FIT_PIXELS,
+        },
+        'method_details': details,
+        'grade': grade,
+        'adopted': False,
+        'strength': 'NOT_CHOSEN',
+        'bounds': {
+            'applied': {k: list(bounds[k]) if isinstance(bounds[k], tuple) else bounds[k] for k in applied},
+            'ignored': sorted(set(request.get('bounds', {})) - set(applied)),
+            'hit': clipped,
+        },
+        'distances_to_reference': {
+            'before': _distances(reference_lab, target_lab),
+            'ideal_transfer': _distances(reference_lab, ideal_lab),
+            'fitted_grade': _distances(reference_lab, fitted_lab),
+        },
+        'fit_residual_delta_e2000': {'median': _r(np.median(residual)), 'p95': _r(np.percentile(residual, 95))},
+        'domain': (
+            'reference converted through CIELAB into the target interpretation'
+            if r_space != t_space
+            else 'shared interpretation'
+        ),
+        'aesthetic_judgement': 'NOT_PROVIDED',
+        'limits': [
+            'Distances compare color distributions of the sampled frames; smaller is not "looks like".',
+            'Statistics ignore content and layout: different scenes with matched statistics can still look unrelated.',
+            'histogram matches channels independently and can shift hues; mvgd mixes channels, which a CDL '
+            'approximates only through saturation, so its fit residual is reported.',
+            'The grade is a candidate for color-grade-compile; adoption, strength and protections stay with the caller.',
+        ],
+    }
     write_json(directory / 'color-reference-fit.json', result)
     return result

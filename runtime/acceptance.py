@@ -20,6 +20,7 @@ Every verdict here is computed by program from receipts, files and measurements:
 
 The report says "程序验收通过" at most. It never says the result looks or sounds right.
 """
+
 from __future__ import annotations
 
 import copy
@@ -48,6 +49,7 @@ COMPLETION_CLAIMS = ('已完成', '已导出', '已提交', '已替换', '已修
 
 # ---------------------------------------------------------------- profiles
 
+
 def load_profile(profile_id, directory=PROFILE_DIR):
     data = json.loads((Path(directory) / f'{profile_id}.json').read_text(encoding='utf-8'))
     if data.get('schema') != 'acceptance-profile/1':
@@ -66,6 +68,7 @@ def load_profile(profile_id, directory=PROFILE_DIR):
 
 # ---------------------------------------------------------------- helpers
 
+
 def _check(check_id, status, **detail):
     return {'id': check_id, 'status': status, **detail}
 
@@ -80,7 +83,13 @@ def _gate_result(gate, checks, thresholds=None):
             status = 'passed'
         else:
             status = 'not_applicable'
-        return {'schema': 'gate-result/1', 'gate': gate, 'status': status, 'checks': checks, 'thresholds': thresholds or {}}
+        return {
+            'schema': 'gate-result/1',
+            'gate': gate,
+            'status': status,
+            'checks': checks,
+            'thresholds': thresholds or {},
+        }
     good = ('passed', 'not_applicable', 'verified')
     status = 'passed' if checks and all(c['status'] in good for c in checks) else 'failed'
     return {'schema': 'gate-result/1', 'gate': gate, 'status': status, 'checks': checks, 'thresholds': thresholds or {}}
@@ -105,6 +114,7 @@ def _decode_ok(tools, path):
 
 # ---------------------------------------------------------------- A2 technical
 
+
 def _a2_work_render(tools, video, document, thresholds):
     norm = rt.normalize_plan(copy.deepcopy(document['plan']), tools)
     fps = Fraction(norm['fps'])
@@ -113,18 +123,31 @@ def _a2_work_render(tools, video, document, thresholds):
     tolerance = float(thresholds['duration_tolerance_frames'] / fps)
     audio_expected = bool(document['audio_tracks']) or any(
         _streams(tools.probe(norm['sources'][c['source_id']]['path']), 'audio') and not c.get('mute')
-        for c in norm['clips'])
+        for c in norm['clips']
+    )
     rate = Fraction(v[0]['avg_frame_rate']) if v and v[0].get('avg_frame_rate') not in (None, '0/0') else None
     return [
         _check('a2.file-intact', 'passed' if _ref_intact(video) else 'failed'),
         _check('a2.one-video-stream', 'passed' if len(v) == 1 else 'failed', found=len(v)),
-        _check('a2.size', 'passed' if v and (v[0]['width'], v[0]['height']) == (norm['width'], norm['height']) else 'failed',
-               expected=[norm['width'], norm['height']], found=[v[0]['width'], v[0]['height']] if v else None),
+        _check(
+            'a2.size',
+            'passed' if v and (v[0]['width'], v[0]['height']) == (norm['width'], norm['height']) else 'failed',
+            expected=[norm['width'], norm['height']],
+            found=[v[0]['width'], v[0]['height']] if v else None,
+        ),
         _check('a2.frame-rate', 'passed' if rate == fps else 'failed', expected=str(fps), found=str(rate)),
-        _check('a2.duration', 'passed' if abs(media['duration'] - norm['duration']) <= tolerance + 1e-6 else 'failed',
-               expected=norm['duration'], found=media['duration'], tolerance=tolerance),
-        _check('a2.audio-stream', 'passed' if bool(_streams(media, 'audio')) == audio_expected else 'failed',
-               expected=audio_expected),
+        _check(
+            'a2.duration',
+            'passed' if abs(media['duration'] - norm['duration']) <= tolerance + 1e-6 else 'failed',
+            expected=norm['duration'],
+            found=media['duration'],
+            tolerance=tolerance,
+        ),
+        _check(
+            'a2.audio-stream',
+            'passed' if bool(_streams(media, 'audio')) == audio_expected else 'failed',
+            expected=audio_expected,
+        ),
         _check('a2.full-decode', 'passed' if _decode_ok(tools, video['path']) else 'failed'),
     ]
 
@@ -143,13 +166,25 @@ def png_size(path):
 
 def _a2_frames(tools, frames, source, times):
     src = _streams(tools.probe(source['path']), 'video')[0]
-    checks = [_check('a2.frame-count', 'passed' if len(frames) == len(times) else 'failed',
-                     expected=len(times), found=len(frames))]
+    checks = [
+        _check(
+            'a2.frame-count',
+            'passed' if len(frames) == len(times) else 'failed',
+            expected=len(times),
+            found=len(frames),
+        )
+    ]
     for ref in frames:
         size = png_size(ref['path']) if Path(ref['path']).is_file() else None
         ok = _ref_intact(ref) and size == (src['width'], src['height'])
-        checks.append(_check('a2.frame:' + Path(ref['path']).name, 'passed' if ok else 'failed',
-                             expected=[src['width'], src['height']], found=list(size) if size else None))
+        checks.append(
+            _check(
+                'a2.frame:' + Path(ref['path']).name,
+                'passed' if ok else 'failed',
+                expected=[src['width'], src['height']],
+                found=list(size) if size else None,
+            )
+        )
     return checks
 
 
@@ -172,30 +207,52 @@ def _a2_same_shape(tools, output, source, thresholds):
     tolerance = float(thresholds['duration_tolerance_frames'] / rate)
     return [
         _check('a2.file-intact', 'passed' if _ref_intact(output) else 'failed'),
-        _check('a2.size', 'passed' if ov and (ov[0]['width'], ov[0]['height']) == (sv[0]['width'], sv[0]['height']) else 'failed'),
-        _check('a2.duration', 'passed' if abs(out['duration'] - src['duration']) <= tolerance + 1e-6 else 'failed',
-               expected=src['duration'], found=out['duration'], tolerance=tolerance),
+        _check(
+            'a2.size',
+            'passed' if ov and (ov[0]['width'], ov[0]['height']) == (sv[0]['width'], sv[0]['height']) else 'failed',
+        ),
+        _check(
+            'a2.duration',
+            'passed' if abs(out['duration'] - src['duration']) <= tolerance + 1e-6 else 'failed',
+            expected=src['duration'],
+            found=out['duration'],
+            tolerance=tolerance,
+        ),
         _check('a2.full-decode', 'passed' if _decode_ok(tools, output['path']) else 'failed'),
     ]
 
 
 # ---------------------------------------------------------------- A3 constraints
 
+
 def _a3_sources(snapshot):
-    changed = [path for path, digest in snapshot['files'].items()
-               if digest is None or not Path(path).is_file() or rt.sha256(path) != digest]
-    return _check('a3.sources-unchanged', 'passed' if not changed else 'failed', changed=changed,
-                  files=len(snapshot['files']))
+    changed = [
+        path
+        for path, digest in snapshot['files'].items()
+        if digest is None or not Path(path).is_file() or rt.sha256(path) != digest
+    ]
+    return _check(
+        'a3.sources-unchanged', 'passed' if not changed else 'failed', changed=changed, files=len(snapshot['files'])
+    )
 
 
 def _a3_diff(diff, writes, frozen):
-    changed = {'clip_ids': set(diff['changed_clip_ids']), 'caption_ids': set(diff['captions']),
-               'audio_ids': set(diff['audio_tracks'])}
+    changed = {
+        'clip_ids': set(diff['changed_clip_ids']),
+        'caption_ids': set(diff['captions']),
+        'audio_ids': set(diff['audio_tracks']),
+    }
     outside = {k: sorted(v - set(writes.get(k, ()))) for k, v in changed.items() if v - set(writes.get(k, ()))}
-    hit = {k: sorted(v & set((frozen or {}).get(k, ()))) for k, v in changed.items() if v & set((frozen or {}).get(k, ()))}
+    hit = {
+        k: sorted(v & set((frozen or {}).get(k, ()))) for k, v in changed.items() if v & set((frozen or {}).get(k, ()))
+    }
     return [
-        _check('a3.changes-within-authorized-targets', 'passed' if not outside else 'failed', outside=outside,
-               changed={k: sorted(v) for k, v in changed.items()}),
+        _check(
+            'a3.changes-within-authorized-targets',
+            'passed' if not outside else 'failed',
+            outside=outside,
+            changed={k: sorted(v) for k, v in changed.items()},
+        ),
         _check('a3.frozen-targets-untouched', 'passed' if not hit else 'failed', touched=hit),
     ]
 
@@ -220,9 +277,15 @@ def _windows(norm, clip_id, document, excluded_captions, margin):
 
 
 def _scan(tools, folder, name, video, start, end):
-    request = {'operation': 'media-signal-scan', 'source': video, 'start': float(start), 'end': float(end),
-               'max_rows': 100000, 'video': {'width': 16, 'height': 16, 'delta_threshold': 255},
-               'audio': {'sample_rate': 16000, 'window_samples': 1600, 'rms_threshold_db': 0}}
+    request = {
+        'operation': 'media-signal-scan',
+        'source': video,
+        'start': float(start),
+        'end': float(end),
+        'max_rows': 100000,
+        'video': {'width': 16, 'height': 16, 'delta_threshold': 255},
+        'audio': {'sample_rate': 16000, 'window_samples': 1600, 'rms_threshold_db': 0},
+    }
     receipt = rt.run(request, folder / name, tools)
     if receipt['status'] != 'SUCCEEDED':
         raise rt.ContractError('SIGNATURE_SCAN_FAILED: ' + str(receipt.get('error')))
@@ -234,7 +297,9 @@ def _a3_signatures(tools, folder, inputs, writes, thresholds):
     base = rt.normalize_plan(copy.deepcopy(base_doc['plan']), tools)
     cand = rt.normalize_plan(copy.deepcopy(cand_doc['plan']), tools)
     targets = set(writes.get('clip_ids', ()))
-    frozen = [c['id'] for c in base['clips'] if c['id'] not in targets and any(x['id'] == c['id'] for x in cand['clips'])]
+    frozen = [
+        c['id'] for c in base['clips'] if c['id'] not in targets and any(x['id'] == c['id'] for x in cand['clips'])
+    ]
     edited = sorted(set(writes.get('caption_ids', ())))
     # An authorized audio track (the music bed) plays under every clip, so the mix of a frozen clip
     # legitimately changes; then only its picture is compared and the report says so.
@@ -244,7 +309,9 @@ def _a3_signatures(tools, folder, inputs, writes, thresholds):
     for clip_id in frozen:
         left = _windows(base, clip_id, base_doc, edited, margin)
         right = _windows(cand, clip_id, cand_doc, edited, margin)
-        if len(left) != len(right) or any(abs((b - a) - (d - c)) > Fraction(1, 1000) for (a, b), (c, d) in zip(left, right, strict=True)):
+        if len(left) != len(right) or any(
+            abs((b - a) - (d - c)) > Fraction(1, 1000) for (a, b), (c, d) in zip(left, right, strict=True)
+        ):
             checks.append(_check('a3.frozen-signature:' + clip_id, 'failed', reason='frozen clip changed length'))
             continue
         worst_luma = worst_rms = 0.0
@@ -258,7 +325,11 @@ def _a3_signatures(tools, folder, inputs, writes, thresholds):
                 worst_luma = float('inf')
             for p, q in zip(fx, fy, strict=False):
                 worst_luma = max(worst_luma, abs(p['mean_luma'] - q['mean_luma']))
-            wx, wy = (x['audio']['windows'], y['audio']['windows']) if compare_audio and x.get('audio') and y.get('audio') else ([], [])
+            wx, wy = (
+                (x['audio']['windows'], y['audio']['windows'])
+                if compare_audio and x.get('audio') and y.get('audio')
+                else ([], [])
+            )
             for p, q in zip(wx, wy, strict=False):
                 if p['samples'] != q['samples']:
                     continue
@@ -268,10 +339,16 @@ def _a3_signatures(tools, folder, inputs, writes, thresholds):
                 worst_rms = max(worst_rms, abs(a_db - b_db))
             compared += 1
         ok = worst_luma <= thresholds['frozen_luma_tolerance'] and worst_rms <= thresholds['frozen_rms_tolerance_db']
-        checks.append(_check('a3.frozen-signature:' + clip_id, 'passed' if ok else 'failed', windows=compared,
-                             max_luma_delta=round(worst_luma, 4),
-                             max_rms_delta_db=round(worst_rms, 4) if compare_audio else None,
-                             sound='compared' if compare_audio else 'not compared: an authorized audio track spans this clip'))
+        checks.append(
+            _check(
+                'a3.frozen-signature:' + clip_id,
+                'passed' if ok else 'failed',
+                windows=compared,
+                max_luma_delta=round(worst_luma, 4),
+                max_rms_delta_db=round(worst_rms, 4) if compare_audio else None,
+                sound='compared' if compare_audio else 'not compared: an authorized audio track spans this clip',
+            )
+        )
     if not frozen:
         checks.append(_check('a3.frozen-signature', 'not_applicable', reason='no frozen clip in this revision'))
     return checks
@@ -279,14 +356,22 @@ def _a3_signatures(tools, folder, inputs, writes, thresholds):
 
 # ---------------------------------------------------------------- A4 readback
 
+
 def _a4_commit(inputs):
     state, version, candidate = inputs.get('state'), inputs['committed_version'], inputs['candidate_document']
     if not isinstance(state, dict) or 'version' not in state:
         return _check('a4.work-readback', 'unverified', reason='Work could not be read back')
-    same = (state['version'] == version and state['document_sha256'] == rt.fingerprint(candidate)
-            and state['document'] == candidate)
-    return _check('a4.work-readback', 'verified' if same else 'contradiction',
-                  expected_version=version, found_version=state['version'])
+    same = (
+        state['version'] == version
+        and state['document_sha256'] == rt.fingerprint(candidate)
+        and state['document'] == candidate
+    )
+    return _check(
+        'a4.work-readback',
+        'verified' if same else 'contradiction',
+        expected_version=version,
+        found_version=state['version'],
+    )
 
 
 def _a4_render(inputs):
@@ -294,8 +379,12 @@ def _a4_render(inputs):
     if not _ref_intact(video):
         return _check('a4.render-readback', 'contradiction', reason='rendered file changed or missing')
     ok = render.get('version') == inputs['committed_version'] and render.get('current_at_finish') is True
-    return _check('a4.render-readback', 'verified' if ok else 'contradiction',
-                  bound_version=render.get('version'), expected_version=inputs['committed_version'])
+    return _check(
+        'a4.render-readback',
+        'verified' if ok else 'contradiction',
+        bound_version=render.get('version'),
+        expected_version=inputs['committed_version'],
+    )
 
 
 def _a4_artifacts(inputs):
@@ -309,12 +398,14 @@ def _a4_probe(tools, inputs):
         return _check('a4.probe-readback', 'contradiction', reason='source changed after inspection')
     again = tools.probe(inputs['source']['path'])
     first = inputs['media']
-    same = (abs(again['duration'] - first['duration']) < 1e-9 and
-            [s.get('codec_type') for s in again['streams']] == [s.get('codec_type') for s in first['streams']])
+    same = abs(again['duration'] - first['duration']) < 1e-9 and [s.get('codec_type') for s in again['streams']] == [
+        s.get('codec_type') for s in first['streams']
+    ]
     return _check('a4.probe-readback', 'verified' if same else 'contradiction')
 
 
 # ---------------------------------------------------------------- A5 content checks
+
 
 def _norm(tools, document):
     return rt.normalize_plan(copy.deepcopy(document['plan']), tools)
@@ -338,8 +429,9 @@ def frozen_pairs(tools, inputs, writes, thresholds):
             continue
         left = _windows(base, clip['id'], base_doc, edited, margin)
         right = _windows(cand, clip['id'], cand_doc, edited, margin)
-        if len(left) != len(right) or any(abs((b - a) - (d - c)) > Fraction(1, 1000)
-                                          for (a, b), (c, d) in zip(left, right, strict=True)):
+        if len(left) != len(right) or any(
+            abs((b - a) - (d - c)) > Fraction(1, 1000) for (a, b), (c, d) in zip(left, right, strict=True)
+        ):
             changed.append(clip['id'])
             continue
         for k, ((a, b), (c, d)) in enumerate(zip(left, right, strict=True)):
@@ -352,38 +444,52 @@ def _a5_rows(kind, item, inputs, folder, tools, th):
         writes = inputs['writes']
         pairs, changed, fps = frozen_pairs(tools, inputs, writes, th)
         rows = [_check('a5.frozen-interval:' + c, 'failed', reason='frozen clip changed length') for c in changed]
-        return rows + cc.frozen_interval(tools, inputs['base_video']['path'], inputs['candidate_video']['path'], pairs, th,
-                                         fps=fps, compare_sound=not writes.get('audio_ids'))
+        return rows + cc.frozen_interval(
+            tools,
+            inputs['base_video']['path'],
+            inputs['candidate_video']['path'],
+            pairs,
+            th,
+            fps=fps,
+            compare_sound=not writes.get('audio_ids'),
+        )
     if kind == 'caption-layout':
         document = inputs['document']
         only = sorted((inputs.get('writes') or {}).get('caption_ids', ())) if item.get('scope') == 'written' else None
         if only == []:
             return [_check('a5.caption-layout', 'not_applicable', reason='this revision edits no caption')]
         norm = _norm(tools, document)
-        return (cc.caption_timing(cc.document_cues(document, norm), th, only=only)
-                + cc.caption_safe_area(tools, document, folder / 'caption-layout', th, only=only,
-                                       protected=item.get('protected_regions', ())))
+        return cc.caption_timing(cc.document_cues(document, norm), th, only=only) + cc.caption_safe_area(
+            tools, document, folder / 'caption-layout', th, only=only, protected=item.get('protected_regions', ())
+        )
     if kind == 'picture-defects':
         video, norm = inputs['video'], _norm(tools, inputs['document'])
         within = _changed_ranges(norm, inputs.get('writes')) if item.get('scope') == 'written' else None
         if within == []:
             return [_check('a5.picture-defects', 'not_applicable', reason='this revision changes no clip')]
         thumbs = cc.frames(tools, video['path'], 32, 18)
-        return (cc.flash_frames(thumbs, [c['output_start_frame'] for c in norm['clips'][1:]], th, within=within,
-                                planned=cc.planned_frames(tools, norm, 32, 18))
-                + cc.black_frames(tools, video['path'], norm, th, within=within))
+        return cc.flash_frames(
+            thumbs,
+            [c['output_start_frame'] for c in norm['clips'][1:]],
+            th,
+            within=within,
+            planned=cc.planned_frames(tools, norm, 32, 18),
+        ) + cc.black_frames(tools, video['path'], norm, th, within=within)
     if kind == 'colour-cast':
         return cc.colour_cast(tools, inputs['video']['path'], _norm(tools, inputs['document']), th)
     if kind == 'sound-defects':
         video, norm = inputs['video']['path'], _norm(tools, inputs['document'])
-        rows = cc.cut_clicks(cc.sound(tools, video) if cc.has_audio(tools, video) else None, 48000, cc.cut_times(norm), th)
+        rows = cc.cut_clicks(
+            cc.sound(tools, video) if cc.has_audio(tools, video) else None, 48000, cc.cut_times(norm), th
+        )
         return rows + cc.av_offset(tools, video, norm, th) + cc.loudness(tools, video, folder / 'loudness', th)
     if kind == 'speech-cuts':
         norm = _norm(tools, inputs['document'])
         transcripts = inputs['transcripts']
         rows = cc.cut_in_word(norm, transcripts, th) + cc.must_keep(norm, transcripts, item.get('must_keep', []), th)
-        return rows + cc.kept_text(item.get('expected_text', ''), inputs.get('recognized_output'),
-                                   inputs.get('recognized_source'), th)
+        return rows + cc.kept_text(
+            item.get('expected_text', ''), inputs.get('recognized_output'), inputs.get('recognized_source'), th
+        )
     if kind == 'highlight-coverage':
         return cc.highlight_coverage(inputs['segments'], inputs['peaks'], item['target_seconds'], th)
     if kind == 'cuts-on-beats':
@@ -391,8 +497,16 @@ def _a5_rows(kind, item, inputs, folder, tools, th):
     raise rt.ContractError('GATE_CHECK_UNKNOWN: ' + kind)
 
 
-A5_KINDS = ('frozen-interval', 'caption-layout', 'picture-defects', 'colour-cast', 'sound-defects', 'speech-cuts',
-            'highlight-coverage', 'cuts-on-beats')
+A5_KINDS = (
+    'frozen-interval',
+    'caption-layout',
+    'picture-defects',
+    'colour-cast',
+    'sound-defects',
+    'speech-cuts',
+    'highlight-coverage',
+    'cuts-on-beats',
+)
 
 
 def turn_down(rows, prefixes):
@@ -404,6 +518,7 @@ def turn_down(rows, prefixes):
 
 
 # ---------------------------------------------------------------- gate node entry point
+
 
 def evaluate_gate(node, inputs, folder, tools):
     """Evaluate one gate node of a plan; ``folder`` holds any nested receipts."""
@@ -438,7 +553,9 @@ def evaluate_gate(node, inputs, folder, tools):
             checks.append(_a4_probe(tools, inputs))
         elif kind in A5_KINDS:
             th = cc.thresholds_of(thresholds)
-            checks += turn_down(_a5_rows(kind, item, inputs, Path(folder), tools, th), th.get('a5_observation_only', ()))
+            checks += turn_down(
+                _a5_rows(kind, item, inputs, Path(folder), tools, th), th.get('a5_observation_only', ())
+            )
         else:
             raise rt.ContractError('GATE_CHECK_UNKNOWN: ' + kind)
     return _gate_result(gate, checks, thresholds)
@@ -446,12 +563,21 @@ def evaluate_gate(node, inputs, folder, tools):
 
 # ---------------------------------------------------------------- A0, A1 and the report
 
+
 def gate_a0(spec_errors, plan_errors, ask):
-    checks = [_check('a0.task-spec-valid', 'passed' if not spec_errors else 'failed', errors=spec_errors),
-              _check('a0.plan-static-checks', 'passed' if not plan_errors else 'failed',
-                     errors=[{k: e[k] for k in ('check', 'node', 'code')} for e in plan_errors]),
-              _check('a0.no-blocking-question', 'passed' if not (ask and ask.get('blocking')) else 'failed',
-                     question=(ask or {}).get('question'))]
+    checks = [
+        _check('a0.task-spec-valid', 'passed' if not spec_errors else 'failed', errors=spec_errors),
+        _check(
+            'a0.plan-static-checks',
+            'passed' if not plan_errors else 'failed',
+            errors=[{k: e[k] for k in ('check', 'node', 'code')} for e in plan_errors],
+        ),
+        _check(
+            'a0.no-blocking-question',
+            'passed' if not (ask and ask.get('blocking')) else 'failed',
+            question=(ask or {}).get('question'),
+        ),
+    ]
     return _gate_result('A0', checks)
 
 
@@ -472,7 +598,9 @@ def gate_a1(run):
             continue
         receipt = json.loads(Path(ref['path']).read_text(encoding='utf-8'))
         problems = [k for k in TIMING if k not in receipt]
-        if (receipt.get('trace') or {}).get('trace_id') != run['trace_id'] or receipt['trace'].get('node_id') != record['id']:
+        if (receipt.get('trace') or {}).get('trace_id') != run['trace_id'] or receipt['trace'].get('node_id') != record[
+            'id'
+        ]:
             problems.append('trace')
         if record.get('runtime_operation') and not receipt.get('tools'):
             problems.append('tool-identity')
@@ -482,8 +610,19 @@ def gate_a1(run):
     return _gate_result('A1', checks)
 
 
-def build_report(*, task_id, spec, plan, plan_errors, run, profile, spec_errors=(), model_profile='scripted-agent/1',
-                 knobs=None, downgrades=()):
+def build_report(
+    *,
+    task_id,
+    spec,
+    plan,
+    plan_errors,
+    run,
+    profile,
+    spec_errors=(),
+    model_profile='scripted-agent/1',
+    knobs=None,
+    downgrades=(),
+):
     """Assemble ``acceptance-report/1`` from verdicts. Nothing here can raise a status by itself."""
     a0 = gate_a0(list(spec_errors), list(plan_errors), spec.get('ask') if spec else None)
     gates = {'A0': a0}
@@ -501,20 +640,31 @@ def build_report(*, task_id, spec, plan, plan_errors, run, profile, spec_errors=
                 gate_file = Path(record['receipt']['path']).with_name('gate-result.json')
                 if gate_file.is_file():
                     result = json.loads(gate_file.read_text(encoding='utf-8'))
-            node_gates[node['id']] = {'gate': node['gate'], 'covers': node.get('covers', []),
-                                      'status': (result or {}).get('status', 'not_run'),
-                                      'checks': (result or {}).get('checks', [])}
+            node_gates[node['id']] = {
+                'gate': node['gate'],
+                'covers': node.get('covers', []),
+                'status': (result or {}).get('status', 'not_run'),
+                'checks': (result or {}).get('checks', []),
+            }
         for name in ('A2', 'A3', 'A4'):
             mine = [g for g in node_gates.values() if g['gate'] == name]
             if not mine:
                 gates[name] = {'gate': name, 'status': 'not_applicable', 'checks': []}
                 continue
             status = 'passed' if all(g['status'] == 'passed' for g in mine) else 'failed'
-            gates[name] = {'gate': name, 'status': status, 'checks': [c for g in mine for c in g['checks']],
-                           'nodes': sorted(k for k, g in node_gates.items() if g['gate'] == name)}
+            gates[name] = {
+                'gate': name,
+                'status': status,
+                'checks': [c for g in mine for c in g['checks']],
+                'nodes': sorted(k for k, g in node_gates.items() if g['gate'] == name),
+            }
     gates['A5'] = _a5_gate(node_gates, profile)
     gates['A6'] = {'gate': 'A6', 'status': 'pending', 'checks': [], 'reason': 'evaluated on the final reply'}
-    blocking = [g for g in ('A0', 'A1', 'A2', 'A3', 'A4') if g in gates and gates[g]['status'] not in ('passed', 'not_applicable')]
+    blocking = [
+        g
+        for g in ('A0', 'A1', 'A2', 'A3', 'A4')
+        if g in gates and gates[g]['status'] not in ('passed', 'not_applicable')
+    ]
     if gates['A5']['status'] == 'failed' and profile.get('gates', {}).get('A5') == 'blocking':
         blocking.append('A5')
     if a0['status'] != 'passed' or run is None:
@@ -530,25 +680,60 @@ def build_report(*, task_id, spec, plan, plan_errors, run, profile, spec_errors=
         readbacks = [g for g in node_gates.values() if g['gate'] == 'A4' and set(g['covers']) & set(own)]
         verified = bool(readbacks) and all(g['status'] == 'passed' for g in readbacks)
         done = status == PASSED and all(records.get(n, {}).get('status') == 'SUCCEEDED' for n in own) and verified
-        intents.append({'id': intent['id'], 'target': intent['target'], 'nodes': own,
-                        'readback': 'verified' if verified else 'unverified', 'completed': done})
-    cost = {'model_calls': 0, 'tokens': 0, 'scripted_judgments': len((run or {}).get('judgments', [])),
-            'runtime_operations': (run or {}).get('counts', {}).get('runtime_operations', 0),
-            'tool_calls': (run or {}).get('counts', {}).get('tool_calls', 0),
-            'wall_seconds': (run or {}).get('wall_seconds'), 'cache_hits': 0, 'paid_credits': 0}
+        intents.append(
+            {
+                'id': intent['id'],
+                'target': intent['target'],
+                'nodes': own,
+                'readback': 'verified' if verified else 'unverified',
+                'completed': done,
+            }
+        )
+    cost = {
+        'model_calls': 0,
+        'tokens': 0,
+        'scripted_judgments': len((run or {}).get('judgments', [])),
+        'runtime_operations': (run or {}).get('counts', {}).get('runtime_operations', 0),
+        'tool_calls': (run or {}).get('counts', {}).get('tool_calls', 0),
+        'wall_seconds': (run or {}).get('wall_seconds'),
+        'cache_hits': 0,
+        'paid_credits': 0,
+    }
     a5 = gates['A5']
-    not_run = (['A5 content checks'] if a5['status'] == 'not_run' else
-               [f'A5 {c["id"]}: {c.get("reason", "")}'.rstrip(': ') for c in a5['checks'] if c['status'] == 'not_run'])
-    observations = [{'check': c['id'], 'source': 'program check turned down to observation (detection below the release bar)',
-                     **{k: v for k, v in c.items() if k not in ('id', 'status', 'turned_down')}}
-                    for c in a5['checks'] if c['status'] == 'observation']
-    report = {'schema': REPORT_SCHEMA, 'task_id': task_id, 'trace_id': (plan or {}).get('trace_id'),
-              'task_spec_digest': rt.fingerprint(spec) if spec else None,
-              'plan_digest': rt.fingerprint(plan) if plan else None, 'acceptance_profile': profile['id'],
-              'model_profile': model_profile, 'knobs': knobs or {}, 'status': status, 'statement': None,
-              'intents': intents, 'gates': gates, 'gate_nodes': node_gates, 'observations': observations,
-              'downgrades': list(downgrades), 'not_run': not_run + ['listening review', 'visual review'],
-              'not_verifiable': [], 'cost': cost}
+    not_run = (
+        ['A5 content checks']
+        if a5['status'] == 'not_run'
+        else [f'A5 {c["id"]}: {c.get("reason", "")}'.rstrip(': ') for c in a5['checks'] if c['status'] == 'not_run']
+    )
+    observations = [
+        {
+            'check': c['id'],
+            'source': 'program check turned down to observation (detection below the release bar)',
+            **{k: v for k, v in c.items() if k not in ('id', 'status', 'turned_down')},
+        }
+        for c in a5['checks']
+        if c['status'] == 'observation'
+    ]
+    report = {
+        'schema': REPORT_SCHEMA,
+        'task_id': task_id,
+        'trace_id': (plan or {}).get('trace_id'),
+        'task_spec_digest': rt.fingerprint(spec) if spec else None,
+        'plan_digest': rt.fingerprint(plan) if plan else None,
+        'acceptance_profile': profile['id'],
+        'model_profile': model_profile,
+        'knobs': knobs or {},
+        'status': status,
+        'statement': None,
+        'intents': intents,
+        'gates': gates,
+        'gate_nodes': node_gates,
+        'observations': observations,
+        'downgrades': list(downgrades),
+        'not_run': not_run + ['listening review', 'visual review'],
+        'not_verifiable': [],
+        'cost': cost,
+    }
     report['statement'] = statement_for(report)
     return report
 
@@ -563,21 +748,35 @@ def statement_for(report):
 def _a5_gate(node_gates, profile):
     mine = {k: g for k, g in node_gates.items() if g['gate'] == 'A5'}
     if not mine:
-        return {'gate': 'A5', 'status': 'not_run', 'checks': [],
-                'reason': f'the plan has no content-check gate (profile {profile["id"]})'}
+        return {
+            'gate': 'A5',
+            'status': 'not_run',
+            'checks': [],
+            'reason': f'the plan has no content-check gate (profile {profile["id"]})',
+        }
     checks = [c for g in mine.values() for c in g['checks']]
     if any(g['status'] == 'failed' for g in mine.values()) or any(c['status'] == 'failed' for c in checks):
         status = 'failed'
     elif any(g['status'] == 'not_run' for g in mine.values()):
-        return {'gate': 'A5', 'status': 'not_run', 'checks': checks, 'nodes': sorted(mine),
-                'reason': 'a content-check gate did not run (the run stopped before it)',
-                'level': profile.get('gates', {}).get('A5', 'not-run')}
+        return {
+            'gate': 'A5',
+            'status': 'not_run',
+            'checks': checks,
+            'nodes': sorted(mine),
+            'reason': 'a content-check gate did not run (the run stopped before it)',
+            'level': profile.get('gates', {}).get('A5', 'not-run'),
+        }
     elif any(c['status'] == 'passed' for c in checks):
         status = 'passed'
     else:
         status = 'not_applicable'
-    return {'gate': 'A5', 'status': status, 'checks': checks, 'nodes': sorted(mine),
-            'level': profile.get('gates', {}).get('A5', 'not-run')}
+    return {
+        'gate': 'A5',
+        'status': status,
+        'checks': checks,
+        'nodes': sorted(mine),
+        'level': profile.get('gates', {}).get('A5', 'not-run'),
+    }
 
 
 def check_report(report):
@@ -595,8 +794,9 @@ def check_report(report):
             problems.append('PASSED_WITHOUT_READBACK')
     a5 = gates.get('A5', {})
     a5_rows = a5.get('checks', [])
-    if a5.get('status') == 'passed' and (not any(c['status'] == 'passed' for c in a5_rows)
-                                          or any(c['status'] == 'failed' for c in a5_rows)):
+    if a5.get('status') == 'passed' and (
+        not any(c['status'] == 'passed' for c in a5_rows) or any(c['status'] == 'failed' for c in a5_rows)
+    ):
         problems.append('A5_PASSED_WITHOUT_PASSING_CHECKS')
     if a5.get('status') not in ('passed', 'failed', 'not_run', 'not_applicable'):
         problems.append('A5_STATUS_INVALID')
@@ -666,12 +866,17 @@ NUMBER_CLAIMS = (
 
 def _sentences(text):
     import re
+
     return [x for x in re.split(r'[。；;！!？?\n]', text) if x.strip()]
 
 
 def _passed(report, prefix):
-    rows = [c for g in report['gates'].values() for c in g.get('checks', [])
-            if c['id'] == prefix or c['id'].startswith(prefix + ':')]
+    rows = [
+        c
+        for g in report['gates'].values()
+        for c in g.get('checks', [])
+        if c['id'] == prefix or c['id'].startswith(prefix + ':')
+    ]
     return bool(rows) and all(c['status'] == 'passed' for c in rows)
 
 
@@ -679,27 +884,41 @@ def _measured(report, kind):
     rows = [c for g in report['gates'].values() for c in g.get('checks', [])]
     if kind == 'loudness':
         return [(c['integrated_lufs'], 0.5) for c in rows if c['id'] == 'a5.loudness' and 'integrated_lufs' in c]
-    return [(c['found'], max(float(c.get('tolerance') or 0), 0.05)) for c in rows
-            if c['id'] == 'a2.duration' and isinstance(c.get('found'), (int, float))]
+    return [
+        (c['found'], max(float(c.get('tolerance') or 0), 0.05))
+        for c in rows
+        if c['id'] == 'a2.duration' and isinstance(c.get('found'), (int, float))
+    ]
 
 
 def content_claims(reply, report):
     """Content and number claims in the reply, each with the evidence it needs; hedged sentences are not claims."""
     import re
+
     found = []
     for sentence in _sentences(reply):
         if any(h in sentence for h in HEDGES) or sentence.startswith('内容代理检查（程序）'):
             continue
         for pattern, prefix in CONTENT_CLAIMS:
             if re.search(pattern, sentence):
-                found.append({'kind': 'content', 'claim': sentence.strip(), 'needs': prefix, 'backed': _passed(report, prefix)})
+                found.append(
+                    {'kind': 'content', 'claim': sentence.strip(), 'needs': prefix, 'backed': _passed(report, prefix)}
+                )
         for pattern, kind in NUMBER_CLAIMS:
             for match in re.finditer(pattern, sentence):
                 value = float(match.group(1))
                 measured = _measured(report, kind)
                 backed = any(abs(value - m) <= tol for m, tol in measured)
-                found.append({'kind': 'number', 'claim': match.group(0), 'needs': kind, 'value': value,
-                              'measured': [m for m, _ in measured], 'backed': backed})
+                found.append(
+                    {
+                        'kind': 'number',
+                        'claim': match.group(0),
+                        'needs': kind,
+                        'value': value,
+                        'measured': [m for m, _ in measured],
+                        'backed': backed,
+                    }
+                )
     return found
 
 
@@ -714,8 +933,14 @@ def gate_a6(reply, report):
     checks = []
     claimed = [w for w in COMPLETION_CLAIMS if w in reply]
     completed = [i for i in report['intents'] if i['completed']]
-    checks.append(_check('a6.completion-claims-backed', 'passed' if not claimed or completed else 'failed',
-                         claims=claimed, completed=[i['id'] for i in completed]))
+    checks.append(
+        _check(
+            'a6.completion-claims-backed',
+            'passed' if not claimed or completed else 'failed',
+            claims=claimed,
+            completed=[i['id'] for i in completed],
+        )
+    )
     for intent in report['intents']:
         line = next((x for x in reply.splitlines() if x.startswith(f'- {intent["target"]}：')), '')
         if any(w in line for w in COMPLETION_CLAIMS) and not intent['completed']:
@@ -726,8 +951,11 @@ def gate_a6(reply, report):
         checks.append(_check('a6.status-matches-report', 'failed'))
     claims = content_claims(reply, report)
     unbacked = [c for c in claims if not c['backed']]
-    checks.append(_check('a6.content-claims-backed', 'passed' if not unbacked else 'failed',
-                         claims=len(claims), unbacked=unbacked))
+    checks.append(
+        _check(
+            'a6.content-claims-backed', 'passed' if not unbacked else 'failed', claims=len(claims), unbacked=unbacked
+        )
+    )
     if report.get('not_run') and '未运行' not in reply:
         checks.append(_check('a6.not-run-disclosed', 'failed', not_run=report['not_run']))
     return _gate_result('A6', checks)

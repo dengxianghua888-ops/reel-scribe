@@ -13,6 +13,7 @@ Structural errors (unknown operation, cycle, effects that differ from what the o
 reported under the check ``structure``. Errors follow the agent-computer-interface style: which
 check, which node, what is wrong and how to fix it. A plan with any error is not executed.
 """
+
 from __future__ import annotations
 
 import re
@@ -24,27 +25,65 @@ ON_FAIL = ('stop', 'retry', 'replan', 'escalate', 'degrade')
 GATES = ('A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6')
 MODES = ('ANALYZE', 'PLAN', 'EDITABLE', 'PRODUCE', 'REVISION')
 SCOPE_KEYS = ('clip_ids', 'caption_ids', 'audio_ids', 'tracks')
-TYPES = ('json', 'number', 'text', 'media-ref', 'file-ref', 'file-refs', 'work-state', 'work-version',
-         'work-document', 'work-candidate', 'revision-diff', 'execution-plan', 'choice', 'gate-result')
+TYPES = (
+    'json',
+    'number',
+    'text',
+    'media-ref',
+    'file-ref',
+    'file-refs',
+    'work-state',
+    'work-version',
+    'work-document',
+    'work-candidate',
+    'revision-diff',
+    'execution-plan',
+    'choice',
+    'gate-result',
+)
 # Operations whose product is picture or sound for someone to watch or hear.
-RENDER_OPS = frozenset({'timeline-render', 'work-render', 'work-batch-render', 'caption-burn', 'color-lut-apply',
-                        'film-texture-apply', 'still-image-render', 'video-reframe', 'visual-layer-render',
-                        'audio-mix', 'color-log-transform', 'color-input-transform', 'color-grade-adjust',
-                        'result-preview-compile', 'style-preview'})
-WORK_WRITES = {'work-version': {'init', 'commit', 'set-protection', 'restore', 'relink-style-resources'},
-               'work-delivery': {'select', 'restore', 'clear'}}
+RENDER_OPS = frozenset(
+    {
+        'timeline-render',
+        'work-render',
+        'work-batch-render',
+        'caption-burn',
+        'color-lut-apply',
+        'film-texture-apply',
+        'still-image-render',
+        'video-reframe',
+        'visual-layer-render',
+        'audio-mix',
+        'color-log-transform',
+        'color-input-transform',
+        'color-grade-adjust',
+        'result-preview-compile',
+        'style-preview',
+    }
+)
+WORK_WRITES = {
+    'work-version': {'init', 'commit', 'set-protection', 'restore', 'relink-style-resources'},
+    'work-delivery': {'select', 'restore', 'clear'},
+}
 PAID = {'generation-task': {'submit'}, 'model-text': {'send-once'}}
 READ_ONLY = {'media-inspect', 'diagnose'}
 READ_ACTIONS = {'work-version': {'read'}, 'work-delivery': {'read'}}
 # Executor-provided nodes that are not runtime operations (runtime/plan_executor.py).
-INTERNAL = {'edit-propose': 'run-dir', 'acceptance-gate': 'read', 'choose': 'read', 'locate': 'read',
-            'resolve-scenario': 'read', 'source-snapshot': 'read'}
+INTERNAL = {
+    'edit-propose': 'run-dir',
+    'acceptance-gate': 'read',
+    'choose': 'read',
+    'locate': 'read',
+    'resolve-scenario': 'read',
+    'source-snapshot': 'read',
+}
 PAID_CONFIRMATION = 'cf.paid-generation'
 _REF = re.compile(r'^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$')
 
 
 def runtime_operations():
     import dependency_discovery
+
     return set(dependency_discovery.ATOMIC_REQUIREMENTS) | set(dependency_discovery.SUPPORTING_REQUIREMENTS)
 
 
@@ -94,9 +133,15 @@ def _order(nodes, errors):
                 found.add(m.group(1))
         unknown = sorted(found - set(ids))
         for missing in unknown:
-            errors.append(_error('type-flow', n['id'], 'PLAN_DEPENDENCY_UNKNOWN',
-                                 f'depends on node {missing!r}, which is not in the plan',
-                                 'add that node or remove the reference'))
+            errors.append(
+                _error(
+                    'type-flow',
+                    n['id'],
+                    'PLAN_DEPENDENCY_UNKNOWN',
+                    f'depends on node {missing!r}, which is not in the plan',
+                    'add that node or remove the reference',
+                )
+            )
         deps[n['id']] = found & set(ids)
     order, done, visiting = [], set(), set()
 
@@ -104,8 +149,15 @@ def _order(nodes, errors):
         if node_id in done:
             return
         if node_id in visiting:
-            errors.append(_error('structure', node_id, 'PLAN_CYCLE', 'dependency cycle: ' + ' -> '.join(path + [node_id]),
-                                 'remove one dependency so the graph is acyclic'))
+            errors.append(
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_CYCLE',
+                    'dependency cycle: ' + ' -> '.join(path + [node_id]),
+                    'remove one dependency so the graph is acyclic',
+                )
+            )
             return
         visiting.add(node_id)
         for dep in sorted(deps[node_id], key=ids.index):
@@ -131,64 +183,137 @@ def ancestors(deps):
                 out |= {dep} | up(dep, seen + (node_id,))
             memo[node_id] = out
         return memo[node_id]
+
     return {node_id: up(node_id) for node_id in deps}
 
 
 def _structure(plan, errors):
     if not isinstance(plan, dict) or plan.get('schema') != SCHEMA:
-        errors.append(_error('structure', None, 'PLAN_SCHEMA_UNSUPPORTED', 'schema must be plan-graph/1',
-                             'build the plan with the plan compiler'))
+        errors.append(
+            _error(
+                'structure',
+                None,
+                'PLAN_SCHEMA_UNSUPPORTED',
+                'schema must be plan-graph/1',
+                'build the plan with the plan compiler',
+            )
+        )
         return False
-    for key in ('trace_id', 'task_spec_sha256', 'template', 'delivery_mode', 'frozen_targets', 'budget',
-                'confirmations', 'nodes'):
+    for key in (
+        'trace_id',
+        'task_spec_sha256',
+        'template',
+        'delivery_mode',
+        'frozen_targets',
+        'budget',
+        'confirmations',
+        'nodes',
+    ):
         if key not in plan:
-            errors.append(_error('structure', None, 'PLAN_FIELD_MISSING', f'plan field {key!r} is missing',
-                                 'add the field; use null or [] when it does not apply'))
+            errors.append(
+                _error(
+                    'structure',
+                    None,
+                    'PLAN_FIELD_MISSING',
+                    f'plan field {key!r} is missing',
+                    'add the field; use null or [] when it does not apply',
+                )
+            )
     if errors:
         return False
     if plan['delivery_mode'] not in MODES:
-        errors.append(_error('structure', None, 'PLAN_DELIVERY_MODE_INVALID', 'unknown delivery mode',
-                             'use the task spec delivery_mode'))
+        errors.append(
+            _error(
+                'structure',
+                None,
+                'PLAN_DELIVERY_MODE_INVALID',
+                'unknown delivery mode',
+                'use the task spec delivery_mode',
+            )
+        )
     if not isinstance(plan['nodes'], list) or not plan['nodes']:
-        errors.append(_error('structure', None, 'PLAN_NODES_REQUIRED', 'a plan needs at least one node',
-                             'compile the plan from a template'))
+        errors.append(
+            _error(
+                'structure',
+                None,
+                'PLAN_NODES_REQUIRED',
+                'a plan needs at least one node',
+                'compile the plan from a template',
+            )
+        )
         return False
     known = runtime_operations()
     seen = set()
     for n in plan['nodes']:
         node_id = n.get('id') if isinstance(n, dict) else None
         if not isinstance(node_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', node_id) or node_id in seen:
-            errors.append(_error('structure', node_id, 'PLAN_NODE_ID_INVALID', 'node ids must be unique words',
-                                 'rename the node'))
+            errors.append(
+                _error('structure', node_id, 'PLAN_NODE_ID_INVALID', 'node ids must be unique words', 'rename the node')
+            )
             continue
         seen.add(node_id)
         if n.get('kind') not in KINDS:
-            errors.append(_error('structure', node_id, 'PLAN_NODE_KIND_INVALID', f'kind must be one of {KINDS}',
-                                 'set kind'))
+            errors.append(
+                _error('structure', node_id, 'PLAN_NODE_KIND_INVALID', f'kind must be one of {KINDS}', 'set kind')
+            )
         op = n.get('op')
         if op not in known and op not in INTERNAL:
-            errors.append(_error('structure', node_id, 'PLAN_OPERATION_UNKNOWN', f'operation {op!r} does not exist',
-                                 'use a runtime operation or an executor node'))
+            errors.append(
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_OPERATION_UNKNOWN',
+                    f'operation {op!r} does not exist',
+                    'use a runtime operation or an executor node',
+                )
+            )
             continue
         actual = effect_of(op, n.get('params'))
         if n.get('effects') != actual:
-            errors.append(_error('structure', node_id, 'PLAN_EFFECT_MISMATCH',
-                                 f'declared effects {n.get("effects")!r}, but {op} has effect {actual!r}',
-                                 f'declare effects {actual!r}'))
+            errors.append(
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_EFFECT_MISMATCH',
+                    f'declared effects {n.get("effects")!r}, but {op} has effect {actual!r}',
+                    f'declare effects {actual!r}',
+                )
+            )
         if (n.get('kind') == 'commit') != (actual == 'work'):
-            errors.append(_error('structure', node_id, 'PLAN_COMMIT_KIND_MISMATCH',
-                                 'only nodes that write the Work are commit nodes, and every such node is one',
-                                 'set kind to commit exactly when the operation writes the Work'))
+            errors.append(
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_COMMIT_KIND_MISMATCH',
+                    'only nodes that write the Work are commit nodes, and every such node is one',
+                    'set kind to commit exactly when the operation writes the Work',
+                )
+            )
         if n.get('on_fail', 'stop') not in ON_FAIL:
-            errors.append(_error('structure', node_id, 'PLAN_ON_FAIL_INVALID', f'on_fail must be one of {ON_FAIL}',
-                                 'set on_fail'))
+            errors.append(
+                _error('structure', node_id, 'PLAN_ON_FAIL_INVALID', f'on_fail must be one of {ON_FAIL}', 'set on_fail')
+            )
         if n.get('kind') == 'gate' and (n.get('gate') not in GATES or op != 'acceptance-gate'):
-            errors.append(_error('structure', node_id, 'PLAN_GATE_INVALID', 'a gate node runs acceptance-gate with gate A0-A6',
-                                 'set op and gate'))
+            errors.append(
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_GATE_INVALID',
+                    'a gate node runs acceptance-gate with gate A0-A6',
+                    'set op and gate',
+                )
+            )
         for key, spec in (n.get('outputs') or {}).items():
             if not isinstance(spec, dict) or spec.get('type') not in TYPES:
-                errors.append(_error('type-flow', node_id, 'PLAN_OUTPUT_TYPE_INVALID',
-                                     f'output {key!r} needs a type from {TYPES}', 'declare the output type'))
+                errors.append(
+                    _error(
+                        'type-flow',
+                        node_id,
+                        'PLAN_OUTPUT_TYPE_INVALID',
+                        f'output {key!r} needs a type from {TYPES}',
+                        'declare the output type',
+                    )
+                )
     return not errors
 
 
@@ -208,13 +333,25 @@ def check(plan):
     for n in plan['nodes']:
         render = n['op'] in RENDER_OPS
         if mode in ('ANALYZE', 'PLAN') and (n['kind'] == 'commit' or n['effects'] in ('work', 'paid') or render):
-            errors.append(_error('delivery-mode', n['id'], 'PLAN_WRITES_IN_READ_ONLY_MODE',
-                                 f'{mode} delivers an analysis or a plan, but {n["op"]} writes or renders',
-                                 'remove the node, or change the delivery mode only if the user asked for output'))
+            errors.append(
+                _error(
+                    'delivery-mode',
+                    n['id'],
+                    'PLAN_WRITES_IN_READ_ONLY_MODE',
+                    f'{mode} delivers an analysis or a plan, but {n["op"]} writes or renders',
+                    'remove the node, or change the delivery mode only if the user asked for output',
+                )
+            )
         if mode == 'EDITABLE' and render and n.get('role') == 'deliverable':
-            errors.append(_error('delivery-mode', n['id'], 'PLAN_FINAL_EXPORT_IN_EDITABLE',
-                                 'EDITABLE delivers an editable project, not a final export',
-                                 'mark the render as a preview or remove it'))
+            errors.append(
+                _error(
+                    'delivery-mode',
+                    n['id'],
+                    'PLAN_FINAL_EXPORT_IN_EDITABLE',
+                    'EDITABLE delivers an editable project, not a final export',
+                    'mark the render as a preview or remove it',
+                )
+            )
 
     # 2. frozen targets
     frozen = _scope(plan['frozen_targets'])
@@ -225,51 +362,108 @@ def check(plan):
         for key in SCOPE_KEYS:
             hit = sorted(writes[key] & frozen[key])
             if hit:
-                errors.append(_error('frozen', n['id'], 'PLAN_FROZEN_TARGET_WRITTEN',
-                                     f'writes frozen {key} {hit}', 'narrow the write scope to targets the user allowed'))
+                errors.append(
+                    _error(
+                        'frozen',
+                        n['id'],
+                        'PLAN_FROZEN_TARGET_WRITTEN',
+                        f'writes frozen {key} {hit}',
+                        'narrow the write scope to targets the user allowed',
+                    )
+                )
     for n in plan['nodes']:
         if n['kind'] == 'commit' and n.get('writes') is None:
-            errors.append(_error('frozen', n['id'], 'PLAN_WRITE_SCOPE_REQUIRED',
-                                 'a commit must declare what it writes', 'add writes with the authorized ids'))
+            errors.append(
+                _error(
+                    'frozen',
+                    n['id'],
+                    'PLAN_WRITE_SCOPE_REQUIRED',
+                    'a commit must declare what it writes',
+                    'add writes with the authorized ids',
+                )
+            )
 
     # 3. type flow
     for n in plan['nodes']:
         for name, binding in (n.get('inputs') or {}).items():
-            if not isinstance(binding, dict) or not _REF.match(binding.get('ref', '')) or binding.get('type') not in TYPES:
-                errors.append(_error('type-flow', n['id'], 'PLAN_INPUT_INVALID',
-                                     f'input {name!r} needs {{"ref": "node.output", "type": ...}}', 'fix the binding'))
+            if (
+                not isinstance(binding, dict)
+                or not _REF.match(binding.get('ref', ''))
+                or binding.get('type') not in TYPES
+            ):
+                errors.append(
+                    _error(
+                        'type-flow',
+                        n['id'],
+                        'PLAN_INPUT_INVALID',
+                        f'input {name!r} needs {{"ref": "node.output", "type": ...}}',
+                        'fix the binding',
+                    )
+                )
                 continue
             source, key = _REF.match(binding['ref']).groups()
             if source not in nodes:
                 continue
             declared = (nodes[source].get('outputs') or {}).get(key)
             if declared is None:
-                errors.append(_error('type-flow', n['id'], 'PLAN_INPUT_OUTPUT_MISSING',
-                                     f'{binding["ref"]} is not an output of {source}', 'reference a declared output'))
+                errors.append(
+                    _error(
+                        'type-flow',
+                        n['id'],
+                        'PLAN_INPUT_OUTPUT_MISSING',
+                        f'{binding["ref"]} is not an output of {source}',
+                        'reference a declared output',
+                    )
+                )
             elif declared['type'] != binding['type']:
-                errors.append(_error('type-flow', n['id'], 'PLAN_INPUT_TYPE_MISMATCH',
-                                     f'{name} expects {binding["type"]}, {binding["ref"]} is {declared["type"]}',
-                                     'connect an output of the expected type'))
+                errors.append(
+                    _error(
+                        'type-flow',
+                        n['id'],
+                        'PLAN_INPUT_TYPE_MISMATCH',
+                        f'{name} expects {binding["type"]}, {binding["ref"]} is {declared["type"]}',
+                        'connect an output of the expected type',
+                    )
+                )
 
         for key, ref in _bound_writes(n):
             m = _REF.match(ref)
             if not m or m.group(1) not in nodes or m.group(2) not in (nodes[m.group(1)].get('outputs') or {}):
-                errors.append(_error('type-flow', n['id'], 'PLAN_WRITES_BINDING_INVALID',
-                                     f'writes.{key} is bound to {ref!r}, which is not a declared output',
-                                     'bind the write scope to the output of the node that located the target'))
+                errors.append(
+                    _error(
+                        'type-flow',
+                        n['id'],
+                        'PLAN_WRITES_BINDING_INVALID',
+                        f'writes.{key} is bound to {ref!r}, which is not a declared output',
+                        'bind the write scope to the output of the node that located the target',
+                    )
+                )
         for key, value in (n.get('writes') or {}).items():
             if key not in SCOPE_KEYS or not (isinstance(value, list) or (isinstance(value, dict) and 'ref' in value)):
-                errors.append(_error('frozen', n['id'], 'PLAN_WRITES_INVALID',
-                                     f'writes.{key} must be a list of ids or {{"ref": "node.output"}}',
-                                     f'use the keys {SCOPE_KEYS}'))
+                errors.append(
+                    _error(
+                        'frozen',
+                        n['id'],
+                        'PLAN_WRITES_INVALID',
+                        f'writes.{key} must be a list of ids or {{"ref": "node.output"}}',
+                        f'use the keys {SCOPE_KEYS}',
+                    )
+                )
 
     # 4. single writer
     commits = [n['id'] for n in plan['nodes'] if n['kind'] == 'commit']
     for i, a in enumerate(commits):
-        for b in commits[i + 1:]:
+        for b in commits[i + 1 :]:
             if a not in up[b] and b not in up[a]:
-                errors.append(_error('single-writer', b, 'PLAN_PARALLEL_WRITERS',
-                                     f'commits {a} and {b} could run in parallel', f'make {b} depend on {a}'))
+                errors.append(
+                    _error(
+                        'single-writer',
+                        b,
+                        'PLAN_PARALLEL_WRITERS',
+                        f'commits {a} and {b} could run in parallel',
+                        f'make {b} depend on {a}',
+                    )
+                )
 
     # 5. paid nodes
     for n in plan['nodes']:
@@ -277,15 +471,35 @@ def check(plan):
             continue
         paid = n.get('paid') or {}
         if not plan['budget']:
-            errors.append(_error('paid', n['id'], 'PLAN_PAID_WITHOUT_BUDGET', 'a paid node needs a plan budget',
-                                 'set budget from the confirmed request'))
+            errors.append(
+                _error(
+                    'paid',
+                    n['id'],
+                    'PLAN_PAID_WITHOUT_BUDGET',
+                    'a paid node needs a plan budget',
+                    'set budget from the confirmed request',
+                )
+            )
         if PAID_CONFIRMATION not in plan['confirmations']:
-            errors.append(_error('paid', n['id'], 'PLAN_PAID_NOT_CONFIRMED', 'paid generation was not confirmed',
-                                 'ask the user to confirm the cost first'))
+            errors.append(
+                _error(
+                    'paid',
+                    n['id'],
+                    'PLAN_PAID_NOT_CONFIRMED',
+                    'paid generation was not confirmed',
+                    'ask the user to confirm the cost first',
+                )
+            )
         if not paid.get('batch_rule') or not paid.get('idempotency_key'):
-            errors.append(_error('paid', n['id'], 'PLAN_PAID_RULES_MISSING',
-                                 'a paid node needs a batch rule and an idempotency key',
-                                 'submit two first and review them; key the request by its content'))
+            errors.append(
+                _error(
+                    'paid',
+                    n['id'],
+                    'PLAN_PAID_RULES_MISSING',
+                    'a paid node needs a batch rule and an idempotency key',
+                    'submit two first and review them; key the request by its content',
+                )
+            )
 
     # 6. gate coverage
     gates = [n for n in plan['nodes'] if n['kind'] == 'gate']
@@ -294,13 +508,27 @@ def check(plan):
         if not writing:
             continue
         if not any(n['id'] in g.get('covers', ()) and n['id'] in up[g['id']] for g in gates):
-            errors.append(_error('gate-coverage', n['id'], 'PLAN_WRITE_NOT_GATED',
-                                 'no later gate node covers this write', 'add a gate that depends on it and lists it in covers'))
+            errors.append(
+                _error(
+                    'gate-coverage',
+                    n['id'],
+                    'PLAN_WRITE_NOT_GATED',
+                    'no later gate node covers this write',
+                    'add a gate that depends on it and lists it in covers',
+                )
+            )
     for g in gates:
         for covered in g.get('covers', ()):
             if covered not in nodes or covered not in up[g['id']]:
-                errors.append(_error('gate-coverage', g['id'], 'PLAN_GATE_COVERS_NON_ANCESTOR',
-                                     f'covers {covered!r}, which does not run before it', 'depend on the covered node'))
+                errors.append(
+                    _error(
+                        'gate-coverage',
+                        g['id'],
+                        'PLAN_GATE_COVERS_NON_ANCESTOR',
+                        f'covers {covered!r}, which does not run before it',
+                        'depend on the covered node',
+                    )
+                )
     return errors
 
 

@@ -73,7 +73,7 @@
   "registry/cards/work-render.json": "3f6cf091135cd81ba1f16786f242d34a5385c9b0aff27ebd893066aed5c9916b",
   "registry/cards/work-variant-create.json": "12ab5111725f73578a28b780c1e97dd70f4395be2b0eed3e4d8584fc95f89e03",
   "registry/cards/work-version.json": "369234fa463c56c82dd46051313fb36b4b97e4c77269b5fb6463e9f71a750265",
-  "runtime/operations.py": "6fb0a97fdf73839d536a0ac65ca9a7667694be998492fe52c4ab9cce313e569a",
+  "runtime/operations.py": "7ae4b583b58fb236433473233402578e6e4ddb0e9f858ca547963dffe511cef3",
   "contracts/schemas/requests/audio-envelope.schema.json": "a024eb2c3ac1b2a0a69aff40f72524f057a4422888767236d131283f7bd280bb",
   "contracts/schemas/requests/audio-extract.schema.json": "de6469d72265c41bb90f677801782195c95fe3a9e6586276980541dc46fbf0f1",
   "contracts/schemas/requests/audio-mix.schema.json": "04dd0217724d90d5409e33ec28634e7a4bf7cf87ae3764770786e8c7028e8963",
