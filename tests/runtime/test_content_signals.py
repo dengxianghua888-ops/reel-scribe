@@ -34,6 +34,9 @@ def rule(text):
     ('大约5公斤', '5', '公斤', 'measure', True),
     ('来了3万人', '3', '万人', 'count', False),
     ('融资5亿元', '5亿', '元', 'money', False),
+    ('售价一点五万元', '15000', '元', 'money', False),
+    ('售价一万五元', '15000', '元', 'money', False),
+    ('三千五块钱', '3500', '块钱', 'money', False),
 ])
 def test_numbers_with_units(text, value, unit, kind, approximate):
     signals, _ = rule(text)
@@ -97,9 +100,19 @@ def test_full_width_digits_are_read():
 
 
 @pytest.mark.parametrize('text, value', [('一百八十七', 187), ('三亿五千万', 350_000_000), ('一点五', 1.5), ('二零二三', 2023),
-                                         ('十二', 12), ('一万两千', 12_000), ('七八', None), ('两百', 200)])
+                                         ('十二', 12), ('一万两千', 12_000), ('七八', None), ('两百', 200),
+                                         ('一点五万', 15_000), ('三点二亿', 320_000_000), ('一万五', 15_000), ('三千五', 3500),
+                                         ('一千二百五', 1250), ('一万零五', 10_005), ('十五', 15)])
 def test_chinese_numerals(text, value):
     assert cs.cn_number(text) == value
+
+
+@pytest.mark.parametrize('text', ['这个一点五百万元', '售价1点5万元'])
+def test_the_tail_of_a_numeral_is_never_read_as_the_amount(text):
+    """When the pattern cannot take a spoken amount whole, the match must not restart after 点 and report only the tail
+    (五百万元 or 5万元): a figure on screen would then be wrong. It is skipped as unparsed instead."""
+    signals, report = rule(text)
+    assert not [s for s in signals if s['type'] == 'numeric'] and report['skipped']['unparsed'] == 1
 
 
 def test_sentences_split_at_punctuation_and_pauses():

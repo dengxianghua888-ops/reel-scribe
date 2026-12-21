@@ -22,6 +22,7 @@ Precision and recall against human annotation are not measured here (09 chapter 
 import json
 import re
 import unicodedata
+from fractions import Fraction
 
 RULE_TYPES = ('numeric', 'spec_pair')
 MODEL_TYPES = ('list_item', 'step', 'quote', 'comparison', 'turn', 'question', 'claim', 'example', 'story_beat',
@@ -49,6 +50,7 @@ TRIM = ' \t\n，。！？、；：,.!?;:"“”\'‘’…（）()《》'
 
 DIGITS = {'零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9}
 SMALL = {'十': 10, '百': 100, '千': 1000}
+PLACE = {'百': 100, '千': 1000, '万': 10_000, '亿': 100_000_000}  # a bare digit after one of these is the next place down
 CN = '零〇一二两三四五六七八九十百千万亿'
 UNITS = {
     'measure': ['毫安时', '千瓦时', '平方公里', '平方米', '万像素', '摄氏度', '毫安', '千瓦', '毫米', '厘米', '公里', '千米', '英寸', '平米',
@@ -64,7 +66,7 @@ KIND = {u: k for k, units in UNITS.items() for u in units}
 AMBIGUOUS = ('块', '度', '倍')  # 两块（钱或块状）、三度（温度或次数）
 UNIT_RE = '|'.join(sorted(map(re.escape, KIND), key=len, reverse=True))
 ARABIC = r'\d+(?:,\d{3})*(?:\.\d+)?'
-CN_NUM = rf'[{CN}]+(?:点[零〇一二三四五六七八九]+)?'
+CN_NUM = rf'[{CN}]+(?:点[零〇一二三四五六七八九]+[万亿]?)?'  # 一点五万: a decimal may carry 万 or 亿
 # A minus sign: 零下 or 负 before the number, or a hyphen-like dash that does not follow a digit (5-10度 is a range).
 SIGN = rf'零下|负|(?<![0-9{CN}])[-−－]'
 PRE = '大约|大概|差不多|将近|接近|超过|约'  # an approximate amount: lower confidence, never shown as exact
@@ -103,15 +105,19 @@ def joined(words):
 
 
 def cn_number(s):
-    """Value of a Chinese numeral (一百八十七, 三亿五千万, 一点五, 二零二三), or None."""
+    """Value of a Chinese numeral (一百八十七, 三亿五千万, 一点五, 一点五万, 二零二三, 一万五), or None. As spoken, a digit right
+    after 百, 千, 万 or 亿 counts in the next place down: 一万五 is 15000, 三千五 3500 (一万零五 is 10005)."""
     if not s or any(c not in CN + '点' for c in s):
         return None
     if '点' in s:
         whole, frac = s.split('点', 1)
         head = cn_number(whole) if whole else 0
+        mult = {'万': 10_000, '亿': 100_000_000}.get(frac[-1:], 1)
+        frac = frac[:-1] if mult > 1 else frac
         if head is None or not frac or any(c not in DIGITS for c in frac):
             return None
-        return head + float('0.' + ''.join(str(DIGITS[c]) for c in frac))
+        tenths = ''.join(str(DIGITS[c]) for c in frac)
+        return float((Fraction(head) + Fraction(int(tenths), 10 ** len(tenths))) * mult)
     if all(c in DIGITS for c in s) and len(s) > 1:
         # digit by digit for three or more (二零二三); two digits are a vague range (七八个, 三五年)
         return int(''.join(str(DIGITS[c]) for c in s)) if len(s) > 2 else None
@@ -128,6 +134,8 @@ def cn_number(s):
         elif c == '亿':
             total = (total + section + (number or 0)) * 100_000_000
             section, number = 0, None
+    if number and len(s) > 1 and s[-2] in PLACE:
+        number *= PLACE[s[-2]] // 10
     return total + section + (number or 0)
 
 
@@ -169,7 +177,11 @@ def rule_signals(transcript, source_id):
         number, value, digits = parsed
         unit, kind = m['unit'], KIND[m['unit']]
         start = m.start('arabic') if m['arabic'] else m.start('cn')
-        if text[max(0, start - 1):start] == '第':
+        before = text[max(0, start - 1):start]
+        if before and (before in CN + '点.' or before.isdigit()):
+            skipped['unparsed'] += 1  # the tail of a longer numeral the pattern could not take whole (一点五百万元)
+            continue
+        if before == '第':
             skipped['ordinal'] += 1
             continue
         if unit == '年' and m['approx'] is None and (1000 <= number <= 2100 or text[m.end('unit'):m.end('unit') + 1] == '代'
