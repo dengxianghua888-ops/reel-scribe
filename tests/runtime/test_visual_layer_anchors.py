@@ -106,6 +106,34 @@ def test_restoring_a_cut_brings_back_the_ends_that_ran_past_it():
     assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 10, 55)
 
 
+def test_trimming_a_later_clip_moves_the_ends_that_run_into_it():
+    """A layer on c1 from 2 s for 100 frames and a caption on c1 over 0.5-5 s both run into c2 (4-8 s). Trimming 0.6 s
+    off c2's head keeps their starts and ends them on the same picture: the layer at 5.4 s (85 frames), the caption
+    at 4.4 s. A caption that ended inside the trimmed head would lose its last picture, so that trim is refused."""
+    doc = document(duration=100)
+    doc['captions'] = {'k': {'clip_id': 'c1', 'start': 0.5, 'end': 5.0, 'text': '跨段'}}
+    candidate, _ = compile_op(doc, 'trim_clip', {'clip_id': 'c2', 'start': 4.6})
+    layer, cue = candidate['visual_layers']['L'], candidate['captions']['k']
+    assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 50, 85)
+    assert (cue['clip_id'], cue['start'], cue['end']) == ('c1', 0.5, 4.4)
+    doc['captions']['k']['end'] = 4.3
+    error = rejected(doc, 'trim_clip', {'clip_id': 'c2', 'start': 4.6})
+    assert error.code == 'TRIM_UNCOVERS_ANCHORED' and error.conflicts == ['captions.k']
+
+
+@pytest.mark.parametrize('params', [{'clip_id': 'c2', 'end': 7}, {'clip_id': 'c2', 'start': 4.5}])
+def test_sound_that_starts_before_the_trimmed_clip_stays_where_it_starts(params):
+    """Music anchored to c2 at -0.5 s starts on c1's picture; trimming c2's tail or head leaves that start alone."""
+    doc = document()
+    doc['audio_tracks'] = {'music': {'source': 's1', 'start': 0, 'end': 3, 'anchor_clip_id': 'c2', 'offset': -0.5,
+                                     'gain_db': 0}}
+    candidate, _ = compile_op(doc, 'trim_clip', params)
+    assert (candidate['audio_tracks']['music']['anchor_clip_id'], candidate['audio_tracks']['music']['offset']) == ('c2', -0.5)
+    doc['audio_tracks']['music']['offset'] = 0.2
+    error = rejected(doc, 'trim_clip', {'clip_id': 'c2', 'start': 4.5})
+    assert error.code == 'TRIM_UNCOVERS_ANCHORED' and error.conflicts == ['audio_tracks.music'], 'its picture is trimmed'
+
+
 def test_a_cut_through_the_layers_first_frame_is_refused():
     error = rejected(document(), 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 1.9, 'end': 2.1}]})
     assert error.code == 'VISUAL_LAYER_IN_REMOVED_REGION' and error.conflicts == ['visual_layers.L']

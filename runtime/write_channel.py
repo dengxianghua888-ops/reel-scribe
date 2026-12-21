@@ -822,7 +822,7 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
             k, rel_a, _ = placed
             new_anchor, new_a = part_ids[k], new_spans[part_ids[k]][0] + rel_a
         else:
-            new_a, kept = moved(old_a)
+            new_a, kept = moved(old_a, start=True)
             if not kept:
                 raise Rejection('VISUAL_LAYER_IN_REMOVED_REGION', ['visual_layers.' + lid],
                                 ['这个图层开始处的画面被删了：先把它移到保留的部分，或请用户确认删除它'])
@@ -860,16 +860,18 @@ def _timeline_map(old_clips, renamed, old_spans, new_spans):
 
 
 def _piecewise(pieces):
-    """moved(t) for (old start, old end, new start, new length) pieces of a timeline, in order: a moment in a piece
-    keeps its distance from the piece start; one between pieces maps to the end of the piece before it, kept False."""
-    def moved(t):
+    """moved(t, start) -> (new t, kept) for (old start, old end, new start, new length) pieces of a timeline, in order:
+    a moment in a piece keeps its distance from the piece start; one between pieces maps to the end of the piece
+    before it, kept False. An end exactly where a removed stretch begins is kept (its last picture survives); a
+    start there is not (its first picture is gone)."""
+    def moved(t, start=False):
         before = [p for p in pieces if p[0] <= t]
         if not before:
             return Fraction(0), False
         old_start, old_end, new_start, length = before[-1]
         if t < old_end:
             return new_start + min(t - old_start, length), True
-        return new_start + length, t == old_end
+        return new_start + length, t == old_end and not start
     return moved
 
 
@@ -1002,6 +1004,39 @@ def _restore_words(doc, p, transcript):
 
 
 
+def _move_overlays(doc, old_spans, new_spans, moved, target=None):
+    """Move every caption and visual layer through moved(), old timeline -> new (rendered frames), so both ends stay
+    on the picture they covered; target maps an anchor that no longer exists to the clip that took it over. Returns
+    the ids whose start or end picture is gone (moved says not kept); those are left as they were."""
+    target = target or (lambda cid: cid)
+    fps, lost, updates = _fps(doc), [], []
+
+    def remap(anchor, a, b):
+        base, new_anchor = old_spans[anchor][0], target(anchor)
+        (na, keep_a), (nb, keep_b) = moved(base + a, start=True), moved(base + b)
+        return new_anchor, na - new_spans[new_anchor][0], nb - new_spans[new_anchor][0], keep_a and keep_b
+    for cid, cue in doc['captions'].items():
+        if cue['clip_id'] in old_spans:
+            anchor, a, b, kept = remap(cue['clip_id'], _f(cue['start']), _f(cue['end']))
+            if not kept:
+                lost.append('captions.' + cid)
+            elif (anchor, a, b) != (cue['clip_id'], _f(cue['start']), _f(cue['end'])):
+                updates.append((cue, {'clip_id': anchor, 'start': _out(a), 'end': _out(b)}))
+    for lid, layer in doc.get('visual_layers', {}).items():
+        if layer.get('anchor_clip_id') in old_spans:
+            a = Fraction(layer['offset_frames']) / fps
+            anchor, a, b, kept = remap(layer['anchor_clip_id'], a, a + Fraction(layer['duration_frames']) / fps)
+            if not kept:
+                lost.append('visual_layers.' + lid)
+            else:
+                updates.append((layer, {'anchor_clip_id': anchor, 'offset_frames': round(a * fps),
+                                        'duration_frames': round((b - a) * fps)}))
+    if not lost:
+        for item, fields in updates:
+            item.update(fields)
+    return lost
+
+
 def _rejoin_overlays(doc, order, into, original, old_spans):
     """After restore_words merged clips (into: right part id -> the part it joined), move captions and visual layers
     so both their ends stay on the picture they covered: one anchored to a right part moves onto the joined clip,
@@ -1013,21 +1048,7 @@ def _rejoin_overlays(doc, order, into, original, old_spans):
     new_spans, _ = timeline_spans(doc, rendered=True)
     moved = _piecewise([(a, b, new_spans[target(cid)][0] + original[cid] - original[target(cid)], b - a)
                         for cid in order for a, b in [old_spans[cid]]])
-    fps = _fps(doc)
-
-    def remap(anchor, a, b):
-        base, new_anchor = old_spans[anchor][0], target(anchor)
-        return new_anchor, moved(base + a)[0] - new_spans[new_anchor][0], moved(base + b)[0] - new_spans[new_anchor][0]
-    for cue in doc['captions'].values():
-        if cue['clip_id'] in old_spans:
-            anchor, a, b = remap(cue['clip_id'], _f(cue['start']), _f(cue['end']))
-            if (anchor, a, b) != (cue['clip_id'], _f(cue['start']), _f(cue['end'])):
-                cue.update(clip_id=anchor, start=_out(a), end=_out(b))
-    for layer in doc.get('visual_layers', {}).values():
-        if layer.get('anchor_clip_id') in old_spans:
-            a = Fraction(layer['offset_frames']) / fps
-            anchor, a, b = remap(layer['anchor_clip_id'], a, a + Fraction(layer['duration_frames']) / fps)
-            layer.update(anchor_clip_id=anchor, offset_frames=round(a * fps), duration_frames=round((b - a) * fps))
+    _move_overlays(doc, old_spans, new_spans, moved, target)  # nothing is removed by a restore, so nothing is lost
 
 
 def _undo(doc, before, after, sequence):
@@ -1191,36 +1212,26 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         e1 = _f(_number(p['end'], 'end', 0)) if 'end' in p else e0
         if not s1 < e1:
             raise Rejection('TRIM_RANGE_INVALID', ['clips.' + clip['id']], ['入点必须早于出点'])
+        old_spans, _ = timeline_spans(doc, rendered=True)
         clip['start'], clip['end'] = _out(s1), _out(e1)
-        # Keep captions, anchored sound and visual layers on the picture they were placed on.
-        shift, old_len, new_len = (s1 - s0) / speed, (e0 - s0) / speed, (e1 - s1) / speed
-        lost = []
-        for cid, cue in doc['captions'].items():
-            if cue['clip_id'] != clip['id']:
-                continue
-            a, b = _f(cue['start']) - shift, _f(cue['end']) - shift
-            if a < 0 or (_f(cue['end']) <= old_len and b > new_len):
-                lost.append('captions.' + cid)
-            elif shift:
-                cue['start'], cue['end'] = _out(a), _out(b)
+        new_spans, _ = timeline_spans(doc, rendered=True)
+        # Keep captions, anchored sound and visual layers on the picture they were placed on, wherever they are
+        # anchored: an end that runs into this clip from an earlier one moves with the picture it covered too.
+        shift = (s1 - s0) / speed
+        kept_a, kept_b = max(s0, s1), min(e0, e1)
+        moved = _piecewise([(a, b, new_spans[cid][0], b - a) if cid != clip['id'] else
+                            (a + (kept_a - s0) / speed, a + (kept_b - s0) / speed, new_spans[cid][0] + (kept_a - s1) / speed,
+                             (kept_b - kept_a) / speed)
+                            for cid, (a, b) in old_spans.items()])
+        lost = _move_overlays(doc, old_spans, new_spans, moved)
         for aid, track in doc['audio_tracks'].items():
-            if track['anchor_clip_id'] != clip['id']:
-                continue
+            if track['anchor_clip_id'] != clip['id'] or _f(track['offset']) < 0:
+                continue  # sound that starts before this clip starts on the picture before it, which a trim leaves alone
             offset = _f(track['offset']) - shift
             if offset < 0:
                 lost.append('audio_tracks.' + aid)
             elif shift:
                 track['offset'] = _out(offset)
-        fps = _fps(doc)
-        for lid, layer in doc.get('visual_layers', {}).items():
-            if layer.get('anchor_clip_id') != clip['id']:
-                continue
-            a = layer['offset_frames'] - shift * fps
-            old_end = layer['offset_frames'] + layer['duration_frames']
-            if a < 0 or (old_end <= old_len * fps and a + layer['duration_frames'] > new_len * fps):
-                lost.append('visual_layers.' + lid)
-            elif shift:
-                layer['offset_frames'] = round(a)
         if lost:
             raise Rejection('TRIM_UNCOVERS_ANCHORED', lost,
                             ['少裁一些，保留这些字幕、声音或图层所在的画面', '先把它们改短或改挂到别的片段'])
