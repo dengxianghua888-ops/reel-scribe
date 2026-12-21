@@ -3,6 +3,7 @@
 These stand in for what media-inspect / media-signal-scan / sync-offset-measure would report on
 real files. They exercise R2 priors; they say nothing about how real footage measures.
 """
+
 from harness.intent import material_brief as mb
 
 
@@ -37,30 +38,62 @@ def archetype(name):
     elif name == "document":
         attachments = ["文稿.docx"]
     elif name == "talking":
-        assets = [{"name": "口播0412.mp4", "probe": _video("", 420, 1080, 1920, 1),
-                   "signals": {"audio_rms_db": _speech_rms(), "frame_diff_hits": 8, "video_seconds": 420}}]
+        assets = [
+            {
+                "name": "口播0412.mp4",
+                "probe": _video("", 420, 1080, 1920, 1),
+                "signals": {"audio_rms_db": _speech_rms(), "frame_diff_hits": 8, "video_seconds": 420},
+            }
+        ]
     elif name == "multicam":
         for cam in "ABC":
-            assets.append({"name": f"cam_{cam}.mp4", "probe": _video("", 1800 + "ABC".index(cam) * 0.4),
-                           "signals": {"audio_rms_db": _speech_rms(), "frame_diff_hits": 30, "video_seconds": 1800}})
-        sync = [{"a": "cam_A.mp4", "b": "cam_B.mp4", "correlation": 0.82},
-                {"a": "cam_A.mp4", "b": "cam_C.mp4", "correlation": 0.77}]
+            assets.append(
+                {
+                    "name": f"cam_{cam}.mp4",
+                    "probe": _video("", 1800 + "ABC".index(cam) * 0.4),
+                    "signals": {"audio_rms_db": _speech_rms(), "frame_diff_hits": 30, "video_seconds": 1800},
+                }
+            )
+        sync = [
+            {"a": "cam_A.mp4", "b": "cam_B.mp4", "correlation": 0.82},
+            {"a": "cam_A.mp4", "b": "cam_C.mp4", "correlation": 0.77},
+        ]
     elif name == "music":
         for i in range(6):
-            assets.append({"name": f"clip{i + 1:02d}.mp4", "probe": _video("", 25 + i * 3, 1080, 1920),
-                           "signals": {"audio_rms_db": _music_rms(), "frame_diff_hits": 18, "video_seconds": 25 + i * 3}})
+            assets.append(
+                {
+                    "name": f"clip{i + 1:02d}.mp4",
+                    "probe": _video("", 25 + i * 3, 1080, 1920),
+                    "signals": {"audio_rms_db": _music_rms(), "frame_diff_hits": 18, "video_seconds": 25 + i * 3},
+                }
+            )
     elif name == "screen":
-        assets = [{"name": "录屏2026-12-01.mp4", "probe": _video("", 900, 2560, 1440),
-                   "signals": {"audio_rms_db": _speech_rms(), "frame_diff_hits": 20, "video_seconds": 900}}]
+        assets = [
+            {
+                "name": "录屏2026-12-01.mp4",
+                "probe": _video("", 900, 2560, 1440),
+                "signals": {"audio_rms_db": _speech_rms(), "frame_diff_hits": 20, "video_seconds": 900},
+            }
+        ]
     elif name == "feature":
-        assets = [{"name": "feature.mkv", "probe": _video("", 6600, 3840, 1606, 6),
-                   "signals": {"audio_rms_db": _mixed_rms(), "frame_diff_hits": 1500, "video_seconds": 6600}}]
+        assets = [
+            {
+                "name": "feature.mkv",
+                "probe": _video("", 6600, 3840, 1606, 6),
+                "signals": {"audio_rms_db": _mixed_rms(), "frame_diff_hits": 1500, "video_seconds": 6600},
+            }
+        ]
     elif name == "images":
         assets = [{"name": f"photo{i}.jpg"} for i in range(1, 7)]
     elif name == "clips":
         for i in range(9):
-            assets.append({"name": f"IMG_{4100 + i * 7}.mov", "probe": _video("", 15 + i * 4, 1080, 1920),
-                           "signals": {"audio_rms_db": _mixed_rms(), "frame_diff_hits": 6, "video_seconds": 15 + i * 4}})
+            assets.append(
+                {
+                    "name": f"IMG_{4100 + i * 7}.mov",
+                    "probe": _video("", 15 + i * 4, 1080, 1920),
+                    "signals": {"audio_rms_db": _mixed_rms(), "frame_diff_hits": 6, "video_seconds": 15 + i * 4},
+                }
+            )
     elif name not in (None, ""):
         raise ValueError("MATERIAL_ARCHETYPE_UNKNOWN:" + name)
     return mb.build(assets, sync, attachments)

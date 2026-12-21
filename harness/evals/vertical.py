@@ -16,6 +16,7 @@ The scripted agent only answers questions the plan asks, from fixed answers in t
 stands in for a model so the program around it can be tested without keys; it proves nothing about
 how well a model would answer.
 """
+
 import copy
 import json
 import math
@@ -46,26 +47,44 @@ class ScriptedAgent:
 
 
 def _scenario_row(target):
-    return {"id": "", "kind": "scenario", "target": target, "candidates": [], "params": {},
-            "stage": task_spec.split.stage_of(target), "depends_on": [], "anchor": "none", "complete": True,
-            "missing": [], "source": "agent:disambiguation"}
+    return {
+        "id": "",
+        "kind": "scenario",
+        "target": target,
+        "candidates": [],
+        "params": {},
+        "stage": task_spec.split.stage_of(target),
+        "depends_on": [],
+        "anchor": "none",
+        "complete": True,
+        "missing": [],
+        "source": "agent:disambiguation",
+    }
 
 
 def resolve_scenario(spec, agent, *, work_exists, materials):
     """A disambiguation becomes one counted judgment: the agent picks one offered candidate."""
     offered = [c["id"] for c in spec["routing"]["candidates"] if c["source"] == "retrieval"][:4]
-    answer = agent({"op": "resolve-scenario", "node_id": "intake", "question": spec["ask"]["question"] if spec.get("ask") else None,
-                    "options": offered})
+    answer = agent(
+        {
+            "op": "resolve-scenario",
+            "node_id": "intake",
+            "question": spec["ask"]["question"] if spec.get("ask") else None,
+            "options": offered,
+        }
+    )
     if answer not in offered:
         raise plan_compile.CompileError("SCENARIO_ANSWER_NOT_OFFERED: " + str(answer))
     intents = [i for i in spec["intents"] if i["kind"] != "scenario" or i["target"]]
     intents.insert(0, _scenario_row(answer))
-    spec = task_spec.reshape(spec, intents=intents, scenario=answer, resolved_by="model", work_exists=work_exists,
-                             materials=materials)
+    spec = task_spec.reshape(
+        spec, intents=intents, scenario=answer, resolved_by="model", work_exists=work_exists, materials=materials
+    )
     return spec, {"node": "intake", "op": "resolve-scenario", "options": offered, "answer": answer, "by": agent.name}
 
 
 # ---------------------------------------------------------------- measurement for expectations
+
 
 def _power_mean_db(values):
     finite = [v for v in values if v is not None]
@@ -77,6 +96,7 @@ def _power_mean_db(values):
 def _clip_window(rt, tools, document, clip_id):
     norm = rt.normalize_plan(copy.deepcopy(document["plan"]), tools)
     from fractions import Fraction
+
     fps = Fraction(norm["fps"])
     clip = next(c for c in norm["clips"] if c["id"] == clip_id)
     return float(Fraction(clip["output_start_frame"]) / fps), float(Fraction(clip["output_end_frame"]) / fps)
@@ -84,9 +104,15 @@ def _clip_window(rt, tools, document, clip_id):
 
 def _clip_rms(rt, tools, folder, video, document, clip_id, margin=0.15):
     start, end = _clip_window(rt, tools, document, clip_id)
-    request = {"operation": "media-signal-scan", "source": video, "start": start + margin, "end": end - margin,
-               "max_rows": 100000, "video": None,
-               "audio": {"sample_rate": 16000, "window_samples": 1600, "rms_threshold_db": 0}}
+    request = {
+        "operation": "media-signal-scan",
+        "source": video,
+        "start": start + margin,
+        "end": end - margin,
+        "max_rows": 100000,
+        "video": None,
+        "audio": {"sample_rate": 16000, "window_samples": 1600, "rms_threshold_db": 0},
+    }
     receipt = rt.run(request, folder, tools)
     if receipt["status"] != "SUCCEEDED":
         return None
@@ -108,20 +134,37 @@ def check_expectations(task, run, folder, tools, rt, *, pre_judgments=0):
     if "inspect" in expect:
         media = outputs.get("inspect", {}).get("media") or {}
         video = next((s for s in media.get("streams", []) if s.get("codec_type") == "video"), {})
-        found = {"width": video.get("width"), "height": video.get("height"),
-                 "audio": any(s.get("codec_type") == "audio" for s in media.get("streams", []))}
+        found = {
+            "width": video.get("width"),
+            "height": video.get("height"),
+            "audio": any(s.get("codec_type") == "audio" for s in media.get("streams", [])),
+        }
         row("inspect", found == expect["inspect"], expected=expect["inspect"], found=found)
     diff = outputs.get("revise", {}).get("diff")
     if "changed_clip_ids" in expect:
         found = sorted((diff or {}).get("changed_clip_ids", []))
-        row("changed_clip_ids", found == sorted(expect["changed_clip_ids"]), expected=expect["changed_clip_ids"], found=found)
+        row(
+            "changed_clip_ids",
+            found == sorted(expect["changed_clip_ids"]),
+            expected=expect["changed_clip_ids"],
+            found=found,
+        )
     if "changed_audio_ids" in expect:
         found = sorted((diff or {}).get("audio_tracks", {}))
-        row("changed_audio_ids", found == sorted(expect["changed_audio_ids"]), expected=expect["changed_audio_ids"], found=found)
+        row(
+            "changed_audio_ids",
+            found == sorted(expect["changed_audio_ids"]),
+            expected=expect["changed_audio_ids"],
+            found=found,
+        )
     if "changed_caption_ids" in expect:
         found = sorted((diff or {}).get("captions", {}))
-        row("changed_caption_ids", found == sorted(expect["changed_caption_ids"]),
-            expected=expect["changed_caption_ids"], found=found)
+        row(
+            "changed_caption_ids",
+            found == sorted(expect["changed_caption_ids"]),
+            expected=expect["changed_caption_ids"],
+            found=found,
+        )
     head = outputs.get("readback", {}).get("document")
     for clip_id, fields in expect.get("clip_fields", {}).items():
         clip = next((c for c in (head or {}).get("plan", {}).get("clips", []) if c["id"] == clip_id), {})
@@ -155,6 +198,7 @@ def check_expectations(task, run, folder, tools, rt, *, pre_judgments=0):
 
 # ---------------------------------------------------------------- trace linkage
 
+
 def check_linkage(folder, record, plan, run, report):
     """One trace id must link the task record, the plan, every receipt, the trace and the report."""
     trace_id = record["trace_id"]
@@ -163,7 +207,10 @@ def check_linkage(folder, record, plan, run, report):
     if plan is not None:
         if plan["trace_id"] != trace_id:
             problems.append("plan")
-        if plan["task_spec_sha256"] != rt.fingerprint(record["spec"]) or report["task_spec_digest"] != plan["task_spec_sha256"]:
+        if (
+            plan["task_spec_sha256"] != rt.fingerprint(record["spec"])
+            or report["task_spec_digest"] != plan["task_spec_sha256"]
+        ):
             problems.append("task-spec-digest")
     if report["trace_id"] not in (trace_id, None) or (plan is not None and report["trace_id"] != trace_id):
         problems.append("report")
@@ -182,6 +229,7 @@ def check_linkage(folder, record, plan, run, report):
 
 
 # ---------------------------------------------------------------- one attempt
+
 
 def _normalized(value, folder, trace_id):
     text = json.dumps(value, ensure_ascii=False, sort_keys=True)
@@ -205,11 +253,15 @@ def _decoded(tools, path, kind):
 def decoded_sound_digest(tools, path):
     """Digest of a rendered file's decoded sound (s16le) and its frame count; sound is reproducible."""
     import hashlib
+
     media = tools.probe(path)
     video = next((s for s in media["streams"] if s.get("codec_type") == "video"), {})
     frames = len(_decoded(tools, path, "video")) // (3 * video["width"] * video["height"])
-    sound = (hashlib.sha256(_decoded(tools, path, "audio")).hexdigest()
-             if any(s.get("codec_type") == "audio" for s in media["streams"]) else None)
+    sound = (
+        hashlib.sha256(_decoded(tools, path, "audio")).hexdigest()
+        if any(s.get("codec_type") == "audio" for s in media["streams"])
+        else None
+    )
     return {"frames": frames, "sound": sound}
 
 
@@ -223,13 +275,17 @@ def picture_difference(tools, a, b):
         return {"identical": False, "within_tolerance": False, "reason": "frame count differs"}
     worst_mean, worst_pixel = 0.0, 0
     for i in range(0, len(x), size):
-        p, q = x[i:i + size], y[i:i + size]
+        p, q = x[i : i + size], y[i : i + size]
         if p == q:
             continue
         diffs = [abs(u - v) for u, v in zip(p, q, strict=True)]
         worst_mean, worst_pixel = max(worst_mean, sum(diffs) / size), max(worst_pixel, max(diffs))
-    return {"identical": x == y, "within_tolerance": worst_mean <= PICTURE_FRAME_MEAN_ABS_TOLERANCE,
-            "max_frame_mean_abs": round(worst_mean, 4), "max_pixel_abs": worst_pixel}
+    return {
+        "identical": x == y,
+        "within_tolerance": worst_mean <= PICTURE_FRAME_MEAN_ABS_TOLERANCE,
+        "max_frame_mean_abs": round(worst_mean, 4),
+        "max_pixel_abs": worst_pixel,
+    }
 
 
 def _output_hashes(run, tools):
@@ -243,8 +299,11 @@ def _output_hashes(run, tools):
         for key, value in values.items():
             if key not in ("video", "frames", "audio", "output"):
                 continue
-            refs = [r for r in (value if isinstance(value, list) else [value])
-                    if isinstance(r, dict) and "sha256" in r and "path" in r]
+            refs = [
+                r
+                for r in (value if isinstance(value, list) else [value])
+                if isinstance(r, dict) and "sha256" in r and "path" in r
+            ]
             digests = []
             for r in refs:
                 if Path(r["path"]).suffix in CONTAINERS:
@@ -257,8 +316,9 @@ def _output_hashes(run, tools):
     return hashes, pictures
 
 
-def run_attempt(task, fixture, folder, tools, *, trace_id, profile_ids=("fast-path", "local-revision"),
-                planners=None, answers=None):
+def run_attempt(
+    task, fixture, folder, tools, *, trace_id, profile_ids=("fast-path", "local-revision"), planners=None, answers=None
+):
     """``planners`` maps a task's ``procedure`` to a function that writes its plan; ``answers`` adds
     task-specific programmatic answer rows. Both default to the batch-3 templates and expectations."""
     bridge = runtime_bridge.load()
@@ -272,15 +332,20 @@ def run_attempt(task, fixture, folder, tools, *, trace_id, profile_ids=("fast-pa
         work = None
         if task.get("work"):
             store = fixtures.fresh_work(fixture, folder / "work")
-            pre = rt.run({"operation": "work-version", "action": "read", "store": str(store)}, folder / "intake" / "read", tools)
+            pre = rt.run(
+                {"operation": "work-version", "action": "read", "store": str(store)}, folder / "intake" / "read", tools
+            )
             if pre["status"] != "SUCCEEDED":
                 raise RuntimeError("WORK_READ_FAILED: " + str(pre.get("error")))
             work = {"store": str(store), "state": pre["result"]}
         media = fixture["media"]
         paths = [media[name]["path"] for name in task.get("materials", [])]
         attachments = [media[name]["path"] for name in task.get("attachments", [])]
-        brief, materials = (material_files.from_files(paths, folder / "intake" / "materials", tools, attachments=attachments)
-                            if paths or attachments else (None, []))
+        brief, materials = (
+            material_files.from_files(paths, folder / "intake" / "materials", tools, attachments=attachments)
+            if paths or attachments
+            else (None, [])
+        )
     finally:
         rt.RUN_TRACE.reset(intake)
     spec = task_spec.compile_spec(task["utterance"], work={"exists": True} if work else None, brief=brief)
@@ -301,31 +366,60 @@ def run_attempt(task, fixture, folder, tools, *, trace_id, profile_ids=("fast-pa
             template = "procedure/" + procedure if procedure else plan_compile.template_for(spec, work)
         except plan_compile.CompileError as exc:
             blocked = {"code": exc.code, "question": exc.question}
-    profile = acceptance.load_profile(task.get("profile") or ("local-revision" if template == "local-revision" else "fast-path"))
+    profile = acceptance.load_profile(
+        task.get("profile") or ("local-revision" if template == "local-revision" else "fast-path")
+    )
     if blocked is None and not spec_errors:
         planning = rt.RUN_TRACE.set({"trace_id": trace_id, "node_id": "planning"})
         try:
             if procedure:
-                plan = planners[procedure](task, spec, fixture=fixture, work=work, materials=materials, agent=agent,
-                                           folder=folder / "planning", tools=tools, trace_id=trace_id, profile=profile)
+                plan = planners[procedure](
+                    task,
+                    spec,
+                    fixture=fixture,
+                    work=work,
+                    materials=materials,
+                    agent=agent,
+                    folder=folder / "planning",
+                    tools=tools,
+                    trace_id=trace_id,
+                    profile=profile,
+                )
             else:
-                plan = plan_compile.compile_plan(spec, trace_id=trace_id, work=work, materials=materials, profile=profile)
+                plan = plan_compile.compile_plan(
+                    spec, trace_id=trace_id, work=work, materials=materials, profile=profile
+                )
         except plan_compile.CompileError as exc:
             blocked = {"code": exc.code, "question": exc.question}
         finally:
             rt.RUN_TRACE.reset(planning)
-    record = {"schema": "vertical-task-record/1", "task_id": task["id"], "trace_id": trace_id, "utterance": task["utterance"],
-              "spec": spec, "spec_digest": rt.fingerprint(spec), "pre_judgments": pre_judgments, "blocked": blocked,
-              "fixture": {"version": fixture["work"]["version"], "document_sha256": fixture["work"]["document_sha256"]}}
+    record = {
+        "schema": "vertical-task-record/1",
+        "task_id": task["id"],
+        "trace_id": trace_id,
+        "utterance": task["utterance"],
+        "spec": spec,
+        "spec_digest": rt.fingerprint(spec),
+        "pre_judgments": pre_judgments,
+        "blocked": blocked,
+        "fixture": {"version": fixture["work"]["version"], "document_sha256": fixture["work"]["document_sha256"]},
+    }
     rt.write_json(folder / "task.json", record)
     if plan is not None:
         plan_errors = bridge.plan_check.check(plan)
         if not plan_errors:
             run = bridge.executor.execute(plan, folder / "run", tools, judge=agent)
-    report = acceptance.build_report(task_id=task["id"], spec=spec, plan=plan, plan_errors=plan_errors, run=run,
-                                     profile=profile, spec_errors=spec_errors,
-                                     knobs={"judge": agent.name, "template": template},
-                                     downgrades=(plan or {}).get("downgrades", []))
+    report = acceptance.build_report(
+        task_id=task["id"],
+        spec=spec,
+        plan=plan,
+        plan_errors=plan_errors,
+        run=run,
+        profile=profile,
+        spec_errors=spec_errors,
+        knobs={"judge": agent.name, "template": template},
+        downgrades=(plan or {}).get("downgrades", []),
+    )
     if plan is None and report["trace_id"] is None:
         report["trace_id"] = trace_id
     report["cost"]["scripted_judgments"] += len(pre_judgments)
@@ -345,30 +439,62 @@ def run_attempt(task, fixture, folder, tools, *, trace_id, profile_ids=("fast-pa
     untouched = fixtures.unchanged(fixture)
     linkage = check_linkage(folder, record, plan, run, report)
     wanted = task.get("expect", {}).get("status", acceptance.PASSED)
-    passed = (report["status"] == wanted and not report_problems and a6["status"] == "passed"
-              and all(r["status"] == "passed" for r in expectations) and untouched["ok"] and linkage["status"] == "passed")
+    passed = (
+        report["status"] == wanted
+        and not report_problems
+        and a6["status"] == "passed"
+        and all(r["status"] == "passed" for r in expectations)
+        and untouched["ok"]
+        and linkage["status"] == "passed"
+    )
     outputs, pictures = _output_hashes(run, tools)
-    outcome = {"template": template, "status": report["status"], "blocked": blocked,
-               "gates": {k: v["status"] for k, v in report["gates"].items()},
-               "judgments": [j["answer"] for j in pre_judgments] + [j["answer"] for j in (run or {}).get("judgments", [])],
-               "plan": _normalized({k: v for k, v in (plan or {}).items() if k != "trace_id"}, folder, trace_id),
-               "committed_document_sha256": ((run or {}).get("outputs", {}).get("readback", {}).get("state") or {}).get("document_sha256"),
-               "outputs": outputs, "expectations": [(r["id"], r["status"], r.get("found")) for r in expectations]}
-    attempt = {"schema": ATTEMPT_SCHEMA, "task_id": task["id"], "trace_id": trace_id, "passed": passed,
-               "status": report["status"], "expected_status": wanted, "report_problems": report_problems,
-               "a6": a6["status"], "expectations": expectations, "fixture_unchanged": untouched,
-               "linkage": linkage, "replay_digest": rt.fingerprint(outcome), "pictures": pictures,
-               "calls": {"judgments": report["cost"]["scripted_judgments"], "agent_calls": len(agent.calls),
-                         "runtime_operations": report["cost"]["runtime_operations"],
-                         "tool_calls": report["cost"]["tool_calls"], "model_calls": 0},
-               "wall_seconds": round(time.monotonic() - started, 3), "failed_node": (run or {}).get("failed_node"),
-               "error": next((n.get("error") for n in (run or {}).get("nodes", []) if n.get("error")), None)}
+    outcome = {
+        "template": template,
+        "status": report["status"],
+        "blocked": blocked,
+        "gates": {k: v["status"] for k, v in report["gates"].items()},
+        "judgments": [j["answer"] for j in pre_judgments] + [j["answer"] for j in (run or {}).get("judgments", [])],
+        "plan": _normalized({k: v for k, v in (plan or {}).items() if k != "trace_id"}, folder, trace_id),
+        "committed_document_sha256": ((run or {}).get("outputs", {}).get("readback", {}).get("state") or {}).get(
+            "document_sha256"
+        ),
+        "outputs": outputs,
+        "expectations": [(r["id"], r["status"], r.get("found")) for r in expectations],
+    }
+    attempt = {
+        "schema": ATTEMPT_SCHEMA,
+        "task_id": task["id"],
+        "trace_id": trace_id,
+        "passed": passed,
+        "status": report["status"],
+        "expected_status": wanted,
+        "report_problems": report_problems,
+        "a6": a6["status"],
+        "expectations": expectations,
+        "fixture_unchanged": untouched,
+        "linkage": linkage,
+        "replay_digest": rt.fingerprint(outcome),
+        "pictures": pictures,
+        "calls": {
+            "judgments": report["cost"]["scripted_judgments"],
+            "agent_calls": len(agent.calls),
+            "runtime_operations": report["cost"]["runtime_operations"],
+            "tool_calls": report["cost"]["tool_calls"],
+            "model_calls": 0,
+        },
+        "wall_seconds": round(time.monotonic() - started, 3),
+        "failed_node": (run or {}).get("failed_node"),
+        "error": next((n.get("error") for n in (run or {}).get("nodes", []) if n.get("error")), None),
+    }
     rt.write_json(folder / "attempt.json", attempt)
-    (folder / "outcome.json").write_text(json.dumps(outcome, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+    (folder / "outcome.json").write_text(
+        json.dumps(outcome, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8"
+    )
     return attempt
 
 
 # ---------------------------------------------------------------- batch
+
 
 def load_tasks(path):
     data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -380,12 +506,26 @@ def load_tasks(path):
     return data
 
 
-EVIDENCE = ("synthetic fixture; scripted agent; program gates only (A5 content checks where the acceptance "
-            "profile makes them blocking; no viewing or listening)")
+EVIDENCE = (
+    "synthetic fixture; scripted agent; program gates only (A5 content checks where the acceptance "
+    "profile makes them blocking; no viewing or listening)"
+)
 
 
-def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print, build=None, planners=None, answers=None,
-              trace_prefix="vs", evidence=EVIDENCE):
+def run_batch(
+    tasks,
+    out,
+    *,
+    repeat=3,
+    only=None,
+    tools=None,
+    log=print,
+    build=None,
+    planners=None,
+    answers=None,
+    trace_prefix="vs",
+    evidence=EVIDENCE,
+):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=False)
     tools = tools or runtime_bridge.tools()
@@ -398,11 +538,20 @@ def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print, build=N
             continue
         attempts = []
         for n in range(1, repeat + 1):
-            attempt = run_attempt(task, fixture, out / "tasks" / task["id"] / f"attempt-{n}", tools,
-                                  trace_id=f"{trace_prefix}-{run_id}-{task['id']}-{n}", planners=planners, answers=answers)
+            attempt = run_attempt(
+                task,
+                fixture,
+                out / "tasks" / task["id"] / f"attempt-{n}",
+                tools,
+                trace_id=f"{trace_prefix}-{run_id}-{task['id']}-{n}",
+                planners=planners,
+                answers=answers,
+            )
             attempts.append(attempt)
-            log(f"{task['id']} #{n}: {'PASS' if attempt['passed'] else 'FAIL'} {attempt['status']} "
-                f"{attempt['wall_seconds']}s" + (f" {attempt['error']}" if attempt.get("error") else ""))
+            log(
+                f"{task['id']} #{n}: {'PASS' if attempt['passed'] else 'FAIL'} {attempt['status']} "
+                f"{attempt['wall_seconds']}s" + (f" {attempt['error']}" if attempt.get("error") else "")
+            )
         digests = {a["replay_digest"] for a in attempts}
         picture = {"compared": 0, "identical": 0, "within": 0, "within_tolerance": True, "max_frame_mean_abs": 0.0}
         for later in attempts[1:]:
@@ -415,25 +564,56 @@ def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print, build=N
                 picture["identical"] += diff["identical"]
                 picture["within"] += diff["within_tolerance"]
                 picture["within_tolerance"] &= diff["within_tolerance"]
-                picture["max_frame_mean_abs"] = max(picture["max_frame_mean_abs"], diff.get("max_frame_mean_abs", float("inf")))
+                picture["max_frame_mean_abs"] = max(
+                    picture["max_frame_mean_abs"], diff.get("max_frame_mean_abs", float("inf"))
+                )
         folder = out / "tasks" / task["id"]
-        results.append({"id": task["id"], "suite": task["suite"], "utterance": task["utterance"],
-                        "pass_k": all(a["passed"] for a in attempts), "pass_at_k": any(a["passed"] for a in attempts),
-                        "passes": sum(a["passed"] for a in attempts),
-                        "replay_identical": len(digests) == 1, "replay_digest": sorted(digests), "picture_replay": picture,
-                        "reports": sum((folder / f"attempt-{n}" / "acceptance-report.json").is_file() for n in range(1, repeat + 1)),
-                        "over_reports": sum(bool(a["report_problems"]) for a in attempts),
-                        "a6_failures": sum(a["a6"] != "passed" for a in attempts),
-                        "linkage_failures": sum(a["linkage"]["status"] != "passed" for a in attempts),
-                        "calls": attempts[0]["calls"], "wall_seconds": [a["wall_seconds"] for a in attempts],
-                        "statuses": [a["status"] for a in attempts]})
+        results.append(
+            {
+                "id": task["id"],
+                "suite": task["suite"],
+                "utterance": task["utterance"],
+                "pass_k": all(a["passed"] for a in attempts),
+                "pass_at_k": any(a["passed"] for a in attempts),
+                "passes": sum(a["passed"] for a in attempts),
+                "replay_identical": len(digests) == 1,
+                "replay_digest": sorted(digests),
+                "picture_replay": picture,
+                "reports": sum(
+                    (folder / f"attempt-{n}" / "acceptance-report.json").is_file() for n in range(1, repeat + 1)
+                ),
+                "over_reports": sum(bool(a["report_problems"]) for a in attempts),
+                "a6_failures": sum(a["a6"] != "passed" for a in attempts),
+                "linkage_failures": sum(a["linkage"]["status"] != "passed" for a in attempts),
+                "calls": attempts[0]["calls"],
+                "wall_seconds": [a["wall_seconds"] for a in attempts],
+                "statuses": [a["status"] for a in attempts],
+            }
+        )
     suites = {}
     for r in results:
-        s = suites.setdefault(r["suite"], {"tasks": 0, "attempts": 0, "pass_k": 0, "pass_at_k": 0, "replay_identical": 0,
-                                           "pictures_compared": 0, "pictures_identical": 0, "pictures_within_tolerance": 0,
-                                           "max_frame_mean_abs": 0.0, "reports": 0,
-                                           "over_reports": 0, "a6_failures": 0, "linkage_failures": 0, "judgments": 0,
-                                           "runtime_operations": 0, "tool_calls": 0, "wall_seconds": 0.0})
+        s = suites.setdefault(
+            r["suite"],
+            {
+                "tasks": 0,
+                "attempts": 0,
+                "pass_k": 0,
+                "pass_at_k": 0,
+                "replay_identical": 0,
+                "pictures_compared": 0,
+                "pictures_identical": 0,
+                "pictures_within_tolerance": 0,
+                "max_frame_mean_abs": 0.0,
+                "reports": 0,
+                "over_reports": 0,
+                "a6_failures": 0,
+                "linkage_failures": 0,
+                "judgments": 0,
+                "runtime_operations": 0,
+                "tool_calls": 0,
+                "wall_seconds": 0.0,
+            },
+        )
         s["tasks"] += 1
         s["attempts"] += repeat
         s["pass_k"] += r["pass_k"]
@@ -448,13 +628,28 @@ def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print, build=N
         for key in ("judgments", "runtime_operations", "tool_calls"):
             s[key] += r["calls"][key]
         s["wall_seconds"] = round(s["wall_seconds"] + sum(r["wall_seconds"]), 3)
-    summary = {"schema": SUMMARY_SCHEMA, "k": repeat, "fixture": {"version": fixture["work"]["version"],
-               "document_sha256": fixture["work"]["document_sha256"], "files": len(fixture["hashes"])},
-               "fixture_unchanged_at_end": fixtures.unchanged(fixture)["ok"],
-               "suites": {k: {**v, f"pass^{repeat}": round(v["pass_k"] / v["tasks"], 3),
-                              f"pass@{repeat}": round(v["pass_at_k"] / v["tasks"], 3)} for k, v in suites.items()},
-               "tasks": results, "wall_seconds": round(time.monotonic() - started, 3), "model_calls": 0,
-               "picture_tolerance": {"max_frame_mean_abs": PICTURE_FRAME_MEAN_ABS_TOLERANCE, "scale": "rgb24 0-255"},
-               "evidence": evidence}
+    summary = {
+        "schema": SUMMARY_SCHEMA,
+        "k": repeat,
+        "fixture": {
+            "version": fixture["work"]["version"],
+            "document_sha256": fixture["work"]["document_sha256"],
+            "files": len(fixture["hashes"]),
+        },
+        "fixture_unchanged_at_end": fixtures.unchanged(fixture)["ok"],
+        "suites": {
+            k: {
+                **v,
+                f"pass^{repeat}": round(v["pass_k"] / v["tasks"], 3),
+                f"pass@{repeat}": round(v["pass_at_k"] / v["tasks"], 3),
+            }
+            for k, v in suites.items()
+        },
+        "tasks": results,
+        "wall_seconds": round(time.monotonic() - started, 3),
+        "model_calls": 0,
+        "picture_tolerance": {"max_frame_mean_abs": PICTURE_FRAME_MEAN_ABS_TOLERANCE, "scale": "rgb24 0-255"},
+        "evidence": evidence,
+    }
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary

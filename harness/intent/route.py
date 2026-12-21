@@ -3,6 +3,7 @@
 R4 (model disambiguation) is left to the caller: when the decision is ``disambiguate`` the
 candidates and the card questions are what a model, or the user, chooses from.
 """
+
 from harness.intent import cards, guard, material_brief, retrieve, rules
 
 MARGIN = 1.3  # top-1 must beat top-2 by this ratio; chosen on dev split (see docs/architecture-v3/09)
@@ -18,8 +19,9 @@ def default_retriever():
     return _RETRIEVER
 
 
-def route(utterance, *, work_exists=False, brief=None, attachments=(), material_text="", unavailable=(),
-          retriever=None, k=5):
+def route(
+    utterance, *, work_exists=False, brief=None, attachments=(), material_text="", unavailable=(), retriever=None, k=5
+):
     retriever = retriever or default_retriever()
     brief = brief or material_brief.build([])
     materials = len(brief["assets"]) + len(brief.get("attachments", []))
@@ -28,8 +30,9 @@ def route(utterance, *, work_exists=False, brief=None, attachments=(), material_
         prior = {"scores": {}, "fired": [], "version": None}  # the work itself is the material
     else:
         prior = material_brief.priors(brief)
-    found = retriever.search(r1["normalized"], k=k, priors=prior["scores"], unavailable=set(unavailable),
-                             layers=SCENARIO_LAYERS)
+    found = retriever.search(
+        r1["normalized"], k=k, priors=prior["scores"], unavailable=set(unavailable), layers=SCENARIO_LAYERS
+    )
     ranked = [c for c in found["candidates"] if c["source"] == "retrieval"]
     if r1["ask"]:
         decision = {"kind": "ask", "missing": r1["missing"]}
@@ -45,5 +48,11 @@ def route(utterance, *, work_exists=False, brief=None, attachments=(), material_
         decision["likely"] = [c["id"] for c in ranked[:3]]
     if decision["kind"] in ("route", "fast_path") and r1["requires_confirmation"]:
         decision["confirm"] = r1["requires_confirmation"]
-    return {"schema": "route-result/0", "rules": r1, "priors": prior, "retrieval": found,
-            "injection_flags": guard.scan(material_text), "decision": decision}
+    return {
+        "schema": "route-result/0",
+        "rules": r1,
+        "priors": prior,
+        "retrieval": found,
+        "injection_flags": guard.scan(material_text),
+        "decision": decision,
+    }

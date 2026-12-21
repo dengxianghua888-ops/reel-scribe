@@ -3,6 +3,7 @@
 The catalog is data (``registry/model-catalog.json``). Adding or back-filling a model is a data
 change; this module only enforces structure and computes effective status on a given date.
 """
+
 import copy
 import datetime as dt
 import json
@@ -72,7 +73,11 @@ def validate(doc):
         if env is not None and not NAME_RE.fullmatch(env):
             raise CatalogError("PROVIDER_CREDENTIAL_ENV_INVALID:" + pid)
         policy = p.get("data_policy")
-        if not isinstance(policy, dict) or set(policy) != set(DATA_CLASSES) or not all(type(v) is bool for v in policy.values()):
+        if (
+            not isinstance(policy, dict)
+            or set(policy) != set(DATA_CLASSES)
+            or not all(type(v) is bool for v in policy.values())
+        ):
             raise CatalogError("PROVIDER_DATA_POLICY_INVALID:" + pid)
         if p.get("verification") not in VERIFICATION:
             raise CatalogError("PROVIDER_VERIFICATION_INVALID:" + pid)
@@ -154,14 +159,18 @@ def status_on(entry, on_date):
         return {"lifecycle": "retired", "warning": None}
     if retired_on is not None and entry["lifecycle"] == "retired":
         # backtesting a date before the retirement: the model was still callable, on notice
-        return {"lifecycle": "deprecated",
-                "warning": "RETIRES_ON:" + retired_on.isoformat() + ":REPLACE_WITH:" + str(entry.get("replaced_by"))}
+        return {
+            "lifecycle": "deprecated",
+            "warning": "RETIRES_ON:" + retired_on.isoformat() + ":REPLACE_WITH:" + str(entry.get("replaced_by")),
+        }
     if retire_after is not None:
         if on_date >= retire_after:
             return {"lifecycle": "retired", "warning": None}
         if (retire_after - on_date).days <= WARN_DAYS:
-            return {"lifecycle": entry["lifecycle"],
-                    "warning": "RETIRES_ON:" + retire_after.isoformat() + ":REPLACE_WITH:" + str(entry.get("replaced_by"))}
+            return {
+                "lifecycle": entry["lifecycle"],
+                "warning": "RETIRES_ON:" + retire_after.isoformat() + ":REPLACE_WITH:" + str(entry.get("replaced_by")),
+            }
     return {"lifecycle": entry["lifecycle"], "warning": None}
 
 
@@ -205,5 +214,9 @@ def mark_api_listed(doc, provider_id, listed_ids, on_date):
     known = {m["api_model"] for m in updated["models"] if m["provider"] == provider_id}
     candidates = sorted(listed - known)
     validate(updated)
-    return updated, {"provider": provider_id, "confirmed": sorted(confirmed),
-                     "catalog_not_listed": sorted(missing), "listed_not_in_catalog": candidates}
+    return updated, {
+        "provider": provider_id,
+        "confirmed": sorted(confirmed),
+        "catalog_not_listed": sorted(missing),
+        "listed_not_in_catalog": candidates,
+    }

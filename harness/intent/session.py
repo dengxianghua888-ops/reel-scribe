@@ -19,6 +19,7 @@ change (``+3dB`` then ``再大声一点`` is ``+6dB`` on the original, not ``+3d
 redoing a turn never compounds. Nothing here calls a model; what the stack cannot settle stays a
 question in the spec. Lifting an earlier constraint (``背景音乐现在可以动了``) is not handled yet.
 """
+
 import copy
 import json
 import re
@@ -31,31 +32,52 @@ NAMED_MIN_SCORE = 0.3  # below this the turn is treated as naming no scenario of
 CORRECTION_QUESTION = "哪里不对？可以直接说要改成什么，比如“是第三段”或“我要的是竖版”。"
 STEPS = {"target_duration_s": 0.2, "speed": 0.25, "gain_db": 3.0}  # the duration step is a ratio
 LABELS = {"target_duration_s": "目标时长（秒）", "speed": "倍速", "gain_db": "增益（dB）"}
-WORDS = {("target_duration_s", -1): "shorter", ("target_duration_s", 1): "longer", ("speed", 1): "faster",
-         ("speed", -1): "slower", ("gain_db", 1): "louder", ("gain_db", -1): "quieter"}
+WORDS = {
+    ("target_duration_s", -1): "shorter",
+    ("target_duration_s", 1): "longer",
+    ("speed", 1): "faster",
+    ("speed", -1): "slower",
+    ("gain_db", 1): "louder",
+    ("gain_db", -1): "quieter",
+}
 _BIT = r"[一1]?(?:点|些)"
 RELATIVE = [
-    (re.compile(rf"再(?:短|精简|紧凑|压缩|压){_BIT}|还是(?:太|有点)长|\b(?:a bit |a little |even )?shorter\b", re.IGNORECASE),
-     "target_duration_s", -1),
-    (re.compile(rf"再长{_BIT}|还是(?:太|有点)短|\b(?:a bit |a little |even )?longer\b", re.IGNORECASE),
-     "target_duration_s", 1),
+    (
+        re.compile(
+            rf"再(?:短|精简|紧凑|压缩|压){_BIT}|还是(?:太|有点)长|\b(?:a bit |a little |even )?shorter\b", re.IGNORECASE
+        ),
+        "target_duration_s",
+        -1,
+    ),
+    (
+        re.compile(rf"再长{_BIT}|还是(?:太|有点)短|\b(?:a bit |a little |even )?longer\b", re.IGNORECASE),
+        "target_duration_s",
+        1,
+    ),
     (re.compile(rf"再快{_BIT}|\bfaster\b", re.IGNORECASE), "speed", 1),
     (re.compile(rf"再慢{_BIT}|\bslower\b", re.IGNORECASE), "speed", -1),
     (re.compile(rf"再(?:大声|响){_BIT}|(?:声音|音量)再大{_BIT}|\blouder\b", re.IGNORECASE), "gain_db", 1),
     (re.compile(rf"再(?:小声|轻){_BIT}|(?:声音|音量)再小{_BIT}|\b(?:quieter|softer)\b", re.IGNORECASE), "gain_db", -1),
 ]
-_CORRECT = re.compile(r"^\s*(?:不对|不是这样|不是这个(?:意思)?|错了|搞错了|弄错了|理解错了|no|nope|not that)[\s,.!。！]*",
-                      re.IGNORECASE)
+_CORRECT = re.compile(
+    r"^\s*(?:不对|不是这样|不是这个(?:意思)?|错了|搞错了|弄错了|理解错了|no|nope|not that)[\s,.!。！]*", re.IGNORECASE
+)
 _MEANT = re.compile(r"^\s*(?:我说的是|我要的是|我指的是|我是说|应该是|i meant|i mean)\s*", re.IGNORECASE)
 _NOT_X_BUT_Y = re.compile(r"^\s*不是(?P<x>[^,]{1,16}?)[,\s]*(?:而)?是(?P<y>.+)$")
 _LEAD = re.compile(r"^[\s,]*(?:而)?是\s*")
 _SEGMENT = re.compile(r"第(\d+)(?:个)?(段|片段|镜头|句|条)")
 _FILLER = re.compile(r"[\s,.!。！~吧啊呀哦的那这个]")
-_REF_LAST = re.compile(r"刚才(?:那|这)?1?(?:版|个|条)|上1?版|上1个版本|之前(?:那|的)?1?版|上次(?:那|的)?1?(?:版|个)|"
-                       r"\b(?:last|previous) version\b", re.IGNORECASE)
+_REF_LAST = re.compile(
+    r"刚才(?:那|这)?1?(?:版|个|条)|上1?版|上1个版本|之前(?:那|的)?1?版|上次(?:那|的)?1?(?:版|个)|"
+    r"\b(?:last|previous) version\b",
+    re.IGNORECASE,
+)
 _REF_N = re.compile(r"第(\d+)版|\bv(\d+)\b", re.IGNORECASE)
-_ORDINALS = ((1, r"第1(?:个|种|项)?|1|前者|头1个|first"), (2, r"第2(?:个|种|项)?|2|后者|second"),
-             (3, r"第3(?:个|种|项)?|3|third"))
+_ORDINALS = (
+    (1, r"第1(?:个|种|项)?|1|前者|头1个|first"),
+    (2, r"第2(?:个|种|项)?|2|后者|second"),
+    (3, r"第3(?:个|种|项)?|3|third"),
+)
 
 
 class _Without:
@@ -81,13 +103,13 @@ def split_correction(normalized):
         return True, m.group("y").strip(), m.group("x").strip()
     m = _CORRECT.match(text)
     if m:
-        text, corrected = text[m.end():], True
+        text, corrected = text[m.end() :], True
         m2 = _NOT_X_BUT_Y.match(text)
         if m2:
             return True, m2.group("y").strip(), m2.group("x").strip()
     m = _MEANT.match(text)
     if m:
-        text, corrected = text[m.end():], True
+        text, corrected = text[m.end() :], True
     if corrected:
         text = _LEAD.sub("", text)
     return corrected, text.strip(), mention
@@ -96,8 +118,9 @@ def split_correction(normalized):
 def choose_option(normalized, options):
     text = normalized.strip(" ,，。.!！~")
     for index, pattern in _ORDINALS:
-        if index <= len(options) and re.fullmatch(rf"(?:选|要|就)?(?:{pattern})(?:吧|啊|呀|那个|那种|就行)?", text,
-                                                  re.IGNORECASE):
+        if index <= len(options) and re.fullmatch(
+            rf"(?:选|要|就)?(?:{pattern})(?:吧|啊|呀|那个|那种|就行)?", text, re.IGNORECASE
+        ):
             return options[index - 1]
     for option in options:
         label = option.get("label", "")
@@ -128,7 +151,7 @@ class Session:
     def __init__(self, *, work_exists=False, retriever=None):
         self.retriever = retriever or route.default_retriever()
         self.work = bool(work_exists)
-        self.turns = []        # {"utterance", "spec", "base_turn", "version", "rejected"}
+        self.turns = []  # {"utterance", "spec", "base_turn", "version", "rejected"}
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
 
     # --- conversation state ---------------------------------------------------------------------
@@ -137,7 +160,9 @@ class Session:
         """The latest turn that settled on something to do and was not later rejected."""
         for turn in reversed(self.turns):
             spec = turn["spec"]
-            if not turn["rejected"] and (spec["scenario"] or any(i["target"] or i["candidates"] for i in spec["intents"])):
+            if not turn["rejected"] and (
+                spec["scenario"] or any(i["target"] or i["candidates"] for i in spec["intents"])
+            ):
                 return turn
         return None
 
@@ -192,8 +217,10 @@ class Session:
                 stripped = normalized
                 for pattern, _, _ in RELATIVE:
                     stripped = pattern.sub("", stripped)
-                spec = dict(task_spec.compile_spec(stripped, work={"exists": self.work}, retriever=self.retriever,
-                                                   **kw), query=utterance)
+                spec = dict(
+                    task_spec.compile_spec(stripped, work={"exists": self.work}, retriever=self.retriever, **kw),
+                    query=utterance,
+                )
                 changes = []
             if active and changes:
                 spec = self._relative(spec, active, changes, materials, info)
@@ -210,8 +237,9 @@ class Session:
         info["base_turn"] = base_turn
         spec = self._carry_constraints(spec, info)
         spec = task_spec.validate(dict(spec, session=info))
-        self.turns.append({"utterance": utterance, "spec": spec, "base_turn": base_turn, "version": None,
-                           "rejected": False})
+        self.turns.append(
+            {"utterance": utterance, "spec": spec, "base_turn": base_turn, "version": None, "rejected": False}
+        )
         return spec
 
     # --- the cases ------------------------------------------------------------------------------
@@ -237,14 +265,21 @@ class Session:
             spec.update(delivery_mode=mode, degrade_policy=task_spec.DEGRADE[mode])
             spec["missing"] = [m for m in spec["missing"] if m != "delivery-conflict"]
             spec["provenance"] = dict(spec["provenance"], delivery_mode="session")
-            return task_spec.reshape(spec, intents=spec["intents"], scenario=spec["scenario"], resolved_by="user",
-                                     work_exists=self.work, materials=materials)
+            return task_spec.reshape(
+                spec,
+                intents=spec["intents"],
+                scenario=spec["scenario"],
+                resolved_by="user",
+                work_exists=self.work,
+                materials=materials,
+            )
         target = option["go_to"]
         intents = [i for i in spec["intents"] if i["kind"] != "scenario" or i["target"]]
         intents.insert(0, self._scenario_row(target, "answer"))
         spec["provenance"] = dict(spec["provenance"], scenario="session")
-        return task_spec.reshape(spec, intents=intents, scenario=target, resolved_by="user",
-                                 work_exists=self.work, materials=materials)
+        return task_spec.reshape(
+            spec, intents=intents, scenario=target, resolved_by="user", work_exists=self.work, materials=materials
+        )
 
     def _correct(self, active, utterance, rest, mention, materials, info, kw):
         old = active["spec"]
@@ -265,39 +300,56 @@ class Session:
                     row["source"] = "session:correction"
             spec = dict(copy.deepcopy(old), query=utterance, ask=None)
             spec["provenance"] = dict(spec["provenance"], intents="session")
-            spec = task_spec.reshape(spec, intents=intents, scenario=old["scenario"], resolved_by="session",
-                                     work_exists=self.work, materials=materials)
+            spec = task_spec.reshape(
+                spec,
+                intents=intents,
+                scenario=old["scenario"],
+                resolved_by="session",
+                work_exists=self.work,
+                materials=materials,
+            )
             kind = "segment"
         elif not _FILLER.sub("", rest):
             # a bare "不对": say what was understood and ask what to change, do not guess
             spec = dict(copy.deepcopy(old), query=utterance)
             spec["ask"] = {"reason": "correction", "question": CORRECTION_QUESTION, "options": [], "blocking": True}
             info["correction"] = {"kind": "unspecified", "rejected": rejected}
-            self.corrections.append({"turn": info["turn"], "kind": "unspecified", "rejected": rejected,
-                                     "replaced_by": None})
+            self.corrections.append(
+                {"turn": info["turn"], "kind": "unspecified", "rejected": rejected, "replaced_by": None}
+            )
             active["rejected"] = False  # nothing replaces it yet
             return task_spec.validate(spec), active["base_turn"]
         else:
             excluded = [old["scenario"]] if old["scenario"] else []
-            spec = task_spec.compile_spec(rest, work={"exists": self.work},
-                                          retriever=_Without(self.retriever, excluded), **kw)
+            spec = task_spec.compile_spec(
+                rest, work={"exists": self.work}, retriever=_Without(self.retriever, excluded), **kw
+            )
             spec["query"] = utterance
             if self._names_nothing(spec, rest):
                 # the remainder names no scenario of its own: keep the old one, take the new mode
                 rejected = {"delivery_mode": old["delivery_mode"]}
                 spec["provenance"] = dict(spec["provenance"], scenario="session")
-                spec = task_spec.reshape(spec, intents=[self._scenario_row(old["scenario"], "correction")]
-                                         if old["scenario"] else spec["intents"],
-                                         scenario=old["scenario"], resolved_by="session", work_exists=self.work,
-                                         materials=materials)
+                spec = task_spec.reshape(
+                    spec,
+                    intents=[self._scenario_row(old["scenario"], "correction")] if old["scenario"] else spec["intents"],
+                    scenario=old["scenario"],
+                    resolved_by="session",
+                    work_exists=self.work,
+                    materials=materials,
+                )
                 kind = "mode"
             else:
                 spec = dict(spec, routing=dict(spec["routing"], resolved_by="session"))
                 kind = "scenario"
         info["correction"] = {"kind": kind, "rejected": rejected}
-        self.corrections.append({"turn": info["turn"], "kind": kind, "rejected": rejected,
-                                 "replaced_by": {"scenario": spec["scenario"],
-                                                 "intents": [i["target"] for i in spec["intents"]]}})
+        self.corrections.append(
+            {
+                "turn": info["turn"],
+                "kind": kind,
+                "rejected": rejected,
+                "replaced_by": {"scenario": spec["scenario"], "intents": [i["target"] for i in spec["intents"]]},
+            }
+        )
         return spec, active["base_turn"]
 
     def _relative(self, spec, active, changes, materials, info):
@@ -317,8 +369,13 @@ class Session:
                     row["params"] = dict(row["params"], **{param: after})
                     row["source"] = "session:relative"
                 info["relative"].append({"param": param, "from": before, "to": after, "step": step})
-                assumptions.append({"field": "intents." + param, "value": after,
-                                    "why": f"上一轮{LABELS[param]}是 {before:g}，按默认步长调到 {after:g}（相对同一基线）"})
+                assumptions.append(
+                    {
+                        "field": "intents." + param,
+                        "value": after,
+                        "why": f"上一轮{LABELS[param]}是 {before:g}，按默认步长调到 {after:g}（相对同一基线）",
+                    }
+                )
                 applied = True
                 continue
             scenario_rows = [r for r in intents if r["kind"] == "scenario" and r["target"]]
@@ -326,8 +383,13 @@ class Session:
                 word = WORDS[(param, sign)]
                 scenario_rows[0]["params"] = dict(scenario_rows[0]["params"], relative=word)
                 info["relative"].append({"param": param, "from": None, "to": word, "step": step})
-                assumptions.append({"field": "intents.relative", "value": word,
-                                    "why": "上一轮没有给出具体数值，按当前成片为基准调整一个默认步长"})
+                assumptions.append(
+                    {
+                        "field": "intents.relative",
+                        "value": word,
+                        "why": "上一轮没有给出具体数值，按当前成片为基准调整一个默认步长",
+                    }
+                )
                 applied = True
         if not applied:
             return spec
@@ -335,8 +397,14 @@ class Session:
         if not spec["scenario"] or spec["routing"]["decision"] in ("ask", "disambiguate"):
             spec["provenance"]["scenario"] = "session"
         info["inherited"].append("intents")
-        spec = task_spec.reshape(spec, intents=intents, scenario=active["spec"]["scenario"],
-                                 resolved_by="session", work_exists=self.work, materials=materials)
+        spec = task_spec.reshape(
+            spec,
+            intents=intents,
+            scenario=active["spec"]["scenario"],
+            resolved_by="session",
+            work_exists=self.work,
+            materials=materials,
+        )
         open_question = active["spec"]["ask"]
         if active["spec"]["scenario"] is None and open_question and open_question["reason"] == "disambiguation":
             spec = task_spec.validate(dict(spec, ask=copy.deepcopy(open_question)))  # still unanswered
@@ -348,10 +416,18 @@ class Session:
             return spec
         info["inherited"].append("scenario")
         spec = dict(spec, provenance=dict(spec["provenance"], scenario="session"))
-        spec["assumptions"] = [*spec["assumptions"], {"field": "scenario", "value": scenario,
-                                                      "why": "这句话没有点明新的场景，沿用上一轮"}]
-        return task_spec.reshape(spec, intents=[self._scenario_row(scenario, "inherit")], scenario=scenario,
-                                 resolved_by="session", work_exists=self.work, materials=materials)
+        spec["assumptions"] = [
+            *spec["assumptions"],
+            {"field": "scenario", "value": scenario, "why": "这句话没有点明新的场景，沿用上一轮"},
+        ]
+        return task_spec.reshape(
+            spec,
+            intents=[self._scenario_row(scenario, "inherit")],
+            scenario=scenario,
+            resolved_by="session",
+            work_exists=self.work,
+            materials=materials,
+        )
 
     def _carry_constraints(self, spec, info):
         earlier = [t["spec"] for t in self.turns]
@@ -378,6 +454,16 @@ class Session:
 
     @staticmethod
     def _scenario_row(target, why):
-        return {"id": "", "kind": "scenario", "target": target, "candidates": [], "params": {},
-                "stage": task_spec.split.stage_of(target), "depends_on": [], "anchor": "none", "complete": True,
-                "missing": [], "source": "session:" + why}
+        return {
+            "id": "",
+            "kind": "scenario",
+            "target": target,
+            "candidates": [],
+            "params": {},
+            "stage": task_spec.split.stage_of(target),
+            "depends_on": [],
+            "anchor": "none",
+            "complete": True,
+            "missing": [],
+            "source": "session:" + why,
+        }

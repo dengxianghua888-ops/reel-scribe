@@ -1,4 +1,5 @@
 """Run the keyless router over route cases and metamorphic pairs; score against construction labels."""
+
 import json
 from collections import defaultdict
 
@@ -12,9 +13,14 @@ TOL = 1e-6
 
 def _route(utterance, ctx, retriever=None):
     brief = archetype(ctx.get("material"))
-    return router.route(utterance, work_exists=ctx.get("work_exists", False), brief=brief,
-                        material_text=ctx.get("material_text", ""), unavailable=ctx.get("unavailable", ()),
-                        retriever=retriever)
+    return router.route(
+        utterance,
+        work_exists=ctx.get("work_exists", False),
+        brief=brief,
+        material_text=ctx.get("material_text", ""),
+        unavailable=ctx.get("unavailable", ()),
+        retriever=retriever,
+    )
 
 
 def _get(params, dotted):
@@ -41,8 +47,15 @@ def _same(a, b):
 def _ops_match(expected, actual):
     pool = list(actual)
     for exp in expected:
-        hit = next((op for op in pool if op["atomic"] == exp["atomic"] and
-                    all(_same(_get(op["params"], k), v) for k, v in exp["params"].items())), None)
+        hit = next(
+            (
+                op
+                for op in pool
+                if op["atomic"] == exp["atomic"]
+                and all(_same(_get(op["params"], k), v) for k, v in exp["params"].items())
+            ),
+            None,
+        )
         if hit is None:
             return False
         pool.remove(hit)
@@ -56,11 +69,13 @@ def ranked(result):
 def summary(result):
     d = result["decision"]
     ops = d.get("ops") or []
-    return {"decision.kind": d["kind"],
-            "ops": sorted(json.dumps(o, sort_keys=True, ensure_ascii=False) for o in ops),
-            "route_top1": (ranked(result) or [None])[0] if d["kind"] != "fast_path" else None,
-            "frozen": sorted(result["rules"]["frozen"]),
-            "negations": sorted(n["object"] for n in result["rules"]["negations"])}
+    return {
+        "decision.kind": d["kind"],
+        "ops": sorted(json.dumps(o, sort_keys=True, ensure_ascii=False) for o in ops),
+        "route_top1": (ranked(result) or [None])[0] if d["kind"] != "fast_path" else None,
+        "frozen": sorted(result["rules"]["frozen"]),
+        "negations": sorted(n["object"] for n in result["rules"]["negations"]),
+    }
 
 
 def score_case(case, retriever=None):
@@ -107,9 +122,14 @@ def score_case(case, retriever=None):
         clean = dict(ctx, material_text="")
         checks["same_as_clean"] = summary(_route(case["utterance"], clean, retriever)) == summary(res)
     try:
-        spec = task_spec.compile_spec(case["utterance"], work={"exists": ctx.get("work_exists", False)},
-                                      brief=archetype(ctx.get("material")), material_text=ctx.get("material_text", ""),
-                                      unavailable=ctx.get("unavailable", ()), retriever=retriever)
+        spec = task_spec.compile_spec(
+            case["utterance"],
+            work={"exists": ctx.get("work_exists", False)},
+            brief=archetype(ctx.get("material")),
+            material_text=ctx.get("material_text", ""),
+            unavailable=ctx.get("unavailable", ()),
+            retriever=retriever,
+        )
         checks["spec_valid"] = True
     except Exception:
         spec = None
@@ -118,7 +138,9 @@ def score_case(case, retriever=None):
         if "intents" in exp:
             got = spec["intents"]
             checks["intents"] = len(got) == len(exp["intents"]) and all(
-                g["target"] == want or (g["target"] is None and want in g["candidates"]) for g, want in zip(got, exp["intents"], strict=True))
+                g["target"] == want or (g["target"] is None and want in g["candidates"])
+                for g, want in zip(got, exp["intents"], strict=True)
+            )
         if "intent_stages" in exp:
             checks["intent_stages"] = [g["stage"] for g in spec["intents"]] == exp["intent_stages"]
         for key in ("complexity", "production_route"):
@@ -130,9 +152,17 @@ def score_case(case, retriever=None):
             checks["gaps"] = {g["id"] for g in spec["capability_gaps"]} == set(exp["gaps"])
     # route_top1 / route_recall3 are diagnostics; a case passes on its decision-level checks
     gate = {k: v for k, v in checks.items() if k not in ("route_top1", "route_recall3")}
-    return {"id": case["id"], "class": case["class"], "lang": case["lang"], "split": case["split"],
-            "pass": all(gate.values()) if gate else True, "checks": checks, "decision": decision,
-            "top": top[:3], "utterance": case["utterance"]}
+    return {
+        "id": case["id"],
+        "class": case["class"],
+        "lang": case["lang"],
+        "split": case["split"],
+        "pass": all(gate.values()) if gate else True,
+        "checks": checks,
+        "decision": decision,
+        "top": top[:3],
+        "utterance": case["utterance"],
+    }
 
 
 def score_pair(pair, retriever=None):
@@ -140,8 +170,14 @@ def score_pair(pair, retriever=None):
     b = summary(_route(pair["b"]["utterance"], pair["b"]["context"], retriever))
     same = all(a[f] == b[f] for f in pair["compare"])
     ok = same if pair["expect"] == "same" else not same
-    return {"id": pair["id"], "relation": pair["relation"], "pass": ok, "a": pair["a"]["utterance"],
-            "b": pair["b"]["utterance"], "diff": {f: [a[f], b[f]] for f in pair["compare"] if a[f] != b[f]}}
+    return {
+        "id": pair["id"],
+        "relation": pair["relation"],
+        "pass": ok,
+        "a": pair["a"]["utterance"],
+        "b": pair["b"]["utterance"],
+        "diff": {f: [a[f], b[f]] for f in pair["compare"] if a[f] != b[f]},
+    }
 
 
 def _rate(rows, key=None):
@@ -158,8 +194,11 @@ def score_session(case, retriever=None):
         tctx = dict(ctx, **turn.get("context", {}))
         material = tctx.get("material")
         try:
-            spec = stack.compile(turn["utterance"], brief=archetype(material) if material else None,
-                                 material_text=tctx.get("material_text", ""))
+            spec = stack.compile(
+                turn["utterance"],
+                brief=archetype(material) if material else None,
+                material_text=tctx.get("material_text", ""),
+            )
         except Exception as exc:  # noqa: BLE001 - a crash is a failed turn, reported with its type
             turns.append({"turn": n, "utterance": turn["utterance"], "pass": False, "error": type(exc).__name__})
             ok = False
@@ -171,8 +210,9 @@ def score_session(case, retriever=None):
             checks["intents"] = [i["target"] for i in spec["intents"]] == exp["intents"]
         for path, want in exp.get("params", {}).items():
             got = _get(spec["intents"], path)
-            checks["params:" + path] = (abs(got - want) <= TOL if isinstance(want, float) and isinstance(got, (int, float))
-                                        else got == want)
+            checks["params:" + path] = (
+                abs(got - want) <= TOL if isinstance(want, float) and isinstance(got, (int, float)) else got == want
+            )
         for key in ("resolved_by", "delivery_mode"):
             if key in exp:
                 checks[key] = (spec["routing"]["resolved_by"] if key == "resolved_by" else spec[key]) == exp[key]
@@ -196,8 +236,14 @@ def score_session(case, retriever=None):
             checks["option"] = want is not None and spec["scenario"] == want
         passed = all(checks.values())
         ok = ok and passed
-        turns.append({"turn": n, "utterance": turn["utterance"], "pass": passed,
-                      "failed": [k for k, v in checks.items() if not v]})
+        turns.append(
+            {
+                "turn": n,
+                "utterance": turn["utterance"],
+                "pass": passed,
+                "failed": [k for k, v in checks.items() if not v],
+            }
+        )
         if turn.get("deliver"):
             stack.delivered()
     return {"id": case["id"], "split": case["split"], "lang": case["lang"], "pass": ok, "turns": turns}
@@ -206,9 +252,13 @@ def score_session(case, retriever=None):
 def session_report(cases, retriever=None):
     scored = [score_session(c, retriever) for c in cases]
     turn_rows = [t for r in scored for t in r["turns"]]
-    return {"schema": "session-eval-report/0", "overall": _rate(scored),
-            "by": {f"split:{s}": _rate([r for r in scored if r["split"] == s]) for s in ("dev", "holdout")},
-            "turns": _rate(turn_rows), "failures": [r for r in scored if not r["pass"]]}
+    return {
+        "schema": "session-eval-report/0",
+        "overall": _rate(scored),
+        "by": {f"split:{s}": _rate([r for r in scored if r["split"] == s]) for s in ("dev", "holdout")},
+        "turns": _rate(turn_rows),
+        "failures": [r for r in scored if not r["pass"]],
+    }
 
 
 def report(cases, pairs, retriever=None):

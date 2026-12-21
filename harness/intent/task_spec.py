@@ -5,6 +5,7 @@ Every field carries a source in ``provenance``; fields decided by rules are list
 taken without asking are listed in ``assumptions`` so the user can overturn them in one sentence.
 At most one question is asked, and never about what the materials or the work already show.
 """
+
 import re
 from pathlib import Path
 
@@ -16,15 +17,24 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "contracts" / "task-spec.schema.json"
 SCENARIO_LAYERS = ("complex",)
 READ_ONLY_MODES = ("ANALYZE", "PLAN")
-DEGRADE = {"PRODUCE": ["PRODUCE", "EDITABLE", "PLAN"], "REVISION": ["REVISION", "PLAN"],
-           "EDITABLE": ["EDITABLE", "PLAN"], "ANALYZE": ["ANALYZE"], "PLAN": ["PLAN"]}
+DEGRADE = {
+    "PRODUCE": ["PRODUCE", "EDITABLE", "PLAN"],
+    "REVISION": ["REVISION", "PLAN"],
+    "EDITABLE": ["EDITABLE", "PLAN"],
+    "ANALYZE": ["ANALYZE"],
+    "PLAN": ["PLAN"],
+}
 GENERATIVE = ("raven-script-generation", "raven-drama-production")
-STYLE_WORDS = re.compile(r"电影感|高级感?|氛围感?|治愈|燃|酷|温馨|搞笑|悬疑|复古|胶片|赛博|极简|清新|"
-                         r"紧凑|舒展|节奏感|卡点|风格|调性|色调|质感|(?:[^\s,]{1,6})(?:风)(?![格险])")
+STYLE_WORDS = re.compile(
+    r"电影感|高级感?|氛围感?|治愈|燃|酷|温馨|搞笑|悬疑|复古|胶片|赛博|极简|清新|"
+    r"紧凑|舒展|节奏感|卡点|风格|调性|色调|质感|(?:[^\s,]{1,6})(?:风)(?![格险])"
+)
 ASK_PRIORITY = ("delivery-conflict", "materials", "target", "previous-version", "scenario")
 QUESTIONS = {
-    "delivery-conflict": ("这次是只要分析，还是要直接出成片？",
-                          [{"label": "只要分析", "mode": "ANALYZE"}, {"label": "直接出成片", "mode": "PRODUCE"}]),
+    "delivery-conflict": (
+        "这次是只要分析，还是要直接出成片？",
+        [{"label": "只要分析", "mode": "ANALYZE"}, {"label": "直接出成片", "mode": "PRODUCE"}],
+    ),
     "materials": ("请提供要处理的素材（视频、音频、图片或文稿）。", []),
     "target": ("你说的是哪一段？可以说“第几段”，或者给出时间点。", []),
     "previous-version": ("要在哪一版的基础上改？", [{"label": "最新一版"}, {"label": "指定版本"}]),
@@ -81,8 +91,10 @@ def _ask(missing, decision, mode):
     return None
 
 
-_DURATION = re.compile(r"(?:(?:压缩|缩短|缩|压|剪|控制|改|变|做)(?:成|到|在)|不(?:要)?超过|限制在|保持在)\s*"
-                       r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)(?![\d:])")
+_DURATION = re.compile(
+    r"(?:(?:压缩|缩短|缩|压|剪|控制|改|变|做)(?:成|到|在)|不(?:要)?超过|限制在|保持在)\s*"
+    r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)(?![\d:])"
+)
 _DURATION_WITHIN = re.compile(r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)\s*(?:以内|之内|内)")
 
 
@@ -112,28 +124,42 @@ def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, k
         spec["complexity"] = "deep"
     elif spec["complexity"] == "fast":
         spec["complexity"] = "standard"
-    spec["production_route"] = _production_route(spec["delivery_mode"], scenario, spec["requires_confirmation"],
-                                                  materials, work_exists)
+    spec["production_route"] = _production_route(
+        spec["delivery_mode"], scenario, spec["requires_confirmation"], materials, work_exists
+    )
     return validate(spec)
 
 
-ATOMIC_MIN_SCORE = 0.65   # chosen on dev (docs/architecture-v3/09 §十一): 9 right, 0 wrong
+ATOMIC_MIN_SCORE = 0.65  # chosen on dev (docs/architecture-v3/09 §十一): 9 right, 0 wrong
 ATOMIC_MARGIN = 1.2
 
 
 def _atomic_fallback(r1, decision, retriever):
     if decision["kind"] != "ask" or decision.get("missing") != ["scenario"] or r1["explicit_ops"]:
         return None
-    found = [c for c in retriever.search(r1["normalized"], k=3, layers=("atomic",))["candidates"]
-             if c["source"] == "retrieval"]
+    found = [
+        c
+        for c in retriever.search(r1["normalized"], k=3, layers=("atomic",))["candidates"]
+        if c["source"] == "retrieval"
+    ]
     if not found or found[0]["score"] < ATOMIC_MIN_SCORE:
         return None
     if len(found) > 1 and found[0]["score"] < ATOMIC_MARGIN * found[1]["score"]:
         return None
     target = found[0]["id"]
-    return {"id": "", "kind": "atomic", "target": target, "candidates": [c["id"] for c in found[1:]], "params": {},
-            "stage": split.stage_of(target), "depends_on": [], "anchor": "materials", "complete": False,
-            "missing": ["params"], "source": "retrieval:atomic"}
+    return {
+        "id": "",
+        "kind": "atomic",
+        "target": target,
+        "candidates": [c["id"] for c in found[1:]],
+        "params": {},
+        "stage": split.stage_of(target),
+        "depends_on": [],
+        "anchor": "materials",
+        "complete": False,
+        "missing": ["params"],
+        "source": "retrieval:atomic",
+    }
 
 
 def _complexity(decision, intents, brief):
@@ -156,8 +182,9 @@ def _production_route(mode, scenario, confirmations, materials, work_exists):
     return "EDIT"
 
 
-def compile_spec(utterance, *, work=None, brief=None, material_text="", unavailable=(), availability=None,
-                 retriever=None):
+def compile_spec(
+    utterance, *, work=None, brief=None, material_text="", unavailable=(), availability=None, retriever=None
+):
     """``work`` is ``None`` or ``{"exists": True, "host": optional, "scenario": optional}``.
 
     ``availability`` comes from ``harness.intent.availability`` (the runtime's dependency inventory);
@@ -171,8 +198,14 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
     unavailable = tuple((availability or {}).get("unavailable", ()))
     work_exists = bool(work.get("exists"))
     retriever = retriever or route.default_retriever()
-    res = route.route(utterance, work_exists=work_exists, brief=brief, material_text=material_text,
-                      unavailable=unavailable, retriever=retriever)
+    res = route.route(
+        utterance,
+        work_exists=work_exists,
+        brief=brief,
+        material_text=material_text,
+        unavailable=unavailable,
+        retriever=retriever,
+    )
     r1, decision = res["rules"], dict(res["decision"])
     brief = brief or {"assets": [], "relations": {"multicam_groups": []}, "attachments": []}
     materials = len(brief["assets"]) + len(brief.get("attachments", []))
@@ -190,13 +223,25 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
     if decision["kind"] == "disambiguate" and mode in READ_ONLY_MODES:
         decision = {"kind": "route", "capability": decision["between"][0], "was": "disambiguate"}
         resolved_by, needs_model = "safe-side", False
-        assumptions.append({"field": "scenario", "value": decision["capability"], "alternatives": res["decision"]["between"][1:3],
-                            "why": "只读交付，先按最可能的场景给出分析或方案，说错了可以一句话改"})
+        assumptions.append(
+            {
+                "field": "scenario",
+                "value": decision["capability"],
+                "alternatives": res["decision"]["between"][1:3],
+                "why": "只读交付，先按最可能的场景给出分析或方案，说错了可以一句话改",
+            }
+        )
     if decision["kind"] == "route" and decision.get("was") is None and ranked:
         top = ranked[0]
         if top["bm25"] == 0:
-            assumptions.append({"field": "scenario", "value": top["id"], "alternatives": [c["id"] for c in ranked[1:3]],
-                                "why": "原话没有点明场景，按素材特征判断"})
+            assumptions.append(
+                {
+                    "field": "scenario",
+                    "value": top["id"],
+                    "alternatives": [c["id"] for c in ranked[1:3]],
+                    "why": "原话没有点明场景，按素材特征判断",
+                }
+            )
             provenance["scenario"] = "material"
     intents = split.build_intents(r1, decision, secondary)
     atomic = _atomic_fallback(r1, decision, retriever)
@@ -227,9 +272,17 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
     else:
         provenance["delivery_mode"] = "utterance"
     provenance.setdefault("scenario", {"route": "retrieval", "fast_path": "rules"}.get(decision["kind"], "retrieval"))
-    provenance.update({"intents": "utterance", "frozen": "utterance", "negations": "utterance", "missing": "rules",
-                       "production_route": "inference", "complexity": "inference",
-                       "state_authority": "work" if work.get("host") else "default"})
+    provenance.update(
+        {
+            "intents": "utterance",
+            "frozen": "utterance",
+            "negations": "utterance",
+            "missing": "rules",
+            "production_route": "inference",
+            "complexity": "inference",
+            "state_authority": "work" if work.get("host") else "default",
+        }
+    )
 
     gaps = avail.gaps(intents, availability, alternatives=[c["id"] for c in ranked])
     locked = list(r1["locked_fields"])
@@ -265,11 +318,19 @@ def compile_spec(utterance, *, work=None, brief=None, material_text="", unavaila
         "locked_fields": sorted(set(locked)),
         "requires_confirmation": r1["requires_confirmation"],
         "routing": {
-            "decision": res["decision"]["kind"], "chosen": scenario if decision["kind"] == "route" else None,
-            "candidates": [{"id": c["id"], "score": c["score"], "source": c["source"]} for c in res["retrieval"]["candidates"]],
-            "margin": margin, "needs_model": needs_model, "resolved_by": resolved_by,
-            "backend": res["retrieval"]["backend"], "fired_rules": fired, "priors_fired": res["priors"]["fired"],
-            "rules_version": r1["rules_version"], "index_digest": _index()["index_digest"],
+            "decision": res["decision"]["kind"],
+            "chosen": scenario if decision["kind"] == "route" else None,
+            "candidates": [
+                {"id": c["id"], "score": c["score"], "source": c["source"]} for c in res["retrieval"]["candidates"]
+            ],
+            "margin": margin,
+            "needs_model": needs_model,
+            "resolved_by": resolved_by,
+            "backend": res["retrieval"]["backend"],
+            "fired_rules": fired,
+            "priors_fired": res["priors"]["fired"],
+            "rules_version": r1["rules_version"],
+            "index_digest": _index()["index_digest"],
             "retriever_version": retrieve.VERSION,
         },
         "capability_gaps": gaps,

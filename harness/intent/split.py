@@ -6,31 +6,60 @@ strongly at a different scenario (``旅行素材剪个 vlog，再加英文字幕
 Write intents run in stage order structure → packaging → mix → export, one writer at a time;
 read intents have no dependencies; verify intents come last.
 """
+
 STAGES = ("read", "structure", "packaging", "mix", "export", "verify")
 WRITE_STAGES = ("structure", "packaging", "mix", "export")
 STAGE_OF = {
-    "read": {"media-inspect", "frame-extract", "audio-extract", "media-signal-scan", "color-profile-scan",
-             "sync-offset-measure", "transcript-import", "speech-transcribe-local", "transcript-reference-compare",
-             "revision-impact-inspect"},
-    "packaging": {"caption-burn", "caption-map", "color-lut-apply", "color-grade-compile", "color-grade-adjust",
-                  "color-input-transform", "color-log-transform", "color-reference-fit", "film-texture-apply",
-                  "video-reframe", "visual-layer-render", "style-recipe-compile", "screen-focus", "raven-localization"},
+    "read": {
+        "media-inspect",
+        "frame-extract",
+        "audio-extract",
+        "media-signal-scan",
+        "color-profile-scan",
+        "sync-offset-measure",
+        "transcript-import",
+        "speech-transcribe-local",
+        "transcript-reference-compare",
+        "revision-impact-inspect",
+    },
+    "packaging": {
+        "caption-burn",
+        "caption-map",
+        "color-lut-apply",
+        "color-grade-compile",
+        "color-grade-adjust",
+        "color-input-transform",
+        "color-log-transform",
+        "color-reference-fit",
+        "film-texture-apply",
+        "video-reframe",
+        "visual-layer-render",
+        "style-recipe-compile",
+        "screen-focus",
+        "raven-localization",
+    },
     "mix": {"audio-mix", "audio-envelope"},
     "export": {"work-render", "work-batch-render", "work-variant-create", "raven-multiplatform-batch"},
-    "verify": {"media-qc", "caption-coverage-check", "color-consistency-check", "cue-alignment-check",
-               "tutorial-artifact-check"},
+    "verify": {
+        "media-qc",
+        "caption-coverage-check",
+        "color-consistency-check",
+        "cue-alignment-check",
+        "tutorial-artifact-check",
+    },
 }
 import re
 
-SECONDARY_MIN_LEX = 0.6   # lexical evidence a free clause needs to open a second scenario
+SECONDARY_MIN_LEX = 0.6  # lexical evidence a free clause needs to open a second scenario
 SECONDARY_MARGIN = 1.2
 # "A，然后 B" announces a second job, so each clause needs less evidence to name its own scenario
 SEQUENCED_MIN_LEX = 0.5
 SEQUENCED_MARGIN = 1.15
 SEQUENCED_UNIQUE_MIN_LEX = 0.4  # a sequenced clause whose words point at one scenario only
 SEQUENCE_JOIN = re.compile(r"[好完](?:以后|之后)|然后")
-SEQUENCE_CUE = re.compile(r"^(?:然后|再|另外|顺便|同时|并且|接着|之后|最后|还要|也要|then\b|also\b|and then\b|and also\b|plus\b)",
-                          re.I)
+SEQUENCE_CUE = re.compile(
+    r"^(?:然后|再|另外|顺便|同时|并且|接着|之后|最后|还要|也要|then\b|also\b|and then\b|and also\b|plus\b)", re.I
+)
 
 
 def stage_of(target, rule=None):
@@ -50,8 +79,9 @@ def clause_scenarios(r1, retriever, layers):
     """Scenarios that single free clauses name with strong, unambiguous lexical evidence."""
     out = []
     clauses = r1["free_clauses"]
-    sequenced = len(clauses) >= 2 and (any(SEQUENCE_CUE.match(c.strip()) for c in clauses[1:])
-                                       or bool(SEQUENCE_JOIN.search(r1["normalized"])))
+    sequenced = len(clauses) >= 2 and (
+        any(SEQUENCE_CUE.match(c.strip()) for c in clauses[1:]) or bool(SEQUENCE_JOIN.search(r1["normalized"]))
+    )
     min_lex, margin = (SEQUENCED_MIN_LEX, SEQUENCED_MARGIN) if sequenced else (SECONDARY_MIN_LEX, SECONDARY_MARGIN)
     for clause in clauses:
         found = [c for c in retriever.search(clause, k=3, layers=layers)["candidates"] if c["source"] == "retrieval"]
@@ -92,22 +122,43 @@ def build_intents(r1, decision, secondary=()):
     elif decision["kind"] == "ask" and decision.get("likely"):
         intents.append({"kind": "scenario", "target": None, "candidates": decision["likely"], "source": "retrieval"})
     for row in secondary:
-        intents.append({"kind": "scenario", "target": row["target"], "candidates": [], "source": "clause:" + row["clause"]})
+        intents.append(
+            {"kind": "scenario", "target": row["target"], "candidates": [], "source": "clause:" + row["clause"]}
+        )
     for op in r1["explicit_ops"]:
-        intents.append({"kind": "atomic", "target": op["atomic"], "candidates": [], "params": op["params"],
-                        "rule": op["rule"], "complete": op["complete"], "missing": op["missing"],
-                        "source": "rule:" + op["rule"]})
+        intents.append(
+            {
+                "kind": "atomic",
+                "target": op["atomic"],
+                "candidates": [],
+                "params": op["params"],
+                "rule": op["rule"],
+                "complete": op["complete"],
+                "missing": op["missing"],
+                "source": "rule:" + op["rule"],
+            }
+        )
     rows = []
     for item in intents:
         target = item["target"] or (item["candidates"][0] if item["candidates"] else None)
         params = item.get("params", {})
-        rows.append({
-            "id": "", "kind": item["kind"], "target": item["target"], "candidates": item["candidates"],
-            "params": params, "stage": stage_of(target, item.get("rule")), "depends_on": [],
-            "anchor": "base_version" if "segment" in params else ("materials" if item["kind"] == "atomic" else "none"),
-            "complete": item.get("complete", item["target"] is not None), "missing": item.get("missing", []),
-            "source": item["source"],
-        })
+        rows.append(
+            {
+                "id": "",
+                "kind": item["kind"],
+                "target": item["target"],
+                "candidates": item["candidates"],
+                "params": params,
+                "stage": stage_of(target, item.get("rule")),
+                "depends_on": [],
+                "anchor": "base_version"
+                if "segment" in params
+                else ("materials" if item["kind"] == "atomic" else "none"),
+                "complete": item.get("complete", item["target"] is not None),
+                "missing": item.get("missing", []),
+                "source": item["source"],
+            }
+        )
     return order(rows)
 
 

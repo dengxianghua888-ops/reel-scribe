@@ -5,6 +5,7 @@ streams and duration), ``media-signal-scan`` (audio RMS windows, frame differenc
 ``sync-offset-measure`` (correlation between files). Speech and music likelihoods are
 heuristic-v0: they are priors for retrieval ordering, never content judgments.
 """
+
 import json
 import math
 import re
@@ -30,7 +31,11 @@ def kind_of(name, probe=None):
     suffix = Path(name).suffix.lower()
     for kind, suffixes in EXT_KIND.items():
         if suffix in suffixes:
-            if kind == "video" and probe is not None and not any(s.get("codec_type") == "video" for s in probe.get("streams", [])):
+            if (
+                kind == "video"
+                and probe is not None
+                and not any(s.get("codec_type") == "video" for s in probe.get("streams", []))
+            ):
                 return "audio"
             return kind
     return "unknown"
@@ -52,13 +57,19 @@ def _audio_features(rms_db):
     flips = sum(1 for a, b in zip(rms_db, rms_db[1:], strict=False) if (a > SILENCE_DB) != (b > SILENCE_DB))
     flip_rate = flips / max(1, len(rms_db) - 1)
     spread = statistics.pstdev(loud) if len(loud) > 1 else 0.0
-    speech = min(1.0, max(0.0, (min(silence, 0.45) / 0.45) * 0.5 + min(flip_rate / 0.15, 1.0) * 0.3 + min(spread / 8.0, 1.0) * 0.2))
+    speech = min(
+        1.0,
+        max(0.0, (min(silence, 0.45) / 0.45) * 0.5 + min(flip_rate / 0.15, 1.0) * 0.3 + min(spread / 8.0, 1.0) * 0.2),
+    )
     music = min(1.0, max(0.0, (1 - min(silence / 0.05, 1.0)) * 0.6 + (1 - min(spread / 6.0, 1.0)) * 0.4))
     if silence > 0.9:
         speech, music = 0.0, 0.0
-    return {"silence_ratio": round(silence, 3),
-            "loudness_mean_db": round(statistics.fmean(loud), 2) if loud else None,
-            "speech_likelihood": round(speech, 3), "music_likelihood": round(music, 3)}
+    return {
+        "silence_ratio": round(silence, 3),
+        "loudness_mean_db": round(statistics.fmean(loud), 2) if loud else None,
+        "speech_likelihood": round(speech, 3),
+        "music_likelihood": round(music, 3),
+    }
 
 
 def build_asset(name, probe=None, signals=None):
@@ -73,12 +84,19 @@ def build_asset(name, probe=None, signals=None):
     if width and height:
         orientation = "portrait" if height > width else "landscape" if width > height else "square"
     duration = probe.get("duration")
-    brief = {"name": Path(name).name, "kind": kind_of(name, probe if probe else None),
-             "duration_s": round(float(duration), 3) if duration is not None and math.isfinite(float(duration)) else None,
-             "width": width, "height": height, "orientation": orientation, "fps": _fps(video) if video else None,
-             "has_video": video is not None, "has_audio": bool(audio),
-             "audio_channels": max((s.get("channels") or 0) for s in audio) if audio else 0,
-             "method": HEURISTIC}
+    brief = {
+        "name": Path(name).name,
+        "kind": kind_of(name, probe if probe else None),
+        "duration_s": round(float(duration), 3) if duration is not None and math.isfinite(float(duration)) else None,
+        "width": width,
+        "height": height,
+        "orientation": orientation,
+        "fps": _fps(video) if video else None,
+        "has_video": video is not None,
+        "has_audio": bool(audio),
+        "audio_channels": max((s.get("channels") or 0) for s in audio) if audio else 0,
+        "method": HEURISTIC,
+    }
     signals = signals or {}
     brief.update(_audio_features(signals.get("audio_rms_db") or []))
     hits, seconds = signals.get("frame_diff_hits"), signals.get("video_seconds")
@@ -101,7 +119,7 @@ def relations(briefs, sync=()):
         if a["name"] in used:
             continue
         group = [a["name"]]
-        for b in videos[i + 1:]:
+        for b in videos[i + 1 :]:
             close = abs(a["duration_s"] - b["duration_s"]) <= max(2.0, 0.01 * a["duration_s"])
             c = corr.get(frozenset((a["name"], b["name"])))
             if close and (c is None or c >= 0.6) and c is not None:
@@ -125,8 +143,12 @@ def build(assets, sync=(), attachments=()):
     """``material-brief/1`` for the whole request."""
     briefs = [build_asset(a["name"], a.get("probe"), a.get("signals")) for a in assets]
     kinds = [kind_of(x) for x in attachments]
-    return {"schema": "material-brief/1", "assets": briefs, "relations": relations(briefs, sync),
-            "attachments": [{"name": Path(x).name, "kind": k} for x, k in zip(attachments, kinds, strict=True)]}
+    return {
+        "schema": "material-brief/1",
+        "assets": briefs,
+        "relations": relations(briefs, sync),
+        "attachments": [{"name": Path(x).name, "kind": k} for x, k in zip(attachments, kinds, strict=True)],
+    }
 
 
 def load_priors(path=None):
@@ -139,13 +161,21 @@ def load_priors(path=None):
 def _agg(brief):
     media = [a for a in brief["assets"] if a["kind"] in ("video", "audio")]
     videos = [a for a in brief["assets"] if a["kind"] == "video"]
+
     def mean(key):
         values = [a[key] for a in media if a.get(key) is not None]
         return statistics.fmean(values) if values else None
-    return {"media": media, "video_count": len(videos), "image_count": sum(a["kind"] == "image" for a in brief["assets"]),
-            "speech": mean("speech_likelihood"), "music": mean("music_likelihood"), "visual": mean("visual_change_per_min"),
-            "durations": [a["duration_s"] for a in media if a.get("duration_s")],
-            "names": " ".join(a["name"] for a in brief["assets"])}
+
+    return {
+        "media": media,
+        "video_count": len(videos),
+        "image_count": sum(a["kind"] == "image" for a in brief["assets"]),
+        "speech": mean("speech_likelihood"),
+        "music": mean("music_likelihood"),
+        "visual": mean("visual_change_per_min"),
+        "durations": [a["duration_s"] for a in media if a.get("duration_s")],
+        "names": " ".join(a["name"] for a in brief["assets"]),
+    }
 
 
 def _holds(cond, brief, agg):

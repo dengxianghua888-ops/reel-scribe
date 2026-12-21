@@ -12,6 +12,7 @@ The runtime already ships a read-only inventory (``runtime/dependency_discovery.
 Presence of dependencies is not proof that an operation works on real media: the inventory says so
 itself (``DIAGNOSTIC_ONLY_NOT_INSTALLATION_ACCEPTANCE``), and nothing here claims more.
 """
+
 import importlib.util
 from pathlib import Path
 
@@ -46,8 +47,13 @@ def from_diagnostics(diag):
     recovery = {k: _recovery(atomic[k]) for k in sorted(unavailable) if k in atomic}
     for cid, blocked in degraded.items():
         recovery[cid] = sorted({step for a in blocked for step in _recovery(atomic.get(a, {}))})
-    return {"schema": "capability-availability/0", "source": diag.get("schema"), "unavailable": sorted(unavailable),
-            "degraded": degraded, "recovery": recovery}
+    return {
+        "schema": "capability-availability/0",
+        "source": diag.get("schema"),
+        "unavailable": sorted(unavailable),
+        "degraded": degraded,
+        "recovery": recovery,
+    }
 
 
 def diagnose(root=ROOT, **kwargs):
@@ -56,6 +62,7 @@ def diagnose(root=ROOT, **kwargs):
     spec = importlib.util.spec_from_file_location("_harness_dependency_discovery", path)
     module = importlib.util.module_from_spec(spec)
     import sys
+
     runtime_dir = str(path.parent)
     sys.path.insert(0, runtime_dir)  # the inventory imports its runtime siblings
     try:
@@ -89,11 +96,25 @@ def gaps(intents, availability, alternatives=()):
                 # ranked scenarios can stand in for a scenario, never for an atomic operation
                 pool = alternatives if row["kind"] == "scenario" else ATOMIC_FALLBACKS.get(target, ())
                 alt = [a for a in pool if a not in unavailable and a != target][:2]
-                out.append({"id": target, "reason": "capability-unavailable", "blocked": [target],
-                            "recovery": availability["recovery"].get(target, []), "alternatives": alt})
+                out.append(
+                    {
+                        "id": target,
+                        "reason": "capability-unavailable",
+                        "blocked": [target],
+                        "recovery": availability["recovery"].get(target, []),
+                        "alternatives": alt,
+                    }
+                )
             elif target in degraded:
-                out.append({"id": target, "reason": "dependency-degraded", "blocked": degraded[target],
-                            "recovery": availability["recovery"].get(target, []), "alternatives": []})
+                out.append(
+                    {
+                        "id": target,
+                        "reason": "dependency-degraded",
+                        "blocked": degraded[target],
+                        "recovery": availability["recovery"].get(target, []),
+                        "alternatives": [],
+                    }
+                )
     seen, unique = set(), []
     for gap in out:
         if gap["id"] not in seen:

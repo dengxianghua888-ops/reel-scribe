@@ -5,6 +5,7 @@ additionalProperties (bool or schema), items, minItems, maxItems, minimum, maxim
 ``#/$defs/<name>``. Unknown keywords are ignored, so the schema files stay readable by full
 validators too.
 """
+
 import json
 from pathlib import Path
 

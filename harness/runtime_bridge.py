@@ -2,6 +2,7 @@
 
 Routing alone never needs this; only the plan compiler's callers and the batch runner do.
 """
+
 import os
 import shutil
 import sys
@@ -20,8 +21,14 @@ def load():
     import editing_runtime
     import plan_check
     import plan_executor
-    return SimpleNamespace(rt=editing_runtime, plan_check=plan_check, executor=plan_executor, acceptance=acceptance,
-                           content_checks=content_checks)
+
+    return SimpleNamespace(
+        rt=editing_runtime,
+        plan_check=plan_check,
+        executor=plan_executor,
+        acceptance=acceptance,
+        content_checks=content_checks,
+    )
 
 
 def tools():

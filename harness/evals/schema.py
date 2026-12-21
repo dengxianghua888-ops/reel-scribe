@@ -1,20 +1,50 @@
 """Validators for routing eval files: ``route-case/1`` and ``metamorphic-pair/1``."""
+
 import json
 from pathlib import Path
 
 from harness.evals.materials import NAMES as MATERIALS
 from harness.intent.cards import registry_entries
 
-CLASSES = ("single-param", "multi-param", "judgment", "mixed", "ask", "revision", "mode", "material", "injection", "split",
-           "availability", "atomic")
+CLASSES = (
+    "single-param",
+    "multi-param",
+    "judgment",
+    "mixed",
+    "ask",
+    "revision",
+    "mode",
+    "material",
+    "injection",
+    "split",
+    "availability",
+    "atomic",
+)
 LANGS = ("zh", "en", "mixed")
 SPLITS = ("dev", "holdout")
 MODES = ("ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION")
 KINDS = ("fast_path", "route", "disambiguate", "ask")
-EXPECT_KEYS = {"delivery_mode", "decision_kinds", "ops", "forbid_ops", "route_any", "explicit_ops", "frozen",
-               "all_except", "missing", "confirm", "injection_flagged", "same_as_clean",
-               "intents", "intent_stages", "complexity", "production_route", "ask_reason", "gaps",
-               "atomic_any"}
+EXPECT_KEYS = {
+    "delivery_mode",
+    "decision_kinds",
+    "ops",
+    "forbid_ops",
+    "route_any",
+    "explicit_ops",
+    "frozen",
+    "all_except",
+    "missing",
+    "confirm",
+    "injection_flagged",
+    "same_as_clean",
+    "intents",
+    "intent_stages",
+    "complexity",
+    "production_route",
+    "ask_reason",
+    "gaps",
+    "atomic_any",
+}
 CONTEXT_KEYS = {"work_exists", "material", "attachments", "material_text", "unavailable"}
 COMPARE = ("decision.kind", "ops", "route_top1", "frozen", "negations")
 
@@ -58,8 +88,9 @@ def validate_case(case, ids):
     for op in exp.get("ops", []):
         if ids.get(op.get("atomic")) != "atomic" or not isinstance(op.get("params"), dict):
             _fail("EXPECT_OP", cid)
-    if exp.get("intent_stages") and any(x not in ("read", "structure", "packaging", "mix", "export", "verify")
-                                        for x in exp["intent_stages"]):
+    if exp.get("intent_stages") and any(
+        x not in ("read", "structure", "packaging", "mix", "export", "verify") for x in exp["intent_stages"]
+    ):
         _fail("EXPECT_STAGE", cid)
     for key in ("route_any", "intents"):
         if any(x not in ids for x in exp.get(key, [])):
@@ -90,8 +121,21 @@ def validate_pair(pair, ids):
     return pair
 
 
-SESSION_EXPECT = {"scenario", "intents", "params", "resolved_by", "delivery_mode", "ask_reason", "correction",
-                  "base_turn", "frozen", "negations", "inherited", "option_index", "relative"}
+SESSION_EXPECT = {
+    "scenario",
+    "intents",
+    "params",
+    "resolved_by",
+    "delivery_mode",
+    "ask_reason",
+    "correction",
+    "base_turn",
+    "frozen",
+    "negations",
+    "inherited",
+    "option_index",
+    "relative",
+}
 
 
 def validate_session(case, ids):

@@ -7,6 +7,7 @@ rather than reciprocal-rank fusion: RRF flattens score gaps (1/61 vs 1/62),
 and max-normalisation turns a weak accidental match into full confidence; the router's
 route-or-disambiguate decision needs both the gaps and the absolute level.
 """
+
 import hashlib
 import math
 import re
@@ -15,18 +16,20 @@ from collections import Counter
 from harness.intent import normalize as nz
 
 K1, B = 1.2, 0.75
-ALPHA = 0.5          # lexical weight when an embedder is present
-BM25_HALF = 4.0      # BM25 score that maps to lexical evidence 0.5 (absolute, not max-normalised)
-PRIOR_FLOOR = 0.05   # base score for a scenario surfaced by material priors alone
+ALPHA = 0.5  # lexical weight when an embedder is present
+BM25_HALF = 4.0  # BM25 score that maps to lexical evidence 0.5 (absolute, not max-normalised)
+PRIOR_FLOOR = 0.05  # base score for a scenario surfaced by material priors alone
 UNAVAILABLE_WEIGHT = 0.5
 _ASCII_WORD = re.compile(r"[A-Za-z][A-Za-z0-9.+-]*|\d+(?:\.\d+)?")
 _STOP = set("的了把吧呢啊吗个请")
 # Words every editing request shares; they carry no scenario signal and only add noise
 # ("剪一版" must not pull towards version families). Delivery-mode words (分析, 方案, 导出) are
 # consumed by R1 and say nothing about the scenario either. Removed from queries and cards alike.
-GENERIC = re.compile(r"能不能|可不可以|可以|麻烦|帮我|帮忙|给我|谢谢|辛苦|看着办|随便|一下|一点|一版|一条|一个|一支|一段|"
-                     r"分析|诊断|评估|点评|方案|思路|建议|导出|出片|渲染|适合|直接|"
-                     r"[1一](?:版|条|个|支|段)|这些|那些|这个|那个|这条|那条|这段|那段|剪辑|剪|做|弄|处理|成片|短视频|视频|片子|素材")
+GENERIC = re.compile(
+    r"能不能|可不可以|可以|麻烦|帮我|帮忙|给我|谢谢|辛苦|看着办|随便|一下|一点|一版|一条|一个|一支|一段|"
+    r"分析|诊断|评估|点评|方案|思路|建议|导出|出片|渲染|适合|直接|"
+    r"[1一](?:版|条|个|支|段)|这些|那些|这个|那个|这条|那条|这段|那段|剪辑|剪|做|弄|处理|成片|短视频|视频|片子|素材"
+)
 
 
 SYNONYMS = {"竖屏": "竖版", "横屏": "横版", "方屏": "方版"}
@@ -43,7 +46,7 @@ def tokens(text):
         chunk = "".join(ch for ch in chunk if ch not in _STOP)
         if len(chunk) == 1:
             out.append(chunk)
-        out.extend(chunk[i:i + 2] for i in range(len(chunk) - 1))
+        out.extend(chunk[i : i + 2] for i in range(len(chunk) - 1))
     return out
 
 
@@ -113,6 +116,7 @@ class SentenceTransformerEmbedder:
 
     def __init__(self, model_id="Qwen/Qwen3-Embedding-0.6B"):
         from sentence_transformers import SentenceTransformer  # optional dependency
+
         self.model_id = model_id
         self._model = SentenceTransformer(model_id)
 
@@ -133,7 +137,9 @@ class Retriever:
         self._vectors = None
         if embedder is not None:
             try:
-                self._vectors = dict(zip(self.rows, embedder.embed([doc_text(r) for r in self.rows.values()]), strict=True))
+                self._vectors = dict(
+                    zip(self.rows, embedder.embed([doc_text(r) for r in self.rows.values()]), strict=True)
+                )
                 self.backend = "bm25+" + getattr(embedder, "model_id", "embedder")
             except Exception:  # fall back to BM25 only
                 self.embedder, self._vectors = None, None
@@ -162,14 +168,29 @@ class Retriever:
                 s *= UNAVAILABLE_WEIGHT
             final[c] = s
         top = sorted(final, key=lambda c: -final[c])[:k]
-        results = [{"id": c, "score": round(final[c], 6), "source": "retrieval", "bm25": round(bm[c], 4),
-                    "available": c not in unavailable} for c in top]
+        results = [
+            {
+                "id": c,
+                "score": round(final[c], 6),
+                "source": "retrieval",
+                "bm25": round(bm[c], 4),
+                "available": c not in unavailable,
+            }
+            for c in top
+        ]
         present = set(top)
         for row in list(results):
             for adj in self.rows[row["id"]].get("not_when", []):
                 target = adj["go_to"]
                 if target not in present and (layers is None or self.rows[target]["layer"] in layers):
                     present.add(target)
-                    results.append({"id": target, "score": 0.0, "source": "adjacent:" + row["id"],
-                                    "bm25": round(bm.get(target, 0.0), 4), "available": target not in unavailable})
+                    results.append(
+                        {
+                            "id": target,
+                            "score": 0.0,
+                            "source": "adjacent:" + row["id"],
+                            "bm25": round(bm.get(target, 0.0), 4),
+                            "available": target not in unavailable,
+                        }
+                    )
         return {"backend": self.backend, "candidates": results}

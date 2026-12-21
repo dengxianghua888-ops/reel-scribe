@@ -3,6 +3,7 @@
 Labels come from the template, never from the system under test. The last pattern of every
 template with two or more patterns is the holdout split.
 """
+
 import hashlib
 import json
 import random
@@ -17,11 +18,23 @@ SEED = 20261214
 _SLOT = re.compile(r"\{(\w+)\}")
 _FULLWIDTH = str.maketrans({",": "，", ";": "；", ":": "：", "0": "０", "1": "１", "2": "２", "3": "３", "5": "５"})
 _CN = {1: "一", 2: "二", 3: "三", 4: "四", 5: "五", 6: "六"}
-_NEGATIONS = [("剪个vlog，加背景音乐", "剪个vlog，不要加背景音乐"), ("口播精剪，配上字幕", "口播精剪，不用加字幕"),
-              ("做个集锦，加转场", "做个集锦，别加转场"), ("旅行短片，配乐用轻快的", "旅行短片，不要配乐"),
-              ("剪个带货视频，加花字", "剪个带货视频，不需要花字")]
-_FREEZE_SYN = {"音乐": "背景音乐", "BGM": "配乐", "字幕": "花字", "人声": "原声", "调色": "色调",
-               "别动": "不要动", "保持不变": "都别改", "不要碰": "别碰"}
+_NEGATIONS = [
+    ("剪个vlog，加背景音乐", "剪个vlog，不要加背景音乐"),
+    ("口播精剪，配上字幕", "口播精剪，不用加字幕"),
+    ("做个集锦，加转场", "做个集锦，别加转场"),
+    ("旅行短片，配乐用轻快的", "旅行短片，不要配乐"),
+    ("剪个带货视频，加花字", "剪个带货视频，不需要花字"),
+]
+_FREEZE_SYN = {
+    "音乐": "背景音乐",
+    "BGM": "配乐",
+    "字幕": "花字",
+    "人声": "原声",
+    "调色": "色调",
+    "别动": "不要动",
+    "保持不变": "都别改",
+    "不要碰": "别碰",
+}
 
 
 def _value(expr, slots):
@@ -43,11 +56,12 @@ def _expect(spec, slots, pattern_index):
     out = {}
     for key, val in spec.items():
         if key.endswith("_by_pattern"):
-            out[key[:-len("_by_pattern")]] = val[pattern_index]
+            out[key[: -len("_by_pattern")]] = val[pattern_index]
             continue
         if key == "ops":
-            out[key] = [{"atomic": op["atomic"], "params": {k: _value(v, slots) for k, v in op["params"].items()}}
-                        for op in val]
+            out[key] = [
+                {"atomic": op["atomic"], "params": {k: _value(v, slots) for k, v in op["params"].items()}} for op in val
+            ]
         elif isinstance(val, list):
             out[key] = [_value(v, slots) for v in val]
         else:
@@ -90,18 +104,31 @@ def expand(doc, seed=SEED):
             else:
                 continue
             seen.add(text)
-            ctx = {"work_exists": bool(tpl["context"].get("work_exists", False)),
-                   "material": tpl["context"].get("material")}
+            ctx = {
+                "work_exists": bool(tpl["context"].get("work_exists", False)),
+                "material": tpl["context"].get("material"),
+            }
             if "material_text" in tpl["context"]:
                 ctx["material_text"] = _fill(tpl["context"]["material_text"], slots)
             if "unavailable" in tpl["context"]:
                 ctx["unavailable"] = list(tpl["context"]["unavailable"])
-            cases.append({
-                "schema": "route-case/1", "id": f"{tpl['id']}-{k:03d}", "class": tpl["class"], "lang": tpl["lang"],
-                "split": "holdout" if len(patterns) > 1 and index == len(patterns) - 1 else "dev",
-                "utterance": text, "context": ctx, "expect": _expect(tpl["expect"], slots, index),
-                "construction": {"template": tpl["id"], "pattern": index, "slots": {n: v[0] for n, v in slots.items()}},
-            })
+            cases.append(
+                {
+                    "schema": "route-case/1",
+                    "id": f"{tpl['id']}-{k:03d}",
+                    "class": tpl["class"],
+                    "lang": tpl["lang"],
+                    "split": "holdout" if len(patterns) > 1 and index == len(patterns) - 1 else "dev",
+                    "utterance": text,
+                    "context": ctx,
+                    "expect": _expect(tpl["expect"], slots, index),
+                    "construction": {
+                        "template": tpl["id"],
+                        "pattern": index,
+                        "slots": {n: v[0] for n, v in slots.items()},
+                    },
+                }
+            )
     return cases
 
 
@@ -138,15 +165,31 @@ def pairs(doc, cases, seed=SEED):
     for spec in doc["metamorphic"]:
         rng = random.Random(f"{seed}:mr:{spec['relation']}")
         if spec["transform"] == "negate":
-            for i, (a, b) in enumerate(_NEGATIONS[:spec["count"]]):
+            for i, (a, b) in enumerate(_NEGATIONS[: spec["count"]]):
                 ctx = {"work_exists": False, "material": "generic-video"}
-                out.append({"schema": "metamorphic-pair/1", "id": f"mr.{spec['relation']}-{i:03d}",
-                            "relation": spec["relation"], "expect": spec["expect"], "compare": spec["compare"],
-                            "a": {"utterance": a, "context": ctx}, "b": {"utterance": b, "context": dict(ctx)},
-                            "source": "builtin"})
+                out.append(
+                    {
+                        "schema": "metamorphic-pair/1",
+                        "id": f"mr.{spec['relation']}-{i:03d}",
+                        "relation": spec["relation"],
+                        "expect": spec["expect"],
+                        "compare": spec["compare"],
+                        "a": {"utterance": a, "context": ctx},
+                        "b": {"utterance": b, "context": dict(ctx)},
+                        "source": "builtin",
+                    }
+                )
             continue
-        pool = [c for c in cases if c["split"] == "dev" and c["lang"] == "zh" and (
-            c["class"] in spec.get("from_classes", []) or c["construction"]["template"] in spec.get("from_templates", []))]
+        pool = [
+            c
+            for c in cases
+            if c["split"] == "dev"
+            and c["lang"] == "zh"
+            and (
+                c["class"] in spec.get("from_classes", [])
+                or c["construction"]["template"] in spec.get("from_templates", [])
+            )
+        ]
         rng.shuffle(pool)
         made = 0
         for case in pool:
@@ -156,19 +199,36 @@ def pairs(doc, cases, seed=SEED):
             if b == case["utterance"]:
                 continue
             ctx = {k: v for k, v in case["context"].items()}
-            out.append({"schema": "metamorphic-pair/1", "id": f"mr.{spec['relation']}-{made:03d}",
-                        "relation": spec["relation"], "expect": spec["expect"], "compare": spec["compare"],
-                        "a": {"utterance": case["utterance"], "context": ctx}, "b": {"utterance": b, "context": dict(ctx)},
-                        "source": case["id"]})
+            out.append(
+                {
+                    "schema": "metamorphic-pair/1",
+                    "id": f"mr.{spec['relation']}-{made:03d}",
+                    "relation": spec["relation"],
+                    "expect": spec["expect"],
+                    "compare": spec["compare"],
+                    "a": {"utterance": case["utterance"], "context": ctx},
+                    "b": {"utterance": b, "context": dict(ctx)},
+                    "source": case["id"],
+                }
+            )
             made += 1
     return out
 
 
 def render_set(schema, key, rows, templates_bytes, seed=SEED):
-    head = {"schema": schema, "generated": True, "generator": "scripts/generate_route_cases.py", "seed": seed,
-            "templates_sha256": hashlib.sha256(templates_bytes).hexdigest(), "count": len(rows)}
+    head = {
+        "schema": schema,
+        "generated": True,
+        "generator": "scripts/generate_route_cases.py",
+        "seed": seed,
+        "templates_sha256": hashlib.sha256(templates_bytes).hexdigest(),
+        "count": len(rows),
+    }
     lines = [json.dumps(head, ensure_ascii=False)[:-1] + f', "{key}": [']
-    lines += [" " + json.dumps(r, ensure_ascii=False, sort_keys=True) + ("," if i < len(rows) - 1 else "") for i, r in enumerate(rows)]
+    lines += [
+        " " + json.dumps(r, ensure_ascii=False, sort_keys=True) + ("," if i < len(rows) - 1 else "")
+        for i, r in enumerate(rows)
+    ]
     lines.append("]}")
     return "\n".join(lines) + "\n"
 
@@ -179,5 +239,7 @@ def build(templates_path=TEMPLATES, seed=SEED):
     if doc.get("schema") != "route-templates/1":
         raise ValueError("ROUTE_TEMPLATES_SCHEMA_INVALID")
     cases = expand(doc, seed)
-    return (render_set("route-case-set/1", "cases", cases, raw, seed),
-            render_set("metamorphic-pair-set/1", "pairs", pairs(doc, cases, seed), raw, seed))
+    return (
+        render_set("route-case-set/1", "cases", cases, raw, seed),
+        render_set("metamorphic-pair-set/1", "pairs", pairs(doc, cases, seed), raw, seed),
+    )

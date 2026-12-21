@@ -26,6 +26,7 @@ Layout under ``folder``::
     script.json       sentences, takes, fillers and pauses with word ids, and the expected keep list
     fixture.json      hashes of every file above
 """
+
 import json
 import math
 from pathlib import Path
@@ -69,16 +70,23 @@ COMPLETE = {"s2-a": False, "s2-b": True, "s4-a": True, "s4-b": True}
 LEAD_IN = 0.6
 
 PICTURE = {
-    "talk": ("120+45*sin(2*PI*(X/W*1.6+Y/H*0.4-0.53*T))+28*sin(2*PI*0.37*T+1.3*sin(2*PI*0.11*T))"
-             "+8*sin(2*PI*(Y/H*2.2+0.29*T))",
-             "128+22*sin(2*PI*(0.17*T+X/W*0.3))", "128+22*cos(2*PI*(0.13*T-Y/H*0.25))"),
-    "broll": ("110+50*cos(2*PI*(X/W*0.7-Y/H*1.1+0.41*T))+30*sin(2*PI*0.23*T)",
-              "150+18*sin(2*PI*(0.31*T-Y/H*0.5))", "100+20*cos(2*PI*(0.19*T+X/W*0.6))"),
+    "talk": (
+        "120+45*sin(2*PI*(X/W*1.6+Y/H*0.4-0.53*T))+28*sin(2*PI*0.37*T+1.3*sin(2*PI*0.11*T))"
+        "+8*sin(2*PI*(Y/H*2.2+0.29*T))",
+        "128+22*sin(2*PI*(0.17*T+X/W*0.3))",
+        "128+22*cos(2*PI*(0.13*T-Y/H*0.25))",
+    ),
+    "broll": (
+        "110+50*cos(2*PI*(X/W*0.7-Y/H*1.1+0.41*T))+30*sin(2*PI*0.23*T)",
+        "150+18*sin(2*PI*(0.31*T-Y/H*0.5))",
+        "100+20*cos(2*PI*(0.19*T+X/W*0.6))",
+    ),
 }
 
 
 def _np():
     import numpy
+
     return numpy
 
 
@@ -103,13 +111,29 @@ def build_script(seed=SEED):
                 t += float(rng.uniform(0.07, 0.13))
             length = _syllables(rng, token, t)
             wid = f"w{len(words) + 1:03d}"
-            words.append({"id": wid, "text": token, "start": round(t, 4), "end": round(t + length, 4),
-                          "unit": unit_id, "f0": float(rng.uniform(135, 175)),
-                          "formants": [float(rng.uniform(450, 800)), float(rng.uniform(1100, 2100))]})
+            words.append(
+                {
+                    "id": wid,
+                    "text": token,
+                    "start": round(t, 4),
+                    "end": round(t + length, 4),
+                    "unit": unit_id,
+                    "f0": float(rng.uniform(135, 175)),
+                    "formants": [float(rng.uniform(450, 800)), float(rng.uniform(1100, 2100))],
+                }
+            )
             ids.append(wid)
             t += length
-        units.append({"id": unit_id, "kind": kind, "text": text.replace(" ", ""), "word_ids": ids,
-                      "start": words[-len(ids)]["start"], "end": words[-1]["end"]})
+        units.append(
+            {
+                "id": unit_id,
+                "kind": kind,
+                "text": text.replace(" ", ""),
+                "word_ids": ids,
+                "start": words[-len(ids)]["start"],
+                "end": words[-1]["end"],
+            }
+        )
     duration = round(t + 0.6, 2)
     keep = []
     for unit in units:
@@ -121,9 +145,17 @@ def build_script(seed=SEED):
             if unit["id"] != complete[-1]:
                 continue
         keep.append(unit["id"])
-    return {"schema": "a5-talk-script/1", "seed": seed, "duration": duration, "words": words, "units": units,
-            "take_groups": TAKE_GROUPS, "complete_takes": COMPLETE, "expected_keep": keep,
-            "rule": "每组保留最后一次完整说法；删除语气词；删除超过 1 秒的停顿"}
+    return {
+        "schema": "a5-talk-script/1",
+        "seed": seed,
+        "duration": duration,
+        "words": words,
+        "units": units,
+        "take_groups": TAKE_GROUPS,
+        "complete_takes": COMPLETE,
+        "expected_keep": keep,
+        "rule": "每组保留最后一次完整说法；删除语气词；删除超过 1 秒的停顿",
+    }
 
 
 def _word_signal(np, rng, word):
@@ -138,7 +170,7 @@ def _word_signal(np, rng, word):
         freq = k * word["f0"]
         if freq > 6000:
             break
-        weight = (np.exp(-((freq - f1) / 260) ** 2) + 0.6 * np.exp(-((freq - f2) / 380) ** 2) + 0.08) / k ** 0.6
+        weight = (np.exp(-(((freq - f1) / 260) ** 2)) + 0.6 * np.exp(-(((freq - f2) / 380) ** 2)) + 0.08) / k**0.6
         signal += weight * np.sin(k * phase + rng.uniform(0, 2 * np.pi))
     attack, release = int(0.025 * RATE), int(0.045 * RATE)
     envelope = np.ones(n)
@@ -146,7 +178,7 @@ def _word_signal(np, rng, word):
     envelope[-release:] = np.minimum(envelope[-release:], 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, release)))
     envelope *= 1 + 0.18 * np.sin(2 * np.pi * rng.uniform(4, 6) * t)
     signal *= envelope
-    rms = math.sqrt(float(np.mean(signal ** 2))) or 1.0
+    rms = math.sqrt(float(np.mean(signal**2))) or 1.0
     return signal * (10 ** (WORD_DBFS / 20) / rms)
 
 
@@ -159,7 +191,7 @@ def talk_samples(script, seed=SEED):
     for word in script["words"]:
         a = int(round(word["start"] * RATE))
         piece = _word_signal(np, rng, word)
-        signal[a:a + len(piece)] += piece
+        signal[a : a + len(piece)] += piece
     return np.clip(signal, -1, 1)
 
 
@@ -170,12 +202,13 @@ def music_samples(seconds=24.0, seed=SEED):
     chord = (261.63, 329.63, 392.0, 523.25)
     signal = sum(np.sin(2 * np.pi * f * t + i) / (1 + i * 0.4) for i, f in enumerate(chord))
     signal *= 0.75 + 0.25 * np.sin(2 * np.pi * t / 4.0)
-    rms = math.sqrt(float(np.mean(signal ** 2)))
+    rms = math.sqrt(float(np.mean(signal**2)))
     return signal * (10 ** (-30 / 20) / rms)
 
 
 def write_wav(path, samples, channels=1):
     import wave
+
     np = _np()
     pcm = np.round(np.clip(samples, -1, 1) * 32767).astype("<i2")
     with wave.open(str(path), "wb") as handle:
@@ -188,18 +221,54 @@ def write_wav(path, samples, channels=1):
 def _mux(tools, path, picture, seconds, wav):
     w, h = SIZE
     lum, cb, cr = PICTURE[picture]
-    tools.ff(["-f", "lavfi", "-i", f"color=c=gray:s={w}x{h}:r={FPS}:d={seconds},format=yuv444p", "-i", str(wav),
-              "-filter_complex", f"[0:v]geq=lum='{lum}':cb='{cb}':cr='{cr}',format=yuv420p[v]",
-              "-map", "[v]", "-map", "1:a", "-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "1",
-              "-threads", "1", *vertical_fixtures.TAGS, "-c:a", "pcm_s16le", *vertical_fixtures.BITEXACT, str(path)])
+    tools.ff(
+        [
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c=gray:s={w}x{h}:r={FPS}:d={seconds},format=yuv444p",
+            "-i",
+            str(wav),
+            "-filter_complex",
+            f"[0:v]geq=lum='{lum}':cb='{cb}':cr='{cr}',format=yuv420p[v]",
+            "-map",
+            "[v]",
+            "-map",
+            "1:a",
+            "-t",
+            str(seconds),
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-g",
+            "1",
+            "-threads",
+            "1",
+            *vertical_fixtures.TAGS,
+            "-c:a",
+            "pcm_s16le",
+            *vertical_fixtures.BITEXACT,
+            str(path),
+        ]
+    )
 
 
 def transcript(script, talk_ref):
-    return {"schema": "word-transcript/1", "source": talk_ref, "language": "zh-CN", "timing": "model-aligned",
-            "origin": {"method": "synthetic construction: word times are the generator's own placement",
-                       "reference": f"harness/evals/a5_fixture.py seed {script['seed']}"},
-            "words": [{"id": w["id"], "text": w["text"], "start": w["start"], "end": w["end"], "speaker": "S1",
-                       "confidence": 1.0} for w in script["words"]]}
+    return {
+        "schema": "word-transcript/1",
+        "source": talk_ref,
+        "language": "zh-CN",
+        "timing": "model-aligned",
+        "origin": {
+            "method": "synthetic construction: word times are the generator's own placement",
+            "reference": f"harness/evals/a5_fixture.py seed {script['seed']}",
+        },
+        "words": [
+            {"id": w["id"], "text": w["text"], "start": w["start"], "end": w["end"], "speaker": "S1", "confidence": 1.0}
+            for w in script["words"]
+        ],
+    }
 
 
 def build(folder, tools=None):
@@ -224,17 +293,29 @@ def build(folder, tools=None):
     for name in ("talk.wav", "broll.wav"):
         (work / name).unlink()
     work.rmdir()
-    refs = {p.name: {"path": str(p), "sha256": rt.sha256(p)} for p in sorted(folder.iterdir()) if p.suffix in (".mkv", ".wav")}
+    refs = {
+        p.name: {"path": str(p), "sha256": rt.sha256(p)}
+        for p in sorted(folder.iterdir())
+        if p.suffix in (".mkv", ".wav")
+    }
     rt.write_json(folder / "transcript.json", transcript(script, refs["talk.mkv"]))
     rt.write_json(folder / "script.json", script)
     font = vertical_fixtures.find_font()
-    record = {"schema": "a5-fixture/1", "folder": str(folder), "media": refs, "size": list(SIZE), "fps": FPS,
-              "font": {"path": str(font), "sha256": rt.sha256(font)},
-              "transcript": {"path": str(folder / "transcript.json"), "sha256": rt.sha256(folder / "transcript.json")},
-              "script": {"path": str(folder / "script.json"), "sha256": rt.sha256(folder / "script.json")},
-              "note": "synthetic speech-like sound and moving pattern; exact ground truth, not speech or footage"}
+    record = {
+        "schema": "a5-fixture/1",
+        "folder": str(folder),
+        "media": refs,
+        "size": list(SIZE),
+        "fps": FPS,
+        "font": {"path": str(font), "sha256": rt.sha256(font)},
+        "transcript": {"path": str(folder / "transcript.json"), "sha256": rt.sha256(folder / "transcript.json")},
+        "script": {"path": str(folder / "script.json"), "sha256": rt.sha256(folder / "script.json")},
+        "note": "synthetic speech-like sound and moving pattern; exact ground truth, not speech or footage",
+    }
     record["hashes"] = vertical_fixtures.file_hashes(folder)
-    (folder / "fixture.json").write_text(json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+    (folder / "fixture.json").write_text(
+        json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8"
+    )
     return record
 
 

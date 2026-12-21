@@ -3,6 +3,7 @@
 Nothing here performs a network call unless ``send`` is given a real transport. Tests use the
 cassette replay or ``FakeModel``; live runs happen only when a person supplies credentials.
 """
+
 import copy
 import hashlib
 import json
@@ -25,7 +26,7 @@ class ChatRequest:
     model_id: str
     messages: list
     tools: list = field(default_factory=list)  # [{"name", "description", "parameters": JSON Schema}]
-    tool_choice: str | None = None              # None, "auto", "required" or a tool name
+    tool_choice: str | None = None  # None, "auto", "required" or a tool name
     effort: str | None = None
     max_tokens: int = 1024
     strict: bool = False
@@ -138,9 +139,15 @@ def build(doc, request, region=None, protocol=None):
     if protocol == "openai-chat":
         body["messages"] = request.messages
         if tools:
-            body["tools"] = [{"type": "function", "function": dict(
-                {"name": n, "description": d, "parameters": p}, **({"strict": True} if request.strict else {}))}
-                for n, d, p in tools]
+            body["tools"] = [
+                {
+                    "type": "function",
+                    "function": dict(
+                        {"name": n, "description": d, "parameters": p}, **({"strict": True} if request.strict else {})
+                    ),
+                }
+                for n, d, p in tools
+            ]
         if request.tool_choice in ("auto", "required"):
             body["tool_choice"] = request.tool_choice
         elif request.tool_choice:
@@ -183,11 +190,17 @@ def parse(protocol, payload):
             if block.get("type") == "text":
                 texts.append(block.get("text", ""))
             elif block.get("type") == "tool_use":
-                calls.append({"name": block.get("name"), "arguments": block.get("input"), "raw_arguments": block.get("input")})
+                calls.append(
+                    {"name": block.get("name"), "arguments": block.get("input"), "raw_arguments": block.get("input")}
+                )
     else:
         raise ClientError("PROTOCOL_UNSUPPORTED:" + protocol)
-    return {"text": "\n".join(texts), "tool_calls": calls, "model_served": payload.get("model"),
-            "usage": payload.get("usage", {})}
+    return {
+        "text": "\n".join(texts),
+        "tool_calls": calls,
+        "model_served": payload.get("model"),
+        "usage": payload.get("usage", {}),
+    }
 
 
 def request_key(http):
@@ -254,6 +267,7 @@ def urllib_transport(timeout=120):
         req = urllib.request.Request(http.url, data=data, headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
+
     return transport
 
 

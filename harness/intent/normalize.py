@@ -3,21 +3,43 @@
 Every parser returns values together with the character span in the *normalized* text, so rules
 can cite the exact words they relied on. Nothing here guesses: unparseable phrases are left alone.
 """
+
 import re
 
-CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
-             "六": 6, "七": 7, "八": 8, "九": 9}
+CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
 CN_UNITS = {"十": 10, "百": 100, "千": 1000}
 CN_NUM = "[零〇一二两三四五六七八九十百千]+"
 
 HOMOPHONES = {"子幕": "字幕", "减辑": "剪辑", "剪缉": "剪辑", "背景音月": "背景音乐", "配月": "配乐", "BGM": "BGM"}
-PUNCT = {"，": ",", "。": ".", "：": ":", "；": ";", "！": "!", "？": "?", "（": "(", "）": ")",
-         "“": '"', "”": '"', "‘": "'", "’": "'", "～": "~", "　": " "}
+PUNCT = {
+    "，": ",",
+    "。": ".",
+    "：": ":",
+    "；": ";",
+    "！": "!",
+    "？": "?",
+    "（": "(",
+    "）": ")",
+    "“": '"',
+    "”": '"',
+    "‘": "'",
+    "’": "'",
+    "～": "~",
+    "　": " ",
+}
 
 PLATFORMS = {
-    "抖音": "douyin", "douyin": "douyin", "tiktok": "tiktok", "视频号": "wechat-channels",
-    "b站": "bilibili", "哔哩哔哩": "bilibili", "bilibili": "bilibili", "小红书": "xiaohongshu",
-    "快手": "kuaishou", "youtube": "youtube", "油管": "youtube",
+    "抖音": "douyin",
+    "douyin": "douyin",
+    "tiktok": "tiktok",
+    "视频号": "wechat-channels",
+    "b站": "bilibili",
+    "哔哩哔哩": "bilibili",
+    "bilibili": "bilibili",
+    "小红书": "xiaohongshu",
+    "快手": "kuaishou",
+    "youtube": "youtube",
+    "油管": "youtube",
 }
 ORIENTATION_ALIASES = {"竖屏": "9:16", "横屏": "16:9", "方屏": "1:1", "正方形": "1:1"}
 
@@ -47,7 +69,11 @@ def cn_to_int(text):
     return total + current
 
 
-_CN_CONTEXT = re.compile(r"(第|降|升|减|加|提高|降低|调高|调低|压低|增加|减少)?(" + CN_NUM + r")(?=(个|段|条|处|号|倍|秒|分钟|分|帧|小时|dB|db|分贝|版|遍|张|镜头|句|成|%))")
+_CN_CONTEXT = re.compile(
+    r"(第|降|升|减|加|提高|降低|调高|调低|压低|增加|减少)?("
+    + CN_NUM
+    + r")(?=(个|段|条|处|号|倍|秒|分钟|分|帧|小时|dB|db|分贝|版|遍|张|镜头|句|成|%))"
+)
 
 
 def normalize(text):
@@ -102,14 +128,18 @@ def parse_durations(text):
     return found
 
 
-_EN_GAIN = re.compile(r"(?i)\b(lower|reduce|drop|decrease|cut|turn (?:it )?down|down|raise|boost|increase|turn (?:it )?up|up)\b"
-                      r"[^.;,]{0,40}?(?:\bby\s*)?(\d+(?:\.\d+)?)\s*dB")
+_EN_GAIN = re.compile(
+    r"(?i)\b(lower|reduce|drop|decrease|cut|turn (?:it )?down|down|raise|boost|increase|turn (?:it )?up|up)\b"
+    r"[^.;,]{0,40}?(?:\bby\s*)?(\d+(?:\.\d+)?)\s*dB"
+)
 
 
 def parse_gain_db(text):
     """Signed dB changes: 降3dB → -3, 提高 2.5 dB → +2.5, 音量 -6dB → -6."""
     rows = []
-    for m in re.finditer(r"(降低|调低|压低|减小|减少|降|减|小|升高|提高|调高|增大|增加|升|加|大)\s*" + _NUMBER + r"\s*dB", text):
+    for m in re.finditer(
+        r"(降低|调低|压低|减小|减少|降|减|小|升高|提高|调高|增大|增加|升|加|大)\s*" + _NUMBER + r"\s*dB", text
+    ):
         sign = -1 if m.group(1) in ("降低", "调低", "压低", "减小", "减少", "降", "减", "小") else 1
         rows.append((sign * float(m.group(2)), m.span()))
     for m in _EN_GAIN.finditer(text):
@@ -135,7 +165,7 @@ _RATIO_WORDS = ("画幅", "比例", "竖屏", "横屏", "裁", "画面", "尺寸
 
 def _looks_like_ratio(text, match):
     a, b = int(match.group(1)), int(match.group(2))
-    after = text[match.end():match.end() + 4]
+    after = text[match.end() : match.end() + 4]
     if after.startswith(("秒", "分")):
         return False
     return (a, b) in KNOWN_RATIOS or any(after.lstrip(" 的").startswith(w) for w in _RATIO_WORDS)
@@ -176,7 +206,9 @@ def parse_ordinals(text):
             rows.append({"index": 1, "noun": m.group(2), "span": m.span()})
     for m in re.finditer(r"(?i)\b(?:clip|segment|seg|part|shot|section)\s*#?(\d+)", text):
         rows.append({"index": int(m.group(1)), "noun": "段", "span": m.span()})
-    for m in re.finditer(r"(?i)\bthe\s+(first|second|third|fourth|fifth|last)\s+(?:clip|segment|part|shot|section)", text):
+    for m in re.finditer(
+        r"(?i)\bthe\s+(first|second|third|fourth|fifth|last)\s+(?:clip|segment|part|shot|section)", text
+    ):
         rows.append({"index": _EN_ORD[m.group(1).lower()], "noun": "段", "span": m.span()})
     rows.sort(key=lambda r: r["span"][0])
     return rows

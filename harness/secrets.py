@@ -4,12 +4,14 @@ Values are read from the process environment at call time, never stored in the r
 never printed and never written to receipts, cassettes or reports. A cloud proxy may inject the
 real credential into outgoing requests; in that case a placeholder value is sufficient here.
 """
+
 import os
 import re
 
 NAME_RE = re.compile(r"[A-Z][A-Z0-9_]{2,63}_(?:API_KEY|TOKEN)")
-SENSITIVE_HEADERS = frozenset({"authorization", "x-api-key", "api-key", "x-goog-api-key",
-                               "proxy-authorization", "cookie"})
+SENSITIVE_HEADERS = frozenset(
+    {"authorization", "x-api-key", "api-key", "x-goog-api-key", "proxy-authorization", "cookie"}
+)
 MASK = "***"
 
 
