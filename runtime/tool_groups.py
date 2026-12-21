@@ -450,7 +450,7 @@ def _submit(session, store, intent, commit, preview=False, **run):
         return view
     _not_cancelled(run.get('cancel_event'), intent['edit_id'])
     receipt = channel.commit(store, intent['edit_id'], lease, session.tools)
-    if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
+    if receipt['outcome'] == 'committed' and receipt['readback']['status'] == 'verified':
         session.seen[store] = receipt['new_version']
     return _with_preference(session, _receipt_view(receipt), receipt, intent)
 
@@ -544,7 +544,7 @@ def edit_commit(session, args, cancel_event=None, **_):
         receipt = channel.commit(store, args['edit_id'], session.lease(store), session.tools)
     except channel.ChannelError as exc:
         raise ToolError(exc.code, str(exc), 'propose the edit first with edit_propose') from exc
-    if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
+    if receipt['outcome'] == 'committed' and receipt['readback']['status'] == 'verified':
         session.seen[store] = receipt['new_version']
     return _with_preference(session, _receipt_view(receipt), receipt, channel.stored_intent(store, args['edit_id']))
 
