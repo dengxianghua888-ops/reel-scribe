@@ -386,8 +386,14 @@ def _hand_edits(session, store, head):
     """user-edit events for revisions a person made since this session last looked (no backfill)."""
     last = session.observed.get(store)
     session.observed[store] = head['sequence']
-    if last is None or head['sequence'] <= last or session.prefs.active('user-edit') is None:
+    if last is None or head['sequence'] <= last:
         return []
+    try:
+        if session.prefs.active('user-edit') is None:
+            return []
+    except (prefs.PreferenceError, sqlite3.Error, OSError) as exc:
+        # As in observe(): the optional preference store never blocks the read it rides on; say so and go on.
+        return [{'recorded': False, 'reason': 'PREFERENCE_STORE_UNAVAILABLE: ' + type(exc).__name__}]
     db = sqlite3.connect(store.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
     try:
         rows = db.execute("SELECT sequence, version FROM revisions WHERE sequence>? AND author='human' AND action='commit' "

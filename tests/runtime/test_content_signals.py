@@ -77,7 +77,8 @@ def test_a_range_across_two_units_keeps_each_unit():
 
 @pytest.mark.parametrize('text, value, shown', [('温度-5摄氏度', '-5', '-5摄氏度'), ('今天零下5摄氏度', '-5', '零下5摄氏度'),
                                                  ('收益为-15%', '-15', '-15%'), ('亏损负3%', '-3', '负3%'),
-                                                 ('零下十五度', '-15', '零下十五度')])
+                                                 ('零下十五度', '-15', '零下十五度'), ('利润负百分之十五', '-15', '负百分之十五'),
+                                                 ('增速为-百分之3', '-3', '-百分之3')])
 def test_a_negative_quantity_keeps_its_sign(text, value, shown):
     numeric = next(s for s in rule(text)[0] if s['type'] == 'numeric')
     assert (numeric['fields']['value'], numeric['text']) == (value, shown) and numeric['fields']['number'] < 0

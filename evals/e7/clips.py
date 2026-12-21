@@ -14,6 +14,7 @@ covers E6 only (evals/resources.md §三).
       --out ~/eval-media/e7-clips --seconds 12 --per-material 2 --config-out ~/eval-media/e7-clean.json
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import statistics
@@ -27,11 +28,31 @@ def duration(path):
     return float(out.strip())
 
 
+CUT_SETTINGS = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '25', '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+                '-movflags', '+faststart']
+
+
 def cut(source, start, seconds, out):
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', f'{start:.3f}', '-i', str(source), '-t', f'{seconds:.3f}',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '25', '-c:a', 'aac', '-ar', '48000', '-ac', '2',
-                    '-movflags', '+faststart', str(out)], check=True)
+                    *CUT_SETTINGS, str(out)], check=True)
     return out
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for block in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _cached(target, made_from):
+    """True when target was cut from these exact inputs: the sidecar <clip>.cut.json records them."""
+    stamp = target.with_name(target.name + '.cut.json')
+    try:
+        return target.is_file() and json.loads(stamp.read_text(encoding='utf-8')) == made_from
+    except (OSError, ValueError):
+        return False
 
 
 def _frames(path, times):
@@ -84,10 +105,17 @@ def build(lock, cache, out, seconds=12.0, per_material=2):
         length = duration(source)
         usable = int(length // seconds)
         picks = [k * max(1, usable // per_material) for k in range(min(per_material, usable))]
+        source_sha256 = _sha256(source) if picks else None
         for k in picks:
             target = out / f'{entry["id"]}-{k:02d}.mp4'
-            if not target.is_file():
+            # A clip is reused only when it came from the same source bytes, window and encoder settings; a rerun
+            # with another --seconds or a re-fetched segment cuts it again rather than describe other footage.
+            made_from = {'source_sha256': source_sha256, 'start_s': k * seconds, 'seconds': seconds, 'settings': CUT_SETTINGS}
+            if not _cached(target, made_from):
+                stamp = target.with_name(target.name + '.cut.json')
+                stamp.unlink(missing_ok=True)
                 cut(source, k * seconds, seconds, target)
+                stamp.write_text(json.dumps(made_from) + '\n', encoding='utf-8')
             box = face_box(target)
             clip = {'path': str(target), 'material': entry['id'], 'window_s': [k * seconds, (k + 1) * seconds]}
             if box:

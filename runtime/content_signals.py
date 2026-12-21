@@ -71,7 +71,7 @@ NUMERIC = re.compile(
     rf'(?P<pre>大约|大概|差不多|将近|接近|超过|约)?\s*(?P<sign>{SIGN})?\s*'
     rf'(?:(?P<arabic>{ARABIC})(?P<mult>[万亿千百])??|(?P<cn>{CN_NUM}))\s*(?P<approx>多|余|来|几)?\s*'
     rf'(?P<unit>{UNIT_RE})(?P<post>左右)?')
-PERCENT_WORD = re.compile(rf'百分之(?P<pnum>{ARABIC}|{CN_NUM})')
+PERCENT_WORD = re.compile(rf'(?P<sign>{SIGN})?\s*百分之(?P<pnum>{ARABIC}|{CN_NUM})')
 SPEC_LABELS = ('重量', '体重', '身高', '高度', '长度', '宽度', '厚度', '尺寸', '屏幕', '面积', '容量', '电池', '续航', '功率', '电压', '速度',
                '时速', '温度', '价格', '售价', '定价', '成本', '预算', '收入', '营收', '利润', '销量', '销售额', '产量', '人口', '年龄', '距离',
                '里程', '排量', '油耗', '内存', '存储', '像素', '分辨率', '帧率', '刷新率', '亮度', '频率', '时长', '寿命', '保质期', '工期',
@@ -199,6 +199,8 @@ def rule_signals(transcript, source_id):
             skipped['unparsed'] += 1
             continue
         number, value, _ = parsed
+        if m['sign']:  # 负百分之十五: the same sign rule as the digits above
+            number, value = -number, '-' + value
         found.append({'a': m.start(), 'b': m.end(), 'number': number,
                       'fields': {'value': value, 'unit': '%', 'kind': 'percent', 'approximate': False, 'number': number},
                       'confidence': 0.9})

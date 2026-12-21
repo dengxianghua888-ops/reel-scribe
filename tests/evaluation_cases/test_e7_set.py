@@ -294,6 +294,28 @@ def test_clean_clips_are_cut_from_the_lock_and_carry_their_face_source(tmp_path,
     assert record['rect'] == [100, 20, 80, 100] and record['rect_source'] == 'detected-haar'
 
 
+def test_cached_clips_are_reused_only_for_the_same_source_and_window(tmp_path, monkeypatch):
+    """A rerun into the same folder with another --seconds, or after the segment was fetched again, cuts anew;
+    the same inputs reuse what is there."""
+    cache = tmp_path / 'cache'
+    cache.mkdir()
+    clip(cache / 'm1.open60.mp4', seconds=8)
+    lock = {'files': [{'id': 'commons-009', 'segment': {'file': 'm1.open60.mp4'}}]}
+    monkeypatch.setattr(clips_mod, 'face_box', lambda path, samples=5: None)
+    cuts = []
+    real_cut = clips_mod.cut
+    monkeypatch.setattr(clips_mod, 'cut', lambda *a: cuts.append(a[1:3]) or real_cut(*a))
+    out = tmp_path / 'clips'
+    first, _ = clips_mod.build(lock, cache, out, seconds=3, per_material=1)
+    again, _ = clips_mod.build(lock, cache, out, seconds=3, per_material=1)
+    assert cuts == [(0, 3)] and again == first, 'same inputs: reused'
+    shorter, _ = clips_mod.build(lock, cache, out, seconds=2, per_material=1)
+    assert cuts[-1] == (0, 2) and shorter[0]['window_s'] == [0, 2] and abs(duration(shorter[0]['path']) - 2) < 0.1
+    clip(cache / 'm1.open60.mp4', colour='0x993366', seconds=8)
+    clips_mod.build(lock, cache, out, seconds=2, per_material=1)
+    assert len(cuts) == 3, 'a re-fetched segment with other bytes is cut again'
+
+
 def test_the_caption_font_can_be_any_cjk_file_even_with_spaces_in_its_path(source, tmp_path, monkeypatch):
     try:
         real = inject._font()

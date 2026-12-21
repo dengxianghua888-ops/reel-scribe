@@ -399,6 +399,19 @@ def test_overlapping_commits_of_one_edit_record_one_committed_edit(work, monkeyp
     assert channel.commit(store, want['edit_id'], lease, TOOLS)['outcome'] == 'replayed'
 
 
+def test_a_listed_frozen_clip_set_keeps_the_head_order_not_the_written_one(work):
+    """clips:c4,c3 picks two clips; the frozen order is the head's (c3 then c4). Swapping them is refused, and an
+    edit elsewhere passes even though the reference lists them the other way round."""
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    swap = channel.submit(store, intent(initial, 'reorder', {'clip_ids': ['c4', 'c3']}, frozen=['clips:c4,c3'],
+                                        edit_id='edit-order-0001'), lease, TOOLS)
+    assert swap['outcome'] == 'rejected' and swap['rejection']['conflicts'] == ['clips:order'], swap.get('rejection')
+    gain = channel.submit(store, intent(initial, 'set_clip', {'clip_id': 'c2', 'gain_db': -3}, frozen=['clips:c4,c3'],
+                                        edit_id='edit-order-0002'), lease, TOOLS)
+    assert gain['outcome'] == 'committed', gain.get('rejection')
+
+
 def test_frozen_timing_is_checked_in_rendered_frames_too():
     """0.51 s + 0.49 s render as 13 + 12 frames at 25 fps; two 0.5 s clips as 12 + 12 (round half to even, as
     normalize_plan rounds). The summed seconds agree, the picture after them moves one frame: frozen duration and
@@ -423,6 +436,19 @@ def test_captions_across_kept_parts_end_on_the_same_picture():
     cue = doc['captions']['cap']
     assert (cue['clip_id'], Fraction(str(cue['start'])), Fraction(str(cue['end']))) == ('c1', 0, Fraction('31.19'))
     assert channel._place(parts, Fraction(0), Fraction('59.51'))[2] == Fraction('30.6'), 'without fps: summed seconds'
+
+
+def test_sound_that_starts_before_its_anchor_keeps_its_offset_when_the_anchor_is_cut():
+    """Music anchored to c2 at offset -0.5 starts half a second before c2. Cutting the middle of c2 leaves its first
+    part where c2 began, so the music keeps that offset rather than moving to the part's start (offset 0)."""
+    c1 = {'id': 'c1', 'source_id': 's', 'start': 0, 'end': 2}
+    c2 = {'id': 'c2', 'source_id': 's', 'start': 2, 'end': 6}
+    for parts in ([(Fraction(2), Fraction(3)), (Fraction(4), Fraction(6))], [(Fraction('2.5'), Fraction(6))]):
+        doc = {'plan': {'fps': '25', 'clips': [c1, c2]}, 'captions': {}, 'visual_layers': {},
+               'audio_tracks': {'music': {'anchor_clip_id': 'c2', 'offset': -0.5}}}
+        channel._cut_clips(doc, {1: (c2, parts)}, ['c1', 'c2'], set(), [])
+        track = doc['audio_tracks']['music']
+        assert (track['anchor_clip_id'], Fraction(str(track['offset']))) == ('c2', Fraction('-0.5')), (parts, track)
 
 
 def test_trim_and_insert_keep_anchored_material_on_its_picture(work):

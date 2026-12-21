@@ -136,6 +136,30 @@ SETUP = _media_ready()
 
 
 @pytest.mark.skipif(SETUP is None, reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
+def test_a_broken_preference_store_never_blocks_a_work_read(tmp_path):
+    """A person commits while the session is open, so the next read looks for hand edits; the preference store has
+    gone corrupt meanwhile. The read still returns the current Work and says the store was unavailable."""
+    (tmp_path / 'ws').mkdir()
+    (tmp_path / 'run').mkdir()
+    SETUP.build(tmp_path / 'ws', tmp_path / 'run')
+    session = tool_groups.Session(workspace=tmp_path / 'ws')
+    call = lambda name, **a: tool_groups.call(session, 'drilldown', name, a)  # noqa: E731
+    call('work_read')
+    store = tmp_path / 'ws' / 'work.sqlite3'
+    head = SETUP.read_head(store)
+    document = copy.deepcopy(head['document'])
+    document['captions']['cap2']['text'] = '请在下午三点前到登记处'
+    session.close()
+    (tmp_path / 'hand').mkdir()
+    SETUP.commit(store, session.tools, tmp_path / 'hand', document, 'human', '手改字幕')
+    session.prefs.path.parent.mkdir(parents=True, exist_ok=True)
+    session.prefs.path.write_bytes(b'not a database' * 100)
+    read = call('work_read')
+    assert read['sequence'] == head['sequence'] + 1 and read['version'] != head['version']
+    assert read['preference_events'] == [{'recorded': False, 'reason': 'PREFERENCE_STORE_UNAVAILABLE: DatabaseError'}]
+
+
+@pytest.mark.skipif(SETUP is None, reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
 def test_adopt_revert_discard_and_hand_edits_are_derived(tmp_path):
     (tmp_path / 'ws').mkdir()
     (tmp_path / 'run').mkdir()

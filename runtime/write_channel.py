@@ -33,8 +33,8 @@ props), add_component (one component chosen directly, no pack) and remove_compon
 
 Frozen references: captions, audio_tracks, notes, style_bindings, caption_style (whole maps);
 captions.<id>, audio_tracks.<id>, notes.<key>, style_bindings.<key>, sources.<id>;
-clips:<a>..<b> or clips:<a>,<b> (content and relative order); positions:<clips> (timeline
-start and end in seconds); duration (total length).
+clips:<a>..<b> or clips:<a>,<b> (content, and the relative order they have in the head, whatever order the
+reference lists them in); positions:<clips> (timeline start and end in seconds); duration (total length).
 
   python3 runtime/write_channel.py request.json   # operation: edit.lease | edit.renew | edit.release |
                                                   # edit.propose | edit.commit | edit.submit | edit.discard
@@ -417,7 +417,8 @@ def _clip_set(body, order):
             return None
         return order[order.index(first):order.index(last) + 1]
     ids = [x.strip() for x in body.split(',')]
-    return ids if all(x in order for x in ids) else None
+    # The reference only picks the protected clips; their order is the head's (c2,c1 freezes c1 then c2 as they stand).
+    return [x for x in order if x in ids] if all(x in order for x in ids) else None
 
 
 def timeline_spans(doc, rendered=False):
@@ -785,6 +786,11 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
             continue
         part_ids, parts, start, end = renamed[track['anchor_clip_id']]
         anchor_time = start + _f(track['offset'])
+        if anchor_time < start:
+            # Sound that starts before its anchor (a negative offset) keeps its place: the first kept part starts
+            # on the timeline where the clip did, so the same offset from it is the same moment.
+            track.update(anchor_clip_id=part_ids[0])
+            continue
         placed = _place(parts, anchor_time, None)
         # Caption intervals may be shortened to surviving picture; an audio point may not
         # silently jump to the next retained frame when its original picture was deleted.
