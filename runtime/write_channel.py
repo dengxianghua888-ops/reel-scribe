@@ -803,8 +803,9 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
         anchor, offset = track['anchor_clip_id'], _f(track['offset'])
         if anchor not in old_spans:
             continue
-        if anchor not in renamed or offset < 0:
-            # Sound may start outside its anchor clip (a negative offset, or one past the clip's end) on another
+        old_a, old_b = old_spans[anchor]
+        if anchor not in renamed or offset < 0 or offset >= old_b - old_a:
+            # Sound may start outside its anchor clip (a negative offset, or one at or past the clip's end) on another
             # clip's picture, which a cut there moves or removes: it keeps that picture, re-anchored to the first
             # kept part when its own clip was cut, or the cut is refused. Sound inside an uncut clip maps to itself.
             new_anchor = renamed[anchor][0][0] if anchor in renamed else anchor

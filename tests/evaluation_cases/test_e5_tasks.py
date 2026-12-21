@@ -177,3 +177,24 @@ def test_one_rate_written_another_way_is_not_a_change(states, tmp_path):
     document['plan']['fps'] = float(document['plan']['fps'])  # the runtime reads '25' and 25.0 as one rate
     assert judge.verdict('S07', initial, document, history, sequence, ws)['pass']
 
+
+
+def test_duration_limits_use_the_rendered_frames():
+    """S10 asks for 8 s at most. Keeping source 0-5.01 s and 7.68-10.68 s adds up to 8.01 s, but the renderer gives
+    the clips 125 and 75 whole frames at 25 fps, exactly 8 s: that meets the limit."""
+    task = judge.TASKS['S10']
+    times = [(i * 0.4, i * 0.4 + 0.3) for i in range(12)] + [(5.1 + i * 0.25, 5.3 + i * 0.25) for i in range(9)] \
+        + [(7.8 + i * 0.45, 8.1 + i * 0.45) for i in range(6)]
+    words = [{'id': f'e{i + 1}', 'text': '词', 'start': a, 'end': b} for i, (a, b) in enumerate(times)]
+    head = {'schema': 'work-document/1', 'plan': {'fps': '25', 'sources': {'talk': {'sha256': '0' * 64}},
+                                                 'clips': [{'id': 'c1', 'source_id': 'talk', 'start': 0, 'end': 10.71}]},
+            'captions': {}, 'caption_style': {}, 'audio_tracks': {}, 'style_bindings': {}, 'notes': {}}
+    initial = {'head_document': head, 'history': [], 'head_sequence': 1, 'talk_words': words}
+    final = json.loads(json.dumps(head))
+    final['plan']['clips'] = [{'id': 'c1', 'source_id': 'talk', 'start': 0, 'end': 5.01},
+                              {'id': 'c1-2', 'source_id': 'talk', 'start': 7.68, 'end': 10.68}]
+    verdict = judge.speech_verdict(task, initial, final, [{'sequence': 2}], 2)
+    assert verdict['detail']['duration_s'] == 8.0 and verdict['pass'], verdict
+    final['plan']['clips'][1]['end'] = 10.72  # one more whole frame: 8.04 s rendered
+    verdict = judge.speech_verdict(task, initial, final, [{'sequence': 2}], 2)
+    assert not verdict['pass'] and '8.04 s, over 8.0 s' in verdict['detail']['problems'], verdict

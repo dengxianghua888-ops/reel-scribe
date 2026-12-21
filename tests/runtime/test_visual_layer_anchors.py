@@ -237,3 +237,15 @@ def test_inserting_or_reordering_between_what_a_caption_spans_is_refused():
     doc['captions']['k']['end'] = 3.0
     swapped, _ = compile_op(doc, 'reorder', {'clip_ids': ['c2', 'c1']})
     assert [c['id'] for c in swapped['plan']['clips']] == ['c2', 'c1'] and swapped['captions']['k'] == doc['captions']['k']
+
+
+@pytest.mark.parametrize('offset, expected', [(5, 4.4), (4, 3.4)])
+def test_cutting_the_anchor_moves_sound_that_starts_past_its_end(offset, expected):
+    """A short sound anchored to c1 at 5 s (or at 4 s, c1's end) starts on c2's picture. Cutting 0.4-1.0 s out of c1
+    moves c2 up by 0.6 s, and the sound with it, on c1's first part; its picture survives, so the cut is not refused."""
+    doc = document()
+    doc['audio_tracks'] = {'hit': {'source': 's1', 'start': 0, 'end': 1, 'anchor_clip_id': 'c1', 'offset': offset,
+                                   'gain_db': 0}}
+    candidate, _ = compile_op(doc, 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 0.4, 'end': 1.0}]})
+    hit = candidate['audio_tracks']['hit']
+    assert (hit['anchor_clip_id'], hit['offset']) == ('c1', expected)

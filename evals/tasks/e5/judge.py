@@ -33,7 +33,11 @@ def _parts(doc, talk_sha):
 
 
 def _duration(doc):
-    return sum(F(c['end']) - F(c['start']) for c in doc['plan']['clips'])
+    """Output length as rendered: each clip lasts the whole number of frames the renderer rounds it to
+    (editing_runtime.normalize_plan), so kept spans that are not whole frames add up to what plays."""
+    fps = F(doc['plan']['fps']) if doc['plan'].get('fps') is not None else None
+    lengths = [(F(c['end']) - F(c['start'])) / F(c.get('speed', 1)) for c in doc['plan']['clips']]
+    return sum(Fraction(round(x * fps)) / fps for x in lengths) if fps else sum(lengths)
 
 
 def _others(doc):
