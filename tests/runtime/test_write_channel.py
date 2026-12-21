@@ -8,6 +8,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+from fractions import Fraction
 from pathlib import Path
 import shutil
 import sqlite3
@@ -409,6 +410,19 @@ def test_frozen_timing_is_checked_in_rendered_frames_too():
     checks, conflicts, unknown = channel.frozen_conflicts(head, candidate, ['duration', 'positions:c3'])
     assert unknown == [] and conflicts == ['duration:2->1.96', 'positions.c3'], conflicts
     assert channel.frozen_conflicts(head, doc([0.51, 0.49]), ['duration', 'positions:c3'])[1] == []
+
+
+def test_captions_across_kept_parts_end_on_the_same_picture():
+    """Sixty kept 0.51 s parts at 25 fps render as 13 frames each. A caption over all of them ends 59 parts later,
+    0.51 s into the last part: 59 x 0.52 + 0.51 = 31.19 s after its start, not the 30.6 s of summed seconds."""
+    parts = [(Fraction(k), Fraction(k) + Fraction('0.51')) for k in range(60)]
+    clip = {'id': 'c1', 'source_id': 's', 'start': 0, 'end': 60}
+    doc = {'plan': {'fps': '25', 'clips': [clip]}, 'audio_tracks': {}, 'visual_layers': {},
+           'captions': {'cap': {'clip_id': 'c1', 'start': 0, 'end': 59.51, 'text': '整段'}}}
+    channel._cut_clips(doc, {0: (clip, parts)}, ['c1'], set(), [])
+    cue = doc['captions']['cap']
+    assert (cue['clip_id'], Fraction(str(cue['start'])), Fraction(str(cue['end']))) == ('c1', 0, Fraction('31.19'))
+    assert channel._place(parts, Fraction(0), Fraction('59.51'))[2] == Fraction('30.6'), 'without fps: summed seconds'
 
 
 def test_trim_and_insert_keep_anchored_material_on_its_picture(work):

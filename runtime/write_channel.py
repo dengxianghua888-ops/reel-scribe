@@ -762,6 +762,7 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
             new_clips.append({**clip, 'id': part_id, 'start': _out(a), 'end': _out(b)})
         renamed[clip['id']] = (ids_here, parts, _f(clip['start']), _f(clip['end']))
     doc['plan']['clips'] = new_clips
+    fps = _fps(doc)
     for cid, cue in doc['captions'].items():
         if cue['clip_id'] not in renamed:
             continue
@@ -769,7 +770,7 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
         a, b = start + _f(cue['start']), start + _f(cue['end'])
         if b > end:
             raise Rejection('CAPTION_SPANS_CLIPS', ['captions.' + cid], ['先把这条字幕改短，让它落在一段里'])
-        placed = _place(parts, a, b)
+        placed = _place(parts, a, b, fps)
         if placed is None:
             raise Rejection('CAPTION_IN_REMOVED_REGION', ['captions.' + cid],
                             ['这条字幕只覆盖被删的词：先用 edit_caption 移到保留的部分，或请用户确认删除字幕'])
@@ -791,7 +792,6 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
             raise Rejection('AUDIO_ANCHOR_IN_REMOVED_REGION', ['audio_tracks.' + aid], ['先把这条声音改挂到保留的部分'])
         k, rel_a, _ = placed
         track.update(anchor_clip_id=part_ids[k], offset=_out(rel_a))
-    fps = _fps(doc)
     for lid, layer in doc.get('visual_layers', {}).items():
         if layer.get('anchor_clip_id') not in renamed:
             continue
@@ -801,7 +801,7 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
         if not start <= a < end:
             raise Rejection('VISUAL_LAYER_OUTSIDE_ANCHOR', ['visual_layers.' + lid],
                             ['先把这个图层改挂到它开始所在的片段，再删'])
-        placed = _place(parts, a, min(b, end))
+        placed = _place(parts, a, min(b, end), fps)
         if placed is None or not any(x <= a < y for x, y in parts):
             raise Rejection('VISUAL_LAYER_IN_REMOVED_REGION', ['visual_layers.' + lid],
                             ['这个图层开始处的画面被删了：先把它移到保留的部分，或请用户确认删除它'])
@@ -819,10 +819,14 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
     return renamed
 
 
-def _place(parts, a, b):
+def _place(parts, a, b, fps=None):
     """Map a source interval inside one clip onto its kept parts: (part index, start, end) with
-    start relative to that part and end on the joined timeline; None when nothing remains."""
+    start relative to that part and end on the joined timeline; None when nothing remains. With fps, each
+    part before the end lasts the whole number of output frames the renderer gives it (normalize_plan), so
+    an end in a later part lands on the same picture as before the cut."""
     lengths = [y - x for x, y in parts]
+    if fps is not None:
+        lengths = [Fraction(round(length * fps)) / fps for length in lengths]
     start_k = next((k for k, (x, y) in enumerate(parts) if a < y), None)
     if start_k is None:
         return None

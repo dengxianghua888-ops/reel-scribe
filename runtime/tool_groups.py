@@ -942,13 +942,17 @@ def list_skills(root, tier='drilldown'):
 
 # ---------------------------------------------------------------- MCP surface
 
-def _annotations(access):
+def _annotations(access, keyed=False):
+    """MCP hints. A read is idempotent. A write or proposal is idempotent only when the caller must name it with a
+    stable edit_id (edit_commit, edit_discard): the channel replays a recorded edit_id, but a call that omits it
+    gets a fresh one, so repeating edit_apply insert or add_component would add the content twice."""
     return {'readOnlyHint': access == 'read', 'destructiveHint': False,
-            'idempotentHint': access in ('read', 'write', 'propose'), 'openWorldHint': False}
+            'idempotentHint': access == 'read' or (keyed and access in ('write', 'propose')), 'openWorldHint': False}
 
 
 def _spec(spec):
-    return {'name': spec['name'], 'description': spec['summary'], 'annotations': _annotations(spec['access']),
+    keyed = 'edit_id' in spec['schema'].get('required', [])
+    return {'name': spec['name'], 'description': spec['summary'], 'annotations': _annotations(spec['access'], keyed),
             'inputSchema': spec['schema']}
 
 

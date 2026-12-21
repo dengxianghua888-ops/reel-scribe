@@ -68,10 +68,18 @@ def test_composite_lists_the_planned_groups_and_entries():
     names = {s['name'] for s in groups.listed_specs('composite')}
     assert {n.split('_')[0] for n in names} == {'work', 'edit', 'render', 'review', 'media', 'transcript', 'style', 'guide'}
     assert {'edit_replace_same_length', 'work_undo_edit', 'edit_propose', 'edit_commit'} <= names
-    # Read tools never advertise writes; write tools are idempotent through edit_id.
-    for spec in groups.listed_specs('composite'):
-        access = groups.OPS[spec['name']]['access']
-        assert spec['annotations']['readOnlyHint'] is (access == 'read')
+    # Read tools never advertise writes. A write is idempotent only when the caller must give its edit_id: a call
+    # without one gets a fresh id, so repeating edit_apply insert or add_component adds the content again.
+    for tier in ('composite', 'drilldown'):
+        for spec in groups.listed_specs(tier):
+            if spec['name'] in ('describe', 'invoke'):
+                continue
+            op = groups.OPS[spec['name']]
+            assert spec['annotations']['readOnlyHint'] is (op['access'] == 'read')
+            keyed = 'edit_id' in op['schema']['required']
+            assert spec['annotations']['idempotentHint'] is (op['access'] == 'read' or keyed), spec['name']
+    hints = {s['name']: s['annotations']['idempotentHint'] for s in groups.listed_specs('composite')}
+    assert hints['edit_commit'] and not hints['edit_apply'] and not hints['edit_propose'] and not hints['work_undo_edit']
 
 
 def test_describe_drills_down_to_every_operation():
