@@ -8,10 +8,11 @@
   - A5 内容检查 `runtime/content_checks.py`：冻结区间、字幕排版（含 libass 实际字形的安全区与命名保护区域）、闪帧与计划外黑帧、偏色、剪点爆音、音画错位、整体响度、剪在词中、必留原句、保留文本、高光时长与峰值覆盖、卡点比例；每项为通过、失败、不适用或带原因的未运行。`local-revision` 与新增的 `produce` 验收配置把 A5 设为阻断，快路径仍不运行 A5；检出率不达标的检查可由配置降为观察；
   - A6 扩展到内容类声明：“没有闪帧”“音画同步”“冻结部分没变”等必须有对应的 A5 检查运行并通过，响度与时长数字必须与测量一致，降为观察的检查不能被声称为干净，未运行项必须写出；
   - 缺陷注入 `scripts/inject_defects.py`：10 类缺陷在合成口播上逐类注入，另做 4 种干净对照，统计每类检出率与每项检查的误报率；精简结果入库 `evals/acceptance/defect-calibration.json`；
-  - 数值黄金基线 `scripts/check_golden.py` 与 `evals/golden/numeric-baseline.json`：渲染时钟、渲染色彩、LUT 读回与字幕排版共 26 个统计量，按容差比对，不逐像素比较；CI 在 FFmpeg 6.1 与 7.1 两个版本上各跑一次；
+  - 数值黄金基线 `scripts/check_golden.py` 与 `evals/golden/numeric-baseline.json`：渲染时钟、渲染色彩、LUT 读回与字幕排版共 26 个统计量，按容差比对，不逐像素比较；CI 在 FFmpeg 6.1、7.1 与 8.0 三个版本上各跑一次，每条腿先核对自己运行的版本；
   - 合成端到端任务集 `scripts/run_acceptance_tasks.py`：口播清理、局部修订、快路径、高光、字幕五个场景 12 个任务（含 3 个必须判为失败的反例），答案由程序从生成器的真值给出，每个任务跑 3 次报 pass@3 与 pass^3；
   - 计划执行器：A5 门没有任何检查适用时记为不适用、不中断执行；门失败信息只列出失败、矛盾或未核实的行；局部修订计划的 A5 在提交前对候选预览运行；`work-version` 的 `set-protection` 补成功路径测试；
-  - CI 新增 `standard-acceptance` 与 `golden-baselines`（FFmpeg 6.1／7.1 矩阵）两个作业，`vertical-slice` 改用含 numpy 与 Pillow 的锁定依赖。
+  - CI 新增 `standard-acceptance`（固定在 Ubuntu 24.04，即校准所用的 FFmpeg 6.1）与 `golden-baselines`（FFmpeg 6.1／7.1／8.0 矩阵）两个作业，`vertical-slice` 改用含 numpy 与 Pillow 的锁定依赖；
+  - 缺陷注入的“空重编码”对照在 FFmpeg 7.1 与 8.0 上会被插入一次色彩范围转换（亮度 31–205 变成 4–238），造成干净样本误报；现在给原始帧标明 BT.709 限定范围：本机 6.1（apt）与 7.1、8.0（conda-forge）编出的画面解码后逐字节相同，6.1 上与修复前也逐字节相同。
 
 - 内核与契约（[路线图第 4 批](docs/architecture-v3/10-roadmap.md)，工程方案第二轮）：
   - 运行时内核拆分：`editing_runtime.py` 只留 `run()`、命令行与派发（1582 行降到 187 行），通用部分移入 `contract_core`、`process_core`、`media_tools`、`timeline_render`、`caption_core`，三个媒体操作移入 `media_ops`；内核不导入任何操作模块，原导入路径经重新导出保持可用；

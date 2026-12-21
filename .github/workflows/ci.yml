@@ -166,8 +166,9 @@ jobs:
           if-no-files-found: warn
   standard-acceptance:
     # Roadmap batch 5: A5 content checks calibrated by defect injection on a synthetic talk. A smoke of
-    # four seeded samples here; the 50-sample release measurement is in evals/acceptance/.
-    runs-on: ubuntu-latest
+    # four seeded samples here; the 50-sample release measurement is in evals/acceptance/. Pinned to the
+    # image whose apt FFmpeg (6.1) the calibration ran with; ubuntu-latest moved to 26.04 / FFmpeg 8.0.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -179,13 +180,14 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/apt-archives
-          key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
+          key: apt-ubuntu-24.04-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools
         run: |
           mkdir -p ~/apt-archives/partial
           sudo apt-get update
           sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
           sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+          ffmpeg -hide_banner -version | head -1
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/acceptance-requirements.txt
       - name: Calibration summary, golden comparison and acceptance task tests
@@ -215,12 +217,24 @@ jobs:
           if-no-files-found: warn
   golden-baselines:
     # Engineering review 4.3: statistics (frame counts, durations, ΔE2000, caption boxes and line breaks)
-    # against evals/golden/numeric-baseline.json, recorded with the apt FFmpeg 6.1; must also hold on 7.1.
-    runs-on: ubuntu-latest
+    # against evals/golden/numeric-baseline.json, recorded with the apt FFmpeg 6.1; must also hold on 7.1
+    # and 8.0. Each leg names its runner image and checks it really runs the FFmpeg it is named for, so an
+    # image update cannot silently change what a leg measures.
+    name: golden-baselines (${{ matrix.ffmpeg }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        ffmpeg: ["6.1-apt", "7.1-conda-forge"]
+        include:
+          - ffmpeg: "6.1-apt"
+            os: ubuntu-24.04
+            expect: "ffmpeg version 6.1."
+          - ffmpeg: "7.1-conda-forge"
+            os: ubuntu-24.04
+            expect: "ffmpeg version 7.1."
+          - ffmpeg: "8.0-apt"
+            os: ubuntu-26.04
+            expect: "ffmpeg version 8.0."
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -234,7 +248,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/apt-archives
-          key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
+          key: apt-${{ matrix.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools (fonts and fc-query for every leg)
         run: |
           mkdir -p ~/apt-archives/partial
@@ -257,6 +271,11 @@ jobs:
           echo "EDITING_FFMPEG=${RUNNER_TEMP}/ffmpeg-7.1/bin/ffmpeg" >> "$GITHUB_ENV"
           echo "EDITING_FFPROBE=${RUNNER_TEMP}/ffmpeg-7.1/bin/ffprobe" >> "$GITHUB_ENV"
           "${RUNNER_TEMP}/ffmpeg-7.1/bin/ffmpeg" -hide_banner -version | head -1
+      - name: Check that this leg runs the FFmpeg it is named for
+        run: |
+          found="$("${EDITING_FFMPEG:-ffmpeg}" -hide_banner -version | head -1)"
+          echo "$found"
+          case "$found" in "${{ matrix.expect }}"*) ;; *) echo "expected: ${{ matrix.expect }}"; exit 1 ;; esac
       - name: Compare statistics with the stored baseline
         env:
           PYTHONDONTWRITEBYTECODE: "1"

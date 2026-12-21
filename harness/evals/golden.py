@@ -20,7 +20,7 @@ caption-layout  four cues (short CJK, CJK with explicit line breaks, wrapping   
 ==============  ==============================================================  =====================
 
 ``measure`` runs every case; ``compare`` checks a measurement against the stored baseline and its
-tolerances. One baseline holds for every FFmpeg in the CI matrix (6.1 and 7.1); the tolerances are
+tolerances. One baseline holds for every FFmpeg in the CI matrix (6.1, 7.1 and 8.0); the tolerances are
 written next to each value and a change to them is a reviewed change to this file's baseline.
 Nothing here says whether a picture or caption looks right; it says the numbers did not move.
 """

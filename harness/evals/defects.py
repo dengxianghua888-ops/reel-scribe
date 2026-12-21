@@ -138,11 +138,14 @@ def rewrite_video(tools, source, target, change=None):
         change(data, w, h)
     staged = Path(target).with_suffix(".yuv")
     staged.write_bytes(data.tobytes())
+    # The raw frames are tagged as what they are (BT.709, limited range). Untagged, FFmpeg 7.1 and 8.0
+    # insert a range conversion to reach the tagged output and the "null" copy gains contrast
+    # (luma 31–205 became 4–238 on 8.0); 6.1 converted nothing, so its output is byte-identical.
+    tags = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]
     try:
-        tools.ff(["-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-r", str(a5_fixture.FPS), "-i", str(staged),
-                  "-i", str(source), "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-crf", "18", "-preset", "medium",
-                  "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
-                  "-color_range", "tv", "-c:a", "copy", str(target)])
+        tools.ff(["-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-r", str(a5_fixture.FPS), *tags,
+                  "-i", str(staged), "-i", str(source), "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-crf", "18",
+                  "-preset", "medium", "-pix_fmt", "yuv420p", *tags, "-c:a", "copy", str(target)])
     finally:
         staged.unlink()
     return target
