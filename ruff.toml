@@ -10,3 +10,5 @@ target-version = "py311"
 
 [format]
 quote-style = "preserve"
+# Python only: code blocks in Markdown documents stay as written.
+exclude = ["*.md"]
