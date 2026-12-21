@@ -90,12 +90,7 @@ def build(rendered_path, storyboard_path, O, *, ack_lossy_review=False):
     )
     require(render["sources"] == upstream["sources"], "UPSTREAM_SOURCE_MISMATCH")
     clean = lambda rows: [
-        {
-            k: v
-            for k, v in x.items()
-            if k not in ("rendered_file", "rendered_duration_sec", "status")
-        }
-        for x in rows
+        {k: v for k, v in x.items() if k not in ("rendered_file", "rendered_duration_sec", "status")} for x in rows
     ]
     require(
         clean(render["segments"]) == clean(upstream["segments"]),
@@ -104,11 +99,7 @@ def build(rendered_path, storyboard_path, O, *, ack_lossy_review=False):
     sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
     expected = render["output"]["final_fingerprint"]
     require(sha(source) == expected, "RENDER_SHA_MISMATCH")
-    probe = json.loads(
-        subprocess.check_output(
-            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(source)]
-        )
-    )
+    probe = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(source)]))
     v = next(s for s in probe["streams"] if s["codec_type"] == "video")
     a = next(s for s in probe["streams"] if s["codec_type"] == "audio")
     rate = Fraction(v["avg_frame_rate"])
@@ -119,9 +110,7 @@ def build(rendered_path, storyboard_path, O, *, ack_lossy_review=False):
     require(Fraction(a["duration"]) <= duration, "AUDIO_HEADER_EXCEEDS_TARGET")
     input_facts = collect_media_facts(
         {
-            "sources": [
-                {"source_id": "input", "path": str(source), "fingerprint": expected}
-            ],
+            "sources": [{"source_id": "input", "path": str(source), "fingerprint": expected}],
             "segments": [],
         }
     )["input"]
@@ -170,8 +159,7 @@ def build(rendered_path, storyboard_path, O, *, ack_lossy_review=False):
     )
     require(sha(source) == expected, "SOURCE_CHANGED_DURING_DERIVATION")
     require(
-        rendered_path.read_bytes() == rendered_bytes
-        and storyboard_path.read_bytes() == source_bytes,
+        rendered_path.read_bytes() == rendered_bytes and storyboard_path.read_bytes() == source_bytes,
         "STORYBOARD_CHANGED_DURING_DERIVATION",
     )
     pcm_evidence = verify_pcm_prefix(original_pcm, decode_pcm(media))
@@ -237,8 +225,7 @@ def build(rendered_path, storyboard_path, O, *, ack_lossy_review=False):
     facts = collect_media_facts(sb)
     (O / "facts.json").write_text(json.dumps(facts, indent=2))
     require(
-        facts["baked"]["frame_count"] == target
-        and facts["baked"]["duration_samples"] == int(duration * 48000),
+        facts["baked"]["frame_count"] == target and facts["baked"]["duration_samples"] == int(duration * 48000),
         "DERIVATIVE_CLOCK_MISMATCH",
     )
     result = export_frozen_storyboard(

@@ -11,6 +11,7 @@ Blender: -b --disable-autoexec PROJECT --python-exit-code 1 --python THIS -- app
 Blender: -b --disable-autoexec PROJECT --python-exit-code 1 --python THIS -- read INTERPRETATION NEW.json
 No rendering, publication, GUI acceptance or cut changes; the opened project is never saved over.
 """
+
 import hashlib
 import json
 import math
@@ -50,7 +51,10 @@ def unique(pairs):
 
 
 def number(value, name):
-    require(not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value), 'INVALID_NUMBER: ' + name)
+    require(
+        not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value),
+        'INVALID_NUMBER: ' + name,
+    )
     return float(value)
 
 
@@ -65,7 +69,9 @@ def canonical(value):
 
 def valid_id(value):
     """color-grade-compile's id rule: non-blank, at most 120 characters, no quote, newline or '#'."""
-    return isinstance(value, str) and bool(value.strip()) and len(value) <= 120 and not set(value) & {'"', '\n', '\r', '#'}
+    return (
+        isinstance(value, str) and bool(value.strip()) and len(value) <= 120 and not set(value) & {'"', '\n', '\r', '#'}
+    )
 
 
 def grade_id_for(strip_id):
@@ -76,8 +82,12 @@ def grade_id_for(strip_id):
 
 def validate_grade(grade):
     """A color-grade/1 grade Color Balance can carry exactly; returns its cdl op."""
-    require(isinstance(grade, dict) and set(grade) <= {'schema', 'id', 'interpretation', 'ops', 'strength'}
-            and {'schema', 'id', 'interpretation', 'ops'} <= set(grade), 'GRADE_FIELDS_INVALID')
+    require(
+        isinstance(grade, dict)
+        and set(grade) <= {'schema', 'id', 'interpretation', 'ops', 'strength'}
+        and {'schema', 'id', 'interpretation', 'ops'} <= set(grade),
+        'GRADE_FIELDS_INVALID',
+    )
     require(grade['schema'] == 'color-grade/1', 'GRADE_SCHEMA_UNSUPPORTED')
     require(valid_id(grade['id']), 'GRADE_ID_INVALID')
     require(grade['interpretation'] in INTERPRETATIONS, 'GRADE_INTERPRETATION_UNSUPPORTED')
@@ -87,16 +97,23 @@ def validate_grade(grade):
     ops = grade['ops']
     require(isinstance(ops, list), 'GRADE_OPS_INVALID')
     if len(ops) != 1 or not isinstance(ops[0], dict) or ops[0].get('type') != 'cdl':
-        reasons.append('Color Balance carries exactly one ASC CDL op; got %s'
-                       % [op.get('type') if isinstance(op, dict) else None for op in ops])
+        reasons.append(
+            'Color Balance carries exactly one ASC CDL op; got %s'
+            % [op.get('type') if isinstance(op, dict) else None for op in ops]
+        )
     else:
         op = ops[0]
         require(set(op) == {'type', 'slope', 'offset', 'power', 'saturation'}, 'CDL_FIELDS_INVALID')
         if number(op['saturation'], 'saturation') != 1:
             reasons.append('Color Balance has no saturation stage')
     require(not reasons, 'BLENDER_GRADE_NOT_REPRESENTABLE: ' + '; '.join(reasons))
-    op = {'type': 'cdl', 'slope': triple(ops[0]['slope'], 'slope'), 'offset': triple(ops[0]['offset'], 'offset'),
-          'power': triple(ops[0]['power'], 'power'), 'saturation': 1.0}
+    op = {
+        'type': 'cdl',
+        'slope': triple(ops[0]['slope'], 'slope'),
+        'offset': triple(ops[0]['offset'], 'offset'),
+        'power': triple(ops[0]['power'], 'power'),
+        'saturation': 1.0,
+    }
     for name, (low, high) in LIMITS.items():
         require(all(low <= v <= high for v in op[name]), 'VALUE_OUT_OF_RANGE: ' + name)
     return op
@@ -109,13 +126,23 @@ def grade_to_settings(grade):
     value (for example an offset of 4e-8 stores as exactly 1, so the offset disappears).
     """
     op = validate_grade(grade)
-    settings = {'correction_method': 'OFFSET_POWER_SLOPE', 'slope': op['slope'], 'offset': [v + 1 for v in op['offset']],
-                'power': [1 / v for v in op['power']], 'invert_slope': False, 'invert_offset': False,
-                'invert_power': False, 'color_multiply': 1.0}
+    settings = {
+        'correction_method': 'OFFSET_POWER_SLOPE',
+        'slope': op['slope'],
+        'offset': [v + 1 for v in op['offset']],
+        'power': [1 / v for v in op['power']],
+        'invert_slope': False,
+        'invert_offset': False,
+        'invert_power': False,
+        'color_multiply': 1.0,
+    }
     stored = {k: [f32(v) for v in value] if isinstance(value, list) else value for k, value in settings.items()}
     difference = output_difference(op, stored)
-    require(difference <= OUTPUT_TOLERANCE, 'BLENDER_STORAGE_CHANGES_GRADE: float32 storage changes the output by up to '
-            '%.3g (limit %.3g, half a 10-bit code value)' % (difference, OUTPUT_TOLERANCE))
+    require(
+        difference <= OUTPUT_TOLERANCE,
+        'BLENDER_STORAGE_CHANGES_GRADE: float32 storage changes the output by up to '
+        '%.3g (limit %.3g, half a 10-bit code value)' % (difference, OUTPUT_TOLERANCE),
+    )
     return settings
 
 
@@ -128,7 +155,7 @@ def _threshold_levels(thresholds):
     """Integer code levels of LEVEL_DEPTHS within THRESHOLD_WINDOW of the given inputs."""
     levels = set()
     for depth in LEVEL_DEPTHS:
-        n = 2 ** depth - 1
+        n = 2**depth - 1
         for t in thresholds:
             if -THRESHOLD_WINDOW <= t <= 1 + THRESHOLD_WINDOW:
                 low, high = math.floor((t - THRESHOLD_WINDOW) * n), math.ceil((t + THRESHOLD_WINDOW) * n)
@@ -182,8 +209,10 @@ def effective_cdl(settings, snap=False):
     as 0.01999998); applying the read-back value again stores the identical float32.
     """
     method = settings['correction_method']
-    require(abs(number(settings['color_multiply'], 'color_multiply') - 1) <= TOLERANCE,
-            'BLENDER_SETTING_NOT_REPRESENTABLE: color_multiply scales after the power stage')
+    require(
+        abs(number(settings['color_multiply'], 'color_multiply') - 1) <= TOLERANCE,
+        'BLENDER_SETTING_NOT_REPRESENTABLE: color_multiply scales after the power stage',
+    )
     slope, offset, power = [], [], []
     for c in range(3):
         if method == 'OFFSET_POWER_SLOPE':
@@ -207,7 +236,9 @@ def effective_cdl(settings, snap=False):
             s, o, p = lift * gain, (1 - lift) * gain, gamma
         if snap:
             s, o, p = (_shortest(v, lambda x, t=v: f32(x) == f32(t)) for v in (s, o, p))
-        slope.append(s); offset.append(o); power.append(p)
+        slope.append(s)
+        offset.append(o)
+        power.append(p)
     return slope, offset, power
 
 
@@ -231,6 +262,7 @@ def blender_reference(settings, x):
 
 # --- host side --------------------------------------------------------------------------
 
+
 def series(bpy):
     version = tuple(bpy.app.version)
     require(version[:2] in SUPPORTED_SERIES, 'HOST_VERSION_UNSUPPORTED: %s' % (version,))
@@ -244,9 +276,15 @@ def scene_strips(bpy):
     require(scene.get('reel_adapter') == 'experimental-blender-cut/1', 'HOST_ADAPTER_BINDING')
     # Keyframed modifier values would change the grade over time; the bridge reads one static grade.
     require(not scene.animation_data, 'HOST_ANIMATION_UNSUPPORTED')
-    require(scene.sequencer_colorspace_settings.name == 'sRGB' and scene.view_settings.view_transform == 'Standard'
-            and scene.view_settings.look == 'None' and scene.view_settings.exposure == 0
-            and scene.view_settings.gamma == 1 and not scene.view_settings.use_curve_mapping, 'HOST_COLOR_PROCESSING')
+    require(
+        scene.sequencer_colorspace_settings.name == 'sRGB'
+        and scene.view_settings.view_transform == 'Standard'
+        and scene.view_settings.look == 'None'
+        and scene.view_settings.exposure == 0
+        and scene.view_settings.gamma == 1
+        and not scene.view_settings.use_curve_mapping,
+        'HOST_COLOR_PROCESSING',
+    )
     seq = scene.sequence_editor
     require(seq is not None, 'HOST_SEQUENCE_REQUIRED')
     strips = {}
@@ -266,14 +304,20 @@ def scene_strips(bpy):
 def modifier_settings(modifier):
     cb = modifier.color_balance
     keys = ('lift', 'gamma', 'gain', 'slope', 'offset', 'power')
-    return {'correction_method': cb.correction_method, **{k: [float(v) for v in getattr(cb, k)] for k in keys},
-            **{'invert_' + k: bool(getattr(cb, 'invert_' + k)) for k in keys}, 'color_multiply': float(modifier.color_multiply)}
+    return {
+        'correction_method': cb.correction_method,
+        **{k: [float(v) for v in getattr(cb, k)] for k in keys},
+        **{'invert_' + k: bool(getattr(cb, 'invert_' + k)) for k in keys},
+        'color_multiply': float(modifier.color_multiply),
+    }
 
 
 def _plain_modifier(modifier, sid):
     require(modifier.type == 'COLOR_BALANCE', 'HOST_MODIFIER_UNSUPPORTED: %s %s' % (sid, modifier.type))
     require(not modifier.mute and getattr(modifier, 'enable', True), 'HOST_MODIFIER_DISABLED: ' + sid)
-    require(modifier.input_mask_strip is None and modifier.input_mask_id is None, 'HOST_MODIFIER_MASK_UNSUPPORTED: ' + sid)
+    require(
+        modifier.input_mask_strip is None and modifier.input_mask_id is None, 'HOST_MODIFIER_MASK_UNSUPPORTED: ' + sid
+    )
 
 
 def read_grades(bpy, interpretation):
@@ -286,19 +330,32 @@ def read_grades(bpy, interpretation):
         require(len(mods) == 1, 'HOST_MODIFIER_STACK_UNSUPPORTED: ' + sid)
         _plain_modifier(mods[0], sid)
         settings = modifier_settings(mods[0])
-        rows[sid] = {'mode': settings['correction_method'], 'blender_settings': settings,
-                     'grade': settings_to_grade(settings, grade_id_for(sid), interpretation)}
-    return {'schema': SCHEMA, 'direction': 'read', 'host_version': list(version), 'interpretation': interpretation,
-            'grades': rows, 'ungraded_strips': sorted(set(strips) - set(rows)),
-            'limits': ['Only Color Balance modifiers are read; any other modifier, a stack or a mask is rejected.',
-                       'Grades describe the strip code values in the sRGB sequencer space; no render is checked here.']}
+        rows[sid] = {
+            'mode': settings['correction_method'],
+            'blender_settings': settings,
+            'grade': settings_to_grade(settings, grade_id_for(sid), interpretation),
+        }
+    return {
+        'schema': SCHEMA,
+        'direction': 'read',
+        'host_version': list(version),
+        'interpretation': interpretation,
+        'grades': rows,
+        'ungraded_strips': sorted(set(strips) - set(rows)),
+        'limits': [
+            'Only Color Balance modifiers are read; any other modifier, a stack or a mask is rejected.',
+            'Grades describe the strip code values in the sRGB sequencer space; no render is checked here.',
+        ],
+    }
 
 
 def read_assignments(path):
     raw = Path(path).read_bytes()
     data = json.loads(raw, object_pairs_hook=unique)
-    require(isinstance(data, dict) and set(data) == {'schema', 'grades'} and data['schema'] == ASSIGNMENTS_SCHEMA,
-            'ASSIGNMENTS_SCHEMA_UNSUPPORTED')
+    require(
+        isinstance(data, dict) and set(data) == {'schema', 'grades'} and data['schema'] == ASSIGNMENTS_SCHEMA,
+        'ASSIGNMENTS_SCHEMA_UNSUPPORTED',
+    )
     require(isinstance(data['grades'], dict) and data['grades'], 'ASSIGNMENTS_EMPTY')
     return data['grades'], hashlib.sha256(raw).hexdigest()
 
@@ -306,8 +363,10 @@ def read_assignments(path):
 def apply_grades(bpy, grades, output):
     """Validate every grade and strip before the first host change, then save a new project."""
     output = Path(output).absolute()
-    require(output.suffix == '.blend' and output.parent.is_dir() and not output.exists() and not output.is_symlink(),
-            'OUTPUT_UNSAFE_OR_EXISTS')
+    require(
+        output.suffix == '.blend' and output.parent.is_dir() and not output.exists() and not output.is_symlink(),
+        'OUTPUT_UNSAFE_OR_EXISTS',
+    )
     version, strips = scene_strips(bpy)
     planned = {}
     for sid, grade in grades.items():
@@ -332,9 +391,17 @@ def apply_grades(bpy, grades, output):
         rows[sid] = {'grade_id': grades[sid]['id'], 'blender_settings': stored, 'max_output_difference': difference}
     require(not output.exists(), 'OUTPUT_EXISTS')
     bpy.ops.wm.save_as_mainfile(filepath=str(output), check_existing=True, copy=True)
-    return {'schema': SCHEMA, 'direction': 'apply', 'host_version': list(version), 'output': str(output),
-            'strips': rows, 'limits': ['Saved as a copy; the opened project is unchanged on disk.',
-                                       'No render is checked here; see the contract for the verified host runs.']}
+    return {
+        'schema': SCHEMA,
+        'direction': 'apply',
+        'host_version': list(version),
+        'output': str(output),
+        'strips': rows,
+        'limits': [
+            'Saved as a copy; the opened project is unchanged on disk.',
+            'No render is checked here; see the contract for the verified host runs.',
+        ],
+    }
 
 
 def main(argv, bpy):
@@ -356,4 +423,5 @@ def main(argv, bpy):
 
 if __name__ == '__main__':
     import bpy
-    main(sys.argv[sys.argv.index('--') + 1:], bpy)
+
+    main(sys.argv[sys.argv.index('--') + 1 :], bpy)
