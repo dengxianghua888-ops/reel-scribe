@@ -420,11 +420,15 @@ def _clip_set(body, order):
     return ids if all(x in order for x in ids) else None
 
 
-def timeline_spans(doc):
-    """{clip id: (start, end)} in timeline seconds as exact fractions, and the total length."""
+def timeline_spans(doc, rendered=False):
+    """{clip id: (start, end)} in timeline seconds as exact fractions, and the total length. With rendered=True each
+    clip lasts the whole number of output frames the renderer gives it (editing_runtime.normalize_plan)."""
+    fps = _f(doc['plan']['fps']) if rendered and doc['plan'].get('fps') is not None else None
     spans, position = {}, Fraction(0)
     for clip in doc['plan']['clips']:
         length = (_f(clip['end']) - _f(clip['start'])) / _f(clip.get('speed', 1))
+        if fps is not None:
+            length = Fraction(round(length * fps)) / fps
         spans[clip['id']] = (position, position + length)
         position += length
     return spans, position
@@ -439,6 +443,10 @@ def frozen_conflicts(head, candidate, refs):
     after_order = [c['id'] for c in candidate['plan']['clips']]
     old_spans, old_total = timeline_spans(head)
     new_spans, new_total = timeline_spans(candidate)
+    # Frozen timing holds both in exact source time and in rendered frames: cuts with the same summed length can
+    # round to a different number of frames, and the picture after them moves.
+    old_frames, old_rendered = timeline_spans(head, rendered=True)
+    new_frames, new_rendered = timeline_spans(candidate, rendered=True)
     checks, conflicts, unknown = [], [], []
     for ref in refs:
         found = []
@@ -447,6 +455,8 @@ def frozen_conflicts(head, candidate, refs):
         if ref == 'duration':
             if old_total != new_total:
                 found = [f'duration:{_out(old_total)}->{_out(new_total)}']
+            elif old_rendered != new_rendered:
+                found = [f'duration:{_out(old_rendered)}->{_out(new_rendered)}']
             checks.append({'name': 'frozen:' + ref, 'status': 'fail' if found else 'pass',
                            **({'detail': '、'.join(found)} if found else {})})
             conflicts += found
@@ -456,7 +466,8 @@ def frozen_conflicts(head, candidate, refs):
             if ids is None:
                 unknown.append(ref)
                 continue
-            found = [f'positions.{cid}' for cid in ids if new_spans.get(cid) != old_spans[cid]]
+            found = [f'positions.{cid}' for cid in ids
+                     if new_spans.get(cid) != old_spans[cid] or new_frames.get(cid) != old_frames[cid]]
             checks.append({'name': 'frozen:' + ref, 'status': 'fail' if found else 'pass',
                            **({'detail': '、'.join(found)} if found else {})})
             conflicts += found
@@ -595,6 +606,31 @@ def _load_transcript(store, ref, tools):
     return document
 
 
+BOUNDARY_METHODS = ('waveform-review', 'listening-review', 'alignment-review')
+
+
+def _boundary_check(store, evidence):
+    """The boundary-evidence check of a cut. Without evidence it is not run. With evidence, the review record must be
+    the file it names (path, relative to the store's folder or absolute, and SHA-256); it then passes on that identity
+    only, never in place of listening to the join."""
+    if evidence is None:
+        return {'name': 'boundary-evidence', 'status': 'not-run', 'detail': '接点没有波形或听检记录；交付前需听检'}
+    artifact = evidence.get('artifact') if isinstance(evidence, dict) else None
+    if not (isinstance(evidence, dict) and set(evidence) == {'method', 'artifact'} and evidence['method'] in BOUNDARY_METHODS
+            and isinstance(artifact, dict) and set(artifact) == {'path', 'sha256'} and isinstance(artifact['path'], str)
+            and isinstance(artifact['sha256'], str) and VERSION.fullmatch(artifact['sha256'])):
+        raise Rejection('INTENT_INVALID', ['params.boundary_evidence 需要 method 与 artifact{path, sha256}'])
+    path = Path(artifact['path'])
+    if not path.is_absolute() and store is not None:
+        path = Path(store).parent / path
+    if not path.is_file():
+        raise Rejection('BOUNDARY_EVIDENCE_MISSING', [artifact['path']],
+                        ['核对波形或听检记录的路径', '去掉 boundary_evidence，接点按未听检处理'])
+    if runtime.sha256(path) != artifact['sha256']:
+        raise Rejection('BOUNDARY_EVIDENCE_HASH_MISMATCH', [artifact['path']], ['记录文件已变化，重新读取后重提'])
+    return {'name': 'boundary-evidence', 'status': 'pass', 'detail': evidence['method'] + '；只核对了记录文件身份，未代替听检'}
+
+
 def _word_setup(doc, p, transcript):
     words = transcript['words']
     by_id = {w['id']: w for w in words}
@@ -618,7 +654,7 @@ def _covered(doc, transcript, word):
     return any(sources[c['source_id']]['sha256'] == sha and _contains(c, word) for c in doc['plan']['clips'])
 
 
-def _trim_words(doc, p, transcript, digest):
+def _trim_words(doc, p, transcript, digest, store=None):
     """Cut each run of removed words out of its clip, midway in the pauses on both sides.
 
     A cut needs one frame of room between it and every kept word on each side, so frame
@@ -696,15 +732,7 @@ def _trim_words(doc, p, transcript, digest):
     if tight:
         raise Rejection('JOIN_TOO_TIGHT', tight, ['连同相邻的词一起删，让切点落在更长的停顿里', '保留这个词', '换一遍 take'])
     renamed = _cut_clips(doc, rebuilt, order, {by_id[w]['text'].strip() for w in ids}, extra_checks)
-    evidence = p.get('boundary_evidence')
-    if evidence is None:
-        extra_checks.append({'name': 'boundary-evidence', 'status': 'not-run', 'detail': '接点没有波形或听检记录；交付前需听检'})
-    else:
-        if not (isinstance(evidence, dict) and set(evidence) == {'method', 'artifact'}
-                and evidence['method'] in ('waveform-review', 'listening-review', 'alignment-review')):
-            raise Rejection('INTENT_INVALID', ['params.boundary_evidence 需要 method 与 artifact'])
-        extra_checks.append({'name': 'boundary-evidence', 'status': 'pass',
-                             'detail': evidence['method'] + '；只核对了记录文件身份，未代替听检'})
+    extra_checks.append(_boundary_check(store, p.get('boundary_evidence')))
     footprint = sorted({cid for ids_here, *_ in renamed.values() for cid in ids_here})
     first = min(order.index(cid) for cid in renamed)
     times = [{'id': w['id'], 'start': w['start'], 'end': w['end']} for w in words if w['id'] in set(ids) | set(kept)]
@@ -812,7 +840,7 @@ def _place(parts, a, b):
     return start_k, rel_a, offset
 
 
-def _remove_ranges(doc, p, transcript):
+def _remove_ranges(doc, p, transcript, store=None):
     """Cut explicit source ranges out of their clips (e.g. a breath-policy plan). Each range lies inside
     one clip of its source and leaves at least a frame on each side; with a transcript, a range may
     not touch any word. Captions and anchored sound are re-anchored as for trim_words."""
@@ -862,15 +890,7 @@ def _remove_ranges(doc, p, transcript):
         rebuilt[index] = (clip, parts)
     checks = []
     renamed = _cut_clips(doc, rebuilt, order, set(), checks)
-    evidence = p.get('boundary_evidence')
-    if evidence is None:
-        checks.append({'name': 'boundary-evidence', 'status': 'not-run', 'detail': '接点没有波形或听检记录；交付前需听检'})
-    else:
-        if not (isinstance(evidence, dict) and set(evidence) == {'method', 'artifact'}
-                and evidence['method'] in ('waveform-review', 'listening-review', 'alignment-review')):
-            raise Rejection('INTENT_INVALID', ['params.boundary_evidence 需要 method 与 artifact'])
-        checks.append({'name': 'boundary-evidence', 'status': 'pass',
-                       'detail': evidence['method'] + '；只核对了记录文件身份，未代替听检'})
+    checks.append(_boundary_check(store, p.get('boundary_evidence')))
     footprint = sorted({cid for ids_here, *_ in renamed.values() for cid in ids_here})
     first = min(order.index(cid) for cid in renamed)
     removed = [{'source_id': r['source_id'], 'start': r['start'], 'end': r['end']} for r in ranges]
@@ -1012,12 +1032,12 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
     keep_length = op in ('set_clip', 'replace_same_length', 'mix_audio', 'edit_caption', 'reorder', 'set_caption_style')
     footprint, first, last, extra = [], None, None, {}
     if op == 'remove_ranges':
-        footprint, first, range_extra = _remove_ranges(doc, p, transcript)
+        footprint, first, range_extra = _remove_ranges(doc, p, transcript, store)
         keep_length = False
         extra.update(range_extra)
     elif op in ('trim_words', 'restore_words'):
         work = _trim_words if op == 'trim_words' else _restore_words
-        footprint, first, word_extra = (work(doc, p, transcript, digest) if op == 'trim_words' else work(doc, p, transcript))
+        footprint, first, word_extra = (work(doc, p, transcript, digest, store) if op == 'trim_words' else work(doc, p, transcript))
         keep_length = False
         extra.update(word_extra)
     elif op in STYLE_OPS:

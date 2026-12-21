@@ -398,6 +398,19 @@ def test_overlapping_commits_of_one_edit_record_one_committed_edit(work, monkeyp
     assert channel.commit(store, want['edit_id'], lease, TOOLS)['outcome'] == 'replayed'
 
 
+def test_frozen_timing_is_checked_in_rendered_frames_too():
+    """0.51 s + 0.49 s render as 13 + 12 frames at 25 fps; two 0.5 s clips as 12 + 12 (round half to even, as
+    normalize_plan rounds). The summed seconds agree, the picture after them moves one frame: frozen duration and
+    positions both catch it."""
+    def doc(lengths):
+        clips = [{'id': f'c{n}', 'source_id': 's', 'start': 0, 'end': length} for n, length in enumerate(lengths, 1)]
+        return {'plan': {'fps': '25', 'clips': clips + [{'id': 'c3', 'source_id': 's', 'start': 0, 'end': 1}]}}
+    head, candidate = doc([0.51, 0.49]), doc([0.5, 0.5])
+    checks, conflicts, unknown = channel.frozen_conflicts(head, candidate, ['duration', 'positions:c3'])
+    assert unknown == [] and conflicts == ['duration:2->1.96', 'positions.c3'], conflicts
+    assert channel.frozen_conflicts(head, doc([0.51, 0.49]), ['duration', 'positions:c3'])[1] == []
+
+
 def test_trim_and_insert_keep_anchored_material_on_its_picture(work):
     store, initial = work
     lease = channel.open_lease(store, 'test-host')['lease_id']

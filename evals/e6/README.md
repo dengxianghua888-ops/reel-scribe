@@ -18,7 +18,7 @@ R0.11 的首段（[锁文件](../materials/materials.lock.json)里的 E6 单元�
 | --- | --- | --- |
 | `locks` | 为本地转写原子写模型锁（放进模型目录）与环境锁 | `asr-model.lock.json`、环境锁 |
 | `transcribe` | `speech-transcribe-local`：faster-whisper，中文，词级时间；未经人听 | `asr/transcript.json` |
-| `prompts`、`observe` | 内容观察的提示词；`observe` 经 `--host-command` 调宿主作答，校验通过才保存，也可手工放入答案 | `observe.prompt.md`、`observations.json` |
+| `prompts`、`observe` | 内容观察的提示词；`observe` 经 `--host-command` 调宿主作答，校验通过才保存，也可手工放入答案。已有答案只在绑定的转写摘要与当前转写一致时跳过；转写重做后旧答案会重新询问并替换，`build` 遇到过期答案只让该素材失败（`OBSERVATIONS_STALE`） | `observe.prompt.md`、`observations.json` |
 | `build` | 剪辑结果、作品库、信号、人脸、画像、风格路由与分配 | `state/`（首段副本与作品库）、`profile.json`、`route.json`、`prepared.json` |
 
 ```sh

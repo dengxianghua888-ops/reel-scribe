@@ -114,3 +114,32 @@ def test_ranges_that_touch_words_or_leave_slivers_are_refused(work):
         receipt = channel.submit(store, intent(head, {'ranges': ranges, 'transcript': tref}, f'breath-bad-{n:04d}'), lease, TOOLS)
         assert receipt['outcome'] == 'rejected' and receipt['rejection']['code'] == code, (ranges, receipt.get('rejection'))
     assert channel._read(store)['version'] == head['version'], 'refusals leave the Work alone'
+
+
+def test_boundary_evidence_passes_only_for_the_record_file_it_names(work):
+    """A pass says the review record is the file named (path and digest); a missing or changed record is refused,
+    through the channel as through the tool groups, for remove_ranges and trim_words alike."""
+    store, head, info, source, transcript = work
+    lease = channel.open_lease(store, 'test')['lease_id']
+    tref = {'path': transcript.name, 'sha256': runtime.sha256(transcript)}
+    w = {x['id']: x for x in info['words']}
+    gap = [{'source_id': 's1', 'start': w['w2']['end'] + 0.05, 'end': w['w3']['start'] - 0.05}]
+    record = transcript.parent / 'review.txt'
+    record.write_text('waveform looked at around the join\n', encoding='utf-8')
+    good = {'path': record.name, 'sha256': runtime.sha256(record)}
+    cases = [({'path': '/no/such/review.wav', 'sha256': '0' * 64}, 'BOUNDARY_EVIDENCE_MISSING'),
+             ({**good, 'sha256': '0' * 64}, 'BOUNDARY_EVIDENCE_HASH_MISMATCH'),
+             ({'path': record.name}, 'INTENT_INVALID')]
+    for n, (artifact, code) in enumerate(cases):
+        evidence = {'method': 'waveform-review', 'artifact': artifact}
+        for op, params in (('remove_ranges', {'ranges': gap, 'transcript': tref}),
+                           ('trim_words', {'word_ids': ['w3'], 'transcript': tref})):
+            bad = {**intent(head, {**params, 'boundary_evidence': evidence}, f'evidence-bad-{op}-{n}'), 'op': op}
+            receipt = channel.submit(store, bad, lease, TOOLS)
+            assert receipt['outcome'] == 'rejected' and receipt['rejection']['code'] == code, (op, artifact, receipt.get('rejection'))
+    assert channel._read(store)['version'] == head['version']
+    done = channel.submit(store, intent(head, {'ranges': gap, 'transcript': tref,
+                                              'boundary_evidence': {'method': 'waveform-review', 'artifact': good}},
+                                        'evidence-good-0001'), lease, TOOLS)
+    assert done['outcome'] == 'committed', done
+    assert {'name': 'boundary-evidence', 'status': 'pass', 'detail': 'waveform-review；只核对了记录文件身份，未代替听检'} in done['checks']

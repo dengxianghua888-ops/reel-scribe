@@ -193,6 +193,21 @@ def prompt(folder):
     return Path(folder) / 'observe.prompt.md'
 
 
+def observations_current(folder):
+    """True when observations.json exists and answers the transcript now in the folder (same SHA-256). A transcript
+    redone after a media or ASR lock change leaves the old answer bound to the old text: it is not current."""
+    folder = Path(folder)
+    transcript, path = transcript_of(folder)
+    saved = folder / 'observations.json'
+    if transcript is None or not saved.is_file():
+        return False
+    try:
+        bound = json.loads(saved.read_text(encoding='utf-8')).get('transcript_sha256')
+    except (ValueError, AttributeError):
+        return False
+    return bound == _sha(path)
+
+
 def observe(folder, host_command, timeout_s=900):
     """Run the host on the prompt ({prompt_file} or {prompt} in the command, else the prompt on stdin), keep the
     raw answer and, when it validates against the transcript, observations.json."""
@@ -311,6 +326,8 @@ def prepare(entry, cache, out, tools, definition, detector=None, interval_s=1.0,
     transcript, transcript_path = transcript_of(folder)
     if transcript is None:
         raise PrepareError(f'TRANSCRIPT_MISSING: {entry["id"]}: run transcribe first')
+    if (folder / 'observations.json').is_file() and not observations_current(folder):
+        raise PrepareError(f'OBSERVATIONS_STALE: {entry["id"]}: observations.json answers another transcript; run observe again')
     media = media_path(entry, cache)
     head, cut = build_work(entry, media, transcript['words'], folder, tools, definition, allow_font_substitute)
     talk = Path(head['document']['plan']['sources']['talk']['path'])
@@ -449,8 +466,8 @@ def main(argv=None):
         report = [{'id': e['id'], 'prompt': str(prompt(out / e['id']) or 'no transcript')} for e in picked]
     elif args.command == 'observe':
         for entry in picked:
-            if (out / entry['id'] / 'observations.json').is_file() or transcript_of(out / entry['id'])[0] is None:
-                continue
+            if observations_current(out / entry['id']) or transcript_of(out / entry['id'])[0] is None:
+                continue  # a stale answer (another transcript) is asked again and replaced
             try:
                 report.append({'id': entry['id'], **observe(out / entry['id'], json.loads(args.host_command), args.timeout)})
             except (PrepareError, cs.SignalError, subprocess.TimeoutExpired) as exc:
@@ -465,7 +482,7 @@ def main(argv=None):
                                        allow_font_substitute=args.allow_font_substitute))
                 print(json.dumps({'id': entry['id'], 'assigned': records[-1]['assigned'],
                                   'signals': records[-1]['signals']}, ensure_ascii=False), flush=True)
-            except (PrepareError, arms.ArmError) as exc:
+            except (PrepareError, arms.ArmError, cs.SignalError) as exc:  # one material fails, the batch goes on
                 report.append({'id': entry['id'], 'error': str(exc)[:300]})
                 print(json.dumps(report[-1], ensure_ascii=False), flush=True)
         per_pack = summary(records, out)

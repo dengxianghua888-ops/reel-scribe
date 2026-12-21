@@ -261,6 +261,36 @@ def test_observe_runs_a_host_and_keeps_only_a_valid_answer(opening, tmp_path):
     assert not (folder / 'observations.json').exists()
 
 
+def test_observations_for_an_older_transcript_are_asked_again(opening, tmp_path, capsys):
+    """A transcript redone after a lock change keeps the folder's old observations.json: observe replaces it instead
+    of skipping, and build refuses that one material (OBSERVATIONS_STALE) without stopping the batch."""
+    out = tmp_path / 'out'
+    shutil.copytree(opening['out'] / 'c1' / 'asr', out / 'c1' / 'asr')
+    transcript = out / 'c1' / 'asr' / 'transcript.json'
+    first = json.loads(transcript.read_text(encoding='utf-8'))['words'][0]['id']
+    old = {'schema': 'content-observations/1', 'transcript_sha256': '0' * 64, 'model_identity': 'old-host', 'observations': []}
+    (out / 'c1' / 'observations.json').write_text(json.dumps(old), encoding='utf-8')
+    assert not prepare.observations_current(out / 'c1')
+    with pytest.raises(prepare.PrepareError, match='OBSERVATIONS_STALE'):
+        prepare.prepare(opening['entry'], opening['cache'], out, opening['tools'], prepare.arms.load_definition(),
+                        detector=lambda gray: [], allow_font_substitute=True)
+    lock = tmp_path / 'lock.json'
+    lock.write_text(json.dumps({'files': [opening['entry']]}), encoding='utf-8')
+    answer = {'schema': 'content-observations/1', 'transcript_sha256': sha(transcript), 'model_identity': 'new-host',
+              'observations': [{'type': 'chapter_boundary', 'word_ids': [first], 'confidence': 0.6}]}
+    host = tmp_path / 'host.py'
+    host.write_text('import json, sys\nsys.stdin.read()\nprint(json.dumps(%s))\n' % json.dumps(answer, ensure_ascii=False),
+                    encoding='utf-8')
+    assert prepare.main(['observe', '--lock', str(lock), '--out', str(out),
+                         '--host-command', json.dumps([sys.executable, str(host)])]) == 0
+    assert json.loads((out / 'c1' / 'observations.json').read_text(encoding='utf-8'))['model_identity'] == 'new-host'
+    assert prepare.observations_current(out / 'c1')
+    capsys.readouterr()
+    assert prepare.main(['observe', '--lock', str(lock), '--out', str(out),
+                         '--host-command', json.dumps([sys.executable, '-c', 'raise SystemExit(3)'])]) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])['report'] == [], 'a current answer is kept, the host not run'
+
+
 def test_the_medium_face_is_found_in_user_font_folders(tmp_path):
     arms = prepare.arms
     (tmp_path / 'fonts').mkdir()
