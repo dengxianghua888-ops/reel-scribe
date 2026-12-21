@@ -1,4 +1,5 @@
 """Structural/engineering regressions; no real-film or semantic acceptance."""
+
 from __future__ import annotations
 
 import json
@@ -30,9 +31,11 @@ def test_build_plan_reports_all_missing_refs_with_beat_field_and_id():
     client = FakeClient(plan)
     with pytest.raises(ValueError, match="Plan reference check failed") as error:
         build_plan(manifest, transcript, story, highlights, config, client)
-    for index, field, ref in [(0, "event_ids", "event_typo"),
-                              (1, "character_focus", "character_typo"),
-                              (2, "preferred_highlights", "highlight_typo")]:
+    for index, field, ref in [
+        (0, "event_ids", "event_typo"),
+        (1, "character_focus", "character_typo"),
+        (2, "preferred_highlights", "highlight_typo"),
+    ]:
         assert f"beats[{index}].{field} (beat 'b{index}')" in str(error.value)
         assert ref in str(error.value)
     assert "supplied" in str(error.value)  # Absence is scoped to the provided registry.
@@ -48,7 +51,8 @@ def test_missing_refs_and_unknown_story_evidence_are_distinct():
     diagnostics = diagnose_plan_references(plan, story, highlights)
     unknown = [item for item in diagnostics if item["status"] == "unknown"]
     assert {item["rule_id"] for item in unknown} >= {
-        "BEAT_EVENT_MAPPING_UNKNOWN", "BEAT_CHARACTER_IDENTITY_UNKNOWN",
+        "BEAT_EVENT_MAPPING_UNKNOWN",
+        "BEAT_CHARACTER_IDENTITY_UNKNOWN",
     }
     assert all(not item["blocking"] and not item["deterministic"] for item in unknown)
     missing = [item for item in diagnostics if item["blocking"]]
@@ -60,8 +64,12 @@ def test_missing_refs_and_unknown_story_evidence_are_distinct():
 def test_same_name_aliases_and_temporary_identity_are_never_auto_merged():
     _, _, story, highlights = _artifacts(_config())
     story.character_registry.characters = [
-        Character(character_id="c_left", display_name="小王", aliases=["阿王"], temporary_name=False),
-        Character(character_id="c_right", display_name="小王", aliases=["阿王"], temporary_name=False),
+        Character(
+            character_id="c_left", display_name="小王", aliases=["阿王"], temporary_name=False
+        ),
+        Character(
+            character_id="c_right", display_name="小王", aliases=["阿王"], temporary_name=False
+        ),
         Character(character_id="temporary_1", display_name="小王", aliases=["阿王"]),
     ]
     plan = _plan()
@@ -76,22 +84,28 @@ def test_same_name_aliases_and_temporary_identity_are_never_auto_merged():
     # Neither a shared display name nor an alias becomes a canonical ID.
     for name in ["小王", "阿王"]:
         plan.beats[0].character_focus = [name]
-        diagnostic = next(item for item in diagnose_plan_references(plan, story, highlights)
-                          if item["rule_id"] == "BEAT_UNKNOWN_CHARACTER")
+        diagnostic = next(
+            item
+            for item in diagnose_plan_references(plan, story, highlights)
+            if item["rule_id"] == "BEAT_UNKNOWN_CHARACTER"
+        )
         assert diagnostic["references"] == [name]
 
 
 def test_duplicate_ids_stay_ambiguous_and_do_not_grant_retrieval_permission():
     _, _, story, highlights = _artifacts(_config())
     story.character_registry.characters[0].temporary_name = False
-    story.character_registry.characters.append(story.character_registry.characters[0].model_copy(deep=True))
+    story.character_registry.characters.append(
+        story.character_registry.characters[0].model_copy(deep=True)
+    )
     story.story_graph.events.append(story.story_graph.events[1].model_copy(deep=True))
     plan = _plan()
     plan.beats[0].character_focus = ["c1"]
     diagnostics = diagnose_plan_references(plan, story, highlights)
     assert not any(item["blocking"] for item in diagnostics)
     assert {item["rule_id"] for item in diagnostics} >= {
-        "BEAT_AMBIGUOUS_EVENT_ID", "BEAT_AMBIGUOUS_CHARACTER_ID",
+        "BEAT_AMBIGUOUS_EVENT_ID",
+        "BEAT_AMBIGUOUS_CHARACTER_ID",
     }
     request = build_retrieval_requests(plan, story)[0]
     assert request.canonical_character_ids == ()
@@ -111,7 +125,8 @@ def test_legacy_plan_retrieval_reports_missing_refs_without_granting_knowledge()
     result = rerank_visual_pool([], r0_pool=[], requests=[request])
     persisted = json.loads(json.dumps(result.provenance))
     assert {item["rule_id"] for item in persisted["requests"][0]["reference_diagnostics"]} == {
-        "BEAT_UNKNOWN_EVENT", "BEAT_UNKNOWN_CHARACTER",
+        "BEAT_UNKNOWN_EVENT",
+        "BEAT_UNKNOWN_CHARACTER",
     }
     assert persisted["coverage"]["b0"]["status"] == "unknown"
 
@@ -143,11 +158,17 @@ def test_event_with_no_source_spans_stays_unknown():
 
 
 def test_existing_intent_fields_pass_through_and_bind_ids_after_analysis():
-    config = _config(format={"duration_mode": "highlight", "content_unit": "relationship"},
-                     project={"editorial_brief": {
-                         "narrative_question": "甲乙的信任怎样改变", "preserve": ["沉默中的关系变化"],
-                         "stance": "围绕信任与代价", "spoiler_policy": "preserve",
-                     }})
+    config = _config(
+        format={"duration_mode": "highlight", "content_unit": "relationship"},
+        project={
+            "editorial_brief": {
+                "narrative_question": "甲乙的信任怎样改变",
+                "preserve": ["沉默中的关系变化"],
+                "stance": "围绕信任与代价",
+                "spoiler_policy": "preserve",
+            }
+        },
+    )
     manifest, transcript, story, highlights = _artifacts(config)
     plan = _plan()
     plan.beats[0].character_focus = ["c1"]
@@ -172,9 +193,14 @@ def test_diagnostics_do_not_change_old_artifacts_config_or_fingerprints():
     assert [item.model_dump(mode="json") for item in artifacts] == before
     assert fingerprint_json(plan.model_dump(mode="json")) == plan_hash
     # Captured from unchanged main at 4d11a11; no new default config field.
-    assert config.fingerprint() == "2f4791a7570451404f64eb8fa4861eca4e512ec027d5707269374d1725f66192"
+    assert (
+        config.fingerprint() == "2f4791a7570451404f64eb8fa4861eca4e512ec027d5707269374d1725f66192"
+    )
     example = Path(__file__).resolve().parents[1] / "config.example.yaml"
-    assert load_config(example).fingerprint() == "16475a39fefe8f6d79b8ceb82d0b2476157da68fdb905b77cfb62d74a8073256"
+    assert (
+        load_config(example).fingerprint()
+        == "16475a39fefe8f6d79b8ceb82d0b2476157da68fdb905b77cfb62d74a8073256"
+    )
 
 
 def test_qc_checks_hand_edited_character_reference_with_existing_gate_severity():
@@ -183,8 +209,15 @@ def test_qc_checks_hand_edited_character_reference_with_existing_gate_severity()
     plan = _plan()
     plan.beats[0].character_focus = ["absent"]
     board = _storyboard(manifest, {"source_id": "s1", "start": 20, "end": 24})
-    report = preflight_qc(manifest=manifest, transcript=transcript, story=story,
-                          highlights=highlights, plan=plan, storyboard=board, config=config)
+    report = preflight_qc(
+        manifest=manifest,
+        transcript=transcript,
+        story=story,
+        highlights=highlights,
+        plan=plan,
+        storyboard=board,
+        config=config,
+    )
     finding = next(item for item in report.findings if item.rule_id == "BEAT_UNKNOWN_CHARACTER")
     assert finding.blocking and finding.deterministic and finding.severity == "critical"
     assert finding.evidence["beat_id"] == "b0"
@@ -201,10 +234,20 @@ def test_one_episode_hit_never_certifies_cross_episode_support():
     plan = _plan(beats=1)
     requests = build_retrieval_requests(plan, story)
     assert set(requests[0].allowed_source_ids) == {"episode_1", "episode_2"}
-    units = [{"unit_id": f"u{i}", "source_id": f"episode_{i}", "start": 0, "end": 2,
-              "visible_facts": ["藏起证据"], "evidence_type": "scene_analysis"} for i in [1, 2]]
-    result = rerank_visual_pool(units, r0_pool=units[:1], requests=requests,
-                                ordinary_limit=1, exploration_fraction=0)
+    units = [
+        {
+            "unit_id": f"u{i}",
+            "source_id": f"episode_{i}",
+            "start": 0,
+            "end": 2,
+            "visible_facts": ["藏起证据"],
+            "evidence_type": "scene_analysis",
+        }
+        for i in [1, 2]
+    ]
+    result = rerank_visual_pool(
+        units, r0_pool=units[:1], requests=requests, ordinary_limit=1, exploration_fraction=0
+    )
     assert result.provenance["coverage"]["b0"]["status"] == "candidate_evidence"
     report = benchmark_supporting_spans(units[:1], result, {"b0": [["u1", "u2"]]})
     metrics = report["per_beat"]["b0"]

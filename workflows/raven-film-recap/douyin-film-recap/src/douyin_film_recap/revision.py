@@ -4,13 +4,23 @@ The snapshot is a compare-and-swap precondition, never a second editable head.
 This first entry supports notes/title and analyzed VO visual replacements. Text,
 TTS, original boundaries, ordering and protection changes need their own contract.
 """
+
 from __future__ import annotations
 
 from copy import deepcopy
 from pathlib import Path
 
-from .workspace import (POINTER, WorkspaceError, commit_generation, digest, member,
-                        preflight, read, sha, work_lock)
+from .workspace import (
+    POINTER,
+    WorkspaceError,
+    commit_generation,
+    digest,
+    member,
+    preflight,
+    read,
+    sha,
+    work_lock,
+)
 
 BOARD = "09_storyboard.json"
 MANIFEST = "00_source_manifest.json"
@@ -18,12 +28,34 @@ HIGHLIGHTS = "07_highlight_candidates.json"
 PLAN = "08_recap_plan.json"
 BOUNDARY_RECEIPT = ".receipts/boundary-adoption.json"
 NARRATION_RECEIPT = ".receipts/narration-revision.json"
-NARRATION_FIELDS = frozenset({"text", "audio_file", "audio_source_duration_sec", "audio_duration_sec",
-                              "audio_speed", "tts_word_boundaries", "planned_duration_sec", "status"})
+NARRATION_FIELDS = frozenset(
+    {
+        "text",
+        "audio_file",
+        "audio_source_duration_sec",
+        "audio_duration_sec",
+        "audio_speed",
+        "tts_word_boundaries",
+        "planned_duration_sec",
+        "status",
+    }
+)
 LOCAL_FIELDS = frozenset({"title", "notes", "visuals"})
-_PROTECTION_KEYS = {"protected", "protection", "protected_fields", "protected_segments",
-                    "protected_segment_ids", "protected_ranges", "content_protection", "user_protected",
-                    "locked", "locks", "user_modified", "manual_lock", "manual_overrides"}
+_PROTECTION_KEYS = {
+    "protected",
+    "protection",
+    "protected_fields",
+    "protected_segments",
+    "protected_segment_ids",
+    "protected_ranges",
+    "content_protection",
+    "user_protected",
+    "locked",
+    "locks",
+    "user_modified",
+    "manual_lock",
+    "manual_overrides",
+}
 
 
 def _file_identity(path):
@@ -42,9 +74,11 @@ def _sources(active):
             raise WorkspaceError("REVISION_DUPLICATE_SOURCE")
         seen.add(source["source_id"])
         identity = _file_identity(source["path"])
-        if (source.get("identity_schema") != "sha256-full/2"
-                or source["fingerprint"] != identity["sha256"]
-                or source.get("size_bytes") not in (None, identity["bytes"])):
+        if (
+            source.get("identity_schema") != "sha256-full/2"
+            or source["fingerprint"] != identity["sha256"]
+            or source.get("size_bytes") not in (None, identity["bytes"])
+        ):
             raise WorkspaceError("REVISION_SOURCE_BINDING_CHANGED")
         identity["source_id"] = source["source_id"]
         if source.get("subtitle_path"):
@@ -60,18 +94,28 @@ def _sources(active):
 
 def _freeze(active, root):
     paths = sorted(p for p in active.glob("[0-9][0-9]_*.json") if p.is_file())
-    paths.extend(p for p in [member(active, ".receipts/config-binding.json"),
-                            member(active, BOUNDARY_RECEIPT)] if p.is_file())
+    paths.extend(
+        p
+        for p in [member(active, ".receipts/config-binding.json"), member(active, BOUNDARY_RECEIPT)]
+        if p.is_file()
+    )
     if not (active / BOARD).is_file() or not (active / "state.json").is_file():
         raise WorkspaceError("REVISION_CURRENT_STORYBOARD_REQUIRED")
     board = read(member(active, BOARD))
-    audio = [_file_identity(segment["audio_file"]) for segment in board.get("segments", [])
-             if segment.get("mode") == "voiceover" and segment.get("audio_file")]
-    return {"schema": "film-revision-base/1", "generation": str(active.relative_to(root)),
-            "pointer_sha256": sha(root / POINTER) if (root / POINTER).exists() else None,
-            "state_sha256": sha(active / "state.json"),
-            "artifact_hashes": {str(p.relative_to(active)): sha(p) for p in paths},
-            "sources": _sources(active), "audio": audio}
+    audio = [
+        _file_identity(segment["audio_file"])
+        for segment in board.get("segments", [])
+        if segment.get("mode") == "voiceover" and segment.get("audio_file")
+    ]
+    return {
+        "schema": "film-revision-base/1",
+        "generation": str(active.relative_to(root)),
+        "pointer_sha256": sha(root / POINTER) if (root / POINTER).exists() else None,
+        "state_sha256": sha(active / "state.json"),
+        "artifact_hashes": {str(p.relative_to(active)): sha(p) for p in paths},
+        "sources": _sources(active),
+        "audio": audio,
+    }
 
 
 def freeze_revision(work_dir):
@@ -92,8 +136,10 @@ def assert_revision_base(work_dir, base):
 
 def _protected(value):
     if isinstance(value, dict):
-        return any((key in _PROTECTION_KEYS and bool(item)) or _protected(item)
-                   for key, item in value.items())
+        return any(
+            (key in _PROTECTION_KEYS and bool(item)) or _protected(item)
+            for key, item in value.items()
+        )
     if isinstance(value, list):
         return any(_protected(item) for item in value)
     return False
@@ -118,9 +164,12 @@ def _validate_board(old, candidate, scope, *, local):
     if [s["segment_id"] for s in before] != [s["segment_id"] for s in after]:
         raise WorkspaceError("REVISION_SEGMENT_ORDER_OR_ID_CHANGED")
     allowed_ids = scope.get("segment_ids")
-    if (not isinstance(allowed_ids, list) or (local and not allowed_ids)
-            or not all(isinstance(value, str) for value in allowed_ids)
-            or len(set(allowed_ids)) != len(allowed_ids)):
+    if (
+        not isinstance(allowed_ids, list)
+        or (local and not allowed_ids)
+        or not all(isinstance(value, str) for value in allowed_ids)
+        or len(set(allowed_ids)) != len(allowed_ids)
+    ):
         raise WorkspaceError("REVISION_EXPLICIT_SEGMENT_SCOPE_REQUIRED")
     if not set(allowed_ids) <= {s["segment_id"] for s in before}:
         raise WorkspaceError("REVISION_UNKNOWN_SEGMENT_SCOPE")
@@ -150,8 +199,11 @@ def _validate_board(old, candidate, scope, *, local):
         if "visuals" in changes:
             # Unknown segment-level effects can anchor to the old visual clock.
             # Retaining their JSON alone cannot certify their unchanged meaning.
-            if local and (set(previous) - set(StoryboardSegment.model_fields) -
-                          {"rendered_file", "rendered_duration_sec"}):
+            if local and (
+                set(previous)
+                - set(StoryboardSegment.model_fields)
+                - {"rendered_file", "rendered_duration_sec"}
+            ):
                 raise WorkspaceError("REVISION_UNKNOWN_SEGMENT_DEPENDENCY")
             if local and previous["mode"] != "voiceover":
                 raise WorkspaceError("REVISION_ORIGINAL_BOUNDARY_REQUIRES_PROPOSAL")
@@ -159,12 +211,18 @@ def _validate_board(old, candidate, scope, *, local):
             new_visuals = current.get("visuals", [])
             # Existing opaque effects may refer to an index/time anchor. Until a
             # typed mapping exists, do not move or remove that unknown behavior.
-            domain_fields = set() if local else {"evidence_revision", "source_sha256", "timebase_hash", "unit_lineage"}
+            domain_fields = (
+                set()
+                if local
+                else {"evidence_revision", "source_sha256", "timebase_hash", "unit_lineage"}
+            )
             known_fields = set(VisualReference.model_fields) | domain_fields
-            opaque_old = [{k: v for k, v in visual.items() if k not in known_fields}
-                          for visual in old_visuals]
-            opaque_new = [{k: v for k, v in visual.items() if k not in known_fields}
-                          for visual in new_visuals]
+            opaque_old = [
+                {k: v for k, v in visual.items() if k not in known_fields} for visual in old_visuals
+            ]
+            opaque_new = [
+                {k: v for k, v in visual.items() if k not in known_fields} for visual in new_visuals
+            ]
             if (any(opaque_old) or any(opaque_new)) and (local or opaque_old != opaque_new):
                 raise WorkspaceError("REVISION_UNKNOWN_VISUAL_DEPENDENCY")
         changed.append(previous["segment_id"])
@@ -172,8 +230,13 @@ def _validate_board(old, candidate, scope, *, local):
 
 
 def _validate_visuals(active, artifacts):
-    from .models import (HighlightDocument, SceneAnalysisDocument, SceneIndex,
-                         SourceManifest, Storyboard)
+    from .models import (
+        HighlightDocument,
+        SceneAnalysisDocument,
+        SceneIndex,
+        SourceManifest,
+        Storyboard,
+    )
     from .visual_evidence import validate_storyboard_visual_evidence
 
     board = Storyboard.model_validate(artifacts[BOARD])
@@ -185,14 +248,18 @@ def _validate_visuals(active, artifacts):
         for visual in segment.visuals:
             if visual.source_id not in expected or visual.end > expected[visual.source_id].duration:
                 raise WorkspaceError("REVISION_VISUAL_SOURCE_RANGE_INVALID")
-    validate_storyboard_visual_evidence(board, manifest,
+    validate_storyboard_visual_evidence(
+        board,
+        manifest,
         HighlightDocument.model_validate(artifacts.get(HIGHLIGHTS, read(active / HIGHLIGHTS))),
         SceneIndex.model_validate(read(active / "02_scene_index.json")),
-        SceneAnalysisDocument.model_validate(read(active / "03_scene_analysis.json")))
+        SceneAnalysisDocument.model_validate(read(active / "03_scene_analysis.json")),
+    )
 
 
-def adopt_revision(work_dir, *, base, artifacts, scope, kind="local", reason="", validator=None,
-                   interrupt=None):
+def adopt_revision(
+    work_dir, *, base, artifacts, scope, kind="local", reason="", validator=None, interrupt=None
+):
     """Adopt a full candidate; domain wrappers must freshly validate boundary proposals.
 
     The public CLI exposes only ``local``. A boundary wrapper supplies its validator;
@@ -223,6 +290,7 @@ def adopt_revision(work_dir, *, base, artifacts, scope, kind="local", reason="",
             raise WorkspaceError("REVISION_NO_CHANGES")
         if kind == "boundary":
             from .models import HighlightDocument, RecapPlan
+
             for name, model in [(HIGHLIGHTS, HighlightDocument), (PLAN, RecapPlan)]:
                 previous = read(active / name)
                 model.model_validate(artifacts[name])
@@ -246,30 +314,49 @@ def adopt_revision(work_dir, *, base, artifacts, scope, kind="local", reason="",
             segment.pop("rendered_file", None)
             segment.pop("rendered_duration_sec", None)
             segment["status"] = "audio_ready" if segment.get("audio_file") else "planned"
-        adopted_hashes = {name: digest(replacement[name]) for name in (HIGHLIGHTS, PLAN, BOARD)
-                          if name in replacement}
+        adopted_hashes = {
+            name: digest(replacement[name])
+            for name in (HIGHLIGHTS, PLAN, BOARD)
+            if name in replacement
+        }
         if kind == "boundary":
             replacement[BOUNDARY_RECEIPT]["artifact_content_hashes"] = adopted_hashes
             replacement[BOUNDARY_RECEIPT]["status"] = "adopted"
         if kind == "narration":
-            replacement[NARRATION_RECEIPT]["adopted_storyboard_content_hash"] = adopted_hashes[BOARD]
+            replacement[NARRATION_RECEIPT]["adopted_storyboard_content_hash"] = adopted_hashes[
+                BOARD
+            ]
             replacement[NARRATION_RECEIPT]["status"] = "adopted"
         replacement[".receipts/revision-adoption.json"] = {
-            "schema": "film-revision-adoption/1", "kind": kind, "base": base,
-            "scope": scope, "reason": reason, "candidate_sha256": digest(artifacts),
+            "schema": "film-revision-adoption/1",
+            "kind": kind,
+            "base": base,
+            "scope": scope,
+            "reason": reason,
+            "candidate_sha256": digest(artifacts),
             "adopted_artifact_content_hashes": adopted_hashes,
-            "qc_status": "NOT_RUN", "semantic_and_av_review_inherited": False}
-        return commit_generation(root, replacements=replacement,
-            expected_generation=base["generation"], expected_pointer_sha256=base["pointer_sha256"],
-            validate=validate, invalidate_from="highlights" if kind == "boundary" else "pre_qc",
-            reason=reason, interrupt=interrupt)
+            "qc_status": "NOT_RUN",
+            "semantic_and_av_review_inherited": False,
+        }
+        return commit_generation(
+            root,
+            replacements=replacement,
+            expected_generation=base["generation"],
+            expected_pointer_sha256=base["pointer_sha256"],
+            validate=validate,
+            invalidate_from="highlights" if kind == "boundary" else "pre_qc",
+            reason=reason,
+            interrupt=interrupt,
+        )
 
 
 def validate_narration_fields(old, candidate, scope):
     """Exact target-VO text/audio changes only, including trusted-domain callers."""
     from .models import StoryboardSegment
 
-    if {k: v for k, v in old.items() if k != "segments"} != {k: v for k, v in candidate.items() if k != "segments"}:
+    if {k: v for k, v in old.items() if k != "segments"} != {
+        k: v for k, v in candidate.items() if k != "segments"
+    }:
         raise WorkspaceError("NARRATION_TOP_LEVEL_CHANGE_UNSUPPORTED")
     targets = set(scope.get("segment_ids", []))
     if not targets:
@@ -284,9 +371,27 @@ def validate_narration_fields(old, candidate, scope):
             raise WorkspaceError("NARRATION_VOICEOVER_TARGET_REQUIRED")
         if not changes <= NARRATION_FIELDS:
             raise WorkspaceError("NARRATION_FIELD_OUTSIDE_SCOPE")
-        if set(before) - set(StoryboardSegment.model_fields) - {"rendered_file", "rendered_duration_sec"}:
+        if (
+            set(before)
+            - set(StoryboardSegment.model_fields)
+            - {"rendered_file", "rendered_duration_sec"}
+        ):
             raise WorkspaceError("NARRATION_UNKNOWN_TIMING_DEPENDENCY")
-        if any(set(visual) - {"source_id", "start", "end", "purpose", "highlight_id", "unit_id", "visual_role",
-                             "evidence_revision", "source_sha256", "timebase_hash", "unit_lineage"}
-               for visual in before.get("visuals", [])):
+        if any(
+            set(visual)
+            - {
+                "source_id",
+                "start",
+                "end",
+                "purpose",
+                "highlight_id",
+                "unit_id",
+                "visual_role",
+                "evidence_revision",
+                "source_sha256",
+                "timebase_hash",
+                "unit_lineage",
+            }
+            for visual in before.get("visuals", [])
+        ):
             raise WorkspaceError("NARRATION_UNKNOWN_TIMING_DEPENDENCY")

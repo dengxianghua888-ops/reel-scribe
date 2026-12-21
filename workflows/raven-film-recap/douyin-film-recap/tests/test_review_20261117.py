@@ -3,6 +3,7 @@
 The FFmpeg checks run real filtergraphs on synthetic lavfi input; they verify
 that libass opens the files named by the escaped paths, not caption quality.
 """
+
 from __future__ import annotations
 
 import re
@@ -17,15 +18,25 @@ from douyin_film_recap.doctor import run_doctor
 from douyin_film_recap.models import SceneAnalysisDocument, SceneIndex
 from douyin_film_recap.render import _escape_subtitle_path
 
-SPECIAL_DIRECTORIES = ["plain", "John's project", "a:b", "c,d", "e[f]", "g;h", "back\\slash",
-                       "all a'b:c,d[e]f;g\\h%i=j k"]
+SPECIAL_DIRECTORIES = [
+    "plain",
+    "John's project",
+    "a:b",
+    "c,d",
+    "e[f]",
+    "g;h",
+    "back\\slash",
+    "all a'b:c,d[e]f;g\\h%i=j k",
+]
 SRT = "1\n00:00:00,000 --> 00:00:00,900\nHello\n\n"
 
 
 def _has_subtitles_filter() -> bool:
     if not shutil.which("ffmpeg"):
         return False
-    filters = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+    filters = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True
+    ).stdout
     return re.search(r"^\s*\S+\s+subtitles\s", filters, re.MULTILINE) is not None
 
 
@@ -60,8 +71,25 @@ def test_subtitles_filter_opens_paths_with_filtergraph_special_characters(tmp_pa
         shutil.copyfile(font, fonts_dir / font.name)
         graph += f":fontsdir={_escape_subtitle_path(fonts_dir)}"
     completed = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-v", "verbose", "-f", "lavfi", "-i", "color=black:s=64x64:d=1",
-         "-vf", graph, "-f", "null", "-"], capture_output=True, text=True, timeout=60)
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-v",
+            "verbose",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=black:s=64x64:d=1",
+            "-vf",
+            graph,
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     assert completed.returncode == 0, completed.stderr[-2000:]
     if font is not None:
         assert f"Loading font file '{fonts_dir}" in completed.stderr
@@ -72,7 +100,9 @@ def test_configured_missing_story_context_is_not_silently_dropped(app_config, tm
     config.story.allow_external_context = True
     config.project.context_file = str(tmp_path / "missing-context.md")
     index = SceneIndex(units=[], source_fingerprints={}, detector="fixture")
-    analysis = SceneAnalysisDocument(provider="fixture", model="fixture", items=[], unit_fingerprint="0")
+    analysis = SceneAnalysisDocument(
+        provider="fixture", model="fixture", items=[], unit_fingerprint="0"
+    )
 
     class Client:
         def chat_json(self, **request):
@@ -86,8 +116,10 @@ def test_doctor_requires_the_subtitles_filter_name_not_a_description(app_config,
     import douyin_film_recap.doctor as doctor
 
     class Completed:
-        stdout = (" ... drawtext          V->V       Draw text; not subtitles burn-in.\n"
-                  " ... null              V->V       Pass the source unchanged.\n")
+        stdout = (
+            " ... drawtext          V->V       Draw text; not subtitles burn-in.\n"
+            " ... null              V->V       Pass the source unchanged.\n"
+        )
 
     monkeypatch.setattr(doctor, "run_command", lambda *args, **kwargs: Completed())
     monkeypatch.setattr(doctor.shutil, "which", lambda name: "/usr/bin/" + name)
@@ -153,8 +185,12 @@ def _logical_keys(root):
 def test_schema_prompt_is_json_not_python_repr(tmp_path, chat_provider, monkeypatch):
     sent = _transport(monkeypatch, ['{"number": 1}'])
     with guard.send_session(tmp_path, SCOPE, authorized=True):
-        assert chat_provider.chat_json(system="s", prompt="p", model_type=_Answer,
-                                       intent_key="role").number == 1
+        assert (
+            chat_provider.chat_json(
+                system="s", prompt="p", model_type=_Answer, intent_key="role"
+            ).number
+            == 1
+        )
     prompt = sent[0]["messages"][1]["content"]
     rendered = prompt.split("\n", 3)[-1]
     assert json.loads(rendered) == _Answer.model_json_schema()
@@ -171,12 +207,15 @@ def test_unknown_send_under_former_key_blocks_its_replacement(tmp_path, chat_pro
     for authorized in (True, False):
         with guard.send_session(tmp_path, SCOPE, authorized=authorized):
             with pytest.raises(guard.SendBlocked, match="SEND_OUTCOME_UNKNOWN: superseded intent"):
-                chat_provider.chat_json(system="s", prompt="p", model_type=_Answer, intent_key="role")
+                chat_provider.chat_json(
+                    system="s", prompt="p", model_type=_Answer, intent_key="role"
+                )
     assert len(sent) == 1 and _logical_keys(tmp_path) == {"role:format-0"}
 
 
-def test_succeeded_former_key_needs_fresh_authorization_not_payload_conflict(tmp_path, chat_provider,
-                                                                              monkeypatch):
+def test_succeeded_former_key_needs_fresh_authorization_not_payload_conflict(
+    tmp_path, chat_provider, monkeypatch
+):
     sent = _transport(monkeypatch, ['{"number": 1}', '{"number": 2}'])
     with guard.send_session(tmp_path, SCOPE, authorized=True):
         chat_provider.chat(system="s", prompt="old schema prompt", intent_key="role")
@@ -184,8 +223,12 @@ def test_succeeded_former_key_needs_fresh_authorization_not_payload_conflict(tmp
         with pytest.raises(guard.SendBlocked, match="REMOTE_AUTHORIZATION_REQUIRED"):
             chat_provider.chat_json(system="s", prompt="p", model_type=_Answer, intent_key="role")
     with guard.send_session(tmp_path, SCOPE, authorized=True):
-        assert chat_provider.chat_json(system="s", prompt="p", model_type=_Answer,
-                                       intent_key="role").number == 2
+        assert (
+            chat_provider.chat_json(
+                system="s", prompt="p", model_type=_Answer, intent_key="role"
+            ).number
+            == 2
+        )
     assert len(sent) == 2
     assert _logical_keys(tmp_path) == {"role:format-0", "role:schema-json:format-0"}
 
@@ -243,13 +286,18 @@ def test_story_stage_passes_verified_context_without_reread(app_config, tmp_path
     path.write_text("changed after binding", encoding="utf-8")
     with pytest.raises(ValueError, match="CONTEXT_BINDING_CHANGED"):
         pipeline._stage_story()
-    assert hashlib.sha256(b"bound context").hexdigest() == pipeline.binding["context_identity"]["sha256"]
+    assert (
+        hashlib.sha256(b"bound context").hexdigest()
+        == pipeline.binding["context_identity"]["sha256"]
+    )
 
 
 def test_build_story_uses_supplied_context_and_does_not_read_the_file(app_config, tmp_path):
     config = _context_config(app_config, tmp_path / "absent.md")
     index = SceneIndex(units=[], source_fingerprints={}, detector="fixture")
-    analysis = SceneAnalysisDocument(provider="fixture", model="fixture", items=[], unit_fingerprint="0")
+    analysis = SceneAnalysisDocument(
+        provider="fixture", model="fixture", items=[], unit_fingerprint="0"
+    )
     prompts = []
 
     class Client:
@@ -269,11 +317,17 @@ from fractions import Fraction  # noqa: E402
 from douyin_film_recap.config import RenderConfig  # noqa: E402
 
 
-@pytest.mark.parametrize("value,stored,rational", [
-    (30, 30, Fraction(30)), ("30", 30, Fraction(30)), (24.0, 24, Fraction(24)),
-    ("30000/1001", "30000/1001", Fraction(30000, 1001)), ("60000/2002", "30000/1001", Fraction(30000, 1001)),
-    ("50/2", 25, Fraction(25)),
-])
+@pytest.mark.parametrize(
+    "value,stored,rational",
+    [
+        (30, 30, Fraction(30)),
+        ("30", 30, Fraction(30)),
+        (24.0, 24, Fraction(24)),
+        ("30000/1001", "30000/1001", Fraction(30000, 1001)),
+        ("60000/2002", "30000/1001", Fraction(30000, 1001)),
+        ("50/2", 25, Fraction(25)),
+    ],
+)
 def test_render_fps_accepts_integers_and_exact_rationals(value, stored, rational):
     config = RenderConfig(fps=value)
     assert config.fps == stored and config.fps_rational == rational
@@ -289,16 +343,18 @@ def test_integer_fps_keeps_existing_config_fingerprint_shape(app_config):
     assert app_config.render.model_dump(mode="json")["fps"] == 24
 
 
-def test_unknown_legacy_format_fallback_blocks_even_when_first_attempt_succeeded(tmp_path, chat_provider,
-                                                                                  monkeypatch):
+def test_unknown_legacy_format_fallback_blocks_even_when_first_attempt_succeeded(
+    tmp_path, chat_provider, monkeypatch
+):
     # Former release: format-0 got an observed 400 (recorded SUCCEEDED), its
     # format-1 fallback then timed out (UNKNOWN).
     rejected = httpx.Response(400, json={"error": "response_format unsupported"})
     sent = _transport(monkeypatch, [rejected, httpx.ReadTimeout("synthetic: outcome unknown")])
     with guard.send_session(tmp_path, SCOPE, authorized=True):
         with pytest.raises(httpx.ReadTimeout):
-            chat_provider.chat(system="s", prompt="old", response_format={"type": "json_object"},
-                               intent_key="role")
+            chat_provider.chat(
+                system="s", prompt="old", response_format={"type": "json_object"}, intent_key="role"
+            )
     assert len(sent) == 2
     with guard.send_session(tmp_path, SCOPE, authorized=True):
         with pytest.raises(guard.SendBlocked, match="SEND_OUTCOME_UNKNOWN: superseded intent"):
@@ -307,8 +363,9 @@ def test_unknown_legacy_format_fallback_blocks_even_when_first_attempt_succeeded
     assert _logical_keys(tmp_path) == {"role:format-0", "role:format-1"}
 
 
-def test_unknown_legacy_json_repair_blocks_the_replacement_primary_request(tmp_path, chat_provider,
-                                                                           monkeypatch):
+def test_unknown_legacy_json_repair_blocks_the_replacement_primary_request(
+    tmp_path, chat_provider, monkeypatch
+):
     sent = _transport(monkeypatch, ["not json", httpx.ReadTimeout("synthetic: outcome unknown")])
     with guard.send_session(tmp_path, SCOPE, authorized=True):
         chat_provider.chat(system="s", prompt="old", intent_key="role")
@@ -328,6 +385,10 @@ def test_reconciled_legacy_attempts_allow_the_replacement(tmp_path, chat_provide
     (unknown,) = [guard.read(p) for p in (tmp_path / ".remote-intents").glob("*.json")]
     guard.reconcile(tmp_path, unknown["intent"], "operator checked provider console: not submitted")
     with guard.send_session(tmp_path, SCOPE, authorized=True):
-        assert chat_provider.chat_json(system="s", prompt="p", model_type=_Answer,
-                                       intent_key="role").number == 3
+        assert (
+            chat_provider.chat_json(
+                system="s", prompt="p", model_type=_Answer, intent_key="role"
+            ).number
+            == 3
+        )
     assert len(sent) == 2

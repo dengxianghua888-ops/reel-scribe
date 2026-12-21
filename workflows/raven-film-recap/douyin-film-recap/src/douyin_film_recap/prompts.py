@@ -119,8 +119,9 @@ def scene_batch_prompt(units: list[SceneUnit]) -> str:
                 "time_range": [round(unit.start, 3), round(unit.end, 3)],
                 "transcript": unit.transcript,
                 "signals": unit.signals.model_dump(mode="json"),
-                "scene_detection": (unit.scene_detection.model_dump(mode="json")
-                                    if unit.scene_detection else None),
+                "scene_detection": (
+                    unit.scene_detection.model_dump(mode="json") if unit.scene_detection else None
+                ),
                 "analysis_window_only": (unit.model_extra or {}).get("analysis_window_only", False),
                 "original_shot_spans": (unit.model_extra or {}).get("original_shot_spans", []),
                 "continuity_shot_ids": (unit.model_extra or {}).get("continuity_shot_ids", []),
@@ -136,15 +137,12 @@ def scene_batch_prompt(units: list[SceneUnit]) -> str:
 
 
 def story_chunk_prompt(chunk_id: str, scene_payload: list[dict[str, Any]]) -> str:
-    return (
-        f"chunk_id 必须写为 {chunk_id}。请从以下连续场景证据中提炼事件与人物。\n\n"
-        + json.dumps(scene_payload, ensure_ascii=False, indent=2)
+    return f"chunk_id 必须写为 {chunk_id}。请从以下连续场景证据中提炼事件与人物。\n\n" + json.dumps(
+        scene_payload, ensure_ascii=False, indent=2
     )
 
 
-def story_global_prompt(
-    chunk_summaries: list[dict[str, Any]], context: str = ""
-) -> str:
+def story_global_prompt(chunk_summaries: list[dict[str, Any]], context: str = "") -> str:
     context_block = f"\n用户提供的可信上下文：\n{context}\n" if context.strip() else ""
     return (
         "合并以下按原片顺序排列的分块摘要。为角色生成稳定 ID c001、c002；"
@@ -156,9 +154,7 @@ def story_global_prompt(
     )
 
 
-def highlight_rerank_prompt(
-    candidates: list[dict[str, Any]], story_context: dict[str, Any]
-) -> str:
+def highlight_rerank_prompt(candidates: list[dict[str, Any]], story_context: dict[str, Any]) -> str:
     return (
         "结合候选片段 filmstrip、对白和故事上下文重新评分。图片顺序与 candidates 一致。"
         "highlight_id 必须原样返回。\n\n故事上下文：\n"
@@ -175,16 +171,14 @@ def plan_prompt(payload: dict[str, Any]) -> str:
         "character_id、highlight_id。人物线、关系线和主题意图沿用 editorial_brief、pov、"
         "main_spine 与各 beat 表达；分析后才按 character_id 绑定人物，不按同名、别名或"
         "临时身份推断合并。缺证据的身份和关系保留 unknown；引用存在不代表跨集证据齐全，"
-        "创作重点不得扩大剧透或揭示许可。\n\n"
-        + json.dumps(payload, ensure_ascii=False, indent=2)
+        "创作重点不得扩大剧透或揭示许可。\n\n" + json.dumps(payload, ensure_ascii=False, indent=2)
     )
 
 
 def storyboard_prompt(payload: dict[str, Any]) -> str:
     return (
         "将以下计划编译为最终 Storyboard。source_id、highlight_id、event_id 必须来自输入。"
-        "project_name 与 sources 原样保留。\n\n"
-        + json.dumps(payload, ensure_ascii=False, indent=2)
+        "project_name 与 sources 原样保留。\n\n" + json.dumps(payload, ensure_ascii=False, indent=2)
     )
 
 

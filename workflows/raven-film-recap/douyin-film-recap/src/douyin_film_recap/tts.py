@@ -39,9 +39,7 @@ def shorten_text(
 ) -> str:
     raw = client.chat(
         system="你是影视解说文案编辑，只做准确压缩。",
-        prompt=shorten_narration_prompt(
-            segment.text, target_chars, segment.narration_job
-        ),
+        prompt=shorten_narration_prompt(segment.text, target_chars, segment.narration_job),
         temperature=config.models.temperature.get("creative", 0.45),
         max_tokens=1000,
         intent_key=f"tts:{segment.segment_id}:shorten:{phase}",
@@ -57,9 +55,12 @@ def prepare_edge_tts(*, text: str, voice: str, rate: str, pitch: str, volume: st
     try:
         import edge_tts
     except ImportError as exc:
-        raise RuntimeError("edge-tts is not installed. Install with pip install -e '.[tts]'") from exc
-    kwargs = dict(text=text, voice=voice, rate=rate, pitch=pitch, volume=volume,
-                  boundary="WordBoundary")
+        raise RuntimeError(
+            "edge-tts is not installed. Install with pip install -e '.[tts]'"
+        ) from exc
+    kwargs = dict(
+        text=text, voice=voice, rate=rate, pitch=pitch, volume=volume, boundary="WordBoundary"
+    )
     try:
         inspect.signature(edge_tts.Communicate).bind(**kwargs)
     except (TypeError, ValueError) as exc:
@@ -87,7 +88,11 @@ async def _edge_tts_stream(
     def prepare():
         nonlocal communicate
         communicate = prepare_edge_tts(
-            text=text, voice=voice, rate=rate, pitch=pitch, volume=volume,
+            text=text,
+            voice=voice,
+            rate=rate,
+            pitch=pitch,
+            volume=volume,
         )
 
     async def send():
@@ -107,9 +112,20 @@ async def _edge_tts_stream(
                 )
         return {"audio_base64": base64.b64encode(audio).decode("ascii"), "boundaries": boundaries}
 
-    result = await guarded_async_send("edge_tts", {"text": text, "voice": voice,
-        "rate": rate, "pitch": pitch, "volume": volume, "boundary": "WordBoundary"}, send,
-        intent_key=intent_key, prepare=prepare)
+    result = await guarded_async_send(
+        "edge_tts",
+        {
+            "text": text,
+            "voice": voice,
+            "rate": rate,
+            "pitch": pitch,
+            "volume": volume,
+            "boundary": "WordBoundary",
+        },
+        send,
+        intent_key=intent_key,
+        prepare=prepare,
+    )
     with output_path.open("xb") as audio_handle:
         audio_handle.write(base64.b64decode(result["audio_base64"], validate=True))
     return result["boundaries"]
@@ -151,8 +167,12 @@ def _generate_segment_audio(
     output = attempt / filename
     temporary = output.with_suffix(".partial.mp3")
     try:
-        boundaries = synthesize_edge_tts(text=segment.text, output_path=temporary, config=config,
-                                        intent_key=f"tts:{segment.segment_id}:audio:{phase}")
+        boundaries = synthesize_edge_tts(
+            text=segment.text,
+            output_path=temporary,
+            config=config,
+            intent_key=f"tts:{segment.segment_id}:audio:{phase}",
+        )
         if not temporary.is_file() or temporary.stat().st_size == 0:
             raise RuntimeError(f"TTS produced no audio: {segment.segment_id}")
         duration = media_duration(temporary)
@@ -193,24 +213,32 @@ def _fit_audio_timing(
 
 
 _CACHED_AUDIO_FIELDS = (
-    "text", "planned_duration_sec", "audio_file", "audio_source_duration_sec",
-    "audio_duration_sec", "audio_speed", "tts_word_boundaries", "status",
+    "text",
+    "planned_duration_sec",
+    "audio_file",
+    "audio_source_duration_sec",
+    "audio_duration_sec",
+    "audio_speed",
+    "tts_word_boundaries",
+    "status",
 )
 
 
 def _segment_cache_key(segment: StoryboardSegment, config: AppConfig) -> str:
-    return fingerprint_json({
-        "version": 1,
-        "segment_id": segment.segment_id,
-        "text": segment.text,
-        "narration_job": segment.narration_job,
-        "planned_duration_sec": segment.planned_duration_sec,
-        "visuals": [visual.model_dump(mode="json") for visual in segment.visuals],
-        "tts": config.tts.model_dump(mode="json"),
-        "max_cps": config.format.vo_chars_per_sec[1],
-        "rewrite_model": config.models.llm_model,
-        "rewrite_temperature": config.models.temperature.get("creative", 0.45),
-    })
+    return fingerprint_json(
+        {
+            "version": 1,
+            "segment_id": segment.segment_id,
+            "text": segment.text,
+            "narration_job": segment.narration_job,
+            "planned_duration_sec": segment.planned_duration_sec,
+            "visuals": [visual.model_dump(mode="json") for visual in segment.visuals],
+            "tts": config.tts.model_dump(mode="json"),
+            "max_cps": config.format.vo_chars_per_sec[1],
+            "rewrite_model": config.models.llm_model,
+            "rewrite_temperature": config.models.temperature.get("creative", 0.45),
+        }
+    )
 
 
 def _restore_segment_cache(segment: StoryboardSegment, path: Path) -> bool:
@@ -221,7 +249,9 @@ def _restore_segment_cache(segment: StoryboardSegment, path: Path) -> bool:
         audio = Path(data["segment"]["audio_file"])
         if not audio.is_file() or content_fingerprint(audio) != data["audio_fingerprint"]:
             return False
-        validated = StoryboardSegment.model_validate({**segment.model_dump(mode="json"), **data["segment"]})
+        validated = StoryboardSegment.model_validate(
+            {**segment.model_dump(mode="json"), **data["segment"]}
+        )
         for key in _CACHED_AUDIO_FIELDS:
             setattr(segment, key, getattr(validated, key))
         return True

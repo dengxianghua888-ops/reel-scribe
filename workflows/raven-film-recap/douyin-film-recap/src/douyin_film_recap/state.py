@@ -48,8 +48,12 @@ class StateStore:
         if active != self.work_dir.resolve():
             raise WorkspaceError("STALE_WORKSPACE_INSTANCE")
         with work_lock(root):
-            return self._load_or_create(project_name=project_name, input_paths=input_paths,
-                config_fingerprint=config_fingerprint, input_fingerprint=input_fingerprint)
+            return self._load_or_create(
+                project_name=project_name,
+                input_paths=input_paths,
+                config_fingerprint=config_fingerprint,
+                input_fingerprint=input_fingerprint,
+            )
 
     def _load_or_create(self, *, project_name, input_paths, config_fingerprint, input_fingerprint):
         self.work_dir.mkdir(parents=True, exist_ok=True)
@@ -121,12 +125,17 @@ class StateStore:
         if active != self.work_dir.resolve():
             raise WorkspaceError("STALE_WORKSPACE_INSTANCE")
         with work_lock(root):
-            atomic(self.work_dir / ".receipts/failures" / f"{stage}-{uuid.uuid4().hex}.json", {
-                "schema": "film-stage-failure/1", "stage": stage, "at": utc_now(),
-                "input_fingerprint": state.input_fingerprint,
-                "config_fingerprint": state.config_fingerprint,
-                "error": {"code": type(error).__name__, "message": str(error)},
-            })
+            atomic(
+                self.work_dir / ".receipts/failures" / f"{stage}-{uuid.uuid4().hex}.json",
+                {
+                    "schema": "film-stage-failure/1",
+                    "stage": stage,
+                    "at": utc_now(),
+                    "input_fingerprint": state.input_fingerprint,
+                    "config_fingerprint": state.config_fingerprint,
+                    "error": {"code": type(error).__name__, "message": str(error)},
+                },
+            )
             self._fail(state, stage, error)
 
     def _fail(self, state: PipelineState, stage: str, error: BaseException) -> None:

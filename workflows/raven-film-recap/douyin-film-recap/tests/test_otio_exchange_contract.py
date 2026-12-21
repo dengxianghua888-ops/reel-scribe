@@ -1,4 +1,5 @@
 """Local standard-library runner; pytest also collects these contracts in CI."""
+
 from copy import deepcopy
 import hashlib
 import json
@@ -18,37 +19,102 @@ def fixture(root, *, actual_media=False):
     for i in (1, 2):
         path = work / f"source{i}.mp4"
         if actual_media:
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
-                f"color=c={'red' if i == 1 else 'blue'}:s=160x90:r=30:d=4", "-f", "lavfi", "-i",
-                "sine=frequency=440:sample_rate=48000:duration=4", "-c:v", "mpeg4", "-c:a", "aac",
-                "-shortest", str(path)], check=True, capture_output=True)
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    f"color=c={'red' if i == 1 else 'blue'}:s=160x90:r=30:d=4",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=440:sample_rate=48000:duration=4",
+                    "-c:v",
+                    "mpeg4",
+                    "-c:a",
+                    "aac",
+                    "-shortest",
+                    str(path),
+                ],
+                check=True,
+                capture_output=True,
+            )
         else:
             path.write_bytes(f"synthetic bytes {i}".encode())
         sha = hashlib.sha256(path.read_bytes()).hexdigest()
-        sources.append({"source_id": f"source{i}", "path": str(path), "filename": path.name,
-            "fingerprint": sha, "duration": 4, "fps": 30, "width": 160, "height": 90,
-            "has_audio": True})
+        sources.append(
+            {
+                "source_id": f"source{i}",
+                "path": str(path),
+                "filename": path.name,
+                "fingerprint": sha,
+                "duration": 4,
+                "fps": 30,
+                "width": 160,
+                "height": 90,
+                "has_audio": True,
+            }
+        )
         facts[f"source{i}"] = {"cfr": True, "fps": "30/1", "sample_rate": 48000, "channels": 1}
     voice = work / "voice.wav"
     if actual_media:
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
-            "sine=frequency=600:sample_rate=48000:duration=2", "-c:a", "pcm_s16le", str(voice)],
-            check=True, capture_output=True)
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=600:sample_rate=48000:duration=2",
+                "-c:a",
+                "pcm_s16le",
+                str(voice),
+            ],
+            check=True,
+            capture_output=True,
+        )
     else:
         voice.write_bytes(b"synthetic voice")
-    facts["narration:s2"] = {"sha256": hashlib.sha256(voice.read_bytes()).hexdigest(),
-        "sample_rate": 48000, "channels": 1, "duration_samples": 96000}
-    segments = [{"segment_id": f"s{i}", "beat_id": "beat", "mode": "voiceover" if i == 2 else "original",
-        "title": "fixture", "text": "同一句", "notes": "synthetic fixture",
-        "audio_owner": "narration" if i == 2 else "action_sound", "planned_duration_sec": 2,
-        "visuals": [{"source_id": "source2" if i == 2 else "source1", "start": 1, "end": 3}]}
-        for i in range(1, 4)]
+    facts["narration:s2"] = {
+        "sha256": hashlib.sha256(voice.read_bytes()).hexdigest(),
+        "sample_rate": 48000,
+        "channels": 1,
+        "duration_samples": 96000,
+    }
+    segments = [
+        {
+            "segment_id": f"s{i}",
+            "beat_id": "beat",
+            "mode": "voiceover" if i == 2 else "original",
+            "title": "fixture",
+            "text": "同一句",
+            "notes": "synthetic fixture",
+            "audio_owner": "narration" if i == 2 else "action_sound",
+            "planned_duration_sec": 2,
+            "visuals": [{"source_id": "source2" if i == 2 else "source1", "start": 1, "end": 3}],
+        }
+        for i in range(1, 4)
+    ]
     segments[1].update(audio_file=str(voice), audio_duration_sec=2)
-    story = {"schema_version": 1, "project_name": "Synthetic cut package", "sources": sources,
-        "plan_fingerprint": "fixture", "target_duration_sec": 6, "segments": segments}
-    for filename, document in [("09_storyboard.json", story),
+    story = {
+        "schema_version": 1,
+        "project_name": "Synthetic cut package",
+        "sources": sources,
+        "plan_fingerprint": "fixture",
+        "target_duration_sec": 6,
+        "segments": segments,
+    }
+    for filename, document in [
+        ("09_storyboard.json", story),
         ("00_source_manifest.json", {"schema_version": 2, "sources": sources}),
-        ("state.json", {"schema_version": 2, "stages": {}})]:
+        ("state.json", {"schema_version": 2, "stages": {}}),
+    ]:
         (work / filename).write_bytes(x.canonical(document))
     return work, story, facts, {"fps": "30/1", "width": 160, "height": 90}
 
@@ -63,9 +129,14 @@ class ExchangeContractTests(unittest.TestCase):
         self.temp.cleanup()
 
     def export(self, name="package", **kwargs):
-        return x.export_otio_package(self.work, self.root / name, profile=self.profile,
-            media_facts=self.facts, captions=[{"caption_id": "cue-a", "start": 1, "end": 3,
-                                             "text": "跨切点字幕"}], **kwargs)
+        return x.export_otio_package(
+            self.work,
+            self.root / name,
+            profile=self.profile,
+            media_facts=self.facts,
+            captions=[{"caption_id": "cue-a", "start": 1, "end": 3, "text": "跨切点字幕"}],
+            **kwargs,
+        )
 
     def save(self):
         (self.work / "09_storyboard.json").write_bytes(x.canonical(self.story))
@@ -134,9 +205,13 @@ class ExchangeContractTests(unittest.TestCase):
         raw = x.canonical(self.story)
         sha = hashlib.sha256(raw).hexdigest()
         with self.assertRaisesRegex(x.ExchangeError, "NAMESPACE_COLLISION"):
-            x.compile_cut_projection(self.story, storyboard_sha256=sha,
+            x.compile_cut_projection(
+                self.story,
+                storyboard_sha256=sha,
                 authority={"workspace_generation": ".", "storyboard_sha256": sha},
-                profile=self.profile, media_facts=self.facts)
+                profile=self.profile,
+                media_facts=self.facts,
+            )
         self.story["sources"][0]["source_id"] = "source1"
         for segment in self.story["segments"]:
             if segment["visuals"][0]["source_id"] == "narration:s2":
@@ -148,8 +223,12 @@ class ExchangeContractTests(unittest.TestCase):
             self.export()
 
     def test_unaligned_vfr_different_geometry_and_start_times_rejected(self):
-        for field, value, code in [("cfr", False, "VIDEO_CLOCK"), ("fps", 24, "VIDEO_CLOCK"),
-            ("start_time", 5, "VIDEO_CLOCK"), ("width", 320, "GEOMETRY")]:
+        for field, value, code in [
+            ("cfr", False, "VIDEO_CLOCK"),
+            ("fps", 24, "VIDEO_CLOCK"),
+            ("start_time", 5, "VIDEO_CLOCK"),
+            ("width", 320, "GEOMETRY"),
+        ]:
             with self.subTest(field=field):
                 old = deepcopy(self.facts)
                 self.facts["source1"][field] = value

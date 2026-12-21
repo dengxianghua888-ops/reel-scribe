@@ -1,4 +1,5 @@
 """Derived render contracts. These records never own or edit a storyboard."""
+
 from __future__ import annotations
 
 from fractions import Fraction
@@ -68,8 +69,13 @@ def _canonical(value: Any) -> Any:
 
 
 def canonical_bytes(value: Any) -> bytes:
-    return json.dumps(_canonical(value), sort_keys=True, separators=(",", ":"),
-                      ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return json.dumps(
+        _canonical(value),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
 
 
 def digest(value: Any) -> str:
@@ -77,7 +83,11 @@ def digest(value: Any) -> str:
 
 
 def validate_sha(value: Any) -> str:
-    if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(c not in "0123456789abcdef" for c in value)
+    ):
         raise RenderContractError("INVALID_SHA256")
     return value
 

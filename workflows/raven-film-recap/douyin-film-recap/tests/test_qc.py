@@ -35,16 +35,10 @@ def _base_artifacts(app_config, unsafe: bool):
         height=1080,
         fps=25,
     )
-    manifest = SourceManifest(
-        sources=[source], config_fingerprint=app_config.fingerprint()
-    )
+    manifest = SourceManifest(sources=[source], config_fingerprint=app_config.fingerprint())
     transcript = TranscriptDocument(
         provider="fixture",
-        segments=[
-            TranscriptSegment(
-                source_id="src_001", start=1, end=3, text="你到底想干什么"
-            )
-        ],
+        segments=[TranscriptSegment(source_id="src_001", start=1, end=3, text="你到底想干什么")],
         source_fingerprints={"src_001": "abc"},
     )
     story = StoryBundle(

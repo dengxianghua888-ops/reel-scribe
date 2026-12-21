@@ -82,9 +82,17 @@ def run_doctor(config: AppConfig, config_path: Path | None = None) -> list[Docto
         )
     )
     try:
-        prepare_edge_tts(text="doctor", voice=config.tts.voice, rate=config.tts.rate,
-                         pitch=config.tts.pitch, volume=config.tts.volume)
-        tts_available, tts_detail = True, "edge-tts WordBoundary API and settings validated (offline)"
+        prepare_edge_tts(
+            text="doctor",
+            voice=config.tts.voice,
+            rate=config.tts.rate,
+            pitch=config.tts.pitch,
+            volume=config.tts.volume,
+        )
+        tts_available, tts_detail = (
+            True,
+            "edge-tts WordBoundary API and settings validated (offline)",
+        )
     except Exception as exc:
         tts_available, tts_detail = False, str(exc)
     checks.append(
@@ -102,8 +110,7 @@ def run_doctor(config: AppConfig, config_path: Path | None = None) -> list[Docto
         "",
     }
     model_ok = (
-        config.models.llm_model not in placeholders
-        and config.models.vlm_model not in placeholders
+        config.models.llm_model not in placeholders and config.models.vlm_model not in placeholders
     )
     checks.append(
         DoctorCheck(
@@ -160,12 +167,8 @@ def run_doctor(config: AppConfig, config_path: Path | None = None) -> list[Docto
         base = config_path.parent if config_path else Path.cwd()
         with tempfile.NamedTemporaryFile(dir=base, prefix=".film-recap-write-test-", delete=True):
             pass
-        checks.append(
-            DoctorCheck("Output directory", "PASS", str(base.resolve()), critical=False)
-        )
+        checks.append(DoctorCheck("Output directory", "PASS", str(base.resolve()), critical=False))
     except Exception as exc:
-        checks.append(
-            DoctorCheck("Output directory", "FAIL", str(exc), critical=True)
-        )
+        checks.append(DoctorCheck("Output directory", "FAIL", str(exc), critical=True))
 
     return checks

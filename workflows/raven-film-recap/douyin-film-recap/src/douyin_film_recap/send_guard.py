@@ -3,6 +3,7 @@
 This records local observations, not a provider-side exactly-once guarantee.
 An interrupted send is UNKNOWN and requires human/provider reconciliation.
 """
+
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -60,8 +61,14 @@ class SendSession:
             return self._reserve_locked(kind, payload, intent_key, prepare, superseded_keys)
 
     def _intent_path(self, kind, logical_key):
-        intent = digest({"schema": "film-send-intent/1", "scope": self.scope,
-                         "kind": kind, "logical_key": logical_key})
+        intent = digest(
+            {
+                "schema": "film-send-intent/1",
+                "scope": self.scope,
+                "kind": kind,
+                "logical_key": logical_key,
+            }
+        )
         return intent, member(self.root, f".remote-intents/{intent}.json")
 
     def _reserve_locked(self, kind, payload, intent_key, prepare=None, superseded_keys=()):
@@ -69,8 +76,11 @@ class SendSession:
         policy = self.scope.get("remote_policy")
         if policy:
             if kind == "chat":
-                if (not policy.get("endpoint") or payload.get("endpoint") != f"{policy['endpoint']}/chat/completions"
-                        or payload.get("body", {}).get("model") not in policy["models"]):
+                if (
+                    not policy.get("endpoint")
+                    or payload.get("endpoint") != f"{policy['endpoint']}/chat/completions"
+                    or payload.get("body", {}).get("model") not in policy["models"]
+                ):
                     raise SendBlocked("REMOTE_ENDPOINT_OR_MODEL_OUTSIDE_AUTHORIZED_SCOPE")
             elif kind == "edge_tts":
                 if any(payload.get(k) != v for k, v in policy["edge_tts"].items()):
@@ -101,15 +111,21 @@ class SendSession:
             if legacy_path.exists():
                 prior = read(legacy_path)
                 if prior.get("status") not in ("SUCCEEDED", "NOT_SUBMITTED_CONFIRMED"):
-                    raise SendBlocked(f"SEND_OUTCOME_UNKNOWN: superseded intent {legacy}; reconcile before sending its replacement")
+                    raise SendBlocked(
+                        f"SEND_OUTCOME_UNKNOWN: superseded intent {legacy}; reconcile before sending its replacement"
+                    )
         # An unkeyed caller cannot evade an interrupted send by changing its payload.
         if intent_key is None and (self.root / ".remote-intents").is_dir():
             for receipt in (self.root / ".remote-intents").glob("*.json"):
                 prior = read(receipt)
                 if prior.get("scope") == self.scope and prior.get("status") == "UNKNOWN":
-                    raise SendBlocked("SEND_OUTCOME_UNKNOWN: unkeyed request requires reconciliation")
+                    raise SendBlocked(
+                        "SEND_OUTCOME_UNKNOWN: unkeyed request requires reconciliation"
+                    )
         if not self.authorized:
-            raise SendBlocked("REMOTE_AUTHORIZATION_REQUIRED: cached results can replay; new sends need --allow-remote")
+            raise SendBlocked(
+                "REMOTE_AUTHORIZATION_REQUIRED: cached results can replay; new sends need --allow-remote"
+            )
         if self.max_requests is not None and self.sent >= self.max_requests:
             raise SendBlocked("LOCAL_REQUEST_LIMIT_REACHED: this is not a provider billing cap")
         if self.grant:
@@ -117,7 +133,10 @@ class SendSession:
             used = 0
             for receipt in (self.root / ".remote-intents").glob("*.json"):
                 prior = read(member(self.root, str(receipt.relative_to(self.root))))
-                used += sum(a.get("authorization_id") == self.grant["id"] for a in prior.get("send_attempts", []))
+                used += sum(
+                    a.get("authorization_id") == self.grant["id"]
+                    for a in prior.get("send_attempts", [])
+                )
             if self.grant.get("max_requests") is not None and used >= self.grant["max_requests"]:
                 raise SendBlocked("LOCAL_REQUEST_LIMIT_REACHED: persisted authorization exhausted")
         # Local-only preparation happens after replay/authorization checks but before
@@ -128,18 +147,29 @@ class SendSession:
             # grant does not authorize a send after an observable revocation.
             self._check_grant()
         attempts = previous.get("send_attempts", []) if path.exists() else []
-        attempts = [*attempts, {"reserved_at": now(),
-                               "authorization_id": self.grant["id"] if self.grant else None}]
-        record = {"schema": "film-send-intent/1", "intent": intent, "scope": self.scope,
-                  "kind": kind, "ordinal": self.ordinal, "payload_sha256": payload_hash,
-                  "logical_key": logical_key,
-                  "status": "UNKNOWN", "send_reserved_at": now(),
-                  "authorization": {"explicit": True, "max_requests": self.max_requests}}
+        attempts = [
+            *attempts,
+            {"reserved_at": now(), "authorization_id": self.grant["id"] if self.grant else None},
+        ]
+        record = {
+            "schema": "film-send-intent/1",
+            "intent": intent,
+            "scope": self.scope,
+            "kind": kind,
+            "ordinal": self.ordinal,
+            "payload_sha256": payload_hash,
+            "logical_key": logical_key,
+            "status": "UNKNOWN",
+            "send_reserved_at": now(),
+            "authorization": {"explicit": True, "max_requests": self.max_requests},
+        }
         record["send_attempts"] = attempts
         if path.exists():
             record["reconciliation"] = previous.get("reconciliation")
-            record["prior_local_errors"] = [*previous.get("prior_local_errors", []),
-                                           *([previous["local_error"]] if previous.get("local_error") else [])]
+            record["prior_local_errors"] = [
+                *previous.get("prior_local_errors", []),
+                *([previous["local_error"]] if previous.get("local_error") else []),
+            ]
         atomic(path, record)  # Persist before entering the actual transport.
         self.sent += 1
         return path, record, False
@@ -151,16 +181,23 @@ class SendSession:
         except SendBlocked as exc:
             # We have not invoked the transport callback. Reservations still count
             # conservatively toward the local budget; no billing claim is made.
-            record.update(status="NOT_SUBMITTED_CONFIRMED",
-                          cancellation={"at": now(), "reason": "cancelled_before_transport"
-                                        if isinstance(exc, SendCancelled) else "authorization_revoked_before_transport"})
+            record.update(
+                status="NOT_SUBMITTED_CONFIRMED",
+                cancellation={
+                    "at": now(),
+                    "reason": "cancelled_before_transport"
+                    if isinstance(exc, SendCancelled)
+                    else "authorization_revoked_before_transport",
+                },
+            )
             atomic(path, record)
             raise
 
     @staticmethod
     def _finish(path, record, result):
-        record.update(status="SUCCEEDED", result=result, result_sha256=digest(result),
-                      received_at=now())
+        record.update(
+            status="SUCCEEDED", result=result, result_sha256=digest(result), received_at=now()
+        )
         atomic(path, record)  # Raw response precedes all JSON/model validation.
         return result
 
@@ -169,8 +206,12 @@ class SendSession:
         record["local_error"] = {"type": type(exc).__name__, "message": str(exc)[:500]}
         atomic(path, record)
 
-    def perform(self, kind: str, payload: dict, send: Callable[[], Any], intent_key=None, superseded_keys=()):
-        path, record, cached = self._reserve(kind, payload, intent_key, superseded_keys=superseded_keys)
+    def perform(
+        self, kind: str, payload: dict, send: Callable[[], Any], intent_key=None, superseded_keys=()
+    ):
+        path, record, cached = self._reserve(
+            kind, payload, intent_key, superseded_keys=superseded_keys
+        )
         if cached:
             return record["result"]
         self._check_before_transport(path, record)
@@ -199,7 +240,9 @@ class SendSession:
 def send_session(root, scope, *, authorized=False, max_requests=None, grant=None):
     root, _ = preflight(root)
     with work_lock(root):
-        session = SendSession(root, scope, authorized=authorized, max_requests=max_requests, grant=grant)
+        session = SendSession(
+            root, scope, authorized=authorized, max_requests=max_requests, grant=grant
+        )
         token = _session.set(session)
         try:
             yield session
@@ -247,8 +290,13 @@ def reconcile(root, intent, evidence):
         record = read(path)
         if record.get("schema") != "film-send-intent/1" or record.get("status") != "UNKNOWN":
             raise WorkspaceError("ONLY_UNKNOWN_SEND_CAN_BE_RECONCILED")
-        record.update(status="NOT_SUBMITTED_CONFIRMED",
-                      reconciliation={"operator_evidence": evidence, "at": now(),
-                                      "provider_verified_by_runtime": False})
+        record.update(
+            status="NOT_SUBMITTED_CONFIRMED",
+            reconciliation={
+                "operator_evidence": evidence,
+                "at": now(),
+                "provider_verified_by_runtime": False,
+            },
+        )
         atomic(path, record)
         return record

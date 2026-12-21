@@ -1,4 +1,5 @@
 """Installer regressions use only disposable source and destination fixtures."""
+
 from pathlib import Path
 import shutil
 import subprocess
@@ -41,7 +42,10 @@ class InstallSkillTests(unittest.TestCase):
     def run_installer(self, target=None, *options, check=True):
         result = subprocess.run(
             [sys.executable, str(self.script), "--target", str(target or self.target), *options],
-            text=True, capture_output=True, timeout=10, cwd=self.base,
+            text=True,
+            capture_output=True,
+            timeout=10,
+            cwd=self.base,
         )
         if check:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -117,7 +121,10 @@ class InstallSkillTests(unittest.TestCase):
             for copy in (False, True):
                 with self.subTest(target=target, copy=copy):
                     result = self.run_installer(
-                        target, "--force", *(["--copy"] if copy else []), check=False,
+                        target,
+                        "--force",
+                        *(["--copy"] if copy else []),
+                        check=False,
                     )
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("must not overlap", result.stderr)

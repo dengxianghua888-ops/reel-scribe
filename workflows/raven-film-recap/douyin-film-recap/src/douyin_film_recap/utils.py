@@ -67,8 +67,11 @@ def content_identity(path: str | Path, chunk_size: int = 1024 * 1024) -> dict[st
             current = target.stat()
         except OSError as exc:
             raise SourceChangedDuringRead("Source disappeared during content hashing") from exc
-    if (size != before.st_size or _file_observation(before) != _file_observation(after)
-            or _file_observation(before) != _file_observation(current)):
+    if (
+        size != before.st_size
+        or _file_observation(before) != _file_observation(after)
+        or _file_observation(before) != _file_observation(current)
+    ):
         raise SourceChangedDuringRead("Source changed during content hashing")
     return {"schema": CONTENT_IDENTITY_SCHEMA, "sha256": digest.hexdigest(), "bytes": size}
 
@@ -112,8 +115,9 @@ def write_json(path: str | Path, value: Any) -> None:
     # Keep the last valid state/artifact if a process is interrupted mid-write.
     temporary: str | None = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent,
-                                         prefix=f".{target.name}.", delete=False) as handle:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=target.parent, prefix=f".{target.name}.", delete=False
+        ) as handle:
             temporary = handle.name
             json.dump(value, handle, ensure_ascii=False, indent=2)
             handle.flush()
