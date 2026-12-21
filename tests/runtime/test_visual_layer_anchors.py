@@ -85,6 +85,27 @@ def test_a_cut_in_a_later_clip_the_layer_runs_into_shortens_it_too():
     assert untouched['visual_layers']['L']['duration_frames'] == 40, 'a layer that ends before the cut keeps its length'
 
 
+def test_restoring_a_cut_brings_back_the_ends_that_ran_past_it():
+    """Cut 0.75-1.35 s out of a 6 s clip, then restore the word in it. A caption over 0.3-2.4 s and a layer over
+    0.4-2.6 s (55 frames) were shortened by the cut (to 1.81 s and 40 frames, still on their picture); the restore
+    puts them back over the same picture, the caption to 2.4 s and the layer to 55 frames."""
+    doc = document(offset=10, duration=55)
+    doc['plan']['clips'] = [{'id': 'c1', 'source_id': 's1', 'start': 0, 'end': 6, 'gain_db': 0}]
+    doc['captions'] = {'k': {'clip_id': 'c1', 'start': 0.3, 'end': 2.4, 'text': '一句话'}}
+    cut, _ = compile_op(doc, 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 0.75, 'end': 1.35}]})
+    assert (cut['captions']['k']['end'], cut['visual_layers']['L']['duration_frames']) == (1.81, 40)
+    words = {'source': {'sha256': '0' * 64}, 'words': [
+        {'id': 'w1', 'start': 0.1, 'end': 0.6, 'text': '一'}, {'id': 'w2', 'start': 0.85, 'end': 1.25, 'text': '句'},
+        {'id': 'w3', 'start': 1.5, 'end': 5.8, 'text': '话'}]}
+    intent = {'schema': 'edit-intent/1', 'edit_id': 'e2', 'work_id': 'w', 'base_version': 'v', 'op': 'restore_words',
+              'params': {'transcript': 'talk.words.json', 'word_ids': ['w2']}, 'frozen': []}
+    restored = channel.compile_intent(intent, copy.deepcopy(cut), None, '0' * 64, None, words)[0]
+    assert [c['id'] for c in restored['plan']['clips']] == ['c1']
+    cue, layer = restored['captions']['k'], restored['visual_layers']['L']
+    assert (cue['clip_id'], cue['start'], cue['end']) == ('c1', 0.3, 2.4)
+    assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 10, 55)
+
+
 def test_a_cut_through_the_layers_first_frame_is_refused():
     error = rejected(document(), 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 1.9, 'end': 2.1}]})
     assert error.code == 'VISUAL_LAYER_IN_REMOVED_REGION' and error.conflicts == ['visual_layers.L']

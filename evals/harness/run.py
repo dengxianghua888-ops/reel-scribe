@@ -30,6 +30,7 @@ Manifest (eval-run-manifest/1):
 import argparse
 import hashlib
 import json
+import math
 import os
 import shutil
 import signal
@@ -101,6 +102,11 @@ def _count(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+def _amount(value):
+    """A money amount such as total_cost_usd: any non-negative number, fractions included."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+
+
 def parse_usage(stdout, mode):
     """Read what the host reports; anything it does not report stays NOT_RECORDED."""
     usage = {key: NOT_RECORDED for key in USAGE_KEYS}
@@ -109,7 +115,7 @@ def parse_usage(stdout, mode):
         found = objects[-1].get("usage") if objects else None
         if isinstance(found, dict):
             for key in usage:
-                if _count(found.get(key)):
+                if (_amount if key == "total_cost_usd" else _count)(found.get(key)):
                     usage[key] = found[key]
     elif mode == "codex-jsonl":
         turns, totals, tools, mcp = 0, {}, 0, 0
@@ -140,9 +146,8 @@ def parse_usage(stdout, mode):
                 usage["cached_input_tokens"] = found["cache_read_input_tokens"]
             if _count(result.get("num_turns")):
                 usage["num_turns"] = result["num_turns"]
-            cost = result.get("total_cost_usd")
-            if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0:
-                usage["total_cost_usd"] = cost
+            if _amount(result.get("total_cost_usd")):
+                usage["total_cost_usd"] = result["total_cost_usd"]
     return usage
 
 

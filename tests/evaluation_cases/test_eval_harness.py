@@ -203,6 +203,13 @@ class UsageParsers(unittest.TestCase):
         bare = harness.parse_usage(json.dumps({'result': 'done', 'total_cost_usd': 0.1}), 'claude-json')
         self.assertEqual((bare['total_cost_usd'], bare['input_tokens']), (0.1, harness.NOT_RECORDED))
 
+    def test_generic_hosts_keep_a_fractional_cost(self):
+        usage = harness.parse_usage(json.dumps({'usage': {'input_tokens': 120, 'output_tokens': 30, 'total_cost_usd': 0.42}}),
+                                    'stdout-json')
+        self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['total_cost_usd']), (120, 30, 0.42))
+        odd = harness.parse_usage(json.dumps({'usage': {'input_tokens': 1.5, 'total_cost_usd': -1}}), 'stdout-json')
+        self.assertEqual((odd['input_tokens'], odd['total_cost_usd']), (harness.NOT_RECORDED, harness.NOT_RECORDED))
+
     def test_unknown_mode_records_nothing(self):
         self.assertTrue(all(v == harness.NOT_RECORDED for v in harness.parse_usage('{"usage": {"input_tokens": 1}}', None).values()))
 

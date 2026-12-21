@@ -83,6 +83,8 @@ python3 evals/harness/run.py runs/E6/b1a/manifest.json --out runs/E6/b1a/runs
 
 任务单冻结剪辑（片段范围与总时长），包装由宿主自行判断。宿主命令要加载 [`evals/variants/no-pack/`](../variants/no-pack/SKILL.md) 作入口，不加载插件自带的入口与场景卡。清单为 B1-A 设定 `drilldown` 档，并用 `EDITING_SKILL_HIDE_TOOLS` 隐藏风格卡与导引检索；组件可经 `style_components` 与 `add_component` 直接使用（E6 决定 D1、D2）。
 
+每次运行前清单里的 `host.setup`（`b1a.py setup`）在运行目录里重建作品：批跑器复制的初态里，作品仍按准备目录的绝对路径指向素材，分组工具会以 `PATH_OUTSIDE_WORKSPACE` 拒绝；setup 把这些路径改指运行目录里的副本（字节须一致），用同一作品编号重新建库，把提示词里的版本换成新版本，并把准备时的版本与新版本写到 `<run_dir>/work-binding.json`。
+
 ## 预注册
 
 草案见 [`evals/prereg/E6.md`](../prereg/E6.md)。第 9 节的两项已定（2026-12-02）：

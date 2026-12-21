@@ -14,11 +14,18 @@ materials.json: [{"id", "initial_state": dir with the Work store, "store": its p
                   "brief": the user's words, "aspect"}]; work id, head version, document digest and the
                   clip range to freeze are read from the store.
 
+Each run gets its own Work (host.setup, `b1a.py setup`): the harness copies the initial state, but the Work
+inside names its media by absolute paths under the preparation folder, which the grouped tools refuse as
+outside the run's workspace. Setup re-creates the Work in the run's work directory with every such path moved
+to the copy there, rewrites the prompt to the new version and records the binding in <run_dir>/work-binding.json.
+
   python3 evals/e6/b1a.py materials.json --out runs/E6/b1a \
       --host-command '["claude","-p","@{prompt_file}","--output-format","json"]' --fixed '{"model":"..."}'
 """
 import argparse
+import hashlib
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -26,6 +33,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'evals' / 'harness'))
 sys.path.insert(0, str(ROOT / 'runtime'))
 import run as harness  # noqa: E402
+import editing_runtime as runtime  # noqa: E402
+import work_ops  # noqa: E402
 import write_channel  # noqa: E402
 
 HIDDEN = 'style_search,style_card,guide_search'  # E6 D1: retrieval of style cards and scenario/method cards
@@ -69,10 +78,12 @@ def build(materials, out, host_command, fixed, repeats=1, timeout_s=3600):
         prompt = PROMPT.format(brief=material['brief'], store=material['store'], work_id=work['work_id'],
                                version_short=work['version'][:12], aspect=material['aspect'])
         tasks.append({'id': spec['task_id'], 'prompt': prompt, 'initial_state': str(Path(material['initial_state']).resolve()),
-                      'tree_sha256': harness.tree_sha256(material['initial_state'])})
+                      'store': material['store'], 'tree_sha256': harness.tree_sha256(material['initial_state'])})
     manifest = {'schema': 'eval-run-manifest/1', 'experiment': 'E6', 'prereg': 'evals/prereg/E6.md', 'repeats': repeats,
                 'fixed': {**fixed, 'cards': 'none', 'style_packs': 'none', 'entry': 'evals/variants/no-pack/SKILL.md'},
-                'host': {'command': host_command, 'timeout_s': timeout_s, 'env': {}},
+                'host': {'command': host_command, 'timeout_s': timeout_s, 'env': {},
+                         'setup': ['python3', str(Path(__file__).resolve()), 'setup', '{manifest_dir}/manifest.json', '{task}',
+                                   '{workdir}', '{run_dir}', '{prompt_file}']},
                 'arms': [{'id': 'B1-A', 'env': {'EDITING_SKILL_VARIANT': 'no-pack', 'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown',
                                                 'EDITING_SKILL_HIDE_TOOLS': HIDDEN}}],
                 'tasks': tasks}
@@ -82,7 +93,61 @@ def build(materials, out, host_command, fixed, repeats=1, timeout_s=3600):
     return manifest
 
 
+def _sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _relocate(node, origin, workdir, moved):
+    """Copy of a Work document with every absolute path under origin moved under workdir (same bytes required)."""
+    if isinstance(node, list):
+        return [_relocate(item, origin, workdir, moved) for item in node]
+    if not isinstance(node, dict):
+        return node
+    out = {key: _relocate(value, origin, workdir, moved) for key, value in node.items()}
+    path = node.get('path')
+    if isinstance(path, str) and Path(path).is_absolute() and origin in Path(path).parents:
+        target = workdir / Path(path).relative_to(origin)
+        if not target.is_file() or ('sha256' in node and _sha256(target) != node['sha256']):
+            raise SystemExit(f'B1A_SETUP_MEDIA_MISSING: {target}')
+        out['path'] = str(target)
+        moved.append(str(Path(path).relative_to(origin)))
+    return out
+
+
+def setup_run(manifest_path, task_id, workdir, run_dir, prompt_file, tools=None):
+    """host.setup for one B1-A run: re-create the copied Work with its media paths in this run's work directory."""
+    manifest = json.loads(Path(manifest_path).read_text(encoding='utf-8'))
+    task = next(t for t in manifest['tasks'] if t['id'] == task_id)
+    origin, workdir, run_dir = (Path(p).resolve() for p in (task['initial_state'], workdir, run_dir))
+    store = workdir / task['store']
+    head = write_channel._read(store)
+    moved = []
+    document = _relocate(head['document'], origin, workdir, moved)
+    for stale in store.parent.glob(store.name + '*'):  # the store, its -wal/-shm and any .channel ledger
+        if stale.is_dir():
+            shutil.rmtree(stale)
+        else:
+            stale.unlink()
+    scratch = run_dir / 'b1a-setup'
+    scratch.mkdir()
+    work_ops.work_version({'operation': 'work-version', 'action': 'init', 'store': str(store), 'work_id': head['work_id'],
+                           'document': document, 'author': 'agent',
+                           'message': 'E6 B1-A 本次运行的作品副本（素材指向运行目录）'}, scratch, tools or runtime.Tools())
+    shutil.rmtree(scratch)
+    new = write_channel._read(store)
+    prompt = Path(prompt_file).read_text(encoding='utf-8')
+    Path(prompt_file).write_text(prompt.replace(head['version'][:12], new['version'][:12]), encoding='utf-8')
+    binding = {'schema': 'e6-b1a-run/1', 'task': task_id, 'work_id': new['work_id'], 'prepared_version': head['version'],
+               'version': new['version'], 'document_sha256': new['document_sha256'], 'relocated': sorted(set(moved))}
+    (run_dir / 'work-binding.json').write_text(json.dumps(binding, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    return binding
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['setup']:
+        print(json.dumps(setup_run(*argv[1:6]), ensure_ascii=False))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('materials')
     parser.add_argument('--out', required=True)

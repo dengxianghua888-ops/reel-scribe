@@ -856,7 +856,12 @@ def _timeline_map(old_clips, renamed, old_spans, new_spans):
         for part_id, (a, b) in zip(part_ids, parts):
             new_start, new_end = new_spans[part_id]
             pieces.append((old_start + (a - start) / speed, old_start + (b - start) / speed, new_start, new_end - new_start))
+    return _piecewise(pieces)
 
+
+def _piecewise(pieces):
+    """moved(t) for (old start, old end, new start, new length) pieces of a timeline, in order: a moment in a piece
+    keeps its distance from the piece start; one between pieces maps to the end of the piece before it, kept False."""
     def moved(t):
         before = [p for p in pieces if p[0] <= t]
         if not before:
@@ -968,7 +973,9 @@ def _restore_words(doc, p, transcript):
         if not found:
             raise Rejection('RESTORE_LOCATION_UNKNOWN', [wid], ['这个词不在两段相邻片段的切口里：用 insert 放回这段'])
         pairs.setdefault(found[0], []).append(wid)
-    restored = []
+    restored, into = [], {}
+    old_spans, _ = timeline_spans(doc, rendered=True)
+    original = {c['id']: _f(c['start']) for c in clips}
     for index in sorted(pairs, reverse=True):
         left, right = clips[index], clips[index + 1]
         gap = [w['id'] for w in words if _f(left['end']) <= _f(w['start']) and _f(w['end']) <= _f(right['start'])]
@@ -980,23 +987,47 @@ def _restore_words(doc, p, transcript):
             raise Rejection('RESTORE_PARTS_DIFFER', ['clips.' + left['id'], 'clips.' + right['id']], ['先把两段的音量与静音设成一致'])
         shift = _f(right['start']) - _f(left['start'])
         left['end'] = right['end']
-        for cue in doc['captions'].values():
-            if cue['clip_id'] == right['id']:
-                cue.update(clip_id=left['id'], start=_out(_f(cue['start']) + shift), end=_out(_f(cue['end']) + shift))
-        for track in doc['audio_tracks'].values():
+        for track in doc['audio_tracks'].values():  # sound keeps its offset from the picture it was anchored to
             if track['anchor_clip_id'] == right['id']:
                 track.update(anchor_clip_id=left['id'], offset=_out(_f(track['offset']) + shift))
-        for layer in doc.get('visual_layers', {}).values():  # a layer stays on the picture it covered, like a caption
-            if layer.get('anchor_clip_id') == right['id']:
-                layer.update(anchor_clip_id=left['id'], offset_frames=round(layer['offset_frames'] + shift * _fps(doc)))
+        into[right['id']] = left['id']
         del clips[index + 1]
         restored += gap
+    _rejoin_overlays(doc, order, into, original, old_spans)
     touched = sorted({order[i] for i in pairs} | {order[i + 1] for i in pairs})
     checks = [{'name': 'caption-text', 'status': 'not-run', 'detail': '字幕文字不会自动补回恢复的词；需要时用 edit_caption'}]
     times = [{'id': w['id'], 'start': w['start'], 'end': w['end']} for w in words if w['id'] in set(restored)]
     return touched, min(pairs), {'word_edit': {'source_sha256': transcript['source']['sha256'], 'restored': sorted(restored),
                                               'kept': []}, 'word_times': times, 'checks': checks}
 
+
+
+def _rejoin_overlays(doc, order, into, original, old_spans):
+    """After restore_words merged clips (into: right part id -> the part it joined), move captions and visual layers
+    so both their ends stay on the picture they covered: one anchored to a right part moves onto the joined clip,
+    and an end that ran past a join on the cut timeline moves past the restored gap with it."""
+    def target(cid):
+        while cid in into:
+            cid = into[cid]
+        return cid
+    new_spans, _ = timeline_spans(doc, rendered=True)
+    moved = _piecewise([(a, b, new_spans[target(cid)][0] + original[cid] - original[target(cid)], b - a)
+                        for cid in order for a, b in [old_spans[cid]]])
+    fps = _fps(doc)
+
+    def remap(anchor, a, b):
+        base, new_anchor = old_spans[anchor][0], target(anchor)
+        return new_anchor, moved(base + a)[0] - new_spans[new_anchor][0], moved(base + b)[0] - new_spans[new_anchor][0]
+    for cue in doc['captions'].values():
+        if cue['clip_id'] in old_spans:
+            anchor, a, b = remap(cue['clip_id'], _f(cue['start']), _f(cue['end']))
+            if (anchor, a, b) != (cue['clip_id'], _f(cue['start']), _f(cue['end'])):
+                cue.update(clip_id=anchor, start=_out(a), end=_out(b))
+    for layer in doc.get('visual_layers', {}).values():
+        if layer.get('anchor_clip_id') in old_spans:
+            a = Fraction(layer['offset_frames']) / fps
+            anchor, a, b = remap(layer['anchor_clip_id'], a, a + Fraction(layer['duration_frames']) / fps)
+            layer.update(anchor_clip_id=anchor, offset_frames=round(a * fps), duration_frames=round((b - a) * fps))
 
 
 def _undo(doc, before, after, sequence):

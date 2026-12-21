@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / 'runtime'))
 sys.path.insert(0, str(ROOT / 'tests' / 'runtime'))
 import editing_runtime as runtime  # noqa: E402
 import style_apply  # noqa: E402
+import tool_groups  # noqa: E402
 
 
 def _load(name, path):
@@ -131,3 +132,32 @@ def test_b1a_task_and_manifest(material, tmp_path):
     entry = (ROOT / 'evals' / 'variants' / 'no-pack' / 'SKILL.md').read_text(encoding='utf-8')
     assert 'guide_search' not in entry and 'style_search' not in entry and 'apply_style_plan' not in entry
     assert 'add_component' in entry and 'style_components' in entry
+
+
+def test_each_b1a_run_gets_a_work_whose_media_are_in_its_own_workspace(material, tmp_path):
+    """The harness copies the prepared state; setup re-creates the Work there so its sources are the copied files,
+    which the grouped tools accept, and the prompt names the run's version."""
+    root, initial = material
+    materials = [{'id': 'm01', 'initial_state': str(root / 'state'), 'store': 'work.sqlite3', 'brief': '做成能发的口播',
+                  'aspect': '16:9'}]
+    b1a.build(materials, tmp_path / 'b1a', ['python3', '-c', 'pass'], {'model': 'test'})
+    manifest = b1a.harness.load_manifest(tmp_path / 'b1a' / 'manifest.json')
+    record = b1a.harness.run_one(manifest, manifest['tasks'][0], manifest['arms'][0], 1, tmp_path / 'out')
+    assert record['status'] == 'completed', (tmp_path / 'out' / 'runs' / 'e6-b1a-m01' / 'B1-A' / 'r1' / 'setup.txt').read_text()
+    run_dir = tmp_path / 'out' / 'runs' / 'e6-b1a-m01' / 'B1-A' / 'r1'
+    workdir = (run_dir / 'work').resolve()
+    session = tool_groups.Session(workspace=workdir, holder='b1a-test')
+    try:
+        read = tool_groups.call(session, 'drilldown', 'work_read', {'full': True})
+        sources = read['document']['plan']['sources']
+        assert sources and all(workdir in Path(s['path']).parents for s in sources.values()), sources
+        for source in sources.values():
+            inspected = tool_groups.call(session, 'drilldown', 'media_inspect', {'path': source['path']})
+            assert inspected.get('duration_s', inspected.get('duration')), inspected
+    finally:
+        session.close()
+    binding = json.loads((run_dir / 'work-binding.json').read_text(encoding='utf-8'))
+    assert binding['prepared_version'] == initial['head_version'] and binding['version'] == read['version']
+    prompt = (run_dir / 'prompt.txt').read_text(encoding='utf-8')
+    assert read['version'][:12] in prompt and initial['head_version'][:12] not in prompt
+
