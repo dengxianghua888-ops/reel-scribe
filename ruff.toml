@@ -1,0 +1,12 @@
+# Ruff settings for this repository (decision D6, docs/engineering-review-20261214/02-iteration-plan.md 2.5).
+# The film subset workflows/raven-film-recap/douyin-film-recap keeps its own pyproject.toml
+# (line length 100, double quotes); Ruff uses the closest configuration, so this file does not apply there.
+#
+# Line length 120 and preserved quotes were chosen because they change the fewest lines:
+# most code already runs past 100 columns, and runtime/, tests/, scripts/ and tools/ use single quotes
+# while harness/, atomic/ and docs/ use double quotes.
+line-length = 120
+target-version = "py311"
+
+[format]
+quote-style = "preserve"
