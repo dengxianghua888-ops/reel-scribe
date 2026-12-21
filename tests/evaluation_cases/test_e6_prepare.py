@@ -203,6 +203,19 @@ def test_units_order_and_review_filter():
     assert [f['id'] for f in prepare.units(lock, reviewed_only=True)] == ['a']
 
 
+def test_a_relative_output_folder_still_builds_the_work(opening, tmp_path, monkeypatch):
+    """`build --out runs/e6` hands a relative folder down; the Work store must be absolute before the Work is made,
+    or work_version refuses it with ABSOLUTE_STORE_PATH_REQUIRED and the whole batch stops."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(prepare, 'MIN_CUT_S', 5.0)  # the synthetic opening is about 20 s
+    head, cut = prepare.build_work(opening['entry'], opening['cache'] / 'open.mp4', opening['transcript']['words'],
+                                   Path('runs') / 'e6' / 'c1', opening['tools'], prepare.arms.load_definition(), True)
+    folder = (tmp_path / 'runs' / 'e6' / 'c1').resolve()
+    assert head['work_id'] == 'e6-c1' and (folder / 'state' / 'work.sqlite3').is_file()
+    assert Path(head['document']['plan']['sources']['talk']['path']) == folder / 'state' / 'media' / 'talk.mp4'
+    assert not (folder / 'work-init').exists(), 'the scratch folder is removed after init'
+
+
 def test_a_changed_opening_is_refused(opening, tmp_path):
     entry = dict(opening['entry'], segment={'file': 'open.mp4', 'sha256': '0' * 64})
     with pytest.raises(prepare.PrepareError, match='MEDIA_CHANGED'):

@@ -134,6 +134,47 @@ def test_sound_that_starts_before_the_trimmed_clip_stays_where_it_starts(params)
     assert error.code == 'TRIM_UNCOVERS_ANCHORED' and error.conflicts == ['audio_tracks.music'], 'its picture is trimmed'
 
 
+def test_a_caption_that_runs_into_a_cut_clip_ends_on_the_same_picture():
+    """A caption on c1 over 2-6 s runs into c2. Cutting 4.4-5.0 s out of c2 ends it at 5.4 s, on the picture it ended
+    on before; a caption that ends before the cut keeps its times, and one whose first picture is cut is refused."""
+    doc = document()
+    doc['captions'] = {'a': {'clip_id': 'c1', 'start': 0.5, 'end': 1.5, 'text': '前一句'},
+                       'k': {'clip_id': 'c1', 'start': 2.0, 'end': 6.0, 'text': '跨段的一句'}}
+    candidate, _ = compile_op(doc, 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 4.4, 'end': 5.0}]})
+    cue, before = candidate['captions']['k'], candidate['captions']['a']
+    assert (cue['clip_id'], cue['start'], cue['end']) == ('c1', 2.0, 5.4)
+    assert (before['clip_id'], before['start'], before['end']) == ('c1', 0.5, 1.5)
+    doc['captions']['k'].update(start=4.5, end=5.5)
+    error = rejected(doc, 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 4.4, 'end': 5.0}]})
+    assert error.code == 'CAPTION_IN_REMOVED_REGION' and error.conflicts == ['captions.k']
+
+
+def test_removing_a_clip_ends_what_ran_into_it_where_it_began():
+    """c1, c2, c3 are 4 s each. A caption on c1 over 2-6 s and a layer on c1 from 2 s for 100 frames run into c2.
+    Removing c2 ends both at 4 s, where c2 began, instead of letting them run on over c3, which moves up."""
+    doc = document(duration=100)
+    doc['plan']['clips'].append({'id': 'c3', 'source_id': 's1', 'start': 8, 'end': 12, 'gain_db': 0})
+    doc['captions'] = {'k': {'clip_id': 'c1', 'start': 2.0, 'end': 6.0, 'text': '跨段的一句'}}
+    candidate, extra = compile_op(doc, 'remove', {'clip_ids': ['c2'], 'ripple': True})
+    assert [c['id'] for c in candidate['plan']['clips']] == ['c1', 'c3']
+    cue, layer = candidate['captions']['k'], candidate['visual_layers']['L']
+    assert (cue['clip_id'], cue['start'], cue['end']) == ('c1', 2.0, 4.0)
+    assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 50, 50)
+    assert any(c['name'] == 'visual-layer-shortened:L' for c in extra['checks'])
+
+
+def test_sound_that_starts_before_its_anchor_follows_a_cut_in_the_clip_it_starts_on():
+    """Music anchored to c2 at -0.5 s starts at 3.5 s, on c1's picture. Cutting 3.72-3.92 s out of c1 moves c2 up by
+    0.2 s but not that picture, so the offset becomes -0.3 s; a cut through 3.5 s itself is refused."""
+    doc = document()
+    doc['audio_tracks'] = {'music': {'source': 's1', 'start': 0, 'end': 3, 'anchor_clip_id': 'c2', 'offset': -0.5,
+                                     'gain_db': 0}}
+    candidate, _ = compile_op(doc, 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 3.72, 'end': 3.92}]})
+    assert (candidate['audio_tracks']['music']['anchor_clip_id'], candidate['audio_tracks']['music']['offset']) == ('c2', -0.3)
+    error = rejected(doc, 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 3.2, 'end': 3.8}]})
+    assert error.code == 'AUDIO_ANCHOR_IN_REMOVED_REGION' and error.conflicts == ['audio_tracks.music']
+
+
 def test_a_cut_through_the_layers_first_frame_is_refused():
     error = rejected(document(), 'remove_ranges', {'ranges': [{'source_id': 's1', 'start': 1.9, 'end': 2.1}]})
     assert error.code == 'VISUAL_LAYER_IN_REMOVED_REGION' and error.conflicts == ['visual_layers.L']

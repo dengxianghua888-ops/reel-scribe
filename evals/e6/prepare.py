@@ -285,8 +285,9 @@ def caption_cues(words, start, end):
 
 
 def build_work(entry, media, words, folder, tools, definition, allow_font_substitute):
-    """Copy the opening into the state folder and initialise its Work. Returns (head, cut info)."""
-    state = Path(folder) / 'state'
+    """Copy the opening into the state folder and initialise its Work. Returns (head, cut info). The folder may be
+    relative (build --out runs/e6): the Work store must be an absolute path, so it is resolved first."""
+    state = Path(folder).expanduser().resolve() / 'state'
     if state.exists():
         shutil.rmtree(state)
     (state / 'media').mkdir(parents=True)
@@ -304,7 +305,7 @@ def build_work(entry, media, words, folder, tools, definition, allow_font_substi
                 'captions': caption_cues(words, start, end),
                 'caption_style': arms.baseline_caption_style(definition, width, height, font, family),
                 'audio_tracks': {}, 'style_bindings': {}, 'notes': {'material': entry.get('notice') or entry['title']}}
-    scratch = Path(folder) / 'work-init'
+    scratch = state.parent / 'work-init'
     if scratch.exists():
         shutil.rmtree(scratch)
     scratch.mkdir(parents=True)
@@ -322,7 +323,7 @@ def build_work(entry, media, words, folder, tools, definition, allow_font_substi
 # ---------------------------------------------------------------- one material
 
 def prepare(entry, cache, out, tools, definition, detector=None, interval_s=1.0, allow_font_substitute=False, root=ROOT):
-    folder = Path(out).expanduser() / entry['id']
+    folder = Path(out).expanduser().resolve() / entry['id']  # the store and every path written below are absolute
     transcript, transcript_path = transcript_of(folder)
     if transcript is None:
         raise PrepareError(f'TRANSCRIPT_MISSING: {entry["id"]}: run transcribe first')
@@ -454,7 +455,7 @@ def main(argv=None):
         return 0
     lock = json.loads(Path(args.lock).read_text(encoding='utf-8'))
     picked = units(lock, args.reviewed_only, set(args.only.split(',')) if args.only else None)
-    out = Path(args.out).expanduser()
+    out = Path(args.out).expanduser().resolve()
     report = []
     if args.command == 'transcribe':
         tools = runtime.Tools()

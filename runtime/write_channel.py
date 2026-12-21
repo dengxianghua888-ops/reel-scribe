@@ -743,8 +743,9 @@ def _trim_words(doc, p, transcript, digest, store=None):
 
 def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
     """Replace each rebuilt clip by its kept parts; re-anchor captions, anchored sound and visual layers to
-    the part they now start in, and shorten a visual layer wherever a cut falls inside its span, also in a
-    clip after its anchor. rebuilt: {clip index: (clip, [(source start, source end), ...])}."""
+    the part they now start in, and shorten a caption or visual layer wherever a cut falls inside its span, also
+    in a clip after its anchor. rebuilt: {clip index: (clip, [(source start, source end), ...])}; a clip with no
+    parts is removed whole."""
     clips = doc['plan']['clips']
     new_clips, renamed = [], {}
     used_ids = set(order)
@@ -769,32 +770,55 @@ def _cut_clips(doc, rebuilt, order, removed_text, extra_checks):
     new_spans, _ = timeline_spans(doc, rendered=True)
     moved = _timeline_map(clips, renamed, old_spans, new_spans)
     for cid, cue in doc['captions'].items():
-        if cue['clip_id'] not in renamed:
+        if cue['clip_id'] in renamed:
+            part_ids, parts, start, end = renamed[cue['clip_id']]
+            a, b = start + _f(cue['start']), start + _f(cue['end'])
+            if b > end:
+                raise Rejection('CAPTION_SPANS_CLIPS', ['captions.' + cid], ['先把这条字幕改短，让它落在一段里'])
+            placed = _place(parts, a, b, fps)
+            if placed is None:
+                raise Rejection('CAPTION_IN_REMOVED_REGION', ['captions.' + cid],
+                                ['这条字幕只覆盖被删的词：先用 edit_caption 移到保留的部分，或请用户确认删除字幕'])
+            k, rel_a, rel_b = placed
+            cue.update(clip_id=part_ids[k], start=_out(rel_a), end=_out(rel_b))
+        elif cue['clip_id'] in old_spans:
+            # A caption on a clip that is not cut may still run on into one that is: like a visual layer, it keeps
+            # its anchor, and both ends stay on the picture they covered (a cut inside it shortens it).
+            old_base, new_base = old_spans[cue['clip_id']][0], new_spans[cue['clip_id']][0]
+            a, b = _f(cue['start']), _f(cue['end'])
+            (new_a, kept), new_b = moved(old_base + a, start=True), moved(old_base + b)[0]
+            if not kept or new_b <= new_a:
+                raise Rejection('CAPTION_IN_REMOVED_REGION', ['captions.' + cid],
+                                ['这条字幕开始处的画面被删了：先用 edit_caption 移到保留的部分，或请用户确认删除字幕'])
+            if (new_a - new_base, new_b - new_base) == (a, b):
+                continue
+            cue.update(start=_out(new_a - new_base), end=_out(new_b - new_base))
+        else:
             continue
-        part_ids, parts, start, end = renamed[cue['clip_id']]
-        a, b = start + _f(cue['start']), start + _f(cue['end'])
-        if b > end:
-            raise Rejection('CAPTION_SPANS_CLIPS', ['captions.' + cid], ['先把这条字幕改短，让它落在一段里'])
-        placed = _place(parts, a, b, fps)
-        if placed is None:
-            raise Rejection('CAPTION_IN_REMOVED_REGION', ['captions.' + cid],
-                            ['这条字幕只覆盖被删的词：先用 edit_caption 移到保留的部分，或请用户确认删除字幕'])
-        k, rel_a, rel_b = placed
-        cue.update(clip_id=part_ids[k], start=_out(rel_a), end=_out(rel_b))
         stale = sorted(t for t in removed_text if t and t in cue['text'])
         if stale:
             extra_checks.append({'name': 'caption-text:' + cid, 'status': 'not-run',
                                  'detail': '字幕仍含被删的词：' + '、'.join(stale) + '；需要时用 edit_caption 改字'})
     for aid, track in doc['audio_tracks'].items():
-        if track['anchor_clip_id'] not in renamed:
+        anchor, offset = track['anchor_clip_id'], _f(track['offset'])
+        if anchor not in old_spans:
             continue
-        part_ids, parts, start, end = renamed[track['anchor_clip_id']]
-        anchor_time = start + _f(track['offset'])
-        if anchor_time < start:
-            # Sound that starts before its anchor (a negative offset) keeps its place: the first kept part starts
-            # on the timeline where the clip did, so the same offset from it is the same moment.
-            track.update(anchor_clip_id=part_ids[0])
+        if anchor not in renamed or offset < 0:
+            # Sound may start outside its anchor clip (a negative offset, or one past the clip's end) on another
+            # clip's picture, which a cut there moves or removes: it keeps that picture, re-anchored to the first
+            # kept part when its own clip was cut, or the cut is refused. Sound inside an uncut clip maps to itself.
+            new_anchor = renamed[anchor][0][0] if anchor in renamed else anchor
+            old_t, new_offset = old_spans[anchor][0] + offset, offset
+            if old_t >= 0:  # before the timeline starts there is no picture to cut
+                new_t, kept = moved(old_t, start=True)
+                if not kept:
+                    raise Rejection('AUDIO_ANCHOR_IN_REMOVED_REGION', ['audio_tracks.' + aid], ['先把这条声音改挂到保留的部分'])
+                new_offset = new_t - new_spans[new_anchor][0]
+            if (new_anchor, new_offset) != (anchor, offset):
+                track.update(anchor_clip_id=new_anchor, offset=_out(new_offset))
             continue
+        part_ids, parts, start, end = renamed[anchor]
+        anchor_time = start + offset
         placed = _place(parts, anchor_time, None)
         # Caption intervals may be shortened to surviving picture; an audio point may not
         # silently jump to the next retained frame when its original picture was deleted.
@@ -1273,7 +1297,12 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
         if hanging:
             raise Rejection('ANCHORED_TO_REMOVED', hanging,
                             ['先删除或改挂这些字幕、声音与图层', '只删除没有挂载内容的片段'])
-        doc['plan']['clips'] = [c for c in clips if c['id'] not in ids]
+        # A whole clip removed is a cut with nothing kept: captions and layers on other clips that ran on into it
+        # end where it began, on the same picture as before, instead of running on over the clip that moves up.
+        checks = []
+        _cut_clips(doc, {i: (clips[i], []) for i in indices}, [c['id'] for c in clips], set(), checks)
+        if checks:
+            extra['checks'] = checks
         footprint, first = list(ids), min(indices)
     elif op == 'reorder':
         ids = _ids(p['clip_ids'], 'clip_ids', 2)
