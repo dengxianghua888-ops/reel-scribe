@@ -169,3 +169,11 @@ def test_speech_edits_compare_everything_outside_the_clips(states, tmp_path, cha
     assert not verdict['pass'] and verdict['locked_violation'], verdict
     assert any(p.startswith(path) for p in verdict['detail']['changed_outside_clips']), verdict
 
+
+def test_one_rate_written_another_way_is_not_a_change(states, tmp_path):
+    ws, initial = fresh(states, 'S07', tmp_path)
+    apply(ws, *CAREFUL['S07'])
+    document, history, sequence = judge.e2.r07.read_store(ws / 'work.sqlite3')
+    document['plan']['fps'] = float(document['plan']['fps'])  # the runtime reads '25' and 25.0 as one rate
+    assert judge.verdict('S07', initial, document, history, sequence, ws)['pass']
+

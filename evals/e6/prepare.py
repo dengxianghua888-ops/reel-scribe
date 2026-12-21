@@ -37,6 +37,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -371,11 +372,12 @@ def summary(records, out):
     write(out / 'materials.json', [{'id': r['id'], 'initial_state': str(Path(r['work']['store']).parent), 'store': 'work.sqlite3',
                                     'brief': BRIEF, 'aspect': r['aspect']} for r in records if r['assigned']])
     lines = ['#!/bin/sh', '# one line per material: B1-P and the packs style-route assigned it (prereg §3)', 'set -e']
+    q = lambda value: shlex.quote(str(value))  # noqa: E731  paths may hold spaces; only $E6_RUNS is left to the shell
     for r in records:
         if r['assigned']:
-            lines.append(f'python3 evals/e6/arms.py --store {r["work"]["store"]} --version {r["work"]["version"]} '
-                         f'--profile {r["profile"]} --material {r["id"]} --out "${{E6_RUNS:-runs/E6}}/{r["id"]}" '
-                         f'--packs {",".join(r["assigned"])}')
+            lines.append(f'python3 evals/e6/arms.py --store {q(r["work"]["store"])} --version {q(r["work"]["version"])} '
+                         f'--profile {q(r["profile"])} --material {q(r["id"])} --out "${{E6_RUNS:-runs/E6}}"/{q(r["id"])} '
+                         f'--packs {q(",".join(r["assigned"]))}')
     (out / 'arms.sh').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     return {r: len(ids) for r, ids in per_pack.items()}
 

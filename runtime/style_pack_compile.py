@@ -8,7 +8,7 @@ give byte-identical plans (`dumps`), and `stale` names every input that changed 
 
 Not here, and recorded instead of guessed:
   - the method facet (step 2) runs upstream; its result arrives as the edit map, the kept source
-    ranges in output order (`edit_map_from_document` reads one from a Work document);
+    ranges in output order, each with its source's digest (`edit_map_from_document` reads one from a Work document);
   - rhythm, caption-style, look and sound facets are not built in stage 1: each is a `degrades`
     entry, and the plan carries no grade layers, captions or sound events for them;
   - the plan is not applied: rendering each event (`render_jobs`, component_render alpha=True),
@@ -114,12 +114,14 @@ def _component_digest(ref, root):
 # ---------------------------------------------------------------- edit map
 
 def edit_map_from_document(document):
-    """Kept source ranges in output order from a Work document: clips play back to back."""
+    """Kept source ranges in output order from a Work document: clips play back to back. Each range names the
+    digest of the media it cuts from, so a plan compiled for other bytes under the same source id is stale."""
+    sources = document['plan'].get('sources', {})
     out, cursor = [], Fraction(0)
     for clip in document['plan']['clips']:
         start, end = Fraction(str(clip['start'])), Fraction(str(clip['end']))
-        out.append({'source_id': clip['source_id'], 'source_range_ms': [round(start * 1000), round(end * 1000)],
-                    'output_start_ms': round(cursor * 1000)})
+        out.append({'source_id': clip['source_id'], 'source_sha256': sources.get(clip['source_id'], {}).get('sha256'),
+                    'source_range_ms': [round(start * 1000), round(end * 1000)], 'output_start_ms': round(cursor * 1000)})
         cursor += end - start
     return out
 

@@ -52,8 +52,8 @@ def kappa(pairs):
     observed = sum(a == b for a, b in pairs) / n
     left, right = Counter(a for a, _ in pairs), Counter(b for _, b in pairs)
     expected = sum(left[c] * right[c] for c in set(left) | set(right)) / (n * n)
-    if expected == 1:
-        return 1.0 if observed == 1 else None
+    if expected == 1:  # one category only: chance agreement is total, so agreement says nothing about reliability
+        return None
     return (observed - expected) / (1 - expected)
 
 

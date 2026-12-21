@@ -55,7 +55,7 @@ python3 evals/e6/arms.py --store m01/work.sqlite3 --version <版本> --profile m
 
 - `<组>/delivered.mp4` 与各组的风格计划、候选文档、渲染回执；
 - `arms.json`：每组的文档摘要、计划摘要、事件统计、整条让位的字幕条（`suppressed_captions`）与被裁切的字幕条及其分段（`clipped_captions`）、渲染与交付文件的哈希、交付前后的响度；
-- `blind/<字母>.mp4` 与 `blind.json` 给评审：只按字母命名，路径里没有组名（B1-A 的字母先占位，宿主跑完后放入）；
+- `blind/<字母>.mp4` 与 `blind.json` 给评审：只按字母命名，路径里没有组名。B1-A 与其他组一起抽字母，`blind.json` 里每个字母都只是一个路径；B1-A 的字母只写在 `arms.json`（`b1a_letter`）与 `unblind.json` 里，组织者把宿主交付的文件复制成 `blind/<该字母>.mp4` 后再把 `blind/` 交给评审；
 - `unblind.json`：字母到组。评审结束前不给评审看。
 
 ## 为什么阶段 1 里各组只差组件

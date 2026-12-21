@@ -218,13 +218,32 @@ def typography(captions, latin_spacing='space-allowed'):
 
 # ---------------------------------------------------------------- compliance
 
+SIGNOFF_FIELDS = {'schema', 'project', 'episode', 'confirmed_by', 'confirmed_at', 'tier', 'waivers', 'note'}
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
 def load_signoff(path):
-    """compliance-signoff/1, written by the project's compliance owner, never by the agent."""
+    """compliance-signoff/1, written by the project's compliance owner, never by the agent. The fields the schema
+    requires are checked here too: a file that names no project confirms nothing."""
     document = json.loads(Path(path).read_text(encoding='utf-8'))
-    if document.get('schema') != 'compliance-signoff/1':
+    if not isinstance(document, dict) or document.get('schema') != 'compliance-signoff/1':
         raise ValueError('SIGNOFF_SCHEMA_UNSUPPORTED')
-    if not (isinstance(document.get('confirmed_by'), str) and document['confirmed_by'].strip()):
+    unknown = sorted(set(document) - SIGNOFF_FIELDS)
+    if unknown:
+        raise ValueError('SIGNOFF_FIELD_UNKNOWN: ' + ', '.join(unknown))
+    if not _text(document.get('project')):
+        raise ValueError('SIGNOFF_PROJECT_REQUIRED')
+    if 'episode' in document and not _text(document['episode']):
+        raise ValueError('SIGNOFF_EPISODE_INVALID')
+    if not _text(document.get('confirmed_by')):
         raise ValueError('SIGNOFF_CONFIRMED_BY_REQUIRED')
+    if not (isinstance(document.get('confirmed_at'), str) and re.match(r'\d{4}-\d{2}-\d{2}', document['confirmed_at'])):
+        raise ValueError('SIGNOFF_CONFIRMED_AT_REQUIRED')
+    if not isinstance(document.get('waivers', []), list):
+        raise ValueError('SIGNOFF_WAIVER_NEEDS_CHECK_AND_REASON')
     for waiver in document.get('waivers', []):
         if not (isinstance(waiver, dict) and waiver.get('check') and str(waiver.get('reason', '')).strip()):
             raise ValueError('SIGNOFF_WAIVER_NEEDS_CHECK_AND_REASON')
@@ -254,7 +273,10 @@ def compliance(handoff, captions, signoff=None):
         if str(handoff.get('schema', '')).startswith('drama-post-handoff/'):
             rows.append(check('drama-notice', bool(str(aigc.get('drama_notice') or '').strip()), 'AI 微短剧每集提示标识'))
         rows.append(check('aigc-label-visible', None, '标识是否可见、未被遮挡要在渲染画面上看'))
-    waived = {w['check']: w for w in (signoff or {}).get('waivers', [])}
+    # a sign-off counts, waivers included, only for the project it names (and its episode, when it names one)
+    same = signoff is not None and _text(signoff.get('project')) and signoff['project'] == handoff.get('project') \
+        and signoff.get('episode') in (None, handoff.get('episode'))
+    waived = {w['check']: w for w in signoff.get('waivers', [])} if same else {}
     hits = [f'{c["id"]}「{w}」' for c in captions for w in AD_WORDS if w in c['text']]
     if hits and 'ad-words' in waived:
         rows.append(check('ad-words', True, f'豁免：{signoff["confirmed_by"]}，{waived["ad-words"]["reason"]}；命中 ' + '、'.join(hits)))
@@ -263,6 +285,6 @@ def compliance(handoff, captions, signoff=None):
     if signoff is None:
         rows.append(check('signoff', False, '合规负责人尚未确认（compliance-signoff/1）'))
     else:
-        same = all(signoff.get(k) in (None, handoff.get(k)) for k in ('project', 'episode'))
-        rows.append(check('signoff', same, f'确认人 {signoff["confirmed_by"]}（文件声明，未核实身份）' if same else '确认文件与交接的项目或集数不一致'))
+        rows.append(check('signoff', same, f'确认人 {signoff["confirmed_by"]}（文件声明，未核实身份）' if same
+                          else '确认文件没有写项目，或与交接的项目或集数不一致'))
     return rows

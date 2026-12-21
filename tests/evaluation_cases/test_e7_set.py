@@ -206,12 +206,17 @@ def test_a_material_without_a_known_consent_is_refused(tmp_path):
         items_mod.build({**base, 'material_locks': [str(lock)]}, tmp_path / 'out')
 
 
-def _answers(items, key, policy):
+def _answers(items, key, policy, always_pack=False):
+    """The labeller prefers the pack on every other A/B item and the baseline on the rest (one category only would
+    leave kappa undefined); `always_pack` makes every preference the pack."""
     model, l1 = [], {}
+    other = {'A': 'B', 'B': 'A'}
+    ab_seen = 0
     for item in items:
         truth = key[item['item_id']]
         if item['category'] == 'ab':
-            right = truth['pack_side']
+            right = truth['pack_side'] if always_pack or ab_seen % 2 == 0 else other[truth['pack_side']]
+            ab_seen += 1
             model += [{'ask_id': f'{item["item_id"]}-1', 'answer': policy(right, 1)},
                       {'ask_id': f'{item["item_id"]}-2', 'answer': policy(right, 2)}]
             l1[item['item_id']] = right
@@ -247,6 +252,22 @@ def test_scoring_rewards_agreement_and_catches_position_bias(built):
     assert not unreliable['decision']['prescreen_allowed'] and not unreliable['decision']['labels_reliable']
     assert unreliable['decision']['categories_not_adopted'] == ['deliverable']
     assert score_mod.kappa([('a', 'a'), ('b', 'b'), ('a', 'b'), ('b', 'a')]) == 0.0
+    assert score_mod.kappa([('a', 'a')] * 5) is None, 'one category only: kappa is undefined, not perfect agreement'
+
+
+def test_answers_that_never_vary_cannot_open_the_prescreen(built):
+    """Labellers and model all pick the pack and call every clip deliverable: they agree, but that measures nothing."""
+    out, _ = built
+    items = [json.loads(line) for line in (out / 'items.jsonl').read_text(encoding='utf-8').splitlines()]
+    key = json.loads((out / 'key.json').read_text(encoding='utf-8'))
+    model, labels = _answers(items, key['items'], lambda side, ask: side, always_pack=True)
+    deliverable = {item['item_id'] for item in items if item['category'] == 'deliverable'}
+    labels = {i: '能' if i in deliverable else v for i, v in labels.items()}
+    model = [{**row, 'answer': '能'} if row['ask_id'].rsplit('-', 1)[0] in deliverable else row for row in model]
+    report = score_mod.score(items, key, labels, labels, {}, model, rounds=200)
+    assert report['categories']['ab']['kappa'] is None and report['categories']['deliverable']['kappa'] is None
+    assert report['human_human']['ab'] is None and report['human_human']['deliverable'] is None
+    assert not report['decision']['prescreen_allowed'] and not report['decision']['labels_reliable']
     assert score_mod.wilson(0, 10)[0] == 0.0
 
 

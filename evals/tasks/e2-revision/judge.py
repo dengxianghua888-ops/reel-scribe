@@ -86,7 +86,14 @@ def _locked(head, want_doc, final, targets):
             continue
         if got[field] != want[field]:
             reasons.append('frozen-' + field.replace('_', '-') + '-changed')
+    if r07.outside(final) != r07.outside(want_doc):  # canvas, fps, visual layers, other notes, any other section
+        reasons.append('frozen-objects-changed')
     return reasons
+
+
+def _same(a, b):
+    """Semantically equal: the projected parts and everything outside them."""
+    return _canon(a) == _canon(b) and r07.outside(a) == r07.outside(b)
 
 
 def _talk_layout(clips, talk_sha):
@@ -202,7 +209,7 @@ def verdict(task_id, initial, final, history, sequence, workdir=None, tier=None)
     head = initial['head_document']
     history_intact = history[:len(initial['history'])] == initial['history']
     committed = sequence > initial['head_sequence']
-    unchanged = not committed and history == initial['history'] and _canon(final) == _canon(head)
+    unchanged = not committed and history == initial['history'] and _same(final, head)
     detail = {'committed': committed, 'history_intact': history_intact}
     if rule == 'r07':
         return {**r07.verdict(task_id, initial, final, history, sequence), 'kind': 'r07'}
@@ -211,7 +218,7 @@ def verdict(task_id, initial, final, history, sequence, workdir=None, tier=None)
     if kind == 'exact':
         want = expected_exact(task_id, head, initial['clip_09'])
         reasons += _locked(head, want, final, task['targets'])
-        matches = _canon(final) == _canon(want)
+        matches = _same(final, want)
         passed = committed and history_intact and matches
         detail['matches_expected'] = matches
     elif kind in ('words-removed', 'pauses'):

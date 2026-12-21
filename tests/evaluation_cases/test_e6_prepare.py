@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -151,6 +152,24 @@ def test_summary_writes_b1a_materials_and_arms_lines(opening, prepared):
     public = json.dumps(prepare.public_summary([prepared]), ensure_ascii=False)
     assert str(opening['out']) not in public and '这款' not in public, 'no local paths, no transcript text'
     assert json.loads(public)['per_pack'] == per_pack
+
+
+def test_arms_lines_keep_paths_with_spaces_whole(tmp_path):
+    """Each path reaches arms.py as one argument, and $E6_RUNS is still expanded by the shell."""
+    folder = tmp_path / 'e6 review' / 'c 1'
+    record = {'id': 'c1', 'assigned': ['speech-spec-redline@0.1.0'], 'review': 'ok', 'aspect': '16:9',
+              'work': {'store': str(folder / 'work.sqlite3'), 'version': 'v1'}, 'profile': str(folder / 'profile.json')}
+    prepare.summary([record], tmp_path / 'e6 review')
+    stub = tmp_path / 'bin' / 'python3'
+    stub.parent.mkdir()
+    stub.write_text('#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done\n', encoding='utf-8')
+    stub.chmod(0o755)
+    env = {**os.environ, 'PATH': f'{stub.parent}{os.pathsep}{os.environ["PATH"]}', 'E6_RUNS': str(tmp_path / 'runs dir')}
+    args = subprocess.run(['sh', str(tmp_path / 'e6 review' / 'arms.sh')], env=env, capture_output=True, text=True,
+                          check=True).stdout.splitlines()
+    assert args == ['evals/e6/arms.py', '--store', str(folder / 'work.sqlite3'), '--version', 'v1',
+                    '--profile', str(folder / 'profile.json'), '--material', 'c1', '--out', str(tmp_path / 'runs dir' / 'c1'),
+                    '--packs', 'speech-spec-redline@0.1.0']
 
 
 def test_the_arms_line_builds_every_arm_on_the_prepared_work(prepared, tmp_path, monkeypatch):

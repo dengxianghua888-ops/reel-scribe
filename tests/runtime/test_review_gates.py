@@ -109,7 +109,16 @@ def test_compliance_passes_a_ready_release_and_only_ad_words_can_be_waived(tmp_p
     assert by_name(unwaived)['ad-words']['status'] == 'fail'
     elsewhere = gates.compliance(handoff, [], {**signoff, 'project': '另一部剧'})
     assert by_name(elsewhere)['signoff']['status'] == 'fail'
+    # a sign-off without a project is not a wildcard, and its waivers do not apply anywhere it does not match
+    projectless = {k: v for k, v in signoff.items() if k not in ('project', 'episode')}
+    for other in (projectless, {**signoff, 'project': '另一部剧'}):
+        rows = by_name(gates.compliance(handoff, [cue('a', 0, 2, '你是我唯一的徒弟')], other))
+        assert (rows['signoff']['status'], rows['ad-words']['status']) == ('fail', 'fail'), rows
     for broken, code in (({'schema': 'compliance-signoff/1', 'project': 'x', 'confirmed_at': '2026-12-01'}, 'CONFIRMED_BY'),
+                         (projectless, 'PROJECT_REQUIRED'),
+                         ({k: v for k, v in signoff.items() if k != 'confirmed_at'}, 'CONFIRMED_AT_REQUIRED'),
+                         ({**signoff, 'episode': ''}, 'EPISODE_INVALID'),
+                         ({**signoff, 'approved': True}, 'FIELD_UNKNOWN'),
                          ({**signoff, 'waivers': [{'check': 'license-or-filing-no', 'reason': '以后补'}]}, 'WAIVER_NOT_ALLOWED')):
         path = tmp_path / ('signoff-' + code + '.json')
         path.write_text(json.dumps(broken, ensure_ascii=False), encoding='utf-8')

@@ -14,10 +14,12 @@ Outputs in --out:
   <arm>/delivered.mp4   two-pass loudnorm to the definition's target, picture copied
   arms.json             per arm: document digest, plan digest, render and delivery digests, loudness
   blind/<letter>.mp4    copies of the delivered files under letters only
-  blind.json            letter -> blind/<letter>.mp4, for reviewers
+  blind.json            letter -> blind/<letter>.mp4 for every letter, B1-A's included, for reviewers
   unblind.json          letter -> arm; keep it away from reviewers until judgments are in
 
-B1-A is a host run; evals/e6/b1a.py writes its task and harness manifest.
+B1-A is a host run; evals/e6/b1a.py writes its task and harness manifest. Its letter is drawn with the
+others and named only in arms.json (b1a_letter) and unblind.json: the organiser copies the host's delivered
+file to blind/<b1a_letter>.mp4 before handing blind/ to reviewers.
 
   python3 evals/e6/arms.py --store work.sqlite3 --version <v> --profile profile.json \
       --material m01 --out runs/E6/m01 [--packs a@0.1.0,b@0.1.0] [--seed 7] [--allow-font-substitute]
@@ -245,10 +247,7 @@ def build(store, version, profile, material, out, tools, packs=None, seed=None, 
                      'delivered': {'path': str(delivered), 'sha256': runtime.sha256(delivered)}, 'loudness': loudness}
         if plan is not None:
             runtime.write_json(folder / 'style-plan.json', plan)
-    letters = [chr(ord('A') + i) for i in range(len(arms) + 1)]  # one letter kept for B1-A
-    order = sorted(arms)
-    random.Random(seed if seed is not None else secrets.randbits(64)).shuffle(order)
-    unblind = dict(zip(letters, order + ['B1-A']))
+    unblind = assign_letters(arms, seed)
     manifest = {'schema': 'e6-arms/1', 'material': material, 'work': {'store': str(store), 'version': version},
                 'profile_sha256': spc._sha(profile), 'definition': {'id': definition['id'], 'version': definition['version'],
                                                                     'sha256': spc._sha(definition)},
@@ -261,10 +260,17 @@ def build(store, version, profile, material, out, tools, packs=None, seed=None, 
     for letter, arm in unblind.items():  # reviewers get letters only: no arm name in any path they see
         if arm in arms:
             shutil.copyfile(arms[arm]['delivered']['path'], blind / f'{letter}.mp4')
-    runtime.write_json(out / 'blind.json', {k: str(blind / f'{k}.mp4') if v in arms else 'B1-A: from the host run'
-                                            for k, v in unblind.items()})
+    # every letter gets the same kind of entry; which one is still waiting for the host run is in arms.json only
+    runtime.write_json(out / 'blind.json', {k: str(blind / f'{k}.mp4') for k in unblind})
     runtime.write_json(out / 'unblind.json', unblind)
     return manifest
+
+
+def assign_letters(arm_names, seed=None):
+    """letter -> arm. B1-A is shuffled with the rest, so neither its letter's position nor its entry gives it away."""
+    order = sorted(arm_names) + ['B1-A']
+    random.Random(seed if seed is not None else secrets.randbits(64)).shuffle(order)
+    return {chr(ord('A') + i): arm for i, arm in enumerate(order)}
 
 
 def main(argv=None):

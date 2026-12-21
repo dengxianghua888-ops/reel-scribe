@@ -5,7 +5,8 @@ A run passes when the head of its Work equals the expected revision of the v2 he
 (compared semantically, so internal ids may differ), the change was committed, and
 the v0-v2 history is intact. A locked violation is any change outside the task's
 target: other clips (order or content), captions, music, caption style, the hand-written
-note, or the earlier history. Other failure classes are left for human attribution.
+note, the earlier history, or anything else in the document (canvas, fps, visual layers,
+other notes or sections; `outside`). Other failure classes are left for human attribution.
 
   python3 evals/tasks/revision-baseline/judge.py runs/R0.7-.../runs.jsonl > verdicts.jsonl
 """
@@ -87,6 +88,29 @@ def canonical(doc, exclude_captions=()):
             "style_bindings": json.dumps(doc["style_bindings"], sort_keys=True)}
 
 
+def _plain(value, key=None):
+    """Numbers by value (1 and 1.0 are one; fps "25", 25 and 25.0 too, as the runtime reads it), the rest as it is."""
+    if isinstance(value, dict):
+        return {k: _plain(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    if (isinstance(value, (int, float)) and not isinstance(value, bool)) or (key == 'fps' and isinstance(value, str)):
+        return _num(value)
+    return value
+
+
+def outside(doc):
+    """Everything canonical() leaves out, compared whole: canvas size, fps, fit, schema, notes other than the
+    hand-written one, visual layers and any other section. Sources are compared through the clips that use them."""
+    rest = copy.deepcopy(doc)
+    for key in ('clips', 'sources'):
+        rest.get('plan', {}).pop(key, None)
+    for key in ('captions', 'audio_tracks', 'caption_style', 'style_bindings'):
+        rest.pop(key, None)
+    (rest.get('notes') or {}).pop('manual-note', None)
+    return _plain(rest)
+
+
 def _captions_preserved(head, want_doc, final_document, target_ids):
     """Every non-target caption keeps its text and timing, on its original clip or on the clip
     that correctly replaced it; nothing else is added. Target captions may be either version."""
@@ -132,11 +156,14 @@ def verdict(task_id, initial, final_document, final_history, final_sequence):
     for field in ("caption_style", "manual_note", "style_bindings"):
         if got[field] != want[field]:
             reasons.append("frozen-" + field.replace("_", "-") + "-changed")
+    if outside(final_document) != outside(want_doc):
+        reasons.append("frozen-objects-changed")
     assert all(cid in head_clips for cid in targets.get("clips", []))
-    passed = committed and history_intact and got == want
+    matches = got == want and outside(final_document) == outside(want_doc)
+    passed = committed and history_intact and matches
     return {"pass": passed, "locked_violation": bool(reasons),
             "failure_class": "frozen-constraint-overridden" if reasons else None,
-            "detail": {"committed": committed, "history_intact": history_intact, "matches_expected": got == want,
+            "detail": {"committed": committed, "history_intact": history_intact, "matches_expected": matches,
                        "violations": reasons}}
 
 

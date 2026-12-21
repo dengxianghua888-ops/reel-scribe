@@ -95,12 +95,15 @@ def test_blinding_keeps_a_letter_for_b1a_and_is_reproducible(built, material, tm
     unblind = json.loads((out / 'unblind.json').read_text(encoding='utf-8'))
     blind = json.loads((out / 'blind.json').read_text(encoding='utf-8'))
     assert sorted(unblind) == ['A', 'B', 'C', 'D', 'E'] and sorted(unblind.values())[0] == 'B1-A'
-    assert unblind[manifest['b1a_letter']] == 'B1-A' and blind[manifest['b1a_letter']].startswith('B1-A')
+    assert unblind[manifest['b1a_letter']] == 'B1-A'
     for letter, path in blind.items():
+        assert Path(path).relative_to(out) == Path('blind') / f'{letter}.mp4', 'no arm name, and no B1-A marker, in what reviewers see'
         if unblind[letter] == 'B1-A':
+            assert not Path(path).exists(), 'the organiser copies the host result in later'
             continue
-        assert Path(path).relative_to(out) == Path('blind') / f'{letter}.mp4', 'no arm name in what reviewers see'
         assert runtime.sha256(path) == manifest['arms'][unblind[letter]]['delivered']['sha256']
+    b1a_letters = {next(k for k, v in arms.assign_letters(manifest['arms'], seed).items() if v == 'B1-A') for seed in range(40)}
+    assert len(b1a_letters) >= 3, 'B1-A is drawn with the others, not always given the last letter'
 
 
 def test_the_medium_face_is_required_unless_a_substitute_is_allowed():

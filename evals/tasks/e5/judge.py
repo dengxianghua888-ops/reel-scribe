@@ -53,6 +53,8 @@ def _canonical(value, key=None):
     """Numbers by value (1, 1.0 and -3.00 are one), colours in upper case, clips with their defaults filled."""
     if key == 'color_rgb' and isinstance(value, str):
         return value.upper()
+    if key == 'fps' and isinstance(value, str):  # "25" and 25 are one rate, as the runtime reads it
+        return F(value)
     if isinstance(value, bool) or value is None or isinstance(value, str):
         return value
     if isinstance(value, (int, float)):

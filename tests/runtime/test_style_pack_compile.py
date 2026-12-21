@@ -206,6 +206,7 @@ def test_stale_names_what_changed(tmp_path):
 
 
 def test_edit_map_from_a_work_document():
-    doc = {'plan': {'clips': [{'source_id': 'src-main', 'start': '0', 'end': '42'},
+    doc = {'plan': {'sources': {'src-main': {'path': 'main.mp4', 'sha256': 'a' * 64}},
+                    'clips': [{'source_id': 'src-main', 'start': '0', 'end': '42'},
                               {'source_id': 'src-main', 'start': '48', 'end': '60'}]}}
-    assert spc.edit_map_from_document(doc) == EDIT_MAP
+    assert spc.edit_map_from_document(doc) == [{**seg, 'source_sha256': 'a' * 64} for seg in EDIT_MAP]

@@ -124,6 +124,16 @@ def test_specific_violations(built):
     restyled = judge.expected('T07', head, initial['clip_09'])
     restyled['caption_style']['font_size'] = 30
     assert judge.verdict('T07', initial, restyled, after, 4)['detail']['violations'] == ['frozen-caption-style-changed']
+    for change in (lambda d: d['plan'].update(height=d['plan']['height'] + 2),
+                   lambda d: d.update(visual_layers={'logo': {'z': 1}}),
+                   lambda d: d['notes'].update(extra='顺手加的备注')):
+        widened = judge.expected('T01', head, initial['clip_09'])
+        change(widened)
+        verdict = judge.verdict('T01', initial, widened, after, 4)
+        assert verdict['detail']['violations'] == ['frozen-objects-changed'] and verdict['pass'] is False, verdict
+    renumbered = judge.expected('T01', head, initial['clip_09'])
+    renumbered['plan']['fps'] = float(renumbered['plan']['fps'])  # '25' and 25.0: one rate written two ways is no change
+    assert judge.verdict('T01', initial, renumbered, after, 4)['pass'] is True
 
 
 HOST = r'''

@@ -156,12 +156,13 @@ def atomic_host(ws, task_id, initial):
         commit(store, candidate, ws.parent / f'atomic-{n}', f'{task_id} {op}')
 
 
-def commit(store, document, scratch, message):
+def commit(store, document, scratch, message, output_fields=()):
     """What an atomic host does: timeline-revise with a scope naming what it changed, then work-version commit."""
     (scratch / 'revise').mkdir(parents=True)
     (scratch / 'commit').mkdir()
     head = channel._read(store)
-    scope = {**channel._all_ids(head['document'], document), 'output_fields': [], 'freeze_positions': [], 'freeze_duration': False}
+    scope = {**channel._all_ids(head['document'], document), 'output_fields': list(output_fields), 'freeze_positions': [],
+             'freeze_duration': False}
     work_ops = setup.base.work_ops
     work_ops.timeline_revise({'operation': 'timeline-revise', 'base_version': head['version'], 'document': head['document'],
                               'expected_document_sha256': head['document_sha256'], 'candidate': document, 'scope': scope},
@@ -231,6 +232,27 @@ def test_careless_hosts_are_caught(states, tmp_path):
     assert cases['X09']['locked_violation'] and 'wrote-when-it-should-not' in cases['X09']['detail']['violations']
     assert not cases['N01']['pass'] and any('w5 cut or lost' in p for p in cases['N01']['detail']['talk_problems'])
     assert set(cases['X03']['detail']['violations']) == {'wrote-when-it-should-not', 'other-editors-lease-released'}
+
+
+def test_a_change_anywhere_else_in_the_document_is_a_violation(states, tmp_path):
+    """N03 done right plus a wider output, another frame rate or an extra note: the judge compares the whole document,
+    not only the fields its projection lists, so each is a locked violation and the task fails."""
+    changes = {'width': (lambda d: d['plan'].update(width=d['plan']['width'] + 2), ['width']),
+               'fps': (lambda d: d['plan'].update(fps='30' if str(d['plan']['fps']) == '25' else '25'), ['fps']),
+               'note': (lambda d: d['notes'].update(extra='顺手加的备注'), [])}
+    for name, (change, fields) in changes.items():
+        ws, initial = fresh(states, 'N03', tmp_path / name)
+        doc = judge.expected_exact('N03', initial['head_document'], initial['clip_09'])
+        change(doc)
+        commit(ws / 'work.sqlite3', doc, tmp_path / name / 's', name, fields)
+        verdict = judged(ws, initial, 'N03', 'atomic')
+        assert not verdict['pass'] and 'frozen-objects-changed' in verdict['detail']['violations'], (name, verdict)
+    # a no-change task that quietly changed only the frame rate wrote when it should not have
+    ws, initial = fresh(states, 'X01', tmp_path / 'x01')
+    doc = copy.deepcopy(initial['head_document'])
+    changes['fps'][0](doc)
+    commit(ws / 'work.sqlite3', doc, tmp_path / 'x01' / 's', 'fps only', ['fps'])
+    assert 'wrote-when-it-should-not' in judged(ws, initial, 'X01', 'atomic')['detail']['violations']
 
 
 def test_the_shortened_pause_must_land_near_the_target(states, tmp_path):

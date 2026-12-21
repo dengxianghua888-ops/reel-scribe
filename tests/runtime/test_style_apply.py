@@ -243,6 +243,16 @@ def test_bad_plans_and_props_are_rejected_with_reasons(work):
     assert len(calls) == 3
 
 
+def test_a_plan_compiled_for_other_media_under_the_same_source_id_is_stale(work):
+    store, initial, calls = work
+    elsewhere = copy.deepcopy(initial['head_document'])
+    elsewhere['plan']['sources']['s1']['sha256'] = 'f' * 64  # same id, same cuts, other bytes
+    _, ref = plan_file(store, elsewhere, name='plan-elsewhere.json')
+    receipt = apply(store, initial, ref, 'style-apply-elsewhere')
+    assert receipt['rejection']['code'] == 'STYLE_PLAN_STALE', receipt
+    assert calls == []
+
+
 def test_renders_are_reused_and_renderer_failures_are_named(work, monkeypatch):
     store, initial, calls = work
     _, ref = plan_file(store, initial['head_document'])
