@@ -150,3 +150,14 @@ def test_golden_values(signal, tmp_path):
             assert (got[2] is None) == (want[2] is None)
             for (x, y), (u, v) in zip(got[2] or [], want[2] or []):
                 assert abs(x - u) < 1e-5 and abs(y - v) < 1e-5
+
+
+def test_a_breath_longer_than_the_target_is_kept_whole_under_keep_range():
+    """A 0.8-2.1 s pause with a breath at 1.1-1.7 s under companion (400 ms target): the breath stays, only the
+    silence beside it goes, and the pause keeps the breath plus a little silence. shorten still removes it whole."""
+    kept = cp._removals(0.8, 2.1, 400, [1.1, 1.7], True)
+    assert kept and all(y <= 1.1 or x >= 1.7 for x, y in kept), kept
+    left = 1.3 - sum(y - x for x, y in kept)
+    assert abs(left - (0.6 + cp.BREATH_MARGIN_S)) < 1e-9
+    (x, y), = cp._removals(0.8, 2.1, 120, [1.1, 1.7], False)
+    assert x <= 1.1 and y >= 1.7, 'shorten removes the breath entirely'

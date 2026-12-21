@@ -353,7 +353,7 @@ def prepare(entry, cache, out, tools, definition, detector=None, interval_s=1.0,
     except ImportError:
         pass
     write(folder / 'profile.json', profile)
-    result = style_route.route(profile, capabilities=style_route.local_capabilities(profile, root), aspect=aspect, root=root)
+    result = style_route.route(profile, capabilities=style_route.local_capabilities(profile, root, tools), aspect=aspect, root=root)
     write(folder / 'route.json', result)
     packs = {e['pack']: {'eligibility': e['eligibility'], 'fit': e.get('scores', {}).get('fit'), 'reasons': e['reasons']}
              for e in result['evaluations']}

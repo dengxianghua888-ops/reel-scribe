@@ -90,8 +90,19 @@ def browser():
     return next((Path(c) for c in candidates if c and Path(c).exists()), None)
 
 
-def available(root=ROOT):
-    return bool(cli(root) and browser() and shutil.which('node') and shutil.which('ffmpeg'))
+def media_tools(tools=None):
+    """The FFmpeg and FFprobe a render hands to HyperFrames: the Tools paths when given, else the runtime's own
+    lookup (EDITING_FFMPEG / EDITING_FFPROBE, then PATH)."""
+    if tools is not None:
+        return tools.ffmpeg, tools.ffprobe
+    return (os.environ.get('EDITING_FFMPEG') or shutil.which('ffmpeg'),
+            os.environ.get('EDITING_FFPROBE') or shutil.which('ffprobe'))
+
+
+def available(root=ROOT, tools=None):
+    """HyperFrames, a headless browser, Node and the FFmpeg/FFprobe the render will use (configured or on PATH)."""
+    return bool(cli(root) and browser() and shutil.which('node')
+                and all(path and Path(path).is_file() for path in media_tools(tools)))
 
 
 def _env(tools, scratch):
@@ -115,7 +126,7 @@ def render(project, output, fps, tools, workers=1, root=ROOT, container='mp4'):
     problems = check_composition(project)
     if problems:
         raise RenderError('COMPONENT_RULES: ' + '; '.join(problems))
-    if not available(root):
+    if not available(root, tools):
         raise RenderError('HTML_RENDERER_UNAVAILABLE: install with (cd tools/html-render && npm ci --ignore-scripts)')
     entry = cli(root)
     package = json.loads((entry.parent.parent / 'package.json').read_text(encoding='utf-8'))

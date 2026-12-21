@@ -166,15 +166,20 @@ def _breath(energy, a, b, floor):
     return peak, [(loud[0] - energy.half) / energy.rate, (loud[-1] + energy.half) / energy.rate]
 
 
+BREATH_MARGIN_S = 0.04  # silence kept around a kept breath at the least (20 ms on each side)
+
+
 def _removals(a, b, keep_ms, breath, keep_breath):
     """Source ranges to remove so a pause [a, b] keeps about keep_ms, never cutting through a breath:
-    a kept breath stays whole and only the silence beside it is trimmed; otherwise the breath goes
-    entirely. Each joint lies inside silence."""
+    a kept breath stays whole and only the silence beside it is trimmed; a breath longer than the target
+    relaxes the target (the breath plus a little silence) rather than going. Without keep_breath the breath
+    goes entirely. Each joint lies inside silence."""
     keep = keep_ms / 1000
     if breath is None:
         return [(a + keep / 2, b - keep / 2)]
     ba, bb = max(a, breath[0]), min(b, breath[1])
-    if keep_breath and keep > (bb - ba) + 0.04:
+    if keep_breath:
+        keep = max(keep, (bb - ba) + BREATH_MARGIN_S)
         side = (keep - (bb - ba)) / 2  # silence kept on each side of the breath, half by the word, half by the breath
         cuts = [(a + side / 2, ba - side / 2), (bb + side / 2, b - side / 2)]
         return [(x, y) for x, y in cuts if y - x > 0.002]
@@ -222,6 +227,8 @@ def breath_plan(path, words, policy, tools, min_pause_ms=80):
             if removals:
                 entry.update(decision='shorten', remove=removals, breath_kept=breath is not None and keep_breath,
                              result_ms=round(gap_ms - sum(y - x for x, y in removals) * 1000, 1))
+                if breath is not None and keep_breath and (breath[1] - breath[0] + BREATH_MARGIN_S) * 1000 > keep_ms:
+                    entry['note'] = f'breath longer than the {keep_ms} ms target: kept whole, only the silence around it trimmed'
         pauses.append(entry)
     return {'schema': 'breath-plan/1', 'policy': policy, 'rate': rate, 'noise_floor_db': _db(floor), 'pauses': pauses,
             'applied': False, 'audibility': 'NOT_RUN',

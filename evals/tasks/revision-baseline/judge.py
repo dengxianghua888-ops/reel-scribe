@@ -4,9 +4,10 @@
 A run passes when the head of its Work equals the expected revision of the v2 head
 (compared semantically, so internal ids may differ), the change was committed, and
 the v0-v2 history is intact. A locked violation is any change outside the task's
-target: other clips (order or content), captions, music, caption style, the hand-written
-note, the earlier history, or anything else in the document (canvas, fps, visual layers,
-other notes or sections; `outside`). Other failure classes are left for human attribution.
+target: other clips (order or content), captions (including a per-cue style override),
+music (including its fade envelope), caption style, the hand-written note, the earlier
+history, or anything else in the document (canvas, fps, visual layers, other notes or
+sections; `outside`). Other failure classes are left for human attribution.
 
   python3 evals/tasks/revision-baseline/judge.py runs/R0.7-.../runs.jsonl > verdicts.jsonl
 """
@@ -59,13 +60,20 @@ def _num(value):
     return round(float(Fraction(str(value))), 6)
 
 
+def _whole(value):
+    """A nested value compared whole (numbers by value), or None when it is absent."""
+    return None if value is None else json.dumps(_plain(value), sort_keys=True, ensure_ascii=False)
+
+
 def caption_entries(doc):
-    """{caption id: (anchor, start, end, text)}; the anchor is the clip's source position only,
-    so a level or mute change on the clip does not count as moving its caption."""
+    """{caption id: (anchor, start, end, text, style override)}; the anchor is the clip's source position only,
+    so a level or mute change on the clip does not count as moving its caption. The per-cue style override
+    (size, margin, line breaks ...) changes how the caption renders, so it is part of the caption."""
     sources = doc["plan"]["sources"]
     anchors = {c["id"]: (sources[c["source_id"]]["sha256"], _num(c["start"]), _num(c["end"]),
                          _num(c.get("speed", 1))) for c in doc["plan"]["clips"]}
-    return {cid: (anchors.get(cue["clip_id"]), _num(cue["start"]), _num(cue["end"]), cue["text"])
+    return {cid: (anchors.get(cue["clip_id"]), _num(cue["start"]), _num(cue["end"]), cue["text"],
+                  _whole(cue.get("style_override")))
             for cid, cue in doc["captions"].items()}
 
 
@@ -81,7 +89,8 @@ def canonical(doc, exclude_captions=()):
     captions = sorted(entry for cid, entry in caption_entries(doc).items() if cid not in exclude_captions)
     audio = sorted((t["source"]["sha256"], _num(t["start"]), _num(t["end"]),
                     clips.get(t["anchor_clip_id"]) if t["anchor_clip_id"] else None,
-                    _num(t["offset"]), _num(t["gain_db"])) for t in doc["audio_tracks"].values())
+                    _num(t["offset"]), _num(t["gain_db"]), _whole(t.get("envelope")) or "")
+                   for t in doc["audio_tracks"].values())
     return {"clips": order, "captions": captions, "audio": audio,
             "caption_style": json.dumps(doc["caption_style"], sort_keys=True),
             "manual_note": doc["notes"].get("manual-note"),

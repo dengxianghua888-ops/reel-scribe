@@ -235,18 +235,26 @@ def test_careless_hosts_are_caught(states, tmp_path):
 
 
 def test_a_change_anywhere_else_in_the_document_is_a_violation(states, tmp_path):
-    """N03 done right plus a wider output, another frame rate or an extra note: the judge compares the whole document,
-    not only the fields its projection lists, so each is a locked violation and the task fails."""
+    """N03 done right plus a wider output, another frame rate, an extra note, a per-cue caption override or a fade on
+    the music: the judge compares the whole document, not only the fields its projection lists, so each is a locked
+    violation and the task fails."""
     changes = {'width': (lambda d: d['plan'].update(width=d['plan']['width'] + 2), ['width']),
                'fps': (lambda d: d['plan'].update(fps='30' if str(d['plan']['fps']) == '25' else '25'), ['fps']),
                'note': (lambda d: d['notes'].update(extra='顺手加的备注'), [])}
-    for name, (change, fields) in changes.items():
+    # the caption and music sections are compared whole too: a per-cue override or a fade on the music renders
+    fade = {'sample_rate': 48000, 'fade_in_samples': 5 * 48000, 'fade_out_samples': 0, 'curve': 'tri'}
+    within = {'override': (lambda d: d['captions']['cap1'].update(style_override={'font_size': 8, 'margin_v': 0}),
+                           'frozen-captions-changed'),
+              'fade': (lambda d: d['audio_tracks']['music'].update(envelope=dict(fade)), 'frozen-music-changed')}
+    cases = {**{name: (change, fields, 'frozen-objects-changed') for name, (change, fields) in changes.items()},
+             **{name: (change, [], reason) for name, (change, reason) in within.items()}}
+    for name, (change, fields, reason) in cases.items():
         ws, initial = fresh(states, 'N03', tmp_path / name)
         doc = judge.expected_exact('N03', initial['head_document'], initial['clip_09'])
         change(doc)
         commit(ws / 'work.sqlite3', doc, tmp_path / name / 's', name, fields)
         verdict = judged(ws, initial, 'N03', 'atomic')
-        assert not verdict['pass'] and 'frozen-objects-changed' in verdict['detail']['violations'], (name, verdict)
+        assert not verdict['pass'] and reason in verdict['detail']['violations'], (name, verdict)
     # a no-change task that quietly changed only the frame rate wrote when it should not have
     ws, initial = fresh(states, 'X01', tmp_path / 'x01')
     doc = copy.deepcopy(initial['head_document'])

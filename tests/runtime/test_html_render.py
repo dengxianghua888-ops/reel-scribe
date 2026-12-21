@@ -69,6 +69,33 @@ def test_render_refuses_a_rule_breaking_component(tmp_path):
         html_render.render(broken, tmp_path / 'out.mp4', 25, runtime.Tools())
 
 
+def test_a_configured_ffmpeg_counts_without_one_on_path(tmp_path, monkeypatch):
+    """FFmpeg set through EDITING_FFMPEG / EDITING_FFPROBE or Tools(...) is the one the render hands to HyperFrames,
+    so the renderer is available without another copy on PATH."""
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    for name in ('ffmpeg', 'ffprobe'):
+        (bin_dir / name).write_text('#!/bin/sh\n', encoding='utf-8')
+    entry = tmp_path / 'hf' / 'bin' / 'hyperframes.mjs'
+    entry.parent.mkdir(parents=True)
+    entry.write_text('', encoding='utf-8')
+    (tmp_path / 'hf' / 'package.json').write_text('{"version": "0.0.0-not-pinned"}', encoding='utf-8')
+    monkeypatch.setattr(html_render, 'cli', lambda root=None: entry)
+    monkeypatch.setattr(html_render, 'browser', lambda: entry)
+    monkeypatch.setattr(html_render.shutil, 'which', lambda name, *a, **k: '/usr/bin/node' if name == 'node' else None)
+    for name in ('EDITING_FFMPEG', 'EDITING_FFPROBE'):
+        monkeypatch.delenv(name, raising=False)
+    assert not html_render.available()
+    tools = runtime.Tools(ffmpeg=str(bin_dir / 'ffmpeg'), ffprobe=str(bin_dir / 'ffprobe'))
+    assert html_render.available(tools=tools)
+    # the render gets past the availability check and stops at the next one (a fake HyperFrames of another version)
+    with pytest.raises(html_render.RenderError, match='HTML_RENDERER_VERSION'):
+        html_render.render(CARD, tmp_path / 'out.mp4', 25, tools)
+    monkeypatch.setenv('EDITING_FFMPEG', str(bin_dir / 'ffmpeg'))
+    monkeypatch.setenv('EDITING_FFPROBE', str(bin_dir / 'ffprobe'))
+    assert html_render.available() and html_render.available(tools=runtime.Tools())
+
+
 @pytest.mark.skipif(not html_render.available(), reason='renderer not installed: (cd tools/html-render && npm ci --ignore-scripts)')
 def test_offline_render_is_byte_identical_across_runs_and_workers(tmp_path):
     tools = runtime.Tools()

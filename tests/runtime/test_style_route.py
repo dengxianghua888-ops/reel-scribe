@@ -105,7 +105,7 @@ def test_routing_is_deterministic_schema_valid_and_skins_stay_apart():
 
 def test_local_capabilities_follow_the_profile(monkeypatch):
     import html_render
-    monkeypatch.setattr(html_render, 'available', lambda root=None: False)
+    monkeypatch.setattr(html_render, 'available', lambda root=None, tools=None: False)
     caps = sr.local_capabilities(profile())
     assert 'content-signal-extract' in caps and 'subject-safe-zone-detect' in caps and 'mg-component-render' not in caps
     assert 'subject-safe-zone-detect' not in sr.local_capabilities(profile(visual={}))

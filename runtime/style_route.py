@@ -37,16 +37,17 @@ COST = {'base': 0.0, 'skin': 0.2, 'mechanism': 0.5, 'generation': 0.8}
 SHARED = ('method', 'design_system', 'caption_style', 'sound')
 
 
-def local_capabilities(profile, root=ROOT):
+def local_capabilities(profile, root=ROOT, tools=None):
     """What this library can do for the profile now. Signals and face boxes count as extracted when the
-    profile already carries them (whoever produced them); component rendering needs the HTML renderer."""
+    profile already carries them (whoever produced them); component rendering needs the HTML renderer, with the
+    FFmpeg the caller's Tools use (configured paths count, not only PATH)."""
     import html_render
     found = {'media-inspect', 'transcript-import', 'speech-plan-compile', 'style-pack-compile', 'work-render'}
     if profile.get('signals'):
         found.add('content-signal-extract')
     if any(t.get('kind') == 'face' for t in profile.get('visual', {}).get('subject_tracks', [])):
         found.add('subject-safe-zone-detect')
-    if html_render.available(root):
+    if html_render.available(root, tools):
         found.add('mg-component-render')
     return sorted(found)
 
