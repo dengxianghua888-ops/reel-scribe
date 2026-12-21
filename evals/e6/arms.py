@@ -173,15 +173,19 @@ def pack_document(cut, norm, profile, pack, style, tools, cache, root=ROOT, min_
 
 
 def render(store, version, head_doc, doc, folder, tools):
-    """work-render of a preview candidate; the Work is not changed."""
-    folder = Path(folder)
+    """work-render of the arm; the Work is not changed. An arm that differs from the head is rendered as a preview
+    candidate; one that equals it (B1-P on a Work prepare.py built, or a pack with nothing scheduled) is rendered as the
+    head itself, since work-render refuses a candidate with no change. candidate.json records the document either way."""
+    folder = Path(folder).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     bundle = {'schema': 'work-candidate/1', 'base_version': version, 'base_document_sha256': runtime.fingerprint(head_doc),
               'document': doc, 'scope': write_channel._all_ids(head_doc, doc)}
     path = folder / 'candidate.json'
     runtime.write_json(path, bundle)
-    receipt = runtime.run({'operation': 'work-render', 'store': str(store), 'expected_version': version,
-                           'preview_candidate': {'path': str(path), 'sha256': runtime.sha256(path)}}, folder / 'render', tools)
+    request = {'operation': 'work-render', 'store': str(Path(store).resolve()), 'expected_version': version}
+    if runtime.fingerprint(doc) != runtime.fingerprint(head_doc):
+        request['preview_candidate'] = {'path': str(path), 'sha256': runtime.sha256(path)}
+    receipt = runtime.run(request, folder / 'render', tools)
     if receipt['status'] != 'SUCCEEDED':
         raise ArmError('RENDER_FAILED: ' + str(receipt.get('error'))[:400])
     return Path(receipt['result']['video']['path'])
@@ -213,7 +217,8 @@ def deliver(video, output, definition, tools):
 def build(store, version, profile, material, out, tools, packs=None, seed=None, allow_font_substitute=False,
           definition=None, root=ROOT):
     definition = definition or load_definition()
-    out = Path(out)
+    out = Path(out).resolve()  # the runtime takes absolute paths only; arms.sh passes a relative --out
+    store = Path(store).resolve()
     out.mkdir(parents=True, exist_ok=True)
     head = write_channel._read(store)
     if head['version'] != version:

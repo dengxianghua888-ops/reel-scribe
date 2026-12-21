@@ -153,6 +153,30 @@ def test_summary_writes_b1a_materials_and_arms_lines(opening, prepared):
     assert json.loads(public)['per_pack'] == per_pack
 
 
+def test_the_arms_line_builds_every_arm_on_the_prepared_work(prepared, tmp_path, monkeypatch):
+    """What arms.sh runs, from a working folder with a relative --out: B1-P equals the prepared head (prepare.py already
+    uses the baseline captions), so it is rendered as the head; the pack arm is rendered as a candidate."""
+    style_tests = _load('e6_prepare_style_tests', ROOT / 'tests' / 'runtime' / 'test_style_apply.py')
+    arms = prepare.arms
+    if not style_tests._font_available():
+        pytest.skip('fonts-noto-cjk is required (CI installs it)')
+    profile = json.loads(Path(prepared['profile']).read_text(encoding='utf-8'))
+    monkeypatch.setattr(arms.style_apply, 'RENDERER', style_tests.fake_renderer([]))
+    monkeypatch.chdir(tmp_path)
+    manifest = arms.build(prepared['work']['store'], prepared['work']['version'], profile, 'c1', 'runs/E6/c1',
+                          runtime.Tools(), packs=['speech-spec-redline@0.1.0'], seed=1, allow_font_substitute=True)
+    out = tmp_path / 'runs' / 'E6' / 'c1'
+    head = prepare.write_channel._read(prepared['work']['store'])['document']
+    b1p = json.loads((out / 'B1-P' / 'candidate.json').read_text(encoding='utf-8'))['document']
+    assert b1p == head, 'prepare.py built the Work with the baseline captions and no style layers'
+    assert sorted(manifest['arms']) == ['B1-P', 'speech-spec-redline@0.1.0']
+    requests = {arm: json.loads((out / arms.arm_folder(arm) / 'render' / 'request.json').read_text(encoding='utf-8'))
+                for arm in ('B1-P', 'speech-spec-redline@0.1.0')}
+    assert 'preview_candidate' not in requests['B1-P'] and 'preview_candidate' in requests['speech-spec-redline@0.1.0']
+    assert all(Path(a['delivered']['path']).is_file() and Path(a['delivered']['path']).is_absolute()
+               for a in manifest['arms'].values())
+
+
 def test_units_order_and_review_filter():
     lock = {'files': [{'id': 'a', 'e6': {'unit': 2, 'review': 'ok'}}, {'id': 'b', 'e6': {'skip': 'verify failed'}},
                       {'id': 'c', 'e6': {'unit': 1, 'review': 'pending'}}]}

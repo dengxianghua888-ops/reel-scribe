@@ -5,11 +5,13 @@ same judge.py that grades hosts, so "the channel can express the baseline" is ch
 way E2 will check it. Real Work SQLite and FFmpeg media; no model is called.
 """
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import sys
 
 import pytest
@@ -384,6 +386,32 @@ def test_undoing_a_notes_change_opens_exactly_those_notes(work, tmp_path):
     assert 'memo' not in restored['notes'] and restored['captions']['cap1'] == head['document']['captions']['cap1']
     scope = json.loads(next(c['detail'] for c in undone['checks'] if c['name'] == 'scope'))
     assert scope['note_keys'] == ['memo']
+
+
+def test_restoring_other_bytes_under_the_same_source_id_breaks_a_frozen_clip(work, tmp_path):
+    """restore_version can bring back a source entry with the same id but other media: a frozen clip whose record is
+    unchanged must still count as changed, because its picture and sound are."""
+    store, initial = work
+    head = setup_state.read_head(store)
+    sid = next(c['source_id'] for c in head['document']['plan']['clips'] if c['id'] == 'c1')
+    original = head['document']['plan']['sources'][sid]
+    other = tmp_path / 'c1-other.mp4'
+    subprocess.run([shutil.which('ffmpeg'), '-nostdin', '-v', 'error', '-i', original['path'], '-c', 'copy',
+                    '-metadata', 'comment=other bytes', str(other)], check=True)
+    document = copy.deepcopy(head['document'])
+    document['plan']['sources'][sid] = {'path': str(other), 'sha256': hashlib.sha256(other.read_bytes()).hexdigest()}
+    assert document['plan']['sources'][sid]['sha256'] != original['sha256']
+    setup_state.commit(store, TOOLS, tmp_path, document, 'human', 'c1 from other bytes')
+    after = setup_state.read_head(store)
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    frozen = channel.submit(store, intent(initial, 'restore_version', {'sequence': head['sequence']}, frozen=['clips:c1'],
+                                          base_version=after['version']), lease, TOOLS)
+    assert frozen['outcome'] == 'rejected', 'the frozen clip would show the earlier bytes'
+    assert 'clips.c1.source' in frozen['rejection']['conflicts']
+    assert setup_state.read_head(store)['version'] == after['version']
+    allowed = channel.submit(store, intent(initial, 'restore_version', {'sequence': head['sequence']}, frozen=['clips:c2'],
+                                           base_version=after['version'], edit_id='edit-test-0002'), lease, TOOLS)
+    assert allowed['outcome'] == 'committed', allowed.get('rejection')
 
 
 def test_json_entry_point(work, tmp_path, capsys):

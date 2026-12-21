@@ -5,6 +5,7 @@ renderer is replaced by FFmpeg: an opaque box in the component's slot whose colo
 props, transparent elsewhere, so a rendered Work shows which props each instance has. With the
 HTML renderer installed, one test also applies a plan with real components.
 """
+import copy
 import hashlib
 import importlib.util
 import json
@@ -98,8 +99,8 @@ def work(baseline, tmp_path, monkeypatch):
     return store, initial, calls
 
 
-def plan_file(store, doc, pack='speech-spec-redline', size=(320, 180), name='plan.json'):
-    plan = spc.compile_pack(pack, PROFILE, spc.edit_map_from_document(doc), *size)
+def plan_file(store, doc, pack='speech-spec-redline', size=(320, 180), name='plan.json', profile=None):
+    plan = spc.compile_pack(pack, profile or PROFILE, spc.edit_map_from_document(doc), *size)
     path = Path(store).parent / name
     path.write_text(spc.dumps(plan), encoding='utf-8')
     return plan, {'path': name, 'sha256': runtime.sha256(path)}
@@ -138,6 +139,24 @@ def test_a_plan_becomes_style_layers_and_nothing_else_changes(work):
     assert note['instances']['inst-spec-row-2']['props']['active_row'] == 1
     assert document['notes']['manual-note'] == head['notes']['manual-note']
     assert len(calls) == 3
+
+
+def test_reapplying_a_changed_plan_replaces_layers_that_keep_their_ids(work):
+    """A recompiled plan reuses instance ids: the old layers are listed as removed and come back with new content;
+    the readback must not ask for them to be absent."""
+    store, initial, calls = work
+    _, ref = plan_file(store, initial['head_document'])
+    applied = apply(store, initial, ref)
+    warmer = copy.deepcopy(PROFILE)
+    warmer['signals'][0]['fields']['value'] = 41
+    before, _, _ = judge.read_store(store)
+    _, changed = plan_file(store, before, name='plan-41.json', profile=warmer)
+    receipt = apply(store, initial, changed, 'style-apply-0002', applied['new_version'])
+    assert (receipt['outcome'], receipt['readback']['status']) == ('committed', 'verified'), receipt.get('readback')
+    after, _, _ = judge.read_store(store)
+    hit = 'style.inst-single-value-1'
+    assert hit in after['visual_layers'] and after['visual_layers'][hit]['source'] != before['visual_layers'][hit]['source']
+    assert sorted(after['visual_layers']) == sorted(before['visual_layers'])
 
 
 def test_changing_one_instance_rerenders_only_that_one(work, tmp_path):

@@ -94,6 +94,11 @@ def session(media, tmp_path, request):
         document['plan']['clips'][0].update(zip(('start', 'end'), settings['clip_span'], strict=True))
         document['captions'] = {}
         document['audio_tracks'] = {}
+    if settings.get('visual_layer'):  # a picture-in-picture inset on the talk, 4.6-4.8 s of c1
+        document['visual_layers'] = {'inset': {'source': ref(ws / 'media' / 'talk.mp4'), 'source_start_frame': 0,
+                                               'anchor_clip_id': 'c1', 'offset_frames': 115, 'duration_frames': 5,
+                                               'rect': [0, 0, 64, 36], 'opacity': 1, 'z': 1, 'allow_upscale': False,
+                                               'input_color': 'bt709-sdr-limited'}}
     if settings.get('existing_suffix'):
         document['plan']['clips'][0]['end'] = 5.5
         document['plan']['clips'].append({'id': 'c1-2', 'source_id': 'talk', 'start': 5.55, 'end': 6, 'gain_db': 0})
@@ -185,6 +190,21 @@ def test_run_removal_restore_and_partial_restore(session):
     assert [(c['id'], c['start'], c['end']) for c in document['plan']['clips']] == [('c1', 0, 6)]
     assert (document['audio_tracks']['ding']['anchor_clip_id'], document['audio_tracks']['ding']['offset']) == ('c1', 4.5)
     assert all(w['in_timeline'] for w in call(session, 'transcript_words', path='talk.words.json')['words'])
+
+
+@pytest.mark.parametrize('session', [{'visual_layer': True}], indirect=True)
+def test_restoring_words_brings_a_visual_layer_back_onto_the_rejoined_clip(session):
+    head(session)
+    assert trim(session, ['w5', 'w6'])['status'] == 'COMMITTED'
+    cut = head(session)
+    moved = cut['visual_layers']['inset']
+    assert moved['anchor_clip_id'] != 'c1', 'the inset rode with its picture onto the part after the cut'
+    restored = call(session, 'edit_apply', op='restore_words', params={'transcript': 'talk.words.json', 'word_ids': ['w5', 'w6']})
+    assert restored['status'] == 'COMMITTED', restored
+    document = head(session)
+    assert [(c['id'], c['start'], c['end']) for c in document['plan']['clips']] == [('c1', 0, 6)]
+    layer = document['visual_layers']['inset']
+    assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 115, 5)
 
 
 @pytest.mark.parametrize('session', [{'existing_suffix': True}], indirect=True)

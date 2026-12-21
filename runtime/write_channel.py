@@ -403,6 +403,11 @@ def _paths(a, b, prefix):
     return [] if a == b else [prefix]
 
 
+def _source_digest(doc, clip):
+    ref = doc['plan']['sources'].get(clip.get('source_id'))
+    return ref.get('sha256') if isinstance(ref, dict) else None
+
+
 def _clip_set(body, order):
     if '..' in body:
         first, _, last = body.partition('..')
@@ -464,6 +469,10 @@ def frozen_conflicts(head, candidate, refs):
                 continue
             for cid in ids:
                 found += _paths(before[cid], after.get(cid, _MISSING), 'clips.' + cid)
+                # The same source_id can name other bytes in an earlier version (restore_version): compare what the
+                # clip actually shows and plays, by digest, not only the record (a moved path with the same bytes is fine).
+                if cid in after and _source_digest(head, before[cid]) != _source_digest(candidate, after[cid]):
+                    found.append(f'clips.{cid}.source')
             kept = [cid for cid in after_order if cid in ids]
             if kept != [cid for cid in ids if cid in after]:
                 found.append('clips:order')
@@ -902,6 +911,9 @@ def _restore_words(doc, p, transcript):
         for track in doc['audio_tracks'].values():
             if track['anchor_clip_id'] == right['id']:
                 track.update(anchor_clip_id=left['id'], offset=_out(_f(track['offset']) + shift))
+        for layer in doc.get('visual_layers', {}).values():  # a layer stays on the picture it covered, like a caption
+            if layer.get('anchor_clip_id') == right['id']:
+                layer.update(anchor_clip_id=left['id'], offset_frames=round(layer['offset_frames'] + shift * _fps(doc)))
         del clips[index + 1]
         restored += gap
     touched = sorted({order[i] for i in pairs} | {order[i + 1] for i in pairs})
@@ -1250,8 +1262,10 @@ def postconditions(intent, doc, proposal):
             out.append((lid + ' source', layers.get(lid, {}).get('source', {}).get('sha256') == sha))
         note = doc['notes'].get('style_plan') or {}
         out.append(('notes.style_plan', note.get('plan_sha256') == proposal['style_plan_sha256']))
+        # A recompiled plan reuses instance ids: a layer both removed and re-added is a replacement, checked above.
         for lid in proposal.get('style_removed', []):
-            out.append((lid + ' removed', lid not in layers))
+            if lid not in proposal['style_layers']:
+                out.append((lid + ' removed', lid not in layers))
         if op == 'apply_style_plan':
             out.append(('style layers', sorted(lid for lid in layers if lid.startswith('style.')) == sorted(proposal['style_layers'])))
         elif op == 'set_component_props':
