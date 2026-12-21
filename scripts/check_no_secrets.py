@@ -5,6 +5,7 @@ Scans ``git ls-files`` (or given paths). Patterns cover common provider key form
 keys. A line may opt out only with the marker ``secret-scan: allow`` and only for test fixtures
 that are clearly fake; such lines are listed in the output.
 """
+
 import json
 import re
 import subprocess
@@ -22,8 +23,27 @@ PATTERNS = {
     "bearer-literal": re.compile(r"(?i)authorization['\"]?\s*[:=]\s*['\"]bearer\s+[A-Za-z0-9._\-]{24,}"),
 }
 ALLOW = "secret-scan: allow"
-SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".wav", ".mp3", ".ttc", ".ttf",
-                 ".otf", ".zip", ".gz", ".pdf", ".cube", ".exr", ".npy", ".bin"}
+SKIP_SUFFIXES = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".mp4",
+    ".mov",
+    ".wav",
+    ".mp3",
+    ".ttc",
+    ".ttf",
+    ".otf",
+    ".zip",
+    ".gz",
+    ".pdf",
+    ".cube",
+    ".exr",
+    ".npy",
+    ".bin",
+}
 
 
 def tracked(root):

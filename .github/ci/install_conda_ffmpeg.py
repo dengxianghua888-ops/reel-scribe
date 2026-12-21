@@ -5,6 +5,7 @@ The solve is pinned by package version and by publication date, so a rerun picks
 Prints the resolved ffmpeg, libass, x264 and fontconfig builds. Needs ``py-rattler`` (see
 .github/ci/ffmpeg71-requirements.txt). Nothing here is used at runtime.
 """
+
 import asyncio
 import datetime
 import sys
@@ -16,8 +17,14 @@ SHOWN = ("ffmpeg", "libass", "x264", "fontconfig")
 
 async def install(prefix):
     from rattler import VirtualPackage, install as rattler_install, solve
-    records = await solve(sources=["conda-forge"], specs=SPECS, platforms=["linux-64", "noarch"],
-                          virtual_packages=VirtualPackage.detect(), exclude_newer=PUBLISHED_BEFORE)
+
+    records = await solve(
+        sources=["conda-forge"],
+        specs=SPECS,
+        platforms=["linux-64", "noarch"],
+        virtual_packages=VirtualPackage.detect(),
+        exclude_newer=PUBLISHED_BEFORE,
+    )
     for record in records:
         if record.name.normalized in SHOWN:
             print(record.name.normalized, record.version, record.build, record.url, flush=True)

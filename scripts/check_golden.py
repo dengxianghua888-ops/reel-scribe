@@ -9,6 +9,7 @@ instead; do that only for a reviewed change and say why in the commit.
     python3 scripts/check_golden.py --out /tmp/golden
     EDITING_FFMPEG=/opt/ff71/bin/ffmpeg EDITING_FFPROBE=/opt/ff71/bin/ffprobe python3 scripts/check_golden.py --out /tmp/g71
 """
+
 import argparse
 import json
 import sys
@@ -28,22 +29,34 @@ def main(argv=None):
     args = parser.parse_args(argv)
     measurement = golden.measure(args.out, log=lambda line: print(line, flush=True))
     out = Path(args.out)
-    (out / "golden-measurement.json").write_text(json.dumps(measurement, ensure_ascii=False, indent=1) + "\n",
-                                                 encoding="utf-8")
+    (out / "golden-measurement.json").write_text(
+        json.dumps(measurement, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+    )
     if args.update:
         Path(args.baseline).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.baseline).write_text(json.dumps(golden.baseline_from(measurement), ensure_ascii=False, indent=1) + "\n",
-                                       encoding="utf-8")
+        Path(args.baseline).write_text(
+            json.dumps(golden.baseline_from(measurement), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        )
         print(f"baseline written: {args.baseline}")
         return 0
     baseline = golden.load_baseline(args.baseline)
     rows = golden.compare(measurement, baseline)
     failed = [r for r in rows if r["status"] != "passed"]
-    report = {"schema": "numeric-golden-report/1", "environment": measurement["environment"],
-              "baseline_recorded_with": baseline["recorded_with"], "passed": not failed,
-              "compared": len(rows), "failed": failed, "rows": rows}
+    report = {
+        "schema": "numeric-golden-report/1",
+        "environment": measurement["environment"],
+        "baseline_recorded_with": baseline["recorded_with"],
+        "passed": not failed,
+        "compared": len(rows),
+        "failed": failed,
+        "rows": rows,
+    }
     (out / "golden-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(json.dumps({k: report[k] for k in ("environment", "passed", "compared", "failed")}, ensure_ascii=False, indent=1))
+    print(
+        json.dumps(
+            {k: report[k] for k in ("environment", "passed", "compared", "failed")}, ensure_ascii=False, indent=1
+        )
+    )
     return 0 if not failed else 1
 
 

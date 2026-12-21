@@ -5,6 +5,7 @@ Runs only for providers whose credential variable is set; others are reported as
 Never prints or stores credential values. ``--write`` upgrades confirmed entries to
 ``api-listed``; IDs listed by a provider but absent from the catalog are reported, not added.
 """
+
 import argparse
 import datetime as dt
 import json

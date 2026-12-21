@@ -4,6 +4,7 @@
 The server speaks newline-delimited JSON-RPC over stdio. It does not perform
 remote model calls, select an editing host, or infer that a listed skill works.
 """
+
 import json
 import os
 from pathlib import Path
@@ -27,40 +28,75 @@ def library_root():
         root = Path(configured).resolve()
         if (root / 'registry' / 'skills.json').is_file():
             return root
-    raise ValueError('LIBRARY_ROOT_UNAVAILABLE: integrate plugin at the library root or set EDITING_SKILL_LIBRARY_ROOT to an absolute library path')
+    raise ValueError(
+        'LIBRARY_ROOT_UNAVAILABLE: integrate plugin at the library root or set EDITING_SKILL_LIBRARY_ROOT to an absolute library path'
+    )
 
 
 def _tool_specs():
     return [
-        {'name': 'diagnose_installation',
-         'description': 'Read-only target-environment dependency inventory. Presence is not host or media acceptance.',
-         'annotations': {'readOnlyHint': True, 'destructiveHint': False,
-                         'idempotentHint': True, 'openWorldHint': False},
-         'inputSchema': {'type': 'object', 'properties': {
-             'ffmpeg': {'type': 'string', 'description': 'Absolute executable path; optional.'},
-             'ffprobe': {'type': 'string', 'description': 'Absolute executable path; optional.'},
-             'bindings': {'type': 'object', 'description': 'Optional font/asr lock path+sha256 references.'},
-             'request': {'type': 'object', 'description': 'Optional exact local runtime request for branch-specific diagnosis.'}},
-             'additionalProperties': False}},
-        {'name': 'list_skills',
-         'description': 'List the local registry entries and declared layer/status. Static enumeration only.',
-         'annotations': {'readOnlyHint': True, 'destructiveHint': False,
-                         'idempotentHint': True, 'openWorldHint': False},
-         'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False}},
-        {'name': 'run_operation',
-         'description': 'Run one existing atomic runtime request into a new directory under EDITING_SKILL_WORK_ROOT. May update existing stores or invoke external providers. No generic retry/resume guarantee; existing work directories are rejected. Requires explicit task authorization and separate authorization for paid provider calls.',
-         # This dispatcher also reaches mutable Work/Task stores and external
-         # model providers; a fresh receipt directory does not make it additive,
-         # repeatable, or confined to local entities. Use conservative hints for
-         # the complete dispatch surface, not just read-only atomic requests.
-         'annotations': {'readOnlyHint': False, 'destructiveHint': True,
-                         'idempotentHint': False, 'openWorldHint': True},
-         'inputSchema': {'type': 'object', 'properties': {
-             'request': {'type': 'object', 'description': 'Exact editing_runtime request object.'},
-             'work_dir': {'type': 'string', 'description': 'New absolute work directory under configured work root.'},
-             'ffmpeg': {'type': 'string', 'description': 'Optional absolute FFmpeg executable.'},
-             'ffprobe': {'type': 'string', 'description': 'Optional absolute ffprobe executable.'}},
-             'required': ['request', 'work_dir'], 'additionalProperties': False}},
+        {
+            'name': 'diagnose_installation',
+            'description': 'Read-only target-environment dependency inventory. Presence is not host or media acceptance.',
+            'annotations': {
+                'readOnlyHint': True,
+                'destructiveHint': False,
+                'idempotentHint': True,
+                'openWorldHint': False,
+            },
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'ffmpeg': {'type': 'string', 'description': 'Absolute executable path; optional.'},
+                    'ffprobe': {'type': 'string', 'description': 'Absolute executable path; optional.'},
+                    'bindings': {'type': 'object', 'description': 'Optional font/asr lock path+sha256 references.'},
+                    'request': {
+                        'type': 'object',
+                        'description': 'Optional exact local runtime request for branch-specific diagnosis.',
+                    },
+                },
+                'additionalProperties': False,
+            },
+        },
+        {
+            'name': 'list_skills',
+            'description': 'List the local registry entries and declared layer/status. Static enumeration only.',
+            'annotations': {
+                'readOnlyHint': True,
+                'destructiveHint': False,
+                'idempotentHint': True,
+                'openWorldHint': False,
+            },
+            'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False},
+        },
+        {
+            'name': 'run_operation',
+            'description': 'Run one existing atomic runtime request into a new directory under EDITING_SKILL_WORK_ROOT. May update existing stores or invoke external providers. No generic retry/resume guarantee; existing work directories are rejected. Requires explicit task authorization and separate authorization for paid provider calls.',
+            # This dispatcher also reaches mutable Work/Task stores and external
+            # model providers; a fresh receipt directory does not make it additive,
+            # repeatable, or confined to local entities. Use conservative hints for
+            # the complete dispatch surface, not just read-only atomic requests.
+            'annotations': {
+                'readOnlyHint': False,
+                'destructiveHint': True,
+                'idempotentHint': False,
+                'openWorldHint': True,
+            },
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'request': {'type': 'object', 'description': 'Exact editing_runtime request object.'},
+                    'work_dir': {
+                        'type': 'string',
+                        'description': 'New absolute work directory under configured work root.',
+                    },
+                    'ffmpeg': {'type': 'string', 'description': 'Optional absolute FFmpeg executable.'},
+                    'ffprobe': {'type': 'string', 'description': 'Optional absolute ffprobe executable.'},
+                },
+                'required': ['request', 'work_dir'],
+                'additionalProperties': False,
+            },
+        },
     ]
 
 
@@ -72,19 +108,29 @@ def call_tool(name, arguments, *, cancel_event=None, progress=None):
         if arguments:
             raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
         registry = json.loads((root / 'registry' / 'skills.json').read_text(encoding='utf-8'))
-        return {'schema': registry.get('schema'), 'entries': [
-            {k: row.get(k) for k in ('id', 'layer', 'entry', 'status')}
-            for row in registry['entries']], 'limit': 'Static registry listing; no installation, route or capability execution claim.'}
+        return {
+            'schema': registry.get('schema'),
+            'entries': [{k: row.get(k) for k in ('id', 'layer', 'entry', 'status')} for row in registry['entries']],
+            'limit': 'Static registry listing; no installation, route or capability execution claim.',
+        }
     if name == 'diagnose_installation':
         if set(arguments) - {'ffmpeg', 'ffprobe', 'bindings', 'request'}:
             raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
         local_runtime = Path(__file__).resolve().parents[1] / 'runtime'
-        diagnostic_runtime = root / 'runtime' if (root / 'runtime' / 'dependency_discovery.py').is_file() else local_runtime
+        diagnostic_runtime = (
+            root / 'runtime' if (root / 'runtime' / 'dependency_discovery.py').is_file() else local_runtime
+        )
         sys.path.insert(0, str(diagnostic_runtime))
         try:
             from dependency_discovery import inspect
-            return inspect(root, ffmpeg=arguments.get('ffmpeg'), ffprobe=arguments.get('ffprobe'),
-                           bindings=arguments.get('bindings'), request=arguments.get('request'))
+
+            return inspect(
+                root,
+                ffmpeg=arguments.get('ffmpeg'),
+                ffprobe=arguments.get('ffprobe'),
+                bindings=arguments.get('bindings'),
+                request=arguments.get('request'),
+            )
         finally:
             sys.path.pop(0)
     if name == 'run_operation':
@@ -103,18 +149,24 @@ def call_tool(name, arguments, *, cancel_event=None, progress=None):
         sys.path.insert(0, str(root / 'runtime'))
         try:
             import editing_runtime as runtime
+
             cancellation_token = runtime.RUN_CANCELLATION.set(cancel_event)
             progress_token = runtime.RUN_PROGRESS.set(progress)
             try:
-                receipt = runtime.run(request, work_dir, runtime.Tools(arguments.get('ffmpeg'), arguments.get('ffprobe')))
+                receipt = runtime.run(
+                    request, work_dir, runtime.Tools(arguments.get('ffmpeg'), arguments.get('ffprobe'))
+                )
             finally:
                 runtime.RUN_CANCELLATION.reset(cancellation_token)
                 runtime.RUN_PROGRESS.reset(progress_token)
         finally:
             sys.path.pop(0)
-        return {'status': receipt['status'], 'receipt': receipt,
-                'receipt_path': str(work_dir / 'receipt.json'),
-                'limit': 'Runtime execution only; no human audiovisual or host acceptance.'}
+        return {
+            'status': receipt['status'],
+            'receipt': receipt,
+            'receipt_path': str(work_dir / 'receipt.json'),
+            'limit': 'Runtime execution only; no human audiovisual or host acceptance.',
+        }
     raise ValueError('UNKNOWN_TOOL: ' + str(name))
 
 
@@ -155,26 +207,41 @@ def serve():
                 pending.pop(identifier)
 
     def execute_call(identifier, params, cancellation):
-        progress_token = params.get('_meta', {}).get('progressToken') if isinstance(params.get('_meta', {}), dict) else None
+        progress_token = (
+            params.get('_meta', {}).get('progressToken') if isinstance(params.get('_meta', {}), dict) else None
+        )
         count = 0
+
         def progress(message):
             nonlocal count
             if type(progress_token) not in (str, int, float):
                 return
             count += 1
-            _emit({'jsonrpc': '2.0', 'method': 'notifications/progress', 'params': {
-                'progressToken': progress_token, 'progress': count, 'message': message}})
+            _emit(
+                {
+                    'jsonrpc': '2.0',
+                    'method': 'notifications/progress',
+                    'params': {'progressToken': progress_token, 'progress': count, 'message': message},
+                }
+            )
+
         try:
             progress('Started; cancellation is cooperative')
-            output = call_tool(params.get('name'), params.get('arguments', {}),
-                               cancel_event=cancellation, progress=progress)
+            output = call_tool(
+                params.get('name'), params.get('arguments', {}), cancel_event=cancellation, progress=progress
+            )
             progress('Finished')
             # Release before publishing the terminal reply: a client can reuse
             # an ID immediately after reading it. Cleanup must not erase that
             # newer request's cancellation token.
             release_request(identifier, cancellation)
-            _response(identifier, {'content': [{'type': 'text', 'text': json.dumps(output, ensure_ascii=False)}],
-                                   'isError': output.get('status') in ('FAILED', 'BUNDLE_DIAGNOSTIC_IDENTITY_FAILED')})
+            _response(
+                identifier,
+                {
+                    'content': [{'type': 'text', 'text': json.dumps(output, ensure_ascii=False)}],
+                    'isError': output.get('status') in ('FAILED', 'BUNDLE_DIAGNOSTIC_IDENTITY_FAILED'),
+                },
+            )
         except Exception as exc:  # Do not swallow KeyboardInterrupt/SystemExit.
             release_request(identifier, cancellation)
             _response(identifier, {'content': [{'type': 'text', 'text': str(exc)}], 'isError': True})
@@ -199,8 +266,11 @@ def serve():
                     continue
                 identifier = message.get('id')
                 method = message.get('method')
-                if (message.get('jsonrpc') != '2.0' or not isinstance(method, str)
-                        or ('id' in message and not _valid_request_id(identifier))):
+                if (
+                    message.get('jsonrpc') != '2.0'
+                    or not isinstance(method, str)
+                    or ('id' in message and not _valid_request_id(identifier))
+                ):
                     if _valid_request_id(identifier):
                         _response(identifier, error={'code': -32600, 'message': 'INVALID_MCP_REQUEST'})
                     else:
@@ -222,10 +292,17 @@ def serve():
                 if method == 'initialize':
                     requested = params.get('protocolVersion')
                     # MCP: echo a supported requested version, otherwise offer the latest one.
-                    protocol = requested if requested in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[-1]
-                    _response(identifier, {'protocolVersion': protocol,
-                        'capabilities': {'tools': {'listChanged': False}},
-                        'serverInfo': {'name': NAME, 'version': VERSION}})
+                    protocol = (
+                        requested if requested in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[-1]
+                    )
+                    _response(
+                        identifier,
+                        {
+                            'protocolVersion': protocol,
+                            'capabilities': {'tools': {'listChanged': False}},
+                            'serverInfo': {'name': NAME, 'version': VERSION},
+                        },
+                    )
                 elif method == 'ping':
                     _response(identifier, {})
                 elif method == 'tools/list':
@@ -236,7 +313,9 @@ def serve():
                         continue
                     with pending_lock:
                         if identifier in pending or len(pending) >= 16:
-                            _response(identifier, error={'code': -32600, 'message': 'DUPLICATE_OR_TOO_MANY_PENDING_REQUESTS'})
+                            _response(
+                                identifier, error={'code': -32600, 'message': 'DUPLICATE_OR_TOO_MANY_PENDING_REQUESTS'}
+                            )
                             continue
                         cancellation = threading.Event()
                         pending[identifier] = cancellation

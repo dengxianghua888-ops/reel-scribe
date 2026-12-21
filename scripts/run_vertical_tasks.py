@@ -8,6 +8,7 @@ differ between attempts, or its rendered pictures differ beyond the encoding tol
 
     python3 scripts/run_vertical_tasks.py --out /tmp/vertical --repeat 3
 """
+
 import argparse
 import json
 import sys
@@ -26,12 +27,28 @@ def main(argv=None):
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--only", nargs="*", help="task ids to run")
     args = parser.parse_args(argv)
-    summary = vertical.run_batch(vertical.load_tasks(args.tasks), args.out, repeat=args.repeat, only=args.only,
-                                 log=lambda line: print(line, flush=True))
-    print(json.dumps({"suites": summary["suites"], "fixture_unchanged_at_end": summary["fixture_unchanged_at_end"],
-                      "wall_seconds": summary["wall_seconds"]}, ensure_ascii=False, indent=2))
-    ok = all(t["pass_k"] and t["replay_identical"] and t["picture_replay"]["within_tolerance"] for t in summary["tasks"]) \
+    summary = vertical.run_batch(
+        vertical.load_tasks(args.tasks),
+        args.out,
+        repeat=args.repeat,
+        only=args.only,
+        log=lambda line: print(line, flush=True),
+    )
+    print(
+        json.dumps(
+            {
+                "suites": summary["suites"],
+                "fixture_unchanged_at_end": summary["fixture_unchanged_at_end"],
+                "wall_seconds": summary["wall_seconds"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    ok = (
+        all(t["pass_k"] and t["replay_identical"] and t["picture_replay"]["within_tolerance"] for t in summary["tasks"])
         and summary["fixture_unchanged_at_end"]
+    )
     return 0 if ok else 1
 
 

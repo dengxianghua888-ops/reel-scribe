@@ -8,6 +8,7 @@ Positions, comments and layout are ignored; docstrings are compared with each
 line stripped, as a formatter may re-indent them. Any other difference fails,
 so a reformatting commit that passes here can go into .git-blame-ignore-revs.
 """
+
 import argparse
 import ast
 import json
@@ -26,7 +27,11 @@ def _normalized_docstrings(tree):
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
             first = node.body[0]
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
                 first.value.value = '\n'.join(line.strip() for line in first.value.value.strip().splitlines())
     return tree
 

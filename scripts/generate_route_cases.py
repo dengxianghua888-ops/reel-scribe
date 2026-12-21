@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Expand evals/routing/templates.json into cases.json and pairs.json (``--check`` for CI)."""
+
 import argparse
 import sys
 from pathlib import Path

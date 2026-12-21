@@ -3,6 +3,7 @@
 This is deliberately not a JavaScript dependency analyzer. Only literal forms below
 are recognized; dynamic calls fail closed and other runtime loads need review.
 """
+
 import hashlib
 import json
 from html.parser import HTMLParser
@@ -22,7 +23,11 @@ def sha(path):
 
 class HTMLRefs(HTMLParser):
     def __init__(self):
-        super().__init__(); self.refs = []; self.scripts = []; self.styles = []; self.active = None
+        super().__init__()
+        self.refs = []
+        self.scripts = []
+        self.styles = []
+        self.active = None
 
     def handle_starttag(self, tag, attrs):
         if tag in ('script', 'style'):
@@ -36,11 +41,14 @@ class HTMLRefs(HTMLParser):
                 self.refs.extend(part.strip().split()[0] for part in value.split(',') if part.strip())
 
     def handle_data(self, data):
-        if self.active == 'script': self.scripts.append(data)
-        elif self.active == 'style': self.styles.append(data)
+        if self.active == 'script':
+            self.scripts.append(data)
+        elif self.active == 'style':
+            self.styles.append(data)
 
     def handle_endtag(self, tag):
-        if tag == self.active: self.active = None
+        if tag == self.active:
+            self.active = None
 
 
 def css_references(text):
@@ -72,7 +80,8 @@ def dynamic_expressions(text):
 def source_dynamic_expressions(path):
     text = path.read_text(encoding='utf-8')
     if path.suffix in ('.html', '.htm'):
-        parser = HTMLRefs(); parser.feed(text)
+        parser = HTMLRefs()
+        parser.feed(text)
         result = set()
         for script in parser.scripts:
             result.update(dynamic_expressions(script))
@@ -83,7 +92,8 @@ def source_dynamic_expressions(path):
 def references(path, reject_dynamic=True):
     text = path.read_text(encoding='utf-8')
     if path.suffix in ('.html', '.htm'):
-        parser = HTMLRefs(); parser.feed(text)
+        parser = HTMLRefs()
+        parser.feed(text)
         refs = {ref for ref in parser.refs if not ref.startswith(('#', 'data:'))}
         for script in parser.scripts:
             refs.update(js_references(script, path, reject_dynamic))
@@ -144,21 +154,26 @@ def checked_dynamic_proof(root, source, call):
         data = json.loads(binding.read_text(encoding='utf-8'))
         if (source.parent / data.get('root_from_pack', '')).resolve() != root.resolve():
             raise ValueError('DYNAMIC_BINDING_ROOT_MISMATCH')
-        expected = set(); expected_hashes = {}
+        expected = set()
+        expected_hashes = {}
         for key in proof.get('collections', []):
             for record in data.get(key, []):
                 target = (root / record['path']).resolve()
-                expected.add(target); expected_hashes[target] = record['sha256']
+                expected.add(target)
+                expected_hashes[target] = record['sha256']
         for key in proof.get('singletons', []):
-            record = data[key]; target = (root / record['path']).resolve()
-            expected.add(target); expected_hashes[target] = record['sha256']
+            record = data[key]
+            target = (root / record['path']).resolve()
+            expected.add(target)
+            expected_hashes[target] = record['sha256']
     else:
         raise ValueError('DYNAMIC_PROOF_KIND_UNSUPPORTED')
     declared = {checked(root, row['target']) for row in targets}
     if len(declared) != len(targets) or declared != expected:
         raise ValueError('DYNAMIC_TARGET_SET_MISMATCH')
-    if expected_hashes and any(row['target']['sha256'] != expected_hashes[checked(root, row['target'])]
-                           for row in targets):
+    if expected_hashes and any(
+        row['target']['sha256'] != expected_hashes[checked(root, row['target'])] for row in targets
+    ):
         raise ValueError('DYNAMIC_BINDING_HASH_MISMATCH')
     return targets
 
@@ -245,8 +260,15 @@ def _literal_edges(root, source, row, files, queue):
             if target != expected:
                 raise ValueError('RESOURCE_EDGE_TARGET_MISMATCH')
             _admit(target, decision, files, queue)
-        edges.append({'from': str(source.relative_to(root)), 'reference': ref,
-                      'decision': decision, 'target': edge['target'], 'reason': edge.get('reason')})
+        edges.append(
+            {
+                'from': str(source.relative_to(root)),
+                'reference': ref,
+                'decision': decision,
+                'target': edge['target'],
+                'reason': edge.get('reason'),
+            }
+        )
     return edges
 
 
@@ -258,10 +280,16 @@ def _dynamic_edges(root, source, calls, files, queue):
             decision = _decision(item)
             target = checked(root, item['target'])
             _admit(target, decision, files, queue)
-            edges.append({'from': str(source.relative_to(root)),
-                          'reference': 'dynamic:' + call['expression'],
-                          'decision': decision, 'target': item['target'],
-                          'reason': item.get('reason'), 'proof': call['proof']})
+            edges.append(
+                {
+                    'from': str(source.relative_to(root)),
+                    'reference': 'dynamic:' + call['expression'],
+                    'decision': decision,
+                    'target': item['target'],
+                    'reason': item.get('reason'),
+                    'proof': call['proof'],
+                }
+            )
     return edges
 
 
@@ -277,7 +305,9 @@ def closure(root, files, declaration):
             raise ValueError('RESOURCE_DECLARATION_REQUIRED')
         return files, []
     sources = _declared_sources(root, declaration)
-    seen = set(); edges = []; queue = sorted(p for p in files if p.suffix in RESOURCE_TYPES)
+    seen = set()
+    edges = []
+    queue = sorted(p for p in files if p.suffix in RESOURCE_TYPES)
     while queue:
         source = queue.pop(0)
         if source in seen:

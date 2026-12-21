@@ -13,6 +13,7 @@ observation-only list the turn-down rule produces). Exit status 1 when any class
 Synthetic material only: the rates calibrate the program, not how often real edits have these
 defects or whether a person would notice them.
 """
+
 import argparse
 import json
 import sys
@@ -40,13 +41,25 @@ def main(argv=None):
         summary = {**data, **defects.summarize(data["records"], tuple(data["detection"]))}
         Path(args.resummarize).write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     elif args.out:
-        summary = defects.measure(args.out, samples=args.samples, seed=args.seed, classes=tuple(args.classes),
-                                  workers=args.workers, keep_media=args.keep_media,
-                                  log=lambda line: print(line, flush=True))
+        summary = defects.measure(
+            args.out,
+            samples=args.samples,
+            seed=args.seed,
+            classes=tuple(args.classes),
+            workers=args.workers,
+            keep_media=args.keep_media,
+            log=lambda line: print(line, flush=True),
+        )
     else:
         parser.error("give --out or --resummarize")
-    keys = ("detection", "false_positive", "clean_samples_flagged_by_any_check", "release_condition_met",
-            "observation_only", "wall_seconds")
+    keys = (
+        "detection",
+        "false_positive",
+        "clean_samples_flagged_by_any_check",
+        "release_condition_met",
+        "observation_only",
+        "wall_seconds",
+    )
     print(json.dumps({k: summary[k] for k in keys if k in summary}, ensure_ascii=False, indent=1))
     return 0 if summary["release_condition_met"] or args.report_only else 1
 

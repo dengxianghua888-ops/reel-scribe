@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Provider-free drama checks. Preparation never commits a Work revision."""
+
 import argparse
 import hashlib
 import json
@@ -11,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
 
 def read(path):
     from drama_binding import json_bytes
+
     return json_bytes(Path(path).read_bytes())
 
 
@@ -22,7 +24,8 @@ def main(argv=None):
         if command in ('verify-package', 'prepare-attachment'):
             sub.add_argument('manifest')
         elif command == 'impact':
-            sub.add_argument('before'); sub.add_argument('after')
+            sub.add_argument('before')
+            sub.add_argument('after')
         else:
             sub.add_argument('content')
         if command == 'context':
@@ -38,23 +41,31 @@ def main(argv=None):
     from drama_domain import validate_content, assemble_context, validate_variant
     from drama_impact import analyze_impact
     from drama_binding import verify_package, public_report, prepare_attachment
+
     try:
         if args.command == 'validate':
             result = validate_content(read(args.content))
         elif args.command == 'context':
             payload = Path(args.content).read_bytes()
             from drama_binding import json_bytes
+
             content = json_bytes(payload)
             resources = {}
             style_path = content.get('style_ref', {}).get('path')
             if isinstance(style_path, str):
                 # A package's relative reference cannot silently read outside its root.
                 from drama_binding import member_path
+
                 target = member_path(Path(args.content).absolute().parent, style_path)
                 if target.is_file():
                     resources[style_path] = target.read_bytes().decode('utf-8')
-            result = assemble_context(content, args.scene, args.budget_chars,
-                                      source_sha256=hashlib.sha256(payload).hexdigest(), resources=resources)
+            result = assemble_context(
+                content,
+                args.scene,
+                args.budget_chars,
+                source_sha256=hashlib.sha256(payload).hexdigest(),
+                resources=resources,
+            )
         elif args.command == 'variant':
             result = validate_variant(read(args.content), read(args.variant))
         elif args.command == 'impact':

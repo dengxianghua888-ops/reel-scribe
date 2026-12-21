@@ -9,6 +9,7 @@ Each schema must be a valid 2020-12 schema; every valid example must pass and ev
 invalid example must fail. The runtime never reads these files and does not need
 jsonschema; this check and the tests do.
 """
+
 import argparse
 import importlib.util
 import json
@@ -39,6 +40,7 @@ def examples_path(root, name):
 
 def validator(root, name):
     from jsonschema import Draft202012Validator
+
     schema = json.loads(schema_path(root, name).read_text(encoding='utf-8'))
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
@@ -74,8 +76,12 @@ def check(root=ROOT):
             if checker.is_valid(example['request']):
                 errors.append(f'{name}: invalid example {index} accepted')
             counts['invalid_examples'] += 1
-    return {'status': 'FAILED' if errors else 'PASSED', **counts, 'errors': errors,
-            'scope': 'request shape only; files, hashes, stores and cross-field rules stay with the runtime'}
+    return {
+        'status': 'FAILED' if errors else 'PASSED',
+        **counts,
+        'errors': errors,
+        'scope': 'request shape only; files, hashes, stores and cross-field rules stay with the runtime',
+    }
 
 
 def main(argv=None):

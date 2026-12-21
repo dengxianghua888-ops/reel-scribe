@@ -3,6 +3,7 @@
 
 ``--check`` fails when the checked-in index is stale (used in CI).
 """
+
 import argparse
 import sys
 from pathlib import Path

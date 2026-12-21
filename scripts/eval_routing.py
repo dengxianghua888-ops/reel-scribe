@@ -4,6 +4,7 @@
 ``--split dev`` is what rule tuning may look at; holdout numbers are for reporting only.
 ``--floor`` fails the run when overall or metamorphic pass rates fall below the given values.
 """
+
 import argparse
 import json
 import sys
@@ -29,7 +30,9 @@ def main(argv=None):
     if args.split != "all":
         cases = [c for c in cases if c["split"] == args.split]
     rep = run.report(cases, pairs)
-    print(f"cases {rep['overall']['n']}: pass {rep['overall']['rate']}   metamorphic {rep['metamorphic']['overall']['n']}: pass {rep['metamorphic']['overall']['rate']}")
+    print(
+        f"cases {rep['overall']['n']}: pass {rep['overall']['rate']}   metamorphic {rep['metamorphic']['overall']['n']}: pass {rep['metamorphic']['overall']['rate']}"
+    )
     for key, val in rep["by"].items():
         print(f"  {key:<22} n={val['n']:<4} pass={val['rate']}")
     print("  checks:", ", ".join(f"{k}={v['rate']}" for k, v in rep["checks"].items()))
@@ -40,15 +43,17 @@ def main(argv=None):
         conversations = [c for c in conversations if c["split"] == args.split]
     srep = run.session_report(conversations)
     rep["sessions"] = srep
-    print(f"sessions {srep['overall']['n']}: pass {srep['overall']['rate']}   turns {srep['turns']['n']}: "
-          f"pass {srep['turns']['rate']}   " + "  ".join(f"{k}={v['rate']}" for k, v in srep["by"].items() if v["n"]))
-    for row in srep["failures"][:args.show_failures]:
+    print(
+        f"sessions {srep['overall']['n']}: pass {srep['overall']['rate']}   turns {srep['turns']['n']}: "
+        f"pass {srep['turns']['rate']}   " + "  ".join(f"{k}={v['rate']}" for k, v in srep["by"].items() if v["n"])
+    )
+    for row in srep["failures"][: args.show_failures]:
         bad = [(t["turn"], t["utterance"], t.get("failed") or t.get("error")) for t in row["turns"] if not t["pass"]]
         print("  SESSION-FAIL", row["id"], bad)
-    for row in rep["failures"][:args.show_failures]:
+    for row in rep["failures"][: args.show_failures]:
         bad = [k for k, v in row["checks"].items() if not v]
         print("  FAIL", row["id"], row["utterance"], bad, row["decision"].get("kind"), row["top"])
-    for row in rep["metamorphic_failures"][:args.show_failures]:
+    for row in rep["metamorphic_failures"][: args.show_failures]:
         print("  MR-FAIL", row["id"], row["a"], "|", row["b"], row["diff"])
     if args.out:
         Path(args.out).write_text(json.dumps(rep, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
