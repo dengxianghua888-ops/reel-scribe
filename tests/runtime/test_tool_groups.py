@@ -238,6 +238,37 @@ def test_baseline_task_through_group_tools(workspace, task_id):
     assert (verdict['pass'], verdict['locked_violation']) == (True, False), verdict['detail']
 
 
+@needs_media
+def test_retrying_an_old_commit_does_not_rewind_the_session(workspace):
+    """A committed, B committed after it, then a retry of A's commit: the replay returns A's receipt, and the next
+    edit still builds on B."""
+    session, _ = workspace
+    call(session, 'work_read')
+    call(session, 'edit_propose', op='set_clip', params={'clip_id': 'c2', 'gain_db': -3}, frozen=['audio_tracks'],
+         edit_id='rewind-a-0001')
+    assert call(session, 'edit_commit', edit_id='rewind-a-0001')['status'] == 'COMMITTED'
+    assert call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c1', 'gain_db': -2},
+                frozen=['audio_tracks'], edit_id='rewind-b-0001')['status'] == 'COMMITTED'
+    assert call(session, 'edit_commit', edit_id='rewind-a-0001')['status'] == 'REPLAYED'
+    third = call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c5', 'gain_db': -1}, frozen=['audio_tracks'],
+                 edit_id='rewind-c-0001')
+    assert third['status'] == 'COMMITTED', third
+
+
+def test_summary_positions_and_duration_are_whole_output_frames():
+    """Sixty 0.51 s clips at 25 fps render as sixty 13-frame clips (31.2 s), not 30.6 s: the summary, which
+    review_check uses as the expected duration, must say what the renderer will produce."""
+    class Show:
+        show = staticmethod(str)
+    clips = [{'id': f'c{i}', 'source_id': 's', 'start': 0, 'end': 0.51, 'gain_db': 0} for i in range(60)]
+    doc = {'plan': {'fps': '25', 'width': 320, 'height': 180, 'sources': {'s': {'path': 'a.mp4'}}, 'clips': clips},
+           'captions': {'k': {'clip_id': 'c59', 'start': 0.1, 'end': 0.4, 'text': '末'}}, 'audio_tracks': {},
+           'caption_style': None, 'notes': {}, 'style_bindings': {}}
+    summary = groups.summarize(doc, Show())
+    assert summary['duration_s'] == 31.2
+    assert summary['clips'][59]['timeline_start'] == 30.68 and summary['captions'][0]['timeline_start'] == 30.78
+
+
 def test_the_caption_gates_read_each_cue_as_rendered():
     import hashlib
     text = '第一行第二行第三行'

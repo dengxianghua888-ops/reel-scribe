@@ -282,14 +282,14 @@ def from_receipt(receipt, intent, now=None):
         options = [{'id': receipt['new_version'], 'kind': 'version', 'features': features},
                    {'id': receipt['base_version'], 'kind': 'version'}]
         choice = {'selected': [receipt['new_version']], 'rejected': [receipt['base_version']]}
-        event_id = f'{kind}:{edit_id}'
+        event_id = f'{kind}:{receipt["work_id"]}:{edit_id}'  # edit ids are unique per Work's ledger, not per workspace
     elif receipt['outcome'] == 'rejected' and (receipt.get('rejection') or {}).get('code') == 'DISCARDED':
         kind = 'adopt'
         subject['work_version'] = receipt['base_version']
         candidate = 'candidate:' + edit_id
         options = [{'id': candidate, 'kind': 'version', 'features': features}, {'id': receipt['base_version'], 'kind': 'version'}]
         choice = {'selected': [receipt['base_version']], 'rejected': [candidate]}
-        event_id = 'discard:' + edit_id
+        event_id = f'discard:{receipt["work_id"]}:{edit_id}'
     else:
         return None
     return {'schema': 'preference-event/1', 'event_id': event_id, 'recorded_at': now or _now(), 'kind': kind,

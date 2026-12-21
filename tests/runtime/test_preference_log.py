@@ -91,6 +91,23 @@ def test_privacy_rule_features_and_hashes_only(tmp_path):
     assert log.record(json.loads(TAKE.read_text(encoding='utf-8')))['recorded'] is True
 
 
+def test_the_same_edit_id_in_two_works_gives_two_events(tmp_path):
+    """Write-channel edit ids are scoped to each Work's ledger; the workspace log keeps one event per Work."""
+    log = prefs.PreferenceLog(tmp_path / 'prefs.sqlite3')
+    ref = log.register_consent(consent())
+    diff = {'clips': {'changed': ['c1'], 'added': [], 'removed': [], 'shifted': []}, 'captions': [], 'audio_tracks': []}
+    intent = {'op': 'set_clip', 'edit_id': 'edit-0001', 'params': {'clip_id': 'c1', 'gain_db': -3}, 'frozen': []}
+    recorded = []
+    for work, outcome in (('work-a', 'committed'), ('work-b', 'committed'), ('work-a', 'rejected'), ('work-b', 'rejected')):
+        receipt = {'work_id': work, 'outcome': outcome, 'base_version': 'v1-' + work, 'new_version': 'v2-' + work,
+                   'actual_diff': diff, **({'rejection': {'code': 'DISCARDED'}} if outcome == 'rejected' else {})}
+        event = prefs.from_receipt(receipt, intent, now='2026-12-21T10:00:00+0800')
+        assert conforms({**event, 'consent_ref': ref})
+        recorded.append(log.record({**event, 'consent_ref': ref}))
+    assert all(r['recorded'] and not r.get('replayed') for r in recorded), recorded
+    assert len({r['event_id'] for r in recorded}) == 4 and len(log.events()) == 4
+
+
 def test_forget_deletes_by_filter(tmp_path):
     log = prefs.PreferenceLog(tmp_path / 'prefs.sqlite3')
     ref = log.register_consent(consent(scope=('blind-pair',)))
@@ -132,12 +149,12 @@ def test_adopt_revert_discard_and_hand_edits_are_derived(tmp_path):
     registered = call('invoke', tool='prefs_consent', arguments={'file': 'consent.json'})
     assert registered['consents'][0]['scope'] == ['adopt', 'revert', 'user-edit']
     adopted = call('edit_apply', op='mix_audio', params={'track_id': 'music', 'gain_db': -24}, edit_id='pref-music-01')
-    assert adopted['preference_event'] == {'recorded': True, 'event_id': 'adopt:pref-music-01'}
+    assert adopted['preference_event'] == {'recorded': True, 'event_id': 'adopt:revision-baseline:pref-music-01'}
     undone = call('work_undo_edit', sequence=2, edit_id='pref-undo-01')  # revision 2 lowered clip 3
-    assert undone['preference_event']['event_id'] == 'revert:pref-undo-01'
+    assert undone['preference_event']['event_id'] == 'revert:revision-baseline:pref-undo-01'
     call('edit_propose', op='set_clip', params={'clip_id': 'c5', 'mute': True}, edit_id='pref-mute-01')
     dropped = call('invoke', tool='edit_discard', arguments={'edit_id': 'pref-mute-01'})
-    assert dropped['preference_event']['event_id'] == 'discard:pref-mute-01'
+    assert dropped['preference_event']['event_id'] == 'discard:revision-baseline:pref-mute-01'
     # A person edits the caption while the session is open; the next read derives a user-edit.
     store = tmp_path / 'ws' / 'work.sqlite3'
     head = SETUP.read_head(store)
@@ -153,7 +170,7 @@ def test_adopt_revert_discard_and_hand_edits_are_derived(tmp_path):
     assert set(events) == {'adopt', 'revert', 'user-edit'}
     for event in session.prefs.events():
         assert conforms(event)
-    adopt = [e for e in session.prefs.events(kind='adopt') if e['event_id'] == 'adopt:pref-music-01'][0]
+    adopt = [e for e in session.prefs.events(kind='adopt') if e['event_id'] == 'adopt:revision-baseline:pref-music-01'][0]
     assert adopt['options'][0]['features']['gain_db'] == -24 and adopt['options'][0]['features']['op'] == 'mix_audio'
     edit = events['user-edit']['options'][0]['features']
     assert edit == {'caption_text_changes': 1, 'audio_gain_changes': 1, 'audio_gain_delta_db': -6}

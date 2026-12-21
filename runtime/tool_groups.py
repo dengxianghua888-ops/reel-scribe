@@ -255,13 +255,16 @@ def _read(store, sequence=None):
 # ---------------------------------------------------------------- summaries
 
 def summarize(doc, session):
-    """What the model needs to plan an edit, in seconds and ids; no hashes or absolute paths."""
+    """What the model needs to plan an edit, in seconds and ids; no hashes or absolute paths. Each clip lasts a
+    whole number of output frames, rounded as the renderer rounds it (editing_runtime.normalize_plan), so positions
+    and the duration are what the render will have."""
     sources = doc['plan']['sources']
+    fps = _f(doc['plan']['fps'])
     clips, position = [], Fraction(0)
     starts = {}
     for clip in doc['plan']['clips']:
         speed = _f(clip.get('speed', 1))
-        length = (_f(clip['end']) - _f(clip['start'])) / speed
+        length = Fraction(round((_f(clip['end']) - _f(clip['start'])) * fps / speed)) / fps
         starts[clip['id']] = position
         clips.append({'id': clip['id'], 'source': session.show(sources[clip['source_id']]['path']),
                       'source_id': clip['source_id'], 'source_in': _s(_f(clip['start'])), 'source_out': _s(_f(clip['end'])),
@@ -440,6 +443,13 @@ def _not_cancelled(cancel_event, edit_id):
                         'the proposal is kept: commit it later with edit_commit and the same edit_id, or leave it')
 
 
+def _observe(session, store, receipt):
+    """A verified commit is the newest version this session has seen. A replayed receipt is history: its version may
+    be older than what the session has read or written since, so it never moves the session's base back."""
+    if receipt['outcome'] == 'committed' and receipt['readback']['status'] == 'verified':
+        session.seen[store] = receipt['new_version']
+
+
 def _submit(session, store, intent, commit, preview=False, **run):
     lease = session.lease(store)
     result = channel.propose(store, intent, lease, session.tools)
@@ -450,8 +460,7 @@ def _submit(session, store, intent, commit, preview=False, **run):
         return view
     _not_cancelled(run.get('cancel_event'), intent['edit_id'])
     receipt = channel.commit(store, intent['edit_id'], lease, session.tools)
-    if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
-        session.seen[store] = receipt['new_version']
+    _observe(session, store, receipt)
     return _with_preference(session, _receipt_view(receipt), receipt, intent)
 
 
@@ -544,8 +553,7 @@ def edit_commit(session, args, cancel_event=None, **_):
         receipt = channel.commit(store, args['edit_id'], session.lease(store), session.tools)
     except channel.ChannelError as exc:
         raise ToolError(exc.code, str(exc), 'propose the edit first with edit_propose') from exc
-    if receipt['outcome'] in ('committed', 'replayed') and receipt['readback']['status'] == 'verified':
-        session.seen[store] = receipt['new_version']
+    _observe(session, store, receipt)
     return _with_preference(session, _receipt_view(receipt), receipt, channel.stored_intent(store, args['edit_id']))
 
 

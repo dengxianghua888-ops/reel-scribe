@@ -327,6 +327,25 @@ def test_three_level_readback(work):
     assert [c for c in checks['unverified']['checks'] if c['name'] == 'readback'][0]['status'] == 'fail'
 
 
+def test_correcting_a_caption_with_explicit_line_breaks_drops_the_stale_breaks(work, tmp_path):
+    """Line breaks are offsets bound to the text's digest: new text cannot keep them, but the edit must still go
+    through, with the cue back on automatic wrapping and its other per-cue style kept."""
+    store, initial = work
+    doc = copy.deepcopy(initial['head_document'])
+    text = doc['captions']['cap2']['text']
+    doc['captions']['cap2']['style_override'] = {'font_size': 30, 'line_breaks': {
+        'text_sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'offsets': [2]}}
+    (tmp_path / 'broken').mkdir()
+    setup_state.commit(store, TOOLS, tmp_path / 'broken', doc, 'human', 'break cap2 by hand')
+    head = judge.read_store(store)
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    receipt = channel.submit(store, intent(initial, 'edit_caption', {'caption_id': 'cap2', 'text': '三点之前提交'},
+                                           ['captions.cap1', 'notes'], 'edit-breaks-0001', head[1][-1]), lease, TOOLS)
+    assert (receipt['outcome'], receipt['readback']['status']) == ('committed', 'verified'), receipt
+    cue = judge.read_store(store)[0]['captions']['cap2']
+    assert cue['text'] == '三点之前提交' and cue['style_override'] == {'font_size': 30}
+
+
 def test_crash_between_store_commit_and_ledger_is_recovered(work, tmp_path):
     store, initial = work
     lease = channel.open_lease(store, 'test-host')['lease_id']

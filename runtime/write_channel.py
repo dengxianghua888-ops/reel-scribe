@@ -1185,6 +1185,16 @@ def compile_intent(intent, head_doc, store, digest, history=None, transcript=Non
             raise Rejection('CAPTION_UNKNOWN', ['captions.' + str(p['caption_id'])], ['重读作品，使用现有的字幕编号'])
         if 'text' in p:
             cue['text'] = _text(p['text'], 'text')
+            override = cue.get('style_override') or {}
+            if 'line_breaks' in override and cue['text'] != head_doc['captions'][p['caption_id']]['text']:
+                # explicit breaks are offsets into the old text (bound by its digest): they no longer apply, so the
+                # cue goes back to automatic wrapping; the rest of its per-cue style stays
+                del override['line_breaks']
+                if override:
+                    cue['style_override'] = override
+                else:
+                    cue.pop('style_override')
+                extra['line_breaks_dropped'] = [p['caption_id']]
         for key in ('start', 'end'):
             if key in p:
                 cue[key] = _number(p[key], key, 0)
