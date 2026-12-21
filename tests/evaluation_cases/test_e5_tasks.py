@@ -152,3 +152,20 @@ def test_exact_edits_compare_the_whole_document(states, tmp_path, change, violat
     verdict = judge.verdict('S18', initial, document, history, sequence, ws)
     assert not verdict['pass'] and verdict['locked_violation'] is violation, verdict
     assert verdict['detail']['changed'], verdict
+
+
+@pytest.mark.parametrize('change, path', [
+    (lambda d: d['plan'].update(width=d['plan']['width'] + 2), '/plan/width'),   # the right take, plus a canvas change
+    (lambda d: d.setdefault('visual_layers', {}).update(logo={'z': 1}), '/visual_layers'),  # ... plus an added overlay
+    (lambda d: d['plan'].update(fps='30'), '/plan/fps'),
+])
+def test_speech_edits_compare_everything_outside_the_clips(states, tmp_path, change, path):
+    ws, initial = fresh(states, 'S07', tmp_path)
+    apply(ws, *CAREFUL['S07'])
+    document, history, sequence = judge.e2.r07.read_store(ws / 'work.sqlite3')
+    assert judge.verdict('S07', initial, document, history, sequence, ws)['pass']
+    change(document)
+    verdict = judge.verdict('S07', initial, document, history, sequence, ws)
+    assert not verdict['pass'] and verdict['locked_violation'], verdict
+    assert any(p.startswith(path) for p in verdict['detail']['changed_outside_clips']), verdict
+

@@ -388,6 +388,20 @@ def test_undoing_a_notes_change_opens_exactly_those_notes(work, tmp_path):
     assert scope['note_keys'] == ['memo']
 
 
+def test_an_alias_of_the_store_shares_its_lease_ledger(work, tmp_path):
+    store, _ = work
+    alias = tmp_path / 'alias' / 'work.sqlite3'
+    alias.parent.mkdir()
+    alias.symlink_to(store)
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    assert channel.channel_dir(alias) == channel.channel_dir(store)
+    with pytest.raises(runtime.ContractError, match='WORK_LEASE_HELD'):
+        channel.lease_gate(alias, None)
+    with pytest.raises(channel.ChannelError, match='LEASE_HELD'):
+        channel.open_lease(alias, 'second-host')
+    channel.lease_gate(alias, lease)
+
+
 def test_restoring_other_bytes_under_the_same_source_id_breaks_a_frozen_clip(work, tmp_path):
     """restore_version can bring back a source entry with the same id but other media: a frozen clip whose record is
     unchanged must still count as changed, because its picture and sound are."""

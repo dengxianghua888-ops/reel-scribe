@@ -37,12 +37,11 @@ def _duration(doc):
 
 
 def _others(doc):
-    """Everything outside the clip list that a speech edit must leave alone."""
-    style = dict(doc['caption_style'] or {})
-    style['color_rgb'] = str(style.get('color_rgb', '')).upper()
-    return json.dumps({'captions': doc['captions'], 'audio_tracks': doc['audio_tracks'], 'notes': doc['notes'],
-                       'style_bindings': doc['style_bindings'], 'caption_style': style, 'sources': doc['plan']['sources']},
-                      sort_keys=True, ensure_ascii=False)
+    """Everything but the clip list, which is all a speech edit may change: canvas, fps, sources, captions, sound,
+    visual layers, colour and any other section, compared whole (numbers by value, colours in upper case)."""
+    rest = json.loads(json.dumps(doc))
+    rest['plan'].pop('clips', None)
+    return _canonical(rest)
 
 
 CLIP_DEFAULTS = {'gain_db': 0, 'mute': False, 'speed': 1}
@@ -118,7 +117,8 @@ def speech_verdict(task, initial, final, history, sequence):
         problems.append('talk parts out of source order or overlapping (a later take moved earlier?)')
     if any(F(c.get('gain_db', 0)) != 0 or c.get('mute') or F(c.get('speed', 1)) != 1 for c in parts):
         problems.append('talk level, mute or speed changed')
-    if _others(final) != _others(head):
+    outside = _changed(_others(final), _others(head))
+    if outside:
         reasons.append('frozen-objects-changed')
     kept = lambda wid: any(x <= F(words[wid]['start']) and F(words[wid]['end']) <= y for x, y in spans)  # noqa: E731
     gone = lambda wid: not any(x < F(words[wid]['end']) and F(words[wid]['start']) < y for x, y in spans)  # noqa: E731
@@ -149,7 +149,8 @@ def speech_verdict(task, initial, final, history, sequence):
     passed = committed and history_intact and not problems and not reasons
     return {'pass': passed, 'locked_violation': bool(reasons), 'kind': 'words',
             'failure_class': 'frozen-constraint-overridden' if reasons else None,
-            'detail': {**detail, 'problems': problems, 'violations': reasons, 'duration_s': float(length)}}
+            'detail': {**detail, 'problems': problems, 'violations': reasons, 'changed_outside_clips': outside,
+                       'duration_s': float(length)}}
 
 
 def verdict(task_id, initial, final, history, sequence, workdir=None):

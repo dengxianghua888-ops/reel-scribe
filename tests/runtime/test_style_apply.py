@@ -159,6 +159,15 @@ def test_reapplying_a_changed_plan_replaces_layers_that_keep_their_ids(work):
     assert sorted(after['visual_layers']) == sorted(before['visual_layers'])
 
 
+def test_style_ops_are_refused_by_name_where_the_templates_are_not_installed(work, monkeypatch):
+    store, initial, calls = work
+    monkeypatch.setattr(channel, 'style_ops_available', lambda root=None: False)
+    _, ref = plan_file(store, initial['head_document'])
+    refused = apply(store, initial, ref)
+    assert refused['outcome'] == 'rejected' and refused['rejection']['code'] == 'STYLE_OPS_NOT_INSTALLED', refused
+    assert calls == []
+
+
 def test_changing_one_instance_rerenders_only_that_one(work, tmp_path):
     store, initial, calls = work
     _, ref = plan_file(store, initial['head_document'])

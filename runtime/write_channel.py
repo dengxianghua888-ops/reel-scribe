@@ -118,7 +118,9 @@ class Rejection(Exception):
 # ---------------------------------------------------------------- ledger and lease
 
 def channel_dir(store):
-    store = Path(store)
+    # One ledger per database file: a symlink or other alias of the store must reach the same leases and edits,
+    # as work_ops.connect() reaches the same database.
+    store = Path(store).resolve()
     return store.parent / (store.name + '.channel')
 
 
@@ -1335,8 +1337,18 @@ def _diff_view(diff):
             'components': sorted(lid for lid in diff['visual_layers'] if lid.startswith('style.'))}
 
 
+def style_ops_available(root=None):
+    """Style ops need runtime/style_apply.py with its modules and the component templates in styles/facets. A source
+    checkout has them; the Codex plugin does not (it carries no HTML resources), so there they are refused, not crashed."""
+    here = Path(__file__).resolve().parent
+    return (here / 'style_apply.py').is_file() and (Path(root or here.parent) / 'styles' / 'facets').is_dir()
+
+
 def _style_materials(store, intent, doc, tools):
     """Rendered layers and notes.style_plan for a style op (runtime/style_apply.py). Raises Rejection."""
+    if not style_ops_available():
+        raise Rejection('STYLE_OPS_NOT_INSTALLED', ['runtime/style_apply.py', 'styles/facets'],
+                        ['风格组件操作需要完整的源码检出；这个安装（如 Codex 插件包）不含组件模板'])
     import style_apply
     try:
         norm = runtime.normalize_plan(doc['plan'], tools)

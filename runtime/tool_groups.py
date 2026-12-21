@@ -41,8 +41,11 @@ HIDE_ENV = 'EDITING_SKILL_HIDE_TOOLS'  # evaluation arms only (E6 B1-A): group t
 
 
 def hidden():
-    """Group tools hidden for this process: not listed, not described, not callable, not even through invoke."""
-    return {name.strip() for name in os.environ.get(HIDE_ENV, '').split(',') if name.strip()}
+    """Group tools hidden for this process: not listed, not described, not callable, not even through invoke.
+    Those named in EDITING_SKILL_HIDE_TOOLS, and those this installation cannot run (the Codex plugin ships no
+    component templates, so the component catalogue is withheld there; style edit ops are refused by the channel)."""
+    named = {name.strip() for name in os.environ.get(HIDE_ENV, '').split(',') if name.strip()}
+    return named | (set() if channel.style_ops_available(HERE.parent) else {'style_components'})
 
 
 def default_tier(root=HERE.parent):
