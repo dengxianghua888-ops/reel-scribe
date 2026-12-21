@@ -5,6 +5,7 @@ program around a model: planning, execution, gates, report honesty and trace lin
 say anything about how a real edit looks or sounds.
 """
 import copy
+import importlib.util
 import json
 import os
 import shutil
@@ -20,6 +21,10 @@ from harness.plan import compile as plan_compile
 bridge = runtime_bridge.load()
 FFMPEG = os.environ.get("EDITING_FFMPEG") or shutil.which("ffmpeg")
 needs_media = pytest.mark.skipif(not FFMPEG, reason="FFmpeg not installed")
+# Local revision runs the A5 content checks (batch 5), which read pictures and sound with numpy and
+# caption masks with Pillow; without them the A5 node refuses and the attempt fails closed.
+needs_analysis = pytest.mark.skipif(any(importlib.util.find_spec(m) is None for m in ("numpy", "PIL")),
+                                    reason="local revision runs A5 content checks: needs numpy and Pillow")
 
 
 def document():
@@ -200,6 +205,7 @@ def test_fast_path_attempt_passes_with_linked_trace_and_untouched_fixture(fixtur
 
 
 @needs_media
+@needs_analysis
 def test_local_revision_attempts_replay_identically(fixture, tmp_path):
     tools = runtime_bridge.tools()
     first = vertical.run_attempt(task("L01"), fixture, tmp_path / "1", tools, trace_id="t-l01-1")

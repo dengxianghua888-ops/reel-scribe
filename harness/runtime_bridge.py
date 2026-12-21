@@ -16,10 +16,12 @@ def load():
     if str(RUNTIME) not in sys.path:
         sys.path.insert(0, str(RUNTIME))
     import acceptance
+    import content_checks
     import editing_runtime
     import plan_check
     import plan_executor
-    return SimpleNamespace(rt=editing_runtime, plan_check=plan_check, executor=plan_executor, acceptance=acceptance)
+    return SimpleNamespace(rt=editing_runtime, plan_check=plan_check, executor=plan_executor, acceptance=acceptance,
+                           content_checks=content_checks)
 
 
 def tools():

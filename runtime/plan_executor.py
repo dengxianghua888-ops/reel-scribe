@@ -396,9 +396,10 @@ def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgmen
         elif node['kind'] == 'gate':
             result = gates(node, inputs, node_dir, tools)
             rt.write_json(node_dir / 'gate-result.json', result)
-            if result['status'] != 'passed':
+            # An A5 gate where no check applied reports not_applicable; it is not a failure.
+            if result['status'] not in ('passed', 'not_applicable'):
                 raise NodeFailed('GATE_FAILED: ' + node['gate'] + ': ' + ', '.join(
-                    c['id'] for c in result['checks'] if c['status'] not in ('passed', 'not_applicable')))
+                    c['id'] for c in result['checks'] if c['status'] in ('failed', 'contradiction', 'unverified')))
         else:
             result = INTERNAL[node['op']](node, inputs)
         outputs[node['id']] = {k: _extract(spec, result, node_dir) for k, spec in (node.get('outputs') or {}).items()}

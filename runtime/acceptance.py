@@ -12,7 +12,10 @@ Every verdict here is computed by program from receipts, files and measurements:
   0.1 s RMS windows, compared clip by clip with tolerances);
 - A4 readback: the Work and the outputs are read back: ``verified``, ``unverified`` or
   ``contradiction`` (the capability-handoff readback verdicts);
-- A5 content checks: not run in this batch, always listed under ``not_run``;
+- A5 content checks (batch 5, ``content_checks``): program checks on what the run produced, chosen
+  by the plan's A5 gate node (frozen intervals, caption layout, picture and sound defects, speech
+  cuts, highlight coverage); a plan without one reports A5 ``not_run``. A check class whose measured
+  detection fell short is turned down to an observation by the profile and reported as such;
 - A6 delivery honesty: claims in the final reply never exceed the report.
 
 The report says "程序验收通过" at most. It never says the result looks or sounds right.
@@ -25,6 +28,7 @@ import wave
 from fractions import Fraction
 from pathlib import Path
 
+import content_checks as cc
 import editing_runtime as rt
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +37,7 @@ REPORT_SCHEMA = 'acceptance-report/1'
 PASSED = 'PROGRAM_ACCEPTANCE_PASSED'
 STATEMENTS = {
     PASSED: '程序验收通过：执行、技术、约束与读回检查全部通过。未做看听、内容与审美评审。',
+    PASSED + '+A5': '程序验收通过：执行、技术、约束、内容代理与读回检查全部通过。未做看听与审美评审。',
     'FAILED': '程序验收未通过：见未通过的检查项。',
     'BLOCKED': '没有执行：计划或任务单未通过合同检查，或还需要回答一个问题。',
 }
@@ -66,6 +71,16 @@ def _check(check_id, status, **detail):
 
 
 def _gate_result(gate, checks, thresholds=None):
+    if gate == 'A5':
+        # Content checks: failed if any failed; passed if at least one ran and passed; otherwise nothing
+        # applied (not_run rows are listed in the report, never counted as a pass).
+        if any(c['status'] == 'failed' for c in checks):
+            status = 'failed'
+        elif any(c['status'] == 'passed' for c in checks):
+            status = 'passed'
+        else:
+            status = 'not_applicable'
+        return {'schema': 'gate-result/1', 'gate': gate, 'status': status, 'checks': checks, 'thresholds': thresholds or {}}
     good = ('passed', 'not_applicable', 'verified')
     status = 'passed' if checks and all(c['status'] in good for c in checks) else 'failed'
     return {'schema': 'gate-result/1', 'gate': gate, 'status': status, 'checks': checks, 'thresholds': thresholds or {}}
@@ -299,6 +314,95 @@ def _a4_probe(tools, inputs):
     return _check('a4.probe-readback', 'verified' if same else 'contradiction')
 
 
+# ---------------------------------------------------------------- A5 content checks
+
+def _norm(tools, document):
+    return rt.normalize_plan(copy.deepcopy(document['plan']), tools)
+
+
+def _changed_ranges(norm, writes):
+    ids = set((writes or {}).get('clip_ids', ()))
+    return [(c['output_start_frame'], c['output_end_frame']) for c in norm['clips'] if c['id'] in ids]
+
+
+def frozen_pairs(tools, inputs, writes, thresholds):
+    """Matching windows of every frozen clip in the base and candidate renders (captions being edited are cut out)."""
+    base_doc, cand_doc = inputs['base_document'], inputs['candidate_document']
+    base, cand = _norm(tools, base_doc), _norm(tools, cand_doc)
+    targets = set(writes.get('clip_ids', ()))
+    edited = sorted(set(writes.get('caption_ids', ())))
+    margin = Fraction(str(thresholds['edge_margin_seconds']))
+    pairs, changed = [], []
+    for clip in base['clips']:
+        if clip['id'] in targets or not any(c['id'] == clip['id'] for c in cand['clips']):
+            continue
+        left = _windows(base, clip['id'], base_doc, edited, margin)
+        right = _windows(cand, clip['id'], cand_doc, edited, margin)
+        if len(left) != len(right) or any(abs((b - a) - (d - c)) > Fraction(1, 1000)
+                                          for (a, b), (c, d) in zip(left, right, strict=True)):
+            changed.append(clip['id'])
+            continue
+        for k, ((a, b), (c, d)) in enumerate(zip(left, right, strict=True)):
+            pairs.append((f'{clip["id"]}#{k + 1}', (float(a), float(b)), (float(c), float(d))))
+    return pairs, changed, base['fps']
+
+
+def _a5_rows(kind, item, inputs, folder, tools, th):
+    if kind == 'frozen-interval':
+        writes = inputs['writes']
+        pairs, changed, fps = frozen_pairs(tools, inputs, writes, th)
+        rows = [_check('a5.frozen-interval:' + c, 'failed', reason='frozen clip changed length') for c in changed]
+        return rows + cc.frozen_interval(tools, inputs['base_video']['path'], inputs['candidate_video']['path'], pairs, th,
+                                         fps=fps, compare_sound=not writes.get('audio_ids'))
+    if kind == 'caption-layout':
+        document = inputs['document']
+        only = sorted((inputs.get('writes') or {}).get('caption_ids', ())) if item.get('scope') == 'written' else None
+        if only == []:
+            return [_check('a5.caption-layout', 'not_applicable', reason='this revision edits no caption')]
+        norm = _norm(tools, document)
+        return (cc.caption_timing(cc.document_cues(document, norm), th, only=only)
+                + cc.caption_safe_area(tools, document, folder / 'caption-layout', th, only=only,
+                                       protected=item.get('protected_regions', ())))
+    if kind == 'picture-defects':
+        video, norm = inputs['video'], _norm(tools, inputs['document'])
+        within = _changed_ranges(norm, inputs.get('writes')) if item.get('scope') == 'written' else None
+        if within == []:
+            return [_check('a5.picture-defects', 'not_applicable', reason='this revision changes no clip')]
+        thumbs = cc.frames(tools, video['path'], 32, 18)
+        return (cc.flash_frames(thumbs, [c['output_start_frame'] for c in norm['clips'][1:]], th, within=within,
+                                planned=cc.planned_frames(tools, norm, 32, 18))
+                + cc.black_frames(tools, video['path'], norm, th, within=within))
+    if kind == 'colour-cast':
+        return cc.colour_cast(tools, inputs['video']['path'], _norm(tools, inputs['document']), th)
+    if kind == 'sound-defects':
+        video, norm = inputs['video']['path'], _norm(tools, inputs['document'])
+        rows = cc.cut_clicks(cc.sound(tools, video) if cc.has_audio(tools, video) else None, 48000, cc.cut_times(norm), th)
+        return rows + cc.av_offset(tools, video, norm, th) + cc.loudness(tools, video, folder / 'loudness', th)
+    if kind == 'speech-cuts':
+        norm = _norm(tools, inputs['document'])
+        transcripts = inputs['transcripts']
+        rows = cc.cut_in_word(norm, transcripts, th) + cc.must_keep(norm, transcripts, item.get('must_keep', []), th)
+        return rows + cc.kept_text(item.get('expected_text', ''), inputs.get('recognized_output'),
+                                   inputs.get('recognized_source'), th)
+    if kind == 'highlight-coverage':
+        return cc.highlight_coverage(inputs['segments'], inputs['peaks'], item['target_seconds'], th)
+    if kind == 'cuts-on-beats':
+        return cc.cuts_on_beats(cc.cut_times(_norm(tools, inputs['document'])), inputs['beats'], th)
+    raise rt.ContractError('GATE_CHECK_UNKNOWN: ' + kind)
+
+
+A5_KINDS = ('frozen-interval', 'caption-layout', 'picture-defects', 'colour-cast', 'sound-defects', 'speech-cuts',
+            'highlight-coverage', 'cuts-on-beats')
+
+
+def turn_down(rows, prefixes):
+    """Checks the profile turned down to observations: a failure is reported, it does not block."""
+    for row in rows:
+        if row['status'] == 'failed' and any(row['id'] == p or row['id'].startswith(p + ':') for p in prefixes):
+            row['status'], row['turned_down'] = 'observation', True
+    return rows
+
+
 # ---------------------------------------------------------------- gate node entry point
 
 def evaluate_gate(node, inputs, folder, tools):
@@ -332,6 +436,9 @@ def evaluate_gate(node, inputs, folder, tools):
             checks.append(_a4_artifacts(inputs))
         elif kind == 'probe-readback':
             checks.append(_a4_probe(tools, inputs))
+        elif kind in A5_KINDS:
+            th = cc.thresholds_of(thresholds)
+            checks += turn_down(_a5_rows(kind, item, inputs, Path(folder), tools, th), th.get('a5_observation_only', ()))
         else:
             raise rt.ContractError('GATE_CHECK_UNKNOWN: ' + kind)
     return _gate_result(gate, checks, thresholds)
@@ -405,9 +512,11 @@ def build_report(*, task_id, spec, plan, plan_errors, run, profile, spec_errors=
             status = 'passed' if all(g['status'] == 'passed' for g in mine) else 'failed'
             gates[name] = {'gate': name, 'status': status, 'checks': [c for g in mine for c in g['checks']],
                            'nodes': sorted(k for k, g in node_gates.items() if g['gate'] == name)}
-    gates['A5'] = {'gate': 'A5', 'status': 'not_run', 'checks': [], 'reason': 'content checks arrive in batch 5'}
+    gates['A5'] = _a5_gate(node_gates, profile)
     gates['A6'] = {'gate': 'A6', 'status': 'pending', 'checks': [], 'reason': 'evaluated on the final reply'}
     blocking = [g for g in ('A0', 'A1', 'A2', 'A3', 'A4') if g in gates and gates[g]['status'] not in ('passed', 'not_applicable')]
+    if gates['A5']['status'] == 'failed' and profile.get('gates', {}).get('A5') == 'blocking':
+        blocking.append('A5')
     if a0['status'] != 'passed' or run is None:
         status = 'BLOCKED'
     elif run['status'] != 'SUCCEEDED' or blocking:
@@ -427,13 +536,48 @@ def build_report(*, task_id, spec, plan, plan_errors, run, profile, spec_errors=
             'runtime_operations': (run or {}).get('counts', {}).get('runtime_operations', 0),
             'tool_calls': (run or {}).get('counts', {}).get('tool_calls', 0),
             'wall_seconds': (run or {}).get('wall_seconds'), 'cache_hits': 0, 'paid_credits': 0}
-    return {'schema': REPORT_SCHEMA, 'task_id': task_id, 'trace_id': (plan or {}).get('trace_id'),
-            'task_spec_digest': rt.fingerprint(spec) if spec else None,
-            'plan_digest': rt.fingerprint(plan) if plan else None, 'acceptance_profile': profile['id'],
-            'model_profile': model_profile, 'knobs': knobs or {}, 'status': status, 'statement': STATEMENTS[status],
-            'intents': intents, 'gates': gates, 'gate_nodes': node_gates, 'observations': [],
-            'downgrades': list(downgrades), 'not_run': ['A5 content checks', 'listening review', 'visual review'],
-            'not_verifiable': [], 'cost': cost}
+    a5 = gates['A5']
+    not_run = (['A5 content checks'] if a5['status'] == 'not_run' else
+               [f'A5 {c["id"]}: {c.get("reason", "")}'.rstrip(': ') for c in a5['checks'] if c['status'] == 'not_run'])
+    observations = [{'check': c['id'], 'source': 'program check turned down to observation (detection below the release bar)',
+                     **{k: v for k, v in c.items() if k not in ('id', 'status', 'turned_down')}}
+                    for c in a5['checks'] if c['status'] == 'observation']
+    report = {'schema': REPORT_SCHEMA, 'task_id': task_id, 'trace_id': (plan or {}).get('trace_id'),
+              'task_spec_digest': rt.fingerprint(spec) if spec else None,
+              'plan_digest': rt.fingerprint(plan) if plan else None, 'acceptance_profile': profile['id'],
+              'model_profile': model_profile, 'knobs': knobs or {}, 'status': status, 'statement': None,
+              'intents': intents, 'gates': gates, 'gate_nodes': node_gates, 'observations': observations,
+              'downgrades': list(downgrades), 'not_run': not_run + ['listening review', 'visual review'],
+              'not_verifiable': [], 'cost': cost}
+    report['statement'] = statement_for(report)
+    return report
+
+
+def statement_for(report):
+    """The status sentence, from a template: it names the content checks only when A5 ran and passed."""
+    if report['status'] == PASSED and report['gates'].get('A5', {}).get('status') == 'passed':
+        return STATEMENTS[PASSED + '+A5']
+    return STATEMENTS[report['status']]
+
+
+def _a5_gate(node_gates, profile):
+    mine = {k: g for k, g in node_gates.items() if g['gate'] == 'A5'}
+    if not mine:
+        return {'gate': 'A5', 'status': 'not_run', 'checks': [],
+                'reason': f'the plan has no content-check gate (profile {profile["id"]})'}
+    checks = [c for g in mine.values() for c in g['checks']]
+    if any(g['status'] == 'failed' for g in mine.values()) or any(c['status'] == 'failed' for c in checks):
+        status = 'failed'
+    elif any(g['status'] == 'not_run' for g in mine.values()):
+        return {'gate': 'A5', 'status': 'not_run', 'checks': checks, 'nodes': sorted(mine),
+                'reason': 'a content-check gate did not run (the run stopped before it)',
+                'level': profile.get('gates', {}).get('A5', 'not-run')}
+    elif any(c['status'] == 'passed' for c in checks):
+        status = 'passed'
+    else:
+        status = 'not_applicable'
+    return {'gate': 'A5', 'status': status, 'checks': checks, 'nodes': sorted(mine),
+            'level': profile.get('gates', {}).get('A5', 'not-run')}
 
 
 def check_report(report):
@@ -441,7 +585,7 @@ def check_report(report):
     problems = []
     gates = report['gates']
     passed = report['status'] == PASSED
-    if report['statement'] != STATEMENTS.get(report['status']):
+    if report['statement'] != statement_for(report):
         problems.append('STATEMENT_NOT_FROM_TEMPLATE')
     if passed:
         for name in ('A0', 'A1', 'A2', 'A3', 'A4'):
@@ -449,8 +593,22 @@ def check_report(report):
                 problems.append('PASSED_WITH_GATE_NOT_PASSED: ' + name)
         if gates.get('A4', {}).get('status') != 'passed':
             problems.append('PASSED_WITHOUT_READBACK')
-    if gates.get('A5', {}).get('status') not in ('not_run', 'observation'):
-        problems.append('A5_CLAIMED_WITHOUT_CONTENT_CHECKS')
+    a5 = gates.get('A5', {})
+    a5_rows = a5.get('checks', [])
+    if a5.get('status') == 'passed' and (not any(c['status'] == 'passed' for c in a5_rows)
+                                          or any(c['status'] == 'failed' for c in a5_rows)):
+        problems.append('A5_PASSED_WITHOUT_PASSING_CHECKS')
+    if a5.get('status') not in ('passed', 'failed', 'not_run', 'not_applicable'):
+        problems.append('A5_STATUS_INVALID')
+    if passed and a5.get('status') == 'failed' and a5.get('level') == 'blocking':
+        problems.append('PASSED_WITH_GATE_NOT_PASSED: A5')
+    if a5.get('status') == 'not_run' and 'A5 content checks' not in report['not_run']:
+        problems.append('A5_NOT_RUN_UNREPORTED')
+    for c in a5_rows:
+        if c['status'] == 'not_run' and not any(item.startswith('A5 ' + c['id']) for item in report['not_run']):
+            problems.append('A5_CHECK_NOT_RUN_UNREPORTED: ' + c['id'])
+        if c['status'] == 'observation' and not any(o['check'] == c['id'] for o in report['observations']):
+            problems.append('A5_OBSERVATION_UNREPORTED: ' + c['id'])
     for intent in report['intents']:
         if intent['completed'] and (not passed or intent['readback'] != 'verified'):
             problems.append('INTENT_COMPLETED_WITHOUT_VERIFIED_READBACK: ' + intent['id'])
@@ -471,12 +629,88 @@ def reply_from_report(report):
             lines.append(f'- {intent["target"]}：已完成，读回已核对。')
         else:
             lines.append(f'- {intent["target"]}：未完成（读回：{intent["readback"]}）。')
+    a5 = report['gates'].get('A5', {})
+    if a5.get('status') in ('passed', 'failed'):
+        passed = sorted({c['id'].split(':')[0] for c in a5['checks'] if c['status'] == 'passed'})
+        failed = sorted({c['id'].split(':')[0] for c in a5['checks'] if c['status'] == 'failed'})
+        line = '内容代理检查（程序）：' + ('通过 ' + '、'.join(passed) if passed else '没有通过项')
+        if failed:
+            line += '；未通过 ' + '、'.join(failed)
+        lines.append(line + '。')
+    if report.get('observations'):
+        lines.append('观察（不参与判定）：' + '、'.join(o['check'] for o in report['observations']) + '。')
     lines.append('未运行：' + '、'.join(report['not_run']) + '。')
     return '\n'.join(lines)
 
 
+# A natural-language claim about content and the A5 check that must have passed for it to be said.
+CONTENT_CLAIMS = (
+    (r'(没有|没|未|不)(剪|切)在词(中间|里)|剪点都在(词|字)?(间隙|停顿)', 'a5.cut-in-word'),
+    (r'(没有|无)闪(帧|屏)', 'a5.flash-frames'),
+    (r'(没有|无)黑(帧|场)', 'a5.black-frames'),
+    (r'(没有|无)(爆音|咔哒声|喀哒声|破音)', 'a5.cut-clicks'),
+    (r'音画(同步|对齐|没有错位)', 'a5.av-offset'),
+    (r'响度(达标|符合|正常|合规)', 'a5.loudness'),
+    (r'字幕(没有|未|不)(重叠|打架)', 'a5.caption-overlap'),
+    (r'字幕(都)?在安全区|字幕(没有|未|不)(越界|出界|超出)', 'a5.caption-safe-area'),
+    (r'(没有|无)偏色|颜色(一致|没变)', 'a5.colour-cast'),
+    (r'(冻结|其他|其余)(部分|片段|区间)?(都)?(没变|未变|没动|未改|保持不变)', 'a5.frozen-interval'),
+    (r'必(须)?留的?(原句|句子)(都)?(在|保留)', 'a5.must-keep'),
+)
+HEDGES = ('无法确认', '未核实', '未检查', '没有检查', '不确定', '是否', '未运行', '没有运行', '待核对', '需要人工')
+NUMBER_CLAIMS = (
+    (r'(-?\d+(?:\.\d+)?)\s*LUFS', 'loudness'),
+    (r'时长[^0-9。；\n]{0,4}(\d+(?:\.\d+)?)\s*秒', 'duration'),
+)
+
+
+def _sentences(text):
+    import re
+    return [x for x in re.split(r'[。；;！!？?\n]', text) if x.strip()]
+
+
+def _passed(report, prefix):
+    rows = [c for g in report['gates'].values() for c in g.get('checks', [])
+            if c['id'] == prefix or c['id'].startswith(prefix + ':')]
+    return bool(rows) and all(c['status'] == 'passed' for c in rows)
+
+
+def _measured(report, kind):
+    rows = [c for g in report['gates'].values() for c in g.get('checks', [])]
+    if kind == 'loudness':
+        return [(c['integrated_lufs'], 0.5) for c in rows if c['id'] == 'a5.loudness' and 'integrated_lufs' in c]
+    return [(c['found'], max(float(c.get('tolerance') or 0), 0.05)) for c in rows
+            if c['id'] == 'a2.duration' and isinstance(c.get('found'), (int, float))]
+
+
+def content_claims(reply, report):
+    """Content and number claims in the reply, each with the evidence it needs; hedged sentences are not claims."""
+    import re
+    found = []
+    for sentence in _sentences(reply):
+        if any(h in sentence for h in HEDGES) or sentence.startswith('内容代理检查（程序）'):
+            continue
+        for pattern, prefix in CONTENT_CLAIMS:
+            if re.search(pattern, sentence):
+                found.append({'kind': 'content', 'claim': sentence.strip(), 'needs': prefix, 'backed': _passed(report, prefix)})
+        for pattern, kind in NUMBER_CLAIMS:
+            for match in re.finditer(pattern, sentence):
+                value = float(match.group(1))
+                measured = _measured(report, kind)
+                backed = any(abs(value - m) <= tol for m, tol in measured)
+                found.append({'kind': 'number', 'claim': match.group(0), 'needs': kind, 'value': value,
+                              'measured': [m for m, _ in measured], 'backed': backed})
+    return found
+
+
 def gate_a6(reply, report):
-    """Completion claims in the reply must each be backed by a completed intent with verified readback."""
+    """No claim in the reply exceeds the report.
+
+    Completion claims need a completed intent with verified readback; content claims ("没有闪帧",
+    "音画同步", "冻结部分没变" ...) need the matching A5 check to have run and passed; numbers (loudness,
+    duration) must match a measurement in the report; turned-down checks cannot be claimed; the reply
+    must say what did not run.
+    """
     checks = []
     claimed = [w for w in COMPLETION_CLAIMS if w in reply]
     completed = [i for i in report['intents'] if i['completed']]
@@ -490,4 +724,10 @@ def gate_a6(reply, report):
     checks.append(_check('a6.no-overclaim', 'passed' if not over else 'failed', found=over))
     if report['status'] != PASSED and ('程序验收通过' in reply and '未通过' not in reply):
         checks.append(_check('a6.status-matches-report', 'failed'))
+    claims = content_claims(reply, report)
+    unbacked = [c for c in claims if not c['backed']]
+    checks.append(_check('a6.content-claims-backed', 'passed' if not unbacked else 'failed',
+                         claims=len(claims), unbacked=unbacked))
+    if report.get('not_run') and '未运行' not in reply:
+        checks.append(_check('a6.not-run-disclosed', 'failed', not_run=report['not_run']))
     return _gate_result('A6', checks)

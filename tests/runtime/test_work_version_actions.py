@@ -1,4 +1,4 @@
-"""work-version actions that had no direct test: style-card relink and protection changes.
+"""work-version actions that had no direct test: style-card relink and protection changes (success and refusal).
 
 Real Work SQLite with declared synthetic clock metadata; no media is decoded or rendered.
 """
@@ -81,4 +81,39 @@ def test_set_protection_needs_a_basis_and_a_real_change(styled, basis, error):
     with pytest.raises(ContractError, match=error):
         styled['call']('set-protection', expected_version=styled['state']['version'], protection=None,
                        change_basis=basis, message='Protection change', author='human')
+    assert [row['action'] for row in styled['call']('read')['history']] == ['init']
+
+
+def protection(ref, start=0.2, end=0.8):
+    """A declared claim on the synthetic clip; validated as mapping, not as meaning."""
+    return {'schema': 'work-evidence-protection/1',
+            'units': [dict(id='u', label='u', kind='claim', speaker='human', modality='video', source=ref,
+                           start=start, end=end, evidence=ref, requires=[])],
+            'required_units': ['u'],
+            'occurrences': [dict(id='o', unit_id='u', carriers=[dict(type='clip-video', id='clip')], dependencies={})],
+            'chapters': [dict(id='c', title='synthetic', occurrence_ids=['o'])]}
+
+
+def test_set_protection_adds_then_removes_a_validated_protection_and_records_both_digests(styled):
+    current = styled['call']('read')
+    ref = current['document']['plan']['sources']['source']
+    added = styled['call']('set-protection', expected_version=styled['state']['version'], protection=protection(ref),
+                           change_basis='Protect the declared claim', message='Add protection', author='human')
+    assert added['previous_protection_sha256'] is None and added['protection_sha256']
+    assert added['invalidated'] == ['evidence-map', 'content-review', 'listening-review']
+    assert added['semantic_review'] == 'NOT_RUN' and 'not proof of human approval' in added['authorization']
+    assert styled['call']('read')['document']['evidence_protection'] == protection(ref)
+    removed = styled['call']('set-protection', expected_version=added['version'], protection=None,
+                             change_basis='The claim was cut', message='Remove protection', author='human')
+    assert removed['previous_protection_sha256'] == added['protection_sha256'] and removed['protection_sha256'] is None
+    after = styled['call']('read')
+    assert 'evidence_protection' not in after['document']
+    assert [row['action'] for row in after['history']] == ['init', 'set-protection', 'set-protection']
+
+
+def test_set_protection_outside_the_carrier_is_refused_and_nothing_is_committed(styled):
+    ref = styled['call']('read')['document']['plan']['sources']['source']
+    with pytest.raises(ContractError, match='SOURCE_RANGE_INVALID'):  # the clip is 0–1 s
+        styled['call']('set-protection', expected_version=styled['state']['version'], protection=protection(ref, 0.5, 1.5),
+                       change_basis='Protect past the clip', message='Bad protection', author='human')
     assert [row['action'] for row in styled['call']('read')['history']] == ['init']

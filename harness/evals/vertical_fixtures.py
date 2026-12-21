@@ -110,7 +110,7 @@ def build(folder, tools=None):
         "captions": {f"cap-{c}": {"clip_id": c, "start": 0.3, "end": 1.0, "text": text}
                      for (c, *_), text in zip(CLIPS, ("第一句", "第二句", "第三句"), strict=True)},
         "caption_style": {"font": {"path": str(font), "sha256": rt.sha256(font)}, "font_family": "Noto Sans CJK SC",
-                          "font_size": 14, "margin_v": 4, "color_rgb": "FFFFFF"},
+                          "font_size": 14, "margin_v": 8, "color_rgb": "FFFFFF"},
         "audio_tracks": {"music": {"source": refs["music.wav"], "start": 0, "end": 5, "anchor_clip_id": "a",
                                    "offset": 0, "gain_db": 0}},
         "style_bindings": {}, "notes": {},

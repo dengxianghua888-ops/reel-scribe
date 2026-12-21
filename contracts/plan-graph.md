@@ -62,4 +62,4 @@
 
 ## 验收
 
-门与报告见 `docs/architecture-v3/05-acceptance.md` 与 `contracts/acceptance-profiles/`。本批 A5 内容检查一律 `not_run`；报告最多写“程序验收通过”，不写看听、内容或审美结论。
+门与报告见 `docs/architecture-v3/05-acceptance.md` 与 `contracts/acceptance-profiles/`。A5 内容检查（`runtime/content_checks.py`）只在验收配置把 A5 设为 `blocking` 时编进计划：`local-revision` 与 `produce` 是，`fast-path` 不是（快路径报告里 A5 为 `not_run`）。A5 门按 `params.checks` 逐项运行，每项给出 `passed`、`failed`、`not_applicable` 或带原因的 `not_run`；列入 `a5_observation_only` 的检查失败时改记为 `observation`，写进报告的观察项、不阻断（检出率不达标时的降级办法）。报告最多写“程序验收通过”，不写看听、内容或审美结论。

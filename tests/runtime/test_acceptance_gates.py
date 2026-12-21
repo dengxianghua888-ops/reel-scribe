@@ -158,9 +158,21 @@ def test_check_report_passes_an_honest_report_and_catches_each_over_report():
     report = passed_report()
     report['intents'][0]['readback'] = 'unverified'
     assert 'INTENT_COMPLETED_WITHOUT_VERIFIED_READBACK: i1' in acceptance.check_report(report)
+    # A5 may only read 'passed' when content checks ran and passed (batch 5); the statement must then say so.
     report = passed_report()
     report['gates']['A5']['status'] = 'passed'
-    assert 'A5_CLAIMED_WITHOUT_CONTENT_CHECKS' in acceptance.check_report(report)
+    assert {'A5_PASSED_WITHOUT_PASSING_CHECKS', 'STATEMENT_NOT_FROM_TEMPLATE'} <= set(acceptance.check_report(report))
+    report = passed_report()
+    report['gates']['A5'] = {'gate': 'A5', 'status': 'passed', 'level': 'blocking',
+                             'checks': [{'id': 'a5.frozen-interval:b#1', 'status': 'passed'}]}
+    report['not_run'] = ['listening review', 'visual review']
+    report['statement'] = acceptance.statement_for(report)
+    assert acceptance.check_report(report) == []
+    report['gates']['A5']['checks'].append({'id': 'a5.caption-overlap:x:y', 'status': 'failed'})
+    assert 'A5_PASSED_WITHOUT_PASSING_CHECKS' in acceptance.check_report(report)
+    report = passed_report()
+    report['not_run'] = ['listening review']
+    assert 'A5_NOT_RUN_UNREPORTED' in acceptance.check_report(report)
     report = passed_report()
     report['statement'] += ' 效果已验收'
     assert {'STATEMENT_NOT_FROM_TEMPLATE', 'OVERCLAIM: 效果已验收'} <= set(acceptance.check_report(report))
@@ -183,10 +195,12 @@ def test_a6_accepts_the_generated_reply_and_refuses_unbacked_claims():
     assert acceptance.gate_a6('程序验收通过。', failed)['status'] == 'failed'
 
 
-def test_profiles_extend_base_and_keep_a5_out_of_this_batch():
+def test_profiles_extend_base_and_make_a5_blocking_for_revisions_and_produced_work_only():
     base, local = acceptance.load_profile('base'), acceptance.load_profile('local-revision')
     assert local['thresholds'] == base['thresholds'] and local['extends'] == 'base'
-    assert local['gates']['A5'] == 'not-run'
+    assert local['gates']['A5'] == acceptance.load_profile('produce')['gates']['A5'] == 'blocking'
+    assert base['gates']['A5'] == acceptance.load_profile('fast-path')['gates']['A5'] == 'not-run'
+    assert base['thresholds']['a5_observation_only'] == []
     with pytest.raises(FileNotFoundError):
         acceptance.load_profile('no-such-profile')
     assert json.loads(json.dumps(local))  # plain JSON, nothing executable

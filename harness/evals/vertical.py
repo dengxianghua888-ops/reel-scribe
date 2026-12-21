@@ -257,7 +257,10 @@ def _output_hashes(run, tools):
     return hashes, pictures
 
 
-def run_attempt(task, fixture, folder, tools, *, trace_id, profile_ids=("fast-path", "local-revision")):
+def run_attempt(task, fixture, folder, tools, *, trace_id, profile_ids=("fast-path", "local-revision"),
+                planners=None, answers=None):
+    """``planners`` maps a task's ``procedure`` to a function that writes its plan; ``answers`` adds
+    task-specific programmatic answer rows. Both default to the batch-3 templates and expectations."""
     bridge = runtime_bridge.load()
     rt, acceptance = bridge.rt, bridge.acceptance
     folder = Path(folder).resolve()
@@ -292,17 +295,25 @@ def run_attempt(task, fixture, folder, tools, *, trace_id, profile_ids=("fast-pa
     except ValueError as exc:
         spec_errors.append(str(exc))
     template = None
+    procedure = task.get("procedure")
     if blocked is None and not spec_errors:
         try:
-            template = plan_compile.template_for(spec, work)
+            template = "procedure/" + procedure if procedure else plan_compile.template_for(spec, work)
         except plan_compile.CompileError as exc:
             blocked = {"code": exc.code, "question": exc.question}
-    profile = acceptance.load_profile("local-revision" if template == "local-revision" else "fast-path")
+    profile = acceptance.load_profile(task.get("profile") or ("local-revision" if template == "local-revision" else "fast-path"))
     if blocked is None and not spec_errors:
+        planning = rt.RUN_TRACE.set({"trace_id": trace_id, "node_id": "planning"})
         try:
-            plan = plan_compile.compile_plan(spec, trace_id=trace_id, work=work, materials=materials, profile=profile)
+            if procedure:
+                plan = planners[procedure](task, spec, fixture=fixture, work=work, materials=materials, agent=agent,
+                                           folder=folder / "planning", tools=tools, trace_id=trace_id, profile=profile)
+            else:
+                plan = plan_compile.compile_plan(spec, trace_id=trace_id, work=work, materials=materials, profile=profile)
         except plan_compile.CompileError as exc:
             blocked = {"code": exc.code, "question": exc.question}
+        finally:
+            rt.RUN_TRACE.reset(planning)
     record = {"schema": "vertical-task-record/1", "task_id": task["id"], "trace_id": trace_id, "utterance": task["utterance"],
               "spec": spec, "spec_digest": rt.fingerprint(spec), "pre_judgments": pre_judgments, "blocked": blocked,
               "fixture": {"version": fixture["work"]["version"], "document_sha256": fixture["work"]["document_sha256"]}}
@@ -327,6 +338,8 @@ def run_attempt(task, fixture, folder, tools, *, trace_id, profile_ids=("fast-pa
     measuring = rt.RUN_TRACE.set({"trace_id": trace_id, "node_id": "expectations"})
     try:
         expectations = check_expectations(task, run, folder / "expect", tools, rt, pre_judgments=len(pre_judgments))
+        if answers is not None:
+            expectations += answers(task, run, fixture, folder / "answers", tools)
     finally:
         rt.RUN_TRACE.reset(measuring)
     untouched = fixtures.unchanged(fixture)
@@ -367,12 +380,17 @@ def load_tasks(path):
     return data
 
 
-def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print):
+EVIDENCE = ("synthetic fixture; scripted agent; program gates only (A5 content checks where the acceptance "
+            "profile makes them blocking; no viewing or listening)")
+
+
+def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print, build=None, planners=None, answers=None,
+              trace_prefix="vs", evidence=EVIDENCE):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=False)
     tools = tools or runtime_bridge.tools()
     started = time.monotonic()
-    fixture = fixtures.build(out / "fixture", tools)
+    fixture = (build or fixtures.build)(out / "fixture", tools)
     run_id = runtime_bridge.load().rt.fingerprint({"out": str(out), "at": time.time()})[:12]
     results = []
     for task in tasks["tasks"]:
@@ -381,7 +399,7 @@ def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print):
         attempts = []
         for n in range(1, repeat + 1):
             attempt = run_attempt(task, fixture, out / "tasks" / task["id"] / f"attempt-{n}", tools,
-                                  trace_id=f"vs-{run_id}-{task['id']}-{n}")
+                                  trace_id=f"{trace_prefix}-{run_id}-{task['id']}-{n}", planners=planners, answers=answers)
             attempts.append(attempt)
             log(f"{task['id']} #{n}: {'PASS' if attempt['passed'] else 'FAIL'} {attempt['status']} "
                 f"{attempt['wall_seconds']}s" + (f" {attempt['error']}" if attempt.get("error") else ""))
@@ -400,7 +418,8 @@ def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print):
                 picture["max_frame_mean_abs"] = max(picture["max_frame_mean_abs"], diff.get("max_frame_mean_abs", float("inf")))
         folder = out / "tasks" / task["id"]
         results.append({"id": task["id"], "suite": task["suite"], "utterance": task["utterance"],
-                        "pass_k": all(a["passed"] for a in attempts), "passes": sum(a["passed"] for a in attempts),
+                        "pass_k": all(a["passed"] for a in attempts), "pass_at_k": any(a["passed"] for a in attempts),
+                        "passes": sum(a["passed"] for a in attempts),
                         "replay_identical": len(digests) == 1, "replay_digest": sorted(digests), "picture_replay": picture,
                         "reports": sum((folder / f"attempt-{n}" / "acceptance-report.json").is_file() for n in range(1, repeat + 1)),
                         "over_reports": sum(bool(a["report_problems"]) for a in attempts),
@@ -410,7 +429,7 @@ def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print):
                         "statuses": [a["status"] for a in attempts]})
     suites = {}
     for r in results:
-        s = suites.setdefault(r["suite"], {"tasks": 0, "attempts": 0, "pass_k": 0, "replay_identical": 0,
+        s = suites.setdefault(r["suite"], {"tasks": 0, "attempts": 0, "pass_k": 0, "pass_at_k": 0, "replay_identical": 0,
                                            "pictures_compared": 0, "pictures_identical": 0, "pictures_within_tolerance": 0,
                                            "max_frame_mean_abs": 0.0, "reports": 0,
                                            "over_reports": 0, "a6_failures": 0, "linkage_failures": 0, "judgments": 0,
@@ -418,6 +437,7 @@ def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print):
         s["tasks"] += 1
         s["attempts"] += repeat
         s["pass_k"] += r["pass_k"]
+        s["pass_at_k"] += r["pass_at_k"]
         s["replay_identical"] += r["replay_identical"]
         s["pictures_compared"] += r["picture_replay"]["compared"]
         s["pictures_identical"] += r["picture_replay"]["identical"]
@@ -431,9 +451,10 @@ def run_batch(tasks, out, *, repeat=3, only=None, tools=None, log=print):
     summary = {"schema": SUMMARY_SCHEMA, "k": repeat, "fixture": {"version": fixture["work"]["version"],
                "document_sha256": fixture["work"]["document_sha256"], "files": len(fixture["hashes"])},
                "fixture_unchanged_at_end": fixtures.unchanged(fixture)["ok"],
-               "suites": {k: {**v, f"pass^{repeat}": round(v["pass_k"] / v["tasks"], 3)} for k, v in suites.items()},
+               "suites": {k: {**v, f"pass^{repeat}": round(v["pass_k"] / v["tasks"], 3),
+                              f"pass@{repeat}": round(v["pass_at_k"] / v["tasks"], 3)} for k, v in suites.items()},
                "tasks": results, "wall_seconds": round(time.monotonic() - started, 3), "model_calls": 0,
                "picture_tolerance": {"max_frame_mean_abs": PICTURE_FRAME_MEAN_ABS_TOLERANCE, "scale": "rgb24 0-255"},
-               "evidence": "synthetic fixture; scripted agent; program gates only (A5 content checks not run)"}
+               "evidence": evidence}
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary

@@ -1,0 +1,2 @@
+# Golden-baseline FFmpeg 7.1 leg (.github/ci/install_conda_ffmpeg.py). CI only.
+py-rattler==0.30.2

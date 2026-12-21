@@ -8,8 +8,9 @@ Two templates exist in this batch:
   judgment nodes (``locate`` and ``choose``) that a scripted agent or a model answers.
 
 Every Work template has the same spine: snapshot the sources, read the Work, render the base,
-build a candidate, preview it, gate it (A3) before committing, commit, read back, render the new
-head, then gate the render (A2) and the readback (A4). The compiler never decides content; it only
+build a candidate, preview it, gate it (A3, and A5 content checks when the profile makes A5
+blocking) before committing, commit, read back, render the new head, then gate the render (A2) and
+the readback (A4). The compiler never decides content; it only
 fills what the request, the Work and the probes already state, and records each assumption.
 """
 from fractions import Fraction
@@ -212,8 +213,8 @@ def time_stretch_backend(bridge):
         "why": "pinned helper not present in this source snapshot; strict audio evidence not inherited; listening not verified"}]
 
 
-def _work_tail(b, store, spec, writes, frozen, thresholds, changed_nodes, intent_id, audio_backend=None):
-    """revise -> preview -> A3 -> commit -> read back -> render head -> A2 -> A4."""
+def _work_tail(b, store, spec, writes, frozen, thresholds, changed_nodes, intent_id, audio_backend=None, content=False):
+    """revise -> preview -> A3 (and A5 when the profile asks) -> commit -> read back -> render head -> A2 -> A4."""
     extra = {"audio_backend": audio_backend} if audio_backend else {}
     b.add("revise", "timeline-revise", "mechanical", intent=intent_id,
           inputs={"base_version": _in("read_work.version", "work-version"),
@@ -238,7 +239,19 @@ def _work_tail(b, store, spec, writes, frozen, thresholds, changed_nodes, intent
     b.gate("gate_constraints", "A3",
            [{"kind": "sources-unchanged"}, {"kind": "diff-within-writes", "frozen": frozen}, {"kind": "frozen-signature"}],
            inputs=gate_inputs, values=values, covers=changed_nodes + ["propose", "revise", "preview"], thresholds=thresholds)
-    b.add("commit", "work-version", "commit", writes=writes, after=["gate_constraints"], intent=intent_id,
+    before_commit = ["gate_constraints"]
+    if content:
+        content_inputs = {k: gate_inputs[k] for k in ("base_document", "candidate_document", "base_video", "candidate_video")}
+        content_inputs.update(document=gate_inputs["candidate_document"], video=gate_inputs["candidate_video"])
+        if "writes" in gate_inputs:
+            content_inputs["writes"] = gate_inputs["writes"]
+        b.gate("gate_content", "A5",
+               [{"kind": "frozen-interval"}, {"kind": "caption-layout", "scope": "written"},
+                {"kind": "picture-defects", "scope": "written"}],
+               inputs=content_inputs, values=values, covers=changed_nodes + ["propose", "revise", "preview"],
+               thresholds=thresholds, after=["gate_constraints"])
+        before_commit.append("gate_content")
+    b.add("commit", "work-version", "commit", writes=writes, after=before_commit, intent=intent_id,
           params={"action": "commit", "store": store, "author": "agent", "message": "agent revision: " + spec["query"]},
           inputs={"expected_version": _in("read_work.version", "work-version"),
                   "candidate": _in("revise.candidate_file", "work-candidate")},
@@ -295,7 +308,7 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
         if "gain_db" in change else []
 
 
-def _local_revision(b, spec, intent, work, materials, frozen, thresholds):
+def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False):
     document, store = work["state"]["document"], work["store"]
     media = {m["name"]: m["ref"] for m in _media(materials)}
     _work_head(b, store, document, [m for m in materials if m["name"] in media])
@@ -314,7 +327,7 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds):
           params={"freeze": "others", "policy": "same-length", "materials": media},
           inputs={"document": _in("read_work.document", "work-document"), "edits": _in("choose.edits", "choice")},
           outputs={"candidate": _out("result.candidate", "work-document"), "scope": _out("result.scope", "json")})
-    _work_tail(b, store, spec, writes, frozen, thresholds, ["locate", "choose"], intent["id"])
+    _work_tail(b, store, spec, writes, frozen, thresholds, ["locate", "choose"], intent["id"], content=content)
     return [{"field": "freeze", "value": "others", "why": "局部修订默认只改点名的目标，其他片段的位置和时长保持不变"}]
 
 
@@ -347,7 +360,8 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None):
     materials = list(materials)
     if template == "local-revision":
         intent = next(i for i in spec["intents"] if i["kind"] == "scenario" and i["target"] == LOCAL_REVISION)
-        assumptions = _local_revision(b, spec, intent, work, materials, frozen, thresholds)
+        assumptions = _local_revision(b, spec, intent, work, materials, frozen, thresholds,
+                                      content=profile.get("gates", {}).get("A5") == "blocking")
     elif template == "fast-path/timeline-patch":
         if work is None:
             raise CompileError("PLAN_WORK_REQUIRED", "要改哪个作品？请先打开或创建作品。")

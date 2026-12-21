@@ -1,0 +1,344 @@
+{
+ "schema": "vertical-tasks/1",
+ "version": 1,
+ "about": "Roadmap batch 5 (M4.5) synthetic end-to-end task set: talk cleanup, local revision, fast path, highlights and captions, each answered by a program. Run with scripts/run_acceptance_tasks.py; every task three times, pass@3 and pass^3. Negative tasks give the scripted procedure a known mistake and pass only when the report says FAILED with the named check. The agent is scripted; nothing here measures a model.",
+ "tasks": [
+  {
+   "id": "S01",
+   "suite": "talk-cleanup",
+   "procedure": "talk-cleanup",
+   "profile": "produce",
+   "utterance": "把这段口播精剪一下：去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。",
+   "work": false,
+   "materials": [
+    "talk.mkv",
+    "transcript.json"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "status": "PROGRAM_ACCEPTANCE_PASSED"
+   },
+   "answer": {
+    "kept_units": "rule",
+    "longest_internal_silence": 0.6
+   }
+  },
+  {
+   "id": "S02",
+   "suite": "talk-cleanup",
+   "procedure": "talk-cleanup",
+   "profile": "produce",
+   "negative": true,
+   "utterance": "把这段口播精剪一下：去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。",
+   "work": false,
+   "materials": [
+    "talk.mkv",
+    "transcript.json"
+   ],
+   "attachments": [],
+   "answers": {
+    "fault": {
+     "drop_phrase": 2,
+     "what": "选段时漏掉了规则要保留的第三句"
+    }
+   },
+   "expect": {
+    "status": "FAILED"
+   },
+   "answer": {
+    "kept_units": [
+     "s1",
+     "s2-b",
+     "s4-b",
+     "s5",
+     "s6"
+    ],
+    "failed_checks": [
+     "a5.must-keep"
+    ]
+   }
+  },
+  {
+   "id": "R01",
+   "suite": "local-revision",
+   "utterance": "第三段降低4dB",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "changed_clip_ids": [
+     "c3"
+    ],
+    "clip_fields": {
+     "c3": {
+      "gain_db": -4.0
+     }
+    },
+    "rms_delta_db": {
+     "clip": "c3",
+     "min": -4.5,
+     "max": -3.5
+    }
+   }
+  },
+  {
+   "id": "R02",
+   "suite": "local-revision",
+   "utterance": "第二段换成broll素材的开头，长度不变，其他别动",
+   "work": true,
+   "materials": [
+    "broll.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "clip_ids": [
+      "c2"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "clip_id": "c2",
+       "set": {
+        "source": "broll.mkv",
+        "start": 0,
+        "end": 2.12
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "judgments": 2,
+    "changed_clip_ids": [
+     "c2"
+    ],
+    "changed_caption_ids": [],
+    "clip_fields": {
+     "c2": {
+      "start": 0,
+      "end": 2.12
+     }
+    }
+   }
+  },
+  {
+   "id": "R03",
+   "suite": "local-revision",
+   "utterance": "第五段的字幕改成最后加上字幕吧",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {
+    "locate": {
+     "caption_ids": [
+      "cap-c5"
+     ]
+    },
+    "choose": {
+     "edits": [
+      {
+       "caption_id": "cap-c5",
+       "set": {
+        "text": "最后加上字幕吧"
+       }
+      }
+     ]
+    },
+    "resolve-scenario": "raven-local-revision"
+   },
+   "expect": {
+    "judgments": 3,
+    "changed_clip_ids": [],
+    "changed_caption_ids": [
+     "cap-c5"
+    ],
+    "caption_text": {
+     "cap-c5": "最后加上字幕吧"
+    }
+   }
+  },
+  {
+   "id": "F01",
+   "suite": "fast-path",
+   "utterance": "看一下这个视频的时长和分辨率",
+   "work": false,
+   "materials": [
+    "pattern.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "inspect": {
+     "width": 320,
+     "height": 180,
+     "audio": true
+    }
+   }
+  },
+  {
+   "id": "F02",
+   "suite": "fast-path",
+   "utterance": "提取2秒到6秒的音频，48k单声道",
+   "work": false,
+   "materials": [
+    "pattern.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0
+   },
+   "answer": {
+    "wav": {
+     "rate": 48000,
+     "channels": 1,
+     "samples": 192000,
+     "rms_dbfs": -23.01
+    }
+   }
+  },
+  {
+   "id": "F03",
+   "suite": "fast-path",
+   "utterance": "在1秒处截一帧",
+   "work": false,
+   "materials": [
+    "pattern.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0
+   },
+   "answer": {
+    "frame_matches_source": {
+     "source": "pattern.mkv",
+     "time": 1.0
+    }
+   }
+  },
+  {
+   "id": "H01",
+   "suite": "highlights",
+   "procedure": "highlights",
+   "profile": "produce",
+   "utterance": "从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。",
+   "work": false,
+   "materials": [
+    "match.mkv"
+   ],
+   "attachments": [],
+   "answers": {},
+   "params": {
+    "target_seconds": 12
+   },
+   "expect": {
+    "status": "PROGRAM_ACCEPTANCE_PASSED"
+   },
+   "answer": {
+    "events_covered": {
+     "missing": []
+    },
+    "duration": {
+     "value": 12.0,
+     "tolerance": 0.05
+    }
+   }
+  },
+  {
+   "id": "H02",
+   "suite": "highlights",
+   "procedure": "highlights",
+   "profile": "produce",
+   "negative": true,
+   "utterance": "从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。",
+   "work": false,
+   "materials": [
+    "match.mkv"
+   ],
+   "attachments": [],
+   "answers": {
+    "fault": {
+     "event": 2,
+     "shift_seconds": 2.5,
+     "what": "第三处取段晚了 2.5 秒"
+    }
+   },
+   "params": {
+    "target_seconds": 12
+   },
+   "expect": {
+    "status": "FAILED"
+   },
+   "answer": {
+    "events_covered": {
+     "missing": [
+      "e3"
+     ]
+    },
+    "failed_checks": [
+     "a5.highlight-peaks"
+    ]
+   }
+  },
+  {
+   "id": "C01",
+   "suite": "captions",
+   "procedure": "captions",
+   "profile": "produce",
+   "utterance": "给这个视频按逐字稿加字幕，不要挡住顶部标题。",
+   "work": false,
+   "materials": [
+    "talk.mkv",
+    "transcript.json"
+   ],
+   "attachments": [],
+   "answers": {
+    "resolve-scenario": "raven-speech-edit"
+   },
+   "expect": {
+    "status": "PROGRAM_ACCEPTANCE_PASSED",
+    "judgments": 1
+   },
+   "answer": {
+    "caption_text": true
+   }
+  },
+  {
+   "id": "C02",
+   "suite": "captions",
+   "procedure": "captions",
+   "profile": "produce",
+   "negative": true,
+   "utterance": "给这个视频按逐字稿加字幕，不要挡住顶部标题。",
+   "work": false,
+   "materials": [
+    "talk.mkv",
+    "transcript.json"
+   ],
+   "attachments": [],
+   "answers": {
+    "resolve-scenario": "raven-speech-edit",
+    "fault": {
+     "margin_v": 140,
+     "what": "字幕放到了画面顶部"
+    }
+   },
+   "expect": {
+    "status": "FAILED",
+    "judgments": 1
+   },
+   "answer": {
+    "failed_checks": [
+     "a5.caption-safe-area"
+    ]
+   }
+  }
+ ]
+}

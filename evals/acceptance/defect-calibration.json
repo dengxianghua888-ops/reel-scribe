@@ -1,0 +1,918 @@
+{
+ "schema": "defect-calibration-summary/1",
+ "about": "Roadmap batch 5 (M4.4): detection of injected defects by the A5 program checks and their false positives on clean copies, on the synthetic talk (harness/evals/a5_fixture.py). Produced by scripts/inject_defects.py; per-sample records are not kept here. Synthetic material calibrates the program; it does not say how often real edits have these defects or whether a person notices them.",
+ "release_bar": {
+  "min_detection": 0.95,
+  "max_false_positive": 0.02
+ },
+ "runs": [
+  {
+   "label": "seed-2026-slope-only-click-detector",
+   "note": "first run: cut-click detected 45/50 with the slope-ratio detector alone, so a5.cut-clicks was an observation; led to the curvature statistic",
+   "seed": 2026,
+   "samples": 50,
+   "wall_seconds": 1068.8,
+   "release_condition": "every class detected >= 95%, every check flags <= 2% of clean samples",
+   "release_condition_met": false,
+   "observation_only": [
+    "a5.cut-clicks"
+   ],
+   "weak_classes": [
+    "cut-click"
+   ],
+   "noisy_checks": [],
+   "errored_samples": [],
+   "detection": {
+    "mid-word-cut": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "flash-frame": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "cut-click": {
+     "detected": 45,
+     "injected": 50,
+     "rate": 0.9
+    },
+    "av-offset": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "caption-overlap": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "caption-safe-area": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "loudness": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "frozen-music-gain": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "black-frame": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "colour-cast": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    }
+   },
+   "missed_samples": {
+    "mid-word-cut": [],
+    "flash-frame": [],
+    "cut-click": [
+     "s031",
+     "s034",
+     "s035",
+     "s036",
+     "s049"
+    ],
+    "av-offset": [],
+    "caption-overlap": [],
+    "caption-safe-area": [],
+    "loudness": [],
+    "frozen-music-gain": [],
+    "black-frame": [],
+    "colour-cast": []
+   },
+   "false_positive": {
+    "a5.av-offset": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.black-frames": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.caption-overlap": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.caption-safe-area": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.colour-cast": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.cut-clicks": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.cut-in-word": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.flash-frames": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.frozen-interval": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.loudness": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    }
+   },
+   "clean_samples_flagged_by_any_check": {
+    "flagged": 0,
+    "clean_samples": 200,
+    "rate": 0.0
+   },
+   "clean_statistic_ranges": {
+    "a5.av-offset": {
+     "worst_offset": [
+      0.015,
+      0.038
+     ]
+    },
+    "a5.colour-cast": {
+     "max_median_delta_e2000": [
+      0.256,
+      0.816
+     ]
+    },
+    "a5.cut-clicks": {
+     "worst_ratio": [
+      0.0,
+      0.0
+     ]
+    },
+    "a5.frozen-interval": {
+     "mean_level_delta": [
+      0.0,
+      0.0
+     ],
+     "phash_bits": [
+      0,
+      0
+     ],
+     "spectral_change_db": [
+      0.0,
+      0.238
+     ]
+    },
+    "a5.loudness": {
+     "integrated_lufs": [
+      -16.64,
+      -15.29
+     ]
+    }
+   },
+   "designated_check_statistic_ranges_on_defects": {
+    "mid-word-cut": {
+     "depth": [
+      0.0594,
+      0.2207
+     ],
+     "source_time": [
+      0.7095,
+      16.8051
+     ]
+    },
+    "flash-frame": {
+     "count": [
+      1,
+      2
+     ]
+    },
+    "cut-click": {
+     "count": [
+      1,
+      1
+     ],
+     "cuts": [
+      2,
+      5
+     ],
+     "worst_ratio": [
+      1.38,
+      5.74
+     ]
+    },
+    "av-offset": {
+     "worst_offset": [
+      -0.12,
+      0.164
+     ]
+    },
+    "caption-overlap": {
+     "overlap_seconds": [
+      0.178,
+      0.587
+     ]
+    },
+    "caption-safe-area": {},
+    "loudness": {
+     "integrated_lufs": [
+      -23.56,
+      -8.61
+     ],
+     "target_lufs": [
+      -16.0,
+      -16.0
+     ],
+     "tolerance_lu": [
+      1.5,
+      1.5
+     ]
+    },
+    "frozen-music-gain": {
+     "mean_level_delta": [
+      0.0,
+      0.0
+     ],
+     "phash_bits": [
+      0,
+      0
+     ],
+     "spectral_change_db": [
+      0.915,
+      1.126
+     ]
+    },
+    "black-frame": {
+     "count": [
+      1,
+      1
+     ]
+    },
+    "colour-cast": {
+     "median_delta_e2000": [
+      3.591,
+      16.21
+     ]
+    }
+   },
+   "fixture": {
+    "broll.mkv": "db3ebd056021b21f172bd5aad3637ff1a1faf3f01d034154afa391b973a1d2c5",
+    "music.wav": "cbeeda4bd04a4ca2250b5be65f25226a38d9920c25308d53e7f336339f3c54e2",
+    "script.json": "549b58eda8458168c9eea5f699c350a930dd7ba24607313ba2149d33f5c7c925",
+    "talk.mkv": "37e56664781a320d498f86ebe612a3bdee72b3546f08de160c909ae006901178",
+    "transcript.json": "66797acc0eb605ae81e59d4c3a3180042863f0c8d0b14139caa9ae1037ac7c79"
+   },
+   "thresholds": {
+    "av_audio_peak_min": 0.6,
+    "av_min_clip_seconds": 0.8,
+    "av_offset_max_seconds": 0.06,
+    "av_search_seconds": 0.3,
+    "beat_share_min": 0.8,
+    "beat_tolerance_seconds": 0.08,
+    "black_mean_max": 28.0,
+    "black_p90_max": 36.0,
+    "caption_max_cpl": 16,
+    "caption_max_cps": 9.0,
+    "caption_safe_margins": [
+     0.05,
+     0.05,
+     0.05,
+     0.05
+    ],
+    "click_abs_min": 0.01,
+    "click_ratio_min": 6.0,
+    "click_window_seconds": 0.005,
+    "colour_delta_e_max": 2.5,
+    "flash_max_frames": 2,
+    "flash_min_delta": 9.0,
+    "flash_sandwich_ratio": 0.5,
+    "frozen_luma_tolerance": 2.0,
+    "frozen_phash_max_bits": 6,
+    "frozen_spectral_range_db": 40.0,
+    "frozen_spectral_tolerance_db": 0.5,
+    "highlight_duration_tolerance_seconds": 0.5,
+    "highlight_peak_coverage_min": 1.0,
+    "loudness_target_lufs": -16.0,
+    "loudness_tolerance_lu": 1.5,
+    "word_interior_margin_seconds": 0.03
+   }
+  },
+  {
+   "label": "seed-2027-held-out",
+   "note": "held-out seed for the curvature click detector, before the source-flash exclusion and named protected regions were added",
+   "seed": 2027,
+   "samples": 50,
+   "wall_seconds": 815.1,
+   "release_condition": "every class detected >= 95%, every check flags <= 2% of clean samples",
+   "release_condition_met": true,
+   "observation_only": [],
+   "weak_classes": [],
+   "noisy_checks": [],
+   "errored_samples": [],
+   "detection": {
+    "mid-word-cut": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "flash-frame": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "cut-click": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "av-offset": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "caption-overlap": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "caption-safe-area": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "loudness": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "frozen-music-gain": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "black-frame": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "colour-cast": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    }
+   },
+   "missed_samples": {
+    "mid-word-cut": [],
+    "flash-frame": [],
+    "cut-click": [],
+    "av-offset": [],
+    "caption-overlap": [],
+    "caption-safe-area": [],
+    "loudness": [],
+    "frozen-music-gain": [],
+    "black-frame": [],
+    "colour-cast": []
+   },
+   "false_positive": {
+    "a5.av-offset": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.black-frames": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.caption-overlap": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.caption-safe-area": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.colour-cast": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.cut-clicks": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.cut-in-word": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.flash-frames": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.frozen-interval": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.loudness": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    }
+   },
+   "clean_samples_flagged_by_any_check": {
+    "flagged": 0,
+    "clean_samples": 200,
+    "rate": 0.0
+   },
+   "clean_statistic_ranges": {
+    "a5.av-offset": {
+     "worst_offset": [
+      0.011,
+      0.039
+     ]
+    },
+    "a5.colour-cast": {
+     "max_median_delta_e2000": [
+      0.222,
+      0.808
+     ]
+    },
+    "a5.cut-clicks": {
+     "worst_curvature_ratio": [
+      0.0,
+      0.0
+     ],
+     "worst_ratio": [
+      0.0,
+      0.0
+     ]
+    },
+    "a5.frozen-interval": {
+     "mean_level_delta": [
+      0.0,
+      0.0
+     ],
+     "phash_bits": [
+      0,
+      0
+     ],
+     "spectral_change_db": [
+      0.0,
+      0.332
+     ]
+    },
+    "a5.loudness": {
+     "integrated_lufs": [
+      -16.91,
+      -15.31
+     ]
+    }
+   },
+   "designated_check_statistic_ranges_on_defects": {
+    "mid-word-cut": {
+     "depth": [
+      0.0603,
+      0.2267
+     ],
+     "source_time": [
+      0.6802,
+      16.795
+     ]
+    },
+    "flash-frame": {
+     "count": [
+      1,
+      2
+     ]
+    },
+    "cut-click": {
+     "count": [
+      1,
+      1
+     ]
+    },
+    "av-offset": {
+     "worst_offset": [
+      -0.12,
+      0.164
+     ]
+    },
+    "caption-overlap": {
+     "overlap_seconds": [
+      0.151,
+      0.588
+     ]
+    },
+    "caption-safe-area": {},
+    "loudness": {
+     "integrated_lufs": [
+      -23.73,
+      -8.29
+     ],
+     "target_lufs": [
+      -16.0,
+      -16.0
+     ],
+     "tolerance_lu": [
+      1.5,
+      1.5
+     ]
+    },
+    "frozen-music-gain": {
+     "mean_level_delta": [
+      0.0,
+      0.0
+     ],
+     "phash_bits": [
+      0,
+      0
+     ],
+     "spectral_change_db": [
+      0.9,
+      1.137
+     ]
+    },
+    "black-frame": {
+     "count": [
+      1,
+      1
+     ]
+    },
+    "colour-cast": {
+     "median_delta_e2000": [
+      2.949,
+      12.142
+     ]
+    }
+   },
+   "fixture": {
+    "broll.mkv": "db3ebd056021b21f172bd5aad3637ff1a1faf3f01d034154afa391b973a1d2c5",
+    "music.wav": "cbeeda4bd04a4ca2250b5be65f25226a38d9920c25308d53e7f336339f3c54e2",
+    "script.json": "549b58eda8458168c9eea5f699c350a930dd7ba24607313ba2149d33f5c7c925",
+    "talk.mkv": "37e56664781a320d498f86ebe612a3bdee72b3546f08de160c909ae006901178",
+    "transcript.json": "5d3a149296e3bcb3b887f8794ee002112054978e8dde1deaf940df5bf2cbaea4"
+   },
+   "thresholds": {
+    "av_audio_peak_min": 0.6,
+    "av_min_clip_seconds": 0.8,
+    "av_offset_max_seconds": 0.06,
+    "av_search_seconds": 0.3,
+    "beat_share_min": 0.8,
+    "beat_tolerance_seconds": 0.08,
+    "black_mean_max": 28.0,
+    "black_p90_max": 36.0,
+    "caption_max_cpl": 16,
+    "caption_max_cps": 9.0,
+    "caption_safe_margins": [
+     0.05,
+     0.05,
+     0.05,
+     0.05
+    ],
+    "click_abs_min": 0.01,
+    "click_curvature_ratio_min": 3.5,
+    "click_ratio_min": 6.0,
+    "click_window_seconds": 0.005,
+    "colour_delta_e_max": 2.5,
+    "flash_max_frames": 2,
+    "flash_min_delta": 9.0,
+    "flash_sandwich_ratio": 0.5,
+    "frozen_luma_tolerance": 2.0,
+    "frozen_phash_max_bits": 6,
+    "frozen_spectral_range_db": 40.0,
+    "frozen_spectral_tolerance_db": 0.5,
+    "highlight_duration_tolerance_seconds": 0.5,
+    "highlight_peak_coverage_min": 1.0,
+    "loudness_target_lufs": -16.0,
+    "loudness_tolerance_lu": 1.5,
+    "word_interior_margin_seconds": 0.03
+   }
+  },
+  {
+   "label": "seed-2026-final",
+   "note": "final code of this batch (the release measurement)",
+   "seed": 2026,
+   "samples": 50,
+   "wall_seconds": 1060.4,
+   "release_condition": "every class detected >= 95%, every check flags <= 2% of clean samples",
+   "release_condition_met": true,
+   "observation_only": [],
+   "weak_classes": [],
+   "noisy_checks": [],
+   "errored_samples": [],
+   "detection": {
+    "mid-word-cut": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "flash-frame": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "cut-click": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "av-offset": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "caption-overlap": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "caption-safe-area": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "loudness": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "frozen-music-gain": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "black-frame": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    },
+    "colour-cast": {
+     "detected": 50,
+     "injected": 50,
+     "rate": 1.0
+    }
+   },
+   "missed_samples": {
+    "mid-word-cut": [],
+    "flash-frame": [],
+    "cut-click": [],
+    "av-offset": [],
+    "caption-overlap": [],
+    "caption-safe-area": [],
+    "loudness": [],
+    "frozen-music-gain": [],
+    "black-frame": [],
+    "colour-cast": []
+   },
+   "false_positive": {
+    "a5.av-offset": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.black-frames": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.caption-overlap": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.caption-safe-area": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.colour-cast": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.cut-clicks": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.cut-in-word": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.flash-frames": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.frozen-interval": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    },
+    "a5.loudness": {
+     "flagged": 0,
+     "clean_samples": 200,
+     "rate": 0.0
+    }
+   },
+   "clean_samples_flagged_by_any_check": {
+    "flagged": 0,
+    "clean_samples": 200,
+    "rate": 0.0
+   },
+   "clean_statistic_ranges": {
+    "a5.av-offset": {
+     "worst_offset": [
+      0.015,
+      0.038
+     ]
+    },
+    "a5.colour-cast": {
+     "max_median_delta_e2000": [
+      0.256,
+      0.816
+     ]
+    },
+    "a5.cut-clicks": {
+     "worst_curvature_ratio": [
+      0.0,
+      0.0
+     ],
+     "worst_ratio": [
+      0.0,
+      0.0
+     ]
+    },
+    "a5.frozen-interval": {
+     "mean_level_delta": [
+      0.0,
+      0.0
+     ],
+     "phash_bits": [
+      0,
+      0
+     ],
+     "spectral_change_db": [
+      0.0,
+      0.238
+     ]
+    },
+    "a5.loudness": {
+     "integrated_lufs": [
+      -16.64,
+      -15.29
+     ]
+    }
+   },
+   "designated_check_statistic_ranges_on_defects": {
+    "mid-word-cut": {
+     "depth": [
+      0.0594,
+      0.2207
+     ],
+     "source_time": [
+      0.7095,
+      16.8051
+     ]
+    },
+    "flash-frame": {
+     "count": [
+      1,
+      2
+     ],
+     "source_flashes": [
+      0,
+      0
+     ]
+    },
+    "cut-click": {
+     "count": [
+      1,
+      1
+     ]
+    },
+    "av-offset": {
+     "worst_offset": [
+      -0.12,
+      0.164
+     ]
+    },
+    "caption-overlap": {
+     "overlap_seconds": [
+      0.178,
+      0.587
+     ]
+    },
+    "caption-safe-area": {},
+    "loudness": {
+     "integrated_lufs": [
+      -23.56,
+      -8.61
+     ],
+     "target_lufs": [
+      -16.0,
+      -16.0
+     ],
+     "tolerance_lu": [
+      1.5,
+      1.5
+     ]
+    },
+    "frozen-music-gain": {
+     "mean_level_delta": [
+      0.0,
+      0.0
+     ],
+     "phash_bits": [
+      0,
+      0
+     ],
+     "spectral_change_db": [
+      0.915,
+      1.126
+     ]
+    },
+    "black-frame": {
+     "count": [
+      1,
+      1
+     ]
+    },
+    "colour-cast": {
+     "median_delta_e2000": [
+      3.591,
+      16.21
+     ]
+    }
+   },
+   "fixture": {
+    "broll.mkv": "db3ebd056021b21f172bd5aad3637ff1a1faf3f01d034154afa391b973a1d2c5",
+    "music.wav": "cbeeda4bd04a4ca2250b5be65f25226a38d9920c25308d53e7f336339f3c54e2",
+    "script.json": "549b58eda8458168c9eea5f699c350a930dd7ba24607313ba2149d33f5c7c925",
+    "talk.mkv": "37e56664781a320d498f86ebe612a3bdee72b3546f08de160c909ae006901178",
+    "transcript.json": "d61806ebb10323e1d3fd520c46770603eba43b869043ebbade2d73b7698e803c"
+   },
+   "thresholds": {
+    "av_audio_peak_min": 0.6,
+    "av_min_clip_seconds": 0.8,
+    "av_offset_max_seconds": 0.06,
+    "av_search_seconds": 0.3,
+    "beat_share_min": 0.8,
+    "beat_tolerance_seconds": 0.08,
+    "black_mean_max": 28.0,
+    "black_p90_max": 36.0,
+    "caption_max_cpl": 16,
+    "caption_max_cps": 9.0,
+    "caption_safe_margins": [
+     0.05,
+     0.05,
+     0.05,
+     0.05
+    ],
+    "click_abs_min": 0.01,
+    "click_curvature_ratio_min": 3.5,
+    "click_ratio_min": 6.0,
+    "click_window_seconds": 0.005,
+    "colour_delta_e_max": 2.5,
+    "flash_max_frames": 2,
+    "flash_min_delta": 9.0,
+    "flash_sandwich_ratio": 0.5,
+    "frozen_luma_tolerance": 2.0,
+    "frozen_phash_max_bits": 6,
+    "frozen_spectral_range_db": 40.0,
+    "frozen_spectral_tolerance_db": 0.5,
+    "highlight_duration_tolerance_seconds": 0.5,
+    "highlight_peak_coverage_min": 1.0,
+    "loudness_target_lufs": -16.0,
+    "loudness_tolerance_lu": 1.5,
+    "word_interior_margin_seconds": 0.03
+   }
+  }
+ ]
+}
