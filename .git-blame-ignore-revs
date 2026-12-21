@@ -1,4 +1,21 @@
 # Formatting-only commits, skipped by `git blame` (git config blame.ignoreRevsFile .git-blame-ignore-revs;
 # GitHub reads this file by default). Add a commit here only after
 # `python3 scripts/ast_equivalence.py --base <commit>^ --head <commit>` reports EQUIVALENT.
-# None yet: the per-directory `ruff format` pass waits for decision D6 (docs/engineering-review-20261214/README.md).
+# The hashes are those on this branch: a squash merge creates new commits, so merge without
+# squashing or record the new hashes.
+
+# Decision D6: Ruff 0.16.8 formatting pass, one commit per directory batch (2026-12-21).
+# tests/
+2512a63fe6458332a24c0bda6a17e2c75eaa9635
+# scripts/, docs/, atomic/, .github/ci/
+e6930e9ac6832d94c4258b0b7c2e1080ed976380
+# harness/
+66b389a343946c9d14cbb0766fc3f810d42dc54c
+# tools/
+6450add1281df8003ac33d043ab0e052b324a998
+# runtime/ (plus the regenerated operations.py digest in registry/capability-index.json)
+e482d5e97c88ecf13ff2857e7d8733768a53c174
+# workflow scripts outside the film subset
+e2cd9cdb16abb36ac5dfcea9ef0ab4c9559522db
+# film subset
+2ff7424a2537f8bda60c1d3df8ca5a978b59c1a9

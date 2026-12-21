@@ -34,6 +34,13 @@ jobs:
           python docs/multi-style/validate_examples.py > "${RUNNER_TEMP}/multi-style.json" || (cat "${RUNNER_TEMP}/multi-style.json"; exit 1)
       - name: Request schemas (one per runtime operation) accept their valid and reject their invalid example requests
         run: python scripts/check_request_schemas.py > "${RUNNER_TEMP}/request-schemas.json" || (cat "${RUNNER_TEMP}/request-schemas.json"; exit 1)
+      - name: Every Python file keeps the Ruff format (decision D6)
+        # Root ruff.toml everywhere except the film subset, which uses its own pyproject settings.
+        # Markdown and the film subset's byte-pinned CLI fixture are excluded there. Pinned Ruff:
+        # another release may format differently.
+        run: |
+          python -m pip install -r .github/ci/harness-requirements.txt
+          python -m ruff format --check .
   routing-harness:
     # Keyless: no provider calls, no model downloads. Live model checks run only by hand with keys.
     runs-on: ubuntu-latest

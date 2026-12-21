@@ -118,6 +118,8 @@ name, module, function, requirements, branch_key, effects, request_schema, contr
 
 验收：AST 等价脚本全部通过；CI 格式检查通过。时机需要你决定（见 README 决策 D6）。
 
+状态（2026-12-21）：按决策 D6 在当前分支上执行完毕。没有分成多个 PR，而是每批一个只含格式变化的提交，七个提交都记入 `.git-blame-ignore-revs`；CI 对全仓库运行 `ruff format --check`。配置与偏差见[路线图](../architecture-v3/10-roadmap.md#决策-d6纯格式化工程-25)。
+
 ### 2.6 复杂度热点拆分（中）
 
 在 2.3 之后进行：`drama_domain.validate_content`（109）与 `validate_variant`（93）改为表驱动校验；
