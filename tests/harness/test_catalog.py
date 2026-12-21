@@ -1,4 +1,5 @@
 """The model catalog validates, resolves aliases, tracks retirement and is upgraded only by real listings."""
+
 import copy
 
 import pytest
@@ -15,7 +16,10 @@ def test_checked_in_catalog_validates(doc):
     assert catalog.validate(doc)
     providers = {p["id"] for p in doc["providers"]}
     assert {"anthropic", "openai", "deepseek", "dashscope", "google", "local"} <= providers
-    assert all(p.get("credential_env") is None or p["credential_env"].endswith(("_API_KEY", "_TOKEN")) for p in doc["providers"])
+    assert all(
+        p.get("credential_env") is None or p["credential_env"].endswith(("_API_KEY", "_TOKEN"))
+        for p in doc["providers"]
+    )
 
 
 def test_alias_resolves_and_status_dates(doc):
@@ -46,13 +50,16 @@ def test_mark_api_listed_upgrades_and_reports_unknown(doc):
     assert catalog.index(doc)["deepseek/deepseek-v4-pro"]["verification"] != "api-listed"
 
 
-@pytest.mark.parametrize("mutate, code", [
-    (lambda d: d["providers"][0]["base_urls"].update(global_="http://example.com"), "URL"),
-    (lambda d: d["providers"][0].update(credential_env="SECRET"), "CREDENTIAL"),
-    (lambda d: d["providers"][0]["extra_headers"].update(authorization="Bearer x"), "HEADER"),
-    (lambda d: d["models"][0].update(prior_tier="T9"), "TIER"),
-    (lambda d: d["models"][0].update(id="wrong/id"), "ID"),
-])
+@pytest.mark.parametrize(
+    "mutate, code",
+    [
+        (lambda d: d["providers"][0]["base_urls"].update(global_="http://example.com"), "URL"),
+        (lambda d: d["providers"][0].update(credential_env="SECRET"), "CREDENTIAL"),
+        (lambda d: d["providers"][0]["extra_headers"].update(authorization="Bearer x"), "HEADER"),
+        (lambda d: d["models"][0].update(prior_tier="T9"), "TIER"),
+        (lambda d: d["models"][0].update(id="wrong/id"), "ID"),
+    ],
+)
 def test_validate_rejects_unsafe_or_inconsistent_entries(doc, mutate, code):
     bad = copy.deepcopy(doc)
     mutate(bad)

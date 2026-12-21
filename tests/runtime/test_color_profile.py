@@ -4,6 +4,7 @@ Fixtures are exact 8-bit RGB stills encoded near-losslessly as BT.709 video
 (see color_media). Tolerances cover one-code Y'CbCr round-trip error. These
 tests prove arithmetic, interpretation and gating; not perception or taste.
 """
+
 import hashlib
 import json
 import math
@@ -36,8 +37,10 @@ def lab(rgb):
     linear = [(c / 255) ** 2.4 for c in rgb]
     xyz = [sum(m[i][j] * linear[j] for j in range(3)) for i in range(3)]
     white = [sum(row) for row in m]
+
     def f(t):
         return t ** (1 / 3) if t > (6 / 29) ** 3 else t / (3 * (6 / 29) ** 2) + 4 / 29
+
     fx, fy, fz = (f(xyz[i] / white[i]) for i in range(3))
     return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
 
@@ -47,9 +50,17 @@ def delta_e76(a, b):
 
 
 def request(source, **changes):
-    value = {'operation': 'color-profile-scan', 'source': ref(source), 'start': 0, 'end': 1,
-             'samples': {'mode': 'times', 'times': [0.2, 0.6]}, 'analysis_size': [48, 32],
-             'input_color': dict(DECLARED), 'palette_colors': 2, 'max_samples': 10}
+    value = {
+        'operation': 'color-profile-scan',
+        'source': ref(source),
+        'start': 0,
+        'end': 1,
+        'samples': {'mode': 'times', 'times': [0.2, 0.6]},
+        'analysis_size': [48, 32],
+        'input_color': dict(DECLARED),
+        'palette_colors': 2,
+        'max_samples': 10,
+    }
     value.update(changes)
     return value
 
@@ -64,6 +75,7 @@ def media(tmp_path):
     def make(blocks, name, **encode):
         png = cm.image(tmp_path / (name + '.png'), blocks)
         return cm.encode_sdr(png, tmp_path / (name + '.mp4'), **encode)
+
     return make
 
 
@@ -126,10 +138,14 @@ def test_sample_drift_between_two_colors(tmp_path, media):
     listing = tmp_path / 'list.txt'
     listing.write_text(f"file '{gray}'\nfile '{red}'\n", encoding='utf-8')
     joined = tmp_path / 'joined.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', listing, '-c', 'copy', joined], check=True)
+    subprocess.run(
+        ['ffmpeg', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', listing, '-c', 'copy', joined], check=True
+    )
     receipt = run(tmp_path, request(joined, end=2, samples={'mode': 'times', 'times': [0.5, 1.5]}))
     temporal = receipt['result']['temporal']
-    assert temporal['max_consecutive_delta_e76'] == pytest.approx(delta_e76(lab((128, 128, 128)), lab((200, 30, 30))), abs=2.0)
+    assert temporal['max_consecutive_delta_e76'] == pytest.approx(
+        delta_e76(lab((128, 128, 128)), lab((200, 30, 30))), abs=2.0
+    )
 
 
 @pytest.mark.parametrize('transfer', ['arib-std-b67', 'smpte2084'])
@@ -142,8 +158,14 @@ def test_real_hdr_encodings_are_refused_not_reinterpreted(tmp_path, media, trans
 
 def test_conflicting_and_missing_tags(tmp_path, media):
     tagged = media([((128, 128, 128), 1)], 'tagged')
-    conflict = cm.retag(tagged, tmp_path / 'bt601.mp4', colorspace='bt470bg', color_primaries='bt709',
-                        color_trc='bt709', color_range='tv')
+    conflict = cm.retag(
+        tagged,
+        tmp_path / 'bt601.mp4',
+        colorspace='bt470bg',
+        color_primaries='bt709',
+        color_trc='bt709',
+        color_range='tv',
+    )
     receipt = run(tmp_path, request(conflict, input_color={**DECLARED, 'basis': 'caller-declared'}), 'conflict')
     assert receipt['status'] == 'FAILED' and 'COLOR_PROFILE_METADATA_CONFLICT: color_space' in receipt['error']
     untagged = media([((128, 128, 128), 1)], 'untagged', tags=False)
@@ -156,17 +178,23 @@ def test_conflicting_and_missing_tags(tmp_path, media):
     assert receipt['status'] == 'FAILED' and 'COLOR_PROFILE_METADATA_CONFLICT: color_range' in receipt['error']
 
 
-@pytest.mark.parametrize('changes,error', [
-    ({'samples': {'mode': 'interval', 'interval_seconds': 0.05}, 'max_samples': 10}, 'COLOR_PROFILE_SAMPLE_LIMIT'),
-    ({'samples': {'mode': 'times', 'times': [0.5, 0.2]}}, 'COLOR_PROFILE_TIMES_NOT_INCREASING'),
-    ({'samples': {'mode': 'times', 'times': [1.0]}}, 'COLOR_PROFILE_TIME_OUTSIDE_RANGE'),
-    ({'samples': {'mode': 'interval', 'interval_seconds': 0.5, 'times': [0.1]}}, 'COLOR_PROFILE_SAMPLE_FIELDS_INVALID'),
-    ({'analysis_size': [4, 4]}, 'COLOR_PROFILE_ANALYSIS_SIZE_INVALID'),
-    ({'palette_colors': 9}, 'COLOR_PROFILE_PALETTE_COLORS_INVALID'),
-    ({'max_samples': 601}, 'COLOR_PROFILE_MAX_SAMPLES_INVALID'),
-    ({'regions': {'bad': [0.5, 0.5, 0.4, 0.9]}}, 'COLOR_PROFILE_REGION_BOX_INVALID'),
-    ({'input_color': {**DECLARED, 'space': 'rec2020'}}, 'COLOR_PROFILE_SPACE_UNSUPPORTED'),
-])
+@pytest.mark.parametrize(
+    'changes,error',
+    [
+        ({'samples': {'mode': 'interval', 'interval_seconds': 0.05}, 'max_samples': 10}, 'COLOR_PROFILE_SAMPLE_LIMIT'),
+        ({'samples': {'mode': 'times', 'times': [0.5, 0.2]}}, 'COLOR_PROFILE_TIMES_NOT_INCREASING'),
+        ({'samples': {'mode': 'times', 'times': [1.0]}}, 'COLOR_PROFILE_TIME_OUTSIDE_RANGE'),
+        (
+            {'samples': {'mode': 'interval', 'interval_seconds': 0.5, 'times': [0.1]}},
+            'COLOR_PROFILE_SAMPLE_FIELDS_INVALID',
+        ),
+        ({'analysis_size': [4, 4]}, 'COLOR_PROFILE_ANALYSIS_SIZE_INVALID'),
+        ({'palette_colors': 9}, 'COLOR_PROFILE_PALETTE_COLORS_INVALID'),
+        ({'max_samples': 601}, 'COLOR_PROFILE_MAX_SAMPLES_INVALID'),
+        ({'regions': {'bad': [0.5, 0.5, 0.4, 0.9]}}, 'COLOR_PROFILE_REGION_BOX_INVALID'),
+        ({'input_color': {**DECLARED, 'space': 'rec2020'}}, 'COLOR_PROFILE_SPACE_UNSUPPORTED'),
+    ],
+)
 def test_request_validation_fails_before_decoding(tmp_path, media, changes, error):
     receipt = run(tmp_path, request(media([((128, 128, 128), 1)], 'v'), **changes))
     assert receipt['status'] == 'FAILED' and error in receipt['error']
@@ -182,6 +210,7 @@ def test_repeat_runs_are_deterministic(tmp_path, media):
 
 def test_doctor_inventories_color_filters_and_declares_scan_dependencies():
     import dependency_discovery
+
     root = Path(__file__).resolve().parents[2]
     report = dependency_discovery.inspect(root)
     filters = report['components']['ffmpeg-color-filters']
@@ -194,13 +223,18 @@ def test_doctor_inventories_color_filters_and_declares_scan_dependencies():
 
 def test_doctor_filter_parser_reports_missing_hdr_routes(monkeypatch):
     import dependency_discovery
-    listing = (' ... lut3d             V->V       Adjust colors using a 3D LUT.\n'
-               ' T.C eq                V->V       Adjust brightness, contrast, gamma, and saturation.\n'
-               ' ... tonemap           V->V       Conversion to/from different dynamic ranges.\n')
-    monkeypatch.setattr(dependency_discovery.subprocess, 'run',
-                        lambda *a, **k: subprocess.CompletedProcess(a, 0, listing, ''))
+
+    listing = (
+        ' ... lut3d             V->V       Adjust colors using a 3D LUT.\n'
+        ' T.C eq                V->V       Adjust brightness, contrast, gamma, and saturation.\n'
+        ' ... tonemap           V->V       Conversion to/from different dynamic ranges.\n'
+    )
+    monkeypatch.setattr(
+        dependency_discovery.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a, 0, listing, '')
+    )
     probe = dependency_discovery._color_filters_probe(
-        {'status': 'PRESENT_IDENTITY_OBSERVED', 'identity': {'resolved_binary': {'path': '/fixture/ffmpeg'}}})
+        {'status': 'PRESENT_IDENTITY_OBSERVED', 'identity': {'resolved_binary': {'path': '/fixture/ffmpeg'}}}
+    )
     assert probe['filters']['lut3d'] and probe['filters']['eq'] and probe['filters']['tonemap']
     assert probe['routes'] == {'hdr_to_sdr_zscale_tonemap': False, 'hdr_to_sdr_libplacebo': False, 'cube_lut': True}
 
@@ -209,6 +243,7 @@ def _pooled_reference(rgb):
     """Independent reference: every statistic over all pixels held in memory at once."""
     import numpy as np
     from color_numerics import lab_from_rgb01
+
     lab, linear = lab_from_rgb01(rgb / 255.0)
     v = rgb.astype(float) / 255.0
     luma = v @ np.array([0.2126, 0.7152, 0.0722])
@@ -221,7 +256,8 @@ def _pooled_reference(rgb):
     return {
         'luma': [luma.mean(), *np.percentile(luma, [1, 5, 50, 95, 99])],
         'chroma': [chroma.mean(), *np.percentile(chroma, [50, 95])],
-        'lab_mean': lab.mean(axis=0), 'linear_mean': linear.mean(axis=0),
+        'lab_mean': lab.mean(axis=0),
+        'linear_mean': linear.mean(axis=0),
         'clipping': [(rgb >= 254).any(axis=1).mean(), (rgb <= 1).all(axis=1).mean()],
         'colorfulness': math.sqrt(rg.std() ** 2 + yb.std() ** 2) + 0.3 * math.sqrt(rg.mean() ** 2 + yb.mean() ** 2),
         'neutral': [neutral.mean(), lab[neutral, 1].mean(), lab[neutral, 2].mean()],
@@ -234,6 +270,7 @@ def _pooled_reference(rgb):
 def test_streamed_pooled_statistics_match_all_pixels_in_memory(chunks, pixels):
     import numpy as np
     import color_profile_ops as cp
+
     rng = np.random.default_rng(chunks)
     parts = [rng.integers(0, 256, size=(pixels, 3), dtype=np.uint8) for _ in range(chunks)]
     parts[0][:50] = 255
@@ -251,8 +288,12 @@ def test_streamed_pooled_statistics_match_all_pixels_in_memory(chunks, pixels):
     assert chroma['mean'] == pytest.approx(want['chroma'][0], abs=2e-6)
     assert [chroma['p50'], chroma['p95']] == pytest.approx(want['chroma'][1:], abs=cp.CHROMA_BIN)
     assert [got['lab_mean'][k] for k in 'Lab'] == pytest.approx(list(want['lab_mean']), abs=2e-6)
-    assert got['gray_world_linear_ratio']['r_over_g'] == pytest.approx(want['linear_mean'][0] / want['linear_mean'][1], abs=2e-6)
-    assert [got['clipping']['highlight_channel_ratio'], got['clipping']['shadow_crush_ratio']] == pytest.approx(want['clipping'], abs=2e-6)
+    assert got['gray_world_linear_ratio']['r_over_g'] == pytest.approx(
+        want['linear_mean'][0] / want['linear_mean'][1], abs=2e-6
+    )
+    assert [got['clipping']['highlight_channel_ratio'], got['clipping']['shadow_crush_ratio']] == pytest.approx(
+        want['clipping'], abs=2e-6
+    )
     assert got['colorfulness_hasler_susstrunk'] == pytest.approx(want['colorfulness'], abs=2e-6)
     neutral = got['neutral_estimate']
     assert [neutral['pixel_share'], neutral['a_mean'], neutral['b_mean']] == pytest.approx(want['neutral'], abs=2e-6)
@@ -265,6 +306,7 @@ def test_streamed_pooled_statistics_match_all_pixels_in_memory(chunks, pixels):
 def test_histogram_percentiles_reproduce_numpy_linear_interpolation():
     import numpy as np
     import color_profile_ops as cp
+
     values = np.random.default_rng(7).integers(0, 50, size=1001)
     counts = np.bincount(values, minlength=50)
     qs = (0, 1, 5, 33.3, 50, 95, 99, 100)

@@ -1,4 +1,5 @@
 """A missing CJK font is one clear collection failure, not many scattered test failures."""
+
 import os
 from pathlib import Path
 import re
@@ -10,21 +11,31 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def project(tmp_path):
     source = (ROOT / 'tests' / 'conftest.py').read_text(encoding='utf-8')
-    source, count = re.subn(r'KNOWN_LOCATIONS = \((?:.|\n)*?\n\)\n', "KNOWN_LOCATIONS = (Path('/nonexistent/font.ttc'),)\n", source)
+    source, count = re.subn(
+        r'KNOWN_LOCATIONS = \((?:.|\n)*?\n\)\n', "KNOWN_LOCATIONS = (Path('/nonexistent/font.ttc'),)\n", source
+    )
     assert count == 1
     (tmp_path / 'conftest.py').write_text(source, encoding='utf-8')
     (tmp_path / 'test_sample.py').write_text(
         'def test_needs_font(cjk_font):\n    assert cjk_font\n\n'
         'def test_needs_font_too(cjk_font):\n    assert cjk_font\n\n'
-        'def test_plain():\n    assert True\n', encoding='utf-8')
+        'def test_plain():\n    assert True\n',
+        encoding='utf-8',
+    )
     env = {key: value for key, value in os.environ.items() if key != 'EDITING_TEST_CJK_FONT'}
     env['PATH'] = str(tmp_path)  # no fc-match
     return env
 
 
 def run(tmp_path, env, *args):
-    return subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', str(tmp_path), *args],
-                          capture_output=True, text=True, env=env, cwd=tmp_path, timeout=120)
+    return subprocess.run(
+        [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', str(tmp_path), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+        timeout=120,
+    )
 
 
 def test_missing_font_stops_collection_once_with_install_hint(tmp_path):

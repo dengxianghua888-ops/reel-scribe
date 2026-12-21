@@ -1,4 +1,5 @@
 """Real Work validation with declared clock fixtures; not real-media acceptance."""
+
 import copy
 import hashlib
 import json
@@ -28,16 +29,26 @@ def scope(**kwargs):
 
 
 def inspect(work, candidate, authorization=None, **kwargs):
-    return revision_impact.analyze(work['document'], candidate, authorization or scope(), work['tools'],
+    return revision_impact.analyze(
+        work['document'],
+        candidate,
+        authorization or scope(),
+        work['tools'],
         expected_base_sha256=kwargs.get('base_sha', fingerprint(work['document'])),
-        expected_candidate_sha256=kwargs.get('candidate_sha', fingerprint(candidate)))
+        expected_candidate_sha256=kwargs.get('candidate_sha', fingerprint(candidate)),
+    )
 
 
 def captions(work):
     font = work['root'] / 'fixture-font'
     font.write_bytes(b'Not a real font: source binding only')
-    work['document']['caption_style'] = {'font': {'path': str(font), 'sha256': fixtures.digest(font)},
-        'font_family': 'Fixture', 'font_size': 20, 'margin_v': 4, 'color_rgb': 'FFFFFF'}
+    work['document']['caption_style'] = {
+        'font': {'path': str(font), 'sha256': fixtures.digest(font)},
+        'font_family': 'Fixture',
+        'font_size': 20,
+        'margin_v': 4,
+        'color_rgb': 'FFFFFF',
+    }
     work['document']['captions'] = {'cue': {'clip_id': 'clip', 'start': 0, 'end': 0.8, 'text': '不可以'}}
 
 
@@ -86,8 +97,7 @@ def test_caption_presentation_does_not_request_asr_or_tts(work, field, value):
     assert 'content-review' in report['invalidated_reviews']
 
 
-@pytest.mark.parametrize('field,value,category', [('text', '可以', 'caption-text'),
-                                               ('end', 0.7, 'caption-placement')])
+@pytest.mark.parametrize('field,value,category', [('text', '可以', 'caption-text'), ('end', 0.7, 'caption-placement')])
 def test_caption_changes_are_distinguished(work, field, value, category):
     captions(work)
     candidate = copy.deepcopy(work['document'])
@@ -128,8 +138,13 @@ def test_same_path_replaced_bytes_rejects_unavailable_base_not_reuses(work):
         inspect(work, candidate, scope(sources=['source'], clips=['clip']))
 
 
-@pytest.mark.parametrize('kwargs,error', [({'base_sha': 'a' * 64}, 'DOCUMENT_REVISION_CONFLICT'),
-                                         ({'candidate_sha': 'b' * 64}, 'CANDIDATE_REVISION_CONFLICT')])
+@pytest.mark.parametrize(
+    'kwargs,error',
+    [
+        ({'base_sha': 'a' * 64}, 'DOCUMENT_REVISION_CONFLICT'),
+        ({'candidate_sha': 'b' * 64}, 'CANDIDATE_REVISION_CONFLICT'),
+    ],
+)
 def test_stale_digests_rejected(work, kwargs, error):
     with pytest.raises(ValueError, match=error):
         inspect(work, work['document'], **kwargs)
@@ -152,10 +167,14 @@ def test_unknown_document_fields_rejected(work):
 def test_operation_writes_only_report_and_no_failed_artifact(work):
     output = work['root'] / 'impact'
     output.mkdir()
-    request = {'operation': 'revision-impact-inspect', 'document': work['document'],
-        'candidate': work['document'], 'scope': scope(),
+    request = {
+        'operation': 'revision-impact-inspect',
+        'document': work['document'],
+        'candidate': work['document'],
+        'scope': scope(),
         'expected_document_sha256': fingerprint(work['document']),
-        'expected_candidate_sha256': fingerprint(work['document'])}
+        'expected_candidate_sha256': fingerprint(work['document']),
+    }
     report = revision_impact.execute(request, output, work['tools'])
     assert json.loads((output / 'revision-impact.json').read_text()) == report
     assert sorted(p.name for p in output.iterdir()) == ['revision-impact.json']
@@ -171,8 +190,13 @@ def test_style_binding_remains_metadata_not_an_effect(work):
     candidate = copy.deepcopy(work['document'])
     card = work['root'] / 'style.md'
     card.write_text('Authored style, not evidence of an effect')
-    candidate['style_bindings']['*'] = {'family': 'talking-head', 'style_id': 'clear',
-        'version': '1', 'card': {'path': str(card), 'sha256': fixtures.digest(card)}, 'parameters': {}}
+    candidate['style_bindings']['*'] = {
+        'family': 'talking-head',
+        'style_id': 'clear',
+        'version': '1',
+        'card': {'path': str(card), 'sha256': fixtures.digest(card)},
+        'parameters': {},
+    }
     authorization = scope()
     authorization['style_keys'] = ['*']
     report = inspect(work, candidate, authorization)
@@ -206,6 +230,7 @@ def test_shortening_requires_real_existing_work_scope(work):
 
 def test_review_invalidation_is_exactly_existing_gate_not_new_authority(work):
     from work_ops import revision_diff
+
     captions(work)
     candidate = copy.deepcopy(work['document'])
     candidate['caption_style']['color_rgb'] = 'AA0000'
@@ -222,21 +247,57 @@ def generated_media_work(work):
     import shutil
     import subprocess
     from editing_runtime import Tools
+
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         pytest.skip('FFmpeg and FFprobe required for synthetic media impact checks')
     video = work['root'] / 'synthetic.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:r=25:d=1',
-                    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', str(video)], check=True)
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-v',
+            'error',
+            '-f',
+            'lavfi',
+            '-i',
+            'color=c=blue:s=64x64:r=25:d=1',
+            '-f',
+            'lavfi',
+            '-i',
+            'sine=frequency=440:sample_rate=48000:duration=1',
+            '-c:v',
+            'libx264',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:a',
+            'aac',
+            '-shortest',
+            str(video),
+        ],
+        check=True,
+    )
     work['tools'] = Tools()
     reference = {'path': str(video), 'sha256': fixtures.digest(video)}
     work['document']['plan']['sources']['source'] = reference
-    work['document']['audio_tracks']['music'] = {'source': copy.deepcopy(reference), 'start': 0,
-        'end': 0.8, 'anchor_clip_id': 'clip', 'offset': 0, 'gain_db': -6}
-    work['document']['visual_layers']['inset'] = {'source': copy.deepcopy(reference),
-        'source_start_frame': 0, 'anchor_clip_id': 'clip', 'offset_frames': 0, 'duration_frames': 20,
-        'rect': [0, 0, 32, 32], 'opacity': 1, 'z': 1, 'allow_upscale': False,
-        'input_color': 'bt709-sdr-limited'}
+    work['document']['audio_tracks']['music'] = {
+        'source': copy.deepcopy(reference),
+        'start': 0,
+        'end': 0.8,
+        'anchor_clip_id': 'clip',
+        'offset': 0,
+        'gain_db': -6,
+    }
+    work['document']['visual_layers']['inset'] = {
+        'source': copy.deepcopy(reference),
+        'source_start_frame': 0,
+        'anchor_clip_id': 'clip',
+        'offset_frames': 0,
+        'duration_frames': 20,
+        'rect': [0, 0, 32, 32],
+        'opacity': 1,
+        'z': 1,
+        'allow_upscale': False,
+        'input_color': 'bt709-sdr-limited',
+    }
     return work
 
 
@@ -280,13 +341,17 @@ def test_shot_source_window_shift_revalidates_overlapping_audio_and_visual(gener
     assert report['changed_clip_ids'] == ['clip']
 
 
-@pytest.mark.parametrize('field,key,scope_key,category', [
-    ('audio_tracks', 'music', 'audio_ids', 'audio-source-identity'),
-    ('visual_layers', 'inset', 'visual_ids', 'visual-source-identity'),
-])
+@pytest.mark.parametrize(
+    'field,key,scope_key,category',
+    [
+        ('audio_tracks', 'music', 'audio_ids', 'audio-source-identity'),
+        ('visual_layers', 'inset', 'visual_ids', 'visual-source-identity'),
+    ],
+)
 @pytest.mark.parametrize('change', ['add', 'remove', 'replace'])
 def test_external_layer_source_identity_invalidates_analysis_and_content(
-        generated_media_work, field, key, scope_key, category, change):
+    generated_media_work, field, key, scope_key, category, change
+):
     work = generated_media_work
     original = copy.deepcopy(work['document'][field][key])
     if change == 'add':
@@ -309,10 +374,13 @@ def test_external_layer_source_identity_invalidates_analysis_and_content(
     assert report['unchanged_dependency_stages'] == []
 
 
-@pytest.mark.parametrize('field,key,scope_key,patch,category', [
-    ('audio_tracks', 'music', 'audio_ids', {'start': 0.04}, 'audio-source-window'),
-    ('visual_layers', 'inset', 'visual_ids', {'source_start_frame': 1}, 'visual-source-window'),
-])
+@pytest.mark.parametrize(
+    'field,key,scope_key,patch,category',
+    [
+        ('audio_tracks', 'music', 'audio_ids', {'start': 0.04}, 'audio-source-window'),
+        ('visual_layers', 'inset', 'visual_ids', {'source_start_frame': 1}, 'visual-source-window'),
+    ],
+)
 def test_external_source_window_can_change_content(generated_media_work, field, key, scope_key, patch, category):
     work = generated_media_work
     candidate = copy.deepcopy(work['document'])

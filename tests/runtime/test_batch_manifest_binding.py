@@ -1,4 +1,5 @@
 """Real SQLite, synthetic Work metadata; no provider or media quality claims."""
+
 from contextlib import closing
 import json
 import sqlite3
@@ -23,11 +24,17 @@ def batch(tmp_path):
         folder = tmp_path / 'batch'
         output = tmp_path / 'prepare'
         output.mkdir()
-        result = batch_ops.batch_render({
-            'operation': 'work-batch-render', 'action': 'prepare',
-            'batch_dir': str(folder), 'batch_id': 'approved',
-            'jobs': [{'id': 'one', 'store': str(work['store']),
-                      'expected_version': work['state']['version']}]}, output, work['tools'])
+        result = batch_ops.batch_render(
+            {
+                'operation': 'work-batch-render',
+                'action': 'prepare',
+                'batch_dir': str(folder),
+                'batch_id': 'approved',
+                'jobs': [{'id': 'one', 'store': str(work['store']), 'expected_version': work['state']['version']}],
+            },
+            output,
+            work['tools'],
+        )
         yield folder, result['manifest_sha256'], work, tmp_path
     finally:
         contracts.doCleanups()
@@ -35,8 +42,7 @@ def batch(tmp_path):
 
 def request(batch, action):
     folder, digest, _, _ = batch
-    result = {'operation': 'work-batch-render', 'action': action,
-              'batch_dir': str(folder), 'manifest_sha256': digest}
+    result = {'operation': 'work-batch-render', 'action': action, 'batch_dir': str(folder), 'manifest_sha256': digest}
     if action == 'run':
         result.update(job_ids=['one'], retry_failed=False)
     return result
@@ -51,8 +57,10 @@ def invoke(batch, action):
 
 def queue_state(folder):
     with closing(sqlite3.connect(folder / 'queue.sqlite')) as db, db:
-        return [db.execute('SELECT * FROM ' + table + ' ORDER BY 1').fetchall()
-                for table in ['metadata', 'jobs', 'attempts']]
+        return [
+            db.execute('SELECT * FROM ' + table + ' ORDER BY 1').fetchall()
+            for table in ['metadata', 'jobs', 'attempts']
+        ]
 
 
 @pytest.mark.parametrize('action', ['status', 'run'])
@@ -116,8 +124,10 @@ def test_recheck_manifest_after_worker_lock_before_queue_mutation(batch, monkeyp
             yield
 
     monkeypatch.setattr(batch_ops, 'exclusive', changed_at_lock)
+
     def unexpected_render(*args, **kwargs):
         raise AssertionError('Render started after the manifest changed')
+
     monkeypatch.setattr(fixtures.editing_runtime, 'run', unexpected_render)
     with pytest.raises(ValueError, match='BATCH_MANIFEST_CHANGED'):
         invoke(batch, 'run')
@@ -148,31 +158,59 @@ def test_a_job_ending_early_leaves_the_next_job_to_run(tmp_path, monkeypatch):
         folder = tmp_path / 'batch'
         (tmp_path / 'prepare').mkdir()
         version = work['state']['version']
-        prepared = batch_ops.batch_render({
-            'operation': 'work-batch-render', 'action': 'prepare', 'batch_dir': str(folder),
-            'batch_id': 'two-jobs', 'jobs': [
-                {'id': 'one', 'store': str(work['store']), 'expected_version': version},
-                {'id': 'two', 'store': str(second), 'expected_version': version}]},
-            tmp_path / 'prepare', work['tools'])
+        prepared = batch_ops.batch_render(
+            {
+                'operation': 'work-batch-render',
+                'action': 'prepare',
+                'batch_dir': str(folder),
+                'batch_id': 'two-jobs',
+                'jobs': [
+                    {'id': 'one', 'store': str(work['store']), 'expected_version': version},
+                    {'id': 'two', 'store': str(second), 'expected_version': version},
+                ],
+            },
+            tmp_path / 'prepare',
+            work['tools'],
+        )
         work['store'].unlink()
         second.unlink()
         document = dict(work['document'], notes={'manual-note': 'A different head.'})
         (tmp_path / 'reinit').mkdir()
-        fixtures.work_ops.work_version({
-            'operation': 'work-version', 'action': 'init', 'store': str(second),
-            'work_id': 'current-work', 'document': document, 'author': 'agent',
-            'message': 'Head moved after the batch was approved'}, tmp_path / 'reinit', work['tools'])
+        fixtures.work_ops.work_version(
+            {
+                'operation': 'work-version',
+                'action': 'init',
+                'store': str(second),
+                'work_id': 'current-work',
+                'document': document,
+                'author': 'agent',
+                'message': 'Head moved after the batch was approved',
+            },
+            tmp_path / 'reinit',
+            work['tools'],
+        )
 
         def unexpected_render(*args, **kwargs):
             raise AssertionError('No job should render')
+
         monkeypatch.setattr(fixtures.editing_runtime, 'run', unexpected_render)
         (tmp_path / 'run').mkdir()
-        result = batch_ops.batch_render({
-            'operation': 'work-batch-render', 'action': 'run', 'batch_dir': str(folder),
-            'manifest_sha256': prepared['manifest_sha256'], 'job_ids': ['one', 'two'],
-            'retry_failed': False}, tmp_path / 'run', work['tools'])
+        result = batch_ops.batch_render(
+            {
+                'operation': 'work-batch-render',
+                'action': 'run',
+                'batch_dir': str(folder),
+                'manifest_sha256': prepared['manifest_sha256'],
+                'job_ids': ['one', 'two'],
+                'retry_failed': False,
+            },
+            tmp_path / 'run',
+            work['tools'],
+        )
         assert [(e['job_id'], e['action']) for e in result['events']] == [
-            ('one', 'WORK_UNAVAILABLE'), ('two', 'VERSION_CONFLICT')]
+            ('one', 'WORK_UNAVAILABLE'),
+            ('two', 'VERSION_CONFLICT'),
+        ]
         assert [(j['id'], j['status']) for j in result['jobs']] == [('one', 'FAILED'), ('two', 'FAILED')]
         assert not (folder / 'jobs').exists()
     finally:

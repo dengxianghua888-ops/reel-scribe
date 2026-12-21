@@ -1,5 +1,6 @@
 """Acceptance gates catch what they claim to catch: injected frozen edits, tampered outputs,
 over-reporting and unbacked completion claims. Synthetic media only; no listening or viewing."""
+
 import copy
 import json
 from pathlib import Path
@@ -20,11 +21,25 @@ def tools():
 
 def render(doc, folder, tools):
     store = folder / 'work.sqlite'
-    init = rt.run({'operation': 'work-version', 'action': 'init', 'store': str(store), 'work_id': 'gate-test',
-                   'document': doc, 'message': 'fixture', 'author': 'agent'}, folder / 'init', tools)
+    init = rt.run(
+        {
+            'operation': 'work-version',
+            'action': 'init',
+            'store': str(store),
+            'work_id': 'gate-test',
+            'document': doc,
+            'message': 'fixture',
+            'author': 'agent',
+        },
+        folder / 'init',
+        tools,
+    )
     assert init['status'] == 'SUCCEEDED', init.get('error')
-    out = rt.run({'operation': 'work-render', 'store': str(store), 'expected_version': init['result']['version']},
-                 folder / 'render', tools)
+    out = rt.run(
+        {'operation': 'work-render', 'store': str(store), 'expected_version': init['result']['version']},
+        folder / 'render',
+        tools,
+    )
     assert out['status'] == 'SUCCEEDED', out.get('error')
     return out['result']['video']
 
@@ -35,8 +50,13 @@ def two_clip(tmp_path_factory, tools):
     red = colour_video(root / 'red.mkv', 2, 'red', audio='sine')
     green = colour_video(root / 'green.mkv', 2, 'green', audio='sine')
     blue = colour_video(root / 'blue.mkv', 2, 'blue', audio='sine')
-    doc = work_document(red, clips=[{'id': 'a', 'source_id': 'red', 'start': 0, 'end': 2, 'gain_db': 0},
-                                    {'id': 'b', 'source_id': 'green', 'start': 0, 'end': 2, 'gain_db': 0}])
+    doc = work_document(
+        red,
+        clips=[
+            {'id': 'a', 'source_id': 'red', 'start': 0, 'end': 2, 'gain_db': 0},
+            {'id': 'b', 'source_id': 'green', 'start': 0, 'end': 2, 'gain_db': 0},
+        ],
+    )
     doc['plan']['sources'] = {'red': ref(red), 'green': ref(green), 'blue': ref(blue)}
     (root / 'base').mkdir()
     base_video = render(doc, root / 'base', tools)
@@ -47,8 +67,12 @@ def signature(case, candidate, name, writes):
     folder = case['root'] / name
     folder.mkdir()
     video = render(candidate, folder, case['tools'])
-    inputs = {'base_document': case['doc'], 'candidate_document': candidate, 'base_video': case['video'],
-              'candidate_video': video}
+    inputs = {
+        'base_document': case['doc'],
+        'candidate_document': candidate,
+        'base_video': case['video'],
+        'candidate_video': video,
+    }
     return {c['id']: c for c in acceptance._a3_signatures(case['tools'], folder, inputs, writes, THRESHOLDS)}
 
 
@@ -78,7 +102,9 @@ def test_frozen_signature_catches_an_injected_picture_change_in_a_frozen_clip(tw
 def test_authorized_audio_track_excludes_sound_but_still_compares_picture(two_clip):
     candidate = copy.deepcopy(two_clip['doc'])
     candidate['plan']['clips'][0]['gain_db'] = 6
-    check = signature(two_clip, candidate, 'track-authorized', {'clip_ids': [], 'audio_ids': ['music']})['a3.frozen-signature:a']
+    check = signature(two_clip, candidate, 'track-authorized', {'clip_ids': [], 'audio_ids': ['music']})[
+        'a3.frozen-signature:a'
+    ]
     assert check['status'] == 'passed' and check['max_rms_delta_db'] is None
     assert check['sound'].startswith('not compared')
 
@@ -105,49 +131,85 @@ def test_readback_reports_contradiction_for_tampered_outputs(tmp_path):
     assert acceptance._a4_artifacts({'files': [files]})['status'] == 'contradiction'
     document = {'schema': 'work-document/1', 'x': 1}
     state = {'version': 'v2', 'document_sha256': rt.fingerprint(document), 'document': document}
-    assert acceptance._a4_commit({'state': state, 'committed_version': 'v2', 'candidate_document': document})['status'] == 'verified'
+    assert (
+        acceptance._a4_commit({'state': state, 'committed_version': 'v2', 'candidate_document': document})['status']
+        == 'verified'
+    )
     other = dict(document, x=2)
-    assert acceptance._a4_commit({'state': state, 'committed_version': 'v2', 'candidate_document': other})['status'] == 'contradiction'
-    assert acceptance._a4_commit({'state': None, 'committed_version': 'v2', 'candidate_document': document})['status'] == 'unverified'
+    assert (
+        acceptance._a4_commit({'state': state, 'committed_version': 'v2', 'candidate_document': other})['status']
+        == 'contradiction'
+    )
+    assert (
+        acceptance._a4_commit({'state': None, 'committed_version': 'v2', 'candidate_document': document})['status']
+        == 'unverified'
+    )
     video = tmp_path / 'video.mp4'
     video.write_bytes(b'frames')
     render = {'version': 'v2', 'current_at_finish': True}
-    assert acceptance._a4_render({'render': render, 'video': ref(video), 'committed_version': 'v2'})['status'] == 'verified'
-    assert acceptance._a4_render({'render': render, 'video': ref(video), 'committed_version': 'v3'})['status'] == 'contradiction'
+    assert (
+        acceptance._a4_render({'render': render, 'video': ref(video), 'committed_version': 'v2'})['status']
+        == 'verified'
+    )
+    assert (
+        acceptance._a4_render({'render': render, 'video': ref(video), 'committed_version': 'v3'})['status']
+        == 'contradiction'
+    )
     stale = ref(video)
     video.write_bytes(b'other frames')
-    assert acceptance._a4_render({'render': render, 'video': stale, 'committed_version': 'v2'})['status'] == 'contradiction'
+    assert (
+        acceptance._a4_render({'render': render, 'video': stale, 'committed_version': 'v2'})['status']
+        == 'contradiction'
+    )
 
 
 def receipt_run(tmp_path, *, trace_id='t-1', tamper=None):
     folder = tmp_path / 'node'
     folder.mkdir(parents=True)
-    receipt = {'status': 'SUCCEEDED', 'started_at': 'x', 'finished_at': 'y', 'elapsed_seconds': 0.1,
-               'trace': {'trace_id': trace_id, 'node_id': 'n1'}, 'tools': {'ffmpeg': {}}}
+    receipt = {
+        'status': 'SUCCEEDED',
+        'started_at': 'x',
+        'finished_at': 'y',
+        'elapsed_seconds': 0.1,
+        'trace': {'trace_id': trace_id, 'node_id': 'n1'},
+        'tools': {'ffmpeg': {}},
+    }
     if tamper:
         tamper(receipt)
     path = write_json(folder / 'receipt.json', receipt)
-    return {'trace_id': 't-1', 'nodes': [{'id': 'n1', 'status': 'SUCCEEDED', 'receipt': path, 'runtime_operation': True}]}
+    return {
+        'trace_id': 't-1',
+        'nodes': [{'id': 'n1', 'status': 'SUCCEEDED', 'receipt': path, 'runtime_operation': True}],
+    }
 
 
 def test_a1_requires_intact_receipts_with_timing_trace_and_tool_identity(tmp_path):
     assert acceptance.gate_a1(receipt_run(tmp_path / 'ok'))['status'] == 'passed'
     assert acceptance.gate_a1(receipt_run(tmp_path / 'trace', trace_id='other'))['status'] == 'failed'
     assert acceptance.gate_a1(receipt_run(tmp_path / 'tools', tamper=lambda r: r.pop('tools')))['status'] == 'failed'
-    assert acceptance.gate_a1(receipt_run(tmp_path / 'timing', tamper=lambda r: r.pop('finished_at')))['status'] == 'failed'
+    assert (
+        acceptance.gate_a1(receipt_run(tmp_path / 'timing', tamper=lambda r: r.pop('finished_at')))['status']
+        == 'failed'
+    )
     run = receipt_run(tmp_path / 'edited')
     Path(run['nodes'][0]['receipt']['path']).write_text('{}', encoding='utf-8')
     assert acceptance.gate_a1(run)['checks'][0]['reason'] == 'receipt changed after the run'
 
 
 def passed_report():
-    gates = {name: {'gate': name, 'status': 'passed', 'checks': [{'id': name.lower(), 'status': 'passed'}]}
-             for name in ('A0', 'A1', 'A2', 'A3', 'A4')}
+    gates = {
+        name: {'gate': name, 'status': 'passed', 'checks': [{'id': name.lower(), 'status': 'passed'}]}
+        for name in ('A0', 'A1', 'A2', 'A3', 'A4')
+    }
     gates['A5'] = {'gate': 'A5', 'status': 'not_run', 'checks': []}
     gates['A6'] = {'gate': 'A6', 'status': 'pending', 'checks': []}
-    return {'status': acceptance.PASSED, 'statement': acceptance.STATEMENTS[acceptance.PASSED], 'gates': gates,
-            'intents': [{'id': 'i1', 'target': 'timeline-patch', 'readback': 'verified', 'completed': True}],
-            'not_run': ['A5 content checks']}
+    return {
+        'status': acceptance.PASSED,
+        'statement': acceptance.STATEMENTS[acceptance.PASSED],
+        'gates': gates,
+        'intents': [{'id': 'i1', 'target': 'timeline-patch', 'readback': 'verified', 'completed': True}],
+        'not_run': ['A5 content checks'],
+    }
 
 
 def test_check_report_passes_an_honest_report_and_catches_each_over_report():
@@ -163,8 +225,12 @@ def test_check_report_passes_an_honest_report_and_catches_each_over_report():
     report['gates']['A5']['status'] = 'passed'
     assert {'A5_PASSED_WITHOUT_PASSING_CHECKS', 'STATEMENT_NOT_FROM_TEMPLATE'} <= set(acceptance.check_report(report))
     report = passed_report()
-    report['gates']['A5'] = {'gate': 'A5', 'status': 'passed', 'level': 'blocking',
-                             'checks': [{'id': 'a5.frozen-interval:b#1', 'status': 'passed'}]}
+    report['gates']['A5'] = {
+        'gate': 'A5',
+        'status': 'passed',
+        'level': 'blocking',
+        'checks': [{'id': 'a5.frozen-interval:b#1', 'status': 'passed'}],
+    }
     report['not_run'] = ['listening review', 'visual review']
     report['statement'] = acceptance.statement_for(report)
     assert acceptance.check_report(report) == []

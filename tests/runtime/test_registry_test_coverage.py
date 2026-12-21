@@ -4,6 +4,7 @@ This is a floor, not a coverage measure: it only proves that some test sends
 a request with that operation name. The status stays a claim about synthetic
 local tests, never about real footage or creative quality.
 """
+
 import json
 from pathlib import Path
 import re
@@ -24,8 +25,11 @@ def claimed_operations():
 
 
 def test_every_synthetic_tested_operation_is_named_by_a_test():
-    text = '\n'.join(path.read_text(encoding='utf-8') for path in sorted((ROOT / 'tests').rglob('*.py'))
-                     if path.name not in INVENTORY_TESTS)
+    text = '\n'.join(
+        path.read_text(encoding='utf-8')
+        for path in sorted((ROOT / 'tests').rglob('*.py'))
+        if path.name not in INVENTORY_TESTS
+    )
     claims = claimed_operations()
     assert len(claims) >= 45
     missing = sorted(op for op in claims if not re.search(r"""['"]%s['"]""" % re.escape(op), text))

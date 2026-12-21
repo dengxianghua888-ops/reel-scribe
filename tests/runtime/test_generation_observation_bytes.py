@@ -1,4 +1,5 @@
 """Offline byte/currency boundaries; no real provider, media or adoption claim."""
+
 from contextlib import closing
 import hashlib
 import io
@@ -27,8 +28,9 @@ class GenerationObservationBytes(unittest.TestCase):
         task = self.fixture.verified('byte-review')
         candidate = self.fixture.candidate('byte-review')
         review = self.fixture.review(task, candidate, 'byte-review')
-        self.store.record_review(task['task_id'], candidate, fixtures.digest(candidate),
-                                 review, fixtures.digest(review))
+        self.store.record_review(
+            task['task_id'], candidate, fixtures.digest(candidate), review, fixtures.digest(review)
+        )
         return task, candidate, review
 
     def swap_after_read(self, target, replacement):
@@ -56,8 +58,7 @@ class GenerationObservationBytes(unittest.TestCase):
         before = self.fixture.ledger()
         with self.swap_after_read(review, original):
             with self.assertRaisesRegex(generation.Conflict, 'CANDIDATE_OR_REVIEW_HASH_MISMATCH'):
-                self.store.record_review(task['task_id'], candidate, fixtures.digest(candidate),
-                                         review, rejected_sha)
+                self.store.record_review(task['task_id'], candidate, fixtures.digest(candidate), review, rejected_sha)
         self.assertEqual(before, self.fixture.ledger())
 
     def test_record_review_rechecks_candidate_before_write_and_idempotent_return(self):
@@ -95,8 +96,10 @@ class GenerationObservationBytes(unittest.TestCase):
         self.assertEqual(before, self.fixture.ledger())
 
     def test_default_gate_rechecks_candidate_and_review_after_snapshot(self):
-        for target_kind, expected_error in (('candidate', 'CANDIDATE_HASH_MISMATCH'),
-                                             ('review', 'ACCEPTED_REVIEW_HASH_CHANGED')):
+        for target_kind, expected_error in (
+            ('candidate', 'CANDIDATE_HASH_MISMATCH'),
+            ('review', 'ACCEPTED_REVIEW_HASH_CHANGED'),
+        ):
             with self.subTest(target=target_kind):
                 task, candidate, review = self.accepted()
                 original = {p: p.read_bytes() for p in (candidate, review)}
@@ -104,8 +107,12 @@ class GenerationObservationBytes(unittest.TestCase):
                 target = candidate if target_kind == 'candidate' else review
                 with self.swap_after_read(target, b'{"changed":true}'):
                     with self.assertRaisesRegex(generation.Conflict, expected_error):
-                        self.store.adoption_gate(task['task_id'], self.fixture.work,
-                                                 candidate, hashlib.sha256(original[candidate]).hexdigest())
+                        self.store.adoption_gate(
+                            task['task_id'],
+                            self.fixture.work,
+                            candidate,
+                            hashlib.sha256(original[candidate]).hexdigest(),
+                        )
                 self.assertEqual(before, self.fixture.ledger())
                 for path, data in original.items():
                     path.write_bytes(data)
@@ -123,10 +130,10 @@ class GenerationObservationBytes(unittest.TestCase):
     def test_valid_utf8_review_remains_idempotent_and_gate_is_read_only(self):
         task, candidate, review = self.accepted()
         before = self.fixture.ledger()
-        self.store.record_review(task['task_id'], candidate, fixtures.digest(candidate),
-                                 review, fixtures.digest(review))
-        result = self.store.adoption_gate(task['task_id'], self.fixture.work,
-                                          candidate, fixtures.digest(candidate))
+        self.store.record_review(
+            task['task_id'], candidate, fixtures.digest(candidate), review, fixtures.digest(review)
+        )
+        result = self.store.adoption_gate(task['task_id'], self.fixture.work, candidate, fixtures.digest(candidate))
         self.assertEqual(result['status'], 'READY_FOR_WORK_VERSION_CAS_ONLY')
         self.assertFalse(result['publishable'])
         self.assertEqual(before, self.fixture.ledger())
@@ -139,10 +146,16 @@ class GenerationCurrencyBoundary(unittest.TestCase):
             with self.subTest(action=action), tempfile.TemporaryDirectory() as directory:
                 store = generation.GenerationStore(Path(directory) / 'tasks.sqlite')
                 store.create_budget('b', 'USD', 100)
-                task = store.create_task(idempotency_key='currency', provider_id='fixture',
-                    model='offline', kind='video', payload={'prompt': 'synthetic'}, budget_key='b',
-                    max_cost_micros=50, work_binding={'work_id': 'w', 'version': 'a' * 64,
-                                                     'document_sha256': 'b' * 64})
+                task = store.create_task(
+                    idempotency_key='currency',
+                    provider_id='fixture',
+                    model='offline',
+                    kind='video',
+                    payload={'prompt': 'synthetic'},
+                    budget_key='b',
+                    max_cost_micros=50,
+                    work_binding={'work_id': 'w', 'version': 'a' * 64, 'document_sha256': 'b' * 64},
+                )
 
                 class Adapter:
                     provider_id = 'fixture'
@@ -158,8 +171,9 @@ class GenerationCurrencyBoundary(unittest.TestCase):
 
                     def query(self, **kwargs):
                         self.queries += 1
-                        return generation.ProviderObservation('SUCCEEDED', provider_task_id='job',
-                                                               result_available=False, actual_cost_micros=25)
+                        return generation.ProviderObservation(
+                            'SUCCEEDED', provider_task_id='job', result_available=False, actual_cost_micros=25
+                        )
 
                     def cancel(self, **kwargs):
                         self.cancels += 1
@@ -184,13 +198,23 @@ class GenerationCurrencyBoundary(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = generation.GenerationStore(Path(directory) / 'tasks.sqlite')
             store.create_budget('b', 'USD', 100)
-            task = store.create_task(idempotency_key='bad-currency', provider_id='fixture', model='offline',
-                kind='video', payload={'prompt': 'synthetic'}, budget_key='b', max_cost_micros=1,
-                work_binding={'work_id': 'w', 'version': 'a' * 64, 'document_sha256': 'b' * 64})
+            task = store.create_task(
+                idempotency_key='bad-currency',
+                provider_id='fixture',
+                model='offline',
+                kind='video',
+                payload={'prompt': 'synthetic'},
+                budget_key='b',
+                max_cost_micros=1,
+                work_binding={'work_id': 'w', 'version': 'a' * 64, 'document_sha256': 'b' * 64},
+            )
+
             class Adapter:
                 provider_id = 'fixture'
+
                 def capabilities(self):
                     return generation.ProviderCapabilities(None, False, True)
+
             with self.assertRaisesRegex(generation.GenerationError, 'PROVIDER_CAPABILITIES_INVALID'):
                 store.submit_once(task['task_id'], Adapter())
             self.assertEqual(store.get(task['task_id'])['state'], 'CREATED')
@@ -202,6 +226,7 @@ class TextPrepareByteSnapshot(unittest.TestCase):
         import deepseek_dispatch
         import model_text_dispatch
         from model_text_generic import ProfileRegistry
+
         for legacy in (False, True):
             with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -214,12 +239,26 @@ class TextPrepareByteSnapshot(unittest.TestCase):
                 body_path.write_bytes(body_a)
                 operation = 'model-text-deepseek' if legacy else 'model-text'
                 dispatch = deepseek_dispatch.execute if legacy else model_text_dispatch.execute
-                dispatch({'operation': operation, 'action': 'budget-create', 'store': str(database),
-                          'budget_key': 'offline', 'currency': 'USD', 'limit_micros': 100})
-                args = {'operation': operation, 'action': 'prepare', 'store': str(database),
-                    'intent_key': 'approved-intent', 'body_path': str(body_path),
+                dispatch(
+                    {
+                        'operation': operation,
+                        'action': 'budget-create',
+                        'store': str(database),
+                        'budget_key': 'offline',
+                        'currency': 'USD',
+                        'limit_micros': 100,
+                    }
+                )
+                args = {
+                    'operation': operation,
+                    'action': 'prepare',
+                    'store': str(database),
+                    'intent_key': 'approved-intent',
+                    'body_path': str(body_path),
                     'body_sha256': hashlib.sha256(body_a).hexdigest(),
-                    'budget_key': 'offline', 'reservation_micros': 10}
+                    'budget_key': 'offline',
+                    'reservation_micros': 10,
+                }
                 if not legacy:
                     profile = ProfileRegistry().get('deepseek-default')
                     args.update(profile_id=profile.profile_id, profile_sha256=profile.profile_sha256)
@@ -241,8 +280,12 @@ class TextPrepareByteSnapshot(unittest.TestCase):
                     self.assertEqual(db.execute('SELECT reserved_micros FROM ' + table).fetchone()[0], 0)
                 self.assertEqual(frozen['messages'][0]['content'], 'approved body')
                 self.assertEqual(result['state'], 'PREPARED')
-                self.assertEqual(dispatch({'operation': operation, 'action': 'read', 'store': str(database),
-                                           'call_id': result['call_id']})['attempt_count'], 0)
+                self.assertEqual(
+                    dispatch(
+                        {'operation': operation, 'action': 'read', 'store': str(database), 'call_id': result['call_id']}
+                    )['attempt_count'],
+                    0,
+                )
                 self.assertEqual(body_path.read_bytes(), body_b)
                 self.assertEqual(len(snapshots), 1)
 

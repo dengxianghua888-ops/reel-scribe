@@ -2,6 +2,7 @@
 
 Proves the formulas, determinism and readback; says nothing about taste or film stocks.
 """
+
 import hashlib
 from pathlib import Path
 import subprocess
@@ -32,17 +33,35 @@ def ref(path):
 
 def still(tmp_path, name, rgb8, size=(128, 96), audio=False, transfer='bt709', seconds=0.4):
     from PIL import Image
+
     png = tmp_path / f'{name}.png'
-    Image.fromarray(rgb8.astype(np.uint8) if hasattr(rgb8, 'shape') else
-                    np.full((size[1], size[0], 3), rgb8, dtype=np.uint8)).save(png)
+    Image.fromarray(
+        rgb8.astype(np.uint8) if hasattr(rgb8, 'shape') else np.full((size[1], size[0], 3), rgb8, dtype=np.uint8)
+    ).save(png)
     out = tmp_path / f'{name}.mp4'
     tags = cm.frame_tags(colorspace='bt709', color_primaries='bt709', color_trc=transfer, color_range='tv')
     args = ['ffmpeg', '-v', 'error', '-y', '-loop', '1', '-framerate', '25', '-t', str(seconds), '-i', str(png)]
     if audio:
         args += ['-f', 'lavfi', '-t', '0.4', '-i', 'sine=frequency=440:sample_rate=48000', '-c:a', 'aac', '-shortest']
-    args += ['-vf', f'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,{tags}', '-c:v', 'libx264', '-qp', '0',
-             '-preset', 'ultrafast', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', transfer,
-             '-color_range', 'tv', str(out)]
+    args += [
+        '-vf',
+        f'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,{tags}',
+        '-c:v',
+        'libx264',
+        '-qp',
+        '0',
+        '-preset',
+        'ultrafast',
+        '-colorspace',
+        'bt709',
+        '-color_primaries',
+        'bt709',
+        '-color_trc',
+        transfer,
+        '-color_range',
+        'tv',
+        str(out),
+    ]
     subprocess.run(args, check=True, timeout=120)
     return out
 
@@ -50,22 +69,70 @@ def still(tmp_path, name, rgb8, size=(128, 96), audio=False, transfer='bt709', s
 def derive(tmp_path, video, name, *args):
     """Re-encode or remux a test clip, keeping the color tags verified-metadata needs."""
     out = tmp_path / f'{name}.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', *args[:-1], '-i', str(video), *args[-1], '-colorspace', 'bt709',
-                    '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', str(out)], check=True, timeout=120)
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-v',
+            'error',
+            '-y',
+            *args[:-1],
+            '-i',
+            str(video),
+            *args[-1],
+            '-colorspace',
+            'bt709',
+            '-color_primaries',
+            'bt709',
+            '-color_trc',
+            'bt709',
+            '-color_range',
+            'tv',
+            str(out),
+        ],
+        check=True,
+        timeout=120,
+    )
     return out
 
 
 def run(tmp_path, video, effects, name, color=BT709, frames=(3,)):
-    return rt.run({'operation': 'film-texture-apply', 'source': ref(video), 'input_color': color, 'effects': effects,
-                   'readback_frames': list(frames)}, tmp_path / f'texture-{name}', rt.Tools())
+    return rt.run(
+        {
+            'operation': 'film-texture-apply',
+            'source': ref(video),
+            'input_color': color,
+            'effects': effects,
+            'readback_frames': list(frames),
+        },
+        tmp_path / f'texture-{name}',
+        rt.Tools(),
+    )
 
 
 def frame(video, n, width=128, height=96):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(video), '-vf',
-                          f"select='eq(n,{n})',scale=in_color_matrix=bt709:in_range=tv:out_range=pc:"
-                          "flags=accurate_rnd+full_chroma_int,format=rgb48le",
-                          '-fps_mode', 'passthrough', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb48le', '-'],
-                         capture_output=True, check=True).stdout
+    raw = subprocess.run(
+        [
+            'ffmpeg',
+            '-v',
+            'error',
+            '-i',
+            str(video),
+            '-vf',
+            f"select='eq(n,{n})',scale=in_color_matrix=bt709:in_range=tv:out_range=pc:"
+            "flags=accurate_rnd+full_chroma_int,format=rgb48le",
+            '-fps_mode',
+            'passthrough',
+            '-frames:v',
+            '1',
+            '-f',
+            'rawvideo',
+            '-pix_fmt',
+            'rgb48le',
+            '-',
+        ],
+        capture_output=True,
+        check=True,
+    ).stdout
     return np.frombuffer(raw, dtype='<u2').reshape(height, width, 3) / 65535.0
 
 
@@ -86,8 +153,12 @@ def test_halation_adds_a_tinted_glow_around_highlights_only(tmp_path):
     canvas = np.zeros((96, 128, 3))
     canvas[40:56, 56:72] = 255
     video = still(tmp_path, 'spot', canvas)
-    receipt = run(tmp_path, video, {'halation': {'threshold': 0.8, 'radius_px': 12, 'strength': 0.8,
-                                                 'tint': [1.0, 0.35, 0.15]}}, 'halation')
+    receipt = run(
+        tmp_path,
+        video,
+        {'halation': {'threshold': 0.8, 'radius_px': 12, 'strength': 0.8, 'tint': [1.0, 0.35, 0.15]}},
+        'halation',
+    )
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
     out = frame(receipt['result']['video']['path'], 3)
     ring = out[36, 64]  # just above the white square
@@ -104,7 +175,9 @@ def test_grain_is_seeded_zero_mean_and_measured(tmp_path):
     other = run(tmp_path, video, {'grain': {**GRAIN, 'seed': 12}}, 'other')['result']
     assert first['video']['sha256'] == again['video']['sha256'] != other['video']['sha256']
     grain = first['readback']['frames'][0]['grain_luma_std']
-    assert grain['predicted'] == pytest.approx(0.03, rel=0.05) and grain['output'] == pytest.approx(grain['predicted'], rel=0.15)
+    assert grain['predicted'] == pytest.approx(0.03, rel=0.05) and grain['output'] == pytest.approx(
+        grain['predicted'], rel=0.15
+    )
     assert abs(grain['output_minus_prediction_mean']) < 0.002
     assert first['video']['frames'] == 10
     assert any(s.get('codec_type') == 'audio' for s in rt.Tools().probe(first['video']['path'])['streams'])
@@ -134,23 +207,37 @@ def test_blur_keeps_the_mean_and_spreads_a_point():
 
 def test_srgb_tags_are_kept(tmp_path):
     video = still(tmp_path, 'srgb', (120, 90, 60), transfer='iec61966-2-1')
-    result = run(tmp_path, video, {'vignette': {'strength': 0.3, 'start': 0.5}}, 'srgb',
-                 color={'space': 'srgb-sdr', 'range': 'limited', 'basis': 'verified-metadata'})['result']
+    result = run(
+        tmp_path,
+        video,
+        {'vignette': {'strength': 0.3, 'start': 0.5}},
+        'srgb',
+        color={'space': 'srgb-sdr', 'range': 'limited', 'basis': 'verified-metadata'},
+    )['result']
     stream = next(s for s in rt.Tools().probe(result['video']['path'])['streams'] if s.get('codec_type') == 'video')
     assert stream.get('color_transfer') == 'iec61966-2-1'
 
 
-@pytest.mark.parametrize('effects,error', [
-    ({}, 'TEXTURE_EFFECTS_INVALID'),
-    ({'bloom': {}}, 'TEXTURE_EFFECTS_INVALID'),
-    ({'vignette': {'strength': 0.9, 'start': 0.3}}, 'TEXTURE_VIGNETTE_OUT_OF_RANGE'),
-    ({'halation': {'threshold': 0.3, 'radius_px': 8, 'strength': 0.5, 'tint': [1, 0.3, 0.1]}}, 'TEXTURE_HALATION_OUT_OF_RANGE'),
-    ({'halation': {'threshold': 0.8, 'radius_px': 8, 'strength': 0.5, 'tint': [0, 0, 0]}}, 'TEXTURE_HALATION_TINT_INVALID'),
-    ({'grain': {**GRAIN, 'amount': 0.2}}, 'TEXTURE_GRAIN_OUT_OF_RANGE'),
-    ({'grain': {**GRAIN, 'mode': 'chroma'}}, 'TEXTURE_GRAIN_MODE_INVALID'),
-    ({'grain': {**GRAIN, 'seed': -1}}, 'TEXTURE_GRAIN_SEED_INVALID'),
-    ({'grain': {k: v for k, v in GRAIN.items() if k != 'seed'}}, 'seed'),
-])
+@pytest.mark.parametrize(
+    'effects,error',
+    [
+        ({}, 'TEXTURE_EFFECTS_INVALID'),
+        ({'bloom': {}}, 'TEXTURE_EFFECTS_INVALID'),
+        ({'vignette': {'strength': 0.9, 'start': 0.3}}, 'TEXTURE_VIGNETTE_OUT_OF_RANGE'),
+        (
+            {'halation': {'threshold': 0.3, 'radius_px': 8, 'strength': 0.5, 'tint': [1, 0.3, 0.1]}},
+            'TEXTURE_HALATION_OUT_OF_RANGE',
+        ),
+        (
+            {'halation': {'threshold': 0.8, 'radius_px': 8, 'strength': 0.5, 'tint': [0, 0, 0]}},
+            'TEXTURE_HALATION_TINT_INVALID',
+        ),
+        ({'grain': {**GRAIN, 'amount': 0.2}}, 'TEXTURE_GRAIN_OUT_OF_RANGE'),
+        ({'grain': {**GRAIN, 'mode': 'chroma'}}, 'TEXTURE_GRAIN_MODE_INVALID'),
+        ({'grain': {**GRAIN, 'seed': -1}}, 'TEXTURE_GRAIN_SEED_INVALID'),
+        ({'grain': {k: v for k, v in GRAIN.items() if k != 'seed'}}, 'seed'),
+    ],
+)
 def test_request_validation(tmp_path, effects, error):
     receipt = run(tmp_path, still(tmp_path, 'gray', (100, 100, 100)), effects, 'invalid')
     assert receipt['status'] == 'FAILED' and error in receipt['error'], receipt.get('error')
@@ -161,33 +248,72 @@ def test_readback_frames_must_exist(tmp_path):
     assert receipt['status'] == 'FAILED' and 'TEXTURE_READBACK_FRAMES_INVALID' in receipt['error']
 
 
-@pytest.mark.parametrize('setpts,error', [
-    ("if(gte(N,5),(N+2)/25/TB,N/25/TB)", 'TEXTURE_CFR_REQUIRED'),  # a gap after frame 4
-    ('PTS+0.2/TB', 'TEXTURE_ZERO_ORIGIN_CFR_REQUIRED'),  # constant rate, late start
-])
+@pytest.mark.parametrize(
+    'setpts,error',
+    [
+        ("if(gte(N,5),(N+2)/25/TB,N/25/TB)", 'TEXTURE_CFR_REQUIRED'),  # a gap after frame 4
+        ('PTS+0.2/TB', 'TEXTURE_ZERO_ORIGIN_CFR_REQUIRED'),  # constant rate, late start
+    ],
+)
 def test_frames_must_keep_a_zero_origin_constant_clock(tmp_path, setpts, error):
     # Raw frames lose their timestamps and are restamped at one rate, which would retime these clips.
-    video = derive(tmp_path, still(tmp_path, 'gray', (100, 100, 100)), 'retimed',
-                   ['-vf', f"setpts='{setpts}'", '-fps_mode', 'passthrough', '-c:v', 'libx264', '-qp', '0',
-                    '-preset', 'ultrafast'])
+    video = derive(
+        tmp_path,
+        still(tmp_path, 'gray', (100, 100, 100)),
+        'retimed',
+        [
+            '-vf',
+            f"setpts='{setpts}'",
+            '-fps_mode',
+            'passthrough',
+            '-c:v',
+            'libx264',
+            '-qp',
+            '0',
+            '-preset',
+            'ultrafast',
+        ],
+    )
     receipt = run(tmp_path, video, {'grain': GRAIN}, 'clock')
     assert receipt['status'] == 'FAILED' and error in receipt['error'], receipt.get('error')
 
 
 def test_rotated_sources_are_refused(tmp_path):
     # FFmpeg autorotates on decode; coded 128x96 frames would come out as 96x128 rows.
-    video = derive(tmp_path, still(tmp_path, 'gray', (100, 100, 100)), 'rotated', '-display_rotation', '90',
-                   ['-c', 'copy'])
+    video = derive(
+        tmp_path, still(tmp_path, 'gray', (100, 100, 100)), 'rotated', '-display_rotation', '90', ['-c', 'copy']
+    )
     receipt = run(tmp_path, video, {'grain': GRAIN}, 'rotated')
-    assert receipt['status'] == 'FAILED' and 'ROTATED_TEXTURE_SOURCE_UNSUPPORTED' in receipt['error'], receipt.get('error')
+    assert receipt['status'] == 'FAILED' and 'ROTATED_TEXTURE_SOURCE_UNSUPPORTED' in receipt['error'], receipt.get(
+        'error'
+    )
 
 
 def test_readback_uses_the_first_video_stream_like_the_render(tmp_path):
     small = still(tmp_path, 'small', (90, 120, 150))
     large = still(tmp_path, 'large', (150, 120, 90), size=(256, 192))
     video = tmp_path / 'two-streams.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(small), '-i', str(large), '-map', '0:v', '-map', '1:v',
-                    '-c', 'copy', str(video)], check=True, timeout=120)
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-v',
+            'error',
+            '-y',
+            '-i',
+            str(small),
+            '-i',
+            str(large),
+            '-map',
+            '0:v',
+            '-map',
+            '1:v',
+            '-c',
+            'copy',
+            str(video),
+        ],
+        check=True,
+        timeout=120,
+    )
     receipt = run(tmp_path, video, {'vignette': {'strength': 0.3, 'start': 0.4}}, 'streams')
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
     assert abs(frame(receipt['result']['video']['path'], 3)[48, 64] - np.array([90, 120, 150]) / 255).max() < 0.01
@@ -199,8 +325,13 @@ class Cancel:
     def __init__(self, monkeypatch):
         self.event, self.calls, self.spawned = threading.Event(), [], []
         spawn, apply = texture_ops._spawn, texture_ops.apply
-        monkeypatch.setattr(texture_ops, '_spawn', lambda command, log, **pipes: self.spawned.append(
-            spawn(self.replace(command), log, **pipes)) or self.spawned[-1])
+        monkeypatch.setattr(
+            texture_ops,
+            '_spawn',
+            lambda command, log, **pipes: (
+                self.spawned.append(spawn(self.replace(command), log, **pipes)) or self.spawned[-1]
+            ),
+        )
         monkeypatch.setattr(texture_ops, 'apply', lambda *a: self.calls.append(a[1]) or self.during(a[1]) or apply(*a))
         self.token = rt.RUN_CANCELLATION.set(self.event)
 
@@ -224,7 +355,9 @@ def test_cancellation_stops_the_frame_loop_and_reaps_both_processes(tmp_path, mo
     finally:
         cancel.finish()
     assert receipt['status'] == 'FAILED' and receipt.get('cancelled') is True, receipt
-    assert receipt['error'].startswith('TEXTURE_CANCELLED: texture pipeline') and max(cancel.calls) <= 3, receipt['error']
+    assert receipt['error'].startswith('TEXTURE_CANCELLED: texture pipeline') and max(cancel.calls) <= 3, receipt[
+        'error'
+    ]
 
 
 def test_cancellation_interrupts_a_write_blocked_on_a_stuck_encoder(tmp_path, monkeypatch):
@@ -261,8 +394,12 @@ def test_a_stalled_pipeline_is_killed_after_the_stall_timeout(tmp_path, monkeypa
 @pytest.mark.parametrize('sar', ['16:15', '2024:2025'])  # 2024:2025: a 4096x2160 frame scaled to 1920x1012
 def test_sample_aspect_ratio_survives_the_raw_frame_pipe(tmp_path, sar):
     # 128x96 with non-square pixels; rawvideo has no SAR, so the encoder must be told, exactly.
-    video = derive(tmp_path, still(tmp_path, 'gray', (100, 100, 100)), 'anamorphic',
-                   ['-vf', 'setsar=r=%s:max=10000' % sar.replace(':', '/'), '-c:v', 'libx264', '-qp', '0', '-preset', 'ultrafast'])
+    video = derive(
+        tmp_path,
+        still(tmp_path, 'gray', (100, 100, 100)),
+        'anamorphic',
+        ['-vf', 'setsar=r=%s:max=10000' % sar.replace(':', '/'), '-c:v', 'libx264', '-qp', '0', '-preset', 'ultrafast'],
+    )
     result = run(tmp_path, video, {'grain': GRAIN}, 'sar')['result']
     stream = next(s for s in rt.Tools().probe(result['video']['path'])['streams'] if s.get('codec_type') == 'video')
     assert stream['sample_aspect_ratio'] == result['video']['sample_aspect_ratio'] == sar

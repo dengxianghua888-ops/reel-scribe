@@ -5,6 +5,7 @@ missing: if any selected test needs it, collection stops with one failure that
 says how to install or point to the font, instead of many scattered failures.
 Deselect them explicitly with ``-m "not cjk_font"`` to run the rest.
 """
+
 import os
 from pathlib import Path
 import shutil
@@ -15,10 +16,10 @@ import pytest
 FONT_ENV = 'EDITING_TEST_CJK_FONT'
 FONT_NAME = 'NotoSansCJK-Regular.ttc'
 KNOWN_LOCATIONS = (
-    Path('/usr/share/fonts/opentype/noto') / FONT_NAME,           # Debian / Ubuntu fonts-noto-cjk
-    Path('/usr/share/fonts/noto-cjk') / FONT_NAME,                # Fedora / Arch
+    Path('/usr/share/fonts/opentype/noto') / FONT_NAME,  # Debian / Ubuntu fonts-noto-cjk
+    Path('/usr/share/fonts/noto-cjk') / FONT_NAME,  # Fedora / Arch
     Path('/usr/share/fonts/google-noto-cjk') / FONT_NAME,
-    Path.home() / 'Library' / 'Fonts' / FONT_NAME,                # macOS user install
+    Path.home() / 'Library' / 'Fonts' / FONT_NAME,  # macOS user install
     Path('/Library/Fonts') / FONT_NAME,
     Path('/opt/homebrew/share/fonts') / FONT_NAME,
 )
@@ -44,8 +45,13 @@ def locate_cjk_font():
             return path
     if shutil.which('fc-match'):
         try:
-            found = subprocess.run(['fc-match', '-f', '%{file}', 'Noto Sans CJK SC:style=Regular'],
-                                   capture_output=True, text=True, timeout=10, check=False).stdout.strip()
+            found = subprocess.run(
+                ['fc-match', '-f', '%{file}', 'Noto Sans CJK SC:style=Regular'],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            ).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             found = ''
         if found and Path(found).name == FONT_NAME and Path(found).is_file():

@@ -1,4 +1,5 @@
 """Serial plan executor: trace linking, judgment validation, bound write scopes, stop before commit."""
+
 import json
 from pathlib import Path
 
@@ -17,8 +18,16 @@ def tools():
 
 def node(node_id, op, kind='mechanical', **extra):
     params = extra.pop('params', {})
-    n = {'id': node_id, 'op': op, 'kind': kind, 'params': params, 'inputs': extra.pop('inputs', {}),
-         'outputs': extra.pop('outputs', {}), 'effects': plan_check.effect_of(op, params), 'on_fail': 'stop'}
+    n = {
+        'id': node_id,
+        'op': op,
+        'kind': kind,
+        'params': params,
+        'inputs': extra.pop('inputs', {}),
+        'outputs': extra.pop('outputs', {}),
+        'effects': plan_check.effect_of(op, params),
+        'on_fail': 'stop',
+    }
     n.update(extra)
     return n
 
@@ -28,10 +37,18 @@ def out(source, kind):
 
 
 def plan(nodes, **fields):
-    return {'schema': 'plan-graph/1', 'trace_id': fields.pop('trace_id', 'trace-x'), 'task_spec_sha256': '0' * 64,
-            'template': 'test', 'delivery_mode': fields.pop('mode', 'PRODUCE'),
-            'frozen_targets': fields.pop('frozen', {'clip_ids': [], 'caption_ids': [], 'audio_ids': [], 'tracks': []}),
-            'budget': None, 'confirmations': [], 'nodes': nodes, **fields}
+    return {
+        'schema': 'plan-graph/1',
+        'trace_id': fields.pop('trace_id', 'trace-x'),
+        'task_spec_sha256': '0' * 64,
+        'template': 'test',
+        'delivery_mode': fields.pop('mode', 'PRODUCE'),
+        'frozen_targets': fields.pop('frozen', {'clip_ids': [], 'caption_ids': [], 'audio_ids': [], 'tracks': []}),
+        'budget': None,
+        'confirmations': [],
+        'nodes': nodes,
+        **fields,
+    }
 
 
 class Judge:
@@ -48,25 +65,50 @@ class Judge:
 @pytest.fixture(scope='module')
 def media(tmp_path_factory):
     root = tmp_path_factory.mktemp('executor')
-    return {'root': root, 'red': colour_video(root / 'red.mkv', 2, 'red', audio='sine'),
-            'green': colour_video(root / 'green.mkv', 2, 'green', audio='sine'),
-            'blue': colour_video(root / 'blue.mkv', 4, 'blue', audio='sine')}
+    return {
+        'root': root,
+        'red': colour_video(root / 'red.mkv', 2, 'red', audio='sine'),
+        'green': colour_video(root / 'green.mkv', 2, 'green', audio='sine'),
+        'blue': colour_video(root / 'blue.mkv', 4, 'blue', audio='sine'),
+    }
 
 
 def test_every_receipt_and_trace_row_carries_the_plan_trace_id(media, tools, tmp_path):
     source = ref(media['red'])
-    p = plan([
-        node('snapshot', 'source-snapshot', params={'sources': [source]}, outputs={'snapshot': out('result', 'json')}),
-        node('inspect', 'media-inspect', params={'source': source}, outputs={'media': out('result.media', 'json')}),
-        node('gate', 'acceptance-gate', 'gate', gate='A4', covers=['inspect'],
-             params={'checks': [{'kind': 'probe-readback'}, {'kind': 'sources-unchanged'}], 'values': {'source': source}},
-             inputs={'media': {'ref': 'inspect.media', 'type': 'json'}, 'snapshot': {'ref': 'snapshot.snapshot', 'type': 'json'}},
-             outputs={'result': out('result', 'gate-result')}),
-    ], trace_id='trace-42')
+    p = plan(
+        [
+            node(
+                'snapshot', 'source-snapshot', params={'sources': [source]}, outputs={'snapshot': out('result', 'json')}
+            ),
+            node('inspect', 'media-inspect', params={'source': source}, outputs={'media': out('result.media', 'json')}),
+            node(
+                'gate',
+                'acceptance-gate',
+                'gate',
+                gate='A4',
+                covers=['inspect'],
+                params={
+                    'checks': [{'kind': 'probe-readback'}, {'kind': 'sources-unchanged'}],
+                    'values': {'source': source},
+                },
+                inputs={
+                    'media': {'ref': 'inspect.media', 'type': 'json'},
+                    'snapshot': {'ref': 'snapshot.snapshot', 'type': 'json'},
+                },
+                outputs={'result': out('result', 'gate-result')},
+            ),
+        ],
+        trace_id='trace-42',
+    )
     run = plan_executor.execute(p, tmp_path / 'run', tools, judge=Judge())
     assert run['status'] == 'SUCCEEDED' and run['trace_id'] == 'trace-42'
-    assert run['counts'] == {'nodes': 3, 'run': 3, 'runtime_operations': 1, 'judgments': 0,
-                             'tool_calls': run['counts']['tool_calls']}
+    assert run['counts'] == {
+        'nodes': 3,
+        'run': 3,
+        'runtime_operations': 1,
+        'judgments': 0,
+        'tool_calls': run['counts']['tool_calls'],
+    }
     for record in run['nodes']:
         receipt = json.loads(Path(record['receipt']['path']).read_text(encoding='utf-8'))
         assert receipt['trace'] == {'trace_id': 'trace-42', 'node_id': record['id']}
@@ -77,7 +119,9 @@ def test_every_receipt_and_trace_row_carries_the_plan_trace_id(media, tools, tmp
     assert {r['trace_id'] for r in rows} == {'trace-42'}
     assert rows[0]['event'] == 'plan-started' and rows[-1]['event'] == 'plan-finished'
     assert [r['seq'] for r in rows] == list(range(1, len(rows) + 1))
-    assert json.loads((tmp_path / 'run' / 'plan-run.json').read_text(encoding='utf-8'))['plan_sha256'] == rt.fingerprint(p)
+    assert json.loads((tmp_path / 'run' / 'plan-run.json').read_text(encoding='utf-8'))[
+        'plan_sha256'
+    ] == rt.fingerprint(p)
 
 
 def test_a_plan_with_static_errors_never_runs(tmp_path, tools):
@@ -89,19 +133,50 @@ def test_a_plan_with_static_errors_never_runs(tmp_path, tools):
 
 def test_a_failing_gate_stops_the_plan_before_its_commit(media, tools, tmp_path):
     source = ref(media['red'])
-    p = plan([
-        node('inspect', 'media-inspect', params={'source': source}, outputs={'media': out('result.media', 'json')}),
-        node('gate', 'acceptance-gate', 'gate', gate='A3', covers=['inspect'], params={'checks': []},
-             inputs={'media': {'ref': 'inspect.media', 'type': 'json'}}, outputs={'result': out('result', 'gate-result')}),
-        node('commit', 'work-version', 'commit', after=['gate'], writes={'clip_ids': []},
-             params={'action': 'commit', 'store': str(tmp_path / 'never.sqlite'), 'author': 'agent', 'message': 'm'}),
-        node('gate_after', 'acceptance-gate', 'gate', gate='A4', covers=['commit'], after=['commit'], params={'checks': []},
-             outputs={'result': out('result', 'gate-result')}),
-    ], mode='REVISION')
+    p = plan(
+        [
+            node('inspect', 'media-inspect', params={'source': source}, outputs={'media': out('result.media', 'json')}),
+            node(
+                'gate',
+                'acceptance-gate',
+                'gate',
+                gate='A3',
+                covers=['inspect'],
+                params={'checks': []},
+                inputs={'media': {'ref': 'inspect.media', 'type': 'json'}},
+                outputs={'result': out('result', 'gate-result')},
+            ),
+            node(
+                'commit',
+                'work-version',
+                'commit',
+                after=['gate'],
+                writes={'clip_ids': []},
+                params={'action': 'commit', 'store': str(tmp_path / 'never.sqlite'), 'author': 'agent', 'message': 'm'},
+            ),
+            node(
+                'gate_after',
+                'acceptance-gate',
+                'gate',
+                gate='A4',
+                covers=['commit'],
+                after=['commit'],
+                params={'checks': []},
+                outputs={'result': out('result', 'gate-result')},
+            ),
+        ],
+        mode='REVISION',
+    )
 
     def failing(node_, inputs, folder, tools_):
-        return {'schema': 'gate-result/1', 'gate': node_['gate'], 'status': 'failed',
-                'checks': [{'id': 'a3.injected', 'status': 'failed'}], 'thresholds': {}}
+        return {
+            'schema': 'gate-result/1',
+            'gate': node_['gate'],
+            'status': 'failed',
+            'checks': [{'id': 'a3.injected', 'status': 'failed'}],
+            'thresholds': {},
+        }
+
     run = plan_executor.execute(p, tmp_path / 'run', tools, judge=Judge(), gates=failing)
     status = {r['id']: r['status'] for r in run['nodes']}
     assert status == {'inspect': 'SUCCEEDED', 'gate': 'FAILED', 'commit': 'NOT_RUN', 'gate_after': 'NOT_RUN'}
@@ -111,31 +186,73 @@ def test_a_failing_gate_stops_the_plan_before_its_commit(media, tools, tmp_path)
 
 @pytest.fixture
 def work(media, tools, tmp_path):
-    doc = work_document(media['red'], clips=[{'id': 'a', 'source_id': 'red', 'start': 0, 'end': 2, 'gain_db': 0},
-                                             {'id': 'b', 'source_id': 'green', 'start': 0, 'end': 2, 'gain_db': 0}])
+    doc = work_document(
+        media['red'],
+        clips=[
+            {'id': 'a', 'source_id': 'red', 'start': 0, 'end': 2, 'gain_db': 0},
+            {'id': 'b', 'source_id': 'green', 'start': 0, 'end': 2, 'gain_db': 0},
+        ],
+    )
     doc['plan']['sources'] = {'red': ref(media['red']), 'green': ref(media['green'])}
     store = tmp_path / 'work.sqlite'
-    init = rt.run({'operation': 'work-version', 'action': 'init', 'store': str(store), 'work_id': 'exec-test',
-                   'document': doc, 'message': 'fixture', 'author': 'agent'}, tmp_path / 'init', tools)
+    init = rt.run(
+        {
+            'operation': 'work-version',
+            'action': 'init',
+            'store': str(store),
+            'work_id': 'exec-test',
+            'document': doc,
+            'message': 'fixture',
+            'author': 'agent',
+        },
+        tmp_path / 'init',
+        tools,
+    )
     assert init['status'] == 'SUCCEEDED', init.get('error')
     return {'store': str(store), 'doc': doc}
 
 
 def revision_plan(work, media, frozen=None):
     blue = ref(media['blue'])
-    return plan([
-        node('read', 'work-version', params={'action': 'read', 'store': work['store']},
-             outputs={'document': out('result.document', 'work-document')}),
-        node('locate', 'locate', 'judgment', params={'question': 'which?'},
-             inputs={'document': {'ref': 'read.document', 'type': 'work-document'}},
-             outputs={'writes': out('result', 'json'), 'clip_ids': out('result.clip_ids', 'json')}),
-        node('choose', 'choose', 'judgment', params={'question': 'what?', 'materials': {'blue.mkv': blue}, 'policy': 'same-length'},
-             inputs={'targets': {'ref': 'locate.writes', 'type': 'json'}}, outputs={'edits': out('result', 'choice')}),
-        node('propose', 'edit-propose', writes={'clip_ids': {'ref': 'locate.clip_ids'}, 'tracks': []},
-             params={'freeze': 'others', 'policy': 'same-length', 'materials': {'blue.mkv': blue}},
-             inputs={'document': {'ref': 'read.document', 'type': 'work-document'}, 'edits': {'ref': 'choose.edits', 'type': 'choice'}},
-             outputs={'candidate': out('result.candidate', 'work-document'), 'scope': out('result.scope', 'json')}),
-    ], mode='REVISION', frozen=frozen or {'clip_ids': [], 'caption_ids': [], 'audio_ids': [], 'tracks': []})
+    return plan(
+        [
+            node(
+                'read',
+                'work-version',
+                params={'action': 'read', 'store': work['store']},
+                outputs={'document': out('result.document', 'work-document')},
+            ),
+            node(
+                'locate',
+                'locate',
+                'judgment',
+                params={'question': 'which?'},
+                inputs={'document': {'ref': 'read.document', 'type': 'work-document'}},
+                outputs={'writes': out('result', 'json'), 'clip_ids': out('result.clip_ids', 'json')},
+            ),
+            node(
+                'choose',
+                'choose',
+                'judgment',
+                params={'question': 'what?', 'materials': {'blue.mkv': blue}, 'policy': 'same-length'},
+                inputs={'targets': {'ref': 'locate.writes', 'type': 'json'}},
+                outputs={'edits': out('result', 'choice')},
+            ),
+            node(
+                'propose',
+                'edit-propose',
+                writes={'clip_ids': {'ref': 'locate.clip_ids'}, 'tracks': []},
+                params={'freeze': 'others', 'policy': 'same-length', 'materials': {'blue.mkv': blue}},
+                inputs={
+                    'document': {'ref': 'read.document', 'type': 'work-document'},
+                    'edits': {'ref': 'choose.edits', 'type': 'choice'},
+                },
+                outputs={'candidate': out('result.candidate', 'work-document'), 'scope': out('result.scope', 'json')},
+            ),
+        ],
+        mode='REVISION',
+        frozen=frozen or {'clip_ids': [], 'caption_ids': [], 'audio_ids': [], 'tracks': []},
+    )
 
 
 def run_revision(work, media, tools, folder, frozen=None, **answers):
@@ -145,8 +262,14 @@ def run_revision(work, media, tools, folder, frozen=None, **answers):
 
 
 def test_judgments_are_offered_validated_recorded_and_applied(work, media, tools, tmp_path):
-    run, nodes, judge = run_revision(work, media, tools, tmp_path / 'run', locate={'clip_ids': ['b']},
-                                     choose={'edits': [{'clip_id': 'b', 'set': {'source': 'blue.mkv', 'start': 1, 'end': 3}}]})
+    run, nodes, judge = run_revision(
+        work,
+        media,
+        tools,
+        tmp_path / 'run',
+        locate={'clip_ids': ['b']},
+        choose={'edits': [{'clip_id': 'b', 'set': {'source': 'blue.mkv', 'start': 1, 'end': 3}}]},
+    )
     assert run['status'] == 'SUCCEEDED', [n.get('error') for n in run['nodes']]
     assert [j['by'] for j in run['judgments']] == ['test-judge', 'test-judge']
     offered = judge.asked[0]['options']
@@ -171,19 +294,44 @@ def test_an_answer_that_was_not_offered_fails_the_node_and_stops(work, media, to
 
 def test_a_located_target_that_is_frozen_is_refused_when_the_scope_binds(work, media, tools, tmp_path):
     frozen = {'clip_ids': ['a'], 'caption_ids': [], 'audio_ids': [], 'tracks': []}
-    run, nodes, _ = run_revision(work, media, tools, tmp_path / 'run', frozen=frozen, locate={'clip_ids': ['a']},
-                                 choose={'edits': [{'clip_id': 'a', 'set': {'gain_db': 3}}]})
+    run, nodes, _ = run_revision(
+        work,
+        media,
+        tools,
+        tmp_path / 'run',
+        frozen=frozen,
+        locate={'clip_ids': ['a']},
+        choose={'edits': [{'clip_id': 'a', 'set': {'gain_db': 3}}]},
+    )
     assert nodes['choose']['status'] == 'SUCCEEDED'
     assert nodes['propose']['status'] == 'FAILED' and 'PLAN_FROZEN_TARGET_WRITTEN' in nodes['propose']['error']
 
 
 def test_edits_outside_the_located_target_or_changing_length_are_refused(work, media, tools, tmp_path):
-    run, nodes, _ = run_revision(work, media, tools, tmp_path / 'outside', locate={'clip_ids': ['b']},
-                                 choose={'edits': [{'clip_id': 'a', 'set': {'gain_db': 3}}]})
+    run, nodes, _ = run_revision(
+        work,
+        media,
+        tools,
+        tmp_path / 'outside',
+        locate={'clip_ids': ['b']},
+        choose={'edits': [{'clip_id': 'a', 'set': {'gain_db': 3}}]},
+    )
     assert 'EDIT_OUTSIDE_AUTHORIZED_TARGETS' in nodes['propose']['error']
-    run, nodes, _ = run_revision(work, media, tools, tmp_path / 'length', locate={'clip_ids': ['b']},
-                                 choose={'edits': [{'clip_id': 'b', 'set': {'source': 'blue.mkv', 'start': 0, 'end': 3}}]})
+    run, nodes, _ = run_revision(
+        work,
+        media,
+        tools,
+        tmp_path / 'length',
+        locate={'clip_ids': ['b']},
+        choose={'edits': [{'clip_id': 'b', 'set': {'source': 'blue.mkv', 'start': 0, 'end': 3}}]},
+    )
     assert 'EDIT_LENGTH_CHANGED' in nodes['propose']['error']
-    run, nodes, _ = run_revision(work, media, tools, tmp_path / 'material', locate={'clip_ids': ['b']},
-                                 choose={'edits': [{'clip_id': 'b', 'set': {'source': 'elsewhere.mkv', 'start': 0, 'end': 2}}]})
+    run, nodes, _ = run_revision(
+        work,
+        media,
+        tools,
+        tmp_path / 'material',
+        locate={'clip_ids': ['b']},
+        choose={'edits': [{'clip_id': 'b', 'set': {'source': 'elsewhere.mkv', 'start': 0, 'end': 2}}]},
+    )
     assert 'EDIT_MATERIAL_UNKNOWN' in nodes['propose']['error']

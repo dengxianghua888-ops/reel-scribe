@@ -1,4 +1,5 @@
 """Frozen-roster and registry compatibility; synthetic data is not creative QC."""
+
 import hashlib
 import importlib.util
 import json
@@ -15,36 +16,74 @@ def fixture():
     cases = []
     for package in sorted(evaluation.PACKAGES):
         for index in range(8):
-            cases.append({'case_id': package + '-' + str(index), 'family_id': package + '-family',
-                          'stratum': 'package', 'work_package': package, 'in_declared_scope': True,
-                          'full_production': True, 'critical': index == 0})
-    for stratum, count in [('shared-atomic', 20), ('cross-package', 16),
-                           ('revision-recovery', 8), ('failure-outside', 8)]:
+            cases.append(
+                {
+                    'case_id': package + '-' + str(index),
+                    'family_id': package + '-family',
+                    'stratum': 'package',
+                    'work_package': package,
+                    'in_declared_scope': True,
+                    'full_production': True,
+                    'critical': index == 0,
+                }
+            )
+    for stratum, count in [
+        ('shared-atomic', 20),
+        ('cross-package', 16),
+        ('revision-recovery', 8),
+        ('failure-outside', 8),
+    ]:
         for index in range(count):
             inside = stratum != 'failure-outside'
-            cases.append({'case_id': stratum + '-' + str(index), 'family_id': stratum,
-                          'stratum': stratum, 'work_package': None, 'in_declared_scope': inside,
-                          'full_production': inside, 'critical': index == 0})
-    roster = {'schema': 'evaluation-roster/1', 'evidence_class': 'synthetic-harness-check',
-              'revision': 'compat-synthetic-1', 'cases': cases}
+            cases.append(
+                {
+                    'case_id': stratum + '-' + str(index),
+                    'family_id': stratum,
+                    'stratum': stratum,
+                    'work_package': None,
+                    'in_declared_scope': inside,
+                    'full_production': inside,
+                    'critical': index == 0,
+                }
+            )
+    roster = {
+        'schema': 'evaluation-roster/1',
+        'evidence_class': 'synthetic-harness-check',
+        'revision': 'compat-synthetic-1',
+        'cases': cases,
+    }
     runs = {'schema': 'evaluation-runs/1', 'roster_sha256': 'frozen-fixture', 'rows': []}
     scores = {'schema': 'evaluation-scores/1', 'roster_sha256': 'frozen-fixture', 'rows': []}
     for case in cases:
         key = case['case_id']
-        runs['rows'].append({'case_id': key, 'status': 'SUCCEEDED' if case['in_declared_scope'] else 'EXPECTED_REFUSAL',
-                             'run_id': key + '-run', 'environment': {'kind': 'synthetic-fixture'}})
-        scores['rows'].append({'case_id': key, 'run_id': key + '-run', 'reviewer': 'synthetic-harness',
-                               'reason': 'Synthetic compatibility input; not media or independent acceptance.',
-                               'scope_supported': True, 'routing_correct': True,
-                               'execution_accepted': case['in_declared_scope'],
-                               'production_usable': True if case['full_production'] else None,
-                               'critical_pass': True})
+        runs['rows'].append(
+            {
+                'case_id': key,
+                'status': 'SUCCEEDED' if case['in_declared_scope'] else 'EXPECTED_REFUSAL',
+                'run_id': key + '-run',
+                'environment': {'kind': 'synthetic-fixture'},
+            }
+        )
+        scores['rows'].append(
+            {
+                'case_id': key,
+                'run_id': key + '-run',
+                'reviewer': 'synthetic-harness',
+                'reason': 'Synthetic compatibility input; not media or independent acceptance.',
+                'scope_supported': True,
+                'routing_correct': True,
+                'execution_accepted': case['in_declared_scope'],
+                'production_usable': True if case['full_production'] else None,
+                'critical_pass': True,
+            }
+        )
     return roster, runs, scores
 
 
 def summary_digest(report):
-    return hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=False,
-                                     separators=(',', ':')).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(report, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()
+    ).hexdigest()
 
 
 class LegacyCompatibility(unittest.TestCase):
@@ -79,8 +118,7 @@ class LegacyCompatibility(unittest.TestCase):
 class ExplicitV2Scope(unittest.TestCase):
     def pilot(self):
         roster, runs, scores = fixture()
-        roster.update(schema='evaluation-roster/2', package_ids=['W17'],
-                      evaluation_scope='declared-package-pilot')
+        roster.update(schema='evaluation-roster/2', package_ids=['W17'], evaluation_scope='declared-package-pilot')
         roster['cases'] = [roster['cases'][0]]
         roster['cases'][0]['work_package'] = 'W17'
         runs['rows'] = [runs['rows'][0]]
@@ -117,8 +155,9 @@ class ExplicitV2Scope(unittest.TestCase):
 
     def test_full_library_requires_new_package_in_floor(self):
         roster, runs, scores = fixture()
-        roster.update(schema='evaluation-roster/2', package_ids=sorted(evaluation.KNOWN_PACKAGES),
-                      evaluation_scope='full-library')
+        roster.update(
+            schema='evaluation-roster/2', package_ids=sorted(evaluation.KNOWN_PACKAGES), evaluation_scope='full-library'
+        )
         report = evaluation.summarize(roster, runs, scores, 'frozen-fixture')
         self.assertEqual(report['allocation_minimum_cases'], 188)
         self.assertEqual(report['package_allocation']['W17'], 0)
@@ -126,12 +165,14 @@ class ExplicitV2Scope(unittest.TestCase):
 
     def test_full_library_floor_accepts_all_188_declared_cases(self):
         roster, runs, scores = fixture()
-        roster.update(schema='evaluation-roster/2', package_ids=sorted(evaluation.KNOWN_PACKAGES),
-                      evaluation_scope='full-library')
+        roster.update(
+            schema='evaluation-roster/2', package_ids=sorted(evaluation.KNOWN_PACKAGES), evaluation_scope='full-library'
+        )
         for index in range(8):
             key = 'W17-' + str(index)
-            roster['cases'].append({**roster['cases'][index], 'case_id': key,
-                                    'family_id': 'W17-family', 'work_package': 'W17'})
+            roster['cases'].append(
+                {**roster['cases'][index], 'case_id': key, 'family_id': 'W17-family', 'work_package': 'W17'}
+            )
             runs['rows'].append({**runs['rows'][index], 'case_id': key, 'run_id': key + '-run'})
             scores['rows'].append({**scores['rows'][index], 'case_id': key, 'run_id': key + '-run'})
         report = evaluation.summarize(roster, runs, scores, 'frozen-fixture')
@@ -149,7 +190,25 @@ class ExplicitV2Scope(unittest.TestCase):
 class RegistryIntegration(unittest.TestCase):
     def test_new_workflow_preserves_old_ids_and_dependency_kind(self):
         registry = json.loads((ROOT / 'registry/skills.json').read_text())
-        additions = {'style-recipe-compile', 'revision-impact-inspect', 'style-recipe-preview', 'result-preview-compile', 'creation-brief-prepare', 'creation-recommendation', 'reference-transfer-prepare', 'tutorial-artifact-check', 'color-profile-scan', 'color-grade-compile', 'still-color-normalize', 'color-consistency-check', 'color-reference-fit', 'color-grade-adjust', 'color-input-transform', 'film-texture-apply', 'color-log-transform'}
+        additions = {
+            'style-recipe-compile',
+            'revision-impact-inspect',
+            'style-recipe-preview',
+            'result-preview-compile',
+            'creation-brief-prepare',
+            'creation-recommendation',
+            'reference-transfer-prepare',
+            'tutorial-artifact-check',
+            'color-profile-scan',
+            'color-grade-compile',
+            'still-color-normalize',
+            'color-consistency-check',
+            'color-reference-fit',
+            'color-grade-adjust',
+            'color-input-transform',
+            'film-texture-apply',
+            'color-log-transform',
+        }
         self.assertEqual({e['id'] for e in registry['entries'] if e['id'] in additions}, additions)
         self.assertTrue(all(e['layer'] == 'atomic' for e in registry['entries'] if e['id'] in additions))
         # Keep the original W17 compatibility snapshot unchanged while allowing
@@ -161,8 +220,9 @@ class RegistryIntegration(unittest.TestCase):
         self.assertEqual(sum(e['layer'] == 'atomic' for e in entries), 34)
         self.assertEqual(sum(e['layer'] == 'agent-adapter' for e in entries), 1)
         legacy_entries = [e for e in entries if e['id'] != 'raven-drama-production']
-        self.assertEqual(summary_digest(legacy_entries),
-                         '704388ebeb4d11bcd9cda4f977141f2bba5f24e88356a329586212466e70957d')
+        self.assertEqual(
+            summary_digest(legacy_entries), '704388ebeb4d11bcd9cda4f977141f2bba5f24e88356a329586212466e70957d'
+        )
         drama = next(e for e in entries if e['id'] == 'raven-drama-production')
         self.assertEqual(drama['work_package'], 'W17')
         self.assertNotIn('runtime_operations', drama)
@@ -172,8 +232,14 @@ class RegistryIntegration(unittest.TestCase):
     def test_route_examples_cover_six_explicit_boundaries(self):
         entry = ROOT / 'workflows/raven-drama-production'
         text = (entry / 'references/route-and-reuse.md').read_text()
-        for fragment in ['原创一个两分钟', '已授权小说', '现有剧情素材', '解说这部电影',
-                         '只缺一个雨夜', '只帮我写或修改剧本']:
+        for fragment in [
+            '原创一个两分钟',
+            '已授权小说',
+            '现有剧情素材',
+            '解说这部电影',
+            '只缺一个雨夜',
+            '只帮我写或修改剧本',
+        ]:
             self.assertIn(fragment, text)
         # This checks fixture coverage, not model routing success.
         self.assertIn('raven-film-recap', text)

@@ -1,4 +1,5 @@
 """A5 content checks: each check passes the clean case and fails the defect it exists for (no media files)."""
+
 import copy
 
 import numpy as np
@@ -16,18 +17,36 @@ def norm_of(clips, fps=25):
     out, cursor = [], 0
     for clip_id, a, b in clips:
         frames = round((b - a) * fps)
-        out.append({'id': clip_id, 'source_id': 'talk', 'speed': '1', 'frames': frames, 'output_start_frame': cursor,
-                    'output_end_frame': cursor + frames, 'output_start': cursor / fps, 'output_end': (cursor + frames) / fps,
-                    'source_to_output_map': {'source_start': a, 'source_end': a + frames / fps,
-                                             'output_start': cursor / fps, 'output_end': (cursor + frames) / fps}})
+        out.append(
+            {
+                'id': clip_id,
+                'source_id': 'talk',
+                'speed': '1',
+                'frames': frames,
+                'output_start_frame': cursor,
+                'output_end_frame': cursor + frames,
+                'output_start': cursor / fps,
+                'output_end': (cursor + frames) / fps,
+                'source_to_output_map': {
+                    'source_start': a,
+                    'source_end': a + frames / fps,
+                    'output_start': cursor / fps,
+                    'output_end': (cursor + frames) / fps,
+                },
+            }
+        )
         cursor += frames
     return {'fps': str(fps), 'clips': out, 'total_frames': cursor, 'duration': cursor / fps, 'sources': {}}
 
 
-TRANSCRIPT = {'words': [{'id': 'w1', 'text': '大家好', 'start': 0.5, 'end': 1.0},
-                        {'id': 'w2', 'text': '今天', 'start': 1.1, 'end': 1.4},
-                        {'id': 'w3', 'text': '嗯', 'start': 1.8, 'end': 1.95},
-                        {'id': 'w4', 'text': '剪辑', 'start': 2.4, 'end': 2.8}]}
+TRANSCRIPT = {
+    'words': [
+        {'id': 'w1', 'text': '大家好', 'start': 0.5, 'end': 1.0},
+        {'id': 'w2', 'text': '今天', 'start': 1.1, 'end': 1.4},
+        {'id': 'w3', 'text': '嗯', 'start': 1.8, 'end': 1.95},
+        {'id': 'w4', 'text': '剪辑', 'start': 2.4, 'end': 2.8},
+    ]
+}
 
 
 def test_cut_in_word_passes_cuts_in_gaps_and_fails_a_cut_inside_a_word():
@@ -44,8 +63,12 @@ def test_cut_in_word_passes_cuts_in_gaps_and_fails_a_cut_inside_a_word():
 
 def test_must_keep_by_word_ids_and_by_text():
     norm = norm_of([('c1', 0.4, 1.48), ('c2', 2.32, 2.92)])
-    rows = cc.must_keep(norm, {'talk': TRANSCRIPT}, [{'id': 'm1', 'word_ids': ['w1', 'w2']}, {'id': 'm2', 'text': '剪辑'},
-                                                     {'id': 'm3', 'word_ids': ['w3']}], TH)
+    rows = cc.must_keep(
+        norm,
+        {'talk': TRANSCRIPT},
+        [{'id': 'm1', 'word_ids': ['w1', 'w2']}, {'id': 'm2', 'text': '剪辑'}, {'id': 'm3', 'word_ids': ['w3']}],
+        TH,
+    )
     assert [r['status'] for r in rows] == ['passed', 'passed', 'failed']
     assert rows[2]['missing_word_ids'] == ['w3']
     assert cc.must_keep(norm, {'talk': TRANSCRIPT}, [], TH)[0]['status'] == 'not_applicable'
@@ -93,7 +116,7 @@ def test_cut_clicks_find_a_step_at_a_cut_and_ignore_quiet_cuts():
     assert cc.cut_clicks(quiet, rate, [1.0], TH)[0]['status'] == 'passed'
     popped = quiet.copy()
     n = rate
-    popped[n:n + 400] += 0.1 * np.exp(-np.arange(400) / 144)
+    popped[n : n + 400] += 0.1 * np.exp(-np.arange(400) / 144)
     row = cc.cut_clicks(popped, rate, [1.0], TH)[0]
     assert row['status'] == 'failed' and row['clicks'][0]['cut_seconds'] == 1.0
     # A loud steady tone has a large slope everywhere; a cut through it at a zero crossing is not a pop.
@@ -104,7 +127,10 @@ def test_cut_clicks_find_a_step_at_a_cut_and_ignore_quiet_cuts():
 
 
 def test_caption_timing_overlap_speed_line_length_and_punctuation():
-    cues = [{'id': 'a', 'start': 0.0, 'end': 2.0, 'text': '大家好今天'}, {'id': 'b', 'start': 2.1, 'end': 4.0, 'text': '聊聊剪辑'}]
+    cues = [
+        {'id': 'a', 'start': 0.0, 'end': 2.0, 'text': '大家好今天'},
+        {'id': 'b', 'start': 2.1, 'end': 4.0, 'text': '聊聊剪辑'},
+    ]
     assert cc.caption_timing(cues, TH)[0]['status'] == 'passed'
     overlap = copy.deepcopy(cues)
     overlap[1]['start'] = 1.6
@@ -167,5 +193,11 @@ def test_turn_down_reports_without_blocking():
 
 def test_a5_gate_status_needs_a_check_that_ran():
     assert acceptance._gate_result('A5', [{'id': 'x', 'status': 'not_run'}])['status'] == 'not_applicable'
-    assert acceptance._gate_result('A5', [{'id': 'x', 'status': 'passed'}, {'id': 'y', 'status': 'failed'}])['status'] == 'failed'
-    assert acceptance._gate_result('A5', [{'id': 'x', 'status': 'passed'}, {'id': 'y', 'status': 'not_run'}])['status'] == 'passed'
+    assert (
+        acceptance._gate_result('A5', [{'id': 'x', 'status': 'passed'}, {'id': 'y', 'status': 'failed'}])['status']
+        == 'failed'
+    )
+    assert (
+        acceptance._gate_result('A5', [{'id': 'x', 'status': 'passed'}, {'id': 'y', 'status': 'not_run'}])['status']
+        == 'passed'
+    )

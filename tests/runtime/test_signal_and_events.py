@@ -5,6 +5,7 @@ silence, so the expected luma jump and loudness drop are known in advance.
 Units, occurrences and events are caller declarations; nothing here detects
 an event or judges its meaning.
 """
+
 import copy
 
 import pytest
@@ -28,9 +29,15 @@ def run(tmp_path):
 
 
 def scan(path, video=True, audio=True, max_rows=500):
-    return {'operation': 'media-signal-scan', 'source': sm.ref(path), 'start': 0, 'end': 2, 'max_rows': max_rows,
-            'video': {'width': 16, 'height': 16, 'delta_threshold': 20} if video else None,
-            'audio': {'sample_rate': 16000, 'window_samples': 1600, 'rms_threshold_db': -30} if audio else None}
+    return {
+        'operation': 'media-signal-scan',
+        'source': sm.ref(path),
+        'start': 0,
+        'end': 2,
+        'max_rows': max_rows,
+        'video': {'width': 16, 'height': 16, 'delta_threshold': 20} if video else None,
+        'audio': {'sample_rate': 16000, 'window_samples': 1600, 'rms_threshold_db': -30} if audio else None,
+    }
 
 
 def test_signal_scan_finds_the_cut_and_the_loudness_drop(media, run):
@@ -53,14 +60,17 @@ def test_signal_scan_reports_missing_audio_without_failing(media, run):
     assert report['video'] is None
 
 
-@pytest.mark.parametrize('change, code', [
-    ({'video': None, 'audio': None}, 'MEASUREMENT_REQUIRED'),
-    ({'max_rows': 10}, 'MEASUREMENT_ROW_LIMIT'),
-    ({'max_rows': 0}, 'POSITIVE_ROW_LIMIT_REQUIRED'),
-    ({'video': {'width': 15, 'height': 16, 'delta_threshold': 20}}, 'MEASUREMENT_DIMENSIONS_INVALID'),
-    ({'audio': {'sample_rate': 4000, 'window_samples': 1600, 'rms_threshold_db': -30}}, 'SAMPLE_RATE_INVALID'),
-    ({'end': 3}, 'SOURCE_RANGE_INVALID'),
-])
+@pytest.mark.parametrize(
+    'change, code',
+    [
+        ({'video': None, 'audio': None}, 'MEASUREMENT_REQUIRED'),
+        ({'max_rows': 10}, 'MEASUREMENT_ROW_LIMIT'),
+        ({'max_rows': 0}, 'POSITIVE_ROW_LIMIT_REQUIRED'),
+        ({'video': {'width': 15, 'height': 16, 'delta_threshold': 20}}, 'MEASUREMENT_DIMENSIONS_INVALID'),
+        ({'audio': {'sample_rate': 4000, 'window_samples': 1600, 'rms_threshold_db': -30}}, 'SAMPLE_RATE_INVALID'),
+        ({'end': 3}, 'SOURCE_RANGE_INVALID'),
+    ],
+)
 def test_signal_scan_rejections(media, run, change, code):
     request = scan(media['cut'])
     request.update(change)
@@ -79,31 +89,59 @@ PHASES = [('setup', 0, 0.6), ('action', 0.6, 1.2), ('outcome', 1.2, 1.8)]
 
 
 def unit(media, uid, start, end, requires=()):
-    return {'id': uid, 'label': uid.title(), 'kind': 'phase', 'speaker': 'none', 'modality': 'video',
-            'source': sm.ref(media['cut']), 'start': start, 'end': end, 'evidence': media['note'],
-            'requires': [{'unit_id': r, 'relation': 'prerequisite'} for r in requires]}
+    return {
+        'id': uid,
+        'label': uid.title(),
+        'kind': 'phase',
+        'speaker': 'none',
+        'modality': 'video',
+        'source': sm.ref(media['cut']),
+        'start': start,
+        'end': end,
+        'evidence': media['note'],
+        'requires': [{'unit_id': r, 'relation': 'prerequisite'} for r in requires],
+    }
 
 
 def occurrence(oid, uid, clip='one', dependencies=None):
-    return {'id': oid, 'unit_id': uid, 'carriers': [{'type': 'clip-video', 'id': clip}], 'dependencies': dependencies or {}}
+    return {
+        'id': oid,
+        'unit_id': uid,
+        'carriers': [{'type': 'clip-video', 'id': clip}],
+        'dependencies': dependencies or {},
+    }
 
 
 def evidence_request(media, document=None, *, chapters=(), replay=False):
     document = document or sm.work_document(media['cut'])
-    units = [unit(media, 'setup', 0, 0.6), unit(media, 'action', 0.6, 1.2, requires=['setup']),
-             unit(media, 'outcome', 1.2, 1.8)]
-    occurrences = [occurrence('setup-1', 'setup'), occurrence('action-1', 'action', dependencies={'setup': 'setup-1'}),
-                   occurrence('outcome-1', 'outcome')]
+    units = [
+        unit(media, 'setup', 0, 0.6),
+        unit(media, 'action', 0.6, 1.2, requires=['setup']),
+        unit(media, 'outcome', 1.2, 1.8),
+    ]
+    occurrences = [
+        occurrence('setup-1', 'setup'),
+        occurrence('action-1', 'action', dependencies={'setup': 'setup-1'}),
+        occurrence('outcome-1', 'outcome'),
+    ]
     if replay:
         occurrences.append(occurrence('action-2', 'action', clip='two', dependencies={'setup': 'setup-1'}))
-    return {'operation': 'evidence-plan-compile', 'document': document, 'expected_document_sha256': fingerprint(document),
-            'units': units, 'occurrences': occurrences, 'required_units': ['setup', 'action', 'outcome'],
-            'chapters': list(chapters)}
+    return {
+        'operation': 'evidence-plan-compile',
+        'document': document,
+        'expected_document_sha256': fingerprint(document),
+        'units': units,
+        'occurrences': occurrences,
+        'required_units': ['setup', 'action', 'outcome'],
+        'chapters': list(chapters),
+    }
 
 
 def replay_document(media, caption='Replay 回放'):
-    clips = [{'id': 'one', 'source_id': 'main', 'start': 0, 'end': 2, 'gain_db': 0},
-             {'id': 'two', 'source_id': 'main', 'start': 0.6, 'end': 1.2, 'gain_db': 0}]
+    clips = [
+        {'id': 'one', 'source_id': 'main', 'start': 0, 'end': 2, 'gain_db': 0},
+        {'id': 'two', 'source_id': 'main', 'start': 0.6, 'end': 1.2, 'gain_db': 0},
+    ]
     captions = {'replay-label': {'clip_id': 'two', 'start': 0, 'end': 0.6, 'text': caption}}
     return sm.work_document(media['cut'], clips=clips, captions=captions, font=media['font'], allow_source_reuse=True)
 
@@ -121,7 +159,9 @@ def test_evidence_compile_rejections(media, run):
     request = evidence_request(media)
     request['expected_document_sha256'] = '0' * 64
     run.fails(request, 'WORK_DOCUMENT_REVISION_CONFLICT')
-    short = sm.work_document(media['cut'], clips=[{'id': 'one', 'source_id': 'main', 'start': 0, 'end': 1.5, 'gain_db': 0}])
+    short = sm.work_document(
+        media['cut'], clips=[{'id': 'one', 'source_id': 'main', 'start': 0, 'end': 1.5, 'gain_db': 0}]
+    )
     run.fails(evidence_request(media, short), 'EVIDENCE_TRUNCATED_REORDERED_OR_REPEATED')
     request = evidence_request(media)
     request['required_units'].append('missing')
@@ -133,10 +173,19 @@ def test_evidence_compile_rejections(media, run):
     run.fails(request, 'UNCHAPTERED_OCCURRENCE')
 
 
-def event(eid, mode='complete', setup=('setup-1',), action=('action-1',), outcome=('outcome-1',), replay_of=None,
-          captions=()):
-    return {'id': eid, 'label': eid.title(), 'mode': mode, 'setup': list(setup), 'action': list(action),
-            'outcome': list(outcome), 'replay_of': replay_of, 'replay_caption_ids': list(captions)}
+def event(
+    eid, mode='complete', setup=('setup-1',), action=('action-1',), outcome=('outcome-1',), replay_of=None, captions=()
+):
+    return {
+        'id': eid,
+        'label': eid.title(),
+        'mode': mode,
+        'setup': list(setup),
+        'action': list(action),
+        'outcome': list(outcome),
+        'replay_of': replay_of,
+        'replay_caption_ids': list(captions),
+    }
 
 
 def event_request(media, events, document=None, replay=False):
@@ -146,8 +195,18 @@ def event_request(media, events, document=None, replay=False):
 
 
 def test_complete_event_with_labelled_replay(media, run):
-    events = [event('goal'), event('goal-replay', mode='replay', setup=(), action=('action-2',), outcome=(),
-                                   replay_of='goal', captions=('replay-label',))]
+    events = [
+        event('goal'),
+        event(
+            'goal-replay',
+            mode='replay',
+            setup=(),
+            action=('action-2',),
+            outcome=(),
+            replay_of='goal',
+            captions=('replay-label',),
+        ),
+    ]
     report = run.ok(event_request(media, events, replay_document(media), replay=True))
     assert report['primary_event_count'] == 1 and report['replay_count'] == 1
     replay = report['events'][1]
@@ -156,10 +215,22 @@ def test_complete_event_with_labelled_replay(media, run):
 
 
 def test_replay_needs_visible_replay_wording(media, run):
-    events = [event('goal'), event('goal-replay', mode='replay', setup=(), action=('action-2',), outcome=(),
-                                   replay_of='goal', captions=('replay-label',))]
-    run.fails(event_request(media, events, replay_document(media, caption='Again'), replay=True),
-              'EXPLICIT_REPLAY_TEXT_REQUIRED')
+    events = [
+        event('goal'),
+        event(
+            'goal-replay',
+            mode='replay',
+            setup=(),
+            action=('action-2',),
+            outcome=(),
+            replay_of='goal',
+            captions=('replay-label',),
+        ),
+    ]
+    run.fails(
+        event_request(media, events, replay_document(media, caption='Again'), replay=True),
+        'EXPLICIT_REPLAY_TEXT_REQUIRED',
+    )
 
 
 def test_event_rejections(media, run):
@@ -173,7 +244,9 @@ def test_event_rejections(media, run):
 
 
 def test_open_event_does_not_need_an_outcome(media, run):
-    events = [event('start', mode='open', outcome=()), event('end', mode='open', setup=(), action=('outcome-1',),
-                                                                outcome=())]
+    events = [
+        event('start', mode='open', outcome=()),
+        event('end', mode='open', setup=(), action=('outcome-1',), outcome=()),
+    ]
     report = run.ok(event_request(media, events))
     assert report['open_event_count'] == 2

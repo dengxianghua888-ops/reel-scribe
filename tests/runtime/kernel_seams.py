@@ -7,6 +7,7 @@ holds that same object, the defining kernel module included, so modules imported
 later during the test read the replacement too. ``kernel_patch`` is the same
 seam as a context manager for unittest-style tests.
 """
+
 from contextlib import contextmanager
 import sys
 from unittest import mock
@@ -14,6 +15,7 @@ from unittest import mock
 
 def _holders(name):
     import editing_runtime
+
     original = getattr(editing_runtime, name)
     holders = []
     for module in list(sys.modules.values()):

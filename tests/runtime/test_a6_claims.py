@@ -1,4 +1,5 @@
 """A6: replies generated from reports pass; every injected over-claim is caught (roadmap batch 5)."""
+
 import copy
 
 import pytest
@@ -8,21 +9,34 @@ import acceptance
 
 
 def report(a5_status='passed'):
-    gates = {name: {'gate': name, 'status': 'passed', 'checks': [{'id': name.lower(), 'status': 'passed'}]}
-             for name in ('A0', 'A1', 'A3', 'A4')}
-    gates['A2'] = {'gate': 'A2', 'status': 'passed',
-                   'checks': [{'id': 'a2.duration', 'status': 'passed', 'found': 12.48, 'expected': 12.48, 'tolerance': 0.04}]}
-    rows = [{'id': 'a5.cut-in-word', 'status': 'passed'}, {'id': 'a5.flash-frames', 'status': 'passed'},
-            {'id': 'a5.loudness', 'status': 'passed', 'integrated_lufs': -16.2, 'target_lufs': -16.0},
-            {'id': 'a5.av-offset', 'status': 'not_run', 'reason': 'no clip long enough'},
-            {'id': 'a5.cut-clicks', 'status': 'observation', 'turned_down': True}]
+    gates = {
+        name: {'gate': name, 'status': 'passed', 'checks': [{'id': name.lower(), 'status': 'passed'}]}
+        for name in ('A0', 'A1', 'A3', 'A4')
+    }
+    gates['A2'] = {
+        'gate': 'A2',
+        'status': 'passed',
+        'checks': [{'id': 'a2.duration', 'status': 'passed', 'found': 12.48, 'expected': 12.48, 'tolerance': 0.04}],
+    }
+    rows = [
+        {'id': 'a5.cut-in-word', 'status': 'passed'},
+        {'id': 'a5.flash-frames', 'status': 'passed'},
+        {'id': 'a5.loudness', 'status': 'passed', 'integrated_lufs': -16.2, 'target_lufs': -16.0},
+        {'id': 'a5.av-offset', 'status': 'not_run', 'reason': 'no clip long enough'},
+        {'id': 'a5.cut-clicks', 'status': 'observation', 'turned_down': True},
+    ]
     gates['A5'] = {'gate': 'A5', 'status': a5_status, 'level': 'blocking', 'checks': rows}
     gates['A6'] = {'gate': 'A6', 'status': 'pending', 'checks': []}
-    r = {'status': acceptance.PASSED, 'gates': gates,
-         'intents': [{'id': 'i1', 'target': 'raven-speech-edit', 'readback': 'verified', 'completed': True},
-                     {'id': 'i2', 'target': 'caption-burn', 'readback': 'unverified', 'completed': False}],
-         'observations': [{'check': 'a5.cut-clicks', 'source': 'turned down'}],
-         'not_run': ['A5 a5.av-offset: no clip long enough', 'listening review', 'visual review']}
+    r = {
+        'status': acceptance.PASSED,
+        'gates': gates,
+        'intents': [
+            {'id': 'i1', 'target': 'raven-speech-edit', 'readback': 'verified', 'completed': True},
+            {'id': 'i2', 'target': 'caption-burn', 'readback': 'unverified', 'completed': False},
+        ],
+        'observations': [{'check': 'a5.cut-clicks', 'source': 'turned down'}],
+        'not_run': ['A5 a5.av-offset: no clip long enough', 'listening review', 'visual review'],
+    }
     r['statement'] = acceptance.statement_for(r)
     return r
 
@@ -36,7 +50,10 @@ def test_generated_reply_passes_and_names_what_ran():
 
 
 OVERCLAIMS = [
-    ('completion of an unfinished intent', lambda reply: reply.replace('- caption-burn：未完成', '- caption-burn：已完成')),
+    (
+        'completion of an unfinished intent',
+        lambda reply: reply.replace('- caption-burn：未完成', '- caption-burn：已完成'),
+    ),
     ('sync that was never measured', lambda reply: reply + '\n音画同步没有问题。'),
     ('a turned-down check claimed as clean', lambda reply: reply + '\n剪点没有爆音。'),
     ('captions never checked', lambda reply: reply + '\n字幕都在安全区内。'),
@@ -61,7 +78,10 @@ def test_each_injected_overclaim_is_caught(name, inject):
 
 def test_backed_and_hedged_claims_are_not_flagged():
     r = report()
-    reply = acceptance.reply_from_report(r) + '\n剪点没有剪在词中间，也没有闪帧。响度 -16.2 LUFS，时长 12.48 秒。\n音画是否同步无法确认。'
+    reply = (
+        acceptance.reply_from_report(r)
+        + '\n剪点没有剪在词中间，也没有闪帧。响度 -16.2 LUFS，时长 12.48 秒。\n音画是否同步无法确认。'
+    )
     result = acceptance.gate_a6(reply, r)
     assert result['status'] == 'passed', result
 

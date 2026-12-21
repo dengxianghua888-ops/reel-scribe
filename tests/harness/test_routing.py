@@ -1,4 +1,5 @@
 """R2 priors, capability cards, retrieval, injection guard and the routing pipeline."""
+
 import pytest
 
 from harness.evals.materials import archetype
@@ -26,11 +27,18 @@ def test_card_validation_rejects_new_ids():
         cards.validate_card(card, set(cards.registry_entries()))
 
 
-@pytest.mark.parametrize("name, fired, boosted", [
-    ("talking", "pr.single-talking", "raven-speech-edit"), ("multicam", "pr.multicam", "raven-interview-multicam"),
-    ("music", "pr.music-dominant", "raven-music-montage"), ("screen", "pr.screen-recording-name", "raven-software-tutorial"),
-    ("feature", "pr.feature-length", "raven-film-recap"), ("images", "pr.images-only", "raven-script-generation"),
-    (None, "pr.no-materials", "raven-script-generation")])
+@pytest.mark.parametrize(
+    "name, fired, boosted",
+    [
+        ("talking", "pr.single-talking", "raven-speech-edit"),
+        ("multicam", "pr.multicam", "raven-interview-multicam"),
+        ("music", "pr.music-dominant", "raven-music-montage"),
+        ("screen", "pr.screen-recording-name", "raven-software-tutorial"),
+        ("feature", "pr.feature-length", "raven-film-recap"),
+        ("images", "pr.images-only", "raven-script-generation"),
+        (None, "pr.no-materials", "raven-script-generation"),
+    ],
+)
 def test_material_priors(name, fired, boosted):
     p = material_brief.priors(archetype(name))
     assert fired in p["fired"] and p["scores"][boosted] > 1.0
@@ -70,7 +78,9 @@ def test_injection_guard_flags_but_does_not_steer():
 def test_route_decisions():
     assert route.route("第二段BGM降3dB", work_exists=True)["decision"]["kind"] == "fast_path"
     assert route.route("把这部电影做成解说视频", brief=archetype("generic-video"))["decision"] == {
-        "kind": "route", "capability": "raven-film-recap"}
+        "kind": "route",
+        "capability": "raven-film-recap",
+    }
     asked = route.route("剪个比赛集锦")["decision"]
     assert asked["kind"] == "ask" and asked["missing"] == ["materials"] and "raven-event-highlights" in asked["likely"]
     paid = route.route("用AI生成三个空镜补进去", work_exists=True)["decision"]

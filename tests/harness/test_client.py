@@ -1,4 +1,5 @@
 """Provider requests are built from the catalog without credentials; replay never stores headers."""
+
 import json
 
 import pytest
@@ -11,8 +12,15 @@ def doc():
     return catalog.load()
 
 
-TOOL = {"name": "pick", "description": "choose", "parameters": {
-    "type": "object", "properties": {"id": {"type": "string"}, "note": {"type": "string"}}, "required": ["id"]}}
+TOOL = {
+    "name": "pick",
+    "description": "choose",
+    "parameters": {
+        "type": "object",
+        "properties": {"id": {"type": "string"}, "note": {"type": "string"}},
+        "required": ["id"],
+    },
+}
 
 
 def test_strict_schema_round_trip():
@@ -23,8 +31,14 @@ def test_strict_schema_round_trip():
 
 
 def test_openai_chat_request_maps_effort_and_tools(doc):
-    req = client.ChatRequest("openai/gpt-6.2-sol", [{"role": "user", "content": "hi"}], tools=[TOOL],
-                             tool_choice="pick", effort="high", strict=True)
+    req = client.ChatRequest(
+        "openai/gpt-6.2-sol",
+        [{"role": "user", "content": "hi"}],
+        tools=[TOOL],
+        tool_choice="pick",
+        effort="high",
+        strict=True,
+    )
     http = client.build(doc, req)
     assert http.url.endswith("/chat/completions") and http.credential_env == "OPENAI_API_KEY"
     assert http.body["reasoning_effort"] == "high"
@@ -34,17 +48,28 @@ def test_openai_chat_request_maps_effort_and_tools(doc):
 
 
 def test_deepseek_strict_uses_beta_url_and_effort_levels(doc):
-    req = client.ChatRequest("deepseek/deepseek-v4-pro", [{"role": "user", "content": "hi"}], tools=[TOOL],
-                             effort="medium", strict=True, temperature=0.2)
+    req = client.ChatRequest(
+        "deepseek/deepseek-v4-pro",
+        [{"role": "user", "content": "hi"}],
+        tools=[TOOL],
+        effort="medium",
+        strict=True,
+        temperature=0.2,
+    )
     http = client.build(doc, req)
     assert "/beta" in http.url and http.body["reasoning_effort"] == "high"
     assert "temperature" not in http.body and any(d.startswith("temperature:") for d in http.dropped)
 
 
 def test_anthropic_messages_shape_and_unmapped_effort(doc):
-    req = client.ChatRequest("anthropic/claude-sonnet-5-5", [{"role": "system", "content": "be brief"},
-                                                           {"role": "user", "content": "hi"}],
-                             tools=[TOOL], tool_choice="required", effort="low", temperature=0.5)
+    req = client.ChatRequest(
+        "anthropic/claude-sonnet-5-5",
+        [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}],
+        tools=[TOOL],
+        tool_choice="required",
+        effort="low",
+        temperature=0.5,
+    )
     http = client.build(doc, req)
     assert http.url.endswith("/v1/messages") and http.body["system"] == "be brief"
     assert http.body["tools"][0]["input_schema"] == TOOL["parameters"] and http.body["tool_choice"] == {"type": "any"}
@@ -52,13 +77,32 @@ def test_anthropic_messages_shape_and_unmapped_effort(doc):
 
 
 def test_parse_both_protocols():
-    oa = client.parse("openai-chat", {"model": "m", "choices": [{"message": {"content": "ok", "tool_calls": [
-        {"function": {"name": "pick", "arguments": "{\"id\": \"x\"}"}}]}}]})
+    oa = client.parse(
+        "openai-chat",
+        {
+            "model": "m",
+            "choices": [
+                {
+                    "message": {
+                        "content": "ok",
+                        "tool_calls": [{"function": {"name": "pick", "arguments": "{\"id\": \"x\"}"}}],
+                    }
+                }
+            ],
+        },
+    )
     assert oa["tool_calls"][0]["arguments"] == {"id": "x"} and oa["model_served"] == "m"
-    bad = client.parse("openai-chat", {"choices": [{"message": {"tool_calls": [{"function": {"name": "p", "arguments": "{"}}]}}]})
+    bad = client.parse(
+        "openai-chat", {"choices": [{"message": {"tool_calls": [{"function": {"name": "p", "arguments": "{"}}]}}]}
+    )
     assert bad["tool_calls"][0]["arguments"] is None
-    an = client.parse("anthropic-messages", {"model": "c", "content": [{"type": "text", "text": "a"},
-                                                                       {"type": "tool_use", "name": "pick", "input": {"id": "y"}}]})
+    an = client.parse(
+        "anthropic-messages",
+        {
+            "model": "c",
+            "content": [{"type": "text", "text": "a"}, {"type": "tool_use", "name": "pick", "input": {"id": "y"}}],
+        },
+    )
     assert an["text"] == "a" and an["tool_calls"][0]["arguments"] == {"id": "y"}
 
 
@@ -71,8 +115,11 @@ def test_cassette_records_without_headers_and_replays(doc, tmp_path):
     assert "authorization" not in stored.lower() and "headers" not in json.loads(stored.splitlines()[0])
     assert client.send(http, client.FakeModel([]), cassette=client.Cassette(tmp_path / "c.jsonl"))["model"] == "gpt"
     with pytest.raises(client.CassetteMiss):
-        client.send(client.build(doc, client.ChatRequest("openai/gpt-6.2-sol", [{"role": "user", "content": "other"}])),
-                    fake, cassette=client.Cassette(tmp_path / "c.jsonl"))
+        client.send(
+            client.build(doc, client.ChatRequest("openai/gpt-6.2-sol", [{"role": "user", "content": "other"}])),
+            fake,
+            cassette=client.Cassette(tmp_path / "c.jsonl"),
+        )
 
 
 def test_live_send_requires_credential_by_name(doc):

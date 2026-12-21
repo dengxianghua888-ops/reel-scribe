@@ -14,17 +14,34 @@ SPEC.loader.exec_module(m)
 
 
 def row():
-    return {"id": "a", "text": "Hello 世界", "start_frame": 0, "end_frame": 24,
-            "declared_start_sec": 0, "declared_end_sec": 1,
-            "start_delta_sec": 0, "end_delta_sec": 0}
+    return {
+        "id": "a",
+        "text": "Hello 世界",
+        "start_frame": 0,
+        "end_frame": 24,
+        "declared_start_sec": 0,
+        "declared_end_sec": 1,
+        "start_delta_sec": 0,
+        "end_delta_sec": 0,
+    }
 
 
 def snap():
-    return {"scene": {"volume": 1}, "strips": [
-        {"name": "caption", "type": "TEXT", "custom": {"recap_caption_id": "a"},
-         "text": "Hello 世界", "frame_final_start": 1, "frame_final_end": 25,
-         "font": {"sha256": "fixed"}},
-        {"name": "movie", "type": "MOVIE", "custom": {}, "gain": 1}]}
+    return {
+        "scene": {"volume": 1},
+        "strips": [
+            {
+                "name": "caption",
+                "type": "TEXT",
+                "custom": {"recap_caption_id": "a"},
+                "text": "Hello 世界",
+                "frame_final_start": 1,
+                "frame_final_end": 25,
+                "font": {"sha256": "fixed"},
+            },
+            {"name": "movie", "type": "MOVIE", "custom": {}, "gain": 1},
+        ],
+    }
 
 
 def test_identity_and_text_only():
@@ -32,8 +49,7 @@ def test_identity_and_text_only():
     assert m.compare(base, copy.deepcopy(base), [row()]) == []
     edited = copy.deepcopy(base)
     edited["strips"][0]["text"] = "你好世界"
-    assert m.compare(base, edited, [row()]) == [
-        {"id": "a", "before": "Hello 世界", "after": "你好世界"}]
+    assert m.compare(base, edited, [row()]) == [{"id": "a", "before": "Hello 世界", "after": "你好世界"}]
     assert edited["strips"][0]["text"] == "你好世界"
 
 
@@ -51,9 +67,9 @@ def test_reject_non_text_changes(change):
     elif change == "font":
         edited["strips"][0]["font"]["sha256"] = "changed"
     elif change == "video":
-        edited["strips"][1]["gain"] = .9
+        edited["strips"][1]["gain"] = 0.9
     elif change == "scene":
-        edited["scene"]["volume"] = .9
+        edited["scene"]["volume"] = 0.9
     else:
         edited["strips"][0]["text"] = " \n"
     with pytest.raises(ValueError):
@@ -69,7 +85,7 @@ def test_bad_text(value):
 def test_map_and_half_up():
     r = row()
     assert m.validate_map({"rows": [r]}, 24, 24) == [r]
-    r.update(declared_start_sec=.0625, start_frame=2, start_delta_sec=1/12-.0625)
+    r.update(declared_start_sec=0.0625, start_frame=2, start_delta_sec=1 / 12 - 0.0625)
     m.validate_map({"rows": [r]}, 24, 24)
     r["start_frame"] = 1
     with pytest.raises(ValueError, match="QUANTIZATION_MISMATCH"):
@@ -91,7 +107,7 @@ def test_bad_map(change):
     elif change == "empty":
         rows = []
     elif change == "delta":
-        r["end_delta_sec"] = .02
+        r["end_delta_sec"] = 0.02
     elif change == "overflow":
         r["end_frame"] = 25
     else:

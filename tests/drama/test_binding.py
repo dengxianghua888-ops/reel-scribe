@@ -1,4 +1,5 @@
 """Real SQLite and generated test-video integration; not artistic acceptance."""
+
 import copy
 import json
 import os
@@ -37,15 +38,43 @@ def work(tmp_path):
     assert ffmpeg and ffprobe, 'Work integration needs media tools; no false skip/pass.'
     tools = runtime.Tools(ffmpeg, ffprobe)
     media = tmp_path / 'test-video.mp4'
-    subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-n', '-f', 'lavfi',
-                    '-i', 'color=c=red:s=64x64:r=25:d=0.4', '-c:v', 'libx264',
-                    '-pix_fmt', 'yuv420p', str(media)], check=True)
-    document = {'schema': 'work-document/1', 'plan': {
-        'schema': 'execution-plan/1', 'fps': '25', 'width': 64, 'height': 64,
-        'fit': 'contain', 'sources': {'source': {'path': str(media), 'sha256': runtime.sha256(media)}},
-        'clips': [{'id': 'clip', 'source_id': 'source', 'start': 0, 'end': 0.4, 'gain_db': 0}]},
-        'captions': {}, 'caption_style': None, 'audio_tracks': {}, 'style_bindings': {},
-        'notes': {'manual_note': 'Must survive'}, 'visual_layers': {}}
+    subprocess.run(
+        [
+            ffmpeg,
+            '-nostdin',
+            '-v',
+            'error',
+            '-n',
+            '-f',
+            'lavfi',
+            '-i',
+            'color=c=red:s=64x64:r=25:d=0.4',
+            '-c:v',
+            'libx264',
+            '-pix_fmt',
+            'yuv420p',
+            str(media),
+        ],
+        check=True,
+    )
+    document = {
+        'schema': 'work-document/1',
+        'plan': {
+            'schema': 'execution-plan/1',
+            'fps': '25',
+            'width': 64,
+            'height': 64,
+            'fit': 'contain',
+            'sources': {'source': {'path': str(media), 'sha256': runtime.sha256(media)}},
+            'clips': [{'id': 'clip', 'source_id': 'source', 'start': 0, 'end': 0.4, 'gain_db': 0}],
+        },
+        'captions': {},
+        'caption_style': None,
+        'audio_tracks': {},
+        'style_bindings': {},
+        'notes': {'manual_note': 'Must survive'},
+        'visual_layers': {},
+    }
     store = tmp_path / 'work.sqlite3'
     counter = 0
 
@@ -54,29 +83,52 @@ def work(tmp_path):
         counter += 1
         output = tmp_path / ('operation-' + str(counter))
         output.mkdir()
-        return work_ops.work_version({'operation': 'work-version', 'action': action,
-                                     'store': str(store), **kwargs}, output, tools)
+        return work_ops.work_version(
+            {'operation': 'work-version', 'action': action, 'store': str(store), **kwargs}, output, tools
+        )
+
     state = call('init', work_id='drama-fixture', document=document, author='agent', message='Test fixture')
     return {'store': store, 'document': document, 'call': call, 'state': state, 'tools': tools}
 
 
 def scope():
-    return {'clip_ids': [], 'source_ids': [], 'caption_ids': [], 'audio_ids': [],
-            'style_keys': [], 'note_keys': ['drama_domain_ref'], 'output_fields': [],
-            'caption_style': False, 'freeze_positions': ['clip'], 'freeze_duration': True}
+    return {
+        'clip_ids': [],
+        'source_ids': [],
+        'caption_ids': [],
+        'audio_ids': [],
+        'style_keys': [],
+        'note_keys': ['drama_domain_ref'],
+        'output_fields': [],
+        'caption_style': False,
+        'freeze_positions': ['clip'],
+        'freeze_duration': True,
+    }
 
 
 def candidate(tmp_path, state, reference, name='candidate.json', doc=None, allowed=None):
     document = copy.deepcopy(doc or state['document'])
     document['notes']['drama_domain_ref'] = reference
-    return write(tmp_path / name, {'schema': 'work-candidate/1', 'base_version': state['version'],
-        'base_document_sha256': state['document_sha256'], 'document': document, 'scope': allowed or scope()})
+    return write(
+        tmp_path / name,
+        {
+            'schema': 'work-candidate/1',
+            'base_version': state['version'],
+            'base_document_sha256': state['document_sha256'],
+            'document': document,
+            'scope': allowed or scope(),
+        },
+    )
 
 
 def commit(work, path, state=None):
-    return work['call']('commit', expected_version=(state or work['state'])['version'],
-                        candidate={'path': str(path), 'sha256': runtime.sha256(path)},
-                        author='agent', message='Attach domain fixture')
+    return work['call'](
+        'commit',
+        expected_version=(state or work['state'])['version'],
+        candidate={'path': str(path), 'sha256': runtime.sha256(path)},
+        author='agent',
+        message='Attach domain fixture',
+    )
 
 
 def prepared(work, package):
@@ -106,11 +158,21 @@ def test_prepare_commit_read_restore_preserves_media_and_authority(work, package
     assert read['version'] == adopted['version']
     assert read['drama_attachment_validation']['status'] == 'PASS'
     assert read['drama_attachment_validation']['media_review'] == 'NOT_RUN'
-    restored = work['call']('restore', expected_version=read['version'], target_sequence=1,
-                           author='agent', message='Restore original fixture')
+    restored = work['call'](
+        'restore',
+        expected_version=read['version'],
+        target_sequence=1,
+        author='agent',
+        message='Restore original fixture',
+    )
     assert restored['document'] == work['document']
-    again = work['call']('restore', expected_version=restored['version'], target_sequence=2,
-                        author='agent', message='Restore verified attachment')
+    again = work['call'](
+        'restore',
+        expected_version=restored['version'],
+        target_sequence=2,
+        author='agent',
+        message='Restore verified attachment',
+    )
     assert again['document'] == adopted['document']
 
 
@@ -134,6 +196,7 @@ def test_tamper_during_domain_check_caught_at_append_boundary(work, package, tmp
         victim = Path(report['checked_files'][1]['path'])
         victim.write_bytes(victim.read_bytes() + b' ')
         return report
+
     monkeypatch.setattr(binding, 'validate_work_attachment', change_after_check)
     with pytest.raises(runtime.ContractError, match='DRAMA_IDENTITY_CHANGED'):
         commit(work, path)
@@ -159,7 +222,8 @@ def test_unchanged_ref_does_not_require_old_base_to_equal_new_head(work, package
     adopted = commit(work, candidate(tmp_path, work['state'], receipt['reference']))
     doc = copy.deepcopy(adopted['document'])
     doc['notes']['manual_note'] = 'New human note'
-    allowed = scope(); allowed['note_keys'] = ['manual_note']
+    allowed = scope()
+    allowed['note_keys'] = ['manual_note']
     path = candidate(tmp_path, adopted, receipt['reference'], 'note.json', doc, allowed)
     result = commit(work, path, adopted)
     assert result['document']['notes']['manual_note'] == 'New human note'
@@ -177,7 +241,8 @@ def test_scope_cannot_hide_actual_media_edit(work, package, tmp_path):
 
 def test_domain_ref_outside_scope_rejected(work, package, tmp_path):
     receipt = prepared(work, package)
-    allowed = scope(); allowed['note_keys'] = []
+    allowed = scope()
+    allowed['note_keys'] = []
     path = candidate(tmp_path, work['state'], receipt['reference'], allowed=allowed)
     with pytest.raises(runtime.ContractError, match='OUTSIDE_SCOPE: notes'):
         commit(work, path)
@@ -191,8 +256,13 @@ def test_read_reports_corrupt_attachment_and_restore_rejects(work, package, tmp_
     assert read['version'] == adopted['version']
     assert read['drama_attachment_validation']['status'] == 'FAIL'
     with pytest.raises(runtime.ContractError, match='DRAMA_IDENTITY_CHANGED'):
-        work['call']('restore', expected_version=read['version'], target_sequence=2,
-                     author='agent', message='Cannot certify corrupted historical attachment')
+        work['call'](
+            'restore',
+            expected_version=read['version'],
+            target_sequence=2,
+            author='agent',
+            message='Cannot certify corrupted historical attachment',
+        )
 
 
 @pytest.mark.parametrize('mutation', ['traversal', 'duplicate', 'self', 'symlink'])
@@ -207,7 +277,8 @@ def test_malformed_package_paths_rejected(package, mutation):
     else:
         item = package.parent / manifest['members'][0]['path']
         other = item.with_suffix('.original')
-        item.rename(other); item.symlink_to(other)
+        item.rename(other)
+        item.symlink_to(other)
     write(package, manifest)
     with pytest.raises(binding.DramaBindingError):
         binding.verify_package(package)
@@ -233,7 +304,14 @@ def test_changed_content_with_fresh_hash_still_requires_domain_validation(packag
 
 def test_cli_emits_exclusive_versioned_receipt(package, tmp_path):
     output = tmp_path / 'result.json'
-    command = [sys.executable, str(ROOT / 'scripts/drama_tools.py'), 'verify-package', str(package), '--output', str(output)]
+    command = [
+        sys.executable,
+        str(ROOT / 'scripts/drama_tools.py'),
+        'verify-package',
+        str(package),
+        '--output',
+        str(output),
+    ]
     result = subprocess.run(command, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert json.loads(output.read_text())['host_adoption'] == 'NOT_RUN'
@@ -281,16 +359,26 @@ def test_optional_null_event_basis_does_not_crash_binding(package):
 
 def test_variant_inherits_checked_drama_without_mutating_parent(work, package, tmp_path):
     import batch_ops
+
     receipt = prepared(work, package)
     adopted = commit(work, candidate(tmp_path, work['state'], receipt['reference']))
     child_candidate = candidate(tmp_path, adopted, receipt['reference'], 'variant.json')
     output = tmp_path / 'variant-operation'
     output.mkdir()
-    result = batch_ops.variant_create({
-        'operation': 'work-variant-create', 'parent_store': str(work['store']),
-        'expected_parent_version': adopted['version'], 'target_store': str(tmp_path / 'variant.sqlite3'),
-        'variant_id': 'variant-test', 'candidate': {'path': str(child_candidate), 'sha256': runtime.sha256(child_candidate)},
-        'message': 'Create separate test variant', 'author': 'agent'}, output, work['tools'])
+    result = batch_ops.variant_create(
+        {
+            'operation': 'work-variant-create',
+            'parent_store': str(work['store']),
+            'expected_parent_version': adopted['version'],
+            'target_store': str(tmp_path / 'variant.sqlite3'),
+            'variant_id': 'variant-test',
+            'candidate': {'path': str(child_candidate), 'sha256': runtime.sha256(child_candidate)},
+            'message': 'Create separate test variant',
+            'author': 'agent',
+        },
+        output,
+        work['tools'],
+    )
     assert result['parent_current_at_finish'] is True
     assert result['variant']['document']['notes']['drama_domain_ref'] == receipt['reference']
     assert result['variant']['drama_attachment_validation']['status'] == 'PASS'
@@ -301,11 +389,22 @@ def test_fabricated_init_inheritance_cannot_bypass_parent_version(work, package,
     receipt = prepared(work, package)
     document = copy.deepcopy(work['document'])
     document['notes']['drama_domain_ref'] = receipt['reference']
-    output = tmp_path / 'bad-inheritance'; output.mkdir()
+    output = tmp_path / 'bad-inheritance'
+    output.mkdir()
     target = tmp_path / 'should-not-exist.sqlite3'
     with pytest.raises(runtime.ContractError, match='DRAMA_PARENT_VERSION_CONFLICT'):
-        work_ops.work_version({'operation':'work-version', 'action':'init', 'store':str(target),
-            'work_id':'bad-child', 'document':document, 'message':'Test', 'author':'agent',
-            'drama_inheritance':{'store':str(work['store']), 'expected_version':'made-up-version'}},
-            output, work['tools'])
+        work_ops.work_version(
+            {
+                'operation': 'work-version',
+                'action': 'init',
+                'store': str(target),
+                'work_id': 'bad-child',
+                'document': document,
+                'message': 'Test',
+                'author': 'agent',
+                'drama_inheritance': {'store': str(work['store']), 'expected_version': 'made-up-version'},
+            },
+            output,
+            work['tools'],
+        )
     assert not target.exists()

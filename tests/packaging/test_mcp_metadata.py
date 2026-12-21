@@ -1,4 +1,5 @@
 """MCP declarations and real local effects; external sending uses a fake client."""
+
 import hashlib
 import importlib.util
 import json
@@ -22,18 +23,24 @@ HINTS = {
 
 
 def snapshot(root):
-    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in root.rglob('*') if p.is_file()}
+    return {
+        str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file()
+    }
 
 
 class MCPMetadataTests(unittest.TestCase):
     def exchange(self, messages):
-        env = {k: v for k, v in os.environ.items()
-               if not k.startswith('EDITING_') and k != 'DEEPSEEK_API_KEY'}
+        env = {k: v for k, v in os.environ.items() if not k.startswith('EDITING_') and k != 'DEEPSEEK_API_KEY'}
         env['PYTHONDONTWRITEBYTECODE'] = '1'
-        result = subprocess.run([sys.executable, str(ROOT / 'scripts/mcp_server.py')],
-                                input=''.join(json.dumps(m) + '\n' for m in messages),
-                                text=True, capture_output=True, env=env, timeout=60, check=True)
+        result = subprocess.run(
+            [sys.executable, str(ROOT / 'scripts/mcp_server.py')],
+            input=''.join(json.dumps(m) + '\n' for m in messages),
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=60,
+            check=True,
+        )
         return [json.loads(line) for line in result.stdout.splitlines()]
 
     def test_tools_list_explicit_boolean_hints_on_wire(self):
@@ -49,15 +56,24 @@ class MCPMetadataTests(unittest.TestCase):
             folder = Path(raw)
             font = folder / 'font.ttf'
             font.write_bytes(b'diagnostic binding only')
-            arguments = {'ffmpeg': str(folder / 'missing-ffmpeg'),
-                         'ffprobe': str(folder / 'missing-ffprobe'),
-                         'bindings': {'font': {'path': str(font), 'sha256': hashlib.sha256(font.read_bytes()).hexdigest()}}}
+            arguments = {
+                'ffmpeg': str(folder / 'missing-ffmpeg'),
+                'ffprobe': str(folder / 'missing-ffprobe'),
+                'bindings': {'font': {'path': str(font), 'sha256': hashlib.sha256(font.read_bytes()).hexdigest()}},
+            }
             before = snapshot(folder)
-            messages = [{'jsonrpc': '2.0', 'id': i, 'method': 'tools/call',
-                         'params': {'name': name, 'arguments': args}}
-                        for i, (name, args) in enumerate([
-                            ('list_skills', {}), ('diagnose_installation', arguments),
-                            ('list_skills', {}), ('diagnose_installation', arguments)], 1)]
+            messages = [
+                {'jsonrpc': '2.0', 'id': i, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}}
+                for i, (name, args) in enumerate(
+                    [
+                        ('list_skills', {}),
+                        ('diagnose_installation', arguments),
+                        ('list_skills', {}),
+                        ('diagnose_installation', arguments),
+                    ],
+                    1,
+                )
+            ]
             rows = self.exchange(messages)
             self.assertTrue(all(not r['result']['isError'] for r in rows))
             self.assertEqual(rows[0]['result'], rows[2]['result'])
@@ -72,8 +88,14 @@ class MCPMetadataTests(unittest.TestCase):
             work.mkdir()
             os.environ['EDITING_SKILL_WORK_ROOT'] = str(work)
             ledger = folder / 'provider.sqlite'
-            request = {'operation': 'model-text-deepseek', 'action': 'budget-create',
-                       'store': str(ledger), 'budget_key': 'test', 'currency': 'USD', 'limit_micros': 100}
+            request = {
+                'operation': 'model-text-deepseek',
+                'action': 'budget-create',
+                'store': str(ledger),
+                'budget_key': 'test',
+                'currency': 'USD',
+                'limit_micros': 100,
+            }
             args = {'request': request, 'work_dir': str(work / 'first')}
             result = server.call_tool('run_operation', args)
             self.assertEqual(result['status'], 'SUCCEEDED')
@@ -93,17 +115,31 @@ class MCPMetadataTests(unittest.TestCase):
             try:
                 from deepseek_text import DeepSeekCallStore
                 from deepseek_dispatch import DeepSeekTextClient
+
                 store = DeepSeekCallStore(ledger)
-                call = store.prepare('intent', {'model': 'test', 'messages': [{'role': 'user', 'content': 'synthetic'}],
-                                               'max_tokens': 1}, 'test', 1)
+                call = store.prepare(
+                    'intent',
+                    {'model': 'test', 'messages': [{'role': 'user', 'content': 'synthetic'}], 'max_tokens': 1},
+                    'test',
+                    1,
+                )
                 before_send = ledger.read_bytes()
                 with patch('deepseek_dispatch.DeepSeekTextClient', autospec=DeepSeekTextClient) as client:
                     client.return_value.provider_id = 'deepseek'
                     client.return_value.base_url = 'https://api.deepseek.com'
                     client.return_value.send.return_value = {'choices': [], 'usage': {}}
-                    sent = server.call_tool('run_operation', {'request': {'operation': 'model-text-deepseek',
-                        'action': 'send-once', 'store': str(ledger), 'call_id': call['call_id']},
-                        'work_dir': str(work / 'send')})
+                    sent = server.call_tool(
+                        'run_operation',
+                        {
+                            'request': {
+                                'operation': 'model-text-deepseek',
+                                'action': 'send-once',
+                                'store': str(ledger),
+                                'call_id': call['call_id'],
+                            },
+                            'work_dir': str(work / 'send'),
+                        },
+                    )
                     self.assertEqual(sent['status'], 'SUCCEEDED', sent)
                     client.return_value.send.assert_called_once()
                 self.assertNotEqual(ledger.read_bytes(), before_send)
@@ -121,7 +157,10 @@ class MCPMetadataTests(unittest.TestCase):
             (occupied / 'manual.txt').write_text('preserve')
             before = snapshot(folder)
             for target in (work, occupied, folder / 'outside'):
-                with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'NEW_WORK_DIR_UNDER_CONFIGURED_ROOT_REQUIRED'):
+                with (
+                    self.subTest(target=target),
+                    self.assertRaisesRegex(ValueError, 'NEW_WORK_DIR_UNDER_CONFIGURED_ROOT_REQUIRED'),
+                ):
                     server.call_tool('run_operation', {'request': {'operation': 'invalid'}, 'work_dir': str(target)})
             self.assertEqual(snapshot(folder), before)
 

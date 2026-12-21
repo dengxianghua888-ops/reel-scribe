@@ -1,4 +1,5 @@
 """Session intent stack (roadmap batch 1.3): answers, corrections, relative changes, references."""
+
 import pytest
 
 from harness.evals.materials import archetype
@@ -22,14 +23,17 @@ def say(stack, utterance, deliver=False, material=None):
     return spec
 
 
-@pytest.mark.parametrize("text, corrected, rest, mention", [
-    ("不对,是第3段", True, "第3段", None),
-    ("不是第2段,是第4段", True, "第4段", "第2段"),
-    ("不对,不是访谈,是单人口播", True, "单人口播", "访谈"),
-    ("我要的是加英文字幕", True, "加英文字幕", None),
-    ("第2段调大3dB", False, "第2段调大3dB", None),
-    ("不要配乐", False, "不要配乐", None),
-])
+@pytest.mark.parametrize(
+    "text, corrected, rest, mention",
+    [
+        ("不对,是第3段", True, "第3段", None),
+        ("不是第2段,是第4段", True, "第4段", "第2段"),
+        ("不对,不是访谈,是单人口播", True, "单人口播", "访谈"),
+        ("我要的是加英文字幕", True, "加英文字幕", None),
+        ("第2段调大3dB", False, "第2段调大3dB", None),
+        ("不要配乐", False, "不要配乐", None),
+    ],
+)
 def test_split_correction(text, corrected, rest, mention):
     assert session.split_correction(text) == (corrected, rest, mention)
 
@@ -130,7 +134,10 @@ def test_version_references(stack):
     assert say(stack, "刚才那版第一段降3分贝")["session"]["base_turn"] == 1
     spec = say(stack, "在第1版基础上把第一段降3分贝")
     assert spec["session"]["base_turn"] == 0 and spec["intents"][0]["params"]["segment"] == {
-        "index": 1, "noun": "段", "track": None}
+        "index": 1,
+        "noun": "段",
+        "track": None,
+    }
 
 
 def test_relative_without_history_still_asks(stack):

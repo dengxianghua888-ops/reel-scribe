@@ -1,4 +1,5 @@
 """SQLite binding and synthetic-clock policy regressions, not media acceptance."""
+
 import copy
 import json
 import sys
@@ -25,11 +26,16 @@ def variant(tmp_path):
         candidate = contracts.work_candidate(work, doc, 'candidate', contracts.scope(notes=['manual-note']))
         output = tmp_path / 'output'
         output.mkdir()
-        request = {'operation': 'work-variant-create', 'parent_store': str(work['store']),
-                   'expected_parent_version': work['state']['version'],
-                   'target_store': str(tmp_path / 'variant.sqlite'), 'variant_id': 'child',
-                   'candidate': {'path': str(candidate), 'sha256': fixtures.digest(candidate)},
-                   'message': 'Exact candidate', 'author': 'agent'}
+        request = {
+            'operation': 'work-variant-create',
+            'parent_store': str(work['store']),
+            'expected_parent_version': work['state']['version'],
+            'target_store': str(tmp_path / 'variant.sqlite'),
+            'variant_id': 'child',
+            'candidate': {'path': str(candidate), 'sha256': fixtures.digest(candidate)},
+            'message': 'Exact candidate',
+            'author': 'agent',
+        }
         yield work, candidate, request, output
     finally:
         contracts.doCleanups()
@@ -93,13 +99,22 @@ def test_alias_cannot_bypass_source_reuse_policy(tmp_path, alias, allow, overlap
     elif alias == 'copied-bytes':
         other = tmp_path / 'copy.bin'
         other.write_bytes(source.read_bytes())
-    plan = {'schema': 'execution-plan/1', 'fps': 25, 'width': 16, 'height': 16,
-            'fit': 'contain', 'allow_source_reuse': allow,
-            'sources': {'A': {'path': str(source), 'sha256': fixtures.digest(source)},
-                        'B': {'path': str(other), 'sha256': fixtures.digest(other)}},
-            'clips': [{'id': 'a', 'source_id': 'A', 'start': 0, 'end': .5, 'gain_db': 0},
-                      {'id': 'b', 'source_id': 'B', 'start': .25 if overlap else .5,
-                       'end': 1, 'gain_db': 0}]}
+    plan = {
+        'schema': 'execution-plan/1',
+        'fps': 25,
+        'width': 16,
+        'height': 16,
+        'fit': 'contain',
+        'allow_source_reuse': allow,
+        'sources': {
+            'A': {'path': str(source), 'sha256': fixtures.digest(source)},
+            'B': {'path': str(other), 'sha256': fixtures.digest(other)},
+        },
+        'clips': [
+            {'id': 'a', 'source_id': 'A', 'start': 0, 'end': 0.5, 'gain_db': 0},
+            {'id': 'b', 'source_id': 'B', 'start': 0.25 if overlap else 0.5, 'end': 1, 'gain_db': 0},
+        ],
+    }
     if overlap and not allow:
         with pytest.raises(ValueError, match='SOURCE_REUSE_NOT_AUTHORIZED'):
             fixtures.editing_runtime.normalize_plan(plan, fixtures.SyntheticMediaTools())

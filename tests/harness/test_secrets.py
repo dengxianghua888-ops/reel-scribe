@@ -1,4 +1,5 @@
 """Credentials are looked up by name, masked everywhere and never serialised."""
+
 import pickle
 
 import pytest
@@ -26,6 +27,8 @@ def test_missing_blank_and_invalid_names():
 
 def test_presence_reports_names_only_and_headers_are_redacted():
     assert secrets.presence(["DEEPSEEK_API_KEY", "OPENAI_API_KEY"], {"DEEPSEEK_API_KEY": "x"}) == {
-        "DEEPSEEK_API_KEY": True, "OPENAI_API_KEY": False}
+        "DEEPSEEK_API_KEY": True,
+        "OPENAI_API_KEY": False,
+    }
     red = secrets.redact_headers({"Authorization": "Bearer abc", "x-api-key": "k", "content-type": "application/json"})
     assert "abc" not in str(red) and "k" != red["x-api-key"] and red["content-type"] == "application/json"

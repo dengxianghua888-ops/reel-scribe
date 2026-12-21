@@ -1,4 +1,5 @@
 """R0 normalisation and R1 hard rules on hand-written examples (not the generated eval set)."""
+
 import pytest
 
 from harness.intent import normalize as nz
@@ -18,15 +19,22 @@ def test_normalize_units_numerals_and_english():
 def test_fast_path_single_and_multi_clause():
     r = rules.apply("第二段BGM降三分贝", work_exists=True)
     assert r["delivery_mode"] == "REVISION"
-    assert r["fast_path"] == [{"atomic": "timeline-patch", "rule": "op.gain",
-                               "params": {"gain_db": -3.0, "segment": {"index": 2, "noun": "段", "track": "music"}}}]
+    assert r["fast_path"] == [
+        {
+            "atomic": "timeline-patch",
+            "rule": "op.gain",
+            "params": {"gain_db": -3.0, "segment": {"index": 2, "noun": "段", "track": "music"}},
+        }
+    ]
     multi = rules.apply("第二段BGM降3dB，再改成1.5倍速", work_exists=True)["fast_path"]
     assert [op["params"]["segment"]["index"] for op in multi] == [2, 2]
     audio = rules.apply("提取1:05到2分10秒的音频，16k，单声道", materials=1)["fast_path"][0]["params"]
     assert audio == {"start": 65, "end": 130, "sample_rate": 16000, "channels": 1}
 
 
-@pytest.mark.parametrize("text", ["口播里说错的地方剪掉，另外第二段BGM降3dB", "第二段节奏太拖了，降3dB", "把精彩的部分截图"])
+@pytest.mark.parametrize(
+    "text", ["口播里说错的地方剪掉，另外第二段BGM降3dB", "第二段节奏太拖了，降3dB", "把精彩的部分截图"]
+)
 def test_no_fast_path_when_judgment_or_incomplete(text):
     r = rules.apply(text, work_exists=True, materials=1)
     assert r["fast_path"] is None

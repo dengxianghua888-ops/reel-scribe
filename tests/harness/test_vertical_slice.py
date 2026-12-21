@@ -4,6 +4,7 @@ The end-to-end cases use the deterministic synthetic fixture and the scripted ag
 program around a model: planning, execution, gates, report honesty and trace linking. They do not
 say anything about how a real edit looks or sounds.
 """
+
 import copy
 import importlib.util
 import json
@@ -23,26 +24,48 @@ FFMPEG = os.environ.get("EDITING_FFMPEG") or shutil.which("ffmpeg")
 needs_media = pytest.mark.skipif(not FFMPEG, reason="FFmpeg not installed")
 # Local revision runs the A5 content checks (batch 5), which read pictures and sound with numpy and
 # caption masks with Pillow; without them the A5 node refuses and the attempt fails closed.
-needs_analysis = pytest.mark.skipif(any(importlib.util.find_spec(m) is None for m in ("numpy", "PIL")),
-                                    reason="local revision runs A5 content checks: needs numpy and Pillow")
+needs_analysis = pytest.mark.skipif(
+    any(importlib.util.find_spec(m) is None for m in ("numpy", "PIL")),
+    reason="local revision runs A5 content checks: needs numpy and Pillow",
+)
 
 
 def document():
     src = {name: {"path": f"/fixture/{name}.mkv", "sha256": "0" * 64} for name in "abc"}
-    return {"schema": "work-document/1",
-            "plan": {"schema": "execution-plan/1", "fps": "25", "width": 160, "height": 90, "fit": "contain", "sources": src,
-                     "clips": [{"id": c, "source_id": c, "start": 0, "end": 2, "gain_db": 0} for c in "abc"]},
-            "captions": {f"cap-{c}": {"clip_id": c, "start": 0.3, "end": 1.0, "text": "x"} for c in "abc"},
-            "caption_style": None,
-            "audio_tracks": {"music": {"source": {"path": "/fixture/music.wav", "sha256": "1" * 64}, "start": 0, "end": 5,
-                                       "anchor_clip_id": "a", "offset": 0, "gain_db": 0}},
-            "style_bindings": {}, "notes": {}}
+    return {
+        "schema": "work-document/1",
+        "plan": {
+            "schema": "execution-plan/1",
+            "fps": "25",
+            "width": 160,
+            "height": 90,
+            "fit": "contain",
+            "sources": src,
+            "clips": [{"id": c, "source_id": c, "start": 0, "end": 2, "gain_db": 0} for c in "abc"],
+        },
+        "captions": {f"cap-{c}": {"clip_id": c, "start": 0.3, "end": 1.0, "text": "x"} for c in "abc"},
+        "caption_style": None,
+        "audio_tracks": {
+            "music": {
+                "source": {"path": "/fixture/music.wav", "sha256": "1" * 64},
+                "start": 0,
+                "end": 5,
+                "anchor_clip_id": "a",
+                "offset": 0,
+                "gain_db": 0,
+            }
+        },
+        "style_bindings": {},
+        "notes": {},
+    }
 
 
 def work():
     doc = document()
-    return {"store": "/fixture/work.sqlite", "state": {"version": "f" * 64, "document_sha256": bridge.rt.fingerprint(doc),
-                                                      "document": doc}}
+    return {
+        "store": "/fixture/work.sqlite",
+        "state": {"version": "f" * 64, "document_sha256": bridge.rt.fingerprint(doc), "document": doc},
+    }
 
 
 def spec_for(utterance, *, with_work=True, brief=None):
@@ -50,24 +73,60 @@ def spec_for(utterance, *, with_work=True, brief=None):
 
 
 def material(name, kind="video"):
-    streams = [{"codec_type": "video", "width": 160, "height": 90, "color_primaries": "bt709", "color_transfer": "bt709",
-                "color_space": "bt709", "color_range": "tv"}, {"codec_type": "audio"}] if kind == "video" else []
-    return {"name": name, "ref": {"path": f"/fixture/{name}", "sha256": "2" * 64},
-            "probe": {"duration": 2.0, "streams": streams} if kind == "video" else None,
-            "receipts": [], **({"attachment": True} if kind == "lut" else {})}
+    streams = (
+        [
+            {
+                "codec_type": "video",
+                "width": 160,
+                "height": 90,
+                "color_primaries": "bt709",
+                "color_transfer": "bt709",
+                "color_space": "bt709",
+                "color_range": "tv",
+            },
+            {"codec_type": "audio"},
+        ]
+        if kind == "video"
+        else []
+    )
+    return {
+        "name": name,
+        "ref": {"path": f"/fixture/{name}", "sha256": "2" * 64},
+        "probe": {"duration": 2.0, "streams": streams} if kind == "video" else None,
+        "receipts": [],
+        **({"attachment": True} if kind == "lut" else {}),
+    }
 
 
-VIDEO_BRIEF = {"assets": [{"name": "clip.mkv", "kind": "video"}], "relations": {"multicam_groups": []}, "attachments": []}
+VIDEO_BRIEF = {
+    "assets": [{"name": "clip.mkv", "kind": "video"}],
+    "relations": {"multicam_groups": []},
+    "attachments": [],
+}
 
 
 # ---------------------------------------------------------------- compiler (no media)
+
 
 def test_fast_path_gain_compiles_to_the_work_spine_and_passes_static_checks():
     plan = plan_compile.compile_plan(spec_for("第二段降3dB"), trace_id="t-1", work=work())
     assert plan["template"] == "fast-path/timeline-patch" and bridge.plan_check.check(plan) == []
     ids = [n["id"] for n in plan["nodes"]]
-    assert ids == ["snapshot", "read_work", "render_base", "patch", "propose", "revise", "preview", "gate_constraints",
-                   "commit", "readback", "render_head", "gate_tech", "gate_readback"]
+    assert ids == [
+        "snapshot",
+        "read_work",
+        "render_base",
+        "patch",
+        "propose",
+        "revise",
+        "preview",
+        "gate_constraints",
+        "commit",
+        "readback",
+        "render_head",
+        "gate_tech",
+        "gate_readback",
+    ]
     patch = plan["nodes"][3]
     assert patch["params"]["changes"] == [{"clip_id": "b", "set": {"gain_db": -3.0}}]
     assert patch["params"]["expected_revision"] == bridge.rt.fingerprint(document()["plan"])
@@ -121,21 +180,29 @@ def test_frozen_objects_without_an_id_mapping_are_reported_not_guessed():
 
 def test_media_fast_paths_compile_with_their_gates():
     lut_spec = spec_for("给视频加上look.cube这个LUT", with_work=False, brief=VIDEO_BRIEF)
-    plan = plan_compile.compile_plan(lut_spec, trace_id="t", materials=[material("clip.mkv"), material("look.cube", "lut")])
+    plan = plan_compile.compile_plan(
+        lut_spec, trace_id="t", materials=[material("clip.mkv"), material("look.cube", "lut")]
+    )
     grade = next(n for n in plan["nodes"] if n["id"] == "grade")
     assert grade["role"] == "deliverable" and grade["params"]["input_color"]["basis"] == "verified-metadata"
     assert {a["field"] for a in plan["assumptions"]} == {"interpolation"}
     assert bridge.plan_check.check(plan) == []
-    frames = plan_compile.compile_plan(spec_for("截取0.5秒和1.5秒的画面", with_work=False, brief=VIDEO_BRIEF),
-                                       trace_id="t", materials=[material("clip.mkv")])
+    frames = plan_compile.compile_plan(
+        spec_for("截取0.5秒和1.5秒的画面", with_work=False, brief=VIDEO_BRIEF),
+        trace_id="t",
+        materials=[material("clip.mkv")],
+    )
     assert [n["gate"] for n in frames["nodes"] if n["kind"] == "gate"] == ["A2", "A3", "A4"]
 
 
-@pytest.mark.parametrize("utterance,kwargs,code", [
-    ("在1秒处截一帧", {"materials": []}, "PLAN_MATERIAL_REQUIRED"),
-    ("在1秒处截一帧", {"materials": [material("x.mkv"), material("y.mkv")]}, "PLAN_MATERIAL_AMBIGUOUS"),
-    ("给视频加上look.cube这个LUT", {"materials": [material("clip.mkv")]}, "PLAN_LUT_FILE_REQUIRED"),
-])
+@pytest.mark.parametrize(
+    "utterance,kwargs,code",
+    [
+        ("在1秒处截一帧", {"materials": []}, "PLAN_MATERIAL_REQUIRED"),
+        ("在1秒处截一帧", {"materials": [material("x.mkv"), material("y.mkv")]}, "PLAN_MATERIAL_AMBIGUOUS"),
+        ("给视频加上look.cube这个LUT", {"materials": [material("clip.mkv")]}, "PLAN_LUT_FILE_REQUIRED"),
+    ],
+)
 def test_missing_or_ambiguous_inputs_become_questions(utterance, kwargs, code):
     spec = spec_for(utterance, with_work=False, brief=VIDEO_BRIEF)
     with pytest.raises(plan_compile.CompileError) as info:
@@ -155,12 +222,15 @@ def test_segment_outside_the_work_and_blocking_questions_do_not_compile():
 
 
 def test_task_file_is_twenty_tasks_in_two_suites_of_ten():
-    tasks = vertical.load_tasks(Path(__file__).resolve().parents[2] / "evals" / "tasks" / "vertical-slice.json")["tasks"]
+    tasks = vertical.load_tasks(Path(__file__).resolve().parents[2] / "evals" / "tasks" / "vertical-slice.json")[
+        "tasks"
+    ]
     assert [t["suite"] for t in tasks].count("fast-path") == 10
     assert [t["suite"] for t in tasks].count("local-revision") == 10
 
 
 # ---------------------------------------------------------------- with media
+
 
 @pytest.fixture(scope="module")
 def fixture(tmp_path_factory):
@@ -176,12 +246,22 @@ def fixture(tmp_path_factory):
 @needs_media
 def test_material_brief_from_files_measures_with_receipts(fixture, tmp_path):
     media = fixture["media"]
-    brief, materials = material_files.from_files([media["clip.mkv"]["path"], media["music.wav"]["path"]], tmp_path,
-                                                 attachments=[media["look.cube"]["path"]])
+    brief, materials = material_files.from_files(
+        [media["clip.mkv"]["path"], media["music.wav"]["path"]], tmp_path, attachments=[media["look.cube"]["path"]]
+    )
     assert [a["name"] for a in brief["assets"]] == ["clip.mkv", "music.wav"]
     assert len(brief["measurement"]["receipts"]) == 4  # inspect + signal scan per media file
-    assert all(json.loads(Path(p).read_text(encoding="utf-8"))["status"] == "SUCCEEDED" for p in brief["measurement"]["receipts"])
-    assert materials[-1] == {"name": "look.cube", "ref": media["look.cube"], "probe": None, "receipts": [], "attachment": True}
+    assert all(
+        json.loads(Path(p).read_text(encoding="utf-8"))["status"] == "SUCCEEDED"
+        for p in brief["measurement"]["receipts"]
+    )
+    assert materials[-1] == {
+        "name": "look.cube",
+        "ref": media["look.cube"],
+        "probe": None,
+        "receipts": [],
+        "attachment": True,
+    }
     clip = materials[0]
     assert clip["probe"]["duration"] == pytest.approx(2.0, abs=0.05) and clip["signals"]["audio_rms_db"]
 
@@ -213,9 +293,13 @@ def test_local_revision_attempts_replay_identically(fixture, tmp_path):
     assert first["passed"] and second["passed"], (first, second)
     assert first["replay_digest"] == second["replay_digest"]
     assert first["calls"]["judgments"] == 2 and first["calls"]["model_calls"] == 0
-    same = vertical.picture_difference(tools, first["pictures"]["render_head.video"], second["pictures"]["render_head.video"])
+    same = vertical.picture_difference(
+        tools, first["pictures"]["render_head.video"], second["pictures"]["render_head.video"]
+    )
     assert same["within_tolerance"] and same["max_frame_mean_abs"] <= vertical.PICTURE_FRAME_MEAN_ABS_TOLERANCE
-    edited = vertical.picture_difference(tools, first["pictures"]["render_base.video"], first["pictures"]["render_head.video"])
+    edited = vertical.picture_difference(
+        tools, first["pictures"]["render_base.video"], first["pictures"]["render_head.video"]
+    )
     assert not edited["identical"] and not edited["within_tolerance"]  # clip b really changed picture
 
 

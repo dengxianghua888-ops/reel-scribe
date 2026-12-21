@@ -4,6 +4,7 @@ Cards stay semantic (summary, use_when, not_when ...). Which runtime operations 
 entry exposes, their effects, local requirements, contract and request fields are
 generated, so a card can never drift from the runtime.
 """
+
 import importlib.util
 import json
 from pathlib import Path
@@ -22,7 +23,9 @@ def _index_operations():
 
 
 def test_checked_in_index_is_fresh():
-    assert cards.render(cards.build_index()) == (ROOT / "registry" / "capability-index.json").read_text(encoding="utf-8")
+    assert cards.render(cards.build_index()) == (ROOT / "registry" / "capability-index.json").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_every_operation_appears_once_under_its_registry_entry():

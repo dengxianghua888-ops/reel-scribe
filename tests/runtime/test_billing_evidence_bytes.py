@@ -4,6 +4,7 @@ All three ledgers use real temporary SQLite files and synthetic clients. The
 controlled I/O interleaving replaces real evidence bytes after their first read;
 it does not replace hashing, JSON parsing, accounting, or database operations.
 """
+
 from contextlib import closing
 import hashlib
 import json
@@ -16,8 +17,14 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 from deepseek_text import DeepSeekCallStore, DeepSeekError
-from generation_tasks import (Conflict, GenerationError, GenerationStore,
-                              ProviderCapabilities, ProviderObservation, SubmissionAck)
+from generation_tasks import (
+    Conflict,
+    GenerationError,
+    GenerationStore,
+    ProviderCapabilities,
+    ProviderObservation,
+    SubmissionAck,
+)
 from model_text_generic import ModelTextError, TextCallStore, TextProfile
 
 
@@ -65,9 +72,16 @@ class BillingEvidenceBytesTests(unittest.TestCase):
         elif kind == 'generic-text':
             store = TextCallStore(path)
             store.budget_create('b', 'USD', limit)
-            profile = TextProfile.from_dict({'profile_id': 'offline', 'provider_id': 'offline',
-                'endpoint': 'https://offline.invalid', 'model': 'offline',
-                'credential_env': 'OFFLINE_API_KEY', 'allow_custom_endpoint': True})
+            profile = TextProfile.from_dict(
+                {
+                    'profile_id': 'offline',
+                    'provider_id': 'offline',
+                    'endpoint': 'https://offline.invalid',
+                    'model': 'offline',
+                    'credential_env': 'OFFLINE_API_KEY',
+                    'allow_custom_endpoint': True,
+                }
+            )
             client = SyntheticText(profile)
         else:
             store = DeepSeekCallStore(path)
@@ -76,26 +90,45 @@ class BillingEvidenceBytesTests(unittest.TestCase):
         for index in range(count):
             name = 'call-' + str(index)
             if kind == 'generation':
-                task = store.create_task(idempotency_key=name, provider_id='offline', model='offline',
-                    kind='video', payload={'name': name}, budget_key='b', max_cost_micros=10,
-                    work_binding={'work_id': 'offline', 'version': 'a' * 64,
-                                  'document_sha256': 'b' * 64})
+                task = store.create_task(
+                    idempotency_key=name,
+                    provider_id='offline',
+                    model='offline',
+                    kind='video',
+                    payload={'name': name},
+                    budget_key='b',
+                    max_cost_micros=10,
+                    work_binding={'work_id': 'offline', 'version': 'a' * 64, 'document_sha256': 'b' * 64},
+                )
                 identifier = task['task_id']
                 store.submit_once(identifier, client)
                 store.poll(identifier, client)
-                identity = {'schema': 'generation-billing-evidence/1', 'task_id': identifier,
-                    'intent_sha256': task['intent_sha256'], 'provider_id': 'offline', 'model': 'offline'}
+                identity = {
+                    'schema': 'generation-billing-evidence/1',
+                    'task_id': identifier,
+                    'intent_sha256': task['intent_sha256'],
+                    'provider_id': 'offline',
+                    'model': 'offline',
+                }
             else:
                 body = {'messages': [{'role': 'user', 'content': 'synthetic'}], 'max_tokens': 1}
                 if kind == 'generic-text':
                     task = store.prepare(name, body, profile, 'b', 10)
-                    identity = {'schema': 'model-text-billing-evidence/1',
-                        'profile_sha256': task['profile_sha256'], 'provider_id': 'offline',
-                        'endpoint': profile.endpoint, 'model': 'offline'}
+                    identity = {
+                        'schema': 'model-text-billing-evidence/1',
+                        'profile_sha256': task['profile_sha256'],
+                        'provider_id': 'offline',
+                        'endpoint': profile.endpoint,
+                        'model': 'offline',
+                    }
                 else:
                     task = store.prepare(name, dict(body, model='offline'), 'b', 10)
-                    identity = {'schema': 'deepseek-billing-evidence/1', 'provider_id': 'deepseek',
-                        'endpoint': client.base_url, 'model': 'offline'}
+                    identity = {
+                        'schema': 'deepseek-billing-evidence/1',
+                        'provider_id': 'deepseek',
+                        'endpoint': client.base_url,
+                        'model': 'offline',
+                    }
                 identifier = task['call_id']
                 store.send_once(identifier, client)
                 identity.update(call_id=identifier, body_sha256=task['body_sha256'])
@@ -106,17 +139,19 @@ class BillingEvidenceBytesTests(unittest.TestCase):
     @staticmethod
     def evidence(root, identity, amount, name='bill.json'):
         path = root / name
-        path.write_bytes(json.dumps(dict(identity, actual_cost_micros=amount),
-                                   ensure_ascii=False).encode('utf-8'))
+        path.write_bytes(json.dumps(dict(identity, actual_cost_micros=amount), ensure_ascii=False).encode('utf-8'))
         return path, hashlib.sha256(path.read_bytes()).hexdigest()
 
     @staticmethod
     def snapshot(path):
         with closing(sqlite3.connect(path)) as db, db:
-            tables = [row[0] for row in db.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
-            return {table: db.execute('SELECT * FROM ' + table + ' ORDER BY rowid').fetchall()
-                    for table in tables}
+            tables = [
+                row[0]
+                for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                )
+            ]
+            return {table: db.execute('SELECT * FROM ' + table + ' ORDER BY rowid').fetchall() for table in tables}
 
     @staticmethod
     def spent_reserved(path, kind):
@@ -131,8 +166,7 @@ class BillingEvidenceBytesTests(unittest.TestCase):
                 store, database, client, items = self.fixture(root, kind)
                 identifier, identity = items[0]
                 evidence, pinned = self.evidence(root, identity, 9)
-                replacement = json.dumps(dict(identity, actual_cost_micros=0),
-                                         ensure_ascii=False).encode('utf-8')
+                replacement = json.dumps(dict(identity, actual_cost_micros=0), ensure_ascii=False).encode('utf-8')
                 original_open = Path.open
                 reads = []
                 before = self.snapshot(database)
@@ -164,8 +198,9 @@ class BillingEvidenceBytesTests(unittest.TestCase):
                     return ReplaceAfterRead(stream) if path == evidence and mode == 'rb' else stream
 
                 with patch.object(Path, 'open', controlled_open):
-                    with self.assertRaisesRegex((Conflict, ModelTextError, DeepSeekError),
-                                                'BILLING_EVIDENCE_HASH_MISMATCH'):
+                    with self.assertRaisesRegex(
+                        (Conflict, ModelTextError, DeepSeekError), 'BILLING_EVIDENCE_HASH_MISMATCH'
+                    ):
                         store.settle_cost(identifier, 'first', str(evidence), pinned)
                 self.assertEqual(len(reads), 1)
                 self.assertNotEqual(hashlib.sha256(evidence.read_bytes()).hexdigest(), pinned)
@@ -188,8 +223,9 @@ class BillingEvidenceBytesTests(unittest.TestCase):
                 identifier, identity = items[0]
                 evidence, _ = self.evidence(root, identity, 9)
                 before = self.snapshot(database)
-                with self.assertRaisesRegex((Conflict, ModelTextError, DeepSeekError),
-                                            'BILLING_EVIDENCE_HASH_MISMATCH'):
+                with self.assertRaisesRegex(
+                    (Conflict, ModelTextError, DeepSeekError), 'BILLING_EVIDENCE_HASH_MISMATCH'
+                ):
                     store.settle_cost(identifier, 'first', str(evidence), '0' * 64)
                 self.assertEqual(self.snapshot(database), before)
                 self.assertEqual(client.submits, 1)
@@ -212,8 +248,9 @@ class BillingEvidenceBytesTests(unittest.TestCase):
                 # Modifying an older evidence file must still block a new event.
                 evidence.write_text('{}', encoding='utf-8')
                 before = self.snapshot(database)
-                with self.assertRaisesRegex((Conflict, ModelTextError, DeepSeekError),
-                                            'PRIOR_BILLING_EVIDENCE_CHANGED'):
+                with self.assertRaisesRegex(
+                    (Conflict, ModelTextError, DeepSeekError), 'PRIOR_BILLING_EVIDENCE_CHANGED'
+                ):
                     store.settle_cost(identifier, 'later', str(correction), corrected)
                 self.assertEqual(before, self.snapshot(database))
                 self.assertEqual(client.submits, 1)
@@ -229,8 +266,9 @@ class BillingEvidenceBytesTests(unittest.TestCase):
                 store.settle_cost(first, 'first', str(evidence), pinned)
                 other, other_sha = self.evidence(root, last_identity, 1, 'other.json')
                 before = self.snapshot(database)
-                with self.assertRaisesRegex((GenerationError, ModelTextError, DeepSeekError),
-                                            'BUDGET_ACCOUNTING_OVERFLOW'):
+                with self.assertRaisesRegex(
+                    (GenerationError, ModelTextError, DeepSeekError), 'BUDGET_ACCOUNTING_OVERFLOW'
+                ):
                     store.settle_cost(last, 'other', str(other), other_sha)
                 self.assertEqual(before, self.snapshot(database))
                 other, other_sha = self.evidence(root, last_identity, 0, 'other.json')

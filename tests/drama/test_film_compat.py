@@ -3,6 +3,7 @@
 Uses the unchanged film package's pure planner and revision validator. Synthetic
 source identities exercise contracts, not real media, I1 execution or film QC.
 """
+
 import copy
 import hashlib
 import json
@@ -26,23 +27,47 @@ class FilmAttachmentCompatibility(unittest.TestCase):
     def setUp(self):
         self.config = AppConfig(models={'llm_model': 'unused', 'vlm_model': 'unused'})
         self.identities = {'source-1': {'sha256': 'a' * 64, 'size': 100}}
-        self.toolchain = {'verified': True, 'ffmpeg_sha256': 'f' * 64,
-                          'ffprobe_sha256': 'e' * 64, 'version': 'synthetic-fixture',
-                          'implementation_digest': 'd' * 64}
+        self.toolchain = {
+            'verified': True,
+            'ffmpeg_sha256': 'f' * 64,
+            'ffprobe_sha256': 'e' * 64,
+            'version': 'synthetic-fixture',
+            'implementation_digest': 'd' * 64,
+        }
         self.board = Storyboard(
-            project_name='film-compatibility-fixture', plan_fingerprint='fixture',
+            project_name='film-compatibility-fixture',
+            plan_fingerprint='fixture',
             target_duration_sec=1,
-            sources=[SourceInfo(source_id='source-1', path='/not-read/source-1.mp4',
-                                fingerprint='a' * 64, size_bytes=100, filename='source-1.mp4',
-                                duration=1, width=320, height=240, fps=24)],
-            segments=[StoryboardSegment(
-                segment_id='segment-1', beat_id='beat-1', mode='original', title='fixture',
-                text='', visuals=[VisualReference(source_id='source-1', start=0, end=1)],
-                audio_owner='action_sound', planned_duration_sec=1, notes='')])
+            sources=[
+                SourceInfo(
+                    source_id='source-1',
+                    path='/not-read/source-1.mp4',
+                    fingerprint='a' * 64,
+                    size_bytes=100,
+                    filename='source-1.mp4',
+                    duration=1,
+                    width=320,
+                    height=240,
+                    fps=24,
+                )
+            ],
+            segments=[
+                StoryboardSegment(
+                    segment_id='segment-1',
+                    beat_id='beat-1',
+                    mode='original',
+                    title='fixture',
+                    text='',
+                    visuals=[VisualReference(source_id='source-1', start=0, end=1)],
+                    audio_owner='action_sound',
+                    planned_duration_sec=1,
+                    notes='',
+                )
+            ],
+        )
 
     def plan(self, board):
-        return compile_render_plan(board, self.config, source_identities=self.identities,
-                                   toolchain=self.toolchain)
+        return compile_render_plan(board, self.config, source_identities=self.identities, toolchain=self.toolchain)
 
     def test_comp07_sidecar_changes_preserve_storyboard_bytes_and_media_keys(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -52,7 +77,9 @@ class FilmAttachmentCompatibility(unittest.TestCase):
             storyboard.write_bytes(original)
             sidecar = root / 'domain/drama/candidate.json'
             sidecar.parent.mkdir(parents=True)
-            content = json.loads((ROOT / 'workflows/raven-drama-production/examples/return-key/drama-content.json').read_text())
+            content = json.loads(
+                (ROOT / 'workflows/raven-drama-production/examples/return-key/drama-content.json').read_text()
+            )
             sidecar.write_text(json.dumps(content, ensure_ascii=False))
             first = self.plan(Storyboard.model_validate_json(storyboard.read_bytes()))
             first_domain_hash = hashlib.sha256(sidecar.read_bytes()).hexdigest()
@@ -85,13 +112,11 @@ class FilmAttachmentCompatibility(unittest.TestCase):
         candidate = copy.deepcopy(old)
         candidate['segments'][0]['drama_domain_ref'] = {'package_id': 'unmapped-drama'}
         with self.assertRaisesRegex(WorkspaceError, 'REVISION_FIELD_UNSUPPORTED'):
-            _validate_board(old, candidate, {'segment_ids': ['segment-1'],
-                                           'fields': ['drama_domain_ref']}, local=True)
+            _validate_board(old, candidate, {'segment_ids': ['segment-1'], 'fields': ['drama_domain_ref']}, local=True)
         candidate = copy.deepcopy(old)
         candidate['drama_domain_ref'] = {'package_id': 'unmapped-drama'}
         with self.assertRaisesRegex(WorkspaceError, 'REVISION_TOP_LEVEL_EDIT_UNSUPPORTED'):
-            _validate_board(old, candidate, {'segment_ids': ['segment-1'],
-                                           'fields': ['notes']}, local=True)
+            _validate_board(old, candidate, {'segment_ids': ['segment-1'], 'fields': ['notes']}, local=True)
 
 
 if __name__ == '__main__':

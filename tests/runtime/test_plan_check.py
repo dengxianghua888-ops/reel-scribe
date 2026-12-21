@@ -1,4 +1,5 @@
 """plan-graph/1 static checks: one passing plan, then each check made to fail on purpose."""
+
 import copy
 from pathlib import Path
 import sys
@@ -13,15 +14,31 @@ STORE = '/tmp/never-opened.sqlite'
 
 def node(node_id, op, kind='mechanical', **extra):
     params = extra.pop('params', {})
-    n = {'id': node_id, 'op': op, 'kind': kind, 'params': params, 'inputs': extra.pop('inputs', {}),
-         'outputs': extra.pop('outputs', {}), 'effects': plan_check.effect_of(op, params), 'on_fail': 'stop'}
+    n = {
+        'id': node_id,
+        'op': op,
+        'kind': kind,
+        'params': params,
+        'inputs': extra.pop('inputs', {}),
+        'outputs': extra.pop('outputs', {}),
+        'effects': plan_check.effect_of(op, params),
+        'on_fail': 'stop',
+    }
     n.update(extra)
     return n
 
 
 def gate(node_id, name, covers, **extra):
-    return node(node_id, 'acceptance-gate', 'gate', gate=name, covers=covers,
-                params={'checks': [], 'values': {}}, outputs={'result': {'from': 'result', 'type': 'gate-result'}}, **extra)
+    return node(
+        node_id,
+        'acceptance-gate',
+        'gate',
+        gate=name,
+        covers=covers,
+        params={'checks': [], 'values': {}},
+        outputs={'result': {'from': 'result', 'type': 'gate-result'}},
+        **extra,
+    )
 
 
 def ref(path, kind):
@@ -31,28 +48,60 @@ def ref(path, kind):
 def work_plan():
     """The Work spine the compiler emits, reduced to what the checks look at."""
     return {
-        'schema': 'plan-graph/1', 'trace_id': 't-1', 'task_spec_sha256': '0' * 64, 'template': 'test',
-        'delivery_mode': 'REVISION', 'frozen_targets': {'clip_ids': ['a'], 'caption_ids': [], 'audio_ids': ['music'], 'tracks': []},
-        'budget': None, 'confirmations': [],
+        'schema': 'plan-graph/1',
+        'trace_id': 't-1',
+        'task_spec_sha256': '0' * 64,
+        'template': 'test',
+        'delivery_mode': 'REVISION',
+        'frozen_targets': {'clip_ids': ['a'], 'caption_ids': [], 'audio_ids': ['music'], 'tracks': []},
+        'budget': None,
+        'confirmations': [],
         'nodes': [
-            node('read', 'work-version', params={'action': 'read', 'store': STORE},
-                 outputs={'version': {'from': 'result.version', 'type': 'work-version'},
-                          'document': {'from': 'result.document', 'type': 'work-document'}}),
-            node('locate', 'locate', 'judgment', inputs={'document': ref('read.document', 'work-document')},
-                 outputs={'clip_ids': {'from': 'result.clip_ids', 'type': 'json'}}),
-            node('propose', 'edit-propose', inputs={'document': ref('read.document', 'work-document')},
-                 writes={'clip_ids': {'ref': 'locate.clip_ids'}},
-                 outputs={'candidate': {'from': 'result.candidate', 'type': 'work-document'}}),
+            node(
+                'read',
+                'work-version',
+                params={'action': 'read', 'store': STORE},
+                outputs={
+                    'version': {'from': 'result.version', 'type': 'work-version'},
+                    'document': {'from': 'result.document', 'type': 'work-document'},
+                },
+            ),
+            node(
+                'locate',
+                'locate',
+                'judgment',
+                inputs={'document': ref('read.document', 'work-document')},
+                outputs={'clip_ids': {'from': 'result.clip_ids', 'type': 'json'}},
+            ),
+            node(
+                'propose',
+                'edit-propose',
+                inputs={'document': ref('read.document', 'work-document')},
+                writes={'clip_ids': {'ref': 'locate.clip_ids'}},
+                outputs={'candidate': {'from': 'result.candidate', 'type': 'work-document'}},
+            ),
             gate('gate_a3', 'A3', ['propose'], inputs={'candidate': ref('propose.candidate', 'work-document')}),
-            node('commit', 'work-version', 'commit', after=['gate_a3'], writes={'clip_ids': ['b']},
-                 params={'action': 'commit', 'store': STORE, 'author': 'agent', 'message': 'm'},
-                 inputs={'expected_version': ref('read.version', 'work-version')},
-                 outputs={'version': {'from': 'result.version', 'type': 'work-version'}}),
-            node('render', 'work-render', role='deliverable', params={'store': STORE},
-                 inputs={'expected_version': ref('commit.version', 'work-version')},
-                 outputs={'video': {'from': 'result.video', 'type': 'media-ref'}}),
+            node(
+                'commit',
+                'work-version',
+                'commit',
+                after=['gate_a3'],
+                writes={'clip_ids': ['b']},
+                params={'action': 'commit', 'store': STORE, 'author': 'agent', 'message': 'm'},
+                inputs={'expected_version': ref('read.version', 'work-version')},
+                outputs={'version': {'from': 'result.version', 'type': 'work-version'}},
+            ),
+            node(
+                'render',
+                'work-render',
+                role='deliverable',
+                params={'store': STORE},
+                inputs={'expected_version': ref('commit.version', 'work-version')},
+                outputs={'video': {'from': 'result.video', 'type': 'media-ref'}},
+            ),
             gate('gate_a4', 'A4', ['commit', 'render'], inputs={'video': ref('render.video', 'media-ref')}),
-        ]}
+        ],
+    }
 
 
 def codes(plan):
@@ -190,5 +239,11 @@ def test_effects_come_from_the_operation_not_from_the_plan():
     assert plan_check.effect_of('media-inspect', {}) == 'read'
     assert plan_check.effect_of('work-render', {}) == 'run-dir'
     assert plan_check.effect_of('edit-propose', {}) == 'run-dir'
-    assert plan_check.INTERNAL.keys() <= {'edit-propose', 'acceptance-gate', 'choose', 'locate', 'resolve-scenario',
-                                         'source-snapshot'}
+    assert plan_check.INTERNAL.keys() <= {
+        'edit-propose',
+        'acceptance-gate',
+        'choose',
+        'locate',
+        'resolve-scenario',
+        'source-snapshot',
+    }

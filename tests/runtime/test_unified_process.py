@@ -4,6 +4,7 @@ A fake FFmpeg fails, hangs or stops short. Each former direct ``subprocess``
 call site must then report a contract error (not ``INTERNAL_ERROR``), leave a
 ``tool-termination-N.json`` diagnostic, and stop within a second of cancellation.
 """
+
 import json
 from pathlib import Path
 import re
@@ -52,15 +53,24 @@ def fake_tools(tmp_path, mode):
 
 
 DECODES = {
-    'color-lut-apply readback': (lambda tools: color_ops._rgb_frames('in.mp4', [0, 1], 4, 2, 'tv', tools),
-                                 'COLOR_READBACK_DECODE_INCOMPLETE'),
-    'color-consistency-check luma': (lambda tools: color_check_ops._luma_frames('in.mp4', [0, 1], 4, 2, tools),
-                                     'COLOR_CHECK_DECODE_INCOMPLETE'),
-    'color-input-transform linear': (lambda tools: color_input_ops._linear_frames(
-                                         'in.mp4', [0], {'transfer': 'pq', 'range': 'limited'}, 203, 4, 2, tools),
-                                     'COLOR_INPUT_DECODE_INCOMPLETE'),
-    'sync-offset-measure window': (lambda tools: multicam_ops.decode_window(tools, 'in.wav', 1.0, 0.5, 8000),
-                                   'SYNC_DECODE_INCOMPLETE'),
+    'color-lut-apply readback': (
+        lambda tools: color_ops._rgb_frames('in.mp4', [0, 1], 4, 2, 'tv', tools),
+        'COLOR_READBACK_DECODE_INCOMPLETE',
+    ),
+    'color-consistency-check luma': (
+        lambda tools: color_check_ops._luma_frames('in.mp4', [0, 1], 4, 2, tools),
+        'COLOR_CHECK_DECODE_INCOMPLETE',
+    ),
+    'color-input-transform linear': (
+        lambda tools: color_input_ops._linear_frames(
+            'in.mp4', [0], {'transfer': 'pq', 'range': 'limited'}, 203, 4, 2, tools
+        ),
+        'COLOR_INPUT_DECODE_INCOMPLETE',
+    ),
+    'sync-offset-measure window': (
+        lambda tools: multicam_ops.decode_window(tools, 'in.wav', 1.0, 0.5, 8000),
+        'SYNC_DECODE_INCOMPLETE',
+    ),
 }
 
 
@@ -151,7 +161,9 @@ def test_tools_never_inherit_the_callers_stdin(tmp_path):
 
 ALLOWED = {
     # The one place processes start (the process kernel); diagnostics probe versions and filters outside any run.
-    'process_core.py': 1, 'dependency_discovery.py': 1, 'tool_identity.py': 1,
+    'process_core.py': 1,
+    'dependency_discovery.py': 1,
+    'tool_identity.py': 1,
 }
 
 

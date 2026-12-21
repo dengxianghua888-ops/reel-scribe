@@ -3,6 +3,7 @@
 These are not quality claims: labels and cards share an author. The floor only stops silent
 regressions; see docs/architecture-v3/09-routing-baseline.md for the numbers and their limits.
 """
+
 import json
 from pathlib import Path
 

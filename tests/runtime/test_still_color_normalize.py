@@ -4,6 +4,7 @@ The wide-gamut test profile is built here byte by byte (ICC v2 matrix/TRC,
 Adobe RGB (1998) primaries, gamma 563/256); expected sRGB values come from the
 primaries with plain matrix algebra, not from LittleCMS. Synthetic images only.
 """
+
 import hashlib
 import io
 from pathlib import Path
@@ -46,6 +47,7 @@ def _pad(data):
 
 def icc_profile(description='reel-scribe test wide-gamut RGB'):
     """Minimal ICC v2 display profile: desc, cprt, wtpt, rXYZ/gXYZ/bXYZ (D50), rTRC/gTRC/bTRC (gamma)."""
+
     def s15(v):
         return struct.pack('>i', round(v * 65536))
 
@@ -53,20 +55,46 @@ def icc_profile(description='reel-scribe test wide-gamut RGB'):
         return b'XYZ ' + b'\0' * 4 + b''.join(s15(v) for v in values)
 
     text = description.encode('ascii') + b'\0'
-    desc = b'desc' + b'\0' * 4 + struct.pack('>I', len(text)) + text + struct.pack('>II', 0, 0) + struct.pack('>HB', 0, 0) + b'\0' * 67
+    desc = (
+        b'desc'
+        + b'\0' * 4
+        + struct.pack('>I', len(text))
+        + text
+        + struct.pack('>II', 0, 0)
+        + struct.pack('>HB', 0, 0)
+        + b'\0' * 67
+    )
     curve = b'curv' + b'\0' * 4 + struct.pack('>IH', 1, round(ADOBE_GAMMA * 256))
     matrix = to_d50(rgb_to_xyz(ADOBE))
-    tags = [(b'desc', desc), (b'cprt', b'text' + b'\0' * 4 + b'CC0 test profile\0'), (b'wtpt', xyz(D50_PCS)),
-            (b'rXYZ', xyz(matrix[:, 0])), (b'gXYZ', xyz(matrix[:, 1])), (b'bXYZ', xyz(matrix[:, 2])),
-            (b'rTRC', curve), (b'gTRC', curve), (b'bTRC', curve)]
+    tags = [
+        (b'desc', desc),
+        (b'cprt', b'text' + b'\0' * 4 + b'CC0 test profile\0'),
+        (b'wtpt', xyz(D50_PCS)),
+        (b'rXYZ', xyz(matrix[:, 0])),
+        (b'gXYZ', xyz(matrix[:, 1])),
+        (b'bXYZ', xyz(matrix[:, 2])),
+        (b'rTRC', curve),
+        (b'gTRC', curve),
+        (b'bTRC', curve),
+    ]
     offset = 128 + 4 + 12 * len(tags)
     table, body = struct.pack('>I', len(tags)), b''
     for signature, data in tags:
         table += signature + struct.pack('>II', offset + len(body), len(data))
         body += _pad(data)
     size = offset + len(body)
-    header = (struct.pack('>I', size) + b'\0' * 4 + struct.pack('>I', 0x02100000) + b'mntrRGB XYZ ' + b'\0' * 12
-              + b'acsp' + b'\0' * 24 + struct.pack('>I', 0) + b''.join(s15(v) for v in D50_PCS) + b'\0' * 48)
+    header = (
+        struct.pack('>I', size)
+        + b'\0' * 4
+        + struct.pack('>I', 0x02100000)
+        + b'mntrRGB XYZ '
+        + b'\0' * 12
+        + b'acsp'
+        + b'\0' * 24
+        + struct.pack('>I', 0)
+        + b''.join(s15(v) for v in D50_PCS)
+        + b'\0' * 48
+    )
     assert len(header) == 128
     return header + table + body
 
@@ -88,9 +116,16 @@ def ref(path):
 
 
 def normalize(tmp_path, path, name='run', **changes):
-    request = {'operation': 'still-color-normalize', 'source': ref(path), 'target': 'srgb',
-               'rendering_intent': 'relative-colorimetric', 'black_point_compensation': False,
-               'untagged': 'reject', 'orientation': 'require-upright', **changes}
+    request = {
+        'operation': 'still-color-normalize',
+        'source': ref(path),
+        'target': 'srgb',
+        'rendering_intent': 'relative-colorimetric',
+        'black_point_compensation': False,
+        'untagged': 'reject',
+        'orientation': 'require-upright',
+        **changes,
+    }
     return rt.run(request, tmp_path / name, rt.Tools())
 
 
@@ -134,7 +169,9 @@ def test_wide_gamut_profile_converts_like_independent_matrix_math(tmp_path):
 def test_srgb_profile_is_close_to_identity_on_jpeg(tmp_path):
     srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
     path = tmp_path / 'srgb.jpg'
-    Image.fromarray(np.random.default_rng(2).integers(0, 256, (32, 48, 3), dtype=np.uint8)).save(path, icc_profile=srgb, quality=95)
+    Image.fromarray(np.random.default_rng(2).integers(0, 256, (32, 48, 3), dtype=np.uint8)).save(
+        path, icc_profile=srgb, quality=95
+    )
     receipt = normalize(tmp_path, path)
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
     assert receipt['result']['code_value_change']['max'] <= 1
@@ -183,14 +220,17 @@ def test_ambiguous_or_mismatched_color_is_refused(tmp_path):
     assert receipt['status'] == 'FAILED' and 'STILL_NORMALIZE_ICC_INVALID' in receipt['error']
 
 
-@pytest.mark.parametrize('changes,error', [
-    ({'target': 'display-p3'}, 'STILL_NORMALIZE_TARGET_UNSUPPORTED'),
-    ({'rendering_intent': 'saturation'}, 'STILL_NORMALIZE_INTENT_UNSUPPORTED'),
-    ({'black_point_compensation': 'yes'}, 'STILL_NORMALIZE_BPC_FLAG_REQUIRED'),
-    ({'untagged': 'guess'}, 'STILL_NORMALIZE_UNTAGGED_POLICY_REQUIRED'),
-    ({'orientation': 'auto'}, 'STILL_NORMALIZE_ORIENTATION_POLICY_REQUIRED'),
-    ({'extra': 1}, 'UNKNOWN_FIELDS'),
-])
+@pytest.mark.parametrize(
+    'changes,error',
+    [
+        ({'target': 'display-p3'}, 'STILL_NORMALIZE_TARGET_UNSUPPORTED'),
+        ({'rendering_intent': 'saturation'}, 'STILL_NORMALIZE_INTENT_UNSUPPORTED'),
+        ({'black_point_compensation': 'yes'}, 'STILL_NORMALIZE_BPC_FLAG_REQUIRED'),
+        ({'untagged': 'guess'}, 'STILL_NORMALIZE_UNTAGGED_POLICY_REQUIRED'),
+        ({'orientation': 'auto'}, 'STILL_NORMALIZE_ORIENTATION_POLICY_REQUIRED'),
+        ({'extra': 1}, 'UNKNOWN_FIELDS'),
+    ],
+)
 def test_request_validation(tmp_path, changes, error):
     path = tmp_path / 'x.png'
     Image.new('RGB', (4, 4)).save(path)
@@ -219,13 +259,21 @@ def test_exif_orientation_is_applied_only_on_request(tmp_path):
 def _png16(path, width=8, height=2):
     """A real 16-bit RGB PNG (Pillow would decode it as an 8-bit RGB image)."""
     import zlib
-    rows = b''.join(b'\0' + b''.join(struct.pack('>HHH', 65535 * x // (width - 1), 1234, 40000) for x in range(width))
-                    for _ in range(height))
+
+    rows = b''.join(
+        b'\0' + b''.join(struct.pack('>HHH', 65535 * x // (width - 1), 1234, 40000) for x in range(width))
+        for _ in range(height)
+    )
 
     def chunk(kind, data):
-        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xffffffff)
-    Path(path).write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 16, 2, 0, 0, 0))
-                           + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    Path(path).write_bytes(
+        b'\x89PNG\r\n\x1a\n'
+        + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 16, 2, 0, 0, 0))
+        + chunk(b'IDAT', zlib.compress(rows))
+        + chunk(b'IEND', b'')
+    )
 
 
 def test_sixteen_bit_png_is_refused_not_truncated(tmp_path):
@@ -255,7 +303,7 @@ def test_png_color_key_transparency_becomes_alpha(tmp_path, mode, key, pixel):
 
 def test_alpha_is_copied_unchanged(tmp_path):
     codes = chart_codes()[:30]
-    rgba = np.concatenate([codes, np.arange(0, 240, 8, dtype=np.uint8)[:len(codes), None]], axis=1)
+    rgba = np.concatenate([codes, np.arange(0, 240, 8, dtype=np.uint8)[: len(codes), None]], axis=1)
     path = tmp_path / 'alpha.png'
     image_from(rgba, 'RGBA').save(path, icc_profile=icc_profile())
     receipt = normalize(tmp_path, path)
@@ -267,19 +315,37 @@ def test_alpha_is_copied_unchanged(tmp_path):
 @pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='FFmpeg required')
 def test_normalized_still_runs_through_the_srgb_color_chain(tmp_path):
     path = tmp_path / 'wide.png'
-    image_from(np.repeat(chart_codes()[:8], 8, axis=0)).resize((64, 32), Image.NEAREST).save(path, icc_profile=icc_profile())
+    image_from(np.repeat(chart_codes()[:8], 8, axis=0)).resize((64, 32), Image.NEAREST).save(
+        path, icc_profile=icc_profile()
+    )
     receipt = normalize(tmp_path, path)
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
-    still = {'operation': 'still-image-render', 'source': ref(receipt['result']['output']['path']), 'frames': 12,
-             'fps': '24', 'width': 64, 'height': 32, 'interpolation': 'linear', 'background_rgb': [0, 0, 0],
-             'crop_keyframes': [{'frame': 0, 'rect': [0, 0, 64, 32]}, {'frame': 11, 'rect': [0, 0, 64, 32]}],
-             'allow_upscale': False, 'input_color': 'srgb'}
+    still = {
+        'operation': 'still-image-render',
+        'source': ref(receipt['result']['output']['path']),
+        'frames': 12,
+        'fps': '24',
+        'width': 64,
+        'height': 32,
+        'interpolation': 'linear',
+        'background_rgb': [0, 0, 0],
+        'crop_keyframes': [{'frame': 0, 'rect': [0, 0, 64, 32]}, {'frame': 11, 'rect': [0, 0, 64, 32]}],
+        'allow_upscale': False,
+        'input_color': 'srgb',
+    }
     rendered = rt.run(still, tmp_path / 'still', rt.Tools())
     assert rendered['status'] == 'SUCCEEDED', rendered.get('error')
-    scan = {'operation': 'color-profile-scan', 'source': ref(rendered['result']['video']['path']), 'start': 0,
-            'end': 0.5, 'samples': {'mode': 'times', 'times': [0.25]}, 'analysis_size': [32, 16],
-            'input_color': {'space': 'srgb-sdr', 'range': 'limited', 'basis': 'verified-metadata'},
-            'palette_colors': 2, 'max_samples': 1}
+    scan = {
+        'operation': 'color-profile-scan',
+        'source': ref(rendered['result']['video']['path']),
+        'start': 0,
+        'end': 0.5,
+        'samples': {'mode': 'times', 'times': [0.25]},
+        'analysis_size': [32, 16],
+        'input_color': {'space': 'srgb-sdr', 'range': 'limited', 'basis': 'verified-metadata'},
+        'palette_colors': 2,
+        'max_samples': 1,
+    }
     measured = rt.run(scan, tmp_path / 'scan', rt.Tools())
     assert measured['status'] == 'SUCCEEDED', measured.get('error')
     assert measured['result']['stream']['observed_tags']['color_transfer'] == 'iec61966-2-1'

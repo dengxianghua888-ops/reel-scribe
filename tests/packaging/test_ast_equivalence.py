@@ -1,4 +1,5 @@
 """The formatting proof used before a commit goes into .git-blame-ignore-revs."""
+
 import importlib.util
 from pathlib import Path
 

@@ -1,4 +1,5 @@
 """The status page's engineering facts match the registry, directories, runtime and CI."""
+
 import json
 from pathlib import Path
 import re
@@ -33,7 +34,8 @@ def actual_facts():
         'Agent 适配条目': layers.get('agent-adapter', 0),
         '`atomic/` 目录': sum(1 for p in (ROOT / 'atomic').iterdir() if p.is_dir()),
         '`workflows/` 场景目录': sum(1 for p in (ROOT / 'workflows').iterdir() if p.is_dir()),
-        '运行时可派发操作': len(dependency_discovery.ATOMIC_REQUIREMENTS) + len(dependency_discovery.SUPPORTING_REQUIREMENTS),
+        '运行时可派发操作': len(dependency_discovery.ATOMIC_REQUIREMENTS)
+        + len(dependency_discovery.SUPPORTING_REQUIREMENTS),
         'CI 作业': len(jobs),
     }
 
@@ -45,4 +47,7 @@ def test_status_page_counts_match_the_repository():
 def test_analysis_pin_matches_the_ci_pin():
     def pin(path):
         return re.search(r'^numpy==(\S+)$', path.read_text(encoding='utf-8'), re.M).group(1)
-    assert pin(ROOT / 'runtime' / 'requirements-analysis.txt') == pin(ROOT / '.github' / 'ci' / 'runtime-requirements.txt')
+
+    assert pin(ROOT / 'runtime' / 'requirements-analysis.txt') == pin(
+        ROOT / '.github' / 'ci' / 'runtime-requirements.txt'
+    )

@@ -5,6 +5,7 @@ re-exports every moved name, that receipts cover the kernel files, that the
 installation diagnosis binds exactly the modules the target runtime loads, and
 that the command-line entry point keeps one error class across modules.
 """
+
 import ast
 import importlib
 import json
@@ -47,10 +48,14 @@ def _operation_modules():
     """Modules the dispatcher reaches, read from the operation manifest if present, else from execute()."""
     try:
         import operations
+
         return {row.module for row in operations.OPERATIONS}
     except ImportError:
-        execute = next(node for node in _tree('editing_runtime').body
-                       if isinstance(node, ast.FunctionDef) and node.name == 'execute')
+        execute = next(
+            node
+            for node in _tree('editing_runtime').body
+            if isinstance(node, ast.FunctionDef) and node.name == 'execute'
+        )
         return {node.module for node in ast.walk(execute) if isinstance(node, ast.ImportFrom)}
 
 
@@ -69,7 +74,11 @@ def test_contract_and_process_cores_import_only_the_standard_library_and_each_ot
     assert _imports('contract_core') == []
     assert {module for module, _, _ in _imports('process_core')} == {'contract_core'}
     assert {module for module, _, _ in _imports('media_tools')} == {
-        'contract_core', 'process_core', 'tool_identity', 'vorbis_group_clock'}
+        'contract_core',
+        'process_core',
+        'tool_identity',
+        'vorbis_group_clock',
+    }
 
 
 @pytest.mark.parametrize('kernel', KERNEL)
@@ -95,7 +104,9 @@ def test_no_function_local_import_of_kernel_names(name):
         if at_top:
             continue
         if module == 'editing_runtime' or module in KERNEL:
-            assert not set(names) & set(kernel_names), f'{name}: function-local import of {sorted(set(names) & set(kernel_names))}'
+            assert not set(names) & set(kernel_names), (
+                f'{name}: function-local import of {sorted(set(names) & set(kernel_names))}'
+            )
 
 
 def test_editing_runtime_reexports_every_public_kernel_name():
@@ -106,6 +117,7 @@ def test_editing_runtime_reexports_every_public_kernel_name():
 def test_one_binding_context_variable():
     import process_core
     import source_binding
+
     assert source_binding.ACTIVE_BINDING is process_core.ACTIVE_BINDING is editing_runtime.ACTIVE_BINDING
 
 
@@ -148,8 +160,11 @@ def test_receipt_covers_kernel_files(tmp_path):
     editing_runtime.execute = lambda request, directory, tools: {'ok': True}
     try:
         absent = tmp_path / 'absent'
-        receipt = editing_runtime.run({'operation': 'media-inspect'}, tmp_path / 'run',
-                                      editing_runtime.Tools(str(absent / 'ffmpeg'), str(absent / 'ffprobe')))
+        receipt = editing_runtime.run(
+            {'operation': 'media-inspect'},
+            tmp_path / 'run',
+            editing_runtime.Tools(str(absent / 'ffmpeg'), str(absent / 'ffprobe')),
+        )
     finally:
         editing_runtime.execute = original
     assert receipt['status'] == 'SUCCEEDED'
@@ -164,10 +179,25 @@ def _cli(tmp_path, request):
     request_path = tmp_path / 'request.json'
     request_path.write_text(json.dumps(request), encoding='utf-8')
     absent = tmp_path / 'absent'
-    completed = subprocess.run([sys.executable, str(RUNTIME / 'editing_runtime.py'), 'run',
-                                '--ffmpeg', str(absent / 'ffmpeg'), '--ffprobe', str(absent / 'ffprobe'),
-                                '--request', str(request_path), '--work-dir', str(tmp_path / 'work')],
-                               capture_output=True, text=True, timeout=60, check=False)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(RUNTIME / 'editing_runtime.py'),
+            'run',
+            '--ffmpeg',
+            str(absent / 'ffmpeg'),
+            '--ffprobe',
+            str(absent / 'ffprobe'),
+            '--request',
+            str(request_path),
+            '--work-dir',
+            str(tmp_path / 'work'),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
     return completed.returncode, json.loads(completed.stdout)
 
 

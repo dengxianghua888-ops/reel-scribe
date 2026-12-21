@@ -5,6 +5,7 @@ dispatcher looks rows up there, the dependency inventory derives its profiles
 from it, and the registry must declare exactly the same names. A dispatcher
 that grows its own branches again fails here.
 """
+
 import ast
 import importlib.util
 import json
@@ -28,8 +29,17 @@ def _execute_source():
 
 def _complexity(function):
     """McCabe complexity: one plus each decision point."""
-    decisions = (ast.If, ast.For, ast.While, ast.IfExp, ast.ExceptHandler, ast.With, ast.Assert,
-                 ast.comprehension, ast.match_case)
+    decisions = (
+        ast.If,
+        ast.For,
+        ast.While,
+        ast.IfExp,
+        ast.ExceptHandler,
+        ast.With,
+        ast.Assert,
+        ast.comprehension,
+        ast.match_case,
+    )
     score = 1
     for node in ast.walk(function):
         if isinstance(node, decisions):
@@ -81,30 +91,37 @@ def test_every_row_points_at_a_defined_function():
 def test_operation_modules_load_lazily():
     # The dispatcher imports an operation module on first use, not at start-up.
     import subprocess
+
     probe = (
         'import sys; sys.path.insert(0, sys.argv[1]); import editing_runtime, operations; '
         'kernel = set(sys.argv[2].split(",")); '
         'loaded = {row.module for row in operations.OPERATIONS if row.module in sys.modules}; '
-        'print(sorted(loaded - kernel))')
+        'print(sorted(loaded - kernel))'
+    )
     kernel = 'media_ops,timeline_render,caption_core'
-    result = subprocess.run([sys.executable, '-c', probe, str(ROOT / 'runtime'), kernel],
-                            capture_output=True, text=True, check=True)
+    result = subprocess.run(
+        [sys.executable, '-c', probe, str(ROOT / 'runtime'), kernel], capture_output=True, text=True, check=True
+    )
     assert result.stdout.strip() == '[]'
 
 
 def test_dependency_profiles_are_the_manifest():
     assert tuple(map(tuple, dependency_discovery.OPERATIONS)) == tuple(map(tuple, operations.OPERATIONS))
     for row in operations.OPERATIONS:
-        profiles = (dependency_discovery.ATOMIC_REQUIREMENTS if row.layer == 'atomic'
-                    else dependency_discovery.SUPPORTING_REQUIREMENTS)
+        profiles = (
+            dependency_discovery.ATOMIC_REQUIREMENTS
+            if row.layer == 'atomic'
+            else dependency_discovery.SUPPORTING_REQUIREMENTS
+        )
         assert profiles[row.name] == row.requirements
         assert dependency_discovery.BRANCH_KEYS.get(row.name) == row.branch_key
 
 
 def test_dependency_inventory_reads_its_own_manifest():
     # A cached ``operations`` module from another root must not leak into the inventory.
-    spec = importlib.util.spec_from_file_location('_other_dependency_discovery',
-                                                  ROOT / 'runtime' / 'dependency_discovery.py')
+    spec = importlib.util.spec_from_file_location(
+        '_other_dependency_discovery', ROOT / 'runtime' / 'dependency_discovery.py'
+    )
     module = importlib.util.module_from_spec(spec)
     sentinel = type(sys)('operations')
     sentinel.OPERATIONS = ()
@@ -168,12 +185,24 @@ def test_supporting_operations_name_their_registry_entry(missing_tools):
     assert report['supporting_operations']['host-bridge']['requirements'] == ['python']
 
 
-@pytest.mark.parametrize('request_body, expected_unknown', [
-    ({'operation': 'model-text', 'action': 'send-once'}, 'provider profile, credential and network (not probed)'),
-    ({'operation': 'model-text-deepseek', 'action': 'send-once'}, 'provider profile, credential and network (not probed)'),
-    ({'operation': 'generation-task', 'action': 'submit'}, 'host-injected provider adapter (none bundled; not probed)'),
-    ({'operation': 'work-delivery', 'action': 'select'}, 'FFmpeg/ffprobe identity recorded in the selected receipt binding'),
-])
+@pytest.mark.parametrize(
+    'request_body, expected_unknown',
+    [
+        ({'operation': 'model-text', 'action': 'send-once'}, 'provider profile, credential and network (not probed)'),
+        (
+            {'operation': 'model-text-deepseek', 'action': 'send-once'},
+            'provider profile, credential and network (not probed)',
+        ),
+        (
+            {'operation': 'generation-task', 'action': 'submit'},
+            'host-injected provider adapter (none bundled; not probed)',
+        ),
+        (
+            {'operation': 'work-delivery', 'action': 'select'},
+            'FFmpeg/ffprobe identity recorded in the selected receipt binding',
+        ),
+    ],
+)
 def test_provider_and_recorded_tool_branches_stay_conditional(request_body, expected_unknown, missing_tools):
     report = dependency_discovery.inspect(ROOT, request=request_body, **missing_tools)
     row = report['supporting_operations'][request_body['operation']]
@@ -183,8 +212,9 @@ def test_provider_and_recorded_tool_branches_stay_conditional(request_body, expe
 
 
 def test_profile_list_needs_no_ledger(missing_tools):
-    report = dependency_discovery.inspect(ROOT, request={'operation': 'model-text', 'action': 'profile-list'},
-                                          **missing_tools)
+    report = dependency_discovery.inspect(
+        ROOT, request={'operation': 'model-text', 'action': 'profile-list'}, **missing_tools
+    )
     row = report['supporting_operations']['model-text']
     assert row['requirements'] == ['python']
     assert row['status'] == 'DECLARED_DEPENDENCIES_PRESENT_NOT_EXECUTED'

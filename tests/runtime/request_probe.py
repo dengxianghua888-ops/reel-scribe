@@ -7,6 +7,7 @@ model-text check their field sets with their own tables; the store and profile
 constructors they reach next are swapped for the same stop. Every module is
 restored afterwards.
 """
+
 import importlib
 import sys
 
@@ -24,8 +25,11 @@ REAL = contract_core.exact_keys
 for _row in operations.OPERATIONS:
     importlib.import_module(_row.module)
 
-_STOPPED = ((generation_dispatch, 'GenerationStore'), (model_text_dispatch, 'TextCallStore'),
-            (model_text_dispatch, 'ProfileRegistry'))
+_STOPPED = (
+    (generation_dispatch, 'GenerationStore'),
+    (model_text_dispatch, 'TextCallStore'),
+    (model_text_dispatch, 'ProfileRegistry'),
+)
 
 
 def _stop(*args, **kwargs):
@@ -34,6 +38,7 @@ def _stop(*args, **kwargs):
 
 def first_check(request):
     """('pass', None) when the first field check accepts the request, else ('reject', message)."""
+
     def recorder(obj, allowed, required=()):
         if obj is request or (isinstance(obj, dict) and obj == request):
             REAL(obj, allowed, required)

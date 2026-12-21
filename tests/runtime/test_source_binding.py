@@ -1,4 +1,5 @@
 """Real encode/readback regressions for source identity and wrapper propagation."""
+
 import copy
 import json
 import os
@@ -28,21 +29,48 @@ def media(tmp_path, tools):
     result = {}
     for color in ('red', 'blue'):
         path = tmp_path / (color + '.mp4')
-        subprocess.run([tools.ffmpeg, '-nostdin', '-v', 'error', '-n', '-f', 'lavfi',
-                        '-i', 'color=c=' + color + ':s=64x64:r=25:d=0.4',
-                        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=0.4',
-                        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', str(path)], check=True)
+        subprocess.run(
+            [
+                tools.ffmpeg,
+                '-nostdin',
+                '-v',
+                'error',
+                '-n',
+                '-f',
+                'lavfi',
+                '-i',
+                'color=c=' + color + ':s=64x64:r=25:d=0.4',
+                '-f',
+                'lavfi',
+                '-i',
+                'sine=frequency=440:sample_rate=48000:duration=0.4',
+                '-c:v',
+                'libx264',
+                '-pix_fmt',
+                'yuv420p',
+                '-c:a',
+                'aac',
+                '-shortest',
+                str(path),
+            ],
+            check=True,
+        )
         result[color] = path
     return result
 
 
 def plan(path, *, speed='1', mute=False, duplicate=False):
-    clip = {'id': 'one', 'source_id': 'main', 'start': 0, 'end': 0.4,
-            'gain_db': 0, 'speed': speed, 'mute': mute}
-    return {'schema': 'execution-plan/1', 'fps': '25', 'width': 64, 'height': 64, 'fit': 'contain',
-            'sources': {'main': {'path': str(path), 'sha256': runtime.sha256(path)}},
-            'clips': [clip, {**clip, 'id': 'two'}] if duplicate else [clip],
-            'allow_source_reuse': duplicate}
+    clip = {'id': 'one', 'source_id': 'main', 'start': 0, 'end': 0.4, 'gain_db': 0, 'speed': speed, 'mute': mute}
+    return {
+        'schema': 'execution-plan/1',
+        'fps': '25',
+        'width': 64,
+        'height': 64,
+        'fit': 'contain',
+        'sources': {'main': {'path': str(path), 'sha256': runtime.sha256(path)}},
+        'clips': [clip, {**clip, 'id': 'two'}] if duplicate else [clip],
+        'allow_source_reuse': duplicate,
+    }
 
 
 def mode(kind):
@@ -50,9 +78,26 @@ def mode(kind):
 
 
 def rgb(path, tools):
-    raw = subprocess.run([tools.ffmpeg, '-v', 'error', '-i', str(path), '-frames:v', '1',
-                          '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
-                         check=True, stdout=subprocess.PIPE).stdout
+    raw = subprocess.run(
+        [
+            tools.ffmpeg,
+            '-v',
+            'error',
+            '-i',
+            str(path),
+            '-frames:v',
+            '1',
+            '-vf',
+            'scale=1:1',
+            '-f',
+            'rawvideo',
+            '-pix_fmt',
+            'rgb24',
+            '-',
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+    ).stdout
     return tuple(raw[:3])
 
 
@@ -96,12 +141,15 @@ def test_replacement_during_real_encoding_fails(kind, tmp_path, media, tools, mo
 
 
 @pytest.mark.parametrize('kind,channel', [('boundary', 2), ('snapshot', 0)])
-def test_aba_guarantee_is_explicit_and_snapshot_consumes_bound_color(kind, channel, tmp_path, media, tools, monkeypatch):
+def test_aba_guarantee_is_explicit_and_snapshot_consumes_bound_color(
+    kind, channel, tmp_path, media, tools, monkeypatch
+):
     selected_plan = plan(media['red'])
     calls = inject_during_encode(monkeypatch, media['red'], media['blue'], restore=True)
     folder = tmp_path / kind
-    receipt = runtime.run({'operation': 'timeline-render', 'plan': selected_plan,
-                           'source_consumption': mode(kind)}, folder, tools)
+    receipt = runtime.run(
+        {'operation': 'timeline-render', 'plan': selected_plan, 'source_consumption': mode(kind)}, folder, tools
+    )
     assert calls and receipt['status'] == 'SUCCEEDED', receipt.get('error')
     assert rgb(folder / 'preview.mp4', tools)[channel] > 200
     normalized = json.loads((folder / 'normalized-plan.json').read_text())
@@ -119,14 +167,18 @@ def test_aba_guarantee_is_explicit_and_snapshot_consumes_bound_color(kind, chann
 
 def test_snapshot_itself_changed_is_rejected(tmp_path, media, tools, monkeypatch):
     calls = inject_during_encode(monkeypatch, media['red'], media['blue'], snapshot=True)
-    receipt = runtime.run({'operation': 'timeline-render', 'plan': plan(media['red']),
-                           'source_consumption': mode('snapshot')}, tmp_path / 'tampered', tools)
+    receipt = runtime.run(
+        {'operation': 'timeline-render', 'plan': plan(media['red']), 'source_consumption': mode('snapshot')},
+        tmp_path / 'tampered',
+        tools,
+    )
     assert calls and receipt['status'] == 'FAILED'
     assert 'SOURCE_SNAPSHOT_IDENTITY_CHANGED' in receipt['error']
 
 
-@pytest.mark.parametrize('speed,mute,duplicate', [('1', False, False), ('0.5', False, False),
-                                                 ('0.5', True, False), ('1', False, True)])
+@pytest.mark.parametrize(
+    'speed,mute,duplicate', [('1', False, False), ('0.5', False, False), ('0.5', True, False), ('1', False, True)]
+)
 def test_stable_default_identity_atempo_mute_and_repeated_sources(speed, mute, duplicate, tmp_path, media, tools):
     request = {'operation': 'timeline-render', 'plan': plan(media['red'], speed=speed, mute=mute, duplicate=duplicate)}
     if speed != '1' and not mute:
@@ -155,8 +207,11 @@ def test_snapshot_preparation_fails_without_media_execution(failure, tmp_path, m
 
         monkeypatch.setattr(source_binding, 'stable_digest', cancel)
     folder = tmp_path / 'prep'
-    receipt = runtime.run({'operation': 'timeline-render', 'plan': plan(media['red']),
-                           'source_consumption': mode('snapshot')}, folder, tools)
+    receipt = runtime.run(
+        {'operation': 'timeline-render', 'plan': plan(media['red']), 'source_consumption': mode('snapshot')},
+        folder,
+        tools,
+    )
     assert receipt['status'] == 'FAILED'
     assert not (folder / 'preview.mp4').exists()
     assert not list(folder.rglob('*.partial'))
@@ -167,11 +222,29 @@ def test_snapshot_preparation_fails_without_media_execution(failure, tmp_path, m
 
 
 def work(tmp_path, source, tools):
-    document = {'schema': 'work-document/1', 'plan': plan(source), 'captions': {}, 'caption_style': None,
-                'audio_tracks': {}, 'style_bindings': {}, 'notes': {}}
+    document = {
+        'schema': 'work-document/1',
+        'plan': plan(source),
+        'captions': {},
+        'caption_style': None,
+        'audio_tracks': {},
+        'style_bindings': {},
+        'notes': {},
+    }
     store = tmp_path / 'work.sqlite'
-    result = runtime.run({'operation': 'work-version', 'action': 'init', 'store': str(store), 'work_id': 'regression',
-                          'document': document, 'message': 'synthetic', 'author': 'agent'}, tmp_path / 'init', tools)
+    result = runtime.run(
+        {
+            'operation': 'work-version',
+            'action': 'init',
+            'store': str(store),
+            'work_id': 'regression',
+            'document': document,
+            'message': 'synthetic',
+            'author': 'agent',
+        },
+        tmp_path / 'init',
+        tools,
+    )
     assert result['status'] == 'SUCCEEDED', result.get('error')
     return store, result['result'], document
 
@@ -187,11 +260,26 @@ def test_work_and_batch_propagate_snapshot_and_verify_resume(tmp_path, media, to
     child = json.loads((tmp_path / 'current/timeline/receipt.json').read_text())
     assert child['result']['source_consumption']['selection'] == actual['selection']
     batch = tmp_path / 'batch'
-    prepared = runtime.run({'operation': 'work-batch-render', 'action': 'prepare', 'batch_dir': str(batch),
-                            'batch_id': 'synthetic', 'jobs': [{'id': 'one', **spec}]}, tmp_path / 'prepare', tools)
+    prepared = runtime.run(
+        {
+            'operation': 'work-batch-render',
+            'action': 'prepare',
+            'batch_dir': str(batch),
+            'batch_id': 'synthetic',
+            'jobs': [{'id': 'one', **spec}],
+        },
+        tmp_path / 'prepare',
+        tools,
+    )
     assert prepared['status'] == 'SUCCEEDED', prepared.get('error')
-    request = {'operation': 'work-batch-render', 'action': 'run', 'batch_dir': str(batch),
-               'manifest_sha256': prepared['result']['manifest_sha256'], 'job_ids': ['one'], 'retry_failed': False}
+    request = {
+        'operation': 'work-batch-render',
+        'action': 'run',
+        'batch_dir': str(batch),
+        'manifest_sha256': prepared['result']['manifest_sha256'],
+        'job_ids': ['one'],
+        'retry_failed': False,
+    }
     rendered = runtime.run(request, tmp_path / 'batch-run', tools)
     assert rendered['status'] == 'SUCCEEDED', rendered.get('error')
     assert rendered['result']['jobs'][0]['status'] == 'RENDERED'
@@ -208,16 +296,23 @@ def test_work_failed_child_cannot_publish_binding(tmp_path, media, tools, monkey
     store, state, _ = work(tmp_path, media['red'], tools)
     inject_during_encode(monkeypatch, media['red'], media['blue'])
     folder = tmp_path / 'work-fail'
-    receipt = runtime.run({'operation': 'work-render', 'store': str(store), 'expected_version': state['version'],
-                           'source_consumption': mode('snapshot')}, folder, tools)
+    receipt = runtime.run(
+        {
+            'operation': 'work-render',
+            'store': str(store),
+            'expected_version': state['version'],
+            'source_consumption': mode('snapshot'),
+        },
+        folder,
+        tools,
+    )
     assert receipt['status'] == 'FAILED'
     assert not (folder / 'render-binding.json').exists()
     assert json.loads((folder / 'source-binding.json').read_text())['adoptable'] is False
 
 
 def test_unknown_explicit_mode_does_not_fallback(tmp_path, media, tools):
-    request = {'operation': 'timeline-render', 'plan': plan(media['red']),
-               'source_consumption': mode('unsupported')}
+    request = {'operation': 'timeline-render', 'plan': plan(media['red']), 'source_consumption': mode('unsupported')}
     receipt = runtime.run(request, tmp_path / 'unsupported', tools)
     assert receipt['status'] == 'FAILED'
     assert 'SOURCE_CONSUMPTION_MODE_UNSUPPORTED' in receipt['error']
@@ -226,8 +321,11 @@ def test_unknown_explicit_mode_does_not_fallback(tmp_path, media, tools):
 def test_no_audio_snapshot(tmp_path, media, tools):
     silent = tmp_path / 'silent.mp4'
     tools.ff(['-i', str(media['red']), '-an', '-c:v', 'copy', str(silent)])
-    receipt = runtime.run({'operation': 'timeline-render', 'plan': plan(silent),
-                           'source_consumption': mode('snapshot')}, tmp_path / 'silent-run', tools)
+    receipt = runtime.run(
+        {'operation': 'timeline-render', 'plan': plan(silent), 'source_consumption': mode('snapshot')},
+        tmp_path / 'silent-run',
+        tools,
+    )
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
     assert receipt['result']['source_consumption']['adoptable']
 
@@ -236,32 +334,85 @@ def test_candidate_preview_propagates_mode_without_committing(tmp_path, media, t
     store, state, document = work(tmp_path, media['red'], tools)
     candidate = copy.deepcopy(document)
     candidate['notes']['review'] = 'synthetic preview'
-    scope = {field: [] for field in ['clip_ids', 'source_ids', 'caption_ids', 'audio_ids',
-                                   'style_keys', 'output_fields', 'freeze_positions']}
+    scope = {
+        field: []
+        for field in [
+            'clip_ids',
+            'source_ids',
+            'caption_ids',
+            'audio_ids',
+            'style_keys',
+            'output_fields',
+            'freeze_positions',
+        ]
+    }
     scope.update(note_keys=['review'], caption_style=False, freeze_duration=True)
-    proposed = runtime.run({'operation': 'timeline-revise', 'base_version': state['version'],
-                            'document': document, 'expected_document_sha256': runtime.fingerprint(document),
-                            'candidate': candidate, 'scope': scope}, tmp_path / 'candidate', tools)
+    proposed = runtime.run(
+        {
+            'operation': 'timeline-revise',
+            'base_version': state['version'],
+            'document': document,
+            'expected_document_sha256': runtime.fingerprint(document),
+            'candidate': candidate,
+            'scope': scope,
+        },
+        tmp_path / 'candidate',
+        tools,
+    )
     assert proposed['status'] == 'SUCCEEDED', proposed.get('error')
     candidate_path = tmp_path / 'candidate/candidate.json'
-    receipt = runtime.run({'operation': 'work-render', 'store': str(store), 'expected_version': state['version'],
-                           'preview_candidate': {'path': str(candidate_path), 'sha256': runtime.sha256(candidate_path)},
-                           'source_consumption': mode('snapshot')}, tmp_path / 'preview-candidate', tools)
+    receipt = runtime.run(
+        {
+            'operation': 'work-render',
+            'store': str(store),
+            'expected_version': state['version'],
+            'preview_candidate': {'path': str(candidate_path), 'sha256': runtime.sha256(candidate_path)},
+            'source_consumption': mode('snapshot'),
+        },
+        tmp_path / 'preview-candidate',
+        tools,
+    )
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
     assert receipt['result']['source_consumption']['selection']['mode'] == 'snapshot'
     assert receipt['result']['adoption_authorized_by_preview'] is False
     from batch_ops import work_state
+
     assert work_state(str(store))['document_sha256'] == runtime.fingerprint(document)
 
 
 def test_work_additional_audio_source_is_bound_through_mix(tmp_path, media, tools, monkeypatch):
-    document = {'schema': 'work-document/1', 'plan': plan(media['red']), 'captions': {}, 'caption_style': None,
-                'audio_tracks': {'music': {'source': {'path': str(media['blue']), 'sha256': runtime.sha256(media['blue'])},
-                                         'start': 0, 'end': 0.4, 'anchor_clip_id': None, 'offset': 0, 'gain_db': -6}},
-                'style_bindings': {}, 'notes': {}}
+    document = {
+        'schema': 'work-document/1',
+        'plan': plan(media['red']),
+        'captions': {},
+        'caption_style': None,
+        'audio_tracks': {
+            'music': {
+                'source': {'path': str(media['blue']), 'sha256': runtime.sha256(media['blue'])},
+                'start': 0,
+                'end': 0.4,
+                'anchor_clip_id': None,
+                'offset': 0,
+                'gain_db': -6,
+            }
+        },
+        'style_bindings': {},
+        'notes': {},
+    }
     store = tmp_path / 'with-audio.sqlite'
-    initialized = runtime.run({'operation': 'work-version', 'action': 'init', 'store': str(store), 'work_id': 'audio',
-                               'document': document, 'message': 'synthetic', 'author': 'agent'}, tmp_path / 'init-audio', tools)
+    initialized = runtime.run(
+        {
+            'operation': 'work-version',
+            'action': 'init',
+            'store': str(store),
+            'work_id': 'audio',
+            'document': document,
+            'message': 'synthetic',
+            'author': 'agent',
+        },
+        tmp_path / 'init-audio',
+        tools,
+    )
     assert initialized['status'] == 'SUCCEEDED', initialized.get('error')
     owned = runtime.owned_process
     consumed = []
@@ -274,9 +425,16 @@ def test_work_additional_audio_source_is_bound_through_mix(tmp_path, media, tool
 
     patch_kernel(monkeypatch, 'owned_process', mutate)
     folder = tmp_path / 'mixed-failure'
-    receipt = runtime.run({'operation': 'work-render', 'store': str(store),
-                           'expected_version': initialized['result']['version'],
-                           'source_consumption': mode('snapshot')}, folder, tools)
+    receipt = runtime.run(
+        {
+            'operation': 'work-render',
+            'store': str(store),
+            'expected_version': initialized['result']['version'],
+            'source_consumption': mode('snapshot'),
+        },
+        folder,
+        tools,
+    )
     assert consumed and receipt['status'] == 'FAILED'
     assert 'SOURCE_IDENTITY_CHANGED' in receipt['error']
     assert not (folder / 'render-binding.json').exists()
@@ -339,7 +497,10 @@ def test_replaced_snapshot_path_is_rejected_even_with_same_content(tmp_path, med
             return super().probe(path)
 
     altered_tools = ReplacingTools(tools.ffmpeg, tools.ffprobe)
-    receipt = runtime.run({'operation': 'timeline-render', 'plan': plan(media['red']),
-                           'source_consumption': mode('snapshot')}, tmp_path / 'replaced-copy', altered_tools)
+    receipt = runtime.run(
+        {'operation': 'timeline-render', 'plan': plan(media['red']), 'source_consumption': mode('snapshot')},
+        tmp_path / 'replaced-copy',
+        altered_tools,
+    )
     assert receipt['status'] == 'FAILED'
     assert 'SOURCE_SNAPSHOT_FILE_CHANGED' in receipt['error']

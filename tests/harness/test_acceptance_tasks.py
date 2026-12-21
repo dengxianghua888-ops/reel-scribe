@@ -5,6 +5,7 @@ fixture and need FFmpeg, numpy and Pillow; the acceptance CI job runs them. A pa
 program around a scripted agent did what the generator's own ground truth says; it says nothing about
 how a real edit looks or sounds, and nothing about a model.
 """
+
 import importlib.util
 import json
 import os
@@ -17,8 +18,9 @@ from harness.evals import vertical
 
 FFMPEG = os.environ.get("EDITING_FFMPEG") or shutil.which("ffmpeg")
 MISSING = [m for m in ("numpy", "PIL") if importlib.util.find_spec(m) is None]
-needs_media = pytest.mark.skipif(not FFMPEG or bool(MISSING),
-                                 reason="needs FFmpeg, numpy and Pillow (the acceptance CI jobs install them)")
+needs_media = pytest.mark.skipif(
+    not FFMPEG or bool(MISSING), reason="needs FFmpeg, numpy and Pillow (the acceptance CI jobs install them)"
+)
 
 
 def word(n, text, start, end):
@@ -26,6 +28,7 @@ def word(n, text, start, end):
 
 
 # ---------------------------------------------------------------- the task file
+
 
 def test_task_file_covers_the_five_scenarios_with_negative_tasks_that_name_their_failing_check():
     tasks = vertical.load_tasks(at.TASKS)["tasks"]
@@ -47,19 +50,28 @@ def test_task_file_covers_the_five_scenarios_with_negative_tasks_that_name_their
 
 # ---------------------------------------------------------------- the scripted reading
 
+
 def test_cleanup_drops_fillers_and_earlier_takes_and_keeps_the_last_complete_one():
-    words = [word(1, "今天", 0.5, 0.8), word(2, "我们", 0.9, 1.2),                # earlier take, cut short
-             word(3, "嗯", 2.0, 2.2),                                          # filler
-             word(4, "今天", 3.0, 3.3), word(5, "我们", 3.4, 3.7), word(6, "讲剪辑", 3.8, 4.4),
-             word(7, "然后", 6.0, 6.3), word(8, "开始", 6.4, 6.8)]
+    words = [
+        word(1, "今天", 0.5, 0.8),
+        word(2, "我们", 0.9, 1.2),  # earlier take, cut short
+        word(3, "嗯", 2.0, 2.2),  # filler
+        word(4, "今天", 3.0, 3.3),
+        word(5, "我们", 3.4, 3.7),
+        word(6, "讲剪辑", 3.8, 4.4),
+        word(7, "然后", 6.0, 6.3),
+        word(8, "开始", 6.4, 6.8),
+    ]
     assert [[w["id"] for w in p] for p in at.phrases(words)] == [["w1", "w2"], ["w3"], ["w4", "w5", "w6"], ["w7", "w8"]]
     assert [[w["id"] for w in p] for p in at.cleanup_selection(words)] == [["w4", "w5", "w6"], ["w7", "w8"]]
 
 
 def test_signal_events_merge_a_flash_and_a_loud_window_that_belong_together():
     frames = [{"time": t / 10, "mean_luma": 240.0 if t in (50, 51, 195) else 80.0} for t in range(300)]
-    windows = [{"start": t / 10, "end": (t + 1) / 10, "rms_dbfs": -14.0 if 50 <= t < 62 or 120 <= t < 132 else -40.0}
-               for t in range(300)]
+    windows = [
+        {"start": t / 10, "end": (t + 1) / 10, "rms_dbfs": -14.0 if 50 <= t < 62 or 120 <= t < 132 else -40.0}
+        for t in range(300)
+    ]
     events = at.signal_events({"video": {"frames": frames}, "audio": {"windows": windows}})
     # a flash counts at its frame time, a loud run at the centre of its loudest window
     assert [e["first"] for e in events] == pytest.approx([5.0, 12.05, 19.5])
@@ -78,22 +90,35 @@ def test_caption_cues_split_long_or_fast_phrases_at_word_boundaries():
 
 
 def test_failed_checks_answer_reads_the_written_report(tmp_path):
-    report = {"gates": {"A5": {"status": "failed", "checks": [{"id": "a5.must-keep:rule-3", "status": "failed"},
-                                                               {"id": "a5.cut-clicks", "status": "passed"}]},
-                        "A2": {"status": "passed", "checks": [{"id": "a2.render", "status": "passed"}]}}}
+    report = {
+        "gates": {
+            "A5": {
+                "status": "failed",
+                "checks": [
+                    {"id": "a5.must-keep:rule-3", "status": "failed"},
+                    {"id": "a5.cut-clicks", "status": "passed"},
+                ],
+            },
+            "A2": {"status": "passed", "checks": [{"id": "a2.render", "status": "passed"}]},
+        }
+    }
     (tmp_path / "acceptance-report.json").write_text(json.dumps(report), encoding="utf-8")
     task = {"answer": {"failed_checks": ["a5.must-keep"]}}
     rows = at.answers(task, None, {}, tmp_path / "answers", None)
-    assert rows == [{"id": "failed_checks", "status": "passed", "expected": ["a5.must-keep"], "found": ["a5.must-keep"]}]
+    assert rows == [
+        {"id": "failed_checks", "status": "passed", "expected": ["a5.must-keep"], "found": ["a5.must-keep"]}
+    ]
     task = {"answer": {"failed_checks": ["a5.highlight-peaks"]}}
     assert at.answers(task, None, {}, tmp_path / "answers", None)[0]["status"] == "failed"
 
 
 # ---------------------------------------------------------------- media
 
+
 @pytest.fixture(scope="module")
 def fixture(tmp_path_factory):
     from harness import runtime_bridge
+
     tools = runtime_bridge.tools()
     return at.build(tmp_path_factory.mktemp("acceptance") / "fixture", tools), tools
 
@@ -104,8 +129,9 @@ def task(task_id):
 
 def attempt(task_id, fixture, folder):
     record, tools = fixture
-    return vertical.run_attempt(task(task_id), record, folder, tools, trace_id=f"test-{task_id}",
-                                planners=at.PLANNERS, answers=at.answers)
+    return vertical.run_attempt(
+        task(task_id), record, folder, tools, trace_id=f"test-{task_id}", planners=at.PLANNERS, answers=at.answers
+    )
 
 
 @needs_media

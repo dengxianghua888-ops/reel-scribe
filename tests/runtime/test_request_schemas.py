@@ -14,6 +14,7 @@
   on the schema alone;
 * each action or method branch has a valid example.
 """
+
 import ast
 import importlib.util
 import json
@@ -69,8 +70,12 @@ def _accepts(schema, part, request):
 
 
 def test_one_schema_and_example_file_per_operation():
-    schemas = {path.name[:-len('.schema.json')] for path in (ROOT / schema_check.SCHEMA_DIRECTORY).glob('*.schema.json')}
-    examples = {path.name[:-len('.examples.json')] for path in (ROOT / schema_check.EXAMPLE_DIRECTORY).glob('*.examples.json')}
+    schemas = {
+        path.name[: -len('.schema.json')] for path in (ROOT / schema_check.SCHEMA_DIRECTORY).glob('*.schema.json')
+    }
+    examples = {
+        path.name[: -len('.examples.json')] for path in (ROOT / schema_check.EXAMPLE_DIRECTORY).glob('*.examples.json')
+    }
     assert schemas == examples == set(NAMES)
 
 
@@ -112,8 +117,10 @@ def _variants(name):
         for key in sorted(request):
             if key == 'operation':
                 continue
-            yield f'{index}:-{key}' + ('(required)' if key in required else '(optional)'), \
-                {k: v for k, v in request.items() if k != key}
+            yield (
+                f'{index}:-{key}' + ('(required)' if key in required else '(optional)'),
+                {k: v for k, v in request.items() if k != key},
+            )
 
 
 # Cross-field rules a schema states although the runtime checks them after its first field
@@ -162,8 +169,9 @@ def _typed(rule, defs):
         rule = defs[rule['$ref'].split('/')[-1]]
     if not isinstance(rule, dict):
         return False
-    return 'type' in rule or 'const' in rule or 'enum' in rule or any(
-        _typed(part, defs) for part in rule.get('allOf', ()))
+    return (
+        'type' in rule or 'const' in rule or 'enum' in rule or any(_typed(part, defs) for part in rule.get('allOf', ()))
+    )
 
 
 @pytest.mark.parametrize('name', NAMES)
@@ -186,6 +194,11 @@ def test_runtime_does_not_import_jsonschema():
     for path in sorted((ROOT / 'runtime').glob('*.py')):
         tree = ast.parse(path.read_text(encoding='utf-8'))
         for node in ast.walk(tree):
-            names = ([alias.name for alias in node.names] if isinstance(node, ast.Import) else
-                     [node.module or ''] if isinstance(node, ast.ImportFrom) else [])
+            names = (
+                [alias.name for alias in node.names]
+                if isinstance(node, ast.Import)
+                else [node.module or '']
+                if isinstance(node, ast.ImportFrom)
+                else []
+            )
             assert not any(name.split('.')[0] == 'jsonschema' for name in names), path.name

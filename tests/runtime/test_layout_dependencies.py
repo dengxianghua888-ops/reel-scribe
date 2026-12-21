@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 from dependency_discovery import _selected_requirements
 
@@ -27,6 +28,7 @@ def test_local_undo_bound_recipe_layout_requirements():
     bound = {**plain, 'binding_resolution': {'recipe': {'layout_constraints': {}}}}
     assert {'sqlite', 'ffprobe', 'ffmpeg', 'Pillow'} <= set(_selected_requirements('work-version', bound)[0])
     assert 'ffmpeg' not in _selected_requirements('work-version', {**plain, 'binding_resolution': {'recipe': {}}})[0]
+
 
 def test_artifact_check_requires_probe_not_renderer():
     assert set(_selected_requirements('tutorial-artifact-check', {})[0]) == {'ffprobe'}

@@ -1,4 +1,5 @@
 """operation-receipt/1 carries start, finish, elapsed time and a per-run tool-call trace."""
+
 from datetime import datetime
 import json
 from pathlib import Path
@@ -14,8 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'runtime'))
 import editing_runtime  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')),
-                                reason='needs local FFmpeg and ffprobe')
+pytestmark = pytest.mark.skipif(
+    not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='needs local FFmpeg and ffprobe'
+)
 
 
 def parse_time(value):
@@ -26,17 +28,40 @@ def parse_time(value):
 @pytest.fixture(scope='module')
 def clip(tmp_path_factory):
     path = tmp_path_factory.mktemp('media') / 'clip.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=64x36:rate=10:duration=1',
-                    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=16000:duration=1',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', str(path)],
-                   check=True, timeout=60)
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-v',
+            'error',
+            '-y',
+            '-f',
+            'lavfi',
+            '-i',
+            'testsrc2=size=64x36:rate=10:duration=1',
+            '-f',
+            'lavfi',
+            '-i',
+            'sine=frequency=440:sample_rate=16000:duration=1',
+            '-c:v',
+            'libx264',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:a',
+            'aac',
+            '-shortest',
+            str(path),
+        ],
+        check=True,
+        timeout=60,
+    )
     return path
 
 
 def test_successful_receipt_records_timing_and_tool_calls(clip, tmp_path):
     before = time.monotonic()
-    receipt = editing_runtime.run({'operation': 'media-inspect', 'source': {'path': str(clip)}},
-                                  tmp_path / 'run', editing_runtime.Tools())
+    receipt = editing_runtime.run(
+        {'operation': 'media-inspect', 'source': {'path': str(clip)}}, tmp_path / 'run', editing_runtime.Tools()
+    )
     wall = time.monotonic() - before
     assert receipt['status'] == 'SUCCEEDED'
     assert receipt['runtime_version'] == '0.18.0-dev'
@@ -58,8 +83,9 @@ def test_successful_receipt_records_timing_and_tool_calls(clip, tmp_path):
 def test_failed_tool_call_is_in_the_trace(tmp_path):
     broken = tmp_path / 'not-media.mp4'
     broken.write_text('not a media file', encoding='utf-8')
-    receipt = editing_runtime.run({'operation': 'media-inspect', 'source': {'path': str(broken)}},
-                                  tmp_path / 'run', editing_runtime.Tools())
+    receipt = editing_runtime.run(
+        {'operation': 'media-inspect', 'source': {'path': str(broken)}}, tmp_path / 'run', editing_runtime.Tools()
+    )
     assert receipt['status'] == 'FAILED' and receipt['error'].startswith('TOOL_FAILED')
     failed = [c for c in receipt['tool_calls'] if c['exit_code'] not in (0, None)]
     assert failed and failed[-1]['executable'] == 'ffprobe'
@@ -100,15 +126,17 @@ def test_nested_runs_keep_separate_traces(clip, tmp_path):
 
     def execute(request, directory, tools):
         if request.get('nested'):
-            inner['receipt'] = editing_runtime.run({'operation': 'media-inspect', 'source': {'path': str(clip)}},
-                                                   directory / 'child', tools)
+            inner['receipt'] = editing_runtime.run(
+                {'operation': 'media-inspect', 'source': {'path': str(clip)}}, directory / 'child', tools
+            )
             return {}
         return original(request, directory, tools)
 
     editing_runtime.execute = execute
     try:
-        outer = editing_runtime.run({'operation': 'media-inspect', 'nested': True}, tmp_path / 'run',
-                                    editing_runtime.Tools())
+        outer = editing_runtime.run(
+            {'operation': 'media-inspect', 'nested': True}, tmp_path / 'run', editing_runtime.Tools()
+        )
     finally:
         editing_runtime.execute = original
     child = inner['receipt']

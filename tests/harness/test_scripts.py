@@ -1,4 +1,5 @@
 """Discovery skips missing keys, the secret scan catches key shapes, generated files are fresh."""
+
 import importlib.util
 import json
 import subprocess
@@ -31,7 +32,11 @@ def test_discover_skips_without_credentials_and_reports_errors_by_type():
     env = {"DEEPSEEK_API_KEY": "x", "OPENAI_API_KEY": "y"}
     updated, report = disc.discover(doc, environ=env, fetch=fetch, today="2026-12-14")
     status = {r["provider"]: r["status"] for r in report}
-    assert status["deepseek"] == "listed" and status["openai"] == "error" and status["anthropic"] == "skipped-no-credential"
+    assert (
+        status["deepseek"] == "listed"
+        and status["openai"] == "error"
+        and status["anthropic"] == "skipped-no-credential"
+    )
     assert status["local"] == "skipped-local"
     assert {c[0] for c in calls} == {"deepseek", "openai"}
     assert "network detail" not in str(report)
@@ -58,15 +63,22 @@ def test_env_example_has_names_only():
 
 
 def test_generated_files_are_fresh_and_valid():
-    for args in (["scripts/build_capability_index.py", "--check"], ["scripts/generate_route_cases.py", "--check"],
-                 ["scripts/validate_evals.py"]):
+    for args in (
+        ["scripts/build_capability_index.py", "--check"],
+        ["scripts/generate_route_cases.py", "--check"],
+        ["scripts/validate_evals.py"],
+    ):
         out = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True)
         assert out.returncode == 0, out.stdout + out.stderr
 
 
 def test_route_cli_prints_valid_task_spec():
-    out = subprocess.run([sys.executable, "scripts/route.py", "把第二段音量调大 3dB", "--material", "talking", "--spec"],
-                         cwd=ROOT, capture_output=True, text=True)
+    out = subprocess.run(
+        [sys.executable, "scripts/route.py", "把第二段音量调大 3dB", "--material", "talking", "--spec"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
     assert out.returncode == 0, out.stderr
     spec = json.loads(out.stdout)
     assert spec["schema"] == "task-spec/1" and spec["complexity"] == "fast"
