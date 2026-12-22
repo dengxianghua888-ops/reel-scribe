@@ -30,9 +30,9 @@
  "knobs": {
   "K1": {
    "name": "工具暴露",
-   "status": "declared",
-   "code": null,
-   "note": "MCP 工具组还没做（7.7）；判断节点对任何档位都只开放一个作答工具",
+   "status": "active",
+   "code": "scripts/mcp_tools.py",
+   "note": "MCP 服务的 EDITING_MCP_GROUPS 填档位名时按这里开放工具组，默认不开放；判断节点对任何档位都只开放一个作答工具",
    "T1": {
     "groups": [
      "inspect",

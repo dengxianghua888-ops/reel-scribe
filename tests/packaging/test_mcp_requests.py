@@ -356,7 +356,7 @@ class McpRequestTests(unittest.TestCase):
                 {'jsonrpc': '2.0', 'id': 2, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05'}},
             ]
         )
-        self.assertEqual([r['result']['protocolVersion'] for r in responses], ['2025-06-18', '2024-11-05'])
+        self.assertEqual([r['result']['protocolVersion'] for r in responses], ['2025-11-25', '2024-11-05'])
 
     def test_omitted_and_object_arguments_and_initialize_remain_supported(self):
         messages = [
@@ -368,7 +368,7 @@ class McpRequestTests(unittest.TestCase):
         responses = self.exchange(messages)
         self.assertEqual(len(responses), 4)
         # No requested version: offer the latest supported one.
-        self.assertEqual(responses[0]['result']['protocolVersion'], '2025-06-18')
+        self.assertEqual(responses[0]['result']['protocolVersion'], '2025-11-25')
         self.assertEqual(responses[1]['result']['protocolVersion'], '2025-06-18')
         for response in responses[2:]:
             self.assertFalse(response['result']['isError'])

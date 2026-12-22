@@ -1,0 +1,122 @@
+{
+ "schema": "tool-groups/1",
+ "version": "0.1.0",
+ "note": "模型可见的 MCP 工具组。每一行是操作清单里的一个操作，或“操作:动作”。没有单列的动作留在该操作的工具里，用 action 参数选择。默认不打开，见 docs/local-setup.md。",
+ "groups": {
+  "inspect": {
+   "title": "取证与读入：只看素材，不改作品",
+   "tools": {
+    "media-inspect": "读取音视频的时长、流规格和 SHA-256，用于登记或核对素材",
+    "frame-extract": "按明确时间点从视频抽取 PNG 画面，作为观察证据",
+    "audio-extract": "按指定时间范围、采样率和声道把音频提取成 WAV，供转写或后续音频处理",
+    "media-signal-scan": "按时间范围逐帧测亮度差、逐窗测音频能量，返回阈值命中",
+    "sync-offset-measure": "测量参考录音与跟随素材之间的时间偏移，报告歧义和漂移",
+    "media-qc": "对导出视频完整解码，并核对时长、宽高和音轨等明确要求",
+    "speech-transcribe-local": "用固定本地模型对指定音轨生成原始语音观察与逐词候选",
+    "transcript-import": "校验并登记与素材哈希绑定的逐词转写，保留词 ID、说话人和时间",
+    "transcript-reference-compare": "按文件和字段比较参考稿与识别稿的文字差异"
+   }
+  },
+  "plan": {
+   "title": "把已定的内容判断编译成计划或候选",
+   "tools": {
+    "speech-plan-compile": "把已选定的词 ID 和声学入出点编译成剪辑计划，检查保留与保护覆盖",
+    "evidence-plan-compile": "把指定内容单元、来源区间和章节映射到作品，检查证据覆盖与先修顺序",
+    "event-plan-compile": "把事件阶段、出现实例和回放关系映射到作品，检查顺序与回放字幕",
+    "tutorial-plan-compile": "校验教程操作前后的证据窗口与步骤依赖，并映射到成片时间",
+    "tutorial-artifact-check": "核验教程产物文件身份与检查窗口关联，区分缺失与证据完整",
+    "multicam-plan-compile": "把同步母版、保留区间和机位切点编译成作品文档并检查覆盖",
+    "localization-plan-compile": "把已定译文、字幕窗口和配音音频编译为字幕与音轨计划并核对覆盖",
+    "creation-brief-prepare": "把标明出处的简报绑定当前作品，准备呈现或校验请求并列出缺项",
+    "creation-recommendation": "依简报推荐受限的呈现候选，记录选择与反馈并准备一轮修正",
+    "reference-transfer-prepare": "逐项记录参考观察的采纳、调整或舍弃，准备呈现或结果先行请求"
+   }
+  },
+  "work": {
+   "title": "读取作品，在授权范围内修改并提交，撤销与恢复",
+   "tools": {
+    "work-version:read": "读取作品库的当前版本与历史。改动之前先调用它，后续改动会自动绑定到这里读到的版本",
+    "work-version:init": "用一份完整的作品文档新建作品库；库文件已存在时拒绝",
+    "timeline-revise": "在明确范围内校验片段增删、重排或参数修改，输出差异与失效项",
+    "work-version:commit": "把候选（timeline_revise 等产出的 candidate.json）提交为新版本；作品在读取之后变过则拒绝",
+    "work-version:prepare-local-undo": "准备只撤销某一次修改中指定字段的候选，不提交",
+    "work-version:restore": "把整个作品恢复到指定的历史版本，作为一个新版本追加；只撤销局部请用 work_version_prepare_local_undo",
+    "revision-impact-inspect": "只读比较作品候选，列出阶段输入变化与需要复验的项",
+    "timeline-patch": "修改明确指定片段的入点、出点、增益或恒定速度，其余片段数据保持不变",
+    "style-recipe-compile": "把显式的字幕与音轨包装配方编译为受范围保护的作品候选"
+   }
+  },
+  "render": {
+   "title": "预览与导出",
+   "tools": {
+    "work-render": "渲染作品库中的指定版本，把片段、音轨和字幕映射到成片",
+    "timeline-render": "按明确片段表、顺序、音量和速度渲染时间线预览",
+    "result-preview-compile": "把教程结果画面前置为标注预览，保留完整原流程",
+    "style-recipe-preview": "对同一作品的二到四份包装配方生成隔离预览与参数对照",
+    "work-batch-render": "按明确作品版本批量导出，复用已验证结果并有限恢复失败项",
+    "visual-layer-render": "按明确帧区间、矩形、透明度和层级叠加画面，保留底片音轨",
+    "still-image-render": "按帧数、帧率、画幅和裁切关键帧把单张图片渲染成静止或运镜视频",
+    "screen-focus": "按明确矩形裁切录屏并缩放，在指定时间画高亮框",
+    "video-reframe": "按明确裁切矩形、缩放和画布做静态画幅适配，保留音轨"
+   }
+  },
+  "audio": {
+   "title": "混音、包络与系统语音",
+   "tools": {
+    "audio-mix": "把已定的配音或配乐按明确时间位置和增益混入视频，保留原画面",
+    "audio-envelope": "按源区间、增益和淡入淡出长度生成处理后的 WAV",
+    "tts-macos": "用指定的 macOS 语音和语速把原文合成旁白 WAV"
+   }
+  },
+  "color": {
+   "title": "调色的测量、编译与应用",
+   "tools": {
+    "color-profile-scan": "按区间测量 SDR 视频的影调、剪切、色度和调色板等数值",
+    "color-reference-fit": "按参考帧的色彩统计迁移目标帧，拟合成可编辑的调色层草案",
+    "color-grade-adjust": "把暖冷、亮暗、对比、饱和的反馈步数换成调色层增量",
+    "color-grade-compile": "把曝光、白平衡、CDL、曲线、HSL 与 LUT 编译成 3D cube 并导出",
+    "color-lut-apply": "对 BT.709 SDR 视频应用指定 3D cube LUT，保留帧序和音轨",
+    "color-input-transform": "把 HLG 或 PQ 的 HDR 视频按指定算子转换为 BT.709 SDR",
+    "color-log-transform": "把声明的相机 Log 视频经 OpenColorIO 转换为 BT.709 SDR",
+    "color-consistency-check": "比较调色前后视频，测保护色偏差、闪烁、剪切和相邻段漂移",
+    "film-texture-apply": "按显式参数给 SDR 视频加光晕、暗角和颗粒，并读回实际效果",
+    "still-color-normalize": "把带 ICC 配置的静图显式转换为无配置文件的 sRGB PNG"
+   }
+  },
+  "caption": {
+   "title": "字幕映射、烧录与核对",
+   "tools": {
+    "caption-map": "把原文字幕按剪辑计划从源时间映射到成片时间，输出 JSON 与 SRT",
+    "caption-burn": "按指定字体、字号、颜色和边距把给定字幕烧录进视频",
+    "caption-coverage-check": "按明确文字、字幕 ID 和时间窗核对作品里的字幕覆盖",
+    "cue-alignment-check": "按给定音乐标记检查画面切点的提前或延后量与容差"
+   }
+  },
+  "generate": {
+   "title": "可能付费的生成任务与文本模型账本",
+   "tools": {
+    "generation-task": "持久记录生成任务、预算、提交、结果与评审。submit 会产生费用，需要单独授权",
+    "model-text": "通用文本模型账本：建预算、准备、发送一次、读取与结算。send-once 会产生费用，需要单独授权",
+    "model-text-deepseek": "DeepSeek 文本调用的兼容入口，动作与 model_text 相同。send-once 会产生费用，需要单独授权"
+   }
+  },
+  "admin": {
+   "title": "版本派生、交付指针、宿主交接与保护声明",
+   "tools": {
+    "work-variant-create": "从指定父版本派生可独立编辑的新版本，并记录谱系",
+    "work-delivery": "记录、切换、恢复或清除作品当前选定的交付文件",
+    "host-bridge": "与外部编辑器交换工程快照与补丁，只生成交换内容，不写宿主",
+    "work-version:set-protection": "登记或更改作品的证据保护声明，必须写明依据",
+    "work-version:relink-style-resources": "只更新样式资源的路径，内容哈希必须不变"
+   }
+  }
+ },
+ "action_effects": {
+  "work-version:read": [
+   "writes-run-dir"
+  ],
+  "work-version:prepare-local-undo": [
+   "writes-run-dir"
+  ]
+ }
+}

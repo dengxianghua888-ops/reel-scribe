@@ -3,8 +3,14 @@
 
 The server speaks newline-delimited JSON-RPC over stdio. It does not perform
 remote model calls, select an editing host, or infer that a listed skill works.
+
+Three tools are always there. ``EDITING_MCP_GROUPS`` additionally opens tool groups
+(``mcp_tools``); the project setting ``slim_entry`` adds the slim entry as server
+instructions and its ``route_request`` tool. Both are off by default.
 """
 
+import contextlib
+import importlib
 import json
 import os
 from pathlib import Path
@@ -12,11 +18,17 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import mcp_tools
+finally:
+    sys.path.pop(0)
+
 _OUTPUT_LOCK = threading.Lock()
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 NAME = 'editing-skill-library'
-SUPPORTED_PROTOCOL_VERSIONS = ('2024-11-05', '2025-03-26', '2025-06-18')  # Oldest to latest.
+SUPPORTED_PROTOCOL_VERSIONS = ('2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25')  # Oldest to latest.
 
 
 def library_root():
@@ -33,7 +45,100 @@ def library_root():
     )
 
 
-def _tool_specs():
+@contextlib.contextmanager
+def _on_path(folder):
+    """The runtime imports operation modules on first use, so a run needs its folder throughout."""
+    sys.path.insert(0, str(folder))
+    try:
+        yield
+    finally:
+        sys.path.remove(str(folder))
+
+
+def _import(root, folder, name):
+    with _on_path(root / folder):
+        return importlib.import_module(name)
+
+
+class Surface:
+    """What this server process offers beyond the three base tools, decided once at start."""
+
+    def __init__(self, root, environ):
+        self.root, self.tools, self.instructions, self.entry = root, {}, None, None
+        self.groups = mcp_tools.open_groups(root, environ.get(mcp_tools.GROUPS_ENV))
+        if self.groups:
+            operations = _import(root, 'runtime', 'operations')
+            self.catalog = mcp_tools.load_tools(root, operations)
+            self.tools = {name: tool for name, tool in self.catalog.items() if tool.group in self.groups}
+            runtime, work = _import(root, 'runtime', 'editing_runtime'), _import(root, 'runtime', 'work_ops')
+            work_root = environ.get('EDITING_SKILL_WORK_ROOT')
+            self.session = mcp_tools.Session(
+                root,
+                work_root if work_root and Path(work_root).is_absolute() else None,
+                runtime=runtime,
+                connect=work.connect,
+                load=work.load,
+                fingerprint=runtime.fingerprint,
+                tools_factory=lambda: runtime.Tools(None, None),
+            )
+        if (root / 'harness' / 'config.py').is_file():
+            settings = _import(root, '', 'harness.config').load(environ=environ)
+            if settings['slim_entry']:
+                self.entry = _import(root, '', 'harness.entry')
+                self.instructions = '\n'.join((root / f).read_text(encoding='utf-8') for f in self.entry.SLIM)
+
+    def specs(self):
+        found = _base_specs()
+        if self.entry:
+            found.append(ROUTE_SPEC)
+        if self.tools:
+            found.append(mcp_tools.describe_spec(list(self.tools)))
+            found.extend(tool.spec() for tool in self.tools.values())
+        return found
+
+
+_SURFACE = None
+
+
+def surface():
+    global _SURFACE
+    if _SURFACE is None:
+        _SURFACE = Surface(library_root(), os.environ)
+    return _SURFACE
+
+
+ROUTE_SPEC = {
+    'name': 'route_request',
+    'title': '判断这句话该走哪个入口',
+    'description': '把用户原话编译成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。只用规则与检索，不调用模型。',
+    'annotations': {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+    'inputSchema': {
+        'type': 'object',
+        'properties': {
+            'utterance': {'type': 'string', 'description': '用户的原话，不要改写。'},
+            'work_exists': {'type': 'boolean', 'description': '是否已有正在修改的作品。'},
+            'materials': {'type': 'array', 'items': {'type': 'string'}, 'description': '素材文件的绝对路径。'},
+            'material_text': {'type': 'string', 'description': '素材里的文字，只用来检查夹带的指令。'},
+        },
+        'required': ['utterance'],
+        'additionalProperties': False,
+    },
+    'outputSchema': {
+        'type': 'object',
+        'properties': {
+            'next': {'enum': ['ask', 'choose', 'operations', 'read']},
+            'delivery_mode': {'type': 'string'},
+            'read': {'type': 'array'},
+            'candidates': {'type': 'array'},
+            'operations': {'type': 'array'},
+            'question': {'type': ['object', 'null']},
+        },
+        'required': ['next', 'delivery_mode', 'read', 'candidates', 'operations', 'question'],
+    },
+}
+
+
+def _base_specs():
     return [
         {
             'name': 'diagnose_installation',
@@ -57,6 +162,11 @@ def _tool_specs():
                 },
                 'additionalProperties': False,
             },
+            'outputSchema': {
+                'type': 'object',
+                'properties': {'schema': {'type': 'string'}, 'status': {'type': 'string'}},
+                'required': ['schema', 'status'],
+            },
         },
         {
             'name': 'list_skills',
@@ -68,10 +178,31 @@ def _tool_specs():
                 'openWorldHint': False,
             },
             'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False},
+            'outputSchema': {
+                'type': 'object',
+                'properties': {
+                    'schema': {'type': 'string'},
+                    'entries': {
+                        'type': 'array',
+                        'items': {
+                            'type': 'object',
+                            'properties': {
+                                'id': {'type': 'string'},
+                                'layer': {'type': 'string'},
+                                'entry': {'type': 'string'},
+                                'status': {'type': 'string'},
+                            },
+                            'required': ['id', 'layer', 'entry', 'status'],
+                        },
+                    },
+                    'limit': {'type': 'string'},
+                },
+                'required': ['schema', 'entries', 'limit'],
+            },
         },
         {
             'name': 'run_operation',
-            'description': 'Run one existing atomic runtime request into a new directory under EDITING_SKILL_WORK_ROOT. May update existing stores or invoke external providers. No generic retry/resume guarantee; existing work directories are rejected. Requires explicit task authorization and separate authorization for paid provider calls.',
+            'description': 'Direct request: the caller supplies every hash, version and directory itself. Run one existing atomic runtime request into a new directory under EDITING_SKILL_WORK_ROOT. May update existing stores or invoke external providers. No generic retry/resume guarantee; existing work directories are rejected. Requires explicit task authorization and separate authorization for paid provider calls.',
             # This dispatcher also reaches mutable Work/Task stores and external
             # model providers; a fresh receipt directory does not make it additive,
             # repeatable, or confined to local entities. Use conservative hints for
@@ -95,6 +226,16 @@ def _tool_specs():
                 },
                 'required': ['request', 'work_dir'],
                 'additionalProperties': False,
+            },
+            'outputSchema': {
+                'type': 'object',
+                'properties': {
+                    'status': {'type': 'string', 'enum': ['SUCCEEDED', 'FAILED']},
+                    'receipt': {'type': 'object'},
+                    'receipt_path': {'type': 'string'},
+                    'limit': {'type': 'string'},
+                },
+                'required': ['status', 'receipt', 'receipt_path', 'limit'],
             },
         },
     ]
@@ -120,8 +261,7 @@ def call_tool(name, arguments, *, cancel_event=None, progress=None):
         diagnostic_runtime = (
             root / 'runtime' if (root / 'runtime' / 'dependency_discovery.py').is_file() else local_runtime
         )
-        sys.path.insert(0, str(diagnostic_runtime))
-        try:
+        with _on_path(diagnostic_runtime):
             from dependency_discovery import inspect
 
             return inspect(
@@ -131,8 +271,6 @@ def call_tool(name, arguments, *, cancel_event=None, progress=None):
                 bindings=arguments.get('bindings'),
                 request=arguments.get('request'),
             )
-        finally:
-            sys.path.pop(0)
     if name == 'run_operation':
         if set(arguments) - {'request', 'work_dir', 'ffmpeg', 'ffprobe'}:
             raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
@@ -146,27 +284,51 @@ def call_tool(name, arguments, *, cancel_event=None, progress=None):
         work_dir = Path(raw).resolve()
         if work_dir == work_root or work_root not in work_dir.parents or work_dir.exists():
             raise ValueError('NEW_WORK_DIR_UNDER_CONFIGURED_ROOT_REQUIRED')
-        sys.path.insert(0, str(root / 'runtime'))
-        try:
+        with _on_path(root / 'runtime'):
             import editing_runtime as runtime
 
-            cancellation_token = runtime.RUN_CANCELLATION.set(cancel_event)
-            progress_token = runtime.RUN_PROGRESS.set(progress)
-            try:
+            with _watched(runtime, cancel_event, progress):
                 receipt = runtime.run(
                     request, work_dir, runtime.Tools(arguments.get('ffmpeg'), arguments.get('ffprobe'))
                 )
-            finally:
-                runtime.RUN_CANCELLATION.reset(cancellation_token)
-                runtime.RUN_PROGRESS.reset(progress_token)
-        finally:
-            sys.path.pop(0)
         return {
             'status': receipt['status'],
             'receipt': receipt,
             'receipt_path': str(work_dir / 'receipt.json'),
             'limit': 'Runtime execution only; no human audiovisual or host acceptance.',
         }
+    return _call_offered(name, arguments, cancel_event, progress)
+
+
+@contextlib.contextmanager
+def _watched(runtime, cancel_event, progress):
+    """Give one run this call's cancellation event and progress sink."""
+    cancellation_token = runtime.RUN_CANCELLATION.set(cancel_event)
+    progress_token = runtime.RUN_PROGRESS.set(progress)
+    try:
+        yield
+    finally:
+        runtime.RUN_CANCELLATION.reset(cancellation_token)
+        runtime.RUN_PROGRESS.reset(progress_token)
+
+
+def _call_offered(name, arguments, cancel_event, progress):
+    """The tools a switch opened: a tool group's, its ``describe_tool``, or ``route_request``."""
+    offered = surface()
+    if name == 'route_request' and offered.entry:
+        if set(arguments) - set(ROUTE_SPEC['inputSchema']['properties']) or 'utterance' not in arguments:
+            raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
+        with _on_path(offered.root):
+            return offered.entry.route_request(**arguments)
+    if name == mcp_tools.DESCRIBE and offered.tools:
+        return mcp_tools.describe(offered.root, offered.catalog, arguments)
+    if name in offered.tools:
+        tool = offered.tools[name]
+        try:
+            with _on_path(offered.root / 'runtime'), _watched(offered.session.runtime, cancel_event, progress):
+                return offered.session.call(tool, arguments)
+        except mcp_tools.ToolError as exc:
+            return mcp_tools.refusal(tool.key, str(exc))
     raise ValueError('UNKNOWN_TOOL: ' + str(name))
 
 
@@ -239,6 +401,7 @@ def serve():
                 identifier,
                 {
                     'content': [{'type': 'text', 'text': json.dumps(output, ensure_ascii=False)}],
+                    'structuredContent': output,
                     'isError': output.get('status') in ('FAILED', 'BUNDLE_DIAGNOSTIC_IDENTITY_FAILED'),
                 },
             )
@@ -295,18 +458,18 @@ def serve():
                     protocol = (
                         requested if requested in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[-1]
                     )
-                    _response(
-                        identifier,
-                        {
-                            'protocolVersion': protocol,
-                            'capabilities': {'tools': {'listChanged': False}},
-                            'serverInfo': {'name': NAME, 'version': VERSION},
-                        },
-                    )
+                    started = {
+                        'protocolVersion': protocol,
+                        'capabilities': {'tools': {'listChanged': False}},
+                        'serverInfo': {'name': NAME, 'version': VERSION},
+                    }
+                    if surface().instructions:
+                        started['instructions'] = surface().instructions
+                    _response(identifier, started)
                 elif method == 'ping':
                     _response(identifier, {})
                 elif method == 'tools/list':
-                    _response(identifier, {'tools': _tool_specs()})
+                    _response(identifier, {'tools': surface().specs()})
                 elif method == 'tools/call':
                     if not isinstance(params.get('arguments', {}), dict):
                         _response(identifier, error={'code': -32602, 'message': 'TOOL_ARGUMENTS_OBJECT_REQUIRED'})
