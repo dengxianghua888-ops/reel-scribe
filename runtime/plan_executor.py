@@ -24,6 +24,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import editing_runtime as rt
+import judgments as judgment_contract
 import plan_check
 import plan_material
 
@@ -158,74 +159,6 @@ def frozen_violations(writes, frozen):
         if both:
             hits[key] = both
     return hits
-
-
-# ---------------------------------------------------------------- judgment nodes
-
-
-def _options(node, inputs):
-    kind = node['op']
-    if kind == 'locate':
-        doc = inputs['document']
-        clips = [
-            {'id': c['id'], 'kind': 'clip', 'position': i + 1, 'source_id': c['source_id']}
-            for i, c in enumerate(doc['plan']['clips'])
-        ]
-        captions = [
-            {'id': cid, 'kind': 'caption', 'clip_id': c['clip_id'], 'text': c['text']}
-            for cid, c in sorted(doc['captions'].items(), key=lambda kv: (kv[1]['clip_id'], kv[1]['start']))
-        ]
-        audio = [{'id': aid, 'kind': 'audio'} for aid in sorted(doc['audio_tracks'])]
-        return clips + captions + audio
-    if kind == 'choose':
-        return {
-            'targets': inputs['targets'],
-            'materials': sorted(node['params'].get('materials', {})),
-            'policy': node['params'].get('policy'),
-        }
-    if kind == 'select':
-        options = inputs['options']
-        if not isinstance(options, list) or not options or not all(isinstance(o, dict) and 'id' in o for o in options):
-            raise NodeFailed('JUDGMENT_OPTIONS_INVALID: select needs a list of options with ids')
-        return copy.deepcopy(options)
-    raise NodeFailed('JUDGMENT_UNSUPPORTED: ' + kind)
-
-
-def _validate_answer(node, options, answer):
-    if node['op'] == 'locate':
-        if not isinstance(answer, dict) or set(answer) - {'clip_ids', 'caption_ids', 'audio_ids'}:
-            raise NodeFailed('JUDGMENT_ANSWER_INVALID: locate answers {clip_ids, caption_ids, audio_ids}')
-        offered = {(o['kind'], o['id']) for o in options}
-        picked = (
-            [('clip', x) for x in answer.get('clip_ids', [])]
-            + [('caption', x) for x in answer.get('caption_ids', [])]
-            + [('audio', x) for x in answer.get('audio_ids', [])]
-        )
-        if not picked or not set(picked) <= offered:
-            raise NodeFailed('JUDGMENT_ANSWER_NOT_OFFERED: ' + json.dumps(answer, ensure_ascii=False))
-        return {
-            'clip_ids': list(answer.get('clip_ids', [])),
-            'caption_ids': list(answer.get('caption_ids', [])),
-            'audio_ids': list(answer.get('audio_ids', [])),
-            'tracks': [],
-        }
-    if node['op'] == 'choose':
-        if not isinstance(answer, dict) or not isinstance(answer.get('edits'), list) or not answer['edits']:
-            raise NodeFailed('JUDGMENT_ANSWER_INVALID: choose answers {edits: [...]}')
-        return answer
-    if node['op'] == 'select':
-        ids = answer.get('ids') if isinstance(answer, dict) else None
-        low, high = node['params'].get('min', 1), node['params'].get('max', len(options))
-        if not isinstance(ids, list) or len(ids) != len(set(map(str, ids))) or not low <= len(ids) <= high:
-            raise NodeFailed(
-                f'JUDGMENT_ANSWER_INVALID: select answers {{ids: [...]}} with {low} to {high} distinct ids'
-            )
-        offered = [o['id'] for o in options]
-        if not set(ids) <= set(offered):
-            raise NodeFailed('JUDGMENT_ANSWER_NOT_OFFERED: ' + json.dumps(answer, ensure_ascii=False))
-        # in the order offered (time order): a pick never reorders the material
-        return {'ids': [i for i in offered if i in ids], 'chosen': [o for o in options if o['id'] in ids]}
-    raise NodeFailed('JUDGMENT_UNSUPPORTED: ' + node['op'])
 
 
 # ---------------------------------------------------------------- executor nodes
@@ -501,20 +434,14 @@ def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgmen
                 'PLAN_FROZEN_TARGET_WRITTEN: ' + json.dumps(frozen_violations(writes, plan['frozen_targets']))
             )
         if node['kind'] == 'judgment':
-            options = _options(node, inputs)
-            request = {
-                'node_id': node['id'],
-                'op': node['op'],
-                'question': node['params'].get('question'),
-                'options': options,
-            }
+            request = judgment_contract.request(node, inputs)
             answer = judge(copy.deepcopy(request))
-            result = _validate_answer(node, options, answer)
+            result = judgment_contract.validate(node['op'], request['options'], answer, request['limits'])
             judgments.append(
                 {
                     'node': node['id'],
                     'op': node['op'],
-                    'options': options,
+                    'options': request['options'],
                     'answer': answer,
                     'by': getattr(judge, 'name', 'judge'),
                 }

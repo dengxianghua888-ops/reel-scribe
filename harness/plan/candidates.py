@@ -1,0 +1,612 @@
+"""What the program can read from the user's words, and the options it can offer instead of a blank (K5, K6).
+
+Two uses, both deterministic:
+
+- ``assess`` compares a judge's answer with the words: ``agrees``, ``contradicts`` (with a message the
+  judge can act on) or ``unknown`` when the words do not settle the point. A program never overrules
+  the words with a guess: what it cannot read stays ``unknown``.
+- ``offer`` turns a judgment into numbered choices, so a weak model picks a number instead of writing
+  ids, times and gains. ``program_answer`` is the choice the program itself would make; it is used only
+  for a candidate the user has not adopted, never for a finished Work.
+
+Only the user's own words are read here. Material text appears as labels, never as instructions.
+"""
+
+import re
+from fractions import Fraction
+from pathlib import Path
+
+from harness.intent import normalize as nz
+from harness.intent import rules
+
+LOCAL_REVISION = "raven-local-revision"
+MUSIC_IDS = ("music", "bgm", "音乐", "配乐")
+MUSIC = re.compile(r"背景音乐|音乐|配乐|(?i:bgm|music)")
+CAPTION = re.compile(r"字幕")
+CHANGE_VERB = re.compile(r"替换成|替换为|换成|改成|改为|换为|写成|替换|换")
+TEXT_VERB = re.compile(r"改写成|改成|换成|改为|换为|写成")
+QUOTED = re.compile(r"[“\"「『]([^”\"」』]+)[”\"」』]")
+KEEP_REST = re.compile(
+    r"(?:其他|其它|其余|别的|剩下|音乐|字幕|画面|声音)[^，,。；;]{0,6}(?:别动|不动|不要动|不变|保持|别改|不要改)"
+)
+
+# "其他别动" asks for nothing new: a local revision freezes everything it does not name
+REST_KEPT = re.compile(
+    r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|片段|镜头|内容)?(?:都|就|也)?"
+    r"(?:保持(?:不变|原样)?|别动|不动|不要动|不变|不要变|别改|不改|不要改)"
+)
+
+# --- where: a place named by number, "last" or "middle", always with a noun ("第2秒" names no clip)
+_CLIP_NOUN = r"(?:段|个片段|个镜头|个画面|片段|镜头|个)"
+_LINE_NOUN = r"(?:句|条)"
+PLACES = (
+    (re.compile(r"倒数第(\d+)\s*" + _CLIP_NOUN), lambda m, n: n + 1 - int(m.group(1))),
+    (re.compile(r"(?<!倒数)第(\d+)\s*" + _CLIP_NOUN), lambda m, n: int(m.group(1))),
+    (re.compile(r"(?:最后|结尾|末尾)的?(?:那?[1一]?)" + _CLIP_NOUN), lambda m, n: n),
+    (re.compile(r"(?:开头|最前面)的?(?:那?[1一]?)" + _CLIP_NOUN), lambda m, n: 1),
+    (re.compile(r"正?中间的?(?:那?[1一]?)" + _CLIP_NOUN), lambda m, n: n // 2 + 1 if n % 2 else 0),
+)
+LINE_PLACE = re.compile(r"(?<!倒数)第(\d+)\s*" + _LINE_NOUN)
+
+# --- how loud
+AUDIBLE = re.compile(r"声|音|吵|响|听|(?i:bgm|db)")
+ABSOLUTE_GAIN = re.compile(r"(?:到|成|为|至)\s*([-+]?\d+(?:\.\d+)?)\s*dB")
+RELATIVE_GAIN = re.compile(
+    r"(降低|调低|压低|减小|减少|降|减|升高|提高|调高|增大|增加|升|加)\s*了?\s*(\d+(?:\.\d+)?)\s*dB"
+)
+TOO_LOUD = re.compile(r"(?:太|有点|有些|过于)(?:大声|吵|大|响|高)")
+TOO_QUIET = re.compile(r"(?:太|有点|有些|过于)(?:小声|小|轻|低)|听不(?:清|见|到)")
+LOWER = re.compile(r"(?:调|放)?(?:小|轻|低)(?:点声|(?:声)?(?:1|一)?(?:点|些))|小声|压低|调低|调小|降低|减小")
+RAISE = re.compile(r"(?:调|放)?(?:大|响|高)(?:点声|(?:声)?(?:1|一)?(?:点|些))|大声|调高|调大|提高|放大")
+
+# --- which part of a material
+RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*秒?\s*(?:到|至|-|~)\s*(\d+(?:\.\d+)?)\s*秒")
+SECONDS = re.compile(r"(\d+(?:\.\d+)?)\s*秒")
+FROM_START = re.compile(r"开头|最前面?|前面|前半")
+FROM_END = re.compile(r"后面|后半|结尾|末尾|最后")
+
+# --- selections
+TOP_PROTECTED = re.compile(
+    r"(?:不要|别|不能|避免|避开)[^，,。；;]{0,4}(?:挡|遮|盖|压)[^，,。；;]{0,6}(?:顶部|上方|顶上|上面|标题)"
+)
+OTHER_PLACE = re.compile(r"中间|左|右|旁边")
+CROWD = re.compile(r"欢呼|呐喊|喝彩|掌声|叫好|尖叫")
+FLASH = re.compile(r"闪光|闪白|闪灯|闪的")
+ALL_OF = re.compile(r"都要|都得|全要|全部|(?:1|一)个(?:都)?(?:不|别)(?:能)?(?:少|漏)|每(?:1|一)?(?:处|个)")
+FILLER = re.compile(r"语气词|口头禅|嗯|呃|啊")
+RETAKE = re.compile(r"口误|重复|几遍|重说|最后(?:1|一)?(?:次|遍)|说错")
+
+# --- words that carry no request of their own. A reading counts only when nothing else is left over.
+_FILLERS = re.compile(
+    r"能不能|可不可以|可以|麻烦|请|帮我|帮忙|给我|谢谢|辛苦|拜托|好的|好吗|行吗|一下|1下|把|将|让|给|稍微|稍|再|就|都|吧|呢|啊|了|呀|哈|要|想|的"
+)
+_OBJECTS = re.compile(
+    r"画面|镜头|片段|声音|音量|人声|原声|对白|背景音乐|音乐|配乐|(?i:bgm)|字幕|那句|这句|那段|这段|那个|这个"
+)
+_JOIN = re.compile(r"和|跟|与|、|以及")
+_PART = re.compile(
+    r"替换成|替换为|替换掉|换成|换为|换掉|替换|换|(?:1|一)?个|别的|其他|其它|另外|新|另|素材|视频|文件|里面?|中|部分|那段|(?:1|一)段|用|长度不变|时长不变|等长|(?:1|一)样长"
+)
+_SPEECH = re.compile(
+    r"这段|那段|这条|口播|讲解|视频|录音|素材|精剪|剪辑|剪|去掉|删掉|去除|删除|清掉|长?停顿|同(?:1|一)句|说了|说|只留|只保留|保留|留|完整|那?(?:1|一)?(?:次|遍)|和|与|、|以及|里|干净|:"
+)
+_HIGHLIGHT = re.compile(
+    r"从|这段|这场|这个|比赛|录像|视频|素材|里|剪|出|(?:1|一)?条|(?:1|一)?个|\d+(?:\.\d+)?\s*(?:秒|分钟)|左右|高光|集锦|声|地方|时刻|瞬间|和|与|、|以及|都|有"
+)
+GAIN_STEPS = (3.0, 6.0)
+SOFT_CHANGE = (1.0, 12.0)  # "一点" is a change someone hears, not a mute
+NONE_FITS = 0  # the number that says no offered choice is right
+
+AGREES, CONTRADICTS, UNKNOWN = "agrees", "contradicts", "unknown"
+
+
+def _asked(words):
+    """The words with freezes and negations blanked out: "其他别动" names no target."""
+    text = nz.normalize(words or "")
+    doc = rules.default_rules()
+    spans = rules.extract_freeze(doc, text)["spans"] + [n["span"] for n in rules.extract_negations(doc, text)]
+    return REST_KEPT.sub(lambda m: " " * len(m.group(0)), rules._mask(text, spans))
+
+
+def _left(text, *patterns):
+    """What remains of the words once everything recognised is taken out."""
+    for pattern in (*patterns, _FILLERS):
+        text = pattern.sub(" ", text)
+    return re.sub(r"[\s,.:;!?\"'()~|“”]+", "", text)
+
+
+def _split(text):
+    """The part naming the target and the part saying what it becomes ("把第2段" / "换成D素材")."""
+    found = CHANGE_VERB.search(text)
+    if found and _left(text[: found.start()]):
+        return text[: found.start()], text[found.start() :]
+    return (text, "") if not found else (text[found.end() :], text[found.start() : found.end()])
+
+
+# ---------------------------------------------------------------- targets
+
+
+def _places(part, count):
+    """``(positions, the text without them)``; a position is 1-based and may be out of range."""
+    found = []
+    for pattern, at in PLACES:
+        for m in pattern.finditer(part):
+            found.append((m.start(), at(m, count)))
+        part = pattern.sub(lambda m: " " * len(m.group(0)), part)
+    out = []
+    for _, index in sorted(found):
+        if index not in out:
+            out.append(index)
+    return out, part
+
+
+def read_targets(words, options):
+    """``{"ids": {clip_ids, caption_ids, audio_ids} | None, "why": text}`` from the words alone.
+
+    Every word of the part that names the target must be accounted for: "第2段前面那个镜头" is not clip 2.
+    """
+    part, change = _split(_asked(words))
+    clips = [o for o in options if o["kind"] == "clip"]
+    order = {o["id"]: o["position"] for o in clips}
+    captions = sorted((o for o in options if o["kind"] == "caption"), key=lambda o: order.get(o["clip_id"], 0))
+    tracks = [o for o in options if o["kind"] == "audio"]
+
+    def ids(**found):
+        return {k: found.get(k, []) for k in ("clip_ids", "caption_ids", "audio_ids")}
+
+    def unread(why):
+        return {"ids": None, "why": why}
+
+    quoted = QUOTED.search(part) if CAPTION.search(part) else None
+    where, rest = _places(QUOTED.sub(" ", part), len(clips))
+    lines = [int(m.group(1)) for m in LINE_PLACE.finditer(rest)] if CAPTION.search(part) else []
+    rest = LINE_PLACE.sub(" ", rest) if lines else rest
+    # without a "换成/改成" the same words also say what changes; with one they may only name the target
+    known = (_OBJECTS, _JOIN) if change else (_OBJECTS, _JOIN, *_GAIN_WORDS)
+    left = _left(rest, *known)
+    if change and "," in rest.strip(" ,"):
+        return unread("原话前半句还有别的要求")
+    if left:
+        return unread(f"原话里“{left}”这部分，程序对不上目标")
+    later = " ".join(change.split(",")[1:])
+    if not CAPTION.search(part) and (_places(later, len(clips))[0] or CAPTION.search(later) or MUSIC.search(later)):
+        return unread("原话后半句还点到了别的目标")
+    if any(not 1 <= i <= len(clips) for i in where) or any(not 1 <= i <= len(captions) for i in lines):
+        return unread(f"原话点到的位置超出了作品的 {len(clips)} 段")
+    if CAPTION.search(part):
+        if quoted:
+            same = [c["id"] for c in captions if nz.normalize(quoted.group(1)) in nz.normalize(c["text"])]
+            if len(same) == 1 and not where and not lines:
+                return {"ids": ids(caption_ids=same), "why": "原话引用了这句字幕"}
+            return unread("引用的字幕不唯一")
+        if lines and not where:
+            return {"ids": ids(caption_ids=[captions[i - 1]["id"] for i in lines]), "why": "原话点名了第几句字幕"}
+        inside = [[c["id"] for c in captions if c["clip_id"] == clips[i - 1]["id"]] for i in where]
+        if where and not lines and all(len(rows) == 1 for rows in inside):
+            return {"ids": ids(caption_ids=[r[0] for r in inside]), "why": "原话点名了片段位置，该段只有一句字幕"}
+        return unread("原话没有说清是哪句字幕")
+    if MUSIC.search(part):
+        named = [t["id"] for t in tracks if any(w in t["id"].lower() for w in MUSIC_IDS)] or [t["id"] for t in tracks]
+        if len(named) == 1 and not where:
+            return {"ids": ids(audio_ids=named), "why": "作品里只有这一条音乐"}
+        return unread("原话提到音乐，但对不上唯一一条音轨")
+    if where:
+        return {"ids": ids(clip_ids=[clips[i - 1]["id"] for i in where]), "why": "原话点名了片段位置"}
+    return unread("原话没有点名位置")
+
+
+# ---------------------------------------------------------------- what changes
+
+_GAIN_WORDS = (ABSOLUTE_GAIN, RELATIVE_GAIN, TOO_LOUD, TOO_QUIET, LOWER, RAISE, re.compile(r"调|改|降|升|小声|大声|声"))
+
+
+def _direction(text):
+    if not AUDIBLE.search(text):
+        return None
+    absolute, relative = ABSOLUTE_GAIN.search(text), RELATIVE_GAIN.search(text)
+    if absolute:
+        return {"sign": None, "amount": None, "value": float(absolute.group(1))}
+    if relative:
+        sign = -1 if relative.group(1)[0] in "降压减" or relative.group(1) == "调低" else 1
+        return {"sign": sign, "amount": sign * float(relative.group(2)), "value": None}
+    symptoms = {s for rx, s in ((TOO_LOUD, -1), (TOO_QUIET, 1)) if rx.search(text)}
+    rest = TOO_QUIET.sub("", TOO_LOUD.sub("", text))
+    asked = {s for rx, s in ((LOWER, -1), (RAISE, 1)) if rx.search(rest)}
+    signs = asked or symptoms
+    return {"sign": signs.pop(), "amount": None, "value": None} if len(signs) == 1 else None
+
+
+def _named_material(text, materials):
+    """The material the words name (and the words without its name), or the only one there is."""
+    named = []
+    for name in materials:
+        stem = re.escape(Path(name).stem)
+        pattern = re.compile(r"(?i)(?<![A-Za-z0-9])" + stem + r"(?:\.\w+)?(?![A-Za-z0-9])")
+        if pattern.search(text):
+            named.append(name)
+            text = pattern.sub(" ", text)
+    if len(named) == 1:
+        return named[0], text
+    return (materials[0] if not named and len(materials) == 1 else None), text
+
+
+def _new_text(words):
+    """``(text, sure)``: the caption the words dictate; unsure when it may run into another request."""
+    found = TEXT_VERB.search(words or "")
+    if not found:
+        return None, False
+    tail = words[found.end() :].strip()
+    quoted = QUOTED.search(tail)
+    if quoted:
+        return quoted.group(1).strip(), not _left(nz.normalize(KEEP_REST.sub("", QUOTED.sub("", tail))))
+    parts = re.split(r"([，,。；;])", tail)
+    while len(parts) > 1 and (not parts[-1].strip("，,。；; ") or KEEP_REST.search(parts[-1])):
+        parts.pop()
+    text = "".join(parts).strip("，,。；; ")
+    return text or None, not re.search(r"[，,；;]", text)
+
+
+def read_change(words, targets, materials):
+    """``{"kind": "gain" | "replace" | "text" | None, ...}``: the change the words ask for, if they settle it."""
+    whole = _asked(words)
+    part, verb = _split(whole)
+
+    def unread(why):
+        return {"kind": None, "why": why}
+
+    if targets.get("caption_ids"):
+        text, sure = _new_text(words)
+        if text and sure:
+            return {"kind": "text", "text": text}
+        return unread("新字幕的文字到哪里为止，原话没有说清" if text else "原话没有给出新的字幕文字")
+    gain = _direction(whole)
+    if CHANGE_VERB.search(whole) is None:
+        if gain is None:
+            return unread("原话没有说清要改什么")
+        left = _left(_places(whole, 0)[1], _OBJECTS, _JOIN, *_GAIN_WORDS)
+        return unread(f"原话还有别的要求：“{left}”") if left else {"kind": "gain", **gain}
+    if gain or not targets.get("clip_ids"):
+        return unread("原话不止一种改动" if gain else "原话要换的不是画面")
+    after = verb if part is not whole and verb.strip() and len(verb) > 4 else whole[CHANGE_VERB.search(whole).start() :]
+    source, after = _named_material(after, materials)
+    if source is None:
+        return unread("原话没有说清用哪个素材" if materials else "没有可以替换的素材")
+    span = RANGE.search(after)
+    after = RANGE.sub(" ", after)
+    seconds = SECONDS.search(after)
+    where = "start" if FROM_START.search(after) else "end" if FROM_END.search(after) else None
+    places, after = _places(after, 0) if part == whole[CHANGE_VERB.search(whole).end() :] else ([], after)
+    left = _left(after, SECONDS, FROM_START, FROM_END, _PART, _OBJECTS)
+    if left:
+        return unread(f"原话对新画面还有要求：“{left}”")
+    return {
+        "kind": "replace",
+        "source": source,
+        "span": [float(span.group(1)), float(span.group(2))] if span else None,
+        "seconds": float(seconds.group(1)) if seconds else None,
+        "where": where,
+    }
+
+
+# ---------------------------------------------------------------- selections
+
+
+def read_select(words, options):
+    """``{"must": ids | None, "must_not": ids, "why": text}`` for the option lists the templates make.
+
+    ``must`` is set only when nothing in the words is left unexplained: "把讲价格的部分也删了" changes what
+    has to stay, and the program cannot tell how.
+    """
+    text = nz.normalize(words or "")
+    known = [o["id"] for o in options]
+    if all("filler_only" in o for o in options):
+        drop = [o["id"] for o in options if FILLER.search(text) and o["filler_only"]]
+        drop += [o["id"] for o in options if RETAKE.search(text) and o["earlier_take"] and o["id"] not in drop]
+        if not (FILLER.search(text) or RETAKE.search(text)):
+            return {"must": None, "must_not": [], "why": "原话没有说删哪一类句子"}
+        left = _left(text, FILLER, RETAKE, _SPEECH)
+        if left:
+            return {"must": None, "must_not": drop, "why": f"原话还有别的要求：“{left}”"}
+        return {
+            "must": [i for i in known if i not in drop],
+            "must_not": drop,
+            "why": "语气词和前一次说法按原话删掉，其余原话没有要求删",
+        }
+    if all("flash" in o and "loud" in o for o in options):
+        flags = [f for f, rx in (("loud", CROWD), ("flash", FLASH)) if rx.search(text)]
+        if not flags:
+            return {"must": None, "must_not": [], "why": "原话没有说哪类时刻算高光"}
+        named = [o["id"] for o in options if any(o[f] for f in flags)]
+        left = _left(text, CROWD, FLASH, ALL_OF, _HIGHLIGHT)
+        if left:
+            return {"must": None, "must_not": [], "why": f"原话还有别的要求：“{left}”"}
+        return {
+            "must": named if ALL_OF.search(text) else None,
+            "must_not": [i for i in known if i not in named],
+            "why": "原话点名了欢呼或闪光的地方",
+        }
+    if all("margin_v" in o for o in options):
+        drop = ["top"] if TOP_PROTECTED.search(text) and "top" in known else []
+        left = [i for i in known if i not in drop]
+        sure = len(left) == 1 and not OTHER_PLACE.search(text)
+        return {"must": left if sure else None, "must_not": drop, "why": "原话要求让开顶部标题"}
+    return {"must": None, "must_not": [], "why": "程序读不出这些选项和原话的关系"}
+
+
+def read_scenario(words, options, context):
+    """A named place in an existing Work plus a readable change, and nothing else, is a local revision."""
+    if not context.get("work_exists") or LOCAL_REVISION not in options:
+        return None
+    text = _asked(words)
+    part, change = _split(text)
+    named, rest = _places(QUOTED.sub(" ", part), 0)
+    if not (named or LINE_PLACE.search(rest) or MUSIC.search(part)):
+        return None
+    caption = bool(CAPTION.search(part))
+    left = _left(LINE_PLACE.sub(" ", rest), _OBJECTS, _JOIN, *_GAIN_WORDS)
+    if not caption and _left(" ".join(change.split(",")[1:])):
+        return None  # "…，再出一个竖版" is another request, not part of this change
+    changed = all(_new_text(words)) if caption else CHANGE_VERB.search(text) or _direction(text)
+    return LOCAL_REVISION if changed and not left else None
+
+
+# ---------------------------------------------------------------- agreement
+
+
+def _assess_edit(edit, change, rows, offered):
+    kind = next(k for k in ("clip", "caption", "audio") if k + "_id" in edit)
+    row, new = rows[(kind, edit[kind + "_id"])], edit["set"]
+    if change["kind"] == "gain":
+        if set(new) != {"gain_db"}:
+            return CONTRADICTS, "原话只要求改音量，只写 gain_db。"
+        delta = new["gain_db"] - row["gain_db"]
+        if change["value"] is not None:
+            same = abs(new["gain_db"] - change["value"]) <= 0.01
+            return (AGREES, "") if same else (CONTRADICTS, f"原话要的是 {change['value']:g} dB。")
+        if change["amount"] is not None:
+            if abs(delta - change["amount"]) > 0.01:
+                want = round(row["gain_db"] + change["amount"], 6)
+                return (
+                    CONTRADICTS,
+                    f"原话是变化 {change['amount']:+g} dB，现在是 {row['gain_db']} dB，改后应是 {want}。",
+                )
+            return AGREES, ""
+        if delta * change["sign"] <= 0:
+            now = row["gain_db"]
+            return CONTRADICTS, f"方向反了：原话要{'大' if change['sign'] > 0 else '小'}声一点，现在是 {now} dB。"
+        if not SOFT_CHANGE[0] <= abs(delta) <= SOFT_CHANGE[1]:
+            return CONTRADICTS, f"原话是“一点”，变化应在 {SOFT_CHANGE[0]:g} 到 {SOFT_CHANGE[1]:g} dB 之间。"
+        return AGREES, ""
+    if change["kind"] == "replace":
+        if set(new) != {"source", "start", "end"}:
+            return CONTRADICTS, "原话要求换画面：只写 source、start、end，别的不要改。"
+        if new["source"] != change["source"]:
+            return CONTRADICTS, f"原话说的素材是 {change['source']}。"
+        if change["span"] and [float(new["start"]), float(new["end"])] != change["span"]:
+            return CONTRADICTS, f"原话点名用 {change['span'][0]:g} 到 {change['span'][1]:g} 秒。"
+        if change["seconds"] is not None and abs(change["seconds"] - row["length_seconds"]) > 1e-6:
+            return UNKNOWN, f"原话说 {change['seconds']:g} 秒，但这段长 {row['length_seconds']:g} 秒，长度又要保持不变"
+        limit = (offered["material_info"].get(new["source"]) or {}).get("duration_seconds")
+        if not change["span"] and change["where"] == "start" and new["start"] > 0.05:
+            return CONTRADICTS, "原话说用素材的开头，start 应为 0。"
+        if not change["span"] and change["where"] == "end" and limit and new["start"] < limit / 2 - 1e-6:
+            return CONTRADICTS, f"原话说用素材后面的部分，start 不应早于 {limit / 2:g} 秒。"
+        return AGREES, ""
+    if new.get("text") != change["text"]:
+        return CONTRADICTS, f"原话给的字幕是“{change['text']}”，要一字不差。"
+    return AGREES, ""
+
+
+def assess(request, answer):
+    """``(verdict, message)`` for an answer that already passed ``judgments.validate``."""
+    op, words, options = request["op"], request.get("request"), request["options"]
+    if op == "locate":
+        read = read_targets(words, options)
+        if read["ids"] is None:
+            return UNKNOWN, read["why"]
+        if all(sorted(answer.get(k, [])) == sorted(v) for k, v in read["ids"].items()):
+            return AGREES, read["why"]
+        want = "、".join(i for v in read["ids"].values() for i in v)
+        return CONTRADICTS, f"{read['why']}，对应的是 {want}，只选它。"
+    if op == "choose":
+        change = read_change(words, options["targets"], options["materials"])
+        if change["kind"] is None:
+            return UNKNOWN, change["why"]
+        rows = {(r["kind"], r["id"]): r for r in options.get("target_details", [])}
+        if not rows:
+            return UNKNOWN, "没有目标的当前数值，无法核对"
+        edited = {i for e in answer["edits"] for k, i in e.items() if k.endswith("_id")}
+        left = [i for _, i in rows if i not in edited]
+        if left:
+            return CONTRADICTS, "这些点名的目标还没有改：" + "、".join(left)
+        for edit in answer["edits"]:
+            verdict, message = _assess_edit(edit, change, rows, options)
+            if verdict != AGREES:
+                return verdict, message
+        return AGREES, "改动与原话一致"
+    if op == "select":
+        read = read_select(words, options)
+        picked = answer["ids"]
+        wrong = [i for i in picked if i in read["must_not"]]
+        if wrong:
+            return CONTRADICTS, f"{read['why']}：不该选 {'、'.join(wrong)}。"
+        if read["must"] is None:
+            return UNKNOWN, read["why"]
+        missing = [i for i in read["must"] if i not in picked]
+        if missing:
+            return CONTRADICTS, f"{read['why']}：还缺 {'、'.join(missing)}。"
+        return AGREES, read["why"]
+    if op == "resolve-scenario":
+        read = read_scenario(words, options, request.get("context") or {})
+        if read is None:
+            return UNKNOWN, "原话分不出是哪一类"
+        if answer == read:
+            return AGREES, "原话点名了已有作品里的一处改动"
+        return CONTRADICTS, f"原话点名了已有作品里的一处改动，属于 {read}。"
+    return UNKNOWN, "没有核对规则"
+
+
+# ---------------------------------------------------------------- numbered choices
+
+
+def _choice(n, label, answer):
+    return {"n": n, "label": label, "answer": answer}
+
+
+def _windows(length, info, change, limit=5):
+    """Equal-length stretches of a material that nothing else in the Work uses, earliest first."""
+    total = info["duration_seconds"]
+    if change["span"]:
+        a, b = (Fraction(str(x)) for x in change["span"])
+        spans = [(a, b)] if b - a == length else []
+    elif total is None:
+        spans = []
+    else:
+        total = Fraction(int(total * 1000), 1000)
+        starts = []
+        while len(starts) < 50 and (len(starts) + 1) * length <= total:
+            starts.append(len(starts) * length)
+        if starts and total - length not in starts:
+            starts.append(total - length)
+        if change["where"] == "start":
+            starts = starts[:1]
+        elif change["where"] == "end":
+            starts = [s for s in starts if s >= total / 2] or starts[-1:]
+        spans = [(s, s + length) for s in starts]
+    free = [(a, b) for a, b in spans if not any(a < y and x < b for x, y in info["used"])]
+    return [[_plain(a), _plain(b)] for a, b in free[:limit]]
+
+
+def _plain(value):
+    value = float(value)
+    return int(value) if value == int(value) else round(value, 6)
+
+
+def _offer_edits(request):
+    options = request["options"]
+    rows = options.get("target_details", [])
+    change = read_change(request.get("request"), options["targets"], options["materials"])
+    if not rows:
+        return []
+    if change["kind"] == "gain":
+        if change["value"] is not None:
+            edits = [{row["kind"] + "_id": row["id"], "set": {"gain_db": _plain(change["value"])}} for row in rows]
+            return [(f"{'、'.join(r['id'] for r in rows)} 音量设为 {change['value']:g} dB", {"edits": edits})]
+        steps = [change["amount"]] if change["amount"] is not None else [change["sign"] * s for s in GAIN_STEPS]
+        found = []
+        for step in steps:
+            edits = [
+                {row["kind"] + "_id": row["id"], "set": {"gain_db": _plain(round(row["gain_db"] + step, 6))}}
+                for row in rows
+            ]
+            found.append((f"{'、'.join(r['id'] for r in rows)} 音量变化 {step:+g} dB", {"edits": edits}))
+        return found
+    if change["kind"] == "replace" and len(rows) == 1:
+        row = rows[0]
+        length = Fraction(str(row["end"])) - Fraction(str(row["start"]))
+        info = options["material_info"][change["source"]]
+        return [
+            (
+                f"{row['id']} 换成 {change['source']} 的 {a:g} 到 {b:g} 秒",
+                {"edits": [{"clip_id": row["id"], "set": {"source": change["source"], "start": a, "end": b}}]},
+            )
+            for a, b in _windows(length, info, change)
+        ]
+    if change["kind"] == "text" and len(rows) == 1:
+        return [
+            (
+                f"{rows[0]['id']} 改成“{change['text']}”",
+                {"edits": [{"caption_id": rows[0]["id"], "set": {"text": change["text"]}}]},
+            )
+        ]
+    return []
+
+
+def _offer_targets(options):
+    keys = {"clip": "clip_ids", "caption": "caption_ids", "audio": "audio_ids"}
+    clips = {o["id"]: o["position"] for o in options if o["kind"] == "clip"}
+    found = []
+    for o in options:
+        if o["kind"] == "clip":
+            label = f"第 {o['position']} 段画面（{o['id']}）"
+        elif o["kind"] == "caption":
+            label = f"第 {clips.get(o['clip_id'], '?')} 段的字幕“{o['text']}”"
+        else:
+            label = f"音轨 {o['id']}"
+        found.append((label, {keys[o["kind"]]: [o["id"]]}))
+    return found
+
+
+def _offer_sets(request):
+    options, limits = request["options"], request.get("limits") or {}
+    if limits.get("max") == 1:
+        return [(str(o.get("position") or o.get("label") or o["id"]), {"ids": [o["id"]]}) for o in options]
+    if all("filler_only" in o for o in options):
+        spoken = [o for o in options if not o["filler_only"]]
+        named = [
+            ("去掉语气词，重复说法只留最后一次", [o for o in spoken if not o["earlier_take"]]),
+            ("只去掉语气词，重复说法都留", spoken),
+            ("全部保留", options),
+        ]
+    elif all("flash" in o and "loud" in o for o in options):
+        named = [
+            ("所有欢呼或闪光的时刻", [o for o in options if o["flash"] or o["loud"]]),
+            ("只要既欢呼又闪光的时刻", [o for o in options if o["flash"] and o["loud"]]),
+            ("只要欢呼的时刻", [o for o in options if o["loud"]]),
+        ]
+    else:
+        named = [("全部", options)]
+    found, seen = [], []
+    for label, rows in named:
+        ids = [o["id"] for o in rows]
+        if ids and ids not in seen:
+            seen.append(ids)
+            found.append((f"{label}：{'、'.join(ids)}", {"ids": ids}))
+    return found
+
+
+def offer(request):
+    """Numbered choices for a judgment, or ``[]`` when the program cannot list any."""
+    op = request["op"]
+    if op == "locate":
+        rows = _offer_targets(request["options"])
+    elif op == "choose":
+        rows = _offer_edits(request)
+    elif op == "select":
+        rows = _offer_sets(request)
+    elif op == "resolve-scenario":
+        labels = request.get("labels") or {}
+        rows = [(labels.get(o, o), o) for o in request["options"]]
+    else:
+        rows = []
+    return [_choice(n, label, answer) for n, (label, answer) in enumerate(rows, start=1)]
+
+
+def merge(request, picked):
+    """One answer from the picked choices (only ``locate`` may take more than one)."""
+    if request["op"] != "locate":
+        return picked[0]["answer"]
+    out = {}
+    for row in picked:
+        for key, ids in row["answer"].items():
+            out.setdefault(key, []).extend(ids)
+    return out
+
+
+def program_answer(request):
+    """The program's own cautious choice from the words and its stated rules, or ``None``."""
+    op, words, options = request["op"], request.get("request"), request["options"]
+    if op == "locate":
+        return read_targets(words, options)["ids"]
+    if op == "select":
+        read = read_select(words, options)
+        if read["must"]:
+            return {"ids": read["must"]}
+        rows = [c for c in offer(request) if not set(c["answer"]["ids"]) & set(read["must_not"])]
+        return rows[0]["answer"] if rows else None
+    if op == "choose":
+        rows = offer(request)
+        return rows[0]["answer"] if rows else None
+    if op == "resolve-scenario":
+        return read_scenario(words, options, request.get("context") or {})
+    return None

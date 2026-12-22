@@ -19,6 +19,7 @@ def load():
     import acceptance
     import content_checks
     import editing_runtime
+    import judgments
     import memo_cache
     import plan_check
     import plan_executor
@@ -26,6 +27,7 @@ def load():
 
     return SimpleNamespace(
         rt=editing_runtime,
+        judgments=judgments,
         plan_check=plan_check,
         executor=plan_executor,
         scheduler=scheduler,

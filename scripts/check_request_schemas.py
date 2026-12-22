@@ -8,6 +8,9 @@ For every operation in runtime/operations.py:
 Each schema must be a valid 2020-12 schema; every valid example must pass and every
 invalid example must fail. The runtime never reads these files and does not need
 jsonschema; this check and the tests do.
+
+Each schema must also turn into the subset strict function calling accepts
+(harness/models/strict.py), and every valid example must survive the way there and back.
 """
 
 import argparse
@@ -17,6 +20,9 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from harness.models import strict  # noqa: E402
+
 SCHEMA_DIRECTORY = 'contracts/schemas/requests'
 EXAMPLE_DIRECTORY = 'contracts/schemas/examples'
 EXAMPLES_SCHEMA = 'request-examples/1'
@@ -46,9 +52,28 @@ def validator(root, name):
     return Draft202012Validator(schema)
 
 
+def check_strict(name, schema, examples):
+    """Problems of the strict form of one request schema: keywords outside the subset, or a lossy example."""
+    from jsonschema import Draft202012Validator
+
+    form = strict.StrictForm(schema)
+    errors = [f'{name}: strict form: {p}' for p in strict.problems(form.schema)[:3]]
+    accepts = Draft202012Validator(form.schema)
+    for index, example in enumerate(examples):
+        try:
+            encoded = json.loads(json.dumps(form.encode(example['request']), ensure_ascii=False))
+            if not accepts.is_valid(encoded):
+                errors.append(f'{name}: strict form of valid example {index} is refused by its own schema')
+            elif form.restore(encoded) != example['request']:
+                errors.append(f'{name}: valid example {index} changed on the way through the strict form')
+        except strict.StrictError as exc:
+            errors.append(f'{name}: valid example {index} has no strict form: {exc}')
+    return errors
+
+
 def check(root=ROOT):
     root = Path(root)
-    errors, counts = [], {'schemas': 0, 'valid_examples': 0, 'invalid_examples': 0}
+    errors, counts = [], {'schemas': 0, 'valid_examples': 0, 'invalid_examples': 0, 'strict_forms': 0}
     for row in load_operations(root):
         name = row.name
         try:
@@ -76,6 +101,9 @@ def check(root=ROOT):
             if checker.is_valid(example['request']):
                 errors.append(f'{name}: invalid example {index} accepted')
             counts['invalid_examples'] += 1
+        lossy = check_strict(name, checker.schema, examples.get('valid', []))
+        errors += lossy
+        counts['strict_forms'] += not lossy
     return {
         'status': 'FAILED' if errors else 'PASSED',
         **counts,

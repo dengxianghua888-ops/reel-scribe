@@ -1,0 +1,298 @@
+{
+ "schema": "harness-tiers/1",
+ "version": "0.1.0",
+ "as_of": "2026-12-22",
+ "basis": "设计起点（docs/architecture-v3/03-model-tiers.md），没有用任何真实模型测过；第 8 批用探针与矩阵校准。",
+ "unknown_model_tier": "T2",
+ "probe_rules": [
+  {
+   "tier": "T1",
+   "all": {
+    "PB2@40": 0.9,
+    "PB3@8": 0.8,
+    "PB4": 0.9,
+    "PB6": 0.8
+   }
+  },
+  {
+   "tier": "T2",
+   "all": {
+    "PB2@15": 0.85,
+    "PB3@4": 0.7,
+    "PB4": 0.8
+   }
+  },
+  {
+   "tier": "T3",
+   "all": {}
+  }
+ ],
+ "knobs": {
+  "K1": {
+   "name": "工具暴露",
+   "status": "declared",
+   "code": null,
+   "note": "MCP 工具组还没做（7.7）；判断节点对任何档位都只开放一个作答工具",
+   "T1": {
+    "groups": [
+     "inspect",
+     "plan",
+     "work",
+     "render",
+     "audio",
+     "color",
+     "caption",
+     "generate",
+     "admin"
+    ]
+   },
+   "T2": {
+    "groups": [
+     "inspect",
+     "plan",
+     "work",
+     "render",
+     "audio",
+     "color",
+     "caption"
+    ]
+   },
+   "T3": {
+    "groups": [
+     "inspect",
+     "plan",
+     "work"
+    ]
+   }
+  },
+  "K2": {
+   "name": "路由消歧",
+   "status": "active",
+   "code": "harness/evals/vertical.py:resolve_scenario",
+   "T1": {
+    "offer": 5
+   },
+   "T2": {
+    "offer": 5
+   },
+   "T3": {
+    "offer": 3
+   }
+  },
+  "K3": {
+   "name": "规划",
+   "status": "declared",
+   "code": null,
+   "note": "目前所有档位都用固定模板；T1 自由给出意图序列要等第 8 批看模板是否拖累强档再定",
+   "T1": {
+    "planning": "template"
+   },
+   "T2": {
+    "planning": "template"
+   },
+   "T3": {
+    "planning": "template"
+   }
+  },
+  "K4": {
+   "name": "输出约束",
+   "status": "active",
+   "code": "harness/models/judge.py",
+   "note": "模型不支持工具调用时一律退到 json-text（解析修复 + 校验重试）",
+   "T1": {
+    "mode": "tool"
+   },
+   "T2": {
+    "mode": "strict"
+   },
+   "T3": {
+    "mode": "strict"
+   }
+  },
+  "K5": {
+   "name": "参数候选化",
+   "status": "active",
+   "code": "harness/plan/candidates.py",
+   "T1": {
+    "edits": "free"
+   },
+   "T2": {
+    "edits": "free"
+   },
+   "T3": {
+    "edits": "candidates"
+   }
+  },
+  "K6": {
+   "name": "校验与重试",
+   "status": "active",
+   "code": "harness/models/judge.py",
+   "note": "corroborate 为 required 时，目标与改动必须能从原话核对出来，否则不采用到原作",
+   "T1": {
+    "retries": 1,
+    "corroborate": "contradiction"
+   },
+   "T2": {
+    "retries": 2,
+    "corroborate": "contradiction"
+   },
+   "T3": {
+    "retries": 2,
+    "corroborate": "required"
+   }
+  },
+  "K7": {
+   "name": "上下文",
+   "status": "active",
+   "code": "harness/models/prompts.py",
+   "T1": {
+    "context": "full"
+   },
+   "T2": {
+    "context": "core"
+   },
+   "T3": {
+    "context": "slot"
+   }
+  },
+  "K8": {
+   "name": "推理提示",
+   "status": "active",
+   "code": "harness/models/prompts.py",
+   "T1": {
+    "hints": "none"
+   },
+   "T2": {
+    "hints": "checklist"
+   },
+   "T3": {
+    "hints": "steps"
+   }
+  },
+  "K9": {
+   "name": "升级",
+   "status": "active",
+   "code": "harness/models/judge.py",
+   "T1": {
+    "escalate_to": null
+   },
+   "T2": {
+    "escalate_to": "T1"
+   },
+   "T3": {
+    "escalate_to": "T1"
+   }
+  },
+  "K10": {
+   "name": "交付范围",
+   "status": "declared",
+   "code": null,
+   "T1": {
+    "final": "all"
+   },
+   "T2": {
+    "final": "all"
+   },
+   "T3": {
+    "final": "t3_safe"
+   },
+   "note": "降级阶梯还没接上（7.3）"
+  },
+  "K11": {
+   "name": "投票",
+   "status": "active",
+   "code": "harness/models/judge.py",
+   "note": "只用于枚举选择，而且只有画像里该模型的单样本正确率实测高于 0.5 才投",
+   "T1": {
+    "votes": 1
+   },
+   "T2": {
+    "votes": 1
+   },
+   "T3": {
+    "votes": 3
+   }
+  },
+  "K12": {
+   "name": "预算",
+   "status": "active",
+   "code": "harness/models/judge.py",
+   "T1": {
+    "calls_per_task": 12,
+    "max_tokens": 4096,
+    "escalations_per_task": 0
+   },
+   "T2": {
+    "calls_per_task": 16,
+    "max_tokens": 2048,
+    "escalations_per_task": 2
+   },
+   "T3": {
+    "calls_per_task": 24,
+    "max_tokens": 1024,
+    "escalations_per_task": 2
+   }
+  },
+  "K13": {
+   "name": "思考强度",
+   "status": "active",
+   "code": "harness/models/client.py",
+   "note": "judgment 用于判断节点，format 用于只纠正格式的重试",
+   "T1": {
+    "judgment": "high",
+    "format": "low"
+   },
+   "T2": {
+    "judgment": "high",
+    "format": "low"
+   },
+   "T3": {
+    "judgment": "high",
+    "format": "off"
+   }
+  }
+ },
+ "tightened_by_failure": [
+  "K4",
+  "K5",
+  "K7",
+  "K8"
+ ],
+ "vote_floor": 0.5,
+ "t3_safe": [
+  {
+   "template": "fast-path/",
+   "why": "没有判断，参数由规则抽取"
+  },
+  {
+   "template": "speech-cleanup",
+   "why": "候选由程序给出并标出规则建议，剪点由编译器吸附"
+  },
+  {
+   "template": "local-revision",
+   "why": "目标与改动都要能从原话核对出来，冻结检查与读回照常"
+  }
+ ],
+ "ladder": [
+  {
+   "rung": "final",
+   "name": "成片"
+  },
+  {
+   "rung": "candidate",
+   "name": "未采用到原作的候选"
+  },
+  {
+   "rung": "editable-plan",
+   "name": "可编辑计划"
+  },
+  {
+   "rung": "text-plan",
+   "name": "文字方案"
+  },
+  {
+   "rung": "analysis",
+   "name": "分析"
+  }
+ ]
+}

@@ -1,0 +1,345 @@
+"""Reading the user's words and offering numbered choices (roadmap batch 7, K5 and K6).
+
+The traps matter more than the hits: a reader that is confidently wrong would push a judge away from
+the right answer. When a word is left unexplained the reading must be "unknown".
+"""
+
+import json
+
+import pytest
+
+from harness import runtime_bridge
+from harness.plan import candidates
+
+judgments = runtime_bridge.load().judgments
+CLIPS = ("a", "b", "c")
+DOCUMENT = {
+    "plan": {
+        "sources": {s: {"path": s, "sha256": s * 3} for s in CLIPS},
+        "clips": [{"id": c, "source_id": c, "start": 0, "end": 2, "gain_db": -2} for c in CLIPS],
+    },
+    "captions": {
+        f"cap-{c}": {"clip_id": c, "start": 0, "end": 1, "text": t}
+        for c, t in zip(CLIPS, ("开场", "中段", "收尾"), strict=True)
+    },
+    "audio_tracks": {"music": {"gain_db": -8}},
+}
+D = {"D.mkv": {"path": "D", "sha256": "d"}}
+TASKS = json.loads((runtime_bridge.ROOT / "evals/tasks/vertical-slice.json").read_text(encoding="utf-8"))["tasks"]
+
+
+def locate(words, document=DOCUMENT):
+    return judgments.request({"id": "locate", "op": "locate", "params": {"request": words}}, {"document": document})
+
+
+def choose(words, targets, materials=D, seconds=4.0):
+    params = {
+        "request": words,
+        "materials": materials,
+        "material_seconds": dict.fromkeys(materials, seconds),
+        "policy": "same-length",
+    }
+    full = {"clip_ids": [], "caption_ids": [], "audio_ids": [], **targets}
+    return judgments.request(
+        {"id": "choose", "op": "choose", "params": params}, {"document": DOCUMENT, "targets": full}
+    )
+
+
+def gain(value, key="clip_id", target="b"):
+    return {"edits": [{key: target, "set": {"gain_db": value}}]}
+
+
+def swap(start, end, target="b", source="D.mkv"):
+    return {"edits": [{"clip_id": target, "set": {"source": source, "start": start, "end": end}}]}
+
+
+# ---------------------------------------------------------------- targets
+
+
+@pytest.mark.parametrize(
+    "words, ids",
+    [
+        ("第二段声音小一点", ["b"]),
+        ("把最后一段换个镜头", ["c"]),
+        ("倒数第二段小点声", ["b"]),
+        ("中间那段换成D素材", ["b"]),
+        ("第一个镜头换掉", ["a"]),
+        ("第二段和第三段声音都小一点", ["b", "c"]),
+        ("第二段换个镜头，字幕别动", ["b"]),
+        ("第二段的字幕改成你好", ["cap-b"]),
+        ("第三句字幕改成你好", ["cap-c"]),
+        ("把“收尾”那句字幕改成“再见”", ["cap-c"]),
+        ("背景音乐小一点，其他别动", ["music"]),
+        ("最后一段的声音有点小", ["c"]),
+    ],
+)
+def test_a_target_named_in_words_is_read(words, ids):
+    read = candidates.read_targets(words, locate(words)["options"])
+    assert [i for v in read["ids"].values() for i in v] == ids
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "把第二段前面那个镜头换掉",
+        "第二段和第三段之间加个镜头",
+        "从第二段开始都小声一点",
+        "除了第二段，其他都小声点",
+        "第二段声音比第一段小，调大一点",
+        "第二段换个镜头，第三段声音小一点",
+        "第二段换个镜头，字幕改成你好",
+        "第二段大声一点，字幕也改成你好",
+        "第二段别换，声音小一点",
+        "第2秒的字幕改成你好",
+        "前两段都小声一点",
+        "第五段声音小一点",
+        "第二段的音乐小一点",
+        "把那个绿色的镜头换掉",
+        "结尾换个镜头",
+        "字幕改成你好",
+        "节奏再快一点",
+    ],
+)
+def test_a_target_the_words_do_not_settle_stays_unknown(words):
+    request = locate(words)
+    read = candidates.read_targets(words, request["options"])
+    assert read["ids"] is None and read["why"]
+    assert candidates.assess(request, {"clip_ids": ["b"]})[0] == candidates.UNKNOWN
+
+
+def test_a_wrong_target_is_answered_with_the_right_one():
+    request = locate("第二段声音小一点")
+    assert candidates.assess(request, {"clip_ids": ["b"]})[0] == candidates.AGREES
+    verdict, message = candidates.assess(request, {"clip_ids": ["c"]})
+    assert verdict == candidates.CONTRADICTS and "b" in message
+    assert candidates.assess(request, {"clip_ids": ["b"], "audio_ids": ["music"]})[0] == candidates.CONTRADICTS
+
+
+# ---------------------------------------------------------------- changes
+
+
+@pytest.mark.parametrize(
+    "words, answer, verdict",
+    [
+        ("第二段声音小一点", gain(-5), "agrees"),
+        ("第二段声音小一点", gain(1), "contradicts"),  # louder
+        ("第二段声音小一点", gain(-2.2), "contradicts"),  # nobody hears 0.2 dB
+        ("第二段声音小一点", gain(-60), "contradicts"),  # a mute, not "a bit"
+        ("第二段声音太小了", gain(4), "agrees"),
+        ("第二段声音太大了，小声一点", gain(-8), "agrees"),
+        ("第二段降低3dB", gain(-5), "agrees"),
+        ("第二段降低3dB", gain(-3), "contradicts"),  # the change was taken for the value
+        ("第二段音量降到 -6dB", gain(-6), "agrees"),
+        ("第二段音量降到 -6dB", gain(-8), "contradicts"),
+        ("第二段声音小一点", swap(0, 2), "contradicts"),
+        ("第二段换个镜头", swap(1, 3), "agrees"),
+        ("第二段换个镜头", gain(-5), "contradicts"),
+        ("第二段换成D素材的1到3秒", swap(1, 3), "agrees"),
+        ("第二段换成D素材的1到3秒", swap(0, 2), "contradicts"),
+        ("第二段换成D素材开头的两秒", swap(0, 2), "agrees"),
+        ("第二段换成D素材开头的两秒", swap(2, 4), "contradicts"),
+        ("第二段换成D素材后面的部分", swap(2, 4), "agrees"),
+        ("第二段换成D素材后面的部分", swap(1, 3), "contradicts"),
+        ("第二段换成D素材开头的三秒", swap(0, 2), "unknown"),  # three seconds do not fit a two second clip
+        ("第二段换个更自然的镜头", swap(0, 2), "unknown"),
+        ("第一段换成第三段的画面", swap(0, 2, target="a"), "unknown"),
+        ("第二段声音降6dB，再加个淡出", gain(-8), "unknown"),
+        ("第二段静音", gain(-120), "unknown"),
+        ("第二段声音不够大", gain(3), "unknown"),
+    ],
+)
+def test_a_change_is_compared_with_the_words(words, answer, verdict):
+    request = choose(words, {"clip_ids": [answer["edits"][0]["clip_id"]]})
+    judgments.validate("choose", request["options"], answer)
+    found, message = candidates.assess(request, answer)
+    assert (found, bool(message)) == (verdict, True) or (found, verdict) == ("agrees", "agrees")
+
+
+def test_caption_text_is_taken_word_for_word_or_not_at_all():
+    def verdict(words, text):
+        return candidates.assess(
+            choose(words, {"caption_ids": ["cap-b"]}), {"edits": [{"caption_id": "cap-b", "set": {"text": text}}]}
+        )[0]
+
+    assert verdict("第二段的字幕改成欢迎回来", "欢迎回来") == "agrees"
+    assert verdict("第二段的字幕改成欢迎回来", "欢迎回来！") == "contradicts"
+    assert verdict("第二段的字幕改成“你好，朋友”，其他别动", "你好，朋友") == "agrees"
+    assert verdict("第二段的字幕改成欢迎回来，音乐别动", "欢迎回来") == "agrees"
+    assert verdict("第二段的字幕改成欢迎回来，字号大一点", "欢迎回来") == "unknown"
+    assert verdict("第二段的字幕短一点", "中") == "unknown"
+
+
+def test_every_named_target_has_to_change():
+    request = choose("第二段和第三段声音都小一点", {"clip_ids": ["b", "c"]})
+    verdict, message = candidates.assess(request, gain(-5))
+    assert verdict == "contradicts" and "c" in message
+
+
+def test_the_scripted_answers_of_the_revision_tasks_agree_with_their_words():
+    checked = 0
+    for task in TASKS:
+        if task["suite"] != "local-revision":
+            continue
+        words, answers = task["utterance"], task["answers"]
+        request = locate(words)
+        targets = judgments.validate("locate", request["options"], answers["locate"])
+        assert candidates.assess(request, answers["locate"])[0] == "agrees", words
+        request = choose(words, targets, D if task.get("materials") else {})
+        if "gain_db" not in answers["choose"]["edits"][0]["set"]:  # this Work starts at -2 dB, that one at 0
+            assert candidates.assess(request, answers["choose"])[0] == "agrees", words
+        checked += 1
+    assert checked == 10
+
+
+# ---------------------------------------------------------------- selections
+
+PHRASES = [
+    {"id": "p1", "filler_only": False, "earlier_take": True, "text": "今天我们"},
+    {"id": "p2", "filler_only": True, "earlier_take": False, "text": "嗯"},
+    {"id": "p3", "filler_only": False, "earlier_take": False, "text": "今天我们聊剪辑"},
+]
+MOMENTS = [
+    {"id": "e1", "flash": True, "loud": True},
+    {"id": "e2", "flash": False, "loud": True},
+    {"id": "e3", "flash": True, "loud": False},
+]
+PLACES = [
+    {"id": "bottom", "position": "画面底部", "margin_v": 16},
+    {"id": "top", "position": "画面顶部", "margin_v": 140},
+]
+
+
+def select(words, options, **limits):
+    return {"op": "select", "request": words, "options": options, "limits": limits}
+
+
+@pytest.mark.parametrize(
+    "words, options, ids, verdict",
+    [
+        ("去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。", PHRASES, ["p3"], "agrees"),
+        ("去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。", PHRASES, ["p1", "p3"], "contradicts"),
+        ("把语气词去掉", PHRASES, ["p1", "p3"], "agrees"),
+        ("把语气词去掉", PHRASES, ["p3"], "contradicts"),  # nobody asked to drop the earlier take
+        ("去掉语气词，把讲价格的部分也删了", PHRASES, ["p3"], "unknown"),
+        ("去掉语气词，把讲价格的部分也删了", PHRASES, ["p2", "p3"], "contradicts"),
+        ("剪得抓人一点", PHRASES, ["p3"], "unknown"),
+        ("从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。", MOMENTS, ["e1", "e2", "e3"], "agrees"),
+        ("从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。", MOMENTS, ["e1", "e2"], "contradicts"),
+        ("剪一条高光，要有欢呼声", MOMENTS, ["e1"], "unknown"),  # "have" is not "all of"
+        ("剪一条高光，要有欢呼声", MOMENTS, ["e3"], "contradicts"),
+        ("剪一条高光，欢呼声都要，裁判的镜头不要", MOMENTS, ["e2"], "unknown"),
+        ("按逐字稿加字幕，不要挡住顶部标题", PLACES, ["bottom"], "agrees"),
+        ("按逐字稿加字幕，不要挡住顶部标题", PLACES, ["top"], "contradicts"),
+        ("按逐字稿加字幕", PLACES, ["top"], "unknown"),
+    ],
+)
+def test_selections_are_compared_with_the_words(words, options, ids, verdict):
+    assert candidates.assess(select(words, options), {"ids": ids})[0] == verdict
+
+
+# ---------------------------------------------------------------- scenario
+
+
+@pytest.mark.parametrize(
+    "words, work, read",
+    [
+        ("第三段太吵了，小声一点，其他保持不变", True, True),
+        ("第二段的字幕改成欢迎回来", True, True),
+        ("第三段太吵了，小声一点", False, False),
+        ("整体节奏再快一点", True, False),
+        ("第二段换个镜头，再出一个竖版", True, False),
+    ],
+)
+def test_a_named_place_and_change_on_a_work_is_a_local_revision(words, work, read):
+    request = {
+        "op": "resolve-scenario",
+        "request": words,
+        "options": ["raven-pacing-restructure", "raven-local-revision"],
+        "context": {"work_exists": work},
+    }
+    expected = "agrees" if read else "unknown"
+    assert candidates.assess(request, "raven-local-revision")[0] == expected
+    assert candidates.assess(request, "raven-pacing-restructure")[0] == ("contradicts" if read else "unknown")
+
+
+# ---------------------------------------------------------------- numbered choices
+
+
+@pytest.mark.parametrize(
+    "words, targets, answers",
+    [
+        ("第二段换个镜头", {"clip_ids": ["b"]}, [swap(0, 2), swap(2, 4)]),
+        ("第二段换成D素材的1到3秒", {"clip_ids": ["b"]}, [swap(1, 3)]),
+        ("第二段换成D素材的0到3秒", {"clip_ids": ["b"]}, []),  # not the clip's length
+        ("第二段声音小一点", {"clip_ids": ["b"]}, [gain(-5), gain(-8)]),
+        ("第二段降低3dB", {"clip_ids": ["b"]}, [gain(-5)]),
+        ("第二段音量降到 -6dB", {"clip_ids": ["b"]}, [gain(-6)]),
+        ("背景音乐大一点", {"audio_ids": ["music"]}, [gain(-5, "audio_id", "music"), gain(-2, "audio_id", "music")]),
+        ("第二段换个更自然的镜头", {"clip_ids": ["b"]}, []),
+        ("第二段静音", {"clip_ids": ["b"]}, []),
+    ],
+)
+def test_offered_edits_are_valid_and_fit_the_words(words, targets, answers):
+    request = choose(words, targets)
+    offered = candidates.offer(request)
+    assert [c["answer"] for c in offered] == answers
+    assert [c["n"] for c in offered] == list(range(1, len(answers) + 1))
+    for row in offered:
+        judgments.validate("choose", request["options"], row["answer"])
+        assert candidates.assess(request, row["answer"])[0] == "agrees"
+
+
+def test_a_stretch_another_clip_already_uses_is_not_offered():
+    used = {"D.mkv": {"path": "a", "sha256": "a" * 3}}  # the same file clip a plays from 0 to 2 s
+    offered = candidates.offer(choose("第二段换个镜头", {"clip_ids": ["b"]}, used))
+    assert [c["answer"] for c in offered] == [swap(2, 4)]
+
+
+def test_a_length_that_is_not_a_whole_second_stays_exact():
+    document = json.loads(json.dumps(DOCUMENT))
+    document["plan"]["clips"][1].update(start=0.38, end=2.5)
+    node = {
+        "id": "choose",
+        "op": "choose",
+        "params": {
+            "request": "第二段换个镜头",
+            "materials": D,
+            "material_seconds": {"D.mkv": 5.021},
+            "policy": "same-length",
+        },
+    }
+    targets = {"clip_ids": ["b"], "caption_ids": [], "audio_ids": []}
+    request = judgments.request(node, {"document": document, "targets": targets})
+    offered = candidates.offer(request)
+    assert len(offered) == 3
+    for row in offered:
+        judgments.validate("choose", request["options"], row["answer"])
+
+
+def test_picks_become_one_answer_and_only_targets_can_be_combined():
+    request = locate("第二段和第三段都小一点")
+    offered = candidates.offer(request)
+    assert [c["answer"] for c in offered][:2] == [{"clip_ids": ["a"]}, {"clip_ids": ["b"]}]
+    assert candidates.merge(request, [offered[1], offered[2], offered[4]]) == {
+        "clip_ids": ["b", "c"],
+        "caption_ids": ["cap-b"],
+    }
+    sets = candidates.offer(select("去掉语气词", PHRASES))
+    assert [c["answer"]["ids"] for c in sets] == [["p3"], ["p1", "p3"], ["p1", "p2", "p3"]]
+
+
+@pytest.mark.parametrize(
+    "request_, answer",
+    [
+        (locate("第二段声音小一点"), {"clip_ids": ["b"], "caption_ids": [], "audio_ids": []}),
+        (locate("把那个绿色的镜头换掉"), None),
+        (choose("第二段换个镜头", {"clip_ids": ["b"]}), swap(0, 2)),
+        (choose("第二段换个更自然的镜头", {"clip_ids": ["b"]}), None),
+        (select("去掉语气词和重复的", PHRASES), {"ids": ["p3"]}),
+        (select("剪一条高光", MOMENTS), {"ids": ["e1", "e2", "e3"]}),
+        (select("加字幕，不要挡住顶部标题", PLACES, min=1, max=1), {"ids": ["bottom"]}),
+        (select("加字幕", PLACES, min=1, max=1), {"ids": ["bottom"]}),
+    ],
+)
+def test_the_programs_own_choice_is_cautious_or_absent(request_, answer):
+    assert candidates.program_answer(request_) == answer

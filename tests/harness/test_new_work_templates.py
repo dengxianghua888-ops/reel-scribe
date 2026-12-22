@@ -142,14 +142,12 @@ def test_highlights_take_the_target_from_the_request_and_captions_protect_a_name
 
 
 def test_select_answers_are_checked_against_what_was_offered():
-    import plan_executor
-
-    node = {"op": "select", "params": {"min": 1, "max": 2}}
-    options = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
-    assert plan_executor._validate_answer(node, options, {"ids": ["c", "a"]}) == {
+    judgments = runtime_bridge.load().judgments
+    limits, options = {"min": 1, "max": 2}, [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+    assert judgments.validate("select", options, {"ids": ["c", "a"]}, limits) == {
         "ids": ["a", "c"],
         "chosen": [{"id": "a"}, {"id": "c"}],
     }
     for bad in ({"ids": []}, {"ids": ["a", "b", "c"]}, {"ids": ["a", "a"]}, {"ids": ["z"]}, ["a"], None):
-        with pytest.raises(plan_executor.NodeFailed):
-            plan_executor._validate_answer(node, options, bad)
+        with pytest.raises(judgments.JudgmentError):
+            judgments.validate("select", options, bad, limits)

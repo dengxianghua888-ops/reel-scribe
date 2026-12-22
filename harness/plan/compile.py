@@ -606,9 +606,13 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
             "question": "对选中的目标做什么具体改动？只用列出的素材，片段长度保持不变。",
             "request": spec["query"],
             "materials": media,
+            "material_seconds": {m["name"]: m["probe"].get("duration") for m in _media(materials)},
             "policy": "same-length",
         },
-        inputs={"targets": _in("locate.writes", "json")},
+        inputs={
+            "targets": _in("locate.writes", "json"),
+            "document": _in("read_work.document", "work-document"),
+        },
         outputs={"edits": _out("result", "choice")},
     )
     writes = {

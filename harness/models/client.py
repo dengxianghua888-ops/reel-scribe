@@ -13,6 +13,7 @@ from pathlib import Path
 
 from harness import secrets
 from harness.models import catalog
+from harness.models import strict as strict_schema
 
 EFFORT_LEVELS = ("off", "low", "medium", "high", "max")
 
@@ -44,39 +45,12 @@ class HttpRequest:
 
 
 def to_strict_schema(schema):
-    """Make every object property required and close objects; optional ones become nullable.
+    """The strict function-calling form of a schema (see ``strict.StrictForm``).
 
-    This is the subset accepted by strict function-calling modes (for example DeepSeek's beta
-    strict mode). ``restore_optional`` undoes the null-filling on returned arguments.
+    For flat answer schemas ``restore_optional`` undoes the null-filling; anything with unions, maps or
+    free objects needs ``StrictForm.restore``.
     """
-    schema = copy.deepcopy(schema)
-
-    def walk(node):
-        if not isinstance(node, dict):
-            return node
-        if node.get("type") == "object" or "properties" in node:
-            props = node.get("properties", {})
-            required = set(node.get("required", []))
-            for name, sub in props.items():
-                walk(sub)
-                if name not in required:
-                    kind = sub.get("type")
-                    if isinstance(kind, str):
-                        sub["type"] = [kind, "null"]
-                    elif isinstance(kind, list) and "null" not in kind:
-                        sub["type"] = kind + ["null"]
-                    elif kind is None:
-                        props[name] = {"anyOf": [sub, {"type": "null"}]}
-            node["required"] = list(props)
-            node["additionalProperties"] = False
-        if node.get("type") == "array" or "items" in node:
-            walk(node.get("items"))
-        for key in ("anyOf", "oneOf", "allOf"):
-            for sub in node.get(key, []):
-                walk(sub)
-        return node
-
-    return walk(schema)
+    return strict_schema.StrictForm(schema).schema
 
 
 def restore_optional(value, original_schema):
@@ -172,9 +146,10 @@ def build(doc, request, region=None, protocol=None):
 
 def parse(protocol, payload):
     """Canonical response: text, tool calls with dict arguments, served model, usage."""
-    calls, texts = [], []
+    calls, texts, finish = [], [], None
     if protocol == "openai-chat":
-        message = (payload.get("choices") or [{}])[0].get("message", {})
+        choice = (payload.get("choices") or [{}])[0]
+        message, finish = choice.get("message") or {}, choice.get("finish_reason")
         if message.get("content"):
             texts.append(message["content"])
         for call in message.get("tool_calls") or []:
@@ -186,7 +161,8 @@ def parse(protocol, payload):
                 parsed = None
             calls.append({"name": fn.get("name"), "arguments": parsed, "raw_arguments": args})
     elif protocol == "anthropic-messages":
-        for block in payload.get("content", []):
+        finish = payload.get("stop_reason")
+        for block in payload.get("content") or []:
             if block.get("type") == "text":
                 texts.append(block.get("text", ""))
             elif block.get("type") == "tool_use":
@@ -199,8 +175,17 @@ def parse(protocol, payload):
         "text": "\n".join(texts),
         "tool_calls": calls,
         "model_served": payload.get("model"),
-        "usage": payload.get("usage", {}),
+        "usage": payload.get("usage") or {},
+        "truncated": finish in ("length", "max_tokens"),
     }
+
+
+def tokens_of(usage):
+    """Input plus output tokens from either protocol's usage block (0 when it reports none)."""
+    if isinstance(usage.get("total_tokens"), int):
+        return usage["total_tokens"]
+    names = ("prompt_tokens", "completion_tokens", "input_tokens", "output_tokens")
+    return sum(usage[n] for n in names if isinstance(usage.get(n), int))
 
 
 def request_key(http):
