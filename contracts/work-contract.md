@@ -37,6 +37,7 @@ style_bindings 是创作记录，不是自动生效的滤镜/节奏宏。真正�
 | set-protection | expected_version, protection, change_basis, message, author | 仅登记/修订内容保护，或以 protection:null 显式撤销；基于当前版本追加，其他文档字段不变 |
 | restore | expected_version, target_sequence, message, author；可选 style_resource_relocations | 验证历史源依赖，将历史内容追加为新版本；可选参数仅重定位同 SHA 样式卡，仍完整校验；不删除中间版本 |
 | relink-style-resources | expected_version, relocations, message, author | 同作追加仅样式卡 path 的维护版本；保留旧历史，媒体/保护本次未校验 |
+| migrate | expected_version | 把旧布局的作品库升级到当前布局；不追加版本，版本令牌、历史与交付事件逐行不变 |
 
 author 为 agent 或 human，表示提交来源声明，不能把测试注入写成真实用户操作。版本令牌绑定 work_id、递增sequence与文档哈希；内容恢复相同也不会使旧候选重新有效。锁冲突返回 WORK_BUSY，无盲目自动覆盖或重试。
 
@@ -46,7 +47,16 @@ author 为 agent 或 human，表示提交来源声明，不能把测试注入写
 
 `restore.style_resource_relocations` 使用同一数组，from 绑定 **目标历史文档** 的 card。只变换目标副本 path，随后照旧完整 validate_document（媒体、字幕、叠层、音轨和保护）；任何失败均不追加版本。没传参数时不自动搜索或替换历史引用。历史内容与旧令牌不因迁移重新生效；不要把受控 validator 的测试成功称为真实恢复通过。
 
-SQLite 提交是应用成功的权威边界。若提交后 work-state.json/receipt 导出失败，读取当前库查明状态；不要删除数据库或重复 init。空/不完整初始化文件要保留并诊断，不把文件存在等同成功。
+SQLite 提交是应用成功的权威边界。若提交后 work-state.json/receipt 导出失败，读取当前库查明状态；不要删除数据库或重复 init。`init` 先在同一目录写好完整的临时库，再一步改成正式名字：中断时正式名字下没有文件，已有文件从不覆盖。更早版本留下的空/不完整初始化文件要保留并诊断，不把文件存在等同成功。
+
+### 作品库布局
+
+库文件的布局由 SQLite 的 `user_version` 编号，`read` 的结果用 `store_layout` 报告它。布局 2 是当前布局，把 `delivery_events` 收进了版本；布局 1 是更早的作品库，这张表在首次写交付事件时才出现，不受版本管理。
+
+- 布局 1 仍可读取：`read`、`prepare-local-undo`、`work-render`、`work-delivery read` 等不写库的操作照常工作，不改动文件；
+- 写入布局 1 会返回 `WORK_STORE_MIGRATION_REQUIRED` 且不改动文件。先 `read` 拿到版本，再以同一 `expected_version` 调用 `migrate`，之后照常写入；升级不自动发生；
+- 升级在一个写事务里完成，失败时文件保持原样；`delivery_events` 的列与已知布局不同时拒绝（`WORK_STORE_MIGRATION_UNSAFE`）；
+- 升级后的库不能再由旧版运行时打开，需要两边共用时先保留副本；比当前更新的布局一律拒绝（`WORK_STORE_SCHEMA_UNSUPPORTED`）。
 
 ## timeline-revise
 
@@ -97,7 +107,7 @@ scope: {
 
 ## work-delivery（当前本地技术候选扩展）
 
-`operation: work-delivery` 使用与 work-version 相同的本地 SQLite 作品库。首次写选择事件时，在现有 schema v1 上增建 `delivery_events`；不修改文档版本或头。请求均含 `store` 绝对路径与 `action`：
+`operation: work-delivery` 使用与 work-version 相同的本地 SQLite 作品库，事件存在布局 2 的 `delivery_events` 表里；不修改文档版本或头。布局 1 的库可以读取，写事件之前要先 `work-version migrate`。请求均含 `store` 绝对路径与 `action`：
 
 - `read`：返回当前作品头和 `STRICT_MEDIA_TECHNICAL_CANDIDATE`，或带明确原因的 `RENDER_FALLBACK`。回退表示调用方按既有 work-render 路径处理，不表示自动启动渲染。读取前重验回执、绑定、请求、脚本和媒体字节。
 - `select`：需 `expected_version`、`expected_event_id`（首次为 null）、严格 helper 的 `receipt`/`binding` 路径及 SHA，以及 `decision`。仅 SUCCEEDED 回执、完整证据文件、当前作品头和媒体哈希一致才能追加事件。

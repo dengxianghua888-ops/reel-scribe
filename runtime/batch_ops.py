@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import fcntl
 from contract_core import ContractError, exact_keys, fingerprint, require, sha256, source, write_json
 from process_core import SUBPROCESS_LOCK_FDS
+import store_core
 
 
 def work_state(store):
@@ -141,10 +142,9 @@ def exclusive(batch):
 def database(batch):
     p = batch / 'queue.sqlite'
     require(p.is_file(), 'BATCH_STORE_NOT_FOUND')
-    db = sqlite3.connect(p.as_uri() + '?mode=rw', uri=True, timeout=0)
-    db.row_factory = sqlite3.Row
+    db = store_core.connect(p, timeout=store_core.WORK_TIMEOUT, existing=True)
     try:
-        require(db.execute('PRAGMA user_version').fetchone()[0] == 1, 'BATCH_SCHEMA_UNSUPPORTED')
+        require(store_core.version_of(db) == 1, 'BATCH_SCHEMA_UNSUPPORTED')
     except Exception:
         db.close()
         raise
@@ -442,11 +442,10 @@ def _batch_prepare(q, directory, tools, batch):
     batch.mkdir(parents=False, exist_ok=False)
     write_json(batch / 'manifest.json', manifest)
     with exclusive(batch):
-        db = sqlite3.connect(batch / 'queue.sqlite')
-        db.row_factory = sqlite3.Row
+        db = store_core.connect(batch / 'queue.sqlite', timeout=store_core.LEDGER_TIMEOUT)
         try:
             with db:
-                db.execute('PRAGMA user_version=1')
+                store_core.set_version(db, 1)
                 db.execute('CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
                 db.execute('INSERT INTO metadata VALUES(?,?)', ('manifest_sha256', sha256(batch / 'manifest.json')))
                 db.execute(

@@ -169,10 +169,8 @@ def test_receipt_covers_kernel_files(tmp_path):
         editing_runtime.execute = original
     assert receipt['status'] == 'SUCCEEDED'
     for name in KERNEL + ('media_ops',):
-        path = str((RUNTIME / (name + '.py')).resolve())
         assert name + '.py' in receipt['runtime_files']
-        assert path in receipt['runtime_source_snapshot']
-        assert receipt['loaded_runtime_modules'][name]['path'] == path
+        assert name in receipt['runtime_source']['loaded_and_rechecked']
 
 
 def _cli(tmp_path, request):

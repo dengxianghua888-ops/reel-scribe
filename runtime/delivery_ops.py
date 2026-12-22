@@ -10,8 +10,9 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
+import store_core
 from tool_identity import inspect_tool
-from work_ops import connect, load
+from work_ops import connect, load, require_current_layout
 from contract_core import ContractError, exact_keys, require, source
 
 
@@ -20,31 +21,8 @@ def _head(db):
     return {k: current[k] for k in ('work_id', 'sequence', 'version', 'document_sha256')}
 
 
-def _table_exists(db):
-    return (
-        db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='delivery_events'").fetchone() is not None
-    )
-
-
-def _create_table(db):
-    db.execute('''CREATE TABLE IF NOT EXISTS delivery_events (
-        event_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        action TEXT NOT NULL CHECK(action IN ('select','restore','clear')),
-        work_id TEXT NOT NULL,
-        work_version TEXT NOT NULL,
-        document_sha256 TEXT NOT NULL,
-        prior_event_id INTEGER,
-        target_event_id INTEGER,
-        receipt_ref TEXT,
-        binding_ref TEXT,
-        media_ref TEXT,
-        decision TEXT NOT NULL,
-        created_at TEXT NOT NULL
-    )''')
-
-
 def _last(db):
-    if not _table_exists(db):
+    if not store_core.has_table(db, 'delivery_events'):
         return None
     row = db.execute('SELECT * FROM delivery_events ORDER BY event_id DESC LIMIT 1').fetchone()
     return dict(row) if row is not None else None
@@ -203,7 +181,7 @@ def execute(request, directory=None, tools=None):
     require(Path(request['store']).is_absolute(), 'ABSOLUTE_STORE_PATH_REQUIRED')
     db = connect(store)
     try:
-        db.execute('BEGIN' if action == 'read' else 'BEGIN IMMEDIATE')
+        store_core.begin(db, action != 'read')
         head = _head(db)
         last = _last(db)
         event_id = last['event_id'] if last else None
@@ -238,6 +216,7 @@ def execute(request, directory=None, tools=None):
             db.rollback()
             return {'work': head, **result}
         require(request['expected_version'] == head['version'], 'WORK_VERSION_CONFLICT')
+        require_current_layout(db)
         require(
             request['expected_event_id'] is None
             or (type(request['expected_event_id']) is int and request['expected_event_id'] > 0),
@@ -251,14 +230,13 @@ def execute(request, directory=None, tools=None):
             target = None
         elif action == 'restore':
             target = request['target_event_id']
-            require(type(target) is int and target > 0 and _table_exists(db), 'DELIVERY_RESTORE_TARGET_REQUIRED')
+            require(type(target) is int and target > 0 and last is not None, 'DELIVERY_RESTORE_TARGET_REQUIRED')
             row = db.execute('SELECT * FROM delivery_events WHERE event_id=?', (target,)).fetchone()
             require(row is not None and row['action'] != 'clear', 'DELIVERY_RESTORE_TARGET_INVALID')
             receipt_ref, binding_ref = _event_ref(row, 'receipt_ref'), _event_ref(row, 'binding_ref')
             media_ref = _verified_pair(receipt_ref, binding_ref, head, store)
         else:
             receipt_ref = binding_ref = media_ref = target = None
-        _create_table(db)
         next_id = _insert(db, action, head, event_id, target, receipt_ref, binding_ref, media_ref, decision)
         db.commit()
         return {

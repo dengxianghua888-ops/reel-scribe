@@ -21,6 +21,7 @@ import threading
 import time
 
 from contract_core import ContractError, fingerprint
+import store_core
 
 SCHEMA = 'task-queue/1'
 STATES = ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED')
@@ -53,8 +54,7 @@ class TaskQueue:
 
     @contextmanager
     def _db(self):
-        with self._lock, closing(sqlite3.connect(self.path, timeout=30)) as db:
-            db.row_factory = sqlite3.Row
+        with self._lock, closing(store_core.connect(self.path, timeout=store_core.SHARED_TIMEOUT)) as db:
             with db:
                 yield db
 

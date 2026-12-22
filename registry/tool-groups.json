@@ -107,7 +107,8 @@
     "work-delivery": "记录、切换、恢复或清除作品当前选定的交付文件",
     "host-bridge": "与外部编辑器交换工程快照与补丁，只生成交换内容，不写宿主",
     "work-version:set-protection": "登记或更改作品的证据保护声明，必须写明依据",
-    "work-version:relink-style-resources": "只更新样式资源的路径，内容哈希必须不变"
+    "work-version:relink-style-resources": "只更新样式资源的路径，内容哈希必须不变",
+    "work-version:migrate": "把旧布局的作品库升级到当前布局；版本与历史不变。只在写入返回 WORK_STORE_MIGRATION_REQUIRED 时使用"
    }
   }
  },

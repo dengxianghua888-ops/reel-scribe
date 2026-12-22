@@ -16,7 +16,8 @@
         "commit",
         "set-protection",
         "restore",
-        "relink-style-resources"
+        "relink-style-resources",
+        "migrate"
       ]
     }
   },
@@ -275,6 +276,30 @@
         "relocations",
         "message",
         "author"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "migrate"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "expected_version"
       ],
       "additionalProperties": false
     }

@@ -14,6 +14,7 @@ timeline_render and caption_core. Their names are re-exported here so existing
 import argparse
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -74,6 +75,10 @@ from media_ops import audio_extract, audio_mix, frame_extract, media_inspect, me
 import operations
 
 VERSION = '0.18.0-dev'
+# Receipts list every runtime file once. Set this to 1 to also get the two path-keyed tables of
+# earlier receipts (runtime_source_snapshot, loaded_runtime_modules); it goes away with runtime 0.19.
+FULL_RECEIPT_ENV = 'EDITING_RECEIPT_FULL'
+TRACEBACK = 'internal-error-traceback.txt'
 
 
 def execute(request, directory, tools):
@@ -114,6 +119,17 @@ def loaded_runtime_modules(snapshot):
     return result
 
 
+def runtime_source_record(snapshot):
+    """One table of the runtime files (name -> SHA-256) with the folder and one digest over the table."""
+    home = Path(__file__).resolve().parent
+    files = {path.name: snapshot[str(path)] for path in sorted(Path(p) for p in snapshot) if path.parent == home}
+    record = {'directory': str(home), 'file_count': len(files), 'tree_sha256': fingerprint(files)}
+    elsewhere = {path: digest for path, digest in snapshot.items() if Path(path).parent != home}
+    if elsewhere:
+        record['elsewhere'] = elsewhere
+    return files, record
+
+
 def _utc_now():
     from datetime import datetime, timezone
 
@@ -147,12 +163,14 @@ def run(request, directory, tools):
     sequence_token = TOOL_DIAGNOSTIC_SEQUENCE.set(0)
     clock_token = CLOCK_OBSERVATIONS.set({})
     calls_token = TOOL_CALLS.set([])
+    full_receipt = os.environ.get(FULL_RECEIPT_ENV) == '1'
     try:
         snapshot = {}
         try:
             snapshot = runtime_module_sources()
-            receipt['runtime_source_snapshot'] = snapshot
-            receipt['runtime_files'] = {p.name: sha256(p) for p in sorted(Path(__file__).parent.glob('*.py'))}
+            receipt['runtime_files'], receipt['runtime_source'] = runtime_source_record(snapshot)
+            if full_receipt:
+                receipt['runtime_source_snapshot'] = snapshot
             cancellation = RUN_CANCELLATION.get()
             if cancellation is not None and cancellation.is_set():
                 raise OperationCancelled('CANCELLED_BEFORE_EXECUTION')
@@ -166,7 +184,10 @@ def run(request, directory, tools):
             # End-of-run check: hash every locked chain in full (calls in between compared file state).
             for name in tuple(getattr(tools, '_identity_lock', {})):
                 tools.binary(name, full=True)
-            receipt['loaded_runtime_modules'] = loaded_runtime_modules(snapshot)
+            loaded = loaded_runtime_modules(snapshot)
+            receipt['runtime_source']['loaded_and_rechecked'] = sorted(loaded)
+            if full_receipt:
+                receipt['loaded_runtime_modules'] = loaded
             receipt['result'] = result
             receipt['status'] = 'SUCCEEDED'
         except OperationCancelled as exc:
@@ -183,6 +204,10 @@ def run(request, directory, tools):
             receipt['status'] = 'FAILED'
             receipt['error'] = str(exc)
             receipt['error_detail'] = error_detail(exc)
+            if isinstance(exc, (KeyError, TypeError)) and not isinstance(exc, ContractError):
+                # A malformed request and a defect look the same here, so the class of the failure stays
+                # as it was; the traceback tells them apart.
+                (directory / TRACEBACK).write_text(traceback.format_exc(), encoding='utf-8')
             if str(exc).startswith(('TOOL_CANCELLED:', 'RUBBERBAND_TOOL_CANCELLED:')):
                 receipt['cancelled'] = True
                 receipt['error_detail'].update(kind='cancelled', retryable=True)
@@ -193,7 +218,7 @@ def run(request, directory, tools):
             receipt['error'] = 'INTERNAL_ERROR: ' + type(exc).__name__ + ': ' + str(exc)
             receipt['error_detail'] = error_detail(exc)
             receipt['internal_error'] = True
-            (directory / 'internal-error-traceback.txt').write_text(traceback.format_exc(), encoding='utf-8')
+            (directory / TRACEBACK).write_text(traceback.format_exc(), encoding='utf-8')
         receipt['artifacts'] = [
             {'path': str(p.relative_to(directory)), 'sha256': sha256(p), 'bytes': p.stat().st_size}
             for p in sorted(directory.rglob('*'))

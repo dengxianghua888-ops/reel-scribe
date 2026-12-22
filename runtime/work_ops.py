@@ -3,13 +3,16 @@
 These operations never select clips, infer intent, or choose editorial treatments.
 """
 
+import contextlib
 import copy
+import errno
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import sqlite3
+import tempfile
 from fractions import Fraction
 from contract_core import (
     ContractError,
@@ -24,6 +27,7 @@ from contract_core import (
     write_json,
 )
 from media_tools import audio_intersection, windowed_mix_clock
+import store_core
 from timeline_render import normalize_plan
 
 
@@ -444,18 +448,67 @@ def token(work_id, seq, digest):
     return fingerprint({'work_id': work_id, 'sequence': seq, 'document_sha256': digest})
 
 
+WORK_TABLES = '''
+    CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+    CREATE TABLE revisions(sequence INTEGER PRIMARY KEY,parent INTEGER NOT NULL,version TEXT NOT NULL,digest TEXT NOT NULL,document TEXT NOT NULL,action TEXT NOT NULL,message TEXT NOT NULL,author TEXT NOT NULL,extra TEXT NOT NULL,reserved TEXT);
+'''
+DELIVERY_TABLE = '''
+    CREATE TABLE delivery_events (
+        event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        action TEXT NOT NULL CHECK(action IN ('select','restore','clear')),
+        work_id TEXT NOT NULL,
+        work_version TEXT NOT NULL,
+        document_sha256 TEXT NOT NULL,
+        prior_event_id INTEGER,
+        target_event_id INTEGER,
+        receipt_ref TEXT,
+        binding_ref TEXT,
+        media_ref TEXT,
+        decision TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+'''
+DELIVERY_COLUMNS = tuple(re.findall(r'^        (\w+) ', DELIVERY_TABLE, re.MULTILINE))
+
+
+def _delivery_events_into_the_layout(db):
+    """v1 -> v2. In v1 the delivery table was added on first use, outside any version number."""
+    if store_core.has_table(db, 'delivery_events'):
+        columns = tuple(row['name'] for row in db.execute('PRAGMA table_info(delivery_events)'))
+        require(columns == DELIVERY_COLUMNS, 'WORK_STORE_MIGRATION_UNSAFE: delivery_events has other columns')
+    else:
+        store_core.run_statements(db, DELIVERY_TABLE)
+
+
+LAYOUT = store_core.Layout(2, WORK_TABLES + DELIVERY_TABLE, {1: _delivery_events_into_the_layout})
+READABLE = (1, LAYOUT.version)
+
+
 def connect(path):
+    """Open an existing Work store of a known layout. Reading never changes an older one."""
     p = Path(path)
     require(p.is_absolute() and p.is_file(), 'WORK_STORE_NOT_FOUND')
     try:
-        db = sqlite3.connect(p.resolve().as_uri() + '?mode=rw', uri=True, timeout=0)
-        db.row_factory = sqlite3.Row
-        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+        db = store_core.connect(p, timeout=store_core.WORK_TIMEOUT, existing=True)
+        if store_core.version_of(db) not in READABLE:
             db.close()
             raise ContractError('WORK_STORE_SCHEMA_UNSUPPORTED')
         return db
     except sqlite3.Error as exc:
         raise ContractError('WORK_STORE_ERROR: ' + str(exc)) from exc
+
+
+def require_current_layout(db):
+    """Changes go to the current layout only; an older store is migrated by an explicit action first."""
+    found = store_core.version_of(db)
+    if found != LAYOUT.version:
+        raise ContractError(
+            f'WORK_STORE_MIGRATION_REQUIRED: layout {found}, current {LAYOUT.version}',
+            retryable=False,
+            details={'layout': found, 'current': LAYOUT.version},
+            hint='Read the store, then run work-version with action "migrate" and the version you read. '
+            'Revisions, their versions and the history stay as they are.',
+        )
 
 
 def load(db, sequence=None):
@@ -589,6 +642,56 @@ def _check_drama(document, previous=None, expected_base=None):
         raise ContractError(str(exc)) from exc
 
 
+def _create_store(p, request, extra):
+    """Write the first revision into a private file, then give it its name in one step.
+
+    An interrupted init leaves no store under the requested name, and an existing file is never replaced.
+    """
+    if os.path.lexists(p):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(p))
+    fd, name = tempfile.mkstemp(dir=p.parent, prefix='.' + p.name + '.', suffix='.new')
+    os.close(fd)
+    try:
+        db = store_core.connect(name, timeout=store_core.WORK_TIMEOUT)
+        try:
+            with db:
+                store_core.begin(db, True)
+                store_core.run_statements(db, LAYOUT.create)
+                store_core.set_version(db, LAYOUT.version)
+                db.executemany('INSERT INTO metadata VALUES(?,?)', [('work_id', request['work_id']), ('head', '0')])
+                state = append(
+                    db,
+                    {'sequence': 0, 'work_id': request['work_id']},
+                    request['document'],
+                    'init',
+                    request['message'],
+                    request['author'],
+                    extra,
+                )
+        finally:
+            db.close()
+        publish_new(name, p)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name)
+    return state
+
+
+def publish_new(name, target):
+    """Give a finished file its final name; refuses when something already has that name."""
+    try:
+        os.link(name, target)
+        return
+    except FileExistsError:
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target)) from None
+    except OSError as exc:
+        if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EMLINK, errno.ENOSYS):
+            raise
+    # No hard links on this file system: reserve the name first, then replace our own empty file.
+    os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    os.replace(name, target)
+
+
 def _work_init(request, tools, p):
     """Create the store with revision 0, inheriting a checked drama domain when declared."""
     require(isinstance(request['message'], str) and request['message'].strip(), 'REVISION_MESSAGE_REQUIRED')
@@ -616,34 +719,12 @@ def _work_init(request, tools, p):
         'WORK_ID_INVALID',
     )
     require(p.parent.is_dir(), 'STORE_PARENT_NOT_FOUND')
-    fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    os.close(fd)
-    db = sqlite3.connect(str(p), timeout=0)
-    db.row_factory = sqlite3.Row
-    try:
-        with db:
-            db.execute('PRAGMA user_version=1')
-            db.execute('CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)')
-            db.execute(
-                'CREATE TABLE revisions(sequence INTEGER PRIMARY KEY,parent INTEGER NOT NULL,version TEXT NOT NULL,digest TEXT NOT NULL,document TEXT NOT NULL,action TEXT NOT NULL,message TEXT NOT NULL,author TEXT NOT NULL,extra TEXT NOT NULL,reserved TEXT)'
-            )
-            db.executemany('INSERT INTO metadata VALUES(?,?)', [('work_id', request['work_id']), ('head', '0')])
-            extra = (
-                {'drama_attachment_validation': drama_report, 'drama_inheritance': request['drama_inheritance']}
-                if drama_report
-                else {}
-            )
-            state = append(
-                db,
-                {'sequence': 0, 'work_id': request['work_id']},
-                request['document'],
-                'init',
-                request['message'],
-                request['author'],
-                extra,
-            )
-    finally:
-        db.close()
+    extra = (
+        {'drama_attachment_validation': drama_report, 'drama_inheritance': request['drama_inheritance']}
+        if drama_report
+        else {}
+    )
+    state = _create_store(p, request, extra)
     result = {**state, 'action': 'init'}
     if drama_report:
         result['drama_attachment_validation'] = drama_report
@@ -811,6 +892,27 @@ def _work_relink_style_resources(request, directory, tools, db, current):
     return result
 
 
+def _work_migrate(request, directory, tools, db, current):
+    """Bring an older store to the current layout; revisions, versions and history are untouched."""
+    found = store_core.version_of(db)
+    require(found != LAYOUT.version, 'WORK_STORE_ALREADY_CURRENT')
+    before = [tuple(row) for row in db.execute('SELECT * FROM revisions ORDER BY sequence')]
+    for number in range(found, LAYOUT.version):
+        LAYOUT.steps[number](db)
+    store_core.set_version(db, LAYOUT.version)
+    after = [tuple(row) for row in db.execute('SELECT * FROM revisions ORDER BY sequence')]
+    require(before == after and load(db) == current, 'WORK_STORE_MIGRATION_CHANGED_CONTENT')
+    return {
+        **current,
+        'action': 'migrate',
+        'from_layout': found,
+        'to_layout': LAYOUT.version,
+        'revisions_unchanged': len(after),
+        'delivery_events': db.execute('SELECT COUNT(*) FROM delivery_events').fetchone()[0],
+        'history_preserved': True,
+    }
+
+
 def _work_restore(request, directory, tools, db, current):
     """Append a historical document as a new revision."""
     require(type(request['target_sequence']) is int, 'SEQUENCE_INTEGER_REQUIRED')
@@ -859,7 +961,10 @@ _WORK_CHANGES = {
     'set-protection': _work_set_protection,
     'relink-style-resources': _work_relink_style_resources,
     'restore': _work_restore,
+    'migrate': _work_migrate,
 }
+# These do not write the store, or are what makes an older one writable.
+_ANY_LAYOUT = ('prepare-local-undo', 'migrate')
 
 
 def work_version(request, directory, tools):
@@ -872,6 +977,7 @@ def work_version(request, directory, tools):
         'set-protection': ['store', 'expected_version', 'protection', 'change_basis', 'message', 'author'],
         'restore': ['store', 'expected_version', 'target_sequence', 'message', 'author'],
         'relink-style-resources': ['store', 'expected_version', 'relocations', 'message', 'author'],
+        'migrate': ['store', 'expected_version'],
     }
     require(action in fields, 'WORK_ACTION_UNSUPPORTED')
     optional = (
@@ -891,12 +997,14 @@ def work_version(request, directory, tools):
     else:
         db = connect(p)
         try:
-            db.execute('BEGIN' if action == 'read' else 'BEGIN IMMEDIATE')
+            store_core.begin(db, action != 'read')
             current = load(db)
             if action == 'read':
-                result = _work_read(db, current)
+                result = {**_work_read(db, current), 'store_layout': store_core.version_of(db)}
             else:
                 require(request['expected_version'] == current['version'], 'WORK_VERSION_CONFLICT')
+                if action not in _ANY_LAYOUT:
+                    require_current_layout(db)
                 result = _WORK_CHANGES[action](request, directory, tools, db, current)
             db.commit()
         except sqlite3.OperationalError as exc:
@@ -907,7 +1015,7 @@ def work_version(request, directory, tools):
             raise
         finally:
             db.close()
-    if 'evidence_protection' in result['document'] and action != 'relink-style-resources':
+    if 'evidence_protection' in result['document'] and action not in ('relink-style-resources', 'migrate'):
         result['protection_validation'] = {
             'mode': 'ordinary_protection',
             'declared_coverage': 'DECLARED_SOURCE_RANGES_PRESERVED',

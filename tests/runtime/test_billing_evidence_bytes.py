@@ -156,7 +156,7 @@ class BillingEvidenceBytesTests(unittest.TestCase):
     @staticmethod
     def spent_reserved(path, kind):
         with closing(sqlite3.connect(path)) as db, db:
-            table = 'budget' if kind == 'legacy-text' else 'budgets'
+            table = 'budgets'
             return db.execute('SELECT spent_micros,reserved_micros FROM ' + table).fetchone()
 
     def test_replacement_after_initial_read_rejects_without_accounting_writes(self):

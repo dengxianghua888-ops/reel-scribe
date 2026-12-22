@@ -12,9 +12,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 import re
-import sqlite3
 from typing import Any, Dict, Optional, Protocol
 from uuid import uuid4
+
+import store_core
 
 
 SCHEMA_VERSION = 4
@@ -140,6 +141,82 @@ class ProviderAdapter(Protocol):
     def cancel(self, *, idempotency_key: str, provider_task_id: Optional[str]) -> None: ...
 
 
+TABLES = """
+    CREATE TABLE IF NOT EXISTS budgets(
+        budget_key TEXT PRIMARY KEY, currency TEXT NOT NULL,
+        limit_micros INTEGER NOT NULL, reserved_micros INTEGER NOT NULL DEFAULT 0,
+        spent_micros INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS tasks(
+        task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+        intent_sha256 TEXT NOT NULL, provider_id TEXT NOT NULL, model TEXT NOT NULL,
+        kind TEXT NOT NULL, payload_json TEXT NOT NULL, budget_key TEXT NOT NULL,
+        max_cost_micros INTEGER NOT NULL, work_id TEXT NOT NULL,
+        work_version TEXT NOT NULL, work_document_sha256 TEXT NOT NULL,
+        state TEXT NOT NULL, submit_attempts INTEGER NOT NULL DEFAULT 0,
+        hard_cost_cap INTEGER,
+        provider_task_id TEXT, cancel_requested INTEGER NOT NULL DEFAULT 0,
+        cancel_call_started INTEGER NOT NULL DEFAULT 0,
+        reserved_micros INTEGER NOT NULL DEFAULT 0, actual_cost_micros INTEGER,
+        provider_response_path TEXT, provider_response_sha256 TEXT,
+        provider_output_id TEXT, provider_output_checksum_sha256 TEXT,
+        result_receipt_path TEXT, result_receipt_sha256 TEXT,
+        result_hash_source TEXT,
+        result_path TEXT, result_sha256 TEXT, last_error TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        FOREIGN KEY(budget_key) REFERENCES budgets(budget_key));
+    CREATE TABLE IF NOT EXISTS task_events(
+        event_id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
+        at TEXT NOT NULL, action TEXT NOT NULL, old_state TEXT,
+        new_state TEXT NOT NULL, detail_json TEXT NOT NULL,
+        FOREIGN KEY(task_id) REFERENCES tasks(task_id));
+    CREATE TABLE IF NOT EXISTS candidate_reviews(
+        task_id TEXT NOT NULL, candidate_sha256 TEXT NOT NULL,
+        decision TEXT NOT NULL, review_path TEXT NOT NULL,
+        review_sha256 TEXT NOT NULL, result_sha256 TEXT NOT NULL,
+        recorded_at TEXT NOT NULL,
+        PRIMARY KEY(task_id,candidate_sha256),
+        FOREIGN KEY(task_id) REFERENCES tasks(task_id));
+    CREATE TABLE IF NOT EXISTS billing_events(
+        event_key TEXT PRIMARY KEY, task_id TEXT NOT NULL,
+        evidence_path TEXT NOT NULL, evidence_sha256 TEXT NOT NULL,
+        currency TEXT NOT NULL, actual_cost_micros INTEGER NOT NULL,
+        recorded_at TEXT NOT NULL,
+        FOREIGN KEY(task_id) REFERENCES tasks(task_id));
+    CREATE TABLE IF NOT EXISTS output_attempts(
+        attempt_key TEXT PRIMARY KEY, task_id TEXT NOT NULL,
+        provider_output_id TEXT NOT NULL, source_kind TEXT NOT NULL,
+        source_ref TEXT NOT NULL, state TEXT NOT NULL,
+        error_code TEXT, receipt_sha256 TEXT, result_sha256 TEXT,
+        started_at TEXT NOT NULL, completed_at TEXT,
+        FOREIGN KEY(task_id) REFERENCES tasks(task_id));
+"""
+
+
+def _hard_cap_column(db):
+    # v1 admitted only hard-capped providers; retain that frozen fact.
+    db.execute("ALTER TABLE tasks ADD COLUMN hard_cost_cap INTEGER")
+    db.execute("UPDATE tasks SET hard_cost_cap=1 WHERE submit_attempts>0")
+
+
+def _provider_output_columns(db):
+    store_core.run_statements(db, TABLES)  # tables that the older layouts did not have
+    for definition in (
+        "provider_response_path TEXT",
+        "provider_response_sha256 TEXT",
+        "provider_output_id TEXT",
+        "provider_output_checksum_sha256 TEXT",
+        "result_receipt_path TEXT",
+        "result_receipt_sha256 TEXT",
+        "result_hash_source TEXT",
+    ):
+        db.execute("ALTER TABLE tasks ADD COLUMN " + definition)
+
+
+LAYOUT = store_core.Layout(
+    SCHEMA_VERSION, TABLES, {1: _hard_cap_column, 2: lambda db: None, 3: _provider_output_columns}
+)
+
+
 class GenerationStore:
     """One SQLite file may serve several tasks; paid calls occur outside transactions."""
 
@@ -149,98 +226,19 @@ class GenerationStore:
         if not self.path.exists():
             self.path.touch(mode=0o600)
         with self._connection() as db:
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3, SCHEMA_VERSION):
+            if store_core.version_of(db) not in (0, *LAYOUT.steps, LAYOUT.version):
                 raise GenerationError("GENERATION_SCHEMA_UNSUPPORTED")
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS budgets(
-                    budget_key TEXT PRIMARY KEY, currency TEXT NOT NULL,
-                    limit_micros INTEGER NOT NULL, reserved_micros INTEGER NOT NULL DEFAULT 0,
-                    spent_micros INTEGER NOT NULL DEFAULT 0);
-                CREATE TABLE IF NOT EXISTS tasks(
-                    task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
-                    intent_sha256 TEXT NOT NULL, provider_id TEXT NOT NULL, model TEXT NOT NULL,
-                    kind TEXT NOT NULL, payload_json TEXT NOT NULL, budget_key TEXT NOT NULL,
-                    max_cost_micros INTEGER NOT NULL, work_id TEXT NOT NULL,
-                    work_version TEXT NOT NULL, work_document_sha256 TEXT NOT NULL,
-                    state TEXT NOT NULL, submit_attempts INTEGER NOT NULL DEFAULT 0,
-                    hard_cost_cap INTEGER,
-                    provider_task_id TEXT, cancel_requested INTEGER NOT NULL DEFAULT 0,
-                    cancel_call_started INTEGER NOT NULL DEFAULT 0,
-                    reserved_micros INTEGER NOT NULL DEFAULT 0, actual_cost_micros INTEGER,
-                    provider_response_path TEXT, provider_response_sha256 TEXT,
-                    provider_output_id TEXT, provider_output_checksum_sha256 TEXT,
-                    result_receipt_path TEXT, result_receipt_sha256 TEXT,
-                    result_hash_source TEXT,
-                    result_path TEXT, result_sha256 TEXT, last_error TEXT,
-                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-                    FOREIGN KEY(budget_key) REFERENCES budgets(budget_key));
-                CREATE TABLE IF NOT EXISTS task_events(
-                    event_id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
-                    at TEXT NOT NULL, action TEXT NOT NULL, old_state TEXT,
-                    new_state TEXT NOT NULL, detail_json TEXT NOT NULL,
-                    FOREIGN KEY(task_id) REFERENCES tasks(task_id));
-                CREATE TABLE IF NOT EXISTS candidate_reviews(
-                    task_id TEXT NOT NULL, candidate_sha256 TEXT NOT NULL,
-                    decision TEXT NOT NULL, review_path TEXT NOT NULL,
-                    review_sha256 TEXT NOT NULL, result_sha256 TEXT NOT NULL,
-                    recorded_at TEXT NOT NULL,
-                    PRIMARY KEY(task_id,candidate_sha256),
-                    FOREIGN KEY(task_id) REFERENCES tasks(task_id));
-                CREATE TABLE IF NOT EXISTS billing_events(
-                    event_key TEXT PRIMARY KEY, task_id TEXT NOT NULL,
-                    evidence_path TEXT NOT NULL, evidence_sha256 TEXT NOT NULL,
-                    currency TEXT NOT NULL, actual_cost_micros INTEGER NOT NULL,
-                    recorded_at TEXT NOT NULL,
-                    FOREIGN KEY(task_id) REFERENCES tasks(task_id));
-                CREATE TABLE IF NOT EXISTS output_attempts(
-                    attempt_key TEXT PRIMARY KEY, task_id TEXT NOT NULL,
-                    provider_output_id TEXT NOT NULL, source_kind TEXT NOT NULL,
-                    source_ref TEXT NOT NULL, state TEXT NOT NULL,
-                    error_code TEXT, receipt_sha256 TEXT, result_sha256 TEXT,
-                    started_at TEXT NOT NULL, completed_at TEXT,
-                    FOREIGN KEY(task_id) REFERENCES tasks(task_id));
-            """)
-            if version == 1:
-                # v1 admitted only hard-capped providers; retain that frozen fact.
-                db.execute("ALTER TABLE tasks ADD COLUMN hard_cost_cap INTEGER")
-                db.execute("UPDATE tasks SET hard_cost_cap=1 WHERE submit_attempts>0")
-            if version in (1, 2, 3):
-                for definition in (
-                    "provider_response_path TEXT",
-                    "provider_response_sha256 TEXT",
-                    "provider_output_id TEXT",
-                    "provider_output_checksum_sha256 TEXT",
-                    "result_receipt_path TEXT",
-                    "result_receipt_sha256 TEXT",
-                    "result_hash_source TEXT",
-                ):
-                    db.execute("ALTER TABLE tasks ADD COLUMN " + definition)
-            db.execute("PRAGMA user_version=4")
+            store_core.bring_to(db, LAYOUT)
 
-    @contextmanager
     def _connection(self):
-        db = None
-        try:
-            db = sqlite3.connect(str(self.path), timeout=5)
-            db.row_factory = sqlite3.Row
-            db.execute("PRAGMA foreign_keys=ON")
-            try:
-                yield db
-                db.commit()
-            except BaseException:
-                db.rollback()
-                raise
-        except sqlite3.Error as exc:
-            raise GenerationError("GENERATION_STORE_ERROR: " + str(exc)) from exc
-        finally:
-            if db is not None:
-                db.close()
+        return store_core.session(
+            self.path, GenerationError, "GENERATION_STORE_ERROR", timeout=store_core.LEDGER_TIMEOUT, foreign_keys=True
+        )
 
     @contextmanager
     def _write(self):
         with self._connection() as db:
-            db.execute("BEGIN IMMEDIATE")
+            store_core.begin(db, True)
             yield db
 
     @staticmethod

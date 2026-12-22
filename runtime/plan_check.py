@@ -62,7 +62,7 @@ RENDER_OPS = frozenset(
     }
 )
 WORK_WRITES = {
-    'work-version': {'init', 'commit', 'set-protection', 'restore', 'relink-style-resources'},
+    'work-version': {'init', 'commit', 'set-protection', 'restore', 'relink-style-resources', 'migrate'},
     'work-delivery': {'select', 'restore', 'clear'},
 }
 PAID = {'generation-task': {'submit'}, 'model-text': {'send-once'}}

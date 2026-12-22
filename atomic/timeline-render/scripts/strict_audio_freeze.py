@@ -222,7 +222,7 @@ def work_snapshot(request, write_lock=False):
     db.row_factory = sqlite3.Row
     try:
         db.execute("BEGIN IMMEDIATE" if write_lock else "BEGIN")
-        require(db.execute("PRAGMA user_version").fetchone()[0] == 1, "WORK_STORE_SCHEMA_UNSUPPORTED")
+        require(db.execute("PRAGMA user_version").fetchone()[0] in (1, 2), "WORK_STORE_SCHEMA_UNSUPPORTED")
         meta = dict(db.execute("SELECT key,value FROM metadata"))
         current = db.execute("SELECT * FROM revisions WHERE sequence=?", (int(meta["head"]),)).fetchone()
         require(

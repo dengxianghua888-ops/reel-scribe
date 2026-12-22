@@ -1,4 +1,6 @@
-"""Explicit, durable DeepSeek text/function request surface.
+"""Explicit, durable DeepSeek text/function request surface, kept for existing callers.
+
+It writes the same ledger as ``model-text`` with the built-in DeepSeek configuration (deepseek_text.py).
 
 Prompt bodies live in caller-owned files and the private call ledger, rather than
 being copied into the public operation request or receipt. Send is a distinct
@@ -9,7 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from deepseek_text import DeepSeekCallStore, DeepSeekTextClient, DeepSeekError
+from deepseek_text import DeepSeekError, DeepSeekTextClient, RetiredDeepSeekLedger, open_ledger
 from contract_core import exact_keys
 
 
@@ -36,7 +38,7 @@ def execute(request, directory=None, tools=None):
     path = Path(request['store'])
     if not path.is_absolute():
         raise DeepSeekError('ABSOLUTE_MODEL_LEDGER_REQUIRED')
-    store = DeepSeekCallStore(path)
+    store = open_ledger(path)
     if action == 'budget-create':
         store.create_budget(request['budget_key'], request['currency'], request['limit_micros'])
         return {'budget_key': request['budget_key'], 'status': 'CREATED_OR_MATCHED', 'hard_provider_cap': False}
@@ -60,5 +62,7 @@ def execute(request, directory=None, tools=None):
     frozen = store.read(request['call_id'])
     if frozen['state'] != 'PREPARED':
         return frozen
-    client = DeepSeekTextClient(timeout_seconds=request.get('timeout_seconds', 120))
+    if isinstance(store, RetiredDeepSeekLedger):
+        return store.send_once(request['call_id'])  # refused before a credential is looked up
+    client = DeepSeekTextClient(frozen['model'], timeout_seconds=request.get('timeout_seconds', 120))
     return store.send_once(request['call_id'], client)

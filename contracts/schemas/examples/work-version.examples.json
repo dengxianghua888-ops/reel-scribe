@@ -218,6 +218,15 @@
         "message": "Fonts moved",
         "author": "agent"
       }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "work-version",
+        "action": "migrate",
+        "store": "/work/work.sqlite",
+        "expected_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
     }
   ],
   "invalid": []

@@ -27,7 +27,6 @@ import itertools
 import json
 import os
 from pathlib import Path
-import sqlite3
 import threading
 import time
 
@@ -36,6 +35,7 @@ import memo_cache
 import plan_check
 import plan_executor as pe
 import render_reuse
+import store_core
 
 STATE_SCHEMA = 'run-state/1'
 RECOVERED = 'recovered-commit-receipt/1'
@@ -123,7 +123,7 @@ class Checkpoint:
     @contextmanager
     def _db(self):
         with self._lock:
-            db = sqlite3.connect(self.path, timeout=30)
+            db = store_core.connect(self.path, timeout=store_core.SHARED_TIMEOUT)
             try:
                 db.execute('PRAGMA synchronous=FULL')
                 yield db

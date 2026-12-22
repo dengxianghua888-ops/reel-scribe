@@ -276,7 +276,7 @@ class TextPrepareByteSnapshot(unittest.TestCase):
                     result = dispatch(args)
                 with closing(sqlite3.connect(database)) as db, db:
                     frozen = json.loads(db.execute('SELECT body_json FROM calls').fetchone()[0])
-                    table = 'budget' if legacy else 'budgets'
+                    table = 'budgets'
                     self.assertEqual(db.execute('SELECT reserved_micros FROM ' + table).fetchone()[0], 0)
                 self.assertEqual(frozen['messages'][0]['content'], 'approved body')
                 self.assertEqual(result['state'], 'PREPARED')

@@ -26,11 +26,11 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
-import sqlite3
 import threading
 import time
 
 from contract_core import fingerprint, sha256, write_json
+import store_core
 
 SCHEMA = 'memo-index/1'
 RECEIPT = 'cached-node-receipt/1'
@@ -173,8 +173,7 @@ class MemoIndex:
 
     @contextmanager
     def _connect(self):
-        db = sqlite3.connect(self.path, timeout=30)
-        db.row_factory = sqlite3.Row
+        db = store_core.connect(self.path, timeout=store_core.SHARED_TIMEOUT)
         try:
             with db:  # commit or roll back
                 yield db

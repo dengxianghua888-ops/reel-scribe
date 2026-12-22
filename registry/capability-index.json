@@ -2,7 +2,7 @@
  "schema": "capability-index/1",
  "generated": true,
  "notes": "生成文件，勿手改：由 scripts/build_capability_index.py 从 registry/skills.json、registry/cards/、runtime/operations.py 与 contracts/schemas/requests/ 生成。",
- "index_digest": "1792eb68097defa0f25cda3fd50c6e79c5a026be2e780f38141be595c0744425",
+ "index_digest": "f1adfc612e49abba168973c14219f8657970d19889a24c491ef5732583803fea",
  "sources": {
   "registry/skills.json": "e3126e66278124452133063f835239c7a9bed2a1838cbbc0620044870af4829e",
   "registry/cards/audio-envelope.json": "1b4ecaa3f64fefc2b5209c5479dbb07069a23a93cb5304a2236f8dd10f976e78",
@@ -124,7 +124,7 @@
   "contracts/schemas/requests/work-batch-render.schema.json": "293f143052989ec303061065500b3c3c43d27103147a46b7ac51049fa61dab53",
   "contracts/schemas/requests/work-render.schema.json": "5925d12202e7c3ad652a922d92124a961d092c87eed98ac843f0f183268f5d8b",
   "contracts/schemas/requests/work-variant-create.schema.json": "6b6d8c9c0334ed461d7f380bdfa2e2883a8d29477feb2f5944047b4defc682e1",
-  "contracts/schemas/requests/work-version.schema.json": "e0038e6e662c70c8948caed8e1cf428657cea02e297159d21cae98e7f3e16e75",
+  "contracts/schemas/requests/work-version.schema.json": "0642aeab6672b8108dfb9da6da945022771382e2379f3f129109ae7b1ef17ba2",
   "contracts/schemas/requests/generation-task.schema.json": "60575982ef4eb0380f758f2178c587f1a68403373bd4395da3072313b613b64b",
   "contracts/schemas/requests/host-bridge.schema.json": "02a89096ec51ed7d82481f7de6be0a7d34c9de253bb5d2de6aad6f1593114344",
   "contracts/schemas/requests/model-text.schema.json": "99aed68ce0f12b44b97d7a2f800671b7444d379f69b8e569cb0dc7fd780dda0f",
@@ -1555,6 +1555,16 @@
         "relocations",
         "message",
         "author"
+       ],
+       "optional": []
+      },
+      {
+       "when": {
+        "action": "migrate"
+       },
+       "required": [
+        "store",
+        "expected_version"
        ],
        "optional": []
       }

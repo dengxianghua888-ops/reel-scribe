@@ -78,8 +78,8 @@ def _selected_requirements(identifier, request):
                     required += ['ffmpeg', 'Pillow']
         elif branch == 'relink-style-resources':
             required.append('style-resources')
-        elif branch != 'read':
-            unknown.append('action: read, relink-style-resources or document-validating action')
+        elif branch not in ('read', 'migrate'):
+            unknown.append('action: read, migrate, relink-style-resources or document-validating action')
     elif identifier == 'work-batch-render':
         branch = request.get('action') if request else None
         if branch in ('prepare', 'run'):
@@ -170,7 +170,7 @@ def _stored_work_document(request):
     try:
         db = sqlite3.connect(store.resolve().as_uri() + '?mode=ro', uri=True, timeout=0)
         try:
-            if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+            if db.execute('PRAGMA user_version').fetchone()[0] not in (1, 2):
                 return None, 'work store schema not verified'
             metadata = dict(db.execute('SELECT key,value FROM metadata'))
             if 'head' not in metadata or 'work_id' not in metadata:
