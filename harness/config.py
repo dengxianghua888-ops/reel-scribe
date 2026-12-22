@@ -22,7 +22,13 @@ DEFAULTS = {
     "allow": {},  # data class -> provider ids the user opened beyond the catalog's default
     "deny": {},  # data class -> provider ids the user closed
     "slim_entry": False,
-    "embedder": None,  # {"kind": "openai-compatible", "model": id} or {"kind": "recorded", "path": file}
+    "embedder": None,  # one of EMBEDDERS: {"kind": "openai-compatible", "provider": id, "model": name} ...
+}
+# kind -> (required fields, optional fields); see harness/intent/embed.py
+EMBEDDERS = {
+    "local": (set(), {"model"}),
+    "openai-compatible": ({"provider", "model"}, {"region"}),
+    "recorded": ({"path"}, set()),
 }
 
 
@@ -48,6 +54,13 @@ def validate(doc):
     models = doc.get("models", {})
     if not isinstance(models, dict) or set(models) - {"primary", "alternates", "escalation"}:
         raise ConfigError("HARNESS_CONFIG_MODELS_INVALID")
+    row = doc.get("embedder")
+    if row is not None:
+        required, optional = EMBEDDERS.get(row.get("kind") if isinstance(row, dict) else None, (None, None))
+        if required is None or not required <= set(row) - {"kind"} <= required | optional:
+            raise ConfigError("HARNESS_CONFIG_EMBEDDER_INVALID")
+        if not all(isinstance(v, str) and v for v in row.values()):
+            raise ConfigError("HARNESS_CONFIG_EMBEDDER_INVALID")
     return doc
 
 

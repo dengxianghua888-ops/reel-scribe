@@ -51,7 +51,7 @@ def tokens(text):
 
 
 # bump when tokenization, stop words or scoring change: index_digest alone does not pin retrieval
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 # description clauses that say what an entry is NOT for ("不用于…", "单人口播优先口播 Skill") would
 # otherwise count as evidence FOR it; cards carry those cases in ``not_when`` instead
@@ -128,33 +128,68 @@ def _cos(a, b):
     return sum(x * y for x, y in zip(a, b, strict=True))
 
 
+def _background(vectors):
+    """Mean cosine between different unit vectors: ``(|sum|^2 - n) / (n (n - 1))``, kept in [0, 0.95]."""
+    n = len(vectors)
+    if n < 2:
+        return 0.0
+    total = [sum(column) for column in zip(*vectors, strict=True)]
+    return min(0.95, max(0.0, (sum(x * x for x in total) - n) / (n * (n - 1))))
+
+
+def _error_name(exc):
+    """The kind of failure, never its text: an HTTP error may quote the request."""
+    code = str(exc).split(":")[0]
+    return code if re.fullmatch(r"[A-Z][A-Z_]+", code) else type(exc).__name__
+
+
 class Retriever:
-    def __init__(self, index, embedder=None):
+    """BM25 over the cards, with an embedder fused in when one is given and works.
+
+    ``cache`` wraps the embedder for the card texts only (``embed.VectorCache``); requests are never
+    cached. Every result names the backend that really ranked it, and ``vector_error`` why vectors did
+    not take part.
+    """
+
+    def __init__(self, index, embedder=None, cache=None):
         self.rows = {r["id"]: r for r in index["entries"]}
         self.bm25 = BM25(index["entries"])
-        self.embedder = embedder
+        self.embedder, self.vector_error = embedder, None
         self.backend = "bm25"
-        self._vectors = None
+        self._vectors, self.background = None, 0.0
         if embedder is not None:
+            texts = [doc_text(r) for r in self.rows.values()]
             try:
-                self._vectors = dict(
-                    zip(self.rows, embedder.embed([doc_text(r) for r in self.rows.values()]), strict=True)
-                )
+                vectors = (cache or embedder).embed(texts)
+                self._vectors = dict(zip(self.rows, vectors, strict=True))
+                self.background = _background(vectors)
                 self.backend = "bm25+" + getattr(embedder, "model_id", "embedder")
-            except Exception:  # fall back to BM25 only
-                self.embedder, self._vectors = None, None
+            except Exception as exc:  # fall back to BM25 only
+                self._vectors, self.vector_error = None, _error_name(exc)
+
+    def _similarity(self, query):
+        """Evidence from the vectors per card, or ``None`` when the request could not be embedded.
+
+        Unrelated texts are not at cosine zero: many embedding models put any two texts at 0.3 to 0.6.
+        The mean cosine between different cards is this model's "unrelated" level and maps to zero, so
+        the evidence stays absolute and comparable with the lexical one.
+        """
+        if self._vectors is None:
+            return None, self.vector_error
+        try:
+            qv = self.embedder.embed([query])[0]
+            span = 1.0 - self.background
+            return {c: max(0.0, (_cos(qv, v) - self.background) / span) for c, v in self._vectors.items()}, None
+        except Exception as exc:
+            return None, _error_name(exc)
 
     def search(self, query, k=5, priors=None, unavailable=(), layers=None):
         bm = self.bm25.scores(query)
         candidates = [cid for cid in self.rows if layers is None or self.rows[cid]["layer"] in layers]
         combined = {c: bm[c] / (bm[c] + BM25_HALF) for c in candidates}
-        if self._vectors is not None:
-            try:
-                qv = self.embedder.embed([query])[0]
-                for c in candidates:
-                    combined[c] = ALPHA * combined[c] + (1 - ALPHA) * max(0.0, _cos(qv, self._vectors[c]))
-            except Exception:
-                pass
+        near, error = self._similarity(query)
+        if near is not None:
+            combined = {c: ALPHA * combined[c] + (1 - ALPHA) * near[c] for c in candidates}
         priors = priors or {}
         final = {}
         for c in candidates:
@@ -193,4 +228,7 @@ class Retriever:
                             "available": target not in unavailable,
                         }
                     )
-        return {"backend": self.backend, "candidates": results}
+        out = {"backend": self.backend if near is not None else "bm25", "candidates": results}
+        if error is not None:
+            out["vector_error"] = error
+        return out

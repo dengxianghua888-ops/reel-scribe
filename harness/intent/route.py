@@ -4,7 +4,8 @@ R4 (model disambiguation) is left to the caller: when the decision is ``disambig
 candidates and the card questions are what a model, or the user, chooses from.
 """
 
-from harness.intent import cards, guard, material_brief, retrieve, rules
+from harness import config as harness_config
+from harness.intent import cards, embed, guard, material_brief, retrieve, rules
 
 MARGIN = 1.3  # top-1 must beat top-2 by this ratio; chosen on dev split (see docs/architecture-v3/09)
 SCENARIO_LAYERS = ("complex",)
@@ -12,10 +13,25 @@ SCENARIO_LAYERS = ("complex",)
 _RETRIEVER = None
 
 
+def make_retriever(settings=None, *, transport=None, environ=None, cache_directory=None):
+    """The retriever the project settings ask for: lexical unless an embedder is configured."""
+    settings = settings or harness_config.load(environ=environ)
+    index, error = cards.load_index(), None
+    try:
+        embedder = embed.from_settings(settings, transport=transport, environ=environ)
+    except Exception as exc:  # a missing package or file must not stop routing
+        embedder, error = None, retrieve._error_name(exc)
+    if embedder is None:
+        made = retrieve.Retriever(index)
+        made.vector_error = error
+        return made
+    return retrieve.Retriever(index, embedder, embed.VectorCache(embedder, cache_directory))
+
+
 def default_retriever():
     global _RETRIEVER
     if _RETRIEVER is None:
-        _RETRIEVER = retrieve.Retriever(cards.load_index())
+        _RETRIEVER = make_retriever()
     return _RETRIEVER
 
 
