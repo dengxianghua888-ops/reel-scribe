@@ -318,8 +318,12 @@ jobs:
           cache-dependency-path: .github/ci/runtime-requirements.txt
       - name: Install FFmpeg
         run: |
-          brew install ffmpeg
-          ffmpeg -hide_banner -version | head -1
+          # The regular formula has no zscale filter, which the color transforms need.
+          brew install ffmpeg-full
+          tools="$(brew --prefix ffmpeg-full)/bin"
+          echo "$tools" >> "$GITHUB_PATH"
+          "$tools/ffmpeg" -hide_banner -version | sed -n 1p
+          "$tools/ffmpeg" -hide_banner -filters 2>/dev/null | grep -w zscale
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/runtime-requirements.txt
       - name: Runtime core, stores, color and packaging

@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Skill 文本与 registry | 无 Python 要求 | 阅读不等于执行器安装 |
 | 通用 stdio/runtime | CI: Ubuntu / Python 3.11、3.12、3.13 | 标准库为核心；对应操作另需媒体/图像依赖 |
-| 运行时核心、存储、色彩与打包子集 | CI: macOS / Python 3.13 / Homebrew FFmpeg | 不含字幕烧录与验收层；不是整库在 macOS 上的验收 |
+| 运行时核心、存储、色彩与打包子集 | CI: macOS / Python 3.13 / Homebrew `ffmpeg-full` | 不含字幕烧录与验收层；不是整库在 macOS 上的验收 |
 | 执行操作 | 原生 Windows | 不支持：缺进程组与 POSIX 文件锁，以 `PLATFORM_UNSUPPORTED` 拒绝；CI 核对这个拒绝。WSL 按 Linux 处理，未单独验证 |
 | 影视解说 Python 包 | 声明 >=3.11；CI: Ubuntu / 3.12 | 独立 pyproject；不能用顶层历史 3.9.6 替代 |
 | 本次云回归 | Linux / Python 3.12.14 / FFmpeg 7.1.5 | 结果见 PR；不是 macOS、Windows 或真实编辑器验收 |

@@ -16,7 +16,7 @@ python3 -m pip install -e ".[color,still]"       # 调色、胶片质感、静�
 python3 -m pip install -e ".[color,still,dev]"   # 再加测试、格式化与官方 MCP SDK
 ```
 
-版本与 CI 锁定一致。`retrieval` 组是可选的本机嵌入模型，默认的检索不需要它，CI 也没有安装验证过；FFmpeg 与字体仍要由系统安装。
+版本与 CI 锁定一致。`retrieval` 组是可选的本机嵌入模型，默认的检索不需要它，CI 也没有安装验证过；FFmpeg 与字体仍要由系统安装。macOS 上 Homebrew 默认的 `ffmpeg`（CI 上是 9.1）不带 `zscale` 滤镜，HDR 与 Log 色彩转换会失败，需要安装 `ffmpeg-full`，并用 `EDITING_FFMPEG`、`EDITING_FFPROBE` 指向它；`install_doctor.py` 的 `ffmpeg-color-filters` 会列出缺哪些滤镜。
 
 ## MCP
 

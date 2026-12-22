@@ -35,6 +35,7 @@ def own_tools(tmp_path):
     folder.mkdir()
     for name in ('ffmpeg', 'ffprobe'):
         shutil.copy2(Path(shutil.which(name)).resolve(), folder / name)
+        (folder / name).chmod(0o755)  # Homebrew installs its binaries read-only
     return folder
 
 
@@ -100,6 +101,19 @@ def test_a_replacement_that_keeps_the_file_state_is_caught_by_the_full_check(own
         tools.binary('ffprobe', full=True)  # the end-of-run check hashes in full
 
 
+def _give_new_bytes(binary):
+    """Other bytes, same program. The copy gets a new inode: macOS kills a signed executable that was
+    changed in place, and there the new bytes come from signing it again."""
+    changed = binary.with_name(binary.name + '.new')
+    shutil.copy2(binary, changed)
+    if sys.platform == 'darwin':
+        subprocess.run(['codesign', '--force', '--sign', '-', '--identifier', 'changed', str(changed)], check=True)
+    else:
+        with changed.open('ab') as stream:
+            stream.write(b'\0')
+    changed.replace(binary)
+
+
 @needs_ffmpeg
 def test_the_version_probe_is_reused_only_for_the_same_binary_bytes(own_tools):
     first = tool_identity.inspect_tool(str(own_tools / 'ffprobe'))
@@ -107,9 +121,7 @@ def test_the_version_probe_is_reused_only_for_the_same_binary_bytes(own_tools):
     again = tool_identity.inspect_tool(str(own_tools / 'ffprobe'))
     assert again == first  # reuse leaves the report unchanged, so receipts stay comparable
     assert tool_identity.VERSION_PROBES[0] == probes
-    data = bytearray((own_tools / 'ffprobe').read_bytes())
-    data.extend(b'\0')  # new bytes, so a new identity: the probe must run again
-    (own_tools / 'ffprobe').write_bytes(bytes(data))
+    _give_new_bytes(own_tools / 'ffprobe')  # a new identity: the probe must run again
     changed = tool_identity.inspect_tool(str(own_tools / 'ffprobe'))
     assert changed['identity_sha256'] != first['identity_sha256'] and changed['version'] == first['version']
     assert tool_identity.VERSION_PROBES[0] == probes + 1
