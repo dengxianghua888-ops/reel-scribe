@@ -146,7 +146,7 @@ cd reel-scribe
 python3 scripts/install_doctor.py --root "$PWD"   # 检查 FFmpeg、numpy 等依赖
 ```
 
-- 本地 MCP 服务提供 `list_skills`、`diagnose_installation` 和 `run_operation` 三个工具，配置见 [本地接入说明](docs/local-setup.md)。
+- 本地 MCP 服务默认提供 `list_skills`、`diagnose_installation` 和 `run_operation` 三个工具，也可以按组打开每个操作各自的工具，配置见 [本地接入说明](docs/local-setup.md)。
 - 做影视解说可以直接用 [影视解说流水线](workflows/raven-film-recap/douyin-film-recap/README.md)，包含 Storyboard、字幕、渲染和质检。
 
 ## 🏗️ 工作原理

@@ -49,7 +49,10 @@ def test_project_extras_carry_the_ci_pins():
     import tomllib
 
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']
-    extras = [pin for group in project['optional-dependencies'].values() for pin in group]
+    groups = dict(project['optional-dependencies'])
+    # The local embedding model pulls in PyTorch and is not installed in CI.
+    assert [pin.split('==')[0] for pin in groups.pop('retrieval')] == ['sentence-transformers']
+    extras = [pin for group in groups.values() for pin in group]
     required = (ROOT / '.github' / 'ci' / 'runtime-requirements.txt').read_text(encoding='utf-8').splitlines()
     assert sorted(extras) == sorted(line for line in required if line and not line.startswith('#'))
     assert project['dependencies'] == []

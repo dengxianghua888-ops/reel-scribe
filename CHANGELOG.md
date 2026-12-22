@@ -2,7 +2,30 @@
 
 ## Unreleased
 
-组件版本（含义见[构建与验证](docs/packaging.md#版本号的含义)）：runtime `0.18.0-dev`、MCP/插件 `0.1.0`、影视包 `0.3.0`。
+组件版本（含义见[构建与验证](docs/packaging.md#版本号的含义)）：runtime `0.18.0-dev`、MCP `0.2.0`、插件 `0.1.0`、影视包 `0.3.0`。
+
+- 需要注意的变化（第 7 批）：
+  - 作品库有了布局 2。旧库照常读取且不被改动，**写入前要先显式执行 `work-version` 的 `migrate`**，否则返回 `WORK_STORE_MIGRATION_REQUIRED`；升级后旧版运行时打不开这个库；
+  - 旧的 DeepSeek 专用账本变为只读：可以查状态与结果，新建预算、准备、发送与结算要用新的账本文件；
+  - 回执默认不再写 `runtime_source_snapshot` 与 `loaded_runtime_modules`，设 `EDITING_RECEIPT_FULL=1` 可保留到运行时 0.19；
+  - 原生 Windows 上执行操作会以 `PLATFORM_UNSUPPORTED` 明确拒绝。
+
+- 档位与兜底（[路线图第 7 批](docs/architecture-v3/10-roadmap.md)，只在源码仓库使用，没有用真实模型校准）：
+  - 模型档位与十三个旋钮 `registry/harness-tiers.json`；数据外发按类别逐次核对并记账，有仅本地开关；
+  - 由模型回答判断节点：候选化、答案与原话双重核对、带原因的重试、投票、升级、故障切换与思考强度；判断规则集中在 `runtime/judgments.py`；
+  - 降级阶梯：成片 → 未采用的候选 → 可编辑计划 → 文字方案 → 分析；验收报告新增 `DOWNGRADED` 状态与 `delivery`、`model` 字段；
+  - 模拟弱模型批跑 `scripts/run_tier_batch.py` 与任务集 `evals/tasks/tier-set.json`；
+  - 向量检索接入（默认关闭）：嵌入接口、本机模型、录制向量，能力卡向量缓存与融合打分；
+  - 瘦身入口 `registry/entry-slim.md` 与程序化路由工具 `route_request`，做成开关，默认关闭。
+
+- MCP（[本地接入](docs/local-setup.md)）：支持协议 `2025-11-25`；结果同时给出 `structuredContent` 与文本，工具都声明 `outputSchema`；新增按组开放的操作工具（`EDITING_MCP_GROUPS`，默认关闭），文件哈希与作品版本由服务保管；用官方 Python SDK 作客户端测试。
+
+- 工程第三轮（[方案](docs/engineering-review-20261214/02-iteration-plan.md)）：
+  - `runtime/store_core.py` 统一 SQLite 的连接、加锁、布局编号与迁移；作品库 `init` 改为写好再改名，中断不留半成品；
+  - `model-text-deepseek` 改用通用文本账本的内置配置，兼容入口与错误码保留；
+  - 回执里的运行时文件表只列一次，另加整表摘要；未归类的 `KeyError`／`TypeError` 另存 traceback；
+  - 顶层 `pyproject.toml` 的可选依赖组；包成员清单由 `contracts/package-rules.json` 生成；CI 拒绝新增 1 MB 以上的文件；
+  - CI 新增 `weak-model-batch`、`macos-runtime`、`windows-refusal` 三个作业。
 
 - 调度与效率（[路线图第 6 批](docs/architecture-v3/10-roadmap.md)；调度、复用索引、模板与队列只在源码仓库使用，工具身份缓存与渲染采用在随包的运行时里）：
   - 工具身份缓存：运行中的外部工具按文件状态（设备、inode、大小、mtime、ctime）决定是否重新做整文件哈希，运行开始与结束仍做整文件哈希；版本探测按二进制 SHA-256 在进程内复用；

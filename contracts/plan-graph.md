@@ -1,4 +1,4 @@
-# 计划图合同 `plan-graph/1`（v3 编排层，第 3 批竖切，第 6 批调度）
+# 计划图合同 `plan-graph/1`（v3 编排层，第 3 批竖切，第 6 批调度，第 7 批判断与降级）
 
 本合同属于 v3 编排层（`docs/architecture-v3/04-orchestration.md`、`05-acceptance.md`），与执行器、验收门一样只在源码仓库中使用，不随插件包分发，也不改变任何 Skill 或原子操作的合同。实现：`runtime/plan_check.py`（静态检查）、`runtime/plan_executor.py`（串行执行器，X4 的基线）、`runtime/scheduler.py`（并行调度器，第 6 批）、`runtime/memo_cache.py`（节点复用）、`runtime/render_reuse.py`（渲染采用，见 [render-reuse 合同](render-reuse-contract.md)）、`runtime/plan_material.py`（素材到选项、选项到文档的执行器节点）、`runtime/task_queue.py`（全局任务队列）、`runtime/acceptance.py`（A0–A6 与验收报告）、`harness/plan/compile.py`（模板编译器）。
 
@@ -16,6 +16,7 @@
 | `budget`、`confirmations` | 付费节点需要预算与 `cf.paid-generation` 确认 |
 | `assumptions`、`downgrades` | 编译器补的默认值与降级（例如没有固定时伸 helper 时显式选 `ffmpeg-atempo`） |
 | `base` | 编译时读到的作品版本与文档摘要 |
+| `delivery` | 只在候选计划里出现，值为 `candidate`（第 7 批）：同样的检查，但不采用到原作；缺省就是要交付成片 |
 | `nodes` | 节点列表，见下 |
 
 ## 节点字段
@@ -91,6 +92,35 @@
 ## 全局任务队列（第 6 批）
 
 `task_queue.TaskQueue` 把多个计划放进一个 SQLite 队列（`task-queue/1`，与批量队列同样的 `flock` 锁，一次只有一个运行者，`QUEUE_BUSY`）。任务按优先级、再按提交顺序开始，开始后共用一个资源分配器逐节点竞争；运行者死掉时还在 `RUNNING` 的任务，下次运行队列时从运行目录的检查点续跑。
+
+## 判断节点的合同（第 7 批）
+
+`runtime/judgments.py` 是唯一一份规则，脚本化代理与模型都用它：`options` 由程序列出可选项，`validate` 接受或拒绝答案。
+
+| 操作 | 程序给出 | 回答 |
+|---|---|---|
+| `locate` | 作品的片段、字幕与音轨 | `{clip_ids, caption_ids, audio_ids}` |
+| `choose` | 已定位的目标与任务给出的素材 | `{edits: [{clip_id \| caption_id \| audio_id, set: {...}}]}` |
+| `select` | 带 id 的选项列表 | `{ids: [...]}`，数量在 `min` 与 `max` 之间 |
+
+- 拒绝带错误码与一句“怎么改”。执行器对任何回答者都再核对一次；由模型回答时，`harness/models/judge.py` 先核对，把这句话连同原题发回去重答，不让计划直接失败。
+- 重试分两份独立的次数：格式不对（没有 JSON、缺字段、编造 id）与答案不对（与原话矛盾），每份的上限都是档位旋钮 K6 的 `retries`。只纠正格式的重试用低思考强度（K13）。
+- 模型的答案还要与原话核对，结论是“相符”“矛盾”或“看不出来”。矛盾在任何档位都不采用；K6 为 `required` 的档位（T3），看不出来也不采用到原作，先投票或升级，仍不行就走降级阶梯。
+- 模型从不收到选项以外的 id，也不会替用户补空：没有可用答案时抛出 `NoAnswer`，附上它最好的提议，由调用方交付低一级的结果。
+
+## 降级阶梯（第 7 批）
+
+实现：`harness/plan/deliver.py`。
+
+```text
+成片 → 未采用到原作的候选 → 可编辑计划 → 文字方案 → 分析
+```
+
+- **何时降级**：判断节点没有可用答案；选出来的内容编不成成片或没通过 A2、A3、A5；或者档位旋钮 K10 不允许这个模板直接交付成片（T3 只允许 `registry/harness-tiers.json` 里 `t3_safe` 列出的模板）。工具坏了、提交失败属于故障，仍是 `FAILED`，不算降级。
+- **候选**：编译成 `delivery: candidate` 的计划，经过同样的门。局部修订停在提交之前，末尾用 A4 的 `work-unchanged` 检查读回原作，确认版本没有变；新建作品写进单独的文件夹。改哪里都无法从原话核对出来时不渲染候选。
+- **可编辑计划** `editable-plan/1`：检查过的计划、空着的判断及其选项、已有的提议；补上答案后 `resume` 继续执行。
+- **文字方案与分析**：已经理解的内容、缺什么、要回答的那个问题。
+- 每一级都写明原因与怎样拿到成片；报告状态是 `DOWNGRADED`，不会写成完成。
 
 ## 局部修订模板的约束
 

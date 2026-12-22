@@ -54,7 +54,18 @@ DeepSeek 与千问按你的判断先放在 T2，即默认打开中档护栏；�
 | API 嵌入 | 任一 OpenAI 兼容的嵌入接口 | — | 不想装本地模型时使用；只发送能力卡与原话文本 |
 | 不采用 | jina-embeddings-v5 | — | 许可为 CC BY-NC，不适合默认 |
 
-嵌入检索是 R3 的默认组成部分；未安装或离线时自动回落到字二元组 BM25，CI 只测 BM25 与假嵌入器。能力卡向量缓存在用户缓存目录（按“模型 ID + 索引摘要”寻址），不入库。默认模型的许可在启用前再核对一次。
+嵌入检索是 R3 的默认组成部分；未安装或离线时自动回落到字二元组 BM25，CI 只测 BM25 与假嵌入器。能力卡向量缓存在用户缓存目录（按“模型 ID + 被嵌入文本的摘要”寻址），不入库。默认模型的许可在启用前再核对一次。
+
+**实现（第 7 批）**：代码在 `harness/intent/embed.py` 与 `retrieve.py`，**默认关闭**，因为还没有任何真实嵌入模型被测量过；在 `EDITING_HARNESS_CONFIG` 指向的设置里写 `embedder` 才启用：
+
+```json
+{"schema": "harness-config/1", "embedder": {"kind": "openai-compatible", "provider": "openai", "model": "text-embedding-3-small"}}
+```
+
+- `kind` 有三种：`local`（本机的 sentence-transformers 模型，`pip install -e ".[retrieval]"`）、`openai-compatible`（目录里任一 Provider 的嵌入接口，本机服务也算）、`recorded`（从文件读录好的向量，用于测试与离线回放）；
+- 走接口时按“原话”这一数据类别过外发规则并计入外发台账；只有能力卡的向量写缓存，原话的向量从不落盘；
+- 不同模型的“完全无关”并不是余弦 0，所以向量证据取 `(余弦 − 背景) / (1 − 背景)`，背景是不同能力卡之间余弦的平均值；再与字词证据 `bm25/(bm25+4)` 各占一半；
+- 每次检索都写明真正参与排序的是哪一种（`backend`），向量没有参与时写明原因（`vector_error`），不会悄悄回落。
 
 ## 三、各家接口差异，适配层要处理的部分
 

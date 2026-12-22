@@ -146,7 +146,7 @@ Reading the skills needs no API key; your agent decides which model and tools to
 python3 scripts/install_doctor.py --root "$PWD"   # checks FFmpeg, numpy and friends
 ```
 
-- The local MCP server exposes three tools, `list_skills`, `diagnose_installation` and `run_operation`; see the [local setup guide](docs/local-setup.md).
+- The local MCP server exposes three tools by default, `list_skills`, `diagnose_installation` and `run_operation`; one tool per operation can be opened by group, see the [local setup guide](docs/local-setup.md).
 - For film recaps, use the [film recap pipeline](workflows/raven-film-recap/douyin-film-recap/README.md) with storyboards, captions, rendering and QC.
 
 ## 🏗️ How it works

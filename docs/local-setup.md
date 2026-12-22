@@ -7,7 +7,16 @@ python3 scripts/verify_library.py structure
 python3 scripts/install_doctor.py --root "$PWD"
 ```
 
-Python 3.9.6 仅是通用库历史开发记录，不是整库支持声明；影视子项目要求 Python >=3.11。当前自动化目标为 Ubuntu / Python 3.12；分层支持与未验证平台见 [支持矩阵](support-matrix.md)。Skill 文本与注册读取不要求媒体依赖。FFmpeg／ffprobe、字体、Pillow、NumPy、ASR 等按具体操作条件使用，以诊断结果和对应合同为准，不必一次安装所有依赖。
+Python 3.9.6 仅是通用库历史开发记录，不是整库支持声明；影视子项目要求 Python >=3.11。当前自动化目标为 Ubuntu / Python 3.11–3.13，另在 macOS 上跑运行时核心、色彩与打包子集。原生 Windows 可以读取技能库与做依赖诊断，执行操作会以 `PLATFORM_UNSUPPORTED` 拒绝，可改用 WSL（未验证）；分层支持与未验证平台见 [支持矩阵](support-matrix.md)。Skill 文本与注册读取不要求媒体依赖。FFmpeg／ffprobe、字体、Pillow、NumPy、ASR 等按具体操作条件使用，以诊断结果和对应合同为准，不必一次安装所有依赖。
+
+从源码目录直接运行不需要安装本库。要一次装好 Python 侧的可选依赖，可以按组选：
+
+```bash
+python3 -m pip install -e ".[color,still]"       # 调色、胶片质感、静帧、字幕覆盖与内容检查
+python3 -m pip install -e ".[color,still,dev]"   # 再加测试、格式化与官方 MCP SDK
+```
+
+版本与 CI 锁定一致。`retrieval` 组是可选的本机嵌入模型，默认的检索不需要它，CI 也没有安装验证过；FFmpeg 与字体仍要由系统安装。
 
 ## MCP
 
@@ -19,9 +28,32 @@ Python 3.9.6 仅是通用库历史开发记录，不是整库支持声明；影�
 
 - `list_skills`：列出本地注册；不执行媒体操作。
 - `diagnose_installation`：报告本地依赖，可传入具体 request 检查对应分支。
-- `run_operation`：接收明确的 runtime request，写入新的独占工作目录。
+- `run_operation`：直接请求。接收明确的 runtime request，写入新的独占工作目录。
 
-工具通过 `tools/list` 显式声明四个布尔注解，按 [MCP ToolAnnotations 规范](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) 描述实际处理器：
+协议版本支持 `2025-11-25`（最新）以及更早的 `2025-06-18` 等版本，按客户端请求协商。每个工具都声明 `outputSchema`，结果同时放在 `structuredContent` 与文本里，两份内容相同。
+
+### 工具组（可选，默认关闭）
+
+默认只有上面三个工具，已有客户端不受影响。设置环境变量 `EDITING_MCP_GROUPS` 后，每个操作各有一个带参数说明的工具，另有 `describe_tool` 查完整参数：
+
+| 取值 | 开放的工具 |
+| --- | --- |
+| 组名，逗号分隔，例如 `inspect,work` | 这些组：`inspect` 取证、`plan` 编译计划与候选、`work` 作品修改与撤销、`render` 预览导出、`audio` 混音、`color` 调色、`caption` 字幕、`generate` 可能付费的生成与文本账本、`admin` 派生与登记 |
+| `T1`、`T2`、`T3` | 按模型档位：T3 只给 `inspect`、`plan`、`work`（28 个工具），T2 再加渲染、音频、调色、字幕（54 个），T1 全部 |
+| `all` | 全部 63 个 |
+
+工具清单会占用模型的上下文，估算 T3 约 1.6 万 token、T2 约 3.0 万、全部约 3.5 万，所以按需打开。必须同时设置 `EDITING_SKILL_WORK_ROOT`。
+
+- **哈希与版本由服务保管**：只写文件路径，服务会填 SHA-256；`work_version_read` 读到的版本自动带进之后的修改。文件自上次使用后变过，第一次会以 `SOURCE_CHANGED_SINCE_LAST_USE` 拒绝并说明，再次调用才接受新内容；作品被别处改过会以 `WORK_VERSION_CONFLICT` 要求重新读取；没读过作品就修改会以 `WORK_NOT_READ` 拒绝；
+- 相对路径从工作根目录算起，不能用它指到根目录之外；每次运行的输出目录由服务新建；
+- 四个注解由操作清单里登记的副作用生成。`generate` 组的发送动作可能付费，仍需单独授权；
+- 工具与 `run_operation` 走同一个执行器，检查与回执相同。
+
+### 瘦身入口（可选，默认关闭，只在源码仓库可用）
+
+默认入口是总技能说明与路由表，Agent 要常驻约 1.9 万 token。瘦身入口只留硬性规则（约 1 千 token），由程序做第一步路由：在 `EDITING_HARNESS_CONFIG` 指向的 JSON 里写 `{"schema": "harness-config/1", "slim_entry": true}`，服务就会在初始化时给出 `registry/entry-slim.md`，并多一个 `route_request` 工具，把用户原话变成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。它路由得是否和长入口一样准，还没有用真实模型比较过，所以默认关闭。
+
+三个基础工具通过 `tools/list` 显式声明四个布尔注解，按 [MCP ToolAnnotations 规范](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) 描述实际处理器：
 
 | 工具 | readOnlyHint | destructiveHint | idempotentHint | openWorldHint |
 | --- | --- | --- | --- | --- |

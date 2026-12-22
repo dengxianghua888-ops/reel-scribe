@@ -23,6 +23,9 @@ dependencies = []
 color = ["numpy==2.3.5", "opencolorio==2.6.0"]
 # Still images, caption coverage masks and the A5 content checks.
 still = ["Pillow==12.3.0"]
+# Optional local embedding model for retrieval (harness/intent/retrieve.py); the default stays lexical.
+# Declared, not part of CI: no model was downloaded and no quality was measured with it yet.
+retrieval = ["sentence-transformers==6.3.0"]
 # Tests and formatting. mcp is the official SDK, used only as a client of our server.
 dev = [
     "coverage==7.13.0",
