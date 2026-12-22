@@ -324,13 +324,12 @@ def run_attempt(
     *,
     trace_id,
     profile_ids=("fast-path", "local-revision"),
-    planners=None,
     answers=None,
     executor=None,
 ):
-    """``planners`` maps a task's ``procedure`` to a function that writes its plan; ``answers`` adds
-    task-specific programmatic answer rows. Both default to the batch-3 templates and expectations.
-    ``executor(plan, directory, tools, judge=...)`` runs the plan; it defaults to the serial executor."""
+    """``answers`` adds task-specific programmatic answer rows (default: the batch-3 expectations).
+    ``executor(plan, directory, tools, judge=...)`` runs the plan; it defaults to the serial executor.
+    A template that makes a new Work puts it at ``<folder>/work/work.sqlite``."""
     bridge = runtime_bridge.load()
     rt, acceptance = bridge.rt, bridge.acceptance
     folder = Path(folder).resolve()
@@ -370,35 +369,24 @@ def run_attempt(
     except ValueError as exc:
         spec_errors.append(str(exc))
     template = None
-    procedure = task.get("procedure")
     if blocked is None and not spec_errors:
         try:
-            template = "procedure/" + procedure if procedure else plan_compile.template_for(spec, work)
+            template = plan_compile.template_for(spec, work)
         except plan_compile.CompileError as exc:
             blocked = {"code": exc.code, "question": exc.question}
-    profile = acceptance.load_profile(
-        task.get("profile") or ("local-revision" if template == "local-revision" else "fast-path")
-    )
+    profile = acceptance.load_profile(task.get("profile") or plan_compile.profile_for(template))
     if blocked is None and not spec_errors:
         planning = rt.RUN_TRACE.set({"trace_id": trace_id, "node_id": "planning"})
         try:
-            if procedure:
-                plan = planners[procedure](
-                    task,
-                    spec,
-                    fixture=fixture,
-                    work=work,
-                    materials=materials,
-                    agent=agent,
-                    folder=folder / "planning",
-                    tools=tools,
-                    trace_id=trace_id,
-                    profile=profile,
-                )
-            else:
-                plan = plan_compile.compile_plan(
-                    spec, trace_id=trace_id, work=work, materials=materials, profile=profile
-                )
+            (folder / "work").mkdir(exist_ok=True)
+            plan = plan_compile.compile_plan(
+                spec,
+                trace_id=trace_id,
+                work=work,
+                materials=materials,
+                profile=profile,
+                store=None if work else folder / "work" / "work.sqlite",
+            )
         except plan_compile.CompileError as exc:
             blocked = {"code": exc.code, "question": exc.question}
         finally:
@@ -531,7 +519,6 @@ def run_batch(
     tools=None,
     log=print,
     build=None,
-    planners=None,
     answers=None,
     trace_prefix="vs",
     evidence=EVIDENCE,
@@ -555,7 +542,6 @@ def run_batch(
                 out / "tasks" / task["id"] / f"attempt-{n}",
                 tools,
                 trace_id=f"{trace_prefix}-{run_id}-{task['id']}-{n}",
-                planners=planners,
                 answers=answers,
                 executor=executor(out, task, n) if executor else None,
             )

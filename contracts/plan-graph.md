@@ -1,6 +1,6 @@
-# 计划图合同 `plan-graph/1`（v3 编排层，第 3 批竖切）
+# 计划图合同 `plan-graph/1`（v3 编排层，第 3 批竖切，第 6 批调度）
 
-本合同属于 v3 编排层（`docs/architecture-v3/04-orchestration.md`、`05-acceptance.md`），与执行器、验收门一样只在源码仓库中使用，不随插件包分发，也不改变任何 Skill 或原子操作的合同。实现：`runtime/plan_check.py`（静态检查）、`runtime/plan_executor.py`（串行执行器）、`runtime/acceptance.py`（A0–A4、A6 与验收报告）、`harness/plan/compile.py`（模板编译器）。
+本合同属于 v3 编排层（`docs/architecture-v3/04-orchestration.md`、`05-acceptance.md`），与执行器、验收门一样只在源码仓库中使用，不随插件包分发，也不改变任何 Skill 或原子操作的合同。实现：`runtime/plan_check.py`（静态检查）、`runtime/plan_executor.py`（串行执行器，X4 的基线）、`runtime/scheduler.py`（并行调度器，第 6 批）、`runtime/memo_cache.py`（节点复用）、`runtime/render_reuse.py`（渲染采用，见 [render-reuse 合同](render-reuse-contract.md)）、`runtime/plan_material.py`（素材到选项、选项到文档的执行器节点）、`runtime/task_queue.py`（全局任务队列）、`runtime/acceptance.py`（A0–A6 与验收报告）、`harness/plan/compile.py`（模板编译器）。
 
 ## 计划字段
 
@@ -9,7 +9,7 @@
 | `schema` | 固定 `plan-graph/1` |
 | `trace_id` | 追踪 ID：任务记录、计划、每张回执、`trace.jsonl` 与验收报告共用 |
 | `task_spec_sha256` | 任务单的 `fingerprint`（与报告 `task_spec_digest` 相同） |
-| `template` | `fast-path/<操作>` 或 `local-revision` |
+| `template` | `fast-path/<操作>`、`local-revision`，或新建作品的 `speech-cleanup`、`highlights`、`captions`（第 6 批） |
 | `delivery_mode` | 来自任务单：`ANALYZE`、`PLAN`、`EDITABLE`、`PRODUCE`、`REVISION` |
 | `frozen_targets` | 冻结对象映射到本作品的 id：`clip_ids`、`caption_ids`、`audio_ids`、`tracks` |
 | `frozen_notes` | 每个冻结对象是否映射成功；未映射的写明原因，不猜 |
@@ -23,7 +23,7 @@
 | 字段 | 含义 |
 |---|---|
 | `id` | 计划内唯一，字母数字、`-`、`_` |
-| `op` | 运行时操作，或执行器节点：`source-snapshot`、`edit-propose`、`locate`、`choose`、`acceptance-gate`、`resolve-scenario` |
+| `op` | 运行时操作，或执行器节点：`source-snapshot`、`edit-propose`、`locate`、`choose`、`select`、`acceptance-gate`、`resolve-scenario`；第 6 批的 `json-read`、`speech-options`、`speech-cut`、`highlight-options`、`highlight-cut`、`caption-options`、`document-assemble` |
 | `kind` | `mechanical`、`judgment`（问代理或模型）、`gate`（验收门）、`commit`（写作品） |
 | `effects` | 由操作本身决定，计划只能如实声明：`read`、`run-dir`、`work`、`paid` |
 | `params` | 字面参数，原样进入请求 |
@@ -56,10 +56,45 @@
 - 判断节点只把程序列出的选项交给代理；回答不在选项内即失败。判断记录写入 `plan-run.json` 与 `trace.jsonl`。
 - 目录：`plan.json`、`trace.jsonl`、`plan-run.json`（`plan-run/1`：状态、失败节点、每节点记录、输出、判断、计数、墙钟时间）、`nodes/<id>/receipt.json`。
 
+## 调度执行（第 6 批）
+
+`scheduler.execute` 与串行执行器跑同一份计划、同一个节点执行函数，结论相同（计划状态只看有没有 `stop` 失败），回执、追踪与验收报告的格式不变：
+
+- **顺序**：节点在依赖（输入、绑定型写入、`after`、门的 `covers`）都完成后才提交给线程池；就绪节点按计划里的拓扑顺序提交。没有数据依赖的节点同时运行，例如局部修订的基线渲染与提议，A3 与 A5 两道门。
+- **资源**：每个节点先向资源分配器要一个槽：`media`（渲染、抽帧等，默认 max(2, 核数 // 2)）、`light`（8）、`model`（判断，2）、`write:<作品库>`（每个作品库 1 个）。同类内按优先级 `fast` > `interactive` > `batch`，同级先到先得；槽只占一个节点，长任务在节点之间让出。
+- **检查点与续跑**：每个节点结束写 `run-state.sqlite`（`synchronous=FULL`）：状态、输出、判断、回执路径。`resume=True` 时恢复已完成节点的输出与判断（判断不重问），重跑中断的节点，第 n 次尝试的回执写在 `nodes/<id>~<n>/`。已恢复的输出指向的文件变了，就让它和它的下游一起重跑；若受影响的是已经写过作品的节点，停下报 `RESUME_OUTPUT_CHANGED_AFTER_WRITE`，不重写。
+- **中断的提交**：按读回判定，不盲目重做：作品头仍是基线就正常提交；作品头恰好是基线的下一个版本、父版本是基线、文档指纹等于候选，就记为 `RECOVERED_FROM_READBACK`（`recovered-commit-receipt/1`），不再写；其他情况报 `COMMIT_OUTCOME_CONFLICT` 并停下。重复写入因此为 0。
+- `plan-run.json` 增加 `counts.reused`（`memo`、`render`、`recovered`）、`counts.restored` 与 `scheduler`（种类、优先级、各类槽数、会话序号、复用索引）；`trace.jsonl` 的节点事件带资源类与排队秒数，续跑写 `plan-resumed`。
+
+## 复用
+
+复用按类别决定（`memo_cache.policy`），不按运行决定：
+
+| 类别 | 节点 | 复用规则 |
+| --- | --- | --- |
+| produce | `media-inspect`、`frame-extract`、`audio-extract`、`color-lut-apply`、`timeline-patch`、`timeline-revise`、`speech-plan-compile`、`edit-propose` 与第 6 批的纯计算节点 | 键完全相同才复用：操作、参数与输入（运行目录内的路径换成 `@run`）、文件引用的哈希、运行时文件指纹与工具身份（`memo-key/1`） |
+| render | `work-render` | 只按渲染采用规则（文档签名） |
+| observe | `source-snapshot`、作品读取、`json-read` | 从不复用 |
+| verify | 验收门 | 从不复用：门每次都运行，QA 从不继承 |
+| decide | 判断节点 | 跨运行从不复用；同一运行续跑时从检查点恢复 |
+| write | 写作品、付费 | 从不复用；单写者 + 读回恢复 |
+
+命中时复用前先核对来源回执的哈希与每个产物的大小和哈希，写 `cached-node-receipt/1`（`execution: REUSED_VERIFIED_NOT_EXECUTED`，`cache` 块记来源回执、来源追踪、核对过的输入与产物；`tools` 是本次的 `doctor()`）。产物里嵌套回执、产物名含自己的目录、结果指向缺失文件的节点不登记。
+
+## 新建作品的模板（第 6 批）
+
+`speech-cleanup`、`highlights`、`captions` 在一个 `select` 判断两侧各放一个机械步骤：`speech-options`／`highlight-options`／`caption-options` 列出素材提供的选项（句子、信号事件、字幕位置），代理按 id 挑选（回答必须是不重复、在选项内、数量在 `min`–`max` 之间的 id，结果按选项顺序排列，不改变素材顺序），`speech-cut`（再经 `speech-plan-compile`）／`highlight-cut`／`document-assemble` 用选中的项生成文档。规则推出的“建议保留”与 A5 用的 `must_keep`、`expected_text` 来自选项节点，不来自判断；判断漏选，A5 就失败。新作品只在本次运行的目录里初始化（`init` 写入范围绑定到 `assemble` 的 id），随后渲染、读回，A2、A3、A5、A4 都在写入之后核对。编译器只从原话、素材与探测取参数（目标时长、字幕字体、顶部标题区），缺了就追问（`PLAN_DURATION_REQUIRED`、`PLAN_FONT_REQUIRED`、`PLAN_TRANSCRIPT_REQUIRED`、`PLAN_TEMPLATE_AMBIGUOUS`），并把每条默认写进 `assumptions`。
+
+## 全局任务队列（第 6 批）
+
+`task_queue.TaskQueue` 把多个计划放进一个 SQLite 队列（`task-queue/1`，与批量队列同样的 `flock` 锁，一次只有一个运行者，`QUEUE_BUSY`）。任务按优先级、再按提交顺序开始，开始后共用一个资源分配器逐节点竞争；运行者死掉时还在 `RUNNING` 的任务，下次运行队列时从运行目录的检查点续跑。
+
 ## 局部修订模板的约束
 
 `edit-propose` 只应用代理给出的明确改动，不做决定：改动必须落在定位结果内（`EDIT_OUTSIDE_AUTHORIZED_TARGETS`），`same-length` 策略下片段时长不变（`EDIT_LENGTH_CHANGED`），素材只能取任务给出的（`EDIT_MATERIAL_UNKNOWN`）。与改动片段重叠的字幕和音轨进入复核范围（运行时 `*_REVIEW_SCOPE_REQUIRED` 的要求）；复核范围不等于允许改动，A3 仍按实际差异核对。
 
 ## 验收
+
+A4 的渲染读回同时核对版本与文档：渲染结果的 `document_sha256` 必须等于读回作品的文档指纹（第 6 批）。
 
 门与报告见 `docs/architecture-v3/05-acceptance.md` 与 `contracts/acceptance-profiles/`。A5 内容检查（`runtime/content_checks.py`）只在验收配置把 A5 设为 `blocking` 时编进计划：`local-revision` 与 `produce` 是，`fast-path` 不是（快路径报告里 A5 为 `not_run`）。A5 门按 `params.checks` 逐项运行，每项给出 `passed`、`failed`、`not_applicable` 或带原因的 `not_run`；列入 `a5_observation_only` 的检查失败时改记为 `observation`，写进报告的观察项、不阻断（检出率不达标时的降级办法）。报告最多写“程序验收通过”，不写看听、内容或审美结论。

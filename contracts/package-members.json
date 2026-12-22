@@ -92,6 +92,7 @@
     "contracts/portable-resource-edges.current.json",
     "contracts/portable-resource-edges.md",
     "contracts/reference-transfer-contract.md",
+    "contracts/render-reuse-contract.md",
     "contracts/result-preview-contract.md",
     "contracts/revision-impact-contract.md",
     "contracts/schemas/examples/audio-envelope.examples.json",

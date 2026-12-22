@@ -1,6 +1,6 @@
 """Batch 5 (M4.5): the synthetic end-to-end task set and its programmatic answers.
 
-The task-file and scripted-reading tests need nothing installed. The media tests build the synthetic
+The task-file and option-node tests need nothing installed. The media tests build the synthetic
 fixture and need FFmpeg, numpy and Pillow; the acceptance CI job runs them. A passing attempt says the
 program around a scripted agent did what the generator's own ground truth says; it says nothing about
 how a real edit looks or sounds, and nothing about a model.
@@ -13,8 +13,12 @@ import shutil
 
 import pytest
 
+from harness import runtime_bridge
 from harness.evals import acceptance_tasks as at
 from harness.evals import vertical
+
+runtime_bridge.load()
+import plan_material  # noqa: E402 - runtime/ is on sys.path once the bridge has loaded
 
 FFMPEG = os.environ.get("EDITING_FFMPEG") or shutil.which("ffmpeg")
 MISSING = [m for m in ("numpy", "PIL") if importlib.util.find_spec(m) is None]
@@ -35,54 +39,73 @@ def test_task_file_covers_the_five_scenarios_with_negative_tasks_that_name_their
     suites = {t["suite"] for t in tasks}
     assert suites == {"talk-cleanup", "local-revision", "fast-path", "highlights", "captions"}
     for task in tasks:
-        if task.get("procedure"):
-            assert task["procedure"] in at.PLANNERS and task["profile"] == "produce"
+        assert "procedure" not in task  # every task compiles from a template since batch 6
         if task.get("negative"):
             assert task["expect"]["status"] == "FAILED"
             assert task["answer"]["failed_checks"] and task["answers"]["fault"]
         else:
             assert task["expect"].get("status", "PROGRAM_ACCEPTANCE_PASSED") == "PROGRAM_ACCEPTANCE_PASSED"
-    # every procedure scenario has a positive and a negative task
-    for procedure in at.PLANNERS:
-        kinds = {bool(t.get("negative")) for t in tasks if t.get("procedure") == procedure}
+    # every new-Work scenario has a positive and a negative task
+    for suite in ("talk-cleanup", "highlights", "captions"):
+        kinds = {bool(t.get("negative")) for t in tasks if t["suite"] == suite}
         assert kinds == {True, False}
 
 
-# ---------------------------------------------------------------- the scripted reading
+# ---------------------------------------------------------------- material -> options (runtime/plan_material.py)
+
+SPEECH = {"phrase_gap": 0.18, "fillers": ["嗯", "啊", "呃", "那个", "就是"], "source_id": "speech"}
 
 
-def test_cleanup_drops_fillers_and_earlier_takes_and_keeps_the_last_complete_one():
+def test_speech_options_mark_fillers_and_earlier_takes_and_suggest_the_last_complete_one():
     words = [
         word(1, "今天", 0.5, 0.8),
         word(2, "我们", 0.9, 1.2),  # earlier take, cut short
         word(3, "嗯", 2.0, 2.2),  # filler
         word(4, "今天", 3.0, 3.3),
         word(5, "我们", 3.4, 3.7),
-        word(6, "讲剪辑", 3.8, 4.4),
+        word(6, "聊聊", 3.8, 4.2),
         word(7, "然后", 6.0, 6.3),
         word(8, "开始", 6.4, 6.8),
     ]
-    assert [[w["id"] for w in p] for p in at.phrases(words)] == [["w1", "w2"], ["w3"], ["w4", "w5", "w6"], ["w7", "w8"]]
-    assert [[w["id"] for w in p] for p in at.cleanup_selection(words)] == [["w4", "w5", "w6"], ["w7", "w8"]]
+    result = plan_material.speech_options({"params": SPEECH}, {"transcript": {"words": words}})
+    options = result["options"]
+    assert [o["word_ids"] for o in options] == [["w1", "w2"], ["w3"], ["w4", "w5", "w6"], ["w7", "w8"]]
+    assert [(o["filler_only"], o["earlier_take"]) for o in options] == [
+        (False, True),
+        (True, False),
+        (False, False),
+        (False, False),
+    ]
+    assert result["suggested"] == ["p3", "p4"]
+    assert [m["word_ids"] for m in result["must_keep"]] == [["w4", "w5", "w6"], ["w7", "w8"]]
+    assert result["expected_text"] == "今天我们聊聊然后开始"
 
 
-def test_signal_events_merge_a_flash_and_a_loud_window_that_belong_together():
+def test_highlight_options_merge_a_flash_and_a_loud_window_that_belong_together():
     frames = [{"time": t / 10, "mean_luma": 240.0 if t in (50, 51, 195) else 80.0} for t in range(300)]
     windows = [
         {"start": t / 10, "end": (t + 1) / 10, "rms_dbfs": -14.0 if 50 <= t < 62 or 120 <= t < 132 else -40.0}
         for t in range(300)
     ]
-    events = at.signal_events({"video": {"frames": frames}, "audio": {"windows": windows}})
+    node = {"params": {"flash_luma": 180, "loud_dbfs": -26, "merge_seconds": 1.0}}
+    result = plan_material.highlight_options(
+        node, {"scan": {"video": {"frames": frames}, "audio": {"windows": windows}}}
+    )
+    events = result["options"]
     # a flash counts at its frame time, a loud run at the centre of its loudest window
     assert [e["first"] for e in events] == pytest.approx([5.0, 12.05, 19.5])
-    assert len(events[0]["candidates"]) >= 2  # the flash and the loudness peak of event 1
+    assert [(e["flash"], e["loud"]) for e in events] == [(True, True), (False, True), (True, False)]
+    assert len(events[0]["candidates"]) >= 2 and result["peaks"] == [t for e in events for t in e["candidates"]]
 
 
 def test_caption_cues_split_long_or_fast_phrases_at_word_boundaries():
     long = [word(n, "字" * 4, n * 0.5, n * 0.5 + 0.45) for n in range(1, 7)]  # one phrase, 24 characters
-    assert ["".join(w["text"] for w in c) for c in at.caption_cues(long)] == ["字" * 16, "字" * 8]
+    assert ["".join(w["text"] for w in c) for c in plan_material.caption_cues(long, 0.18, 16, 9.0)] == [
+        "字" * 16,
+        "字" * 8,
+    ]
     fast = [word(n, "字" * 3, n * 0.3, n * 0.3 + 0.28) for n in range(1, 5)]  # 10 characters a second
-    cues = at.caption_cues(fast)
+    cues = plan_material.caption_cues(fast, 0.18, 16, 9.0)
     assert len(cues) > 1 and [w["id"] for c in cues for w in c] == [w["id"] for w in fast]
     for cue in cues:
         chars = sum(len(w["text"]) for w in cue)
@@ -129,9 +152,7 @@ def task(task_id):
 
 def attempt(task_id, fixture, folder):
     record, tools = fixture
-    return vertical.run_attempt(
-        task(task_id), record, folder, tools, trace_id=f"test-{task_id}", planners=at.PLANNERS, answers=at.answers
-    )
+    return vertical.run_attempt(task(task_id), record, folder, tools, trace_id=f"test-{task_id}", answers=at.answers)
 
 
 @needs_media

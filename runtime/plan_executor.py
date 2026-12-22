@@ -25,6 +25,7 @@ from pathlib import Path
 
 import editing_runtime as rt
 import plan_check
+import plan_material
 
 RUN_SCHEMA = 'plan-run/1'
 NODE_RECEIPT = 'executor-node-receipt/1'
@@ -182,6 +183,11 @@ def _options(node, inputs):
             'materials': sorted(node['params'].get('materials', {})),
             'policy': node['params'].get('policy'),
         }
+    if kind == 'select':
+        options = inputs['options']
+        if not isinstance(options, list) or not options or not all(isinstance(o, dict) and 'id' in o for o in options):
+            raise NodeFailed('JUDGMENT_OPTIONS_INVALID: select needs a list of options with ids')
+        return copy.deepcopy(options)
     raise NodeFailed('JUDGMENT_UNSUPPORTED: ' + kind)
 
 
@@ -207,6 +213,18 @@ def _validate_answer(node, options, answer):
         if not isinstance(answer, dict) or not isinstance(answer.get('edits'), list) or not answer['edits']:
             raise NodeFailed('JUDGMENT_ANSWER_INVALID: choose answers {edits: [...]}')
         return answer
+    if node['op'] == 'select':
+        ids = answer.get('ids') if isinstance(answer, dict) else None
+        low, high = node['params'].get('min', 1), node['params'].get('max', len(options))
+        if not isinstance(ids, list) or len(ids) != len(set(map(str, ids))) or not low <= len(ids) <= high:
+            raise NodeFailed(
+                f'JUDGMENT_ANSWER_INVALID: select answers {{ids: [...]}} with {low} to {high} distinct ids'
+            )
+        offered = [o['id'] for o in options]
+        if not set(ids) <= set(offered):
+            raise NodeFailed('JUDGMENT_ANSWER_NOT_OFFERED: ' + json.dumps(answer, ensure_ascii=False))
+        # in the order offered (time order): a pick never reorders the material
+        return {'ids': [i for i in offered if i in ids], 'chosen': [o for o in options if o['id'] in ids]}
     raise NodeFailed('JUDGMENT_UNSUPPORTED: ' + node['op'])
 
 
@@ -334,7 +352,7 @@ def _edit_propose(node, inputs, writes, tools):
     }
 
 
-INTERNAL = {'source-snapshot': _source_snapshot}
+INTERNAL = {'source-snapshot': _source_snapshot, **plan_material.NODES}
 
 
 # ---------------------------------------------------------------- run

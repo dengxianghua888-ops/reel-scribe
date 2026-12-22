@@ -155,6 +155,22 @@ def test_readback_reports_contradiction_for_tampered_outputs(tmp_path):
         acceptance._a4_render({'render': render, 'video': ref(video), 'committed_version': 'v3'})['status']
         == 'contradiction'
     )
+    # with the read-back Work, the render must also be of its document (batch 6)
+    head = {'version': 'v2', 'document_sha256': 'd' * 64}
+    bound = {**render, 'document_sha256': 'd' * 64}
+    assert (
+        acceptance._a4_render({'render': bound, 'video': ref(video), 'committed_version': 'v2', 'state': head})[
+            'status'
+        ]
+        == 'verified'
+    )
+    other_document = {**render, 'document_sha256': 'e' * 64}
+    assert (
+        acceptance._a4_render(
+            {'render': other_document, 'video': ref(video), 'committed_version': 'v2', 'state': head}
+        )['status']
+        == 'contradiction'
+    )
     stale = ref(video)
     video.write_bytes(b'other frames')
     assert (

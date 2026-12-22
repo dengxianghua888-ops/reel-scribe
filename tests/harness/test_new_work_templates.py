@@ -1,0 +1,155 @@
+"""Batch 6: talk cleanup, highlights and captions compile from templates (no media needed here).
+
+The end-to-end runs are in test_acceptance_tasks.py; these check routing, the questions a template
+asks instead of guessing, the static checks, and that A5 gets its rule from a mechanical node and
+never from the judgment it checks.
+"""
+
+import copy
+
+import pytest
+
+from harness import runtime_bridge
+from harness.intent import task_spec
+from harness.plan import compile as plan_compile
+
+bridge = runtime_bridge.load()
+CLEANUP = "把这段口播精剪一下：去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。"
+CAPTIONS = "给这个视频按逐字稿加字幕，不要挡住顶部标题。"
+HIGHLIGHT = "从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。"
+
+
+def spec_for(utterance, scenario):
+    spec = copy.deepcopy(task_spec.compile_spec(utterance, work=None, brief=None))
+    spec.update(scenario=scenario, ask=None)
+    spec["intents"] = [{"id": "i1", "kind": "scenario", "target": scenario, "params": {}, "complete": True}]
+    spec["routing"]["decision"] = "route"
+    return spec
+
+
+def material(name, *, video=False, attachment=False):
+    entry = {"name": name, "ref": {"path": "/material/" + name, "sha256": "0" * 64}, "probe": None, "receipts": []}
+    if video:
+        entry["probe"] = {
+            "duration": 30.0,
+            "streams": [
+                {"codec_type": "video", "width": 320, "height": 180, "avg_frame_rate": "25/1", "r_frame_rate": "25/1"},
+                {"codec_type": "audio"},
+            ],
+        }
+    if attachment:
+        entry["attachment"] = True
+    return entry
+
+
+TALK = [material("talk.mkv", video=True), material("transcript.json")]
+FONT = material("NotoSansCJK-Regular.ttc", attachment=True)
+
+
+def compiled(utterance, scenario, materials, tmp_path):
+    profile = bridge.acceptance.load_profile("produce")
+    return plan_compile.compile_plan(
+        spec_for(utterance, scenario), trace_id="t", materials=materials, profile=profile, store=tmp_path / "w.sqlite"
+    )
+
+
+def nodes(plan):
+    return {n["id"]: n for n in plan["nodes"]}
+
+
+def test_routing_picks_the_template_from_scenario_and_request():
+    assert plan_compile.template_for(spec_for(CLEANUP, "raven-speech-edit"), None) == "speech-cleanup"
+    assert plan_compile.template_for(spec_for(CAPTIONS, "raven-speech-edit"), None) == "captions"
+    assert plan_compile.template_for(spec_for(HIGHLIGHT, "raven-event-highlights"), None) == "highlights"
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.template_for(spec_for("精剪一下再加字幕", "raven-speech-edit"), None)
+    assert asked.value.code == "PLAN_TEMPLATE_AMBIGUOUS" and asked.value.question
+    for template in ("speech-cleanup", "highlights", "captions"):
+        assert plan_compile.profile_for(template) == "produce"
+
+
+@pytest.mark.parametrize(
+    ("utterance", "scenario", "materials", "code"),
+    [
+        (CLEANUP, "raven-speech-edit", TALK[:1], "PLAN_TRANSCRIPT_REQUIRED"),
+        (CAPTIONS, "raven-speech-edit", TALK, "PLAN_FONT_REQUIRED"),
+        ("从这段比赛录像里剪一条高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_REQUIRED"),
+        ("剪一条 90 秒的高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_TOO_LONG"),
+        (CLEANUP, "raven-speech-edit", [TALK[1]], "PLAN_MATERIAL_REQUIRED"),
+    ],
+)
+def test_a_template_asks_instead_of_guessing(utterance, scenario, materials, code, tmp_path):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled(utterance, scenario, materials, tmp_path)
+    assert asked.value.code == code and asked.value.question
+
+
+def test_a_new_work_template_needs_a_place_for_the_work():
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec_for(CLEANUP, "raven-speech-edit"), trace_id="t", materials=TALK)
+    assert asked.value.code == "PLAN_WORK_LOCATION_REQUIRED"
+
+
+@pytest.mark.parametrize(
+    ("utterance", "scenario", "materials", "judgment"),
+    [
+        (CLEANUP, "raven-speech-edit", TALK, "takes"),
+        (HIGHLIGHT, "raven-event-highlights", TALK[:1], "pick"),
+        (CAPTIONS, "raven-speech-edit", TALK + [FONT], "placement"),
+    ],
+)
+def test_each_plan_passes_the_static_checks_with_one_pick_between_two_mechanical_steps(
+    utterance, scenario, materials, judgment, tmp_path
+):
+    plan = compiled(utterance, scenario, materials, tmp_path)
+    assert bridge.plan_check.check(plan) == []
+    by_id = nodes(plan)
+    judgments = [n for n in plan["nodes"] if n["kind"] == "judgment"]
+    assert [n["id"] for n in judgments] == [judgment] and judgments[0]["op"] == "select"
+    # the Work is written once, from the assembled document, and every gate runs on what was written
+    assert [n["id"] for n in plan["nodes"] if n["kind"] == "commit"] == ["init"]
+    assert by_id["init"]["inputs"]["document"]["ref"] == "assemble.document"
+    assert by_id["init"]["params"]["store"] == str(tmp_path / "w.sqlite")
+    assert {n["gate"] for n in plan["nodes"] if n["kind"] == "gate"} == {"A2", "A3", "A4", "A5"}
+    assert by_id["gate_readback"]["inputs"]["candidate_document"]["ref"] == "assemble.document"
+    # no gate reads the judgment: what A5 checks against comes from material and the template
+    for gate in (n for n in plan["nodes"] if n["kind"] == "gate"):
+        assert not any(b["ref"].startswith(judgment + ".") for b in gate["inputs"].values())
+    assert plan["assumptions"] and plan["template"] == plan_compile.template_for(spec_for(utterance, scenario), None)
+
+
+def test_talk_cleanup_hands_a5_the_rule_from_the_phrase_node(tmp_path):
+    by_id = nodes(compiled(CLEANUP, "raven-speech-edit", TALK, tmp_path))
+    inputs = by_id["gate_content"]["inputs"]
+    assert inputs["must_keep"]["ref"] == "phrases.must_keep"
+    assert inputs["expected_text"]["ref"] == "phrases.expected_text"
+    assert by_id["takes"]["inputs"]["options"]["ref"] == "phrases.options"
+    assert by_id["compile"]["params"]["allow_reorder"] is False
+    assert by_id["cut"]["params"]["fps"] == "25"
+
+
+def test_highlights_take_the_target_from_the_request_and_captions_protect_a_named_title(tmp_path):
+    by_id = nodes(compiled(HIGHLIGHT, "raven-event-highlights", TALK[:1], tmp_path))
+    assert by_id["cut"]["params"]["target_seconds"] == 12.0
+    assert by_id["gate_content"]["params"]["checks"][0] == {"kind": "highlight-coverage", "target_seconds": 12.0}
+    by_id = nodes(compiled(CAPTIONS, "raven-speech-edit", TALK + [FONT], tmp_path))
+    layout = by_id["gate_content"]["params"]["checks"][0]
+    assert layout["protected_regions"] == [{"id": "title", "rect": {"x": 0, "y": 0, "width": 320, "height": 40}}]
+    assert [p["id"] for p in by_id["cues"]["params"]["placements"]] == ["bottom", "top"]
+    assert by_id["placement"]["params"]["max"] == 1
+    plain = nodes(compiled("给这个视频按逐字稿加字幕", "raven-speech-edit", TALK + [FONT], tmp_path))
+    assert plain["gate_content"]["params"]["checks"][0]["protected_regions"] == []
+
+
+def test_select_answers_are_checked_against_what_was_offered():
+    import plan_executor
+
+    node = {"op": "select", "params": {"min": 1, "max": 2}}
+    options = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+    assert plan_executor._validate_answer(node, options, {"ids": ["c", "a"]}) == {
+        "ids": ["a", "c"],
+        "chosen": [{"id": "a"}, {"id": "c"}],
+    }
+    for bad in ({"ids": []}, {"ids": ["a", "b", "c"]}, {"ids": ["a", "a"]}, {"ids": ["z"]}, ["a"], None):
+        with pytest.raises(plan_executor.NodeFailed):
+            plan_executor._validate_answer(node, options, bad)

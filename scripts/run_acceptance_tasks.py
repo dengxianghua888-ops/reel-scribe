@@ -4,8 +4,9 @@
 The set (``evals/tasks/acceptance-set.json``) covers talk cleanup, local revision, fast path,
 highlights and captions on synthetic material built by ``harness/evals/acceptance_tasks.py``. Each
 attempt is accepted by the program gates (A0–A6, with A5 content checks where the profile makes them
-blocking) and then compared with the generator's own ground truth. Negative tasks give the scripted
-procedure a known mistake and pass only when the report says FAILED with the named check.
+blocking) and then compared with the generator's own ground truth. Every task compiles from a
+template; negative tasks give the scripted agent a known wrong pick and pass only when the report
+says FAILED with the named check.
 
 Writes ``summary.json`` (pass@k and pass^k per suite, replay identity, call counts, wall time) and one
 folder per attempt. Exit status 1 when any task misses pass^k, its replay differs between attempts,

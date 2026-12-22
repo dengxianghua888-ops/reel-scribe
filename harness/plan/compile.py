@@ -15,6 +15,7 @@ fills what the request, the Work and the probes already state, and records each 
 """
 
 from fractions import Fraction
+import re
 from pathlib import Path
 
 from harness import runtime_bridge
@@ -629,6 +630,439 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
     return [{"field": "freeze", "value": "others", "why": "局部修订默认只改点名的目标，其他片段的位置和时长保持不变"}]
 
 
+# ---------------------------------------------------------------- new Works from material (batch 6)
+
+SPEECH_EDIT = "raven-speech-edit"
+HIGHLIGHTS = "raven-event-highlights"
+FONT_SUFFIXES = (".ttf", ".otf", ".ttc", ".otc")
+CAPTION_WORDS = re.compile(r"字幕|caption|subtitle", re.I)
+CLEANUP_WORDS = re.compile(r"精剪|口误|语气词|停顿|说了几遍|重复")
+TOP_TITLE = re.compile(r"(顶部|上方|顶上|上面|顶端).{0,4}标题|标题.{0,4}(顶部|上方|顶上|上面)")
+DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(?:秒|s\b|sec)", re.I)
+# Stated policies; each lands in the plan's assumptions. They pick nothing: the judgment node does.
+SPEECH_POLICY = {"phrase_gap": 0.18, "fillers": ["嗯", "啊", "呃", "那个", "就是"], "pad": 0.12, "margin": 0.08}
+HIGHLIGHT_POLICY = {"flash_luma": 180, "loud_dbfs": -26, "merge_seconds": 1.0, "lead_seconds": 1.0}
+HIGHLIGHT_SCAN = {
+    "video": {"width": 32, "height": 18, "delta_threshold": 40},
+    "audio": {"sample_rate": 16000, "window_samples": 1600, "rms_threshold_db": -26},
+}
+CAPTION_POLICY = {"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_seconds": 0.25, "gap_seconds": 0.04}
+TITLE_BAND = 0.22
+
+
+def _output_of(material):
+    video = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
+    rate = Fraction(video.get("avg_frame_rate") or video["r_frame_rate"])
+    fps = str(rate.numerator) if rate.denominator == 1 else f"{rate.numerator}/{rate.denominator}"
+    return {"fps": fps, "width": int(video["width"]), "height": int(video["height"]), "fit": "contain"}
+
+
+def _source_id(material):
+    return re.sub(r"[^A-Za-z0-9]+", "-", Path(material["name"]).stem).strip("-").lower() or "source"
+
+
+def _one_file(materials, test, code, question):
+    found = [m for m in materials if test(m["name"].lower())]
+    if len(found) != 1:
+        raise CompileError(code, question)
+    return found[0]
+
+
+def _transcript_nodes(b, transcript):
+    b.add(
+        "read_transcript",
+        "json-read",
+        "mechanical",
+        params={"file": transcript["ref"]},
+        outputs={"transcript": _out("result.data", "json")},
+    )
+    b.add(
+        "transcript",
+        "transcript-import",
+        "mechanical",
+        inputs={"transcript": _in("read_transcript.transcript", "json")},
+        outputs={"revision": _out("result.revision", "text"), "duration": _out("result.duration", "number")},
+    )
+
+
+def _new_work_tail(b, store, template, intent_id, thresholds, content, content_inputs):
+    """assemble -> init a new Work -> render -> read back -> A2, A3, A5, A4 (the Work exists only in this run)."""
+    writes = {
+        "clip_ids": {"ref": "assemble.clip_ids"},
+        "caption_ids": {"ref": "assemble.caption_ids"},
+        "audio_ids": {"ref": "assemble.audio_ids"},
+        "tracks": [],
+    }
+    b.add(
+        "init",
+        "work-version",
+        "commit",
+        writes=writes,
+        intent=intent_id,
+        params={"action": "init", "store": store, "work_id": template, "message": "agent edit", "author": "agent"},
+        inputs={"document": _in("assemble.document", "work-document")},
+        outputs={"state": _out("result", "work-state"), "version": _out("result.version", "work-version")},
+    )
+    b.add(
+        "readback",
+        "work-version",
+        "mechanical",
+        params={"action": "read", "store": store},
+        after=["init"],
+        outputs={"state": _out("result", "work-state"), "document": _out("result.document", "work-document")},
+    )
+    b.add(
+        "render_head",
+        "work-render",
+        "mechanical",
+        role="deliverable",
+        params={"store": store},
+        intent=intent_id,
+        inputs={"expected_version": _in("init.version", "work-version")},
+        outputs={"video": _out("result.video", "media-ref"), "render": _out("result", "json")},
+    )
+    head = {"video": _in("render_head.video", "media-ref"), "document": _in("readback.document", "work-document")}
+    b.gate("gate_tech", "A2", [{"kind": "work-render"}], inputs=head, covers=["render_head"], thresholds=thresholds)
+    b.gate(
+        "gate_constraints",
+        "A3",
+        [{"kind": "sources-unchanged"}],
+        inputs={"snapshot": _in("snapshot.snapshot", "json")},
+        covers=["init", "render_head"],
+        after=["render_head"],
+    )
+    b.gate(
+        "gate_content",
+        "A5",
+        content,
+        thresholds=thresholds,
+        covers=["init", "render_head"],
+        inputs={**head, **content_inputs},
+    )
+    b.gate(
+        "gate_readback",
+        "A4",
+        [{"kind": "commit-readback"}, {"kind": "render-readback"}],
+        inputs={
+            "state": _in("readback.state", "work-state"),
+            "committed_version": _in("init.version", "work-version"),
+            "candidate_document": _in("assemble.document", "work-document"),
+            "render": _in("render_head.render", "json"),
+            "video": _in("render_head.video", "media-ref"),
+        },
+        covers=["init", "render_head"],
+    )
+
+
+def _speech_cleanup(b, spec, intent, materials, store, thresholds):
+    video = _one_video(materials)
+    transcript = _one_file(
+        materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
+    )
+    output = _output_of(video)
+    b.add(
+        "snapshot",
+        "source-snapshot",
+        "mechanical",
+        params={"sources": [video["ref"], transcript["ref"]]},
+        outputs={"snapshot": _out("result", "json")},
+    )
+    _transcript_nodes(b, transcript)
+    b.add(
+        "phrases",
+        "speech-options",
+        "mechanical",
+        params={"phrase_gap": SPEECH_POLICY["phrase_gap"], "fillers": SPEECH_POLICY["fillers"], "source_id": "speech"},
+        inputs={"transcript": _in("read_transcript.transcript", "json")},
+        outputs={
+            "options": _out("result.options", "json"),
+            "must_keep": _out("result.must_keep", "json"),
+            "expected_text": _out("result.expected_text", "text"),
+            "transcripts": _out("result.transcripts", "json"),
+        },
+    )
+    b.add(
+        "takes",
+        "select",
+        "judgment",
+        intent=intent["id"],
+        params={
+            "question": "按原话保留哪些句子？每句标了是否只有语气词、是否是下一句的前一次说法。",
+            "request": spec["query"],
+            "min": 1,
+        },
+        inputs={"options": _in("phrases.options", "json")},
+        outputs={"chosen": _out("result.chosen", "json")},
+    )
+    b.add(
+        "cut",
+        "speech-cut",
+        "mechanical",
+        params={
+            "fps": output["fps"],
+            "pad": SPEECH_POLICY["pad"],
+            "margin": SPEECH_POLICY["margin"],
+            "evidence": transcript["ref"],
+        },
+        inputs={
+            "transcript": _in("read_transcript.transcript", "json"),
+            "duration": _in("transcript.duration", "number"),
+            "chosen": _in("takes.chosen", "json"),
+        },
+        outputs={
+            "segments": _out("result.segments", "json"),
+            "protected_word_ids": _out("result.protected_word_ids", "json"),
+        },
+    )
+    b.add(
+        "compile",
+        "speech-plan-compile",
+        "mechanical",
+        intent=intent["id"],
+        params={"output": output, "allow_reorder": False},
+        inputs={
+            "transcript": _in("read_transcript.transcript", "json"),
+            "expected_revision": _in("transcript.revision", "text"),
+            "segments": _in("cut.segments", "json"),
+            "protected_word_ids": _in("cut.protected_word_ids", "json"),
+        },
+        outputs={
+            "plan": _out("artifact-json:execution-plan.json", "execution-plan"),
+            "decisions": _out("artifact-json:speech-decisions.json", "json"),
+        },
+    )
+    b.add(
+        "assemble",
+        "document-assemble",
+        "mechanical",
+        inputs={"plan": _in("compile.plan", "execution-plan")},
+        outputs=_assembled(),
+    )
+    _new_work_tail(
+        b,
+        store,
+        "speech-cleanup",
+        intent["id"],
+        thresholds,
+        [{"kind": "speech-cuts"}, {"kind": "picture-defects"}, {"kind": "sound-defects"}],
+        {
+            "transcripts": _in("phrases.transcripts", "json"),
+            "must_keep": _in("phrases.must_keep", "json"),
+            "expected_text": _in("phrases.expected_text", "text"),
+        },
+    )
+    return [
+        {"field": "phrases", "value": SPEECH_POLICY["phrase_gap"], "why": "停顿不短于这个秒数就当作两句之间"},
+        {"field": "fillers", "value": SPEECH_POLICY["fillers"], "why": "按常见语气词表标出只有语气词的句子"},
+        {
+            "field": "takes",
+            "value": "开头相同的相邻句视为同一句的多次说法，规则保留最后一次；A5 按这条规则核对必须保留的句子",
+            "why": "原话：同一句说了几遍的只留最后一次完整的",
+        },
+    ]
+
+
+def _assembled():
+    return {
+        "document": _out("result.document", "work-document"),
+        "clip_ids": _out("result.clip_ids", "json"),
+        "caption_ids": _out("result.caption_ids", "json"),
+        "audio_ids": _out("result.audio_ids", "json"),
+    }
+
+
+def _highlights(b, spec, intent, materials, store, thresholds):
+    video = _one_video(materials)
+    found = DURATION.search(spec["query"])
+    if not found:
+        raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
+    target = float(found.group(1))
+    duration = float(video["probe"]["duration"])
+    if target > duration:
+        raise CompileError("PLAN_DURATION_TOO_LONG", f"素材只有 {duration:.1f} 秒，高光要剪多长？")
+    output = _output_of(video)
+    b.add(
+        "snapshot",
+        "source-snapshot",
+        "mechanical",
+        params={"sources": [video["ref"]]},
+        outputs={"snapshot": _out("result", "json")},
+    )
+    b.add(
+        "scan",
+        "media-signal-scan",
+        "mechanical",
+        params={"source": video["ref"], "start": 0, "end": duration, "max_rows": 200000, **HIGHLIGHT_SCAN},
+        outputs={"scan": _out("result", "json")},
+    )
+    b.add(
+        "moments",
+        "highlight-options",
+        "mechanical",
+        params={k: HIGHLIGHT_POLICY[k] for k in ("flash_luma", "loud_dbfs", "merge_seconds")},
+        inputs={"scan": _in("scan.scan", "json")},
+        outputs={"options": _out("result.options", "json"), "peaks": _out("result.peaks", "json")},
+    )
+    b.add(
+        "pick",
+        "select",
+        "judgment",
+        intent=intent["id"],
+        params={
+            "question": "哪些时刻进高光？每个时刻标了有没有闪白、有没有响度峰。",
+            "request": spec["query"],
+            "min": 1,
+        },
+        inputs={"options": _in("moments.options", "json")},
+        outputs={"chosen": _out("result.chosen", "json")},
+    )
+    b.add(
+        "cut",
+        "highlight-cut",
+        "mechanical",
+        intent=intent["id"],
+        params={
+            "target_seconds": target,
+            "lead_seconds": HIGHLIGHT_POLICY["lead_seconds"],
+            "duration": duration,
+            "output": output,
+            "source": video["ref"],
+            "source_id": _source_id(video),
+        },
+        inputs={"chosen": _in("pick.chosen", "json")},
+        outputs={"plan": _out("result.plan", "execution-plan"), "segments": _out("result.segments", "json")},
+    )
+    b.add(
+        "assemble",
+        "document-assemble",
+        "mechanical",
+        inputs={"plan": _in("cut.plan", "execution-plan")},
+        outputs=_assembled(),
+    )
+    _new_work_tail(
+        b,
+        store,
+        "highlights",
+        intent["id"],
+        thresholds,
+        [
+            {"kind": "highlight-coverage", "target_seconds": target},
+            {"kind": "picture-defects"},
+            {"kind": "sound-defects"},
+        ],
+        {"segments": _in("cut.segments", "json"), "peaks": _in("moments.peaks", "json")},
+    )
+    return [
+        {
+            "field": "moments",
+            "value": {"white_luma": HIGHLIGHT_POLICY["flash_luma"], "loud_dbfs": HIGHLIGHT_POLICY["loud_dbfs"]},
+            "why": "候选时刻按测得的闪白与响度峰值列出，不判断精彩程度",
+        },
+        {"field": "window", "value": "时刻前 1 秒起，每段等长，总长按原话", "why": "原话只给了总时长"},
+    ]
+
+
+def _captions(b, spec, intent, materials, store, thresholds):
+    video = _one_video(materials)
+    transcript = _one_file(
+        materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
+    )
+    font = _one_file(
+        materials, lambda n: n.endswith(FONT_SUFFIXES), "PLAN_FONT_REQUIRED", "字幕用哪个字体？请附上字体文件。"
+    )
+    output = _output_of(video)
+    w, h = output["width"], output["height"]
+    band = round(h * TITLE_BAND)
+    placements = [
+        {"id": "bottom", "position": "画面底部", "margin_v": round(h * 0.09)},
+        {"id": "top", "position": "画面顶部", "margin_v": h - band},
+    ]
+    b.add(
+        "snapshot",
+        "source-snapshot",
+        "mechanical",
+        params={"sources": [video["ref"], transcript["ref"], font["ref"]]},
+        outputs={"snapshot": _out("result", "json")},
+    )
+    _transcript_nodes(b, transcript)
+    b.add(
+        "cues",
+        "caption-options",
+        "mechanical",
+        intent=intent["id"],
+        params={
+            **CAPTION_POLICY,
+            "output": output,
+            "font": font["ref"],
+            "font_size": round(h / 10),
+            "color_rgb": "FFFFFF",
+            "source_id": _source_id(video),
+            "placements": placements,
+        },
+        inputs={
+            "transcript": _in("read_transcript.transcript", "json"),
+            "duration": _in("transcript.duration", "number"),
+        },
+        outputs={
+            "captions": _out("result.captions", "json"),
+            "plan": _out("result.plan", "execution-plan"),
+            "caption_style": _out("result.caption_style", "json"),
+            "placements": _out("result.placements", "json"),
+        },
+    )
+    b.add(
+        "placement",
+        "select",
+        "judgment",
+        intent=intent["id"],
+        params={"question": "字幕放在哪里？", "request": spec["query"], "min": 1, "max": 1},
+        inputs={"options": _in("cues.placements", "json")},
+        outputs={"chosen": _out("result.chosen", "json")},
+    )
+    b.add(
+        "assemble",
+        "document-assemble",
+        "mechanical",
+        inputs={
+            "plan": _in("cues.plan", "execution-plan"),
+            "captions": _in("cues.captions", "json"),
+            "caption_style": _in("cues.caption_style", "json"),
+            "placement": _in("placement.chosen", "json"),
+        },
+        outputs=_assembled(),
+    )
+    protected = []
+    assumptions = [
+        {
+            "field": "cues",
+            "value": {k: CAPTION_POLICY[k] for k in ("phrase_gap", "max_chars", "max_cps")},
+            "why": "一屏一句：按停顿分句，过长再按词拆",
+        }
+    ]
+    if TOP_TITLE.search(spec["query"]):
+        protected = [{"id": "title", "rect": {"x": 0, "y": 0, "width": w, "height": band}}]
+        assumptions.append(
+            {
+                "field": "title",
+                "value": protected[0]["rect"],
+                "why": f"原话说顶部有标题：按画面上方 {TITLE_BAND:.0%} 估计",
+            }
+        )
+    _new_work_tail(
+        b,
+        store,
+        "captions",
+        intent["id"],
+        thresholds,
+        [{"kind": "caption-layout", "protected_regions": protected}, {"kind": "picture-defects"}],
+        {},
+    )
+    return assumptions
+
+
+NEW_WORK = {"speech-cleanup": _speech_cleanup, "highlights": _highlights, "captions": _captions}
+
+
 # ---------------------------------------------------------------- entry point
 
 
@@ -638,11 +1072,26 @@ def template_for(spec, work):
         return "fast-path/" + atomic[0]["target"]
     if spec.get("scenario") == LOCAL_REVISION and work is not None:
         return "local-revision"
+    if work is None and spec.get("scenario") == HIGHLIGHTS:
+        return "highlights"
+    if work is None and spec.get("scenario") == SPEECH_EDIT:
+        captions, cleanup = CAPTION_WORDS.search(spec["query"]), CLEANUP_WORDS.search(spec["query"])
+        if captions and cleanup:
+            raise CompileError("PLAN_TEMPLATE_AMBIGUOUS", "这次是先精剪口播，还是给原视频加字幕？")
+        return "captions" if captions else "speech-cleanup"
     raise CompileError("PLAN_TEMPLATE_UNAVAILABLE", None)
 
 
-def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None):
-    """``work`` is ``{"store": absolute path, "state": work-version read result}`` or None.
+def profile_for(template):
+    """The acceptance profile a template's plan is judged by."""
+    if template == "local-revision":
+        return "local-revision"
+    return "produce" if template in NEW_WORK else "fast-path"
+
+
+def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store=None):
+    """``work`` is ``{"store": absolute path, "state": work-version read result}`` or None; ``store``
+    is where a template that makes a new Work puts it (a path that does not exist yet).
 
     Returns ``plan-graph/1``. Raises ``CompileError`` when the spec still asks a blocking question or
     no template covers it; the caller turns that into a question, never into a guessed plan.
@@ -669,6 +1118,11 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None):
             thresholds,
             content=profile.get("gates", {}).get("A5") == "blocking",
         )
+    elif template in NEW_WORK:
+        if store is None:
+            raise CompileError("PLAN_WORK_LOCATION_REQUIRED", "新作品保存在哪里？")
+        intent = next(i for i in spec["intents"] if i["kind"] == "scenario" and i["target"] == spec["scenario"])
+        assumptions = NEW_WORK[template](b, spec, intent, materials, str(store), thresholds)
     elif template == "fast-path/timeline-patch":
         if work is None:
             raise CompileError("PLAN_WORK_REQUIRED", "要改哪个作品？请先打开或创建作品。")

@@ -1,0 +1,286 @@
+"""Executor nodes that turn material into options and chosen options into a Work document (batch 6).
+
+The talk-cleanup, highlights and captions templates (``harness/plan/compile.py``) put one judgment
+between two mechanical steps: a node here lists what the material offers (phrases, signal events,
+caption placements), the agent picks from that list (``select``), and another node here builds the
+document from the pick. Nothing here decides content: every number comes from the node's params
+(the template's stated policy) or from the material, and a rule-derived list (``suggested``,
+``must_keep``) is offered to the agent and handed to A5 independently of what the agent picks.
+"""
+
+from fractions import Fraction
+import json
+import math
+from pathlib import Path
+import re
+import shutil
+
+from contract_core import ContractError, sha256
+from process_core import exec_tool
+
+
+class MaterialError(ContractError):
+    pass
+
+
+def _ref(value, what):
+    if not isinstance(value, dict) or not isinstance(value.get('path'), str) or 'sha256' not in value:
+        raise MaterialError(what + '_REF_REQUIRED')
+    path = Path(value['path'])
+    if not path.is_file() or sha256(path) != value['sha256']:
+        raise MaterialError(what + '_CHANGED_OR_MISSING: ' + str(path))
+    return path
+
+
+def json_read(node, inputs):
+    """A JSON material file, read only if it still has the hash the plan named."""
+    path = _ref(node['params']['file'], 'MATERIAL')
+    return {'data': json.loads(path.read_text(encoding='utf-8')), 'sha256': node['params']['file']['sha256']}
+
+
+# ---------------------------------------------------------------- speech
+
+
+def phrases(words, gap):
+    """Split a word list where the silence between two words is at least ``gap`` seconds."""
+    groups, current = [], []
+    for word in words:
+        if current and word['start'] - current[-1]['end'] >= gap:
+            groups.append(current)
+            current = []
+        current.append(word)
+    return groups + ([current] if current else [])
+
+
+def speech_options(node, inputs):
+    """Phrases of a transcript, each marked filler-only or an earlier take of the next spoken phrase.
+
+    ``suggested`` applies the stated rule (drop fillers; of adjacent phrases that start alike keep the
+    last); ``must_keep`` and ``expected_text`` are that rule's result, for A5.
+    """
+    params, transcript = node['params'], inputs['transcript']
+    fillers = set(params['fillers'])
+    options = []
+    for n, group in enumerate(phrases(transcript['words'], float(params['phrase_gap']))):
+        options.append(
+            {
+                'id': f'p{n + 1}',
+                'word_ids': [w['id'] for w in group],
+                'text': ''.join(w['text'] for w in group),
+                'first_word': group[0]['text'],
+                'start': group[0]['start'],
+                'end': group[-1]['end'],
+                'filler_only': all(w['text'] in fillers for w in group),
+                'earlier_take': False,
+            }
+        )
+    spoken = [o for o in options if not o['filler_only']]
+    for this, following in zip(spoken, spoken[1:] + [None], strict=True):
+        this['earlier_take'] = following is not None and following['first_word'] == this['first_word']
+    suggested = [o for o in spoken if not o['earlier_take']]
+    return {
+        'options': options,
+        'suggested': [o['id'] for o in suggested],
+        'must_keep': [{'id': f'rule-{n + 1}', 'word_ids': o['word_ids']} for n, o in enumerate(suggested)],
+        'expected_text': ''.join(o['text'] for o in suggested),
+        'transcripts': {params['source_id']: transcript},
+    }
+
+
+def speech_cut(node, inputs):
+    """Frame-aligned segments around each chosen phrase that never reach a neighbouring word."""
+    params, words, duration = node['params'], inputs['transcript']['words'], float(inputs['duration'])
+    fps, pad, margin = float(Fraction(str(params['fps']))), float(params['pad']), float(params['margin'])
+    index = {w['id']: i for i, w in enumerate(words)}
+    segments = []
+    for n, option in enumerate(inputs['chosen']):
+        first, last = index[option['word_ids'][0]], index[option['word_ids'][-1]]
+        head, tail = words[first], words[last]
+        before = words[first - 1]['end'] if first else 0.0
+        after = words[last + 1]['start'] if last + 1 < len(words) else duration
+        a = round(max(before + 0.03, head['start'] - min(pad, head['start'] - before - 0.03)), 3)
+        frames = math.ceil((tail['end'] + min(pad, after - tail['end'] - margin) - a) * fps)
+        segments.append(
+            {
+                'id': f'k{n + 1}',
+                'word_ids': list(option['word_ids']),
+                'start': a,
+                'end': round(a + frames / fps, 4),
+                'gain_db': 0,
+                'boundary_evidence': {'method': 'alignment-review', 'artifact': params['evidence']},
+            }
+        )
+    if not segments:
+        raise MaterialError('SPEECH_NOTHING_CHOSEN')
+    return {'segments': segments, 'protected_word_ids': [w for s in segments for w in s['word_ids']]}
+
+
+# ---------------------------------------------------------------- highlights
+
+
+def highlight_options(node, inputs):
+    """Candidate moments from a ``media-signal-scan``: white frames and loud windows, merged by time."""
+    params, scan = node['params'], inputs['scan']
+    flashes = [r['time'] for r in scan['video']['frames'] if r['mean_luma'] >= params['flash_luma']]
+    loud, run = [], []
+    for w in scan['audio']['windows'] + [None]:
+        if w is not None and w['rms_dbfs'] is not None and w['rms_dbfs'] >= params['loud_dbfs']:
+            run.append(w)
+        elif run:
+            top = max(run, key=lambda x: x['rms_dbfs'])
+            loud.append(round((top['start'] + top['end']) / 2, 3))
+            run = []
+    flash_set, loud_set = {round(t, 3) for t in flashes}, set(loud)
+    clusters = []
+    for t in sorted(flash_set | loud_set):
+        if clusters and t - clusters[-1][-1] <= params['merge_seconds']:
+            clusters[-1].append(t)
+        else:
+            clusters.append([t])
+    options = [
+        {
+            'id': f'e{n + 1}',
+            'first': c[0],
+            'last': c[-1],
+            'candidates': c,
+            'flash': any(t in flash_set for t in c),
+            'loud': any(t in loud_set for t in c),
+        }
+        for n, c in enumerate(clusters)
+    ]
+    return {'options': options, 'peaks': [t for o in options for t in o['candidates']]}
+
+
+def highlight_cut(node, inputs):
+    """Equal windows starting ``lead_seconds`` before each chosen moment, summing to the target."""
+    params, chosen = node['params'], inputs['chosen']
+    if not chosen:
+        raise MaterialError('HIGHLIGHT_NOTHING_CHOSEN')
+    fps = float(Fraction(str(params['output']['fps'])))
+    duration, target = float(params['duration']), float(params['target_seconds'])
+    each = target / len(chosen)
+    if each > duration:
+        raise MaterialError('HIGHLIGHT_TARGET_LONGER_THAN_SOURCE')
+    spans = []
+    for option in chosen:
+        a = min(max(0.0, round((option['first'] - params['lead_seconds']) * fps) / fps), duration - each)
+        spans.append([round(a, 4), round(a + round(each * fps) / fps, 4)])
+    plan = {
+        'schema': 'execution-plan/1',
+        **params['output'],
+        'sources': {params['source_id']: params['source']},
+        'clips': [
+            {'id': f'h{n + 1}', 'source_id': params['source_id'], 'start': a, 'end': b, 'gain_db': 0}
+            for n, (a, b) in enumerate(spans)
+        ],
+    }
+    return {'plan': plan, 'segments': spans}
+
+
+# ---------------------------------------------------------------- captions
+
+
+def font_family(path):
+    """The first family name of face 0, which is the face caption renders use."""
+    query = shutil.which('fc-query')
+    if query is None:
+        raise MaterialError('CAPTION_FONT_QUERY_UNAVAILABLE')
+    out = exec_tool([query, '--index=0', '--format=%{family}', str(path)]).stdout.strip()
+    family = out.split(',')[0].strip()
+    if not family or not re.fullmatch(r'[\w \-]+', family):
+        raise MaterialError('CAPTION_FONT_FAMILY_UNREADABLE: ' + out[:80])
+    return family
+
+
+def caption_cues(words, gap, max_chars, max_cps):
+    """One cue per phrase; a phrase too long to read is split at a word boundary."""
+    cues = []
+    for phrase in phrases(words, gap):
+        parts, current = [], []
+        for word in phrase:
+            text = ''.join(w['text'] for w in current + [word])
+            span = word['end'] - (current[0]['start'] if current else word['start'])
+            if current and (len(text) > max_chars or len(text) / max(span, 1e-3) > max_cps):
+                parts.append(current)
+                current = []
+            current.append(word)
+        parts.append(current)
+        cues.extend(parts)
+    return cues
+
+
+def caption_options(node, inputs):
+    """Cues from the transcript's words, a whole-source clip, and the placements to choose from."""
+    params, transcript = node['params'], inputs['transcript']
+    duration, fps = float(inputs['duration']), float(Fraction(str(params['output']['fps'])))
+    groups = caption_cues(transcript['words'], float(params['phrase_gap']), params['max_chars'], params['max_cps'])
+    captions = {}
+    for n, group in enumerate(groups):
+        following = groups[n + 1][0]['start'] if n + 1 < len(groups) else duration
+        captions[f'cue-{n + 1:02d}'] = {
+            'clip_id': 'all',
+            'start': round(group[0]['start'], 3),
+            'end': round(min(group[-1]['end'] + params['hold_seconds'], following - params['gap_seconds']), 3),
+            'text': ''.join(w['text'] for w in group),
+        }
+    font = params['font']
+    _ref(font, 'CAPTION_FONT')
+    plan = {
+        'schema': 'execution-plan/1',
+        **params['output'],
+        'sources': {params['source_id']: transcript['source']},
+        'clips': [
+            {
+                'id': 'all',
+                'source_id': params['source_id'],
+                'start': 0,
+                'end': round(math.floor(duration * fps) / fps, 4),
+                'gain_db': 0,
+            }
+        ],
+    }
+    style = {
+        'font': font,
+        'font_family': font_family(font['path']),
+        'font_size': params['font_size'],
+        'margin_v': params['placements'][0]['margin_v'],
+        'color_rgb': params['color_rgb'],
+    }
+    return {'captions': captions, 'plan': plan, 'caption_style': style, 'placements': params['placements']}
+
+
+# ---------------------------------------------------------------- document
+
+
+def document_assemble(node, inputs):
+    """A new Work document from a plan, optional captions and an optional chosen caption placement."""
+    style = inputs.get('caption_style')
+    if style is not None and inputs.get('placement'):
+        style = {**style, 'margin_v': inputs['placement'][0]['margin_v']}
+    document = {
+        'schema': 'work-document/1',
+        'plan': inputs['plan'],
+        'captions': inputs.get('captions') or {},
+        'caption_style': style,
+        'audio_tracks': {},
+        'style_bindings': {},
+        'notes': {},
+    }
+    return {
+        'document': document,
+        'clip_ids': sorted(c['id'] for c in document['plan']['clips']),
+        'caption_ids': sorted(document['captions']),
+        'audio_ids': [],
+    }
+
+
+NODES = {
+    'json-read': json_read,
+    'speech-options': speech_options,
+    'speech-cut': speech_cut,
+    'highlight-options': highlight_options,
+    'highlight-cut': highlight_cut,
+    'caption-options': caption_options,
+    'document-assemble': document_assemble,
+}
+EFFECTS = {'json-read': 'read', **{op: 'run-dir' for op in NODES if op != 'json-read'}}

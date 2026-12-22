@@ -43,10 +43,18 @@ PRODUCE = frozenset(
         'timeline-patch',
         'timeline-revise',
         'edit-propose',
+        'speech-plan-compile',
+        # runtime/plan_material.py: pure functions of their params and inputs
+        'speech-options',
+        'speech-cut',
+        'highlight-options',
+        'highlight-cut',
+        'caption-options',
+        'document-assemble',
     }
 )
 OBSERVE = frozenset({'source-snapshot'})
-DECIDE = frozenset({'locate', 'choose', 'resolve-scenario'})
+DECIDE = frozenset({'locate', 'choose', 'resolve-scenario', 'select'})
 _SHA = re.compile(r'^[0-9a-f]{64}$')
 
 

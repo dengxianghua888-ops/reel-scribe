@@ -375,15 +375,25 @@ def _a4_commit(inputs):
 
 
 def _a4_render(inputs):
+    """The render is bound to the committed version and, when the Work was read back, to its document."""
     render, video = inputs['render'], inputs['video']
     if not _ref_intact(video):
         return _check('a4.render-readback', 'contradiction', reason='rendered file changed or missing')
     ok = render.get('version') == inputs['committed_version'] and render.get('current_at_finish') is True
+    state = inputs.get('state')
+    detail = {}
+    if isinstance(state, dict) and 'document_sha256' in state:
+        detail = {
+            'bound_document_sha256': render.get('document_sha256'),
+            'expected_document_sha256': state['document_sha256'],
+        }
+        ok = ok and render.get('document_sha256') == state['document_sha256']
     return _check(
         'a4.render-readback',
         'verified' if ok else 'contradiction',
         bound_version=render.get('version'),
         expected_version=inputs['committed_version'],
+        **detail,
     )
 
 
@@ -486,10 +496,11 @@ def _a5_rows(kind, item, inputs, folder, tools, th):
     if kind == 'speech-cuts':
         norm = _norm(tools, inputs['document'])
         transcripts = inputs['transcripts']
-        rows = cc.cut_in_word(norm, transcripts, th) + cc.must_keep(norm, transcripts, item.get('must_keep', []), th)
-        return rows + cc.kept_text(
-            item.get('expected_text', ''), inputs.get('recognized_output'), inputs.get('recognized_source'), th
-        )
+        # what must stay: fixed in the check at planning time, or bound from the node that derived it
+        must_keep = item['must_keep'] if 'must_keep' in item else inputs.get('must_keep', [])
+        expected_text = item['expected_text'] if 'expected_text' in item else inputs.get('expected_text', '')
+        rows = cc.cut_in_word(norm, transcripts, th) + cc.must_keep(norm, transcripts, must_keep, th)
+        return rows + cc.kept_text(expected_text, inputs.get('recognized_output'), inputs.get('recognized_source'), th)
     if kind == 'highlight-coverage':
         return cc.highlight_coverage(inputs['segments'], inputs['peaks'], item['target_seconds'], th)
     if kind == 'cuts-on-beats':

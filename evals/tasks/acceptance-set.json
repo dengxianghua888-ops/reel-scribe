@@ -1,12 +1,11 @@
 {
  "schema": "vertical-tasks/1",
  "version": 1,
- "about": "Roadmap batch 5 (M4.5) synthetic end-to-end task set: talk cleanup, local revision, fast path, highlights and captions, each answered by a program. Run with scripts/run_acceptance_tasks.py; every task three times, pass@3 and pass^3. Negative tasks give the scripted procedure a known mistake and pass only when the report says FAILED with the named check. The agent is scripted; nothing here measures a model.",
+ "about": "Roadmap batch 5 (M4.5) synthetic end-to-end task set: talk cleanup, local revision, fast path, highlights and captions, each answered by a program. Run with scripts/run_acceptance_tasks.py; every task three times, pass@3 and pass^3. Every task compiles from a template (talk cleanup, highlights and captions since batch 6). Negative tasks give the scripted agent a known wrong pick and pass only when the report says FAILED with the named check. The agent is scripted; nothing here measures a model.",
  "tasks": [
   {
    "id": "S01",
    "suite": "talk-cleanup",
-   "procedure": "talk-cleanup",
    "profile": "produce",
    "utterance": "把这段口播精剪一下：去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。",
    "work": false,
@@ -15,7 +14,18 @@
     "transcript.json"
    ],
    "attachments": [],
-   "answers": {},
+   "answers": {
+    "select": {
+     "ids": [
+      "p1",
+      "p4",
+      "p5",
+      "p7",
+      "p8",
+      "p10"
+     ]
+    }
+   },
    "expect": {
     "status": "PROGRAM_ACCEPTANCE_PASSED"
    },
@@ -27,7 +37,6 @@
   {
    "id": "S02",
    "suite": "talk-cleanup",
-   "procedure": "talk-cleanup",
    "profile": "produce",
    "negative": true,
    "utterance": "把这段口播精剪一下：去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。",
@@ -38,9 +47,17 @@
    ],
    "attachments": [],
    "answers": {
+    "select": {
+     "ids": [
+      "p1",
+      "p4",
+      "p7",
+      "p8",
+      "p10"
+     ]
+    },
     "fault": {
-     "drop_phrase": 2,
-     "what": "选段时漏掉了规则要保留的第三句"
+     "what": "选句时漏掉了规则要保留的第三句（p5）"
     }
    },
    "expect": {
@@ -226,7 +243,6 @@
   {
    "id": "H01",
    "suite": "highlights",
-   "procedure": "highlights",
    "profile": "produce",
    "utterance": "从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。",
    "work": false,
@@ -234,7 +250,16 @@
     "match.mkv"
    ],
    "attachments": [],
-   "answers": {},
+   "answers": {
+    "select": {
+     "ids": [
+      "e1",
+      "e2",
+      "e3",
+      "e4"
+     ]
+    }
+   },
    "params": {
     "target_seconds": 12
    },
@@ -254,7 +279,6 @@
   {
    "id": "H02",
    "suite": "highlights",
-   "procedure": "highlights",
    "profile": "produce",
    "negative": true,
    "utterance": "从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。",
@@ -264,10 +288,15 @@
    ],
    "attachments": [],
    "answers": {
+    "select": {
+     "ids": [
+      "e1",
+      "e2",
+      "e4"
+     ]
+    },
     "fault": {
-     "event": 2,
-     "shift_seconds": 2.5,
-     "what": "第三处取段晚了 2.5 秒"
+     "what": "漏选了第三处高光（e3）"
     }
    },
    "params": {
@@ -290,7 +319,6 @@
   {
    "id": "C01",
    "suite": "captions",
-   "procedure": "captions",
    "profile": "produce",
    "utterance": "给这个视频按逐字稿加字幕，不要挡住顶部标题。",
    "work": false,
@@ -298,13 +326,20 @@
     "talk.mkv",
     "transcript.json"
    ],
-   "attachments": [],
+   "attachments": [
+    "caption-font"
+   ],
    "answers": {
-    "resolve-scenario": "raven-speech-edit"
+    "resolve-scenario": "raven-speech-edit",
+    "select": {
+     "ids": [
+      "bottom"
+     ]
+    }
    },
    "expect": {
     "status": "PROGRAM_ACCEPTANCE_PASSED",
-    "judgments": 1
+    "judgments": 2
    },
    "answer": {
     "caption_text": true
@@ -313,7 +348,6 @@
   {
    "id": "C02",
    "suite": "captions",
-   "procedure": "captions",
    "profile": "produce",
    "negative": true,
    "utterance": "给这个视频按逐字稿加字幕，不要挡住顶部标题。",
@@ -322,17 +356,23 @@
     "talk.mkv",
     "transcript.json"
    ],
-   "attachments": [],
+   "attachments": [
+    "caption-font"
+   ],
    "answers": {
     "resolve-scenario": "raven-speech-edit",
+    "select": {
+     "ids": [
+      "top"
+     ]
+    },
     "fault": {
-     "margin_v": 140,
      "what": "字幕放到了画面顶部"
     }
    },
    "expect": {
     "status": "FAILED",
-    "judgments": 1
+    "judgments": 2
    },
    "answer": {
     "failed_checks": [

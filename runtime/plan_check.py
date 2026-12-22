@@ -75,7 +75,16 @@ INTERNAL = {
     'choose': 'read',
     'locate': 'read',
     'resolve-scenario': 'read',
+    'select': 'read',
     'source-snapshot': 'read',
+    # runtime/plan_material.py: material -> options, chosen options -> document (batch 6 templates)
+    'json-read': 'read',
+    'speech-options': 'run-dir',
+    'speech-cut': 'run-dir',
+    'highlight-options': 'run-dir',
+    'highlight-cut': 'run-dir',
+    'caption-options': 'run-dir',
+    'document-assemble': 'run-dir',
 }
 PAID_CONFIRMATION = 'cf.paid-generation'
 _REF = re.compile(r'^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$')

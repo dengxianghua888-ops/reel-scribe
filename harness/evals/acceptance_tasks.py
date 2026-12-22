@@ -16,11 +16,12 @@ captions        the talk's known words and times              cue text equals th
                                                               the words, layout clear of the title
 ==============  ===========================================  =========================================
 
-Template tasks (local revision, fast path) compile from the batch-3 templates. Talk cleanup,
-highlights and captions have no template until batch 6: for them a scripted procedure reads the
-material the way an agent would and writes a ``plan-graph/1`` itself, which then goes through the
-same six static checks, executor, gates (A2–A5), report, reply and A6 as a template plan. Negative
-tasks give the procedure a known mistake and pass only when the report says the work failed.
+Every task compiles from a template (``harness/plan/compile.py``): local revision and fast path
+since batch 3, talk cleanup, highlights and captions since batch 6. In those three a mechanical node
+lists what the material offers, one ``select`` judgment picks, and another node builds the new Work
+from the pick; before batch 6 a scripted procedure here wrote those plans. Negative tasks give the
+scripted agent a known wrong pick and pass only when the report says the work failed on the named
+check.
 
 Everything is synthetic and the agent is scripted: this measures the program around a model, not a
 model, and not how any output looks or sounds. No TTS or ASR is available here, so the talk is a
@@ -28,14 +29,12 @@ generated speech-like signal with exact word times and kept text is checked by w
 re-recognition.
 """
 
-import copy
 import json
 import math
 from pathlib import Path
 
 from harness import runtime_bridge
 from harness.evals import a5_fixture, vertical, vertical_fixtures
-from harness.plan.compile import Builder, _in, _out
 
 TASKS = Path(__file__).resolve().parents[2] / "evals" / "tasks" / "acceptance-set.json"
 TASKS_SCHEMA = vertical.TASKS_SCHEMA
@@ -54,11 +53,6 @@ MATCH_EVENTS = (
 BURST_SECONDS, FLASH_DELAY, FLASH_FRAMES = 1.2, 0.2, 2
 CROWD_DBFS, BURST_DBFS = -40.0, -14.0
 PATTERN_SECONDS, TONE_HZ, TONE_PEAK = 8.0, 440, 0.1
-
-# Scripted agent knowledge: words it treats as fillers, the gap that separates phrases.
-FILLERS = ("嗯", "啊", "呃", "那个", "就是")
-PHRASE_GAP = 0.18
-TITLE = {"x": 0, "y": 0, "width": 320, "height": 40}
 
 
 # ---------------------------------------------------------------- fixtures
@@ -247,7 +241,8 @@ def build(folder, tools=None):
     build_match(tools, media / "match.mkv", scratch)
     build_pattern(tools, media / "pattern.mkv")
     scratch.rmdir()
-    refs = {**talk["media"], "transcript.json": talk["transcript"]}
+    # the caption font goes in as an attachment, under a fixed name whatever font the machine has
+    refs = {**talk["media"], "transcript.json": talk["transcript"], "caption-font": talk["font"]}
     refs.update({p.name: {"path": str(p), "sha256": rt.sha256(p)} for p in sorted(media.iterdir())})
     table = shot_table(talk["script_data"])
     document = talk_work_document(talk, table)
@@ -290,459 +285,6 @@ def build(folder, tools=None):
 
 def _talk(fixture):
     return a5_fixture.load(fixture["talk_folder"])
-
-
-# ---------------------------------------------------------------- scripted agent: reading material
-
-
-def phrases(words):
-    """Split the transcript where the silence between words is at least ``PHRASE_GAP``."""
-    groups, current = [], []
-    for word in words:
-        if current and word["start"] - current[-1]["end"] >= PHRASE_GAP:
-            groups.append(current)
-            current = []
-        current.append(word)
-    return groups + ([current] if current else [])
-
-
-def cleanup_selection(words):
-    """The stated rule: drop fillers; of phrases that start alike, keep only the last (complete) one."""
-    spoken = [p for p in phrases(words) if not all(w["text"] in FILLERS for w in p)]
-    keep = []
-    for n, phrase in enumerate(spoken):
-        following = spoken[n + 1] if n + 1 < len(spoken) else None
-        if following is not None and following[0]["text"] == phrase[0]["text"]:
-            continue  # an earlier take of the next phrase
-        keep.append(phrase)
-    return keep
-
-
-def _segments(words, keep, duration, fps=FPS, pad=0.12, margin=0.08):
-    """Frame-aligned spans around each kept phrase that never reach a neighbouring word."""
-    index = {w["id"]: i for i, w in enumerate(words)}
-    spans = []
-    for phrase in keep:
-        first, last = index[phrase[0]["id"]], index[phrase[-1]["id"]]
-        before = words[first - 1]["end"] if first else 0.0
-        after = words[last + 1]["start"] if last + 1 < len(words) else duration
-        a = round(max(before + 0.03, phrase[0]["start"] - min(pad, phrase[0]["start"] - before - 0.03)), 3)
-        frames = math.ceil((phrase[-1]["end"] + min(pad, after - phrase[-1]["end"] - margin) - a) * fps)
-        spans.append((a, round(a + frames / fps, 4)))
-    return spans
-
-
-def signal_events(scan, *, flash_luma=180.0, loud_dbfs=-26.0, merge=1.0):
-    """Candidate peaks from a ``media-signal-scan``: white frames and loud windows, merged by time."""
-    flashes = [r["time"] for r in scan["video"]["frames"] if r["mean_luma"] >= flash_luma]
-    windows = scan["audio"]["windows"]
-    loud, run = [], []
-    for w in windows + [None]:
-        if w is not None and w["rms_dbfs"] is not None and w["rms_dbfs"] >= loud_dbfs:
-            run.append(w)
-        elif run:
-            top = max(run, key=lambda x: x["rms_dbfs"])
-            loud.append(round((top["start"] + top["end"]) / 2, 3))
-            run = []
-    times = sorted(set(round(t, 3) for t in flashes) | set(loud))
-    clusters = []
-    for t in times:
-        if clusters and t - clusters[-1][-1] <= merge:
-            clusters[-1].append(t)
-        else:
-            clusters.append([t])
-    return [{"first": c[0], "last": c[-1], "candidates": c} for c in clusters]
-
-
-# ---------------------------------------------------------------- plans written by the procedures
-
-
-def _envelope(bridge, spec, trace_id, profile, procedure, nodes, assumptions):
-    return {
-        "schema": "plan-graph/1",
-        "trace_id": trace_id,
-        "task_spec_sha256": bridge.rt.fingerprint(spec),
-        "template": "procedure/" + procedure,
-        "delivery_mode": spec["delivery_mode"],
-        "acceptance_profile": profile["id"],
-        "frozen_targets": {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []},
-        "frozen_notes": [],
-        "budget": spec.get("budget"),
-        "confirmations": [],
-        "assumptions": assumptions,
-        "downgrades": [],
-        "base": None,
-        "nodes": nodes,
-    }
-
-
-def _new_work(b, folder, document, content, values, thresholds, *, evidence=(), intent=None):
-    """snapshot → (evidence) → init a new Work → render → read back → A2, A3, A5, A4."""
-    store = folder.parent / "work" / "work.sqlite"
-    store.parent.mkdir(parents=True, exist_ok=True)
-    writes = {
-        "clip_ids": sorted(c["id"] for c in document["plan"]["clips"]),
-        "caption_ids": sorted(document["captions"]),
-        "audio_ids": sorted(document["audio_tracks"]),
-        "tracks": [],
-    }
-    b.add(
-        "init",
-        "work-version",
-        "commit",
-        writes=writes,
-        after=list(evidence) or None,
-        intent=intent,
-        params={
-            "action": "init",
-            "store": str(store),
-            "work_id": "procedure",
-            "document": document,
-            "message": "agent edit",
-            "author": "agent",
-        },
-        outputs={"state": _out("result", "work-state"), "version": _out("result.version", "work-version")},
-    )
-    b.add(
-        "render_head",
-        "work-render",
-        "mechanical",
-        role="deliverable",
-        params={"store": str(store)},
-        intent=intent,
-        inputs={"expected_version": _in("init.version", "work-version")},
-        outputs={"video": _out("result.video", "media-ref"), "render": _out("result", "json")},
-    )
-    b.add(
-        "readback",
-        "work-version",
-        "mechanical",
-        params={"action": "read", "store": str(store)},
-        after=["init"],
-        outputs={"state": _out("result", "work-state"), "document": _out("result.document", "work-document")},
-    )
-    b.gate(
-        "gate_tech",
-        "A2",
-        [{"kind": "work-render"}],
-        inputs={"video": _in("render_head.video", "media-ref"), "document": _in("readback.document", "work-document")},
-        covers=["render_head"],
-        thresholds=thresholds,
-    )
-    b.gate(
-        "gate_constraints",
-        "A3",
-        [{"kind": "sources-unchanged"}],
-        inputs={"snapshot": _in("snapshot.snapshot", "json")},
-        covers=["init", "render_head"],
-        after=["render_head"],
-    )
-    b.gate(
-        "gate_content",
-        "A5",
-        content,
-        values=values,
-        thresholds=thresholds,
-        covers=["init", "render_head"],
-        inputs={"document": _in("readback.document", "work-document"), "video": _in("render_head.video", "media-ref")},
-    )
-    b.gate(
-        "gate_readback",
-        "A4",
-        [{"kind": "commit-readback"}, {"kind": "render-readback"}],
-        values={"candidate_document": document},
-        inputs={
-            "state": _in("readback.state", "work-state"),
-            "committed_version": _in("init.version", "work-version"),
-            "render": _in("render_head.render", "json"),
-            "video": _in("render_head.video", "media-ref"),
-        },
-        covers=["init", "render_head"],
-    )
-    return store
-
-
-def _intent_id(spec):
-    return next((i["id"] for i in spec["intents"] if i.get("kind") == "scenario"), spec["intents"][0]["id"])
-
-
-def plan_talk_cleanup(task, spec, *, fixture, agent, folder, trace_id, profile, **_):
-    bridge = runtime_bridge.load()
-    talk = _talk(fixture)
-    transcript = copy.deepcopy(talk["transcript_data"])
-    words = transcript["words"]
-    keep = cleanup_selection(words)
-    # what the rule says stays, one item per phrase, fixed before any choice is made
-    must_keep = [{"id": f"rule-{n + 1}", "word_ids": [w["id"] for w in p]} for n, p in enumerate(keep)]
-    fault = (task.get("answers") or {}).get("fault") or {}
-    chosen = [p for n, p in enumerate(keep) if n != fault.get("drop_phrase")]
-    agent.calls.append({"op": "read-transcript", "node": "planning"})
-    duration = talk["script_data"]["duration"]
-    spans = _segments(words, chosen, duration)
-    ref = fixture["media"]["transcript.json"]
-    segments = [
-        {
-            "id": f"k{n + 1}",
-            "word_ids": [w["id"] for w in p],
-            "start": a,
-            "end": b_,
-            "gain_db": 0,
-            "boundary_evidence": {"method": "alignment-review", "artifact": ref},
-        }
-        for n, (p, (a, b_)) in enumerate(zip(chosen, spans, strict=True))
-    ]
-    w, h = SIZE
-    output = {"fps": str(FPS), "width": w, "height": h, "fit": "contain"}
-    document = {
-        "schema": "work-document/1",
-        "plan": {
-            "schema": "execution-plan/1",
-            **output,
-            "sources": {"speech": transcript["source"]},
-            "clips": [
-                {"id": s["id"], "source_id": "speech", "start": s["start"], "end": s["end"], "gain_db": 0}
-                for s in segments
-            ],
-        },
-        "captions": {},
-        "caption_style": None,
-        "audio_tracks": {},
-        "style_bindings": {},
-        "notes": {},
-    }
-    b = Builder(bridge)
-    intent = _intent_id(spec)
-    b.add(
-        "snapshot",
-        "source-snapshot",
-        "mechanical",
-        params={"sources": [transcript["source"], ref]},
-        outputs={"snapshot": _out("result", "json")},
-    )
-    b.add(
-        "transcript",
-        "transcript-import",
-        "mechanical",
-        params={"transcript": transcript},
-        outputs={"revision": _out("result.revision", "text")},
-    )
-    b.add(
-        "compile",
-        "speech-plan-compile",
-        "mechanical",
-        intent=intent,
-        params={
-            "transcript": transcript,
-            "output": output,
-            "segments": segments,
-            "protected_word_ids": [w_ for s in segments for w_ in s["word_ids"]],
-            "allow_reorder": False,
-        },
-        inputs={"expected_revision": _in("transcript.revision", "text")},
-        outputs={
-            "plan": _out("artifact-json:execution-plan.json", "execution-plan"),
-            "decisions": _out("artifact-json:speech-decisions.json", "json"),
-        },
-    )
-    kept_text = "".join(w_["text"] for p in keep for w_ in p)
-    content = [
-        {"kind": "speech-cuts", "must_keep": must_keep, "expected_text": kept_text},
-        {"kind": "picture-defects"},
-        {"kind": "sound-defects"},
-    ]
-    _new_work(
-        b,
-        folder,
-        document,
-        content,
-        {"transcripts": {"speech": transcript}},
-        profile["thresholds"],
-        evidence=["compile"],
-        intent=intent,
-    )
-    assumptions = [
-        {"field": "phrases", "value": PHRASE_GAP, "why": "停顿不短于这个秒数就当作两句之间"},
-        {"field": "fillers", "value": list(FILLERS), "why": "按常见语气词表删除"},
-        {
-            "field": "takes",
-            "value": "开头相同的相邻句视为同一句的多次说法，保留最后一次",
-            "why": "原话：同一句说了几遍的只留最后一次完整的",
-        },
-    ]
-    return _envelope(bridge, spec, trace_id, profile, "talk-cleanup", b.nodes, assumptions)
-
-
-def plan_highlights(task, spec, *, fixture, agent, folder, trace_id, profile, tools, **_):
-    bridge = runtime_bridge.load()
-    rt = bridge.rt
-    source = fixture["media"]["match.mkv"]
-    scan = rt.run(
-        {
-            "operation": "media-signal-scan",
-            "source": source,
-            "start": 0,
-            "end": MATCH_SECONDS,
-            "max_rows": 100000,
-            "video": {"width": 32, "height": 18, "delta_threshold": 40},
-            "audio": {"sample_rate": 16000, "window_samples": 1600, "rms_threshold_db": -26},
-        },
-        folder / "scan",
-        tools,
-    )
-    if scan["status"] != "SUCCEEDED":
-        raise RuntimeError("HIGHLIGHT_SCAN_FAILED: " + str(scan.get("error")))
-    agent.calls.append({"op": "read-signals", "node": "planning"})
-    events = signal_events(scan["result"])
-    target = float(task["params"]["target_seconds"])
-    each = target / max(1, len(events))
-    fault = (task.get("answers") or {}).get("fault") or {}
-    spans = []
-    for n, event in enumerate(events):
-        a = event["first"] - 1.0 + (fault.get("shift_seconds", 0) if n == fault.get("event") else 0)
-        a = min(max(0.0, round(a * FPS) / FPS), MATCH_SECONDS - each)
-        spans.append((round(a, 4), round(a + round(each * FPS) / FPS, 4)))
-    w, h = SIZE
-    document = {
-        "schema": "work-document/1",
-        "plan": {
-            "schema": "execution-plan/1",
-            "fps": str(FPS),
-            "width": w,
-            "height": h,
-            "fit": "contain",
-            "sources": {"match": source},
-            "clips": [
-                {"id": f"h{n + 1}", "source_id": "match", "start": a, "end": b_, "gain_db": 0}
-                for n, (a, b_) in enumerate(spans)
-            ],
-        },
-        "captions": {},
-        "caption_style": None,
-        "audio_tracks": {},
-        "style_bindings": {},
-        "notes": {},
-    }
-    b = Builder(bridge)
-    intent = _intent_id(spec)
-    b.add(
-        "snapshot",
-        "source-snapshot",
-        "mechanical",
-        params={"sources": [source]},
-        outputs={"snapshot": _out("result", "json")},
-    )
-    peaks = [t for e in events for t in e["candidates"]]
-    content = [
-        {"kind": "highlight-coverage", "target_seconds": target},
-        {"kind": "picture-defects"},
-        {"kind": "sound-defects"},
-    ]
-    _new_work(
-        b,
-        folder,
-        document,
-        content,
-        {"segments": [list(s) for s in spans], "peaks": peaks},
-        profile["thresholds"],
-        intent=intent,
-    )
-    assumptions = [
-        {
-            "field": "peaks",
-            "value": {"white_luma": 180, "loud_dbfs": -26},
-            "why": "高光按测得的闪白与响度峰值选，不判断精彩程度",
-        },
-        {"field": "window", "value": "峰前 1 秒起，每段等长，总长按原话", "why": "原话只给了总时长"},
-    ]
-    return _envelope(bridge, spec, trace_id, profile, "highlights", b.nodes, assumptions)
-
-
-def caption_cues(words, *, max_chars=16, max_cps=9.0):
-    """One cue per phrase; a phrase too long to read is split at a word boundary."""
-    cues = []
-    for phrase in phrases(words):
-        parts, current = [], []
-        for word in phrase:
-            text = "".join(w["text"] for w in current + [word])
-            span = word["end"] - (current[0]["start"] if current else word["start"])
-            if current and (len(text) > max_chars or len(text) / max(span, 1e-3) > max_cps):
-                parts.append(current)
-                current = []
-            current.append(word)
-        parts.append(current)
-        cues.extend(parts)
-    return cues
-
-
-def plan_captions(task, spec, *, fixture, agent, folder, trace_id, profile, **_):
-    bridge = runtime_bridge.load()
-    talk = _talk(fixture)
-    words = talk["transcript_data"]["words"]
-    duration = talk["script_data"]["duration"]
-    agent.calls.append({"op": "read-transcript", "node": "planning"})
-    fault = (task.get("answers") or {}).get("fault") or {}
-    groups = caption_cues(words)
-    captions = {}
-    for n, group in enumerate(groups):
-        start, end = group[0]["start"], group[-1]["end"]
-        nxt = groups[n + 1][0]["start"] if n + 1 < len(groups) else duration
-        captions[f"cue-{n + 1:02d}"] = {
-            "clip_id": "all",
-            "start": round(start, 3),
-            "end": round(min(end + 0.25, nxt - 0.04), 3),
-            "text": "".join(w["text"] for w in group),
-        }
-    w, h = SIZE
-    frames = math.floor(duration * FPS)
-    document = {
-        "schema": "work-document/1",
-        "plan": {
-            "schema": "execution-plan/1",
-            "fps": str(FPS),
-            "width": w,
-            "height": h,
-            "fit": "contain",
-            "sources": {"talk": talk["media"]["talk.mkv"]},
-            "clips": [{"id": "all", "source_id": "talk", "start": 0, "end": round(frames / FPS, 4), "gain_db": 0}],
-        },
-        "captions": captions,
-        "caption_style": {
-            "font": talk["font"],
-            "font_family": FONT_FAMILY,
-            "font_size": 18,
-            "margin_v": fault.get("margin_v", 16),
-            "color_rgb": "FFFFFF",
-        },
-        "audio_tracks": {},
-        "style_bindings": {},
-        "notes": {},
-    }
-    b = Builder(bridge)
-    intent = _intent_id(spec)
-    b.add(
-        "snapshot",
-        "source-snapshot",
-        "mechanical",
-        params={"sources": [talk["media"]["talk.mkv"], talk["font"]]},
-        outputs={"snapshot": _out("result", "json")},
-    )
-    content = [
-        {"kind": "caption-layout", "protected_regions": [{"id": "title", "rect": TITLE}]},
-        {"kind": "picture-defects"},
-    ]
-    _new_work(b, folder, document, content, {}, profile["thresholds"], intent=intent)
-    assumptions = [
-        {
-            "field": "cues",
-            "value": {"phrase_gap": PHRASE_GAP, "max_chars": 16, "max_cps": 9},
-            "why": "一屏一句：按停顿分句，过长再按词拆",
-        },
-        {"field": "title", "value": TITLE, "why": "原话：别压住画面上方的标题"},
-    ]
-    return _envelope(bridge, spec, trace_id, profile, "captions", b.nodes, assumptions)
-
-
-PLANNERS = {"talk-cleanup": plan_talk_cleanup, "highlights": plan_highlights, "captions": plan_captions}
 
 
 # ---------------------------------------------------------------- programmatic answers
@@ -908,10 +450,9 @@ def run(out, *, repeat=3, only=None, log=print, tasks_path=TASKS, executor=None)
         only=only,
         log=log,
         build=build,
-        planners=PLANNERS,
         answers=answers,
         trace_prefix="at",
         executor=executor,
-        evidence="synthetic material; scripted agent and scripted procedures; program gates "
+        evidence="synthetic material; scripted agent; program gates "
         "A0–A6 with A5 content checks; no TTS, ASR, viewing or listening",
     )
