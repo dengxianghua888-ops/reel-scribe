@@ -900,7 +900,7 @@ def _frame_answer(tools, fixture, frames, want):
 # ---------------------------------------------------------------- batch
 
 
-def run(out, *, repeat=3, only=None, log=print, tasks_path=TASKS):
+def run(out, *, repeat=3, only=None, log=print, tasks_path=TASKS, executor=None):
     return vertical.run_batch(
         vertical.load_tasks(tasks_path),
         out,
@@ -911,6 +911,7 @@ def run(out, *, repeat=3, only=None, log=print, tasks_path=TASKS):
         planners=PLANNERS,
         answers=answers,
         trace_prefix="at",
+        executor=executor,
         evidence="synthetic material; scripted agent and scripted procedures; program gates "
         "A0–A6 with A5 content checks; no TTS, ASR, viewing or listening",
     )

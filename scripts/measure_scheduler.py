@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Batch-6 release measurements for the scheduler (X4, reuse, resume, duplicate writes).
+
+Everything runs on the synthetic fixtures with the scripted agent: program behaviour only.
+
+- ``x4``: every task of the vertical slice (20) and the acceptance task set (12), ``--repeat`` times,
+  once with the serial executor and once with the scheduler (no memo index, so each attempt starts
+  cold; renders executed earlier in the same attempt may still be adopted). Reports pass^k per suite
+  and the summed wall time of the plan runs and of whole attempts.
+- ``reuse``: the local-revision tasks run twice against one memo index; the second run's share of
+  read-only producer nodes served by reuse (renders, edit proposals, timeline revisions), with gates,
+  observations, decisions and writes listed separately because they always run.
+- ``resume``: one local-revision task interrupted before and after every node, then resumed; each
+  attempt must pass with exactly one commit. ``--kill`` also kills a scheduler process with SIGKILL
+  at chosen nodes and resumes it in this process.
+
+    python3 scripts/measure_scheduler.py --out /tmp/b6 x4 reuse resume --kill commit preview
+"""
+
+import argparse
+from contextlib import closing
+import functools
+import json
+import os
+from pathlib import Path
+import signal
+import sqlite3
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from harness import runtime_bridge  # noqa: E402
+from harness.evals import acceptance_tasks, vertical, vertical_fixtures  # noqa: E402
+
+bridge = runtime_bridge.load()
+scheduler, memo_cache = bridge.scheduler, bridge.memo_cache
+PRODUCERS = ("produce", "render")
+
+
+def _plan_runs(out):
+    rows = []
+    for path in sorted(Path(out).glob("tasks/*/attempt-*/run/plan-run.json")):
+        rows.append(json.loads(path.read_text(encoding="utf-8")))
+    return rows
+
+
+def _suite_row(summary, out):
+    runs = _plan_runs(out)
+    return {
+        "suites": {
+            k: {"tasks": v["tasks"], "pass_k": v["pass_k"], f"pass^{summary['k']}": v[f"pass^{summary['k']}"]}
+            for k, v in summary["suites"].items()
+        },
+        "attempt_wall_seconds": round(sum(v["wall_seconds"] for v in summary["suites"].values()), 3),
+        "plan_wall_seconds": round(sum(r["wall_seconds"] for r in runs), 3),
+        "plan_wall_by_template": {
+            t: round(sum(r["wall_seconds"] for r in runs if r["template"] == t), 3)
+            for t in sorted({r["template"] for r in runs})
+        },
+        "replay_identical": all(t["replay_identical"] for t in summary["tasks"]),
+        "pictures_within_tolerance": all(t["picture_replay"]["within_tolerance"] for t in summary["tasks"]),
+        "fixture_unchanged": summary["fixture_unchanged_at_end"],
+        "reused": {
+            k: sum(r.get("counts", {}).get("reused", {}).get(k, 0) for r in runs)
+            for k in ("memo", "render", "recovered")
+        },
+    }
+
+
+def _scheduled(memo_path=None):
+    def factory(out, task, n):
+        memo = memo_cache.MemoIndex(memo_path) if memo_path else None
+        return functools.partial(scheduler.execute, memo=memo)
+
+    return factory
+
+
+def x4(out, repeat, log):
+    result = {}
+    tasks = vertical.load_tasks(ROOT / "evals" / "tasks" / "vertical-slice.json")
+    for name, run in (
+        ("vertical", lambda o, ex: vertical.run_batch(tasks, o, repeat=repeat, log=log, executor=ex)),
+        ("acceptance", lambda o, ex: acceptance_tasks.run(o, repeat=repeat, log=log, executor=ex)),
+    ):
+        arms = {}
+        for arm, executor in (("serial", None), ("scheduler", _scheduled())):
+            folder = out / "x4" / name / arm
+            log(f"== x4 {name} {arm}")
+            arms[arm] = _suite_row(run(folder, executor), folder)
+        s, p = arms["serial"], arms["scheduler"]
+        arms["drop"] = {
+            "plan_wall": round(1 - p["plan_wall_seconds"] / s["plan_wall_seconds"], 4),
+            "attempt_wall": round(1 - p["attempt_wall_seconds"] / s["attempt_wall_seconds"], 4),
+            "pass_k_not_lower": all(p["suites"][k]["pass_k"] >= s["suites"][k]["pass_k"] for k in s["suites"]),
+        }
+        result[name] = arms
+    serial = sum(result[n]["serial"]["plan_wall_seconds"] for n in result)
+    parallel = sum(result[n]["scheduler"]["plan_wall_seconds"] for n in result)
+    serial_attempts = sum(result[n]["serial"]["attempt_wall_seconds"] for n in result)
+    parallel_attempts = sum(result[n]["scheduler"]["attempt_wall_seconds"] for n in result)
+    result["total"] = {
+        "plan_wall_drop": round(1 - parallel / serial, 4),
+        "attempt_wall_drop": round(1 - parallel_attempts / serial_attempts, 4),
+        "pass_k_not_lower": all(result[n]["drop"]["pass_k_not_lower"] for n in ("vertical", "acceptance")),
+    }
+    return result
+
+
+def reuse(out, log):
+    tasks = vertical.load_tasks(ROOT / "evals" / "tasks" / "vertical-slice.json")
+    only = [t["id"] for t in tasks["tasks"] if t["suite"] == "local-revision"]
+    memo = out / "reuse" / "memo.sqlite"
+    rows = {}
+    for label in ("first", "rerun"):
+        folder = out / "reuse" / label
+        log(f"== reuse {label}")
+        summary = vertical.run_batch(tasks, folder, repeat=1, only=only, log=log, executor=_scheduled(memo))
+        classes = {}
+        for run in _plan_runs(folder):
+            plan = json.loads((Path(run["nodes"][0]["receipt"]["path"]).parents[2] / "plan.json").read_text())
+            nodes = {n["id"]: n for n in plan["nodes"]}
+            for record in run["nodes"]:
+                cls = memo_cache.policy(nodes[record["id"]])
+                row = classes.setdefault(cls, {"nodes": 0, "reused": 0})
+                row["nodes"] += 1
+                row["reused"] += bool(record.get("reuse") in ("memo", "render"))
+        produced = sum(classes.get(c, {}).get("nodes", 0) for c in PRODUCERS)
+        reused = sum(classes.get(c, {}).get("reused", 0) for c in PRODUCERS)
+        everything = sum(v["nodes"] for k, v in classes.items() if k != "write")
+        rows[label] = {
+            "passed": all(t["pass_k"] for t in summary["tasks"]),
+            "by_class": classes,
+            "producer_reuse": round(reused / produced, 4) if produced else None,
+            "reuse_over_all_read_only_nodes": round(reused / everything, 4) if everything else None,
+            "plan_wall_seconds": round(sum(r["wall_seconds"] for r in _plan_runs(folder)), 3),
+        }
+    rows["memo_entries"] = memo_cache.MemoIndex(memo).counts()
+    return rows
+
+
+def _history(folder):
+    with closing(sqlite3.connect(folder / "work" / "work.sqlite")) as db:
+        return [r[0] for r in db.execute("SELECT sequence FROM revisions ORDER BY sequence")]
+
+
+def _resume_executor(node_id, phase, judged):
+    def hook(current, when):
+        if current == node_id and when == phase:
+            raise scheduler.Interrupted(node_id)
+
+    def execute(plan, directory, tools, *, judge):
+        def counted(request):
+            judged.append(request["node_id"])
+            return judge(request)
+
+        counted.name = judge.name
+        try:
+            scheduler.execute(plan, directory, tools, judge=counted, interrupt=hook)
+        except scheduler.Interrupted:
+            pass
+        return scheduler.execute(plan, directory, tools, judge=counted, resume=True)
+
+    return execute
+
+
+KILL_CHILD = """
+import json, sys
+sys.path.insert(0, {root!r})
+from harness import runtime_bridge
+from harness.evals.vertical import ScriptedAgent
+bridge = runtime_bridge.load()
+plan = json.loads(open({plan!r}, encoding='utf-8').read())
+bridge.scheduler.execute(plan, {directory!r}, runtime_bridge.tools(), judge=ScriptedAgent(json.loads({answers!r})))
+"""
+
+
+def _kill_executor(node_id, task, judged, log):
+    def execute(plan, directory, tools, *, judge):
+        directory = Path(directory)
+        plan_file = directory.parent / "plan-for-child.json"
+        plan_file.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        child = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                KILL_CHILD.format(
+                    root=str(ROOT),
+                    plan=str(plan_file),
+                    directory=str(directory),
+                    answers=json.dumps(task.get("answers") or {}),
+                ),
+            ]
+        )
+        trace = directory / "trace.jsonl"
+        deadline = time.monotonic() + 300
+        killed = False
+        while time.monotonic() < deadline and child.poll() is None:
+            if trace.is_file() and any(
+                json.loads(line).get("event") == "node-started" and json.loads(line).get("node") == node_id
+                for line in trace.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ):
+                time.sleep(0.2)  # let the node get going before the kill
+                os.kill(child.pid, signal.SIGKILL)
+                killed = True
+                break
+            time.sleep(0.02)
+        child.wait()
+        log(f"   killed at {node_id}: {killed} (exit {child.returncode})")
+
+        def counted(request):
+            judged.append(request["node_id"])
+            return judge(request)
+
+        counted.name = judge.name
+        return scheduler.execute(plan, directory, tools, judge=counted, resume=True)
+
+    return execute
+
+
+def resume(out, log, task_id, kill_nodes):
+    tasks = vertical.load_tasks(ROOT / "evals" / "tasks" / "vertical-slice.json")
+    task = next(t for t in tasks["tasks"] if t["id"] == task_id)
+    tools = runtime_bridge.tools()
+    fixture = vertical_fixtures.build(out / "resume" / "fixture", tools)
+    plan_nodes = None
+    rows = []
+    probe = out / "resume" / "probe"
+    first = vertical.run_attempt(task, fixture, probe, tools, trace_id="probe", executor=scheduler.execute)
+    plan_nodes = [n["id"] for n in json.loads((probe / "run" / "plan.json").read_text())["nodes"]]
+    cases = [(n, p, "interrupt") for n in plan_nodes for p in ("before", "after")]
+    cases += [(n, "running", "sigkill") for n in kill_nodes]
+    for node_id, phase, how in cases:
+        judged = []
+        folder = out / "resume" / f"{how}-{node_id}-{phase}"
+        executor = (
+            _resume_executor(node_id, phase, judged)
+            if how == "interrupt"
+            else _kill_executor(node_id, task, judged, log)
+        )
+        attempt = vertical.run_attempt(task, fixture, folder, tools, trace_id=f"r-{node_id}-{phase}", executor=executor)
+        commits = len(_history(folder)) - 1
+        row = {
+            "node": node_id,
+            "phase": phase,
+            "how": how,
+            "passed": attempt["passed"],
+            "linkage": attempt["linkage"]["status"],
+            "commits": commits,
+            "judgments_asked_after_crash": len(judged),
+        }
+        rows.append(row)
+        log(f"{how} {node_id} {phase}: {'PASS' if row['passed'] else 'FAIL'} commits={commits}")
+    return {
+        "task": task_id,
+        "probe_passed": first["passed"],
+        "cases": rows,
+        "all_passed": all(r["passed"] and r["linkage"] == "passed" for r in rows),
+        "duplicate_writes": sum(max(0, r["commits"] - 1) for r in rows),
+        "fixture_unchanged": vertical_fixtures.unchanged(fixture)["ok"],
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", required=True, help="new folder for every run")
+    parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--task", default="L01", help="task for the resume sweep")
+    parser.add_argument("--kill", nargs="*", default=[], help="nodes at which to SIGKILL a scheduler process")
+    parser.add_argument("parts", nargs="+", choices=["x4", "reuse", "resume"])
+    args = parser.parse_args(argv)
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=False)
+
+    def log(line):
+        print(line, flush=True)
+
+    report = {"schema": "scheduler-measurements/1", "cpu_count": os.cpu_count(), "repeat": args.repeat}
+    if "x4" in args.parts:
+        report["x4"] = x4(out, args.repeat, log)
+    if "reuse" in args.parts:
+        report["reuse"] = reuse(out, log)
+    if "resume" in args.parts:
+        report["resume"] = resume(out, log, args.task, args.kill)
+    (out / "measurements.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({k: v for k, v in report.items() if k != "resume"}, ensure_ascii=False, indent=2))
+    if "resume" in report:
+        r = report["resume"]
+        print(json.dumps({k: r[k] for k in ("all_passed", "duplicate_writes", "fixture_unchanged")}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

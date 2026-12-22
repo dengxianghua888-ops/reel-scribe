@@ -365,6 +365,7 @@
     "runtime/process_core.py",
     "runtime/reference_transfer_ops.py",
     "runtime/reframe_ops.py",
+    "runtime/render_reuse.py",
     "runtime/requirements-analysis.txt",
     "runtime/result_preview_ops.py",
     "runtime/revision_impact.py",

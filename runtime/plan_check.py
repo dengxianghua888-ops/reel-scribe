@@ -539,3 +539,12 @@ def order(plan):
     if errors:
         raise ValueError(errors[0]['code'])
     return result
+
+
+def dependencies(plan):
+    """``{node id: set of node ids it waits for}`` of a checked plan (inputs, bound writes, ``after``)."""
+    errors = []
+    _, deps = _order(plan['nodes'], errors)
+    if errors:
+        raise ValueError(errors[0]['code'])
+    return deps

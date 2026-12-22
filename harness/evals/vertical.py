@@ -317,10 +317,20 @@ def _output_hashes(run, tools):
 
 
 def run_attempt(
-    task, fixture, folder, tools, *, trace_id, profile_ids=("fast-path", "local-revision"), planners=None, answers=None
+    task,
+    fixture,
+    folder,
+    tools,
+    *,
+    trace_id,
+    profile_ids=("fast-path", "local-revision"),
+    planners=None,
+    answers=None,
+    executor=None,
 ):
     """``planners`` maps a task's ``procedure`` to a function that writes its plan; ``answers`` adds
-    task-specific programmatic answer rows. Both default to the batch-3 templates and expectations."""
+    task-specific programmatic answer rows. Both default to the batch-3 templates and expectations.
+    ``executor(plan, directory, tools, judge=...)`` runs the plan; it defaults to the serial executor."""
     bridge = runtime_bridge.load()
     rt, acceptance = bridge.rt, bridge.acceptance
     folder = Path(folder).resolve()
@@ -408,7 +418,7 @@ def run_attempt(
     if plan is not None:
         plan_errors = bridge.plan_check.check(plan)
         if not plan_errors:
-            run = bridge.executor.execute(plan, folder / "run", tools, judge=agent)
+            run = (executor or bridge.executor.execute)(plan, folder / "run", tools, judge=agent)
     report = acceptance.build_report(
         task_id=task["id"],
         spec=spec,
@@ -525,6 +535,7 @@ def run_batch(
     answers=None,
     trace_prefix="vs",
     evidence=EVIDENCE,
+    executor=None,
 ):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -546,6 +557,7 @@ def run_batch(
                 trace_id=f"{trace_prefix}-{run_id}-{task['id']}-{n}",
                 planners=planners,
                 answers=answers,
+                executor=executor(out, task, n) if executor else None,
             )
             attempts.append(attempt)
             log(

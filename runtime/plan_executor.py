@@ -1,8 +1,8 @@
 """Serial executor for checked ``plan-graph/1`` plans (roadmap batch 3, the end-to-end vertical slice).
 
-Runs nodes one at a time in dependency order. It is the minimal executor the batch-6 scheduler
-replaces (parallel read-only nodes, resource classes, content-addressed cache, resume); everything
-here is deliberately single-threaded and uncached.
+Runs nodes one at a time in dependency order, single-threaded and uncached. The batch-6 scheduler
+(``scheduler.py``) runs the same node runner in parallel with resource classes, reuse and resume;
+this executor stays as its baseline for the X4 wall-clock comparison.
 
 - runtime operations run through ``editing_runtime.run`` and keep their own receipts;
 - executor nodes (``edit-propose``, ``source-snapshot``, judgment and gate nodes) write an
@@ -18,6 +18,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import threading
 import time
 from fractions import Fraction
 from pathlib import Path
@@ -38,8 +39,13 @@ class Trace:
 
     def __init__(self, path, trace_id):
         self.path, self.trace_id, self.seq, self.start = Path(path), trace_id, 0, time.monotonic()
+        self.lock = threading.Lock()  # the batch-6 scheduler emits from worker threads
 
     def emit(self, event, **fields):
+        with self.lock:
+            return self._emit(event, fields)
+
+    def _emit(self, event, fields):
         self.seq += 1
         row = {
             'trace_id': self.trace_id,
@@ -408,6 +414,15 @@ def execute(plan, directory, tools, *, judge, gates=None):
     return run
 
 
+def runtime_request(node, outputs, plan):
+    """The request a runtime-operation node sends: its params and bound inputs, writes checked against frozen targets."""
+    inputs = _resolve(node, outputs)
+    writes = _bind_writes(node, outputs)
+    if writes is not None and frozen_violations(writes, plan['frozen_targets']):
+        raise NodeFailed('PLAN_FROZEN_TARGET_WRITTEN: ' + json.dumps(frozen_violations(writes, plan['frozen_targets'])))
+    return {'operation': node['op'], **copy.deepcopy(node.get('params') or {}), **inputs}
+
+
 def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgments):
     started = time.monotonic()
     started_at = rt._utc_now()
@@ -416,13 +431,7 @@ def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgmen
     if node['op'] not in plan_check.INTERNAL:
         record['runtime_operation'] = True
         try:
-            inputs = _resolve(node, outputs)
-            writes = _bind_writes(node, outputs)
-            if writes is not None and frozen_violations(writes, plan['frozen_targets']):
-                raise NodeFailed(
-                    'PLAN_FROZEN_TARGET_WRITTEN: ' + json.dumps(frozen_violations(writes, plan['frozen_targets']))
-                )
-            request = {'operation': node['op'], **copy.deepcopy(node.get('params') or {}), **inputs}
+            request = runtime_request(node, outputs, plan)
         except (NodeFailed, KeyError) as exc:
             return {
                 **record,

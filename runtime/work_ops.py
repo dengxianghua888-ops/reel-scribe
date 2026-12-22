@@ -1258,14 +1258,19 @@ def work_render(request, directory, tools):
         document = bundle['document']
     else:
         document = state['document']
-    rendered = render_document(
-        document,
-        directory,
-        tools,
-        work_version=state['version'],
-        audio_backend=request.get('audio_backend'),
-        source_consumption=request.get('source_consumption'),
-    )
+    # A verified donor render of the same document is copied instead of rendered again (render_reuse.py).
+    from render_reuse import obtain as reuse_render
+
+    rendered = reuse_render(document, request, directory, tools, work_version=state['version'])
+    if rendered is None:
+        rendered = render_document(
+            document,
+            directory,
+            tools,
+            work_version=state['version'],
+            audio_backend=request.get('audio_backend'),
+            source_consumption=request.get('source_consumption'),
+        )
     if preview:
         source(request['preview_candidate'])
     db = connect(request['store'])
@@ -1295,6 +1300,8 @@ def work_render(request, directory, tools):
     }
     if 'timeline_reuse' in rendered:
         result['timeline_reuse'] = rendered['timeline_reuse']
+    if 'render_reuse' in rendered:
+        result['render_reuse'] = rendered['render_reuse']
     if 'color_check' in rendered:
         result['color_check'] = rendered['color_check']
     if 'texture' in rendered:

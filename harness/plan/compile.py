@@ -463,8 +463,9 @@ def _work_tail(b, store, spec, writes, frozen, thresholds, changed_nodes, intent
             values=values,
             covers=changed_nodes + ["propose", "revise", "preview"],
             thresholds=thresholds,
-            after=["gate_constraints"],
         )
+        # A3 and A5 read the same two renders and nothing of each other: the scheduler runs them side by
+        # side (batch 6); the commit waits for both.
         before_commit.append("gate_content")
     b.add(
         "commit",
