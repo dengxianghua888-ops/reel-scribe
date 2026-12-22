@@ -69,10 +69,11 @@ def spans(folder):
 @needs_analysis
 def test_a_scheduled_local_revision_matches_the_serial_run_and_overlaps_independent_nodes(fixture, tmp_path):
     tools = runtime_bridge.tools()
-    serial = vertical.run_attempt(task("L01"), fixture, tmp_path / "serial", tools, trace_id="t-serial")
-    parallel = vertical.run_attempt(
-        task("L01"), fixture, tmp_path / "parallel", tools, trace_id="t-parallel", executor=scheduler.execute
+    serial = vertical.run_attempt(
+        task("L01"), fixture, tmp_path / "serial", tools, trace_id="t-serial", executor=bridge.executor.execute
     )
+    # the default executor is the scheduler
+    parallel = vertical.run_attempt(task("L01"), fixture, tmp_path / "parallel", tools, trace_id="t-parallel")
     assert serial["passed"] and parallel["passed"], (serial, parallel)
     # Same plan, answers, verdicts, committed document and decoded outputs.
     assert parallel["replay_digest"] == serial["replay_digest"]

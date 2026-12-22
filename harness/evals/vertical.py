@@ -328,7 +328,8 @@ def run_attempt(
     executor=None,
 ):
     """``answers`` adds task-specific programmatic answer rows (default: the batch-3 expectations).
-    ``executor(plan, directory, tools, judge=...)`` runs the plan; it defaults to the serial executor.
+    ``executor(plan, directory, tools, judge=...)`` runs the plan; it defaults to the scheduler
+    (since X4, batch 6); ``bridge.executor.execute`` is the serial one, kept as the comparison.
     A template that makes a new Work puts it at ``<folder>/work/work.sqlite``."""
     bridge = runtime_bridge.load()
     rt, acceptance = bridge.rt, bridge.acceptance
@@ -406,7 +407,7 @@ def run_attempt(
     if plan is not None:
         plan_errors = bridge.plan_check.check(plan)
         if not plan_errors:
-            run = (executor or bridge.executor.execute)(plan, folder / "run", tools, judge=agent)
+            run = (executor or bridge.scheduler.execute)(plan, folder / "run", tools, judge=agent)
     report = acceptance.build_report(
         task_id=task["id"],
         spec=spec,

@@ -7,7 +7,7 @@ Everything runs on the synthetic fixtures with the scripted agent: program behav
   once with the serial executor and once with the scheduler (no memo index, so each attempt starts
   cold; renders executed earlier in the same attempt may still be adopted), and one attempt per task with
   the scheduler but no render adoption. Reports pass^k per suite and the summed wall time of the plan
-  runs and of whole attempts.
+  runs and of whole attempts, and the drop per kind of task with a 95% interval over tasks.
 - ``reuse``: each local-revision task runs twice on one fixture against one memo index; the second
   run's share of read-only producer nodes served by reuse (renders, edit proposals, timeline
   revisions), with gates, observations, decisions and writes listed separately because they always
@@ -31,8 +31,10 @@ import functools
 import json
 import os
 from pathlib import Path
+import random
 import signal
 import sqlite3
+import statistics
 import subprocess
 import sys
 import time
@@ -86,6 +88,47 @@ def _scheduled(memo_path=None, reuse_renders=True):
     return factory
 
 
+KINDS = {
+    "local-revision": "revises-a-work",
+    "fast-path/timeline-patch": "revises-a-work",
+    "speech-cleanup": "makes-a-new-work",
+    "highlights": "makes-a-new-work",
+    "captions": "makes-a-new-work",
+}
+
+
+def task_drops(folder, resamples=10000, seed=2026):
+    """Plan wall drop over tasks, overall and by kind, with a 95% interval that resamples whole tasks.
+
+    ``folder`` holds ``<suite>/<arm>/tasks/<id>/attempt-<n>``; a task's wall is the mean of its attempts.
+    """
+    walls, kinds = {}, {}
+    for path in sorted(Path(folder).glob("*/*/tasks/*/attempt-*/run/plan-run.json")):
+        suite, arm, task_id = path.parts[-7], path.parts[-6], path.parts[-4]
+        run = json.loads(path.read_text(encoding="utf-8"))
+        walls.setdefault((suite, task_id), {}).setdefault(arm, []).append(run["wall_seconds"])
+        kinds[suite, task_id] = KINDS.get(run["template"], "read-only")
+    means = {t: {arm: statistics.fmean(v) for arm, v in arms.items()} for t, arms in walls.items()}
+
+    def drop(tasks, arm="scheduler"):
+        return 1 - sum(means[t][arm] for t in tasks) / sum(means[t]["serial"] for t in tasks)
+
+    rows = {}
+    for kind in ("all", *sorted(set(kinds.values()))):
+        tasks = [t for t in means if kind in ("all", kinds[t])]
+        rng = random.Random(seed)
+        spread = sorted(drop(rng.choices(tasks, k=len(tasks))) for _ in range(resamples))
+        rows[kind] = {
+            "tasks": len(tasks),
+            "drop": round(drop(tasks), 4),
+            "interval_95": [round(spread[int(resamples * q)], 4) for q in (0.025, 0.975)],
+            "drop_threads_only": round(drop(tasks, "scheduler-no-adoption"), 4),
+            "serial_seconds_per_task": round(statistics.fmean(means[t]["serial"] for t in tasks), 3),
+            "scheduler_seconds_per_task": round(statistics.fmean(means[t]["scheduler"] for t in tasks), 3),
+        }
+    return rows
+
+
 def x4(out, repeat, log):
     result = {}
     tasks = vertical.load_tasks(ROOT / "evals" / "tasks" / "vertical-slice.json")
@@ -97,7 +140,7 @@ def x4(out, repeat, log):
         # the third arm separates the two effects (threads alone, without render adoption); it decides
         # nothing, so one attempt per task is enough
         for arm, executor, k in (
-            ("serial", None, repeat),
+            ("serial", lambda out, task, n: bridge.executor.execute, repeat),
             ("scheduler", _scheduled(), repeat),
             ("scheduler-no-adoption", _scheduled(reuse_renders=False), 1),
         ):
@@ -126,6 +169,7 @@ def x4(out, repeat, log):
         "attempt_wall_drop": round(1 - parallel_attempts / serial_attempts, 4),
         "pass_k_not_lower": all(result[n]["drop"]["pass_k_not_lower"] for n in ("vertical", "acceptance")),
     }
+    result["by_task_kind"] = task_drops(out / "x4")
     return result
 
 
