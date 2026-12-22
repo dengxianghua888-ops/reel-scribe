@@ -85,7 +85,7 @@ def load_manifest(path):
 # openai/codex main read 2026-11-30, file sha256 dafa872d...d1e5).
 CODEX_TOOL_ITEMS = ("command_execution", "file_change", "mcp_tool_call", "collab_tool_call", "web_search")
 USAGE_KEYS = ("input_tokens", "output_tokens", "cached_input_tokens", "reasoning_output_tokens",
-              "tool_calls", "mcp_tool_calls", "num_turns", "total_cost_usd")
+              "tool_calls", "mcp_tool_calls", "mcp_tool_calls_failed", "num_turns", "total_cost_usd")
 
 
 def _json_lines(stdout):
@@ -118,7 +118,7 @@ def parse_usage(stdout, mode):
                 if (_amount if key == "total_cost_usd" else _count)(found.get(key)):
                     usage[key] = found[key]
     elif mode == "codex-jsonl":
-        turns, totals, tools, mcp = 0, {}, 0, 0
+        turns, totals, tools, mcp, mcp_failed = 0, {}, 0, 0, 0
         for event in _json_lines(stdout):
             if event.get("type") == "turn.completed" and isinstance(event.get("usage"), dict):
                 turns += 1
@@ -129,8 +129,10 @@ def parse_usage(stdout, mode):
                 kind = event["item"].get("type")
                 tools += kind in CODEX_TOOL_ITEMS
                 mcp += kind == "mcp_tool_call"
+                # A host that refuses a call without a person to approve it still exits 0; only this count shows it.
+                mcp_failed += kind == "mcp_tool_call" and event["item"].get("status") == "failed"
         if turns:
-            usage.update(totals, num_turns=turns, tool_calls=tools, mcp_tool_calls=mcp)
+            usage.update(totals, num_turns=turns, tool_calls=tools, mcp_tool_calls=mcp, mcp_tool_calls_failed=mcp_failed)
     elif mode == "claude-json":
         # Claude Code `-p --output-format json|stream-json`: the final object (type "result" in
         # stream-json) carries `total_cost_usd` and `usage` per the headless docs; the usage
@@ -231,8 +233,9 @@ def _stop_group(pgid, grace=2.0):
 def _run_owned(command, cwd, env, timeout):
     """(exit code, or None on timeout; stdout; stderr). The command gets its own process group, which is stopped
     on timeout and again after it exits, so nothing it started keeps editing the work directory after the run
-    is recorded and hashed."""
-    proc = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    is recorded and hashed. Its stdin is empty: `codex exec` reads an open stdin to the end before it starts,
+    so a pipe inherited from whatever launched the batch would hold every run until it times out."""
+    proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             encoding="utf-8", errors="replace", start_new_session=True)
     try:
         stdout, stderr = proc.communicate(timeout=timeout)

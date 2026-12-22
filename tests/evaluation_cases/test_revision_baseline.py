@@ -177,3 +177,42 @@ def test_harness_pipeline_without_a_model(tmp_path):
     assert (summary['oracle']['pass_hat_k'], summary['oracle']['locked_violations']) == (1.0, 0)
     assert (summary['careless']['pass_rate'], summary['careless']['locked_violations']) == (0.0, 2)
     assert summary['careless']['failure_classes'] == {'frozen-constraint-overridden': 2}
+
+
+CLI = r"""#!{python}
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, {scripts!r})
+os.environ['EDITING_SKILL_LIBRARY_ROOT'] = {root!r}
+import mcp_server
+work = Path.cwd()
+reply = mcp_server.call_tool('run_operation', {{
+    'request': {{'operation': 'work-version', 'action': 'read', 'store': str(work / 'work.sqlite3')}},
+    'work_dir': str(Path(os.environ['EDITING_SKILL_WORK_ROOT']) / 'read-1')}})
+print(json.dumps({{'argv': sys.argv[1:], 'status': reply['status'], 'receipt': reply['receipt_path']}}, ensure_ascii=False))
+"""
+
+
+def test_the_registered_host_command_lets_run_operation_run(tmp_path):
+    """The committed manifest, with only the two machine paths filled in as the local copy does. The stand-in CLI
+    makes the call the MCP server would: without a work root of its own, every run_operation is refused."""
+    cli = tmp_path / 'codex'
+    cli.write_text(CLI.format(python=sys.executable, root=str(ROOT), scripts=str(ROOT / 'scripts')), encoding='utf-8')
+    cli.chmod(0o755)
+    base = ROOT / 'evals' / 'prereg'
+    manifest = json.loads((base / 'R0.7.manifest.json').read_text(encoding='utf-8'))
+    manifest['host']['env'] = {'EVAL_CODEX_BIN': str(cli), 'CODEX_HOME': str(tmp_path / 'codex-home')}
+    manifest['host']['setup'][1] = str(TASKDIR / 'setup_state.py')
+    manifest['repeats'], manifest['tasks'] = 1, [t for t in manifest['tasks'] if t['id'] == 'T01']
+    manifest['tasks'][0].update(initial_state=str(TASKDIR / 'state'), tree_sha256=harness.tree_sha256(TASKDIR / 'state'))
+    path = tmp_path / 'manifest.json'
+    path.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
+    out = tmp_path / 'out'
+    records, _ = harness.run(path, out)
+    run_dir = out / 'runs' / 'T01' / 'current' / 'r1'
+    assert records[0]['status'] == 'completed', (run_dir / 'stderr.txt').read_text(encoding='utf-8')
+    said = json.loads((run_dir / 'stdout.txt').read_text(encoding='utf-8'))
+    assert said['status'] == 'SUCCEEDED'
+    assert Path(said['receipt']).is_relative_to(run_dir / 'work')
+    assert said['argv'][-1] == manifest['tasks'][0]['prompt']
+    assert '--ephemeral' in said['argv']

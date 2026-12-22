@@ -8,7 +8,7 @@
 | token（输入、输出、缓存） | Codex：`codex exec --json` 每个 `turn.completed` 的 `usage`，逐轮相加（`host.usage: codex-jsonl`） | 宿主的用量导出或会话日志 | Codex 字段按其源码 `codex-rs/exec/src/exec_events.rs` 核对（2026-11-30 读取） |
 |  | Claude Code：`claude -p --output-format json` 或 `stream-json` 的结果对象（`type: result`）中的 `usage`（`host.usage: claude-json`） |  | 官方 headless 文档只写明 `total_cost_usd` 与 `usage`，未列子字段；首个真实输出到手后核对 `input_tokens`、`output_tokens`、`cache_read_input_tokens`、`num_turns` |
 | 金额 | Claude Code 的 `total_cost_usd` | — | 文档已写明 |
-| 工具调用数 | Codex：`item.completed` 中 `command_execution`、`file_change`、`mcp_tool_call`、`collab_tool_call`、`web_search` 计数，另单列 `mcp_tool_call` | MCP 服务侧计数 | Claude Code 的结果对象未见工具调用计数，由 MCP 服务侧补 |
+| 工具调用数 | Codex：`item.completed` 中 `command_execution`、`file_change`、`mcp_tool_call`、`collab_tool_call`、`web_search` 计数，另单列 `mcp_tool_call`，以及其中 `status` 为 `failed` 的次数（`mcp_tool_calls_failed`；宿主拒绝审批的调用只在这里看得出来，进程照样以 0 退出） | MCP 服务侧计数 | Claude Code 的结果对象未见工具调用计数，由 MCP 服务侧补 |
 | 写入相关调用数 | MCP 服务侧按工具组计数（工具组 v1 上线后，R1.3） | 同左 | 待 R1.3 |
 | 积分 | 生成账本 `billing-record` | 同左 | — |
 | 人工介入时间 | 实验记录人工填写 | 同左 | — |

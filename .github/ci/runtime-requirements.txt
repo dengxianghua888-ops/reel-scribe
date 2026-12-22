@@ -1,0 +1,11 @@
+# Test packages for the Ubuntu runtime jobs in .github/workflows/ci.yml. Pins live here, not in the workflow, so a
+# Dependabot pull request is tested with the versions it proposes.
+# numpy, Pillow and opencolorio come from the list users install from.
+-r ../../runtime/requirements-analysis.txt
+pytest==8.4.2
+ruff==0.16.8
+pydantic==2.14.1
+PyYAML==6.0.3
+jsonschema==4.26.0
+# docs/architecture-v2/reports/coverage-baseline.json was recorded with this version; change both together.
+coverage==7.6.10

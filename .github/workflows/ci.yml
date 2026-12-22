@@ -35,14 +35,15 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          # The pins live in this file, so it is the cache key.
           cache: pip
-          cache-dependency-path: .github/workflows/ci.yml
+          cache-dependency-path: |
+            .github/ci/runtime-requirements.txt
+            runtime/requirements-analysis.txt
       - name: Install local media tools
         timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
       - name: Install test dependencies
-        run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 ruff==0.16.8 pydantic==2.14.1 PyYAML==6.0.3 opencolorio==2.6.0 jsonschema==4.26.0 coverage==7.6.10
+        run: python -m pip install -r .github/ci/runtime-requirements.txt
       - name: Runtime and independent package regressions
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -78,12 +79,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: .github/workflows/ci.yml
+          cache-dependency-path: |
+            .github/ci/runtime-requirements.txt
+            runtime/requirements-analysis.txt
       - name: Install local media tools
         timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
       - name: Install test dependencies
-        run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 pydantic==2.14.1 PyYAML==6.0.3 opencolorio==2.6.0 jsonschema==4.26.0
+        run: python -m pip install -r .github/ci/runtime-requirements.txt
       - name: Runtime and independent package regressions
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -109,12 +112,14 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: .github/workflows/ci.yml
+          cache-dependency-path: |
+            .github/ci/runtime-requirements.txt
+            runtime/requirements-analysis.txt
       - name: Install local media tools
         timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
       - name: Install test dependencies
-        run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 pydantic==2.14.1 PyYAML==6.0.3 opencolorio==2.6.0 jsonschema==4.26.0 coverage==7.6.10
+        run: python -m pip install -r .github/ci/runtime-requirements.txt
       - name: Measure
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -168,7 +173,7 @@ jobs:
             grep -Eq "^ *[A-Z.|]{2,3} +${name} " "${RUNNER_TEMP}/filters.txt" || { echo "FFmpeg lacks the ${name} filter"; exit 1; }
           done
       - name: Install test dependencies
-        run: python -m pip install pytest==8.4.2 numpy==2.3.5 Pillow==12.3.0 jsonschema==4.26.0 opencv-python-headless==4.10.0.84
+        run: python -m pip install -r .github/ci/macos-requirements.txt
       - name: Media, font and path regressions for the evaluation scripts
         env:
           PYTHONDONTWRITEBYTECODE: "1"

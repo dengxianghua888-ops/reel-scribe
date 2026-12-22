@@ -20,9 +20,10 @@
   "command": [
    "sh",
    "-c",
-   "exec \"$EVAL_CODEX_BIN\" exec --json --skip-git-repo-check --sandbox workspace-write \"$(cat \"$1\")\"",
+   "mkdir -p \"$2\" && export EDITING_SKILL_WORK_ROOT=\"$2\" && exec \"$EVAL_CODEX_BIN\" exec --json --ephemeral --skip-git-repo-check --sandbox workspace-write \"$(cat \"$1\")\"",
    "sh",
-   "{prompt_file}"
+   "{prompt_file}",
+   "{workdir}/ops"
   ],
   "env": {
    "EVAL_CODEX_BIN": "本机填写，只写在未入库的 R0.7.manifest.local.json",

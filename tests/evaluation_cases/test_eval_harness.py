@@ -34,6 +34,8 @@ if "spawn" in prompt:  # a helper that would keep editing the work after the hos
     time.sleep(5)
 if "sleep" in prompt:
     time.sleep(5)
+if "stdin" in prompt:
+    sys.stdin.read()
 if "fail" in prompt:
     sys.exit(3)
 print("log line")
@@ -95,6 +97,19 @@ class EvalHarness(unittest.TestCase):
             self.assertEqual(record['status'], 'timeout')
             self.assertNotIn('late write', (work / 'state.txt').read_text())
             self.assertEqual(harness.tree_sha256(work), record['final_state_sha256'])
+
+    def test_the_host_never_waits_on_the_stdin_of_whatever_started_the_batch(self):
+        # `codex exec` reads an open stdin to the end first; a batch started from a pipe must not hold every run.
+        batch = subprocess.Popen([sys.executable, str(ROOT / 'evals' / 'harness' / 'run.py'),
+                                  str(self.manifest(['read stdin'], timeout=2)), '--out', str(self.root / 'out')],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            arms = json.loads(batch.stdout.read())['arms']
+        finally:
+            batch.stdin.close()
+            batch.stdout.close()
+            batch.wait()
+        self.assertEqual([arm['by_status'] for arm in arms.values()], [{'completed': 3}, {'completed': 3}])
 
     def test_a_group_of_zombies_counts_as_stopped(self):
         # macOS answers EPERM, not ESRCH, while the reaped-later leader is the group's only member
@@ -178,13 +193,15 @@ class UsageParsers(unittest.TestCase):
             {'type': 'turn.completed', 'usage': {'input_tokens': 100, 'cached_input_tokens': 40,
                                                  'output_tokens': 7, 'reasoning_output_tokens': 3}},
             {'type': 'turn.started'},
-            {'type': 'item.completed', 'item': {'id': 'i3', 'type': 'mcp_tool_call'}},
+            {'type': 'item.completed', 'item': {'id': 'i3', 'type': 'mcp_tool_call', 'status': 'failed',
+                                                 'error': {'message': 'MCP tool call cancelled'}}},
             {'type': 'turn.completed', 'usage': {'input_tokens': 50, 'cached_input_tokens': 0,
                                                  'output_tokens': 5, 'reasoning_output_tokens': 0}},
         ]
         usage = harness.parse_usage('\n'.join(json.dumps(x) for x in lines) + '\nnot json\n', 'codex-jsonl')
         self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (150, 12, 40))
         self.assertEqual((usage['num_turns'], usage['tool_calls'], usage['mcp_tool_calls']), (2, 3, 2))
+        self.assertEqual(usage['mcp_tool_calls_failed'], 1)
         self.assertEqual(usage['total_cost_usd'], harness.NOT_RECORDED)
 
     def test_codex_without_completed_turn_records_nothing(self):
