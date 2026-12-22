@@ -357,6 +357,40 @@ def test_read_first_preview_commit_check_and_discard(workspace):
 
 
 @needs_media
+def test_review_check_reads_the_document_the_render_was_made_from(workspace):
+    """A proposal's preview is checked against the proposal, not the head: margin_v 0 fails the safe area on the
+    candidate's video while the head still passes. A render of an earlier version is refused once the Work moves on,
+    and a candidate preview is never checked as a release."""
+    session, initial = workspace
+    call(session, 'work_read')
+    head_render = call(session, 'render_preview')
+    proposed = call(session, 'edit_propose', op='set_caption_style', params={'margin_v': 0}, edit_id='review-bind-0001')
+    assert proposed['status'] == 'PROPOSED', proposed
+    preview = call(session, 'render_preview', edit_id='review-bind-0001')
+    checked = call(session, 'review_check', file=preview['file'])
+    safe = {c['name']: c for c in checked['gates'][0]['checks']}['caption-safe-area']
+    assert safe['status'] == 'fail' and 'margin_v 0 px' in safe['detail'], safe
+    assert checked['of'] == 'candidate review-bind-0001'
+    current = call(session, 'review_check', file=head_render['file'])
+    assert current['of'] == 'current version'
+    assert {c['name']: c for c in current['gates'][0]['checks']}['caption-safe-area']['status'] == 'pass'
+    with pytest.raises(groups.ToolError, match='CANDIDATE_NOT_RELEASABLE'):
+        call(session, 'review_check', file=preview['file'], purpose='release')
+    call(session, 'invoke', tool='edit_discard', arguments={'edit_id': 'review-bind-0001'})
+    assert call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c2', 'gain_db': -3})['status'] == 'COMMITTED'
+    with pytest.raises(groups.ToolError, match='RENDER_STALE'):
+        call(session, 'review_check', file=head_render['file'])
+    # Another session, with no record of the render, finds the binding beside the video.
+    fresh = groups.Session(workspace=session.workspace, holder='test-reviewer')
+    try:
+        again = groups.call(fresh, 'drilldown', 'review_check', {'file': preview['file']})
+        assert again['of'] == 'candidate (not committed)'
+        assert {c['name']: c for c in again['gates'][0]['checks']}['caption-safe-area']['status'] == 'fail'
+    finally:
+        fresh.close()
+
+
+@needs_media
 def test_a_cancel_reaches_grouped_writes_and_stops_them_before_commit(workspace, monkeypatch):
     import threading
     session, _ = workspace

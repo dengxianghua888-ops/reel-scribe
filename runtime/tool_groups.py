@@ -91,6 +91,7 @@ class Session:
         self.leases = {}   # store -> write-lease/1
         self.seen = {}     # store -> version the model last read or wrote
         self.renders = {}  # (store, version) -> rendered video path
+        self.render_bindings = {}  # resolved video or exported copy -> its render-binding, plus 'of'
         self.calls = []    # (tool, seconds, ok) for E0/E2 call counts
         self.prefs = prefs.PreferenceLog(prefs.default_path(self.workspace))
         self.observed = {}  # store -> last sequence checked for hand edits
@@ -616,6 +617,8 @@ def _render(session, store, proposal=None, **run):
     video = binding['video']['path']
     if proposal is None:
         session.renders[(store, head['version'])] = video
+    session.render_bindings[str(Path(video).resolve())] = {
+        **binding, 'of': 'candidate ' + proposal['edit_id'] if proposal else 'current version'}
     return {'file': session.show(video), 'of': 'candidate ' + proposal['edit_id'] if proposal else 'current version',
             'version': head['version'][:12], 'technical_status': binding['technical_status'],
             'not_reviewed': ['content', 'listening'], 'receipt': session.show(directory / 'receipt.json'),
@@ -646,6 +649,7 @@ def render_export(session, args, **run):
     rendered = _render(session, store, **run)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(Path(rendered['_video']).read_bytes())
+    session.render_bindings[str(output.resolve())] = session.render_bindings[str(Path(rendered['_video']).resolve())]
     return {**rendered, 'exported': session.show(output)}
 
 
@@ -661,6 +665,54 @@ def presented(document, captions):
     overrides = {cid: cue.get('style_override') or {} for cid, cue in document['captions'].items()}
     return [{**c, 'text': presentation_text(c['text'], overrides[c['id']]),
              **({'margin_v': overrides[c['id']]['margin_v']} if 'margin_v' in overrides[c['id']] else {})} for c in captions]
+
+
+def _render_binding(session, path):
+    """The render-binding work-render wrote for this video: recorded for this session's renders and exports, else
+    found beside a render's own output (<run>/<stage>/<file>.mp4 under <run>/render-binding.json)."""
+    key = str(Path(path).resolve())
+    if key in session.render_bindings:
+        return session.render_bindings[key]
+    for folder in list(Path(key).parents)[:2]:
+        near = folder / 'render-binding.json'
+        if near.is_file():
+            try:
+                binding = json.loads(near.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            if isinstance(binding.get('video'), dict) and str(Path(str(binding['video'].get('path'))).resolve()) == key:
+                return binding
+    return None
+
+
+def _reviewed_document(session, head, path, purpose):
+    """(document, of): the document the file was rendered from, so captions, typography and duration are checked
+    against the video under review. A candidate preview is checked against its own candidate, never the head."""
+    binding = _render_binding(session, path)
+    if binding is None:
+        return head['document'], 'current version (not a render made through these tools: its document is not bound)'
+    if binding.get('work_id') != head['work_id']:
+        raise ToolError('RENDER_OF_ANOTHER_WORK', session.show(path), 'check a render of this Work')
+    if runtime.sha256(path) != binding['video']['sha256']:
+        raise ToolError('RENDER_CHANGED', session.show(path) + ' is not the video that was rendered', 'render again')
+    if 'preview_candidate' in binding:
+        if purpose == 'release':
+            raise ToolError('CANDIDATE_NOT_RELEASABLE', 'a proposal preview is not the committed Work',
+                            'commit the edit, render the current version, then check that for release')
+        try:
+            ref = runtime.source({k: binding['preview_candidate'][k] for k in ('path', 'sha256')})
+            document = json.loads(Path(ref['path']).read_text(encoding='utf-8'))['document']
+        except (runtime.ContractError, OSError, ValueError, KeyError) as exc:
+            raise ToolError('RENDER_DOCUMENT_UNAVAILABLE', str(exc)[:300], 'render the proposal again') from exc
+        of = binding.get('of') or 'candidate (not committed)'
+    elif binding['version'] != head['version']:
+        raise ToolError('RENDER_STALE', f"rendered from version {binding['version'][:12]}; the Work is now at "
+                        f"{head['version'][:12]}", 'render the current version again')
+    else:
+        document, of = head['document'], 'current version'
+    if runtime.fingerprint(document) != binding['document_sha256']:
+        raise ToolError('RENDER_DOCUMENT_UNAVAILABLE', 'the bound document no longer matches the render', 'render again')
+    return document, of
 
 
 @op('review_check', 'review', 'Program gates on a render: B0 (technical, caption timing, loudness), Chinese caption '
@@ -683,7 +735,7 @@ def review_check(session, args, **run):
     else:
         raise ToolError('RENDER_FIRST', 'no render of the current version in this session', 'call render_preview first')
     purpose = args.get('purpose', 'preview')
-    document = head['document']
+    document, of = _reviewed_document(session, head, path, purpose)
     summary = summarize(document, session)
     plan = document['plan']
     expected = {'duration': summary['duration_s'], 'width': plan['width'], 'height': plan['height'], 'fps': plan['fps']}
@@ -708,7 +760,7 @@ def review_check(session, args, **run):
     failed = [(g['gate'], c) for g in gates for c in g['checks'] if c['status'] == 'fail']
     line = lambda g, c: f"{g}/{c['name']}" + (f": {c['detail']}" if c.get('detail') else '')  # noqa: E731
     return {'status': 'FAILED' if any(g['status'] == 'FAILED' for g in gates) else 'PASSED', 'purpose': purpose,
-            'file': session.show(path), 'gates': gates,
+            'file': session.show(path), 'of': of, 'gates': gates,
             'failures': [line(g, c) for g, c in failed if c['severity'] in blocking],
             'advisories': [line(g, c) for g, c in failed if c['severity'] not in blocking],
             'not_run': sorted({f"{g['gate']}/{c['name']}" for g in gates for c in g['checks'] if c['status'] == 'not-run'}),
