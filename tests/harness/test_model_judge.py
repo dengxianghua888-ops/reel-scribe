@@ -203,6 +203,23 @@ def test_a_broken_answer_tightens_the_next_attempt_and_says_what_was_wrong():
     assert j.summary()["knobs"]["K5"] == {"edits": "free"}, "tightening is for the step, not for the run"
 
 
+def test_broken_form_and_wrong_answers_have_retries_of_their_own():
+    wrong, broken = text('{"pick": [3]}'), text("嗯")
+    j, _ = make([broken, wrong, broken, wrong, text('{"pick": [2]}')], primary=WEAK)
+    assert j(locate())["clip_ids"] == ["b"] and j.calls == 5
+    j, _ = make([broken, wrong, broken, broken], primary=WEAK)
+    with pytest.raises(judge.NoAnswer, match="ANSWER_NO_JSON"):
+        j(locate())
+
+
+def test_a_new_question_forgets_the_answer_to_the_old_one():
+    j, _ = make([text('{"pick": [2]}')] * 2, primary=WEAK)
+    j(locate())
+    with pytest.raises(judge.NoAnswer):
+        j(locate("把那个绿色的镜头换掉"))
+    assert "locate" not in j.accepted and j.proposals["locate"] == B
+
+
 def test_a_format_only_retry_does_not_pay_for_thinking():
     j, sent = make([text("嗯"), tool(gain(-3))], primary=STRONG)
     j(choose())

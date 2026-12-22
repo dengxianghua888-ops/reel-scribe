@@ -1,0 +1,415 @@
+"""The downgrade ladder: what is delivered when a finished result cannot be (roadmap batch 7, M6.5).
+
+    finished result -> unadopted candidate -> editable plan -> text plan -> analysis
+
+The caller runs the plan for a finished result first when the model's tier allows that template (K10).
+When a judgment had no usable answer, or a pick failed a gate, ``step_down`` delivers the best lower
+rung it can really stand behind:
+
+- **candidate**: rendered and checked by the same gates, but not adopted. A revision stops before the
+  commit, a new Work goes into a folder of its own. A target nobody could confirm from the request is
+  never rendered: a preview of a change in the wrong place helps no one;
+- **editable plan**: the checked plan with its open judgments, their options and any proposal; ``resume``
+  runs it once the open answers are filled in;
+- **text plan** and **analysis**: what was understood, what is missing and the question to answer.
+
+A broken tool or a failed commit is a fault, not a downgrade: it stays FAILED. Nothing here relaxes a
+check, and every rung states its reason and how to get the finished result.
+"""
+
+import copy
+import json
+from pathlib import Path
+
+from harness import runtime_bridge
+from harness.models import tiers
+from harness.models.judge import NoAnswer
+from harness.plan import candidates
+from harness.plan import compile as plan_compile
+
+EDITABLE_SCHEMA = "editable-plan/1"
+# Nodes that only turn a pick into a document; a refusal here is about the pick, not about the machine.
+PICK_OPS = frozenset(
+    {"edit-propose", "timeline-revise", "speech-cut", "speech-plan-compile", "highlight-cut", "document-assemble"}
+)
+OP_NAMES = {
+    "locate": "确定要改哪里",
+    "choose": "确定怎么改",
+    "select": "挑选内容",
+    "resolve-scenario": "判断要做哪一类",
+}
+TEMPLATE_NAMES = {
+    "local-revision": "局部修改",
+    "speech-cleanup": "口播精剪",
+    "highlights": "高光集锦",
+    "captions": "加字幕",
+}
+WHY = {
+    "ANSWER_NOT_CONFIRMED_BY_REQUEST": "模型给了答案，但从原话核对不出来",
+    "ANSWER_CONTRADICTS_REQUEST": "模型的答案与原话对不上，重试后仍然如此",
+    "NO_OFFERED_CHOICE_FITS": "模型认为列出的选项都不合适",
+    "JUDGMENT_NO_MAJORITY": "几次作答互不一致",
+    "MODEL_UNAVAILABLE": "配置的模型都联系不上",
+    "EGRESS_DENIED": "数据外发规则不允许把这一步需要的内容发给配置的模型",
+    "CALL_BUDGET_SPENT": "这个任务的模型调用次数用完了",
+}
+RECOVER = {
+    "MODEL_UNAVAILABLE": "模型恢复后重试，或在配置里加一个备用模型",
+    "EGRESS_DENIED": "换一个允许接收这类内容的模型，或改用本地模型",
+    "CALL_BUDGET_SPENT": "重新执行一次，或改用更强的模型",
+}
+
+
+def reason(code, message, node=None):
+    return {"code": code, "message": message, "node": node}
+
+
+def no_answer(exc, request):
+    why = WHY.get(exc.code) or (
+        "模型重试后仍没有给出可用的答案" if exc.code.startswith("ANSWER_") else "模型给的答案没有通过检查"
+    )
+    return reason(exc.code, f"“{OP_NAMES[request['op']]}”这一步：{why}", request["node_id"])
+
+
+def permitted(template, judge):
+    """K10: whether this model's tier may deliver a finished result for the template."""
+    return tiers.allows_final(template, judge.seat.knobs, judge.config)
+
+
+def not_permitted(template, judge):
+    name = TEMPLATE_NAMES.get(template, template)
+    return reason(
+        "TEMPLATE_NOT_SAFE_FOR_TIER", f"{judge.seat.tier} 档模型不直接交付“{name}”的成片，要先由你或更强的模型确认"
+    )
+
+
+def cause(plan, run, judge):
+    """Why a run did not finish, when that is something the ladder covers; ``None`` for a fault."""
+    if run["status"] == "SUCCEEDED":
+        return None
+    nodes = {n["id"]: n for n in plan["nodes"]}
+    node = nodes[run["failed_node"]]
+    committed = any(nodes[r["id"]]["kind"] == "commit" and r["status"] == "SUCCEEDED" for r in run["nodes"])
+    if committed and plan["base"] is not None:
+        return None
+    record = next(r for r in run["nodes"] if r["id"] == node["id"])
+    error = str(record.get("error"))
+    if node["kind"] == "judgment":
+        step = next((s for s in reversed(judge.steps) if s["node"] == node["id"]), None)
+        if step is None or step["reason"] is None:
+            return reason("JUDGMENT_REFUSED", f"“{OP_NAMES[node['op']]}”这一步的答案没有通过检查", node["id"])
+        return no_answer(NoAnswer(step["reason"]), {"op": node["op"], "node_id": node["id"]})
+    if node["kind"] == "gate" and node["gate"] in ("A2", "A3", "A5"):
+        return reason(
+            "GATE_FAILED:" + node["gate"], "成片没有通过程序检查（" + error.split(": ", 1)[-1] + "）", node["id"]
+        )
+    if node["op"] in PICK_OPS:
+        return reason("PICK_REFUSED", "选出来的改动无法编成成片（" + error.split(":")[0] + "）", node["id"])
+    return None
+
+
+# ---------------------------------------------------------------- the candidate
+
+
+class CandidateAnswers:
+    """Answers for a candidate: what the model already settled, else what the words or the stated rules
+    give, else what the model proposes. Every answer keeps its origin so the user sees what is open."""
+
+    def __init__(self, judge, distrust=()):
+        self.judge, self.distrust = judge, set(distrust)
+        self.name, self.choices = judge.name, []
+
+    def _note(self, request, answer, by):
+        verdict = candidates.assess(request, answer)[0]
+        label = next((c["label"] for c in candidates.offer(request) if c["answer"] == answer), None)
+        self.choices.append(
+            {
+                "node": request["node_id"],
+                "op": request["op"],
+                "by": by,
+                "answer": answer,
+                "confirmed": verdict == candidates.AGREES,
+                "what": f"{OP_NAMES[request['op']]}：{label or json.dumps(answer, ensure_ascii=False)}",
+            }
+        )
+        return answer
+
+    def __call__(self, request):
+        judge, node, op = self.judge, request["node_id"], request["op"]
+        settled = judge.asked.get(node) == request
+        if settled and node in judge.accepted and node not in self.distrust:
+            return self._note(request, copy.deepcopy(judge.accepted[node]), "model")
+        if not settled and op != "locate":
+            try:
+                return self._note(request, judge.ask(request, for_candidate=True), "model")
+            except NoAnswer:
+                pass
+        answer = candidates.program_answer(request)
+        if answer is not None:
+            return self._note(request, answer, "program")
+        proposal = judge.proposals.get(node)
+        if op != "locate" and settled and proposal is not None and node not in self.distrust:
+            if candidates.assess(request, proposal)[0] != candidates.CONTRADICTS:
+                return self._note(request, copy.deepcopy(proposal), "model")
+        raise NoAnswer("NOTHING_TO_SHOW", "没有可以做成候选的答案")
+
+
+def _candidate(context, distrust):
+    """``(plan, run, run_dir, answers)`` of a candidate that passed its gates, or the failed run."""
+    folder = context["folder"] / "candidate"
+    folder.mkdir()
+    try:
+        plan = plan_compile.compile_plan(
+            context["spec"],
+            trace_id=context["trace_id"],
+            work=context["work"],
+            materials=context["materials"],
+            profile=context["profile"],
+            store=None if context["work"] else folder / "work.sqlite",
+            delivery="candidate",
+        )
+    except plan_compile.CompileError:
+        return None, None, None, None
+    if runtime_bridge.load().plan_check.check(plan):
+        return None, None, None, None
+    answers = CandidateAnswers(context["judge"], distrust)
+    run = context["execute"](plan, folder / "run", context["tools"], judge=answers)
+    return plan, run, folder / "run", answers
+
+
+def _file(kind, path):
+    return {"kind": kind, **runtime_bridge.load().executor.file_ref(path)}
+
+
+def _candidate_files(run, folder):
+    outputs = run["outputs"]
+    if "preview" in outputs:
+        return [
+            {"kind": "preview-video", **outputs["preview"]["video"]},
+            {"kind": "work-candidate", **outputs["revise"]["candidate_file"]},
+        ]
+    path = folder / "candidate" / "document.json"
+    runtime_bridge.load().rt.write_json(path, outputs["readback"]["document"])
+    return [{"kind": "candidate-video", **outputs["render_head"]["video"]}, _file("work-document", path)]
+
+
+def as_finished(outputs):
+    """A candidate run's outputs under the names a finished run uses, to measure both the same way."""
+    if "preview" not in outputs or "readback" in outputs:
+        return outputs
+    shown = {"document": outputs.get("propose", {}).get("candidate")}
+    return {**outputs, "readback": shown, "render_head": outputs["preview"]}
+
+
+def adopt(delivery, store, directory, tools, *, message):
+    """Commit a delivered candidate to the Work it was made for, once the user says so."""
+    rt = runtime_bridge.load().rt
+    candidate = next(a for a in delivery["artifacts"] if a["kind"] == "work-candidate")
+    request = {
+        "operation": "work-version",
+        "action": "commit",
+        "store": str(store),
+        "author": "human",
+        "message": message,
+        "expected_version": delivery["work"]["base_version"],
+        "candidate": {k: candidate[k] for k in ("path", "sha256")},
+    }
+    return rt.run(request, directory, tools)
+
+
+# ---------------------------------------------------------------- the editable plan
+
+
+def _editable(context, runs):
+    """The plan for a finished result, with what is settled and what is still open."""
+    judge, plan = context["judge"], context["plan"]
+    rows = []
+    for node in plan["nodes"]:
+        if node["kind"] != "judgment":
+            continue
+        asked = judge.asked.get(node["id"])
+        row = {
+            "node": node["id"],
+            "op": node["op"],
+            "question": node["params"].get("question"),
+            "status": "open",
+            "answer": None,
+            "options": None if asked is None else asked["options"],
+            "choices": [] if asked is None else candidates.offer(asked),
+            "proposal": None,
+        }
+        if node["id"] in judge.accepted and node["id"] != (context["reason"]["node"] or ""):
+            row.update(status="answered", answer=judge.accepted[node["id"]])
+            row["confirmed"] = candidates.assess(asked, row["answer"])[0] == candidates.AGREES
+        elif node["id"] in judge.proposals or node["id"] in judge.accepted:
+            row["proposal"] = judge.proposals.get(node["id"]) or judge.accepted[node["id"]]
+        rows.append(row)
+    path = context["folder"] / "editable-plan.json"
+    runtime_bridge.load().rt.write_json(
+        path,
+        {
+            "schema": EDITABLE_SCHEMA,
+            "trace_id": context["trace_id"],
+            "request": context["spec"]["query"],
+            "why": context["reason"],
+            "plan": plan,
+            "judgments": rows,
+        },
+    )
+    return [_file("editable-plan", path)]
+
+
+class EditablePlanError(ValueError):
+    pass
+
+
+def resume(path, answers, directory, tools, *, execute=None):
+    """Run an editable plan: ``answers`` fills open judgments (``{node: answer}``) and may replace settled
+    ones. The Work must still be the version the plan was made for."""
+    bridge = runtime_bridge.load()
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data.get("schema") != EDITABLE_SCHEMA:
+        raise EditablePlanError("EDITABLE_PLAN_SCHEMA_UNSUPPORTED")
+    plan = data["plan"]
+    known = {j["node"]: j["answer"] for j in data["judgments"] if j["status"] == "answered"}
+    unknown = sorted(set(answers) - {j["node"] for j in data["judgments"]})
+    if unknown:
+        raise EditablePlanError("EDITABLE_PLAN_NODE_UNKNOWN: " + ", ".join(unknown))
+    known.update(answers)
+    still_open = sorted({j["node"] for j in data["judgments"]} - set(known))
+    if still_open:
+        raise EditablePlanError("EDITABLE_PLAN_STILL_OPEN: " + ", ".join(still_open))
+    if plan["base"] is not None:
+        store = next(n["params"]["store"] for n in plan["nodes"] if n["op"] == "work-version")
+        read = {"operation": "work-version", "action": "read", "store": store}
+        head = bridge.rt.run(read, Path(directory) / "head", tools)
+        if head["status"] != "SUCCEEDED" or head["result"]["version"] != plan["base"]["version"]:
+            raise EditablePlanError("EDITABLE_PLAN_STALE: the Work has changed since this plan was made")
+
+    def judge(request):
+        return copy.deepcopy(known[request["node_id"]])
+
+    judge.name = "user:editable-plan"
+    return plan, (execute or bridge.scheduler.execute)(plan, Path(directory) / "run", tools, judge=judge)
+
+
+# ---------------------------------------------------------------- text plan and analysis
+
+
+def _title(target):
+    from harness.intent import cards
+
+    entry = next((e for e in cards.load_index()["entries"] if e["id"] == target), None)
+    return f"{entry['title']}（{target}）" if entry else str(target)
+
+
+def _understood(spec):
+    lines = ["# 理解", "", f"- 原话：{spec['query']}", f"- 交付形式：{spec['delivery_mode']}"]
+    lines += [f"- 不动的部分：{'、'.join(spec['frozen'])}"] if spec["frozen"] else []
+    lines += [f"- 按默认处理：{a['field']} = {a['value']}（{a['why']}）" for a in spec["assumptions"]]
+    return lines
+
+
+def _text_plan(context):
+    spec = context["spec"]
+    lines = _understood(spec) + ["", "# 要做的事", ""]
+    lines += [f"{n}. {_title(i['target'])}" for n, i in enumerate(spec["intents"], start=1) if i["target"]]
+    lines += ["", "# 还缺什么", "", f"- {context['reason']['message']}"]
+    lines += [f"- 素材或信息：{m}" for m in spec["missing"]]
+    lines += [f"- 能力：{g.get('id', g)}" for g in spec["capability_gaps"]]
+    path = context["folder"] / "text-plan.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return [_file("text-plan", path)]
+
+
+def _analysis(context):
+    spec, brief = context["spec"], context.get("brief")
+    lines = _understood(spec) + ["", "# 可能是哪一类", ""]
+    found = [c["id"] for c in spec["routing"]["candidates"] if c["source"] == "retrieval"][:4]
+    lines += [f"- {_title(c)}" for c in found]
+    if (spec.get("ask") or {}).get("question"):
+        lines += ["", "# 需要你回答", "", spec["ask"]["question"]]
+    lines += ["", "# 素材", ""]
+    for m in context["materials"]:
+        streams = (m.get("probe") or {}).get("streams", [])
+        kinds = "、".join(sorted({s.get("codec_type", "?") for s in streams}))
+        seconds = (m.get("probe") or {}).get("duration")
+        lines.append(f"- {m['name']}" + (f"：{float(seconds):.2f} 秒，{kinds}" if seconds else ""))
+    if not context["materials"]:
+        lines.append("- 没有收到素材")
+    if brief is not None:
+        path = context["folder"] / "material-brief.json"
+        runtime_bridge.load().rt.write_json(path, brief)
+    path = context["folder"] / "analysis.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return [_file("analysis", path)]
+
+
+# ---------------------------------------------------------------- the ladder
+
+
+def _work_check(context):
+    """Read the user's Work again: whatever was delivered instead, it must be as it was."""
+    work = context["work"]
+    if work is None:
+        return None
+    rt = runtime_bridge.load().rt
+    read = {"operation": "work-version", "action": "read", "store": work["store"]}
+    token = rt.RUN_TRACE.set({"trace_id": context["trace_id"], "node_id": "deliver"})
+    try:
+        receipt = rt.run(read, context["folder"] / "work-after", context["tools"])
+    finally:
+        rt.RUN_TRACE.reset(token)
+    found = receipt["result"] if receipt["status"] == "SUCCEEDED" else {}
+    base = work["state"]
+    return {
+        "base_version": base["version"],
+        "found_version": found.get("version"),
+        "unchanged": all(found.get(k) == base[k] for k in ("version", "document_sha256")),
+    }
+
+
+def _recover(why, rung):
+    if why["code"] in RECOVER:
+        return RECOVER[why["code"]]
+    if rung == "candidate":
+        return "确认采用这个候选，或换用更强的模型重做"
+    if rung == "editable-plan":
+        return "回答计划里空着的问题后继续执行，或换用更强的模型"
+    return "补充说明要做什么，或换用更强的模型"
+
+
+def step_down(context):
+    """Deliver the best lower rung.
+
+    ``context``: ``spec``, ``judge``, ``reason``, ``folder``, ``trace_id``, ``tools``, ``work``,
+    ``materials``, ``brief``, ``profile``, ``execute`` and, when a plan for a finished result exists,
+    ``plan`` (already checked) and ``template``; ``distrust`` names judgments whose accepted answer led to
+    a failed gate. Returns ``{delivery, plan, run, run_dir, others}``; ``plan`` and ``run`` belong to the
+    delivered rung, ``others`` are ``(plan, run, run_dir)`` rows of candidates that did not pass.
+    """
+    why, plan = context["reason"], context.get("plan")
+    rung, files, run, run_dir, choices, others = None, None, None, None, [], []
+    if plan is not None:
+        shown, tried, tried_dir, answers = _candidate(context, context.get("distrust", ()))
+        if tried is not None and tried["status"] == "SUCCEEDED":
+            rung, plan, run, run_dir = "candidate", shown, tried, tried_dir
+            files, choices = _candidate_files(tried, context["folder"]), answers.choices
+        else:
+            if tried is not None:
+                others.append((shown, tried, tried_dir))
+            rung, files = "editable-plan", _editable(context, others)
+    elif context["spec"].get("scenario") or any(i["target"] for i in context["spec"]["intents"]):
+        rung, files = "text-plan", _text_plan(context)
+    else:
+        rung, files = "analysis", _analysis(context)
+    delivery = {
+        "requested": "final",
+        "rung": rung,
+        "reason": why,
+        "recover": _recover(why, rung),
+        "artifacts": files,
+        "choices": choices,
+        "work": _work_check(context),
+    }
+    return {"delivery": delivery, "plan": plan, "run": run, "run_dir": run_dir, "others": others}

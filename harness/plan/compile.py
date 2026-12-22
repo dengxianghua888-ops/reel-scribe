@@ -390,8 +390,51 @@ def time_stretch_backend(bridge):
     ]
 
 
-def _work_tail(b, store, spec, writes, frozen, thresholds, changed_nodes, intent_id, audio_backend=None, content=False):
-    """revise -> preview -> A3 (and A5 when the profile asks) -> commit -> read back -> render head -> A2 -> A4."""
+def _candidate_tail(b, store, before, covers, thresholds):
+    """The end of a plan that stops at an unadopted candidate: check the preview, then read the Work
+    again to show that it is still the version the plan was made for."""
+    b.gate(
+        "gate_tech",
+        "A2",
+        [{"kind": "work-render"}],
+        inputs={"video": _in("preview.video", "media-ref"), "document": _in("propose.candidate", "work-document")},
+        covers=["preview"],
+        thresholds=thresholds,
+    )
+    b.add(
+        "reread",
+        "work-version",
+        "mechanical",
+        params={"action": "read", "store": store},
+        after=before + ["gate_tech"],
+        outputs={"state": _out("result", "work-state")},
+    )
+    b.gate(
+        "gate_readback",
+        "A4",
+        [{"kind": "work-unchanged"}],
+        inputs={"state": _in("reread.state", "work-state"), "base_state": _in("read_work.state", "work-state")},
+        covers=covers + ["propose", "revise", "preview"],
+    )
+
+
+def _work_tail(
+    b,
+    store,
+    spec,
+    writes,
+    frozen,
+    thresholds,
+    changed_nodes,
+    intent_id,
+    audio_backend=None,
+    content=False,
+    candidate=False,
+):
+    """revise -> preview -> A3 (and A5 when the profile asks) -> commit -> read back -> render head -> A2 -> A4.
+
+    With ``candidate`` the plan ends before the commit: the preview is the product and the Work stays as it is.
+    """
     extra = {"audio_backend": audio_backend} if audio_backend else {}
     b.add(
         "revise",
@@ -468,6 +511,9 @@ def _work_tail(b, store, spec, writes, frozen, thresholds, changed_nodes, intent
         # A3 and A5 read the same two renders and nothing of each other: the scheduler runs them side by
         # side (batch 6); the commit waits for both.
         before_commit.append("gate_content")
+    if candidate:
+        _candidate_tail(b, store, before_commit, changed_nodes, thresholds)
+        return
     b.add(
         "commit",
         "work-version",
@@ -579,7 +625,7 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     )
 
 
-def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False):
+def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):
     document, store = work["state"]["document"], work["store"]
     media = {m["name"]: m["ref"] for m in _media(materials)}
     _work_head(b, store, document, [m for m in materials if m["name"] in media])
@@ -630,7 +676,18 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
         inputs={"document": _in("read_work.document", "work-document"), "edits": _in("choose.edits", "choice")},
         outputs={"candidate": _out("result.candidate", "work-document"), "scope": _out("result.scope", "json")},
     )
-    _work_tail(b, store, spec, writes, frozen, thresholds, ["locate", "choose"], intent["id"], content=content)
+    _work_tail(
+        b,
+        store,
+        spec,
+        writes,
+        frozen,
+        thresholds,
+        ["locate", "choose"],
+        intent["id"],
+        content=content,
+        candidate=candidate,
+    )
     return [{"field": "freeze", "value": "others", "why": "局部修订默认只改点名的目标，其他片段的位置和时长保持不变"}]
 
 
@@ -1093,14 +1150,18 @@ def profile_for(template):
     return "produce" if template in NEW_WORK else "fast-path"
 
 
-def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store=None):
+def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store=None, delivery="final"):
     """``work`` is ``{"store": absolute path, "state": work-version read result}`` or None; ``store``
     is where a template that makes a new Work puts it (a path that does not exist yet).
+    ``delivery="candidate"`` compiles a plan whose result nobody has adopted yet: a revision stops
+    before the commit; a template that makes a new Work puts it at ``store``, apart from any other.
 
     Returns ``plan-graph/1``. Raises ``CompileError`` when the spec still asks a blocking question or
     no template covers it; the caller turns that into a question, never into a guessed plan.
     """
     bridge = runtime_bridge.load()
+    if delivery not in ("final", "candidate"):
+        raise ValueError("PLAN_DELIVERY_UNKNOWN: " + str(delivery))
     if spec.get("ask") and spec["ask"].get("blocking"):
         raise CompileError("PLAN_BLOCKED_BY_QUESTION", spec["ask"].get("question"))
     profile = profile or bridge.acceptance.load_profile("fast-path")
@@ -1121,7 +1182,10 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
             frozen,
             thresholds,
             content=profile.get("gates", {}).get("A5") == "blocking",
+            candidate=delivery == "candidate",
         )
+    elif delivery == "candidate" and template not in NEW_WORK:
+        raise CompileError("PLAN_CANDIDATE_UNAVAILABLE: " + template)
     elif template in NEW_WORK:
         if store is None:
             raise CompileError("PLAN_WORK_LOCATION_REQUIRED", "新作品保存在哪里？")
@@ -1151,4 +1215,6 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
         ),
         "nodes": b.nodes,
     }
+    if delivery != "final":
+        plan["delivery"] = delivery
     return plan

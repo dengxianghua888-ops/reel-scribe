@@ -5,7 +5,7 @@ question it builds the prompt its knobs ask for, reads the reply back, checks it
 offered and against the user's own words, and then:
 
 - one failed attempt tightens the guardrails for this step only (next tier's K4, K5, K7, K8) and the
-  retry says what was wrong and how to fix it;
+  retry says what was wrong and how to fix it; broken form and wrong answers each have K6 retries;
 - a choice the words cannot confirm is voted on when the model's measured accuracy allows it (K11);
 - when attempts run out, or the tier needs an answer the words confirm (K6 ``required``) and they do
   not, a stronger configured model takes the step (K9), within the task's escalation cap (K12);
@@ -69,12 +69,14 @@ class Seat:
 class ModelJudge:
     ladder = True  # the caller may deliver a lower rung when this judge has no answer
 
-    def __init__(self, gate, models, *, tiers_config=None, profiles=None, profile_dir=None):
+    def __init__(self, gate, models, *, tiers_config=None, profiles=None, profile_dir=None, on_attempt=None):
         """``models`` is the settings block ``{"primary", "alternates", "escalation"}``; ``profiles`` maps a
-        model id to a ``model-profile/1`` given by the caller (simulations and tests)."""
+        model id to a ``model-profile/1`` given by the caller (simulations and tests); ``on_attempt`` sees
+        what is about to be asked: ``{"request", "offered", "mode", "schema", "model"}``."""
         if not models.get("primary"):
             raise ValueError("MODEL_REQUIRED: set models.primary")
         self.gate, self.config = gate, tiers_config or tiers.load()
+        self.on_attempt = on_attempt
         profiles = profiles or {}
 
         def seats(ids):
@@ -135,6 +137,8 @@ class ModelJudge:
         with self._lock:
             node = request["node_id"]
             self.asked[node] = copy.deepcopy(request)
+            self.accepted.pop(node, None)  # an earlier answer belonged to an earlier question
+            self.proposals.pop(node, None)
             step = {
                 "node": node,
                 "op": request["op"],
@@ -194,7 +198,7 @@ class ModelJudge:
     def _attempts(self, seat, request, step, for_candidate):
         knobs, tier = seat.knobs, seat.tier
         retries, feedback, format_only, room = knobs["K6"]["retries"], None, False, 1
-        failures, valid, proposal = 0, [], None
+        failures, valid, proposal = Counter(), [], None
         step.update(model=seat.model_id, tier=seat.tier)
         while True:
             try:
@@ -202,10 +206,11 @@ class ModelJudge:
                     seat, knobs, request, step, feedback, format_only, room, len(valid)
                 )
             except _Rejected as bad:
-                failures += 1
+                # counted apart: a slip in the JSON says nothing about whether the model knows the answer
+                failures[bad.format_only] += 1
                 step["failures"].append(bad.code)
                 proposal = bad.answer if bad.answer is not None else proposal
-                if failures > retries:
+                if failures[bad.format_only] > retries:
                     raise NoAnswer(bad.code, bad.fix, proposal) from None
                 knobs, tier = tiers.tighten(knobs, tier, self.config)
                 step["tightened_to"] = tier
@@ -261,6 +266,9 @@ class ModelJudge:
         )
         step["attempts"] += 1
         self.calls += 1
+        if self.on_attempt:
+            about = {"request": request, "offered": offered, "mode": mode, "schema": schema, "model": seat.model_id}
+            self.on_attempt(about)
         response = self.gate.chat(chat, prompts.data_classes(request))
         self.tokens += client.tokens_of(response["usage"])
         shown = response["text"] or json.dumps([c["raw_arguments"] for c in response["tool_calls"]], ensure_ascii=False)

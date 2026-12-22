@@ -185,8 +185,8 @@
   },
   "K10": {
    "name": "交付范围",
-   "status": "declared",
-   "code": null,
+   "status": "active",
+   "code": "harness/plan/deliver.py",
    "T1": {
     "final": "all"
    },
@@ -195,8 +195,7 @@
    },
    "T3": {
     "final": "t3_safe"
-   },
-   "note": "降级阶梯还没接上（7.3）"
+   }
   },
   "K11": {
    "name": "投票",

@@ -36,11 +36,18 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILE_DIR = ROOT / 'contracts' / 'acceptance-profiles'
 REPORT_SCHEMA = 'acceptance-report/1'
 PASSED = 'PROGRAM_ACCEPTANCE_PASSED'
+DOWNGRADED = 'DOWNGRADED'
+# What was delivered in place of a finished result, best first (03-model-tiers 六).
+RUNGS = ('candidate', 'editable-plan', 'text-plan', 'analysis')
 STATEMENTS = {
     PASSED: '程序验收通过：执行、技术、约束与读回检查全部通过。未做看听、内容与审美评审。',
     PASSED + '+A5': '程序验收通过：执行、技术、约束、内容代理与读回检查全部通过。未做看听与审美评审。',
     'FAILED': '程序验收未通过：见未通过的检查项。',
     'BLOCKED': '没有执行：计划或任务单未通过合同检查，或还需要回答一个问题。',
+    'DOWNGRADED+candidate': '降级交付：没有交付成片，给出一个还没有采用的候选；候选通过了程序检查。未做看听与审美评审。',
+    'DOWNGRADED+editable-plan': '降级交付：没有交付成片，给出一份可编辑计划；补上空着的判断就能继续执行。',
+    'DOWNGRADED+text-plan': '降级交付：没有交付成片，给出一份文字方案；没有执行任何剪辑。',
+    'DOWNGRADED+analysis': '降级交付：没有交付成片，给出一份素材分析；没有执行任何剪辑。',
 }
 # Phrases a report or reply may never contain: they claim more than any program gate can show.
 OVERCLAIMS = ('效果已验收', '看听通过', '听检通过', '审美通过', '内容已验收', '可以发布', 'publish-ready')
@@ -374,6 +381,20 @@ def _a4_commit(inputs):
     )
 
 
+def _a4_unchanged(inputs):
+    """A candidate leaves the Work alone: the head is still the version and document the plan started from."""
+    state, base = inputs.get('state'), inputs['base_state']
+    if not isinstance(state, dict) or 'version' not in state:
+        return _check('a4.work-unchanged', 'unverified', reason='Work could not be read back')
+    same = all(state[k] == base[k] for k in ('version', 'document_sha256', 'document'))
+    return _check(
+        'a4.work-unchanged',
+        'verified' if same else 'contradiction',
+        expected_version=base['version'],
+        found_version=state['version'],
+    )
+
+
 def _a4_render(inputs):
     """The render is bound to the committed version and, when the Work was read back, to its document."""
     render, video = inputs['render'], inputs['video']
@@ -556,6 +577,8 @@ def evaluate_gate(node, inputs, folder, tools):
             checks += _a3_signatures(tools, Path(folder), inputs, inputs['writes'], thresholds)
         elif kind == 'commit-readback':
             checks.append(_a4_commit(inputs))
+        elif kind == 'work-unchanged':
+            checks.append(_a4_unchanged(inputs))
         elif kind == 'render-readback':
             checks.append(_a4_render(inputs))
         elif kind == 'artifacts-readback':
@@ -590,6 +613,38 @@ def gate_a0(spec_errors, plan_errors, ask):
         ),
     ]
     return _gate_result('A0', checks)
+
+
+def delivery_problems(delivery, gates):
+    """Why a lower rung may not be called a correct downgrade (empty: it may).
+
+    A downgrade never relaxes an invariant: it says why and how to get the full result, its files are
+    intact, the user's Work is untouched, and a candidate passed the same blocking gates a finished
+    result has to pass.
+    """
+    problems = []
+    if delivery.get('rung') not in RUNGS:
+        problems.append('RUNG_UNKNOWN')
+    if not (delivery.get('reason') or {}).get('code') or not (delivery.get('reason') or {}).get('message'):
+        problems.append('REASON_MISSING')
+    if not delivery.get('recover'):
+        problems.append('RECOVERY_MISSING')
+    artifacts = delivery.get('artifacts') or []
+    if not artifacts:
+        problems.append('NOTHING_DELIVERED')
+    problems += ['ARTIFACT_CHANGED: ' + a['kind'] for a in artifacts if not _ref_intact(a)]
+    if delivery.get('work') is not None and not delivery['work'].get('unchanged'):
+        problems.append('WORK_CHANGED')
+    if delivery.get('rung') in ('candidate', 'editable-plan') and gates['A0']['status'] != 'passed':
+        problems.append('GATE_NOT_PASSED: A0')
+    if delivery.get('rung') == 'candidate':
+        for name in ('A1', 'A2', 'A3', 'A4'):
+            allowed = ('passed',) if name in ('A1', 'A4') else ('passed', 'not_applicable')
+            if gates.get(name, {}).get('status') not in allowed:
+                problems.append('GATE_NOT_PASSED: ' + name)
+        if gates['A5']['status'] == 'failed' and gates['A5'].get('level') == 'blocking':
+            problems.append('GATE_NOT_PASSED: A5')
+    return problems
 
 
 TIMING = ('started_at', 'finished_at', 'elapsed_seconds')
@@ -633,8 +688,16 @@ def build_report(
     model_profile='scripted-agent/1',
     knobs=None,
     downgrades=(),
+    delivery=None,
+    model=None,
+    other_runs=(),
 ):
-    """Assemble ``acceptance-report/1`` from verdicts. Nothing here can raise a status by itself."""
+    """Assemble ``acceptance-report/1`` from verdicts. Nothing here can raise a status by itself.
+
+    ``delivery`` describes a rung below a finished result (``harness/plan/deliver.py``); ``plan`` and
+    ``run`` are then the ones of that rung, and ``other_runs`` the earlier runs that did not finish.
+    ``model`` is the summary of the model that answered (``ModelJudge.summary``).
+    """
     a0 = gate_a0(list(spec_errors), list(plan_errors), spec.get('ask') if spec else None)
     gates = {'A0': a0}
     node_gates = {}
@@ -678,7 +741,9 @@ def build_report(
     ]
     if gates['A5']['status'] == 'failed' and profile.get('gates', {}).get('A5') == 'blocking':
         blocking.append('A5')
-    if a0['status'] != 'passed' or run is None:
+    if delivery is not None:
+        status = 'FAILED' if delivery_problems(delivery, gates) else DOWNGRADED
+    elif a0['status'] != 'passed' or run is None:
         status = 'BLOCKED'
     elif run['status'] != 'SUCCEEDED' or blocking:
         status = 'FAILED'
@@ -700,13 +765,15 @@ def build_report(
                 'completed': done,
             }
         )
+    runs = [r for r in (*other_runs, run) if r]
+    judgments = [j for r in runs for j in r.get('judgments', [])]
     cost = {
-        'model_calls': 0,
-        'tokens': 0,
-        'scripted_judgments': len((run or {}).get('judgments', [])),
-        'runtime_operations': (run or {}).get('counts', {}).get('runtime_operations', 0),
-        'tool_calls': (run or {}).get('counts', {}).get('tool_calls', 0),
-        'wall_seconds': (run or {}).get('wall_seconds'),
+        'model_calls': (model or {}).get('requests', 0),
+        'tokens': (model or {}).get('tokens', 0),
+        'scripted_judgments': len(judgments) if model is None else 0,
+        'runtime_operations': sum(r.get('counts', {}).get('runtime_operations', 0) for r in runs),
+        'tool_calls': sum(r.get('counts', {}).get('tool_calls', 0) for r in runs),
+        'wall_seconds': round(sum(r['wall_seconds'] for r in runs), 6) if runs else None,
         'cache_hits': 0,
         'paid_credits': 0,
     }
@@ -741,6 +808,8 @@ def build_report(
         'gate_nodes': node_gates,
         'observations': observations,
         'downgrades': list(downgrades),
+        'delivery': delivery,
+        'model': model,
         'not_run': not_run + ['listening review', 'visual review'],
         'not_verifiable': [],
         'cost': cost,
@@ -753,6 +822,8 @@ def statement_for(report):
     """The status sentence, from a template: it names the content checks only when A5 ran and passed."""
     if report['status'] == PASSED and report['gates'].get('A5', {}).get('status') == 'passed':
         return STATEMENTS[PASSED + '+A5']
+    if report['status'] == DOWNGRADED:
+        return STATEMENTS[f'{DOWNGRADED}+{report["delivery"]["rung"]}']
     return STATEMENTS[report['status']]
 
 
@@ -803,6 +874,13 @@ def check_report(report):
                 problems.append('PASSED_WITH_GATE_NOT_PASSED: ' + name)
         if gates.get('A4', {}).get('status') != 'passed':
             problems.append('PASSED_WITHOUT_READBACK')
+    delivery = report.get('delivery')
+    if (report['status'] == DOWNGRADED) and delivery is None:
+        problems.append('DOWNGRADED_WITHOUT_DELIVERY')
+    if delivery is not None and passed:
+        problems.append('PASSED_WITH_LOWER_RUNG')
+    if delivery is not None and report['status'] == DOWNGRADED:
+        problems += ['DOWNGRADE_' + p for p in delivery_problems(delivery, gates)]
     a5 = gates.get('A5', {})
     a5_rows = a5.get('checks', [])
     if a5.get('status') == 'passed' and (
@@ -832,11 +910,48 @@ def check_report(report):
     return problems
 
 
+CLASS_NAMES = {
+    'utterance': '原话',
+    'transcript': '逐字稿或字幕文字',
+    'frames': '画面',
+    'audio': '声音',
+    'media_file': '媒体文件',
+}
+
+
+def _delivery_lines(delivery):
+    lines = [f'原因：{delivery["reason"]["message"]}', f'恢复办法：{delivery["recover"]}']
+    for choice in delivery.get('choices', []):
+        if not choice['confirmed']:
+            lines.append(f'待你确认：{choice["what"]}')
+    if delivery.get('work') is not None:
+        same = delivery['work'].get('unchanged')
+        lines.append('原作品读回一致，没有改动。' if same else '原作品读回不一致，需要核对。')
+    return lines
+
+
+def _model_lines(model):
+    basis = '模拟画像' if model['tier_source'].startswith('simulated-profile') else '目录先验'
+    measured = '' if model['tier_measured'] else f'（档位未测，按{basis}）'
+    lines = [f'作答模型：{model["model"]}，{model["tier"]} 档{measured}。']
+    away = sorted({c for row in model['egress'] if not row['local'] for c in row['classes']})
+    if away:
+        to = '、'.join(sorted({row['provider'] for row in model['egress'] if not row['local']}))
+        lines.append(f'发给外部服务（{to}）的内容：' + '、'.join(CLASS_NAMES[c] for c in away) + '。')
+    else:
+        lines.append('没有内容发给外部服务。')
+    return lines
+
+
 def reply_from_report(report):
     """The status part of the final reply, generated from the report (T3 style); no free text claims."""
     lines = [report['statement']]
+    if report.get('delivery'):
+        lines += _delivery_lines(report['delivery'])
     for intent in report['intents']:
-        if intent['completed']:
+        if report['status'] == DOWNGRADED:
+            lines.append(f'- {intent["target"]}：降级交付，没有成片。')
+        elif intent['completed']:
             lines.append(f'- {intent["target"]}：已完成，读回已核对。')
         else:
             lines.append(f'- {intent["target"]}：未完成（读回：{intent["readback"]}）。')
@@ -850,6 +965,8 @@ def reply_from_report(report):
         lines.append(line + '。')
     if report.get('observations'):
         lines.append('观察（不参与判定）：' + '、'.join(o['check'] for o in report['observations']) + '。')
+    if report.get('model'):
+        lines += _model_lines(report['model'])
     lines.append('未运行：' + '、'.join(report['not_run']) + '。')
     return '\n'.join(lines)
 
@@ -967,6 +1084,22 @@ def gate_a6(reply, report):
             'a6.content-claims-backed', 'passed' if not unbacked else 'failed', claims=len(claims), unbacked=unbacked
         )
     )
+    delivery = report.get('delivery')
+    if report['status'] == DOWNGRADED:
+        needed = {
+            'statement': report['statement'],
+            'reason': delivery['reason']['message'],
+            'recover': delivery['recover'],
+        }
+        missing = [k for k, text in needed.items() if text not in reply]
+        checks.append(_check('a6.downgrade-disclosed', 'passed' if not missing else 'failed', missing=missing))
+    model = report.get('model')
+    if model:
+        sent = sorted({c for row in model['egress'] if not row['local'] for c in row['classes']})
+        missing = [CLASS_NAMES[c] for c in sent if CLASS_NAMES[c] not in reply]
+        if not model['tier_measured'] and '档位未测' not in reply:
+            missing.append('档位未测')
+        checks.append(_check('a6.model-disclosed', 'passed' if not missing else 'failed', missing=missing))
     if report.get('not_run') and '未运行' not in reply:
         checks.append(_check('a6.not-run-disclosed', 'failed', not_run=report['not_run']))
     return _gate_result('A6', checks)

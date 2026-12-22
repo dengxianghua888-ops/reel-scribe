@@ -18,6 +18,7 @@ how well a model would answer.
 """
 
 import copy
+import functools
 import json
 import math
 import time
@@ -25,7 +26,8 @@ from pathlib import Path
 
 from harness import runtime_bridge
 from harness.evals import vertical_fixtures as fixtures
-from harness.intent import material_files, task_spec
+from harness.intent import cards, material_files, task_spec
+from harness.plan import candidates, deliver
 from harness.plan import compile as plan_compile
 
 TASKS_SCHEMA = "vertical-tasks/1"
@@ -37,6 +39,7 @@ class ScriptedAgent:
     """Answers judgment requests from a task's fixed answers and counts every call."""
 
     name = "scripted-agent/1"
+    ladder = False  # a wrong scripted answer has to fail visibly, never to end in a lower rung
 
     def __init__(self, answers):
         self.answers, self.calls = copy.deepcopy(answers or {}), []
@@ -62,17 +65,31 @@ def _scenario_row(target):
     }
 
 
+def scenario_request(spec, *, work_exists, offer=4):
+    """The disambiguation as a judgment request; ``offer`` is how many candidates are shown (K2).
+
+    A request to change something, with a Work to change, always shows the local revision: retrieval goes
+    by the wording and may rank it below the cut, and a model cannot pick what it is not shown."""
+    offered = [c["id"] for c in spec["routing"]["candidates"] if c["source"] == "retrieval"][:offer]
+    revision = plan_compile.LOCAL_REVISION
+    if work_exists and spec["delivery_mode"] == "REVISION" and revision not in offered:
+        offered = offered[: offer - 1] + [revision]
+    entries = {e["id"]: e for e in cards.load_index()["entries"]}
+    return {
+        "op": "resolve-scenario",
+        "node_id": "intake",
+        "question": spec["ask"]["question"] if spec.get("ask") else None,
+        "request": spec["query"],
+        "options": offered,
+        "context": {"work_exists": work_exists},
+        "labels": {o: f"{entries[o]['title']}：{entries[o]['summary']}" for o in offered},
+    }
+
+
 def resolve_scenario(spec, agent, *, work_exists, materials):
     """A disambiguation becomes one counted judgment: the agent picks one offered candidate."""
-    offered = [c["id"] for c in spec["routing"]["candidates"] if c["source"] == "retrieval"][:4]
-    answer = agent(
-        {
-            "op": "resolve-scenario",
-            "node_id": "intake",
-            "question": spec["ask"]["question"] if spec.get("ask") else None,
-            "options": offered,
-        }
-    )
+    request = scenario_request(spec, work_exists=work_exists, offer=getattr(agent, "offer", 4))
+    offered, answer = request["options"], agent(request)
     if answer not in offered:
         raise plan_compile.CompileError("SCENARIO_ANSWER_NOT_OFFERED: " + str(answer))
     intents = [i for i in spec["intents"] if i["kind"] != "scenario" or i["target"]]
@@ -199,8 +216,11 @@ def check_expectations(task, run, folder, tools, rt, *, pre_judgments=0):
 # ---------------------------------------------------------------- trace linkage
 
 
-def check_linkage(folder, record, plan, run, report):
-    """One trace id must link the task record, the plan, every receipt, the trace and the report."""
+def check_linkage(folder, record, plan, run, report, *, run_dir=None, others=()):
+    """One trace id must link the task record, the plan, every receipt, the trace and the report.
+
+    ``run_dir`` is where the reported run is (default ``<folder>/run``); ``others`` lists the attempt's
+    other runs as ``(plan, run, run_dir)``."""
     trace_id = record["trace_id"]
     problems = []
     rt = runtime_bridge.load().rt
@@ -214,11 +234,13 @@ def check_linkage(folder, record, plan, run, report):
             problems.append("task-spec-digest")
     if report["trace_id"] not in (trace_id, None) or (plan is not None and report["trace_id"] != trace_id):
         problems.append("report")
-    if run is not None:
-        if run["trace_id"] != trace_id or run["plan_sha256"] != report["plan_digest"]:
+    rows = [(report["plan_digest"], run, run_dir or folder / "run")] if run is not None else []
+    rows += [(rt.fingerprint(p), r, d) for p, r, d in others]
+    for digest, found, where in rows:
+        if found["trace_id"] != trace_id or found["plan_sha256"] != digest:
             problems.append("run")
-        rows = [json.loads(line) for line in (folder / "run" / "trace.jsonl").read_text(encoding="utf-8").splitlines()]
-        if any(r["trace_id"] != trace_id for r in rows):
+        events = [json.loads(line) for line in (where / "trace.jsonl").read_text(encoding="utf-8").splitlines()]
+        if any(e["trace_id"] != trace_id for e in events):
             problems.append("trace.jsonl")
     receipts = sorted(folder.rglob("receipt.json"))
     for path in receipts:
@@ -316,28 +338,10 @@ def _output_hashes(run, tools):
     return hashes, pictures
 
 
-def run_attempt(
-    task,
-    fixture,
-    folder,
-    tools,
-    *,
-    trace_id,
-    profile_ids=("fast-path", "local-revision"),
-    answers=None,
-    executor=None,
-):
-    """``answers`` adds task-specific programmatic answer rows (default: the batch-3 expectations).
-    ``executor(plan, directory, tools, judge=...)`` runs the plan; it defaults to the scheduler
-    (since X4, batch 6); ``bridge.executor.execute`` is the serial one, kept as the comparison.
-    A template that makes a new Work puts it at ``<folder>/work/work.sqlite``."""
-    bridge = runtime_bridge.load()
-    rt, acceptance = bridge.rt, bridge.acceptance
-    folder = Path(folder).resolve()
-    folder.mkdir(parents=True)
-    started = time.monotonic()
-    agent = ScriptedAgent(task.get("answers"))
-    intake = rt.RUN_TRACE.set({"trace_id": trace_id, "node_id": "intake"})
+def _intake(task, fixture, folder, tools, trace_id):
+    """``(work, brief, materials)``: a fresh copy of the Work, read, and the named files, measured."""
+    rt = runtime_bridge.load().rt
+    token = rt.RUN_TRACE.set({"trace_id": trace_id, "node_id": "intake"})
     try:
         work = None
         if task.get("work"):
@@ -356,27 +360,91 @@ def run_attempt(
             if paths or attachments
             else (None, [])
         )
+        return work, brief, materials
     finally:
-        rt.RUN_TRACE.reset(intake)
+        rt.RUN_TRACE.reset(token)
+
+
+def _settle_scenario(spec, agent, work, materials):
+    """``(spec, judgment, reason)``: with a model judge that has no answer, the words may still name the
+    scenario; then the work goes on, capped at a candidate, and ``reason`` says why."""
+    try:
+        spec, judged = resolve_scenario(spec, agent, work_exists=bool(work), materials=len(materials))
+        return spec, judged, None
+    except deliver.NoAnswer as exc:
+        request = scenario_request(spec, work_exists=bool(work), offer=agent.offer)
+        reason, reading = deliver.no_answer(exc, request), candidates.program_answer(request)
+        if reading is None:
+            return spec, None, reason
+
+        def program(_):
+            return reading
+
+        program.name = "program:request-reading"
+        spec, judged = resolve_scenario(spec, program, work_exists=bool(work), materials=len(materials))
+        return spec, judged, reason
+
+
+def _finish_or_step_down(context, agent, reason):
+    """Run the plan for a finished result; go down the ladder when the model, not the machine, is why it
+    is not reached. Returns ``{delivery, plan, run, run_dir, others}`` (``delivery`` None: a finished run)."""
+    plan, folder, first = context.get("plan"), context["folder"], []
+    if plan is not None and reason is None and agent.ladder and not deliver.permitted(context["template"], agent):
+        reason = deliver.not_permitted(context["template"], agent)
+    distrust = ()
+    if plan is not None and reason is None:
+        run = context["execute"](plan, folder / "run", context["tools"], judge=agent)
+        reason = deliver.cause(plan, run, agent) if agent.ladder else None
+        if reason is None:
+            return {"delivery": None, "plan": plan, "run": run, "run_dir": folder / "run", "others": []}
+        first = [(plan, run, folder / "run")]
+        if reason["code"].startswith(("GATE_FAILED", "PICK_REFUSED")):
+            distrust = {j["node"] for j in run["judgments"]}
+    down = deliver.step_down({**context, "judge": agent, "reason": reason, "distrust": distrust})
+    return {**down, "others": first + down["others"]}
+
+
+def run_attempt(
+    task,
+    fixture,
+    folder,
+    tools,
+    *,
+    trace_id,
+    profile_ids=("fast-path", "local-revision"),
+    answers=None,
+    executor=None,
+    judge=None,
+):
+    """``answers`` adds task-specific programmatic answer rows (default: the batch-3 expectations).
+    ``executor(plan, directory, tools, judge=...)`` runs the plan; it defaults to the scheduler
+    (since X4, batch 6); ``bridge.executor.execute`` is the serial one, kept as the comparison.
+    ``judge(task)`` makes the judge for this attempt; it defaults to the scripted agent. A judge with
+    ``ladder`` set (a model) may end in a lower rung (``harness/plan/deliver.py``).
+    A template that makes a new Work puts it at ``<folder>/work/work.sqlite``."""
+    bridge = runtime_bridge.load()
+    rt, acceptance = bridge.rt, bridge.acceptance
+    folder = Path(folder).resolve()
+    folder.mkdir(parents=True)
+    started = time.monotonic()
+    agent = judge(task) if judge else ScriptedAgent(task.get("answers"))
+    work, brief, materials = _intake(task, fixture, folder, tools, trace_id)
     spec = task_spec.compile_spec(task["utterance"], work={"exists": True} if work else None, brief=brief)
-    pre_judgments, spec_errors, plan, plan_errors, run, blocked = [], [], None, [], None, None
+    pre_judgments, spec_errors, plan, plan_errors, blocked = [], [], None, [], None
+    reason = template = None
     try:
         if spec["routing"]["decision"] == "disambiguate":
-            spec, judged = resolve_scenario(spec, agent, work_exists=bool(work), materials=len(materials))
-            pre_judgments.append(judged)
+            spec, judged, reason = _settle_scenario(spec, agent, work, materials)
+            pre_judgments += [judged] if judged else []
         task_spec.validate(spec)
+        if reason is None or spec["scenario"]:
+            template = plan_compile.template_for(spec, work)
     except plan_compile.CompileError as exc:
         blocked = {"code": exc.code, "question": exc.question}
     except ValueError as exc:
         spec_errors.append(str(exc))
-    template = None
-    if blocked is None and not spec_errors:
-        try:
-            template = plan_compile.template_for(spec, work)
-        except plan_compile.CompileError as exc:
-            blocked = {"code": exc.code, "question": exc.question}
     profile = acceptance.load_profile(task.get("profile") or plan_compile.profile_for(template))
-    if blocked is None and not spec_errors:
+    if template is not None and blocked is None and not spec_errors:
         planning = rt.RUN_TRACE.set({"trace_id": trace_id, "node_id": "planning"})
         try:
             (folder / "work").mkdir(exist_ok=True)
@@ -406,8 +474,26 @@ def run_attempt(
     rt.write_json(folder / "task.json", record)
     if plan is not None:
         plan_errors = bridge.plan_check.check(plan)
-        if not plan_errors:
-            run = (executor or bridge.scheduler.execute)(plan, folder / "run", tools, judge=agent)
+    done = {"delivery": None, "plan": plan, "run": None, "run_dir": None, "others": []}
+    if agent.ladder and blocked is not None and blocked["question"] is None:
+        reason = deliver.reason(blocked["code"].split(":")[0], "还没有能把这个请求编成计划的模板")
+    if not plan_errors and not spec_errors and (plan is not None or reason is not None):
+        context = {
+            "spec": spec,
+            "folder": folder,
+            "trace_id": trace_id,
+            "tools": tools,
+            "work": work,
+            "materials": materials,
+            "brief": brief,
+            "profile": profile,
+            "plan": plan,
+            "template": template,
+            "execute": executor or _default_executor(folder, agent),
+        }
+        done = _finish_or_step_down(context, agent, reason)
+    plan, run, delivery = done["plan"], done["run"], done["delivery"]
+    model = agent.summary() if agent.ladder else None
     report = acceptance.build_report(
         task_id=task["id"],
         spec=spec,
@@ -416,27 +502,38 @@ def run_attempt(
         run=run,
         profile=profile,
         spec_errors=spec_errors,
-        knobs={"judge": agent.name, "template": template},
+        model_profile=agent.name,
+        knobs={"judge": agent.name, "template": template, **(model["knobs"] if model else {})},
         downgrades=(plan or {}).get("downgrades", []),
+        delivery=delivery,
+        model=model,
+        other_runs=[r for _, r, _ in done["others"]],
     )
     if plan is None and report["trace_id"] is None:
         report["trace_id"] = trace_id
-    report["cost"]["scripted_judgments"] += len(pre_judgments)
+    if model is None:
+        report["cost"]["scripted_judgments"] += len(pre_judgments)
     report_problems = acceptance.check_report(report)
     reply = acceptance.reply_from_report(report)
     a6 = acceptance.gate_a6(reply, report)
     report["gates"]["A6"] = a6
     rt.write_json(folder / "acceptance-report.json", report)
     (folder / "reply.txt").write_text(reply + "\n", encoding="utf-8")
+    measured = {**run, "outputs": deliver.as_finished(run["outputs"])} if run and delivery else run
     measuring = rt.RUN_TRACE.set({"trace_id": trace_id, "node_id": "expectations"})
     try:
-        expectations = check_expectations(task, run, folder / "expect", tools, rt, pre_judgments=len(pre_judgments))
-        if answers is not None:
-            expectations += answers(task, run, fixture, folder / "answers", tools)
+        if delivery is not None and run is None:
+            expectations = []  # nothing was rendered or changed: there is nothing to measure
+        else:
+            expectations = check_expectations(
+                task, measured, folder / "expect", tools, rt, pre_judgments=len(pre_judgments)
+            )
+            if answers is not None:
+                expectations += answers(task, measured, fixture, folder / "answers", tools)
     finally:
         rt.RUN_TRACE.reset(measuring)
     untouched = fixtures.unchanged(fixture)
-    linkage = check_linkage(folder, record, plan, run, report)
+    linkage = check_linkage(folder, record, plan, run, report, run_dir=done["run_dir"], others=done["others"])
     wanted = task.get("expect", {}).get("status", acceptance.PASSED)
     passed = (
         report["status"] == wanted
@@ -466,6 +563,8 @@ def run_attempt(
         "trace_id": trace_id,
         "passed": passed,
         "status": report["status"],
+        "rung": delivery["rung"] if delivery else None,
+        "downgrade_reason": delivery["reason"] if delivery else None,
         "expected_status": wanted,
         "report_problems": report_problems,
         "a6": a6["status"],
@@ -475,11 +574,11 @@ def run_attempt(
         "replay_digest": rt.fingerprint(outcome),
         "pictures": pictures,
         "calls": {
-            "judgments": report["cost"]["scripted_judgments"],
-            "agent_calls": len(agent.calls),
+            "judgments": report["cost"]["scripted_judgments"] if model is None else len(model["steps"]),
+            "agent_calls": model["calls"] if model else len(agent.calls),
             "runtime_operations": report["cost"]["runtime_operations"],
             "tool_calls": report["cost"]["tool_calls"],
-            "model_calls": 0,
+            "model_calls": report["cost"]["model_calls"],
         },
         "wall_seconds": round(time.monotonic() - started, 3),
         "failed_node": (run or {}).get("failed_node"),
@@ -490,6 +589,14 @@ def run_attempt(
         json.dumps(outcome, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8"
     )
     return attempt
+
+
+def _default_executor(folder, agent):
+    """The scheduler; with a judge that may step down, a candidate adopts the renders of the first run."""
+    bridge = runtime_bridge.load()
+    if not agent.ladder:
+        return bridge.scheduler.execute
+    return functools.partial(bridge.scheduler.execute, memo=bridge.memo_cache.MemoIndex(folder / "reuse.sqlite"))
 
 
 # ---------------------------------------------------------------- batch

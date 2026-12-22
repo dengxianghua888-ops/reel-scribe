@@ -120,15 +120,17 @@ def find_profile(model_id, directory=None):
 
 
 def tier_of(model_id, *, doc=None, profile=None, directory=None, config=None):
-    """``{tier, source, measured, ...}`` for a model: measured profile, else catalog prior, else the default."""
+    """``{tier, source, measured, ...}`` for a model: measured profile, else catalog prior, else the default.
+
+    A simulated profile sets the tier but is never called a measurement."""
     config = config or load()
     profile = profile or find_profile(model_id, directory)
     if profile is not None:
         return {
             "model": model_id,
             "tier": tier_from_probes(profile["probes"], config),
-            "source": "profile:" + profile["measured_on"],
-            "measured": True,
+            "source": ("simulated-profile:" if profile.get("simulated") else "profile:") + profile["measured_on"],
+            "measured": not profile.get("simulated"),
             "pick_accuracy": profile.get("pick_accuracy"),
             "overrides": profile.get("knob_overrides", {}),
         }
