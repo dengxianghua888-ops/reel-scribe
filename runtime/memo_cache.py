@@ -28,8 +28,9 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
+import time
 
-from contract_core import fingerprint, sha256
+from contract_core import fingerprint, sha256, write_json
 
 SCHEMA = 'memo-index/1'
 RECEIPT = 'cached-node-receipt/1'
@@ -235,8 +236,6 @@ def materialize(entry, key_sha, payload, node, node_dir, run_dir, context, tools
     Nothing is written before every check that can fail without a race has passed; a file that changes
     while it is copied raises ``ContractError`` from the copy (the caller treats that as a node failure).
     """
-    import time
-
     from shared_timeline import copy_bound
 
     source = Path(entry['receipt_path'])
@@ -289,7 +288,5 @@ def materialize(entry, key_sha, payload, node, node_dir, run_dir, context, tools
         hit['runtime_files'] = receipt.get('runtime_files')
     hit['finished_at'] = _utc_now()
     hit['elapsed_seconds'] = round(time.monotonic() - started, 6)
-    from contract_core import write_json
-
     write_json(node_dir / 'receipt.json', hit)
     return hit

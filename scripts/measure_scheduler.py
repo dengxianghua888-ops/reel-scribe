@@ -5,11 +5,13 @@ Everything runs on the synthetic fixtures with the scripted agent: program behav
 
 - ``x4``: every task of the vertical slice (20) and the acceptance task set (12), ``--repeat`` times,
   once with the serial executor and once with the scheduler (no memo index, so each attempt starts
-  cold; renders executed earlier in the same attempt may still be adopted). Reports pass^k per suite
-  and the summed wall time of the plan runs and of whole attempts.
-- ``reuse``: the local-revision tasks run twice against one memo index; the second run's share of
-  read-only producer nodes served by reuse (renders, edit proposals, timeline revisions), with gates,
-  observations, decisions and writes listed separately because they always run.
+  cold; renders executed earlier in the same attempt may still be adopted), and once more with the
+  scheduler but no render adoption. Reports pass^k per suite and the summed wall time of the plan
+  runs and of whole attempts.
+- ``reuse``: each local-revision task runs twice on one fixture against one memo index; the second
+  run's share of read-only producer nodes served by reuse (renders, edit proposals, timeline
+  revisions), with gates, observations, decisions and writes listed separately because they always
+  run.
 - ``resume``: one local-revision task interrupted before and after every node, then resumed; each
   attempt must pass with exactly one commit. ``--kill`` also kills a scheduler process with SIGKILL
   at chosen nodes and resumes it in this process.
@@ -70,10 +72,10 @@ def _suite_row(summary, out):
     }
 
 
-def _scheduled(memo_path=None):
+def _scheduled(memo_path=None, reuse_renders=True):
     def factory(out, task, n):
         memo = memo_cache.MemoIndex(memo_path) if memo_path else None
-        return functools.partial(scheduler.execute, memo=memo)
+        return functools.partial(scheduler.execute, memo=memo, reuse_renders=reuse_renders)
 
     return factory
 
@@ -86,7 +88,12 @@ def x4(out, repeat, log):
         ("acceptance", lambda o, ex: acceptance_tasks.run(o, repeat=repeat, log=log, executor=ex)),
     ):
         arms = {}
-        for arm, executor in (("serial", None), ("scheduler", _scheduled())):
+        # the third arm separates the two effects: threads alone, without render adoption
+        for arm, executor in (
+            ("serial", None),
+            ("scheduler", _scheduled()),
+            ("scheduler-no-adoption", _scheduled(reuse_renders=False)),
+        ):
             folder = out / "x4" / name / arm
             log(f"== x4 {name} {arm}")
             arms[arm] = _suite_row(run(folder, executor), folder)
@@ -95,6 +102,9 @@ def x4(out, repeat, log):
             "plan_wall": round(1 - p["plan_wall_seconds"] / s["plan_wall_seconds"], 4),
             "attempt_wall": round(1 - p["attempt_wall_seconds"] / s["attempt_wall_seconds"], 4),
             "pass_k_not_lower": all(p["suites"][k]["pass_k"] >= s["suites"][k]["pass_k"] for k in s["suites"]),
+            "plan_wall_threads_only": round(
+                1 - arms["scheduler-no-adoption"]["plan_wall_seconds"] / s["plan_wall_seconds"], 4
+            ),
         }
         result[name] = arms
     serial = sum(result[n]["serial"]["plan_wall_seconds"] for n in result)
@@ -110,34 +120,49 @@ def x4(out, repeat, log):
 
 
 def reuse(out, log):
+    """Every local-revision task twice on one fixture with one memo index; the rerun's reuse share."""
     tasks = vertical.load_tasks(ROOT / "evals" / "tasks" / "vertical-slice.json")
-    only = [t["id"] for t in tasks["tasks"] if t["suite"] == "local-revision"]
+    revisions = [t for t in tasks["tasks"] if t["suite"] == "local-revision"]
+    tools = runtime_bridge.tools()
+    fixture = vertical_fixtures.build(out / "reuse" / "fixture", tools)
     memo = out / "reuse" / "memo.sqlite"
     rows = {}
     for label in ("first", "rerun"):
-        folder = out / "reuse" / label
         log(f"== reuse {label}")
-        summary = vertical.run_batch(tasks, folder, repeat=1, only=only, log=log, executor=_scheduled(memo))
-        classes = {}
-        for run in _plan_runs(folder):
-            plan = json.loads((Path(run["nodes"][0]["receipt"]["path"]).parents[2] / "plan.json").read_text())
+        classes, passed, walls = {}, [], []
+        for task in revisions:
+            folder = out / "reuse" / label / task["id"]
+            attempt = vertical.run_attempt(
+                task,
+                fixture,
+                folder,
+                tools,
+                trace_id=f"reuse-{label}-{task['id']}",
+                executor=functools.partial(scheduler.execute, memo=memo_cache.MemoIndex(memo)),
+            )
+            passed.append(attempt["passed"])
+            run = json.loads((folder / "run" / "plan-run.json").read_text(encoding="utf-8"))
+            plan = json.loads((folder / "run" / "plan.json").read_text(encoding="utf-8"))
+            walls.append(run["wall_seconds"])
             nodes = {n["id"]: n for n in plan["nodes"]}
             for record in run["nodes"]:
-                cls = memo_cache.policy(nodes[record["id"]])
-                row = classes.setdefault(cls, {"nodes": 0, "reused": 0})
+                row = classes.setdefault(memo_cache.policy(nodes[record["id"]]), {"nodes": 0, "reused": 0})
                 row["nodes"] += 1
-                row["reused"] += bool(record.get("reuse") in ("memo", "render"))
+                row["reused"] += record.get("reuse") in ("memo", "render")
+            log(f"{task['id']} {label}: {'PASS' if attempt['passed'] else 'FAIL'} plan {run['wall_seconds']}s")
         produced = sum(classes.get(c, {}).get("nodes", 0) for c in PRODUCERS)
         reused = sum(classes.get(c, {}).get("reused", 0) for c in PRODUCERS)
-        everything = sum(v["nodes"] for k, v in classes.items() if k != "write")
+        everything = sum(v["nodes"] for v in classes.values())
         rows[label] = {
-            "passed": all(t["pass_k"] for t in summary["tasks"]),
+            "tasks": len(revisions),
+            "passed": all(passed),
             "by_class": classes,
             "producer_reuse": round(reused / produced, 4) if produced else None,
-            "reuse_over_all_read_only_nodes": round(reused / everything, 4) if everything else None,
-            "plan_wall_seconds": round(sum(r["wall_seconds"] for r in _plan_runs(folder)), 3),
+            "reuse_over_all_nodes": round(reused / everything, 4) if everything else None,
+            "plan_wall_seconds": round(sum(walls), 3),
         }
     rows["memo_entries"] = memo_cache.MemoIndex(memo).counts()
+    rows["fixture_unchanged"] = vertical_fixtures.unchanged(fixture)["ok"]
     return rows
 
 

@@ -239,11 +239,12 @@ def test_effects_come_from_the_operation_not_from_the_plan():
     assert plan_check.effect_of('media-inspect', {}) == 'read'
     assert plan_check.effect_of('work-render', {}) == 'run-dir'
     assert plan_check.effect_of('edit-propose', {}) == 'run-dir'
-    assert plan_check.INTERNAL.keys() <= {
-        'edit-propose',
-        'acceptance-gate',
-        'choose',
-        'locate',
-        'resolve-scenario',
-        'source-snapshot',
-    }
+    import plan_executor
+    import plan_material
+
+    # every executor node is one the executor implements: a judgment, a gate, edit-propose or a table entry
+    assert plan_check.INTERNAL.keys() == (
+        {'edit-propose', 'acceptance-gate', 'choose', 'locate', 'resolve-scenario', 'select'}
+        | set(plan_executor.INTERNAL)
+    )
+    assert {op: plan_check.effect_of(op, {}) for op in plan_material.NODES} == plan_material.EFFECTS
