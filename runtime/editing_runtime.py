@@ -50,6 +50,7 @@ from process_core import (  # noqa: F401
     TOOL_DIAGNOSTIC_SEQUENCE,
     exec_tool,
     owned_process,
+    require_platform,
     spawn_tool,
 )
 from media_tools import (  # noqa: F401
@@ -137,6 +138,7 @@ def _utc_now():
 
 
 def run(request, directory, tools):
+    require_platform()
     require(isinstance(request, dict), 'REQUEST_OBJECT_REQUIRED')
     # Reject NaN/Infinity or non-JSON values before creating a directory that
     # could never receive a request copy or receipt.

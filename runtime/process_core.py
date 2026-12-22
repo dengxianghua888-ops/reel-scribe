@@ -5,13 +5,15 @@ binding context variable lives here so tool execution needs no business module.
 """
 
 from contextvars import ContextVar
+import importlib.util
 import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import time
 
-from contract_core import OperationCancelled, fingerprint, require, write_json
+from contract_core import ContractError, OperationCancelled, fingerprint, require, write_json
 
 
 # A local batch lock must outlive its controller if a render child is still alive.
@@ -137,6 +139,21 @@ def owned_process(command, timeout=300, cwd=None, env=None, binary_output=False)
     result.pid = proc.pid
     result.termination_reason = reason
     return result
+
+
+def require_platform():
+    """Runs need process groups and advisory file locks; refuse before any directory is created."""
+    missing = [name for name in ('killpg', 'setsid') if not hasattr(os, name)]
+    if importlib.util.find_spec('fcntl') is None:
+        missing.append('fcntl')
+    if missing:
+        raise ContractError(
+            'PLATFORM_UNSUPPORTED: ' + sys.platform,
+            retryable=False,
+            details={'platform': sys.platform, 'missing': missing},
+            hint='Run operations on Linux or macOS (on Windows inside WSL). Reading the library, its skills and '
+            'the diagnosis works everywhere.',
+        )
 
 
 def exec_tool(command, timeout=300, cwd=None, env=None, binary_output=False):

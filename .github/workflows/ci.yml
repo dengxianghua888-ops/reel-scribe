@@ -28,6 +28,10 @@ jobs:
           cache-dependency-path: .github/ci/docs-requirements.txt
       - name: Check library structure
         run: python scripts/verify_library.py structure
+      - name: Package members are what the rules give; no new file over 1 MB in the tree
+        run: |
+          python scripts/build_package_members.py --check
+          python scripts/check_large_files.py
       - name: Validate multi-style design examples against their draft schemas
         run: |
           python -m pip install -r .github/ci/docs-requirements.txt
@@ -262,6 +266,95 @@ jobs:
             ${{ runner.temp }}/acceptance-tasks/tasks/*/attempt-*/acceptance-report.json
             ${{ runner.temp }}/acceptance-tasks/tasks/*/attempt-*/reply.txt
           if-no-files-found: warn
+  weak-model-batch:
+    # Roadmap batch 7: the release bars of the tiers, answered by a simulated weak model (assumed fault
+    # rates, synthetic media, no provider call). Same image as standard-acceptance.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/acceptance-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v5
+        with:
+          path: ~/apt-archives
+          key: apt-ubuntu-24.04-${{ hashFiles('.github/ci/apt-packages.txt') }}
+      - name: Install local media tools
+        run: |
+          mkdir -p ~/apt-archives/partial
+          sudo apt-get update
+          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
+          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/acceptance-requirements.txt
+      - name: Downgrade ladder on real renders
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q tests/harness/test_deliver.py --durations=5
+      - name: Weak-model batch against the release bars
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/run_tier_batch.py --out "${RUNNER_TEMP}/tier-batch" --level weak --trials 100
+      - name: Preserve the batch summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: weak-model-batch-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tier-batch/tier-summary.json
+          if-no-files-found: warn
+  macos-runtime:
+    # Engineering round 3.7: the runtime core, color and packaging subset with Homebrew FFmpeg.
+    # Caption burning and the acceptance layers stay on Linux, whose fonts and builds they are pinned to.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: .github/ci/runtime-requirements.txt
+      - name: Install FFmpeg
+        run: |
+          brew install ffmpeg
+          ffmpeg -hide_banner -version | head -1
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/runtime-requirements.txt
+      - name: Runtime core, stores, color and packaging
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: >-
+          python -m pytest -q --durations=15
+          tests/runtime/test_runtime_kernel.py tests/runtime/test_store_core.py
+          tests/runtime/test_receipt_source.py tests/runtime/test_receipt_timing.py
+          tests/runtime/test_unified_process.py tests/runtime/test_tool_identity_cache.py
+          tests/runtime/test_platform_guard.py tests/runtime/test_operation_consistency.py
+          tests/runtime/test_work_version_actions.py tests/runtime/test_work_delivery.py
+          tests/runtime/test_sqlite_failures.py tests/runtime/test_batch_queue_snapshot.py
+          tests/runtime/test_color_grade.py tests/runtime/test_color_grade_adjust.py
+          tests/runtime/test_color_profile.py tests/runtime/test_color_log_transform.py
+          tests/packaging
+  windows-refusal:
+    # The runtime needs process groups and fcntl. Native Windows gets a clear refusal, not a traceback.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: A run is refused with PLATFORM_UNSUPPORTED before its folder exists
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONUTF8: "1"
+        run: |
+          echo '{"operation": "media-inspect"}' > request.json
+          if python runtime/editing_runtime.py run --request request.json --work-dir run-output > answer.json; then exit 1; fi
+          cat answer.json
+          grep -q 'PLATFORM_UNSUPPORTED: win32' answer.json
+          test ! -e run-output
   golden-baselines:
     # Engineering review 4.3: statistics (frame counts, durations, ΔE2000, caption boxes and line breaks)
     # against evals/golden/numeric-baseline.json, recorded with the apt FFmpeg 6.1; must also hold on 7.1

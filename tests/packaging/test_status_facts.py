@@ -44,6 +44,20 @@ def test_status_page_counts_match_the_repository():
     assert stated_facts() == actual_facts()
 
 
+def test_project_extras_carry_the_ci_pins():
+    """pip install -e ".[color,still,dev]" gives what the runtime-and-packages job tests with."""
+    import tomllib
+
+    project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']
+    extras = [pin for group in project['optional-dependencies'].values() for pin in group]
+    required = (ROOT / '.github' / 'ci' / 'runtime-requirements.txt').read_text(encoding='utf-8').splitlines()
+    assert sorted(extras) == sorted(line for line in required if line and not line.startswith('#'))
+    assert project['dependencies'] == []
+    workflow = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
+    oldest = min(re.findall(r'"(3\.\d+)"', workflow), key=lambda text: int(text.split('.')[1]))
+    assert project['requires-python'] == '>=' + oldest
+
+
 def test_analysis_pin_matches_the_ci_pin():
     def pin(path):
         return re.search(r'^numpy==(\S+)$', path.read_text(encoding='utf-8'), re.M).group(1)

@@ -9,3 +9,5 @@ PyYAML==6.0.3
 opencolorio==2.6.0
 # Test-only: request schema differential tests (tests/runtime/test_request_schemas.py). The runtime never imports it.
 jsonschema==4.26.0
+# Test-only: the official MCP SDK as a client of scripts/mcp_server.py (tests/packaging/test_mcp_sdk.py).
+mcp==2.4.0

@@ -1,4 +1,6 @@
 # Optional NumPy pin for local analysis operations; not needed to read or route Skills.
+# In a source checkout, pip install -e ".[color,still]" installs this and the other optional
+# dependencies (pyproject.toml); this file stays for packages, which carry no project file.
 # Used by sync-offset-measure (audio-correlation) and the color, film-texture and
 # still-color operations. The per-operation list is ATOMIC_REQUIREMENTS in
 # runtime/dependency_discovery.py; diagnose_installation reports what is missing.

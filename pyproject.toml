@@ -1,0 +1,38 @@
+# Development environment of the library. Nothing here is needed to use it: the runtime, the MCP
+# server and the scripts run from the source folder with the standard library, and no importable
+# package is installed. The extras name what some operations and the tests need:
+#
+#   python3 -m pip install -e ".[color,still,dev]"
+#
+# The pins equal those of .github/ci (tests/packaging/test_status_facts.py compares them).
+# Pytest keeps pytest.ini, Ruff keeps ruff.toml, and the film subset keeps its own project file.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reel-scribe"
+version = "0.3.0a2.dev0"
+description = "Video editing skill library with a local, receipt-writing media runtime"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+# Colour operations, film texture, audio-correlation sync and the A5 content checks.
+color = ["numpy==2.3.5", "opencolorio==2.6.0"]
+# Still images, caption coverage masks and the A5 content checks.
+still = ["Pillow==12.3.0"]
+# Tests and formatting. mcp is the official SDK, used only as a client of our server.
+dev = [
+    "coverage==7.13.0",
+    "jsonschema==4.26.0",
+    "mcp==2.4.0",
+    "pydantic==2.14.1",
+    "pytest==8.4.2",
+    "PyYAML==6.0.3",
+    "ruff==0.16.8",
+]
+
+[tool.setuptools]
+py-modules = []
