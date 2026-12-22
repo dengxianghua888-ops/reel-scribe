@@ -171,6 +171,46 @@ jobs:
             ${{ runner.temp }}/vertical/tasks/*/attempt-*/run/plan.json
             ${{ runner.temp }}/vertical/tasks/*/attempt-*/run/trace.jsonl
           if-no-files-found: warn
+  plan-scheduler:
+    # Roadmap batch 6: the parallel scheduler, checkpoint/resume, reuse and the task queue on the synthetic
+    # vertical slice. The harness job has no FFmpeg, numpy or Pillow, so these tests skip there. The wall-time
+    # comparison (X4) is not run here: hosted runners are too noisy to time.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/acceptance-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v5
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
+      - name: Install local media tools
+        run: |
+          mkdir -p ~/apt-archives/partial
+          sudo apt-get update
+          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
+          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/acceptance-requirements.txt
+      - name: Scheduler, resume, reuse and task queue tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q tests/harness/test_scheduler.py tests/harness/test_task_queue.py --durations=10
+      - name: Resume smoke (interrupt around the commit, SIGKILL a scheduler process; one commit each)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/measure_scheduler.py --out "${RUNNER_TEMP}/scheduler" resume --nodes commit --kill commit render_head
+      - name: Preserve the resume measurements
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: plan-scheduler-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scheduler/measurements.json
+          if-no-files-found: warn
   standard-acceptance:
     # Roadmap batch 5: A5 content checks calibrated by defect injection on a synthetic talk. A smoke of
     # four seeded samples here; the 50-sample release measurement is in evals/acceptance/. Pinned to the

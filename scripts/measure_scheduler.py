@@ -5,21 +5,27 @@ Everything runs on the synthetic fixtures with the scripted agent: program behav
 
 - ``x4``: every task of the vertical slice (20) and the acceptance task set (12), ``--repeat`` times,
   once with the serial executor and once with the scheduler (no memo index, so each attempt starts
-  cold; renders executed earlier in the same attempt may still be adopted), and once more with the
-  scheduler but no render adoption. Reports pass^k per suite and the summed wall time of the plan
+  cold; renders executed earlier in the same attempt may still be adopted), and one attempt per task with
+  the scheduler but no render adoption. Reports pass^k per suite and the summed wall time of the plan
   runs and of whole attempts.
 - ``reuse``: each local-revision task runs twice on one fixture against one memo index; the second
   run's share of read-only producer nodes served by reuse (renders, edit proposals, timeline
   revisions), with gates, observations, decisions and writes listed separately because they always
   run.
-- ``resume``: one local-revision task interrupted before and after every node, then resumed; each
-  attempt must pass with exactly one commit. ``--kill`` also kills a scheduler process with SIGKILL
-  at chosen nodes and resumes it in this process.
+- ``resume``: one task (``--task``; a local revision commits, a new Work inits) interrupted before and
+  after every node (or only ``--nodes``), then resumed; each attempt must pass with exactly one write to
+  the Work. ``--kill`` also kills a scheduler process with SIGKILL at chosen nodes and resumes it in
+  this process. The cases are independent and run ``--workers`` at a time.
 
-    python3 scripts/measure_scheduler.py --out /tmp/b6 x4 reuse resume --kill commit preview
+Writes ``measurements.json``; exit status 1 when a release condition of a part that ran does not hold.
+Run ``x4`` alone on an idle machine: it compares wall times.
+
+    python3 scripts/measure_scheduler.py --out /tmp/b6-x4 x4
+    python3 scripts/measure_scheduler.py --out /tmp/b6 reuse resume --kill commit preview
 """
 
 import argparse
+import concurrent.futures as futures
 from contextlib import closing
 import functools
 import json
@@ -84,27 +90,31 @@ def x4(out, repeat, log):
     result = {}
     tasks = vertical.load_tasks(ROOT / "evals" / "tasks" / "vertical-slice.json")
     for name, run in (
-        ("vertical", lambda o, ex: vertical.run_batch(tasks, o, repeat=repeat, log=log, executor=ex)),
-        ("acceptance", lambda o, ex: acceptance_tasks.run(o, repeat=repeat, log=log, executor=ex)),
+        ("vertical", lambda o, ex, k: vertical.run_batch(tasks, o, repeat=k, log=log, executor=ex)),
+        ("acceptance", lambda o, ex, k: acceptance_tasks.run(o, repeat=k, log=log, executor=ex)),
     ):
         arms = {}
-        # the third arm separates the two effects: threads alone, without render adoption
-        for arm, executor in (
-            ("serial", None),
-            ("scheduler", _scheduled()),
-            ("scheduler-no-adoption", _scheduled(reuse_renders=False)),
+        # the third arm separates the two effects (threads alone, without render adoption); it decides
+        # nothing, so one attempt per task is enough
+        for arm, executor, k in (
+            ("serial", None, repeat),
+            ("scheduler", _scheduled(), repeat),
+            ("scheduler-no-adoption", _scheduled(reuse_renders=False), 1),
         ):
             folder = out / "x4" / name / arm
             log(f"== x4 {name} {arm}")
-            arms[arm] = _suite_row(run(folder, executor), folder)
-        s, p = arms["serial"], arms["scheduler"]
+            arms[arm] = {"repeat": k, **_suite_row(run(folder, executor, k), folder)}
+        s, p, threads = arms["serial"], arms["scheduler"], arms["scheduler-no-adoption"]
         arms["drop"] = {
             "plan_wall": round(1 - p["plan_wall_seconds"] / s["plan_wall_seconds"], 4),
             "attempt_wall": round(1 - p["attempt_wall_seconds"] / s["attempt_wall_seconds"], 4),
             "pass_k_not_lower": all(p["suites"][k]["pass_k"] >= s["suites"][k]["pass_k"] for k in s["suites"]),
             "plan_wall_threads_only": round(
-                1 - arms["scheduler-no-adoption"]["plan_wall_seconds"] / s["plan_wall_seconds"], 4
+                1 - (threads["plan_wall_seconds"] / threads["repeat"]) / (s["plan_wall_seconds"] / s["repeat"]), 4
             ),
+            "plan_wall_by_template": {
+                t: round(1 - p["plan_wall_by_template"][t] / v, 4) for t, v in s["plan_wall_by_template"].items()
+            },
         }
         result[name] = arms
     serial = sum(result[n]["serial"]["plan_wall_seconds"] for n in result)
@@ -171,7 +181,7 @@ def _history(folder):
         return [r[0] for r in db.execute("SELECT sequence FROM revisions ORDER BY sequence")]
 
 
-def _resume_executor(node_id, phase, judged):
+def _resume_executor(node_id, phase, judged, crashed):
     def hook(current, when):
         if current == node_id and when == phase:
             raise scheduler.Interrupted(node_id)
@@ -185,7 +195,8 @@ def _resume_executor(node_id, phase, judged):
         try:
             scheduler.execute(plan, directory, tools, judge=counted, interrupt=hook)
         except scheduler.Interrupted:
-            pass
+            crashed.append(node_id)
+        judged.clear()  # count only what is asked after the crash
         return scheduler.execute(plan, directory, tools, judge=counted, resume=True)
 
     return execute
@@ -202,7 +213,7 @@ bridge.scheduler.execute(plan, {directory!r}, runtime_bridge.tools(), judge=Scri
 """
 
 
-def _kill_executor(node_id, task, judged, log):
+def _kill_executor(node_id, task, judged, crashed):
     def execute(plan, directory, tools, *, judge):
         directory = Path(directory)
         plan_file = directory.parent / "plan-for-child.json"
@@ -221,7 +232,6 @@ def _kill_executor(node_id, task, judged, log):
         )
         trace = directory / "trace.jsonl"
         deadline = time.monotonic() + 300
-        killed = False
         while time.monotonic() < deadline and child.poll() is None:
             if trace.is_file() and any(
                 json.loads(line).get("event") == "node-started" and json.loads(line).get("node") == node_id
@@ -230,11 +240,11 @@ def _kill_executor(node_id, task, judged, log):
             ):
                 time.sleep(0.2)  # let the node get going before the kill
                 os.kill(child.pid, signal.SIGKILL)
-                killed = True
                 break
             time.sleep(0.02)
         child.wait()
-        log(f"   killed at {node_id}: {killed} (exit {child.returncode})")
+        if child.returncode == -signal.SIGKILL:
+            crashed.append(node_id)
 
         def counted(request):
             judged.append(request["node_id"])
@@ -246,47 +256,81 @@ def _kill_executor(node_id, task, judged, log):
     return execute
 
 
-def resume(out, log, task_id, kill_nodes):
-    tasks = vertical.load_tasks(ROOT / "evals" / "tasks" / "vertical-slice.json")
-    task = next(t for t in tasks["tasks"] if t["id"] == task_id)
+def resume(out, log, task_id, kill_nodes, only_nodes=None, workers=2):
+    """Independent cases, each in its own folder with its own Work; ``workers`` of them run at a time."""
+    slices = {"vertical": ROOT / "evals" / "tasks" / "vertical-slice.json", "acceptance": acceptance_tasks.TASKS}
+    found = [(k, t) for k, path in slices.items() for t in vertical.load_tasks(path)["tasks"] if t["id"] == task_id]
+    if len(found) != 1:
+        raise SystemExit(f"task {task_id} matches {len(found)} tasks")
+    kind, task = found[0]
     tools = runtime_bridge.tools()
-    fixture = vertical_fixtures.build(out / "resume" / "fixture", tools)
-    plan_nodes = None
-    rows = []
+    build = vertical_fixtures.build if kind == "vertical" else acceptance_tasks.build
+    attempt_with = functools.partial(
+        vertical.run_attempt, answers=None if kind == "vertical" else acceptance_tasks.answers
+    )
+    fixture = build(out / "resume" / "fixture", tools)
+    existing = 1 if task.get("work") else 0  # revisions the fixture's Work already holds
     probe = out / "resume" / "probe"
-    first = vertical.run_attempt(task, fixture, probe, tools, trace_id="probe", executor=scheduler.execute)
-    plan_nodes = [n["id"] for n in json.loads((probe / "run" / "plan.json").read_text())["nodes"]]
-    cases = [(n, p, "interrupt") for n in plan_nodes for p in ("before", "after")]
+    first = attempt_with(task, fixture, probe, tools, trace_id="probe", executor=scheduler.execute)
+    plan_nodes = [n["id"] for n in json.loads((probe / "run" / "plan.json").read_text(encoding="utf-8"))["nodes"]]
+    unknown = sorted((set(only_nodes or ()) | set(kill_nodes)) - set(plan_nodes))
+    if unknown:
+        raise SystemExit(f"unknown nodes {unknown}; the plan has {plan_nodes}")
+    swept = plan_nodes if only_nodes is None else [n for n in plan_nodes if n in only_nodes]
+    cases = [(n, p, "interrupt") for n in swept for p in ("before", "after")]
     cases += [(n, "running", "sigkill") for n in kill_nodes]
-    for node_id, phase, how in cases:
-        judged = []
+
+    def one(case):
+        node_id, phase, how = case
+        judged, crashed = [], []
         folder = out / "resume" / f"{how}-{node_id}-{phase}"
         executor = (
-            _resume_executor(node_id, phase, judged)
+            _resume_executor(node_id, phase, judged, crashed)
             if how == "interrupt"
-            else _kill_executor(node_id, task, judged, log)
+            else _kill_executor(node_id, task, judged, crashed)
         )
-        attempt = vertical.run_attempt(task, fixture, folder, tools, trace_id=f"r-{node_id}-{phase}", executor=executor)
-        commits = len(_history(folder)) - 1
+        attempt = attempt_with(task, fixture, folder, tools, trace_id=f"r-{how}-{node_id}-{phase}", executor=executor)
         row = {
             "node": node_id,
             "phase": phase,
             "how": how,
+            "crashed": bool(crashed),
             "passed": attempt["passed"],
             "linkage": attempt["linkage"]["status"],
-            "commits": commits,
+            "writes": len(_history(folder)) - existing,
             "judgments_asked_after_crash": len(judged),
         }
-        rows.append(row)
-        log(f"{how} {node_id} {phase}: {'PASS' if row['passed'] else 'FAIL'} commits={commits}")
+        row["ok"] = row["crashed"] and row["passed"] and row["linkage"] == "passed" and row["writes"] == 1
+        log(f"{how} {node_id} {phase}: {'PASS' if row['ok'] else 'FAIL'} writes={row['writes']}")
+        return row
+
+    with futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        rows = list(pool.map(one, cases))
     return {
         "task": task_id,
+        "nodes": swept,
         "probe_passed": first["passed"],
         "cases": rows,
-        "all_passed": all(r["passed"] and r["linkage"] == "passed" for r in rows),
-        "duplicate_writes": sum(max(0, r["commits"] - 1) for r in rows),
+        "all_passed": first["passed"] and all(r["ok"] for r in rows),
+        "duplicate_writes": sum(max(0, r["writes"] - 1) for r in rows),
         "fixture_unchanged": vertical_fixtures.unchanged(fixture)["ok"],
     }
+
+
+def releasable(report):
+    """The batch-6 release conditions, for the parts that ran."""
+    checks = {}
+    if "x4" in report:
+        total = report["x4"]["total"]
+        checks["x4_plan_wall_drop_at_least_30_percent"] = total["plan_wall_drop"] >= 0.30
+        checks["x4_pass_k_not_lower"] = total["pass_k_not_lower"]
+    if "reuse" in report:
+        rerun = report["reuse"]["rerun"]
+        checks["rerun_reuse_at_least_70_percent"] = rerun["passed"] and rerun["producer_reuse"] >= 0.70
+    if "resume" in report:
+        checks["resume_passes_everywhere"] = report["resume"]["all_passed"]
+        checks["no_duplicate_writes"] = report["resume"]["duplicate_writes"] == 0
+    return checks
 
 
 def main(argv=None):
@@ -295,6 +339,8 @@ def main(argv=None):
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--task", default="L01", help="task for the resume sweep")
     parser.add_argument("--kill", nargs="*", default=[], help="nodes at which to SIGKILL a scheduler process")
+    parser.add_argument("--nodes", nargs="*", help="interrupt only at these nodes (default: every node)")
+    parser.add_argument("--workers", type=int, default=2, help="resume cases run at a time; X4 is never parallel")
     parser.add_argument("parts", nargs="+", choices=["x4", "reuse", "resume"])
     args = parser.parse_args(argv)
     out = Path(args.out).resolve()
@@ -309,13 +355,14 @@ def main(argv=None):
     if "reuse" in args.parts:
         report["reuse"] = reuse(out, log)
     if "resume" in args.parts:
-        report["resume"] = resume(out, log, args.task, args.kill)
+        report["resume"] = resume(out, log, args.task, args.kill, args.nodes, args.workers)
+    report["release"] = releasable(report)
     (out / "measurements.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "resume"}, ensure_ascii=False, indent=2))
     if "resume" in report:
         r = report["resume"]
         print(json.dumps({k: r[k] for k in ("all_passed", "duplicate_writes", "fixture_unchanged")}, indent=2))
-    return 0
+    return 0 if all(report["release"].values()) else 1
 
 
 if __name__ == "__main__":

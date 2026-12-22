@@ -77,10 +77,16 @@ def test_fast_tasks_overtake_batch_tasks_between_nodes_and_all_pass(fixture, tmp
     assert max(rows[f]["finished_at"] for f in ("F01", "F06")) < min(rows[b]["finished_at"] for b in ("L01", "L02"))
     fast_waits = [w for (resource, priority, _, w) in broker.grants if priority == "fast" and resource == "media"]
     batch_nodes = [w for (resource, priority, _, w) in broker.grants if priority == "batch" and resource == "media"]
-    assert fast_waits and batch_nodes and max(fast_waits) < 10  # at most the media nodes already running
+    assert fast_waits and batch_nodes
+    elapsed = {}
     for tid in tasks:
         run = json.loads((tmp_path / tid / "run" / "plan-run.json").read_text(encoding="utf-8"))
         assert run["scheduler"]["priority"] == rows[tid]["priority"]
+        elapsed[tid] = [n["elapsed_seconds"] for n in run["nodes"]]
+    # A fast node waits for the one node holding the slot and for other fast nodes, never for a whole batch task.
+    # The bound comes from this run's own node times, so it holds on a slow machine too.
+    bound = max(elapsed["L01"] + elapsed["L02"]) + sum(elapsed["F01"]) + sum(elapsed["F06"]) + 1.0
+    assert max(fast_waits) <= bound, (max(fast_waits), bound)
     # One runner at a time.
     with queue._exclusive(), pytest.raises(rt.ContractError, match="QUEUE_BUSY"):
         queue.run(tools, lambda tid: None)

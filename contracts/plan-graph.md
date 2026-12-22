@@ -63,7 +63,10 @@
 - **顺序**：节点在依赖（输入、绑定型写入、`after`、门的 `covers`）都完成后才提交给线程池；就绪节点按计划里的拓扑顺序提交。没有数据依赖的节点同时运行，例如局部修订的基线渲染与提议，A3 与 A5 两道门。
 - **资源**：每个节点先向资源分配器要一个槽：`media`（渲染、抽帧等，默认 max(2, 核数 // 2)）、`light`（8）、`model`（判断，2）、`write:<作品库>`（每个作品库 1 个）。同类内按优先级 `fast` > `interactive` > `batch`，同级先到先得；槽只占一个节点，长任务在节点之间让出。
 - **检查点与续跑**：每个节点结束写 `run-state.sqlite`（`synchronous=FULL`）：状态、输出、判断、回执路径。`resume=True` 时恢复已完成节点的输出与判断（判断不重问），重跑中断的节点，第 n 次尝试的回执写在 `nodes/<id>~<n>/`。已恢复的输出指向的文件变了，就让它和它的下游一起重跑；若受影响的是已经写过作品的节点，停下报 `RESUME_OUTPUT_CHANGED_AFTER_WRITE`，不重写。
-- **中断的提交**：按读回判定，不盲目重做：作品头仍是基线就正常提交；作品头恰好是基线的下一个版本、父版本是基线、文档指纹等于候选，就记为 `RECOVERED_FROM_READBACK`（`recovered-commit-receipt/1`），不再写；其他情况报 `COMMIT_OUTCOME_CONFLICT` 并停下。重复写入因此为 0。
+- **中断的写入**：按读回判定，不盲目重做。认定已经写过的，记为 `RECOVERED_FROM_READBACK`（`recovered-commit-receipt/1`），不再写；重复写入因此为 0。
+  - `commit`：作品头仍是基线就正常提交；作品头恰好是基线的下一个版本、父版本是基线、文档指纹等于候选，算已提交；其他情况报 `COMMIT_OUTCOME_CONFLICT` 并停下。
+  - `init`：作品库文件不存在就正常创建；库里只有一个 `init` 版本，且作品编号与文档指纹都与请求一致，算已创建；其他情况报 `INIT_OUTCOME_CONFLICT`，读不出来（例如创建到一半的空文件）报 `INIT_READBACK_FAILED`，都停下，不删除也不覆盖那个文件。
+  - 其他写操作没有读回规则，报 `WRITE_OUTCOME_UNKNOWN` 并停下。
 - `plan-run.json` 增加 `counts.reused`（`memo`、`render`、`recovered`）、`counts.restored` 与 `scheduler`（种类、优先级、各类槽数、会话序号、复用索引）；`trace.jsonl` 的节点事件带资源类与排队秒数，续跑写 `plan-resumed`。
 
 ## 复用

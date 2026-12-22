@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from harness import runtime_bridge
-from harness.evals import vertical, vertical_fixtures
+from harness.evals import acceptance_tasks, vertical, vertical_fixtures
 
 bridge = runtime_bridge.load()
 scheduler, memo_cache = bridge.scheduler, bridge.memo_cache
@@ -241,6 +241,65 @@ def test_a_commit_overtaken_while_interrupted_is_a_conflict_not_a_second_write(f
     assert commit["status"] == "FAILED" and commit["error"].startswith("COMMIT_OUTCOME_CONFLICT")
     assert history(folder) == [1, 2, 3]  # ours (before the interruption) and theirs; nothing written twice
     assert attempt["status"] == "FAILED"
+
+
+@pytest.fixture(scope="module")
+def talk(tmp_path_factory):
+    if not FFMPEG:
+        pytest.skip("FFmpeg not installed")
+    return acceptance_tasks.build(tmp_path_factory.mktemp("new-work") / "fixture")
+
+
+def new_work(talk, folder, executor):
+    tasks = vertical.load_tasks(acceptance_tasks.TASKS)["tasks"]
+    return vertical.run_attempt(
+        next(t for t in tasks if t["id"] == "C01"),
+        talk,
+        folder,
+        runtime_bridge.tools(),
+        trace_id="t-init",
+        answers=acceptance_tasks.answers,
+        executor=executor,
+    )
+
+
+@needs_media
+@needs_analysis
+@pytest.mark.parametrize("phase", ["before", "after"])
+def test_an_interrupted_init_creates_the_new_work_exactly_once(talk, tmp_path, phase):
+    attempt = new_work(talk, tmp_path / "a", crash_then_resume("init", phase, []))
+    assert attempt["passed"] and attempt["linkage"]["status"] == "passed", attempt
+    assert history(tmp_path / "a") == [1]
+    record = next(n for n in plan_run(tmp_path / "a")["nodes"] if n["id"] == "init")
+    assert record["attempt"] == 2 and record.get("reuse") == ("recovered" if phase == "after" else None)
+
+
+@needs_media
+@needs_analysis
+@pytest.mark.parametrize("found", ["unfinished", "someone-elses"])
+def test_an_interrupted_init_never_overwrites_a_store_it_cannot_account_for(talk, tmp_path, found):
+    folder = tmp_path / "a"
+    left = []
+
+    def execute(plan, directory, tools, *, judge):
+        with pytest.raises(scheduler.Interrupted):
+            scheduler.execute(plan, directory, tools, judge=judge, interrupt=interrupting("init", "before"))
+        store = folder / "work" / "work.sqlite"
+        assert not store.exists()
+        store.parent.mkdir(exist_ok=True)
+        if found == "unfinished":
+            store.touch()  # creation cut short: the file exists, the tables do not
+        else:
+            shutil.copyfile(talk["work"]["template"], store)
+        left.append(store.read_bytes())
+        return scheduler.execute(plan, directory, tools, judge=judge, resume=True)
+
+    attempt = new_work(talk, folder, execute)
+    record = next(n for n in plan_run(folder)["nodes"] if n["id"] == "init")
+    code = "INIT_READBACK_FAILED" if found == "unfinished" else "INIT_OUTCOME_CONFLICT"
+    assert record["status"] == "FAILED" and record["error"].startswith(code)
+    assert (folder / "work" / "work.sqlite").read_bytes() == left[0]
+    assert not attempt["passed"] and attempt["status"] == "FAILED"
 
 
 def test_the_broker_grants_fast_before_interactive_before_batch_and_holds_one_writer():

@@ -374,17 +374,35 @@ class _Run:
                 self.memo.remember_render(key, receipt_path)
         return bool((receipt.get('result') or {}).get('render_reuse'))
 
-    def recover_commit(self, node, node_dir):
-        """An interrupted commit: read the store back and decide without writing twice."""
+    def recover_write(self, node, node_dir):
+        """An interrupted commit or init: read the store back and decide without writing twice."""
         started, started_at = time.monotonic(), rt._utc_now()
         record = self._base_record(node)
-        context = {'trace_id': self.plan['trace_id'], 'node_id': node['id']}
+
+        def failed(error):
+            return {
+                **record,
+                'status': 'FAILED',
+                'error': error,
+                'elapsed_seconds': round(time.monotonic() - started, 6),
+            }
+
+        def write_now():
+            self.trace.emit('commit-recovery', node=node['id'], decision='not-committed: commit now')
+            return pe._run_node(
+                node, node_dir, self.outputs, self.plan, self.tools, self.judge, self.gates, self.trace, self.judgments
+            )
+
         try:
             request = pe.runtime_request(node, self.outputs, self.plan)
         except (pe.NodeFailed, KeyError) as exc:
-            return {**record, 'status': 'FAILED', 'error': str(exc), 'elapsed_seconds': 0.0}
-        if node['op'] != 'work-version' or request.get('action') != 'commit':
-            return {**record, 'status': 'FAILED', 'error': 'WRITE_OUTCOME_UNKNOWN: ' + node['op'], 'elapsed_seconds': 0}
+            return failed(str(exc))
+        action = request.get('action')
+        if node['op'] != 'work-version' or action not in ('commit', 'init'):
+            return failed('WRITE_OUTCOME_UNKNOWN: ' + node['op'])
+        if action == 'init' and not os.path.lexists(request['store']):
+            return write_now()
+        context = {'trace_id': self.plan['trace_id'], 'node_id': node['id']}
         read_dir = node_dir.with_name(node_dir.name + '-readback')
         token = rt.RUN_TRACE.set(context)
         try:
@@ -394,33 +412,35 @@ class _Run:
         finally:
             rt.RUN_TRACE.reset(token)
         if read['status'] != 'SUCCEEDED':
-            return {**record, 'status': 'FAILED', 'error': 'COMMIT_READBACK_FAILED: ' + str(read.get('error'))}
+            # Includes a store file whose creation was cut short: it is reported, never deleted or overwritten.
+            return failed(f'{action.upper()}_READBACK_FAILED: {read.get("error")}')
         head = read['result']
-        base = request['expected_version']
-        if head['version'] == base:
-            self.trace.emit('commit-recovery', node=node['id'], decision='not-committed: commit now')
-            return pe._run_node(
-                node, node_dir, self.outputs, self.plan, self.tools, self.judge, self.gates, self.trace, self.judgments
+        if action == 'commit':
+            if head['version'] == request['expected_version']:
+                return write_now()
+            landed = self._commit_landed(request, head)
+            conflict = 'COMMIT_OUTCOME_CONFLICT: head is neither the base nor this candidate on the base'
+            basis = {
+                'base_version': request['expected_version'],
+                'candidate': request['candidate'],
+                'decision': 'the store holds exactly one commit of this candidate on the base; not written again',
+            }
+        else:
+            document_sha256 = rt.fingerprint(request['document'])
+            landed = (
+                [row['action'] for row in head['history']] == ['init']
+                and head['work_id'] == request['work_id']
+                and head['document_sha256'] == document_sha256
             )
-        candidate_ref = request['candidate']
-        candidate = json.loads(Path(candidate_ref['path']).read_text(encoding='utf-8'))
-        rows = {row['sequence']: row for row in head['history']}
-        base_rows = [row for row in head['history'] if row['version'] == base]
-        landed = (
-            _intact(candidate_ref)
-            and base_rows
-            and head['sequence'] == base_rows[0]['sequence'] + 1
-            and rows.get(head['sequence'], {}).get('parent') == base_rows[0]['sequence']
-            and head['document_sha256'] == rt.fingerprint(candidate['document'])
-        )
+            conflict = 'INIT_OUTCOME_CONFLICT: the store exists and does not hold this document as its first revision'
+            basis = {
+                'work_id': request['work_id'],
+                'document_sha256': document_sha256,
+                'decision': 'the store holds exactly this document as its first revision; not written again',
+            }
         if not landed:
             self.trace.emit('commit-recovery', node=node['id'], decision='conflict')
-            return {
-                **record,
-                'status': 'FAILED',
-                'error': 'COMMIT_OUTCOME_CONFLICT: head is neither the base nor this candidate on the base',
-                'elapsed_seconds': round(time.monotonic() - started, 6),
-            }
+            return failed(conflict)
         self.trace.emit('commit-recovery', node=node['id'], decision='committed: recorded without writing')
         node_dir.mkdir(parents=True, exist_ok=False)
         receipt = {
@@ -432,12 +452,7 @@ class _Run:
             'started_at': started_at,
             'trace': context,
             'execution': 'RECOVERED_FROM_READBACK',
-            'recovery': {
-                'readback_receipt': pe.file_ref(read_dir / 'receipt.json'),
-                'base_version': base,
-                'candidate': candidate_ref,
-                'decision': 'the store holds exactly one commit of this candidate on the base; not written again',
-            },
+            'recovery': {'action': action, 'readback_receipt': pe.file_ref(read_dir / 'receipt.json'), **basis},
             'tools': self.tools.doctor(),
             'result': head,
             'tool_calls': [],
@@ -453,6 +468,21 @@ class _Run:
             reuse='recovered',
         )
         return self._adopt_outputs(node, node_dir, head, record)
+
+    @staticmethod
+    def _commit_landed(request, head):
+        """True when the head is exactly this candidate, committed once on the requested base."""
+        if not _intact(request['candidate']):
+            return False
+        candidate = json.loads(Path(request['candidate']['path']).read_text(encoding='utf-8'))
+        base = next((row for row in head['history'] if row['version'] == request['expected_version']), None)
+        parent = next((row['parent'] for row in head['history'] if row['sequence'] == head['sequence']), None)
+        return (
+            base is not None
+            and head['sequence'] == base['sequence'] + 1
+            and parent == base['sequence']
+            and head['document_sha256'] == rt.fingerprint(candidate['document'])
+        )
 
     def work(self, node_id):
         node = self.nodes[node_id]
@@ -475,7 +505,7 @@ class _Run:
             if self.interrupt is not None:
                 self.interrupt(node_id, 'before')
             if node_id in self.recover:
-                record = self.recover_commit(node, node_dir)
+                record = self.recover_write(node, node_dir)
             else:
                 record = self.run_node(node, node_dir)
             if attempt > 1:
