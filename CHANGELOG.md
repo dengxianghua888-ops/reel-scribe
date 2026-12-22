@@ -130,6 +130,8 @@
   - MCP 对未知协议版本回退到最新支持的 `2025-06-18`。
   - `revision-impact-inspect` 的阶段列表在 `timeline` 与 `caption-layout` 之间新增 `color-grade`，按位置读取阶段的调用方需要调整。
   - `visual-layer-render` 彩色叠层的输出像素会改变（改为正确颜色）。
+- v2 分组工具不再要求手设工作区（2026-12-22）：Codex 启动插件服务时所在目录是插件自身，桌面版也读不到 shell 变量，按原样启用后每个分组工具都会停在 `WORKSPACE_REQUIRED`。服务现在向宿主声明 `codex/sandbox-state-meta`，从每次调用附带的信息里取当前项目文件夹；`EDITING_SKILL_WORKSPACE` 仍优先。会话只读时，写入类分组工具以 `HOST_READ_ONLY` 拒绝：服务不在宿主的沙箱里，原先只读会话也能改作品。只影响 `composite` 与 `drilldown` 档，默认的 `atomic` 档不变。
+- E2、E5 的宿主命令由占位改为可运行（`evals/harness/codex_host.py`）。E5 无卡组改用删去两张卡文件的配置目录，还有卡文件时拒绝启动；只隐藏 `guide_search` 时，仍能从 `list_skills` 给出的路径读到卡。批跑清单新增占位符 `{card}`。
 
 ## v0.3.0-alpha.1 · 2026-09-28
 

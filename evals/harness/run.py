@@ -13,8 +13,8 @@ Manifest (eval-run-manifest/1):
   experiment, prereg            ids for the record
   repeats                       independent runs per task and arm (v2: at least 3)
   fixed                         model, reasoning effort, toolset, card versions ... (copied to every record)
-  host.command                  argv list; {workdir} {run_dir} {prompt_file} {arm} {task} {repeat} {manifest_dir}
-                                are substituted (commands run inside the work directory, so refer to repository
+  host.command                  argv list; {workdir} {run_dir} {prompt_file} {arm} {task} {card} {repeat}
+                                {manifest_dir} are substituted ({card}: the task's "card", or empty; commands run inside the work directory, so refer to repository
                                 files through {manifest_dir})
   host.setup                    optional argv list run in the work directory before the host, with the same
                                 substitutions; it builds per-run state (e.g. a local Work) and may keep reference
@@ -164,7 +164,8 @@ def run_one(manifest, task, arm, repeat, out):
     prompt_file = run_dir / "prompt.txt"
     prompt_file.write_text(task["prompt"], encoding="utf-8")
     values = {"workdir": str(workdir), "run_dir": str(run_dir), "prompt_file": str(prompt_file), "arm": arm["id"],
-              "task": task["id"], "repeat": str(repeat), "manifest_dir": str(manifest["_base"])}
+              "task": task["id"], "card": task.get("card", ""), "repeat": str(repeat),
+              "manifest_dir": str(manifest["_base"])}
     command = [part.format(**values) for part in manifest["host"]["command"]]
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "LANG", "LC_ALL")}
     env.update(manifest["host"].get("env", {}))

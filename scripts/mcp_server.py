@@ -16,6 +16,7 @@ from pathlib import Path
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import unquote, urlsplit
 
 _OUTPUT_LOCK = threading.Lock()
 
@@ -23,7 +24,10 @@ VERSION = '0.1.0'
 NAME = 'editing-skill-library'
 SUPPORTED_PROTOCOL_VERSIONS = ('2024-11-05', '2025-03-26', '2025-06-18')  # Oldest to latest.
 TIERS = ('atomic', 'composite', 'drilldown')
-_SESSION = None
+# Codex adds the thread's sandbox state, with its project folder, to each call of a server that declares this.
+HOST_STATE = 'codex/sandbox-state-meta'
+_SESSIONS = {}  # workspace, or None for the process default -> tool-group session
+_ACTIVE = None  # the session that may hold write leases
 
 
 def default_exposure():
@@ -51,14 +55,55 @@ def _groups(root):
     return tool_groups
 
 
-def _session(root):
-    global _SESSION
-    if _SESSION is None:
-        if not os.environ.get('EDITING_SKILL_WORKSPACE') and Path.cwd().resolve() == root.resolve():
-            # The plugin starts the server in the library root; never treat the library as the user's project.
-            raise ValueError('WORKSPACE_REQUIRED: set EDITING_SKILL_WORKSPACE to the absolute folder that holds the Work and its media')
-        _SESSION = _groups(root).Session()
-    return _SESSION
+def _host_workspace(root, meta):
+    """The project folder the host names for this call, or None. It comes from the host's request metadata, which
+    the model cannot write. The library itself and a filesystem root are never the user's project."""
+    state = meta.get(HOST_STATE) if isinstance(meta, dict) else None
+    folder = state.get('sandboxCwd') if isinstance(state, dict) else None
+    if not isinstance(folder, str):
+        return None
+    uri = urlsplit(folder)
+    if uri.scheme == 'file' and uri.netloc in ('', 'localhost'):
+        folder = unquote(uri.path)
+    path = Path(folder)
+    if not path.is_absolute() or not path.is_dir():
+        return None
+    path, library = path.resolve(), root.resolve()
+    return None if path == library or library in path.parents or path == Path(path.anchor) else path
+
+
+def _host_is_read_only(meta):
+    """True when the host says this thread may write no file at all. This server runs outside the host's sandbox, so
+    nothing else would stop an edit. An unfamiliar or missing description never blocks."""
+    state = meta.get(HOST_STATE) if isinstance(meta, dict) else None
+    profile = state.get('permissionProfile') if isinstance(state, dict) else None
+    files = profile.get('file_system') if isinstance(profile, dict) else None
+    entries = files.get('entries') if isinstance(files, dict) and files.get('type') == 'restricted' else None
+    return (isinstance(entries, list) and bool(entries)
+            and all(isinstance(e, dict) and e.get('access') in ('read', 'none') for e in entries))
+
+
+def _session(root, meta=None):
+    """EDITING_SKILL_WORKSPACE when set, else the project folder the host names, else the folder the server runs in."""
+    global _ACTIVE
+    workspace = None if os.environ.get('EDITING_SKILL_WORKSPACE') else _host_workspace(root, meta)
+    if workspace is None and not os.environ.get('EDITING_SKILL_WORKSPACE') and Path.cwd().resolve() == root.resolve():
+        # The plugin starts the server in the library root; never treat the library as the user's project.
+        raise ValueError('WORKSPACE_REQUIRED: the host did not name a project folder; open the folder that holds the '
+                         'Work and its media as the project, or set EDITING_SKILL_WORKSPACE to its absolute path')
+    session = _SESSIONS.get(workspace)
+    if session is None:
+        session = _SESSIONS[workspace] = _groups(root).Session(workspace=workspace)
+    if _ACTIVE is not None and _ACTIVE is not session:
+        _ACTIVE.close()  # one project at a time: a nested folder may reach the same Work, whose lease this one holds
+    _ACTIVE = session
+    return session
+
+
+def _writes_unasked(groups, tier, name):
+    """Listed tools that write and that the host runs without asking; it asks before a destructive one (invoke)."""
+    return any(s['name'] == name and not s['annotations']['readOnlyHint'] and not s['annotations']['destructiveHint']
+               for s in groups.listed_specs(tier))
 
 
 def library_root():
@@ -114,7 +159,7 @@ def _base_specs():
     ]
 
 
-def call_tool(name, arguments, *, cancel_event=None, progress=None, tier=None):
+def call_tool(name, arguments, *, cancel_event=None, progress=None, tier=None, meta=None):
     if not isinstance(arguments, dict):
         raise ValueError('TOOL_ARGUMENTS_OBJECT_REQUIRED')
     root = library_root()
@@ -131,7 +176,10 @@ def call_tool(name, arguments, *, cancel_event=None, progress=None, tier=None):
     if tier != 'atomic' and name not in ('diagnose_installation',):
         groups = _groups(root)
         try:
-            return groups.call(_session(root), tier, name, arguments, cancel_event=cancel_event, progress=progress)
+            if _host_is_read_only(meta) and _writes_unasked(groups, tier, name):
+                raise groups.ToolError('HOST_READ_ONLY', f'{name} writes files and this thread is read-only; nothing was changed',
+                                       'ask the user to allow writing in the workspace, then call again')
+            return groups.call(_session(root, meta), tier, name, arguments, cancel_event=cancel_event, progress=progress)
         except groups.ToolError as exc:
             return exc.payload()
     if name == 'diagnose_installation':
@@ -227,7 +275,7 @@ def serve():
         try:
             progress('Started; cancellation is cooperative')
             output = call_tool(params.get('name'), params.get('arguments', {}),
-                               cancel_event=cancellation, progress=progress)
+                               cancel_event=cancellation, progress=progress, meta=params.get('_meta'))
             progress('Finished')
             # Release before publishing the terminal reply: a client can reuse
             # an ID immediately after reading it. Cleanup must not erase that
@@ -284,8 +332,10 @@ def serve():
                     requested = params.get('protocolVersion')
                     # MCP: echo a supported requested version, otherwise offer the latest one.
                     protocol = requested if requested in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[-1]
-                    _response(identifier, {'protocolVersion': protocol,
-                        'capabilities': {'tools': {'listChanged': False}},
+                    capabilities = {'tools': {'listChanged': False}}
+                    if tier != 'atomic':  # the atomic tier takes absolute paths and needs no project folder
+                        capabilities['experimental'] = {HOST_STATE: {}}
+                    _response(identifier, {'protocolVersion': protocol, 'capabilities': capabilities,
                         'serverInfo': {'name': NAME, 'version': VERSION}})
                 elif method == 'ping':
                     _response(identifier, {})
@@ -307,8 +357,8 @@ def serve():
             except (ValueError, TypeError, KeyError) as exc:
                 if isinstance(message, dict) and _valid_request_id(message.get('id')):
                     _response(message['id'], error={'code': -32600, 'message': str(exc)})
-    if _SESSION is not None:
-        _SESSION.close()  # release write leases held by this process
+    for session in _SESSIONS.values():
+        session.close()  # release write leases held by this process
     return 0
 
 

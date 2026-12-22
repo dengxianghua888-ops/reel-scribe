@@ -42,7 +42,7 @@ def test_live_ping_progress_and_cancel(monkeypatch):
                 if line is None:
                     return
                 yield line
-    def fake_tool(name, arguments, *, cancel_event, progress):
+    def fake_tool(name, arguments, *, cancel_event, progress, meta=None):
         started.set()
         assert cancel_event.wait(3), 'server did not process cancellation during tool call'
         progress('Cancellation observed')
@@ -149,7 +149,7 @@ def test_completed_id_can_be_reused_without_erasing_new_cancel_token(monkeypatch
                     return
                 yield line
     calls = []
-    def fake_tool(name, arguments, *, cancel_event, progress):
+    def fake_tool(name, arguments, *, cancel_event, progress, meta=None):
         calls.append(cancel_event)
         if len(calls) == 2:
             second_started.set()

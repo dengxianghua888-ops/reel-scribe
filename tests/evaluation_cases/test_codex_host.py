@@ -1,0 +1,79 @@
+"""The E2 and E5 host command, run as the batch runner runs it, with a stand-in for the Codex binary."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+CARDS = ROOT / 'skills-v2' / 'cards'
+FAKE = '''#!{python}
+import json, os, sys
+print(json.dumps({{"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ)}}))
+'''
+
+
+@pytest.fixture
+def start(tmp_path):
+    fake = tmp_path / 'codex'
+    fake.write_text(FAKE.format(python=sys.executable), encoding='utf-8')
+    fake.chmod(0o755)
+    home = tmp_path / 'home'
+    home.mkdir()
+
+    def run(experiment, task_id, arm_id):
+        base = ROOT / 'evals' / 'prereg'
+        manifest = json.loads((base / f'{experiment}.manifest.json').read_text(encoding='utf-8'))
+        task = next(t for t in manifest['tasks'] if t['id'] == task_id)
+        arm = next(a for a in manifest['arms'] if a['id'] == arm_id)
+        work = tmp_path / experiment / task_id / arm_id
+        work.mkdir(parents=True)
+        prompt = work.parent / f'{arm_id}.txt'
+        prompt.write_text(task['prompt'], encoding='utf-8')
+        command = [part.format(workdir=work, prompt_file=prompt, arm=arm_id, card=task.get('card', ''), manifest_dir=base)
+                   for part in manifest['host']['command']]
+        env = {'PATH': os.environ['PATH'], 'EVAL_CODEX_BIN': str(fake), 'CODEX_HOME': str(home), **arm['env']}
+        done = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=60)
+        return work, task, done, json.loads(done.stdout) if done.returncode == 0 else None
+    run.home = home
+    return run
+
+
+def card(name):
+    return (CARDS / name / 'SKILL.md').read_text(encoding='utf-8').strip()
+
+
+@pytest.mark.parametrize('arm', ['atomic', 'composite', 'drilldown'])
+def test_e2_gives_every_tier_the_same_card_its_own_tool_map_and_its_folder(start, arm):
+    work, task, done, seen = start('E2', 'T01', arm)
+    assert done.returncode == 0, done.stderr
+    prompt = seen['argv'][-1]
+    tool_map = (ROOT / 'evals/tasks/e2-revision/tool-maps' / f'{arm}.md').read_text(encoding='utf-8').strip()
+    assert card('raven-local-revision') in prompt and tool_map in prompt
+    assert prompt.endswith(task['prompt'])
+    assert seen['argv'][:-1] == ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'workspace-write']
+    assert seen['cwd'] == str(work)
+    folder = {k: seen['env'].get(k) for k in ('EDITING_SKILL_WORK_ROOT', 'EDITING_SKILL_WORKSPACE')}
+    assert folder == ({'EDITING_SKILL_WORK_ROOT': str(work / 'ops'), 'EDITING_SKILL_WORKSPACE': None} if arm == 'atomic'
+                      else {'EDITING_SKILL_WORK_ROOT': None, 'EDITING_SKILL_WORKSPACE': str(work)})
+    assert (work / 'ops').is_dir() == (arm == 'atomic')
+
+
+@pytest.mark.parametrize('task_id,name', [('LR-T01', 'raven-local-revision'), ('S18', 'raven-speech-edit')])
+def test_e5_gives_the_card_to_one_arm_only(start, task_id, name):
+    _, task, _, given = start('E5', task_id, 'with-card')
+    assert card(name) in given['argv'][-1]
+    _, _, _, bare = start('E5', task_id, 'no-card')
+    assert bare['argv'][-1] == task['prompt']  # nothing added, so nothing hints that a card exists
+
+
+@pytest.mark.parametrize('name', ['raven-local-revision', 'raven-speech-edit'])
+def test_the_no_card_arm_does_not_start_while_a_card_is_installed(start, name):
+    installed = start.home / 'plugins/cache/personal/editing-skill-library/0.1.0/workflows' / name / 'SKILL.md'
+    installed.parent.mkdir(parents=True)
+    installed.write_text('card', encoding='utf-8')
+    _, _, done, _ = start('E5', 'S18', 'no-card')
+    assert done.returncode != 0 and 'CARD_STILL_INSTALLED' in done.stderr
+    assert start('E5', 'S18', 'with-card')[2].returncode == 0

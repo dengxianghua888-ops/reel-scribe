@@ -20,10 +20,23 @@
    "{task}"
   ],
   "command": [
-   "开工前替换为宿主的无界面命令：在 {workdir} 中运行，读取 {prompt_file} 作为委托，加载影述 v2 入口与 MCP；with-card 组把该任务的场景卡（tasks.json 的 card）作为用户已选定的场景给出，no-card 组不给卡"
+   "python3",
+   "{manifest_dir}/../harness/codex_host.py",
+   "--arm",
+   "{arm}",
+   "--workdir",
+   "{workdir}",
+   "--prompt-file",
+   "{prompt_file}",
+   "--attach",
+   "with-card={manifest_dir}/../../skills-v2/cards/{card}/SKILL.md",
+   "--withhold",
+   "no-card=raven-local-revision",
+   "--withhold",
+   "no-card=raven-speech-edit"
   ],
   "timeout_s": 900,
-  "usage": "codex-jsonl 或 claude-json，按所选宿主"
+  "usage": "codex-jsonl"
  },
  "arms": [
   {

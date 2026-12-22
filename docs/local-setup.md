@@ -45,7 +45,7 @@ Python 3.9.6 仅是通用库历史开发记录，不是整库支持声明；影�
 | `composite` | `list_skills`、`diagnose_installation` 与 15 个分组工具：`work_*`、`edit_*`、`render_preview`、`review_check`、`media_*`、`transcript_words`、`style_search`、`guide_search` |
 | `drilldown` | 同上，再加 `describe` 与 `invoke`；未列出的操作（含直接请求 `run_operation`）经这两个工具下钻 |
 
-后两档按作品 ID 与工作区内的相对路径工作，哈希、版本、写入租约与运行目录由运行时持有。工作区由 `EDITING_SKILL_WORKSPACE`（绝对路径）指定；服务在库根目录启动时必须设置它。运行目录默认在工作区的 `.reel-scribe/runs/` 下，设置了 `EDITING_SKILL_WORK_ROOT` 则用它。分组工具的写入都经写入通道（`runtime/write_channel.py`）：同一进程第一次写某个作品时取得该作品的写入租约，进程退出时释放；租约有效期间，其他写者与不带租约的 `work-version` 写入都会被拒绝。默认档在架构 v2 阶段 1 放行后由 `scripts/activate_v2.py` 改为 `drilldown`，同时换上 v2 入口与两张场景卡，见源码仓库 `docs/architecture-v2/08-execution-plan.md`。
+后两档按作品 ID 与工作区内的相对路径工作，哈希、版本、写入租约与运行目录由运行时持有。工作区按下面的顺序确定：设置了 `EDITING_SKILL_WORKSPACE`（绝对路径）就用它；否则用宿主随每次调用告知的项目文件夹（Codex 支持，2026-12-22 用 CLI 0.179.0 实测，在 Codex 里打开放作品的文件夹即可，不用设变量）；再否则用服务的启动目录。库根目录与磁盘根目录不会被当成工作区，三者都不可用时以 `WORKSPACE_REQUIRED` 拒绝。宿主把当前会话标为只读时，会写文件的分组工具以 `HOST_READ_ONLY` 拒绝，读取照常。运行目录默认在工作区的 `.reel-scribe/runs/` 下，设置了 `EDITING_SKILL_WORK_ROOT` 则用它。分组工具的写入都经写入通道（`runtime/write_channel.py`）：同一进程第一次写某个作品时取得该作品的写入租约，进程退出时释放；租约有效期间，其他写者与不带租约的 `work-version` 写入都会被拒绝。默认档在架构 v2 阶段 1 放行后由 `scripts/activate_v2.py` 改为 `drilldown`，同时换上 v2 入口与两张场景卡，见源码仓库 `docs/architecture-v2/08-execution-plan.md`。
 
 `.codex-plugin/` 和 `.mcp.json` 是待验证的插件接入定义。仓库不附带已安装证明；`contracts/portable-resource-edges.md` 中的个人机器流程属于历史开发说明，不能直接复制本机路径执行。按所用客户端的实际配置方式接入此 stdio 服务。配置中的相对 `args`、`cwd` 与 `env_vars` 字段不能视为跨客户端通用格式；手动接入时使用脚本绝对路径，并按客户端支持的环境变量配置方式设置工作根目录。
 
