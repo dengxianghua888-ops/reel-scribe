@@ -15,6 +15,8 @@ import os
 import re
 from pathlib import Path
 import shutil
+import select
+import threading
 import subprocess
 import signal
 import sqlite3
@@ -23,9 +25,10 @@ import importlib.util
 import sys
 import traceback
 import wave
+from datetime import datetime, timezone
 from fractions import Fraction
 
-VERSION = '0.17.0-dev'
+VERSION = '0.18.0-dev'
 
 # A local batch lock must outlive its controller if a render child is still alive.
 # Context-local inheritance leaves ordinary operations unchanged.
@@ -37,6 +40,26 @@ RUN_DIRECTORY = ContextVar('editing_run_directory', default=None)
 TOOL_DIAGNOSTIC_SEQUENCE = ContextVar('editing_tool_diagnostic_sequence', default=0)
 # Per-run reuse of identical decoded-clock observations (see windowed_mix_clock).
 CLOCK_OBSERVATIONS = ContextVar('editing_clock_observations', default=None)
+# Per-run trace of processes started through owned_process: {'calls': [...], 'omitted': n}.
+# A nested run() records its own calls in its own receipt.
+TOOL_CALLS = ContextVar('editing_tool_calls', default=None)
+TOOL_CALL_LIMIT = 1000
+
+
+def _record_tool_call(command, seconds, exit_code, reason):
+    trace = TOOL_CALLS.get()
+    if trace is None:
+        return
+    if len(trace['calls']) >= TOOL_CALL_LIMIT:
+        trace['omitted'] += 1
+        return
+    argv = [str(part) for part in command] if isinstance(command, (list, tuple)) else [str(command)]
+    # Only the executable name and an argument digest (same canonical JSON as request_sha256):
+    # argv carries local paths. A failed call's full argv is in its tool-termination-N.json.
+    trace['calls'].append({'executable': Path(argv[0]).name if argv else '',
+                           'argv_sha256': fingerprint(argv),
+                           'elapsed_seconds': round(seconds, 3), 'exit_code': exit_code,
+                           'termination_reason': reason})
 
 
 class ContractError(ValueError):
@@ -129,52 +152,126 @@ def frame_rate(value):
         return Fraction(0)
 
 
-def owned_process(command, timeout=300, cwd=None, env=None):
-    """Stop only this invocation's process group on catchable cancellation."""
+# macOS answers EPERM rather than ESRCH when the group holds only zombies (the leader is reaped later, by
+# communicate()); either way nothing in it can run again.
+_GROUP_GONE = (ProcessLookupError, PermissionError)
+
+
+def _feed_tool_stdin(fd, data, stop, errors):
+    """Write independently of communicate's output polls; own and close the write end."""
+    try:
+        os.set_blocking(fd, False)
+        pending = memoryview(data)
+        poller = select.poll()
+        poller.register(fd, select.POLLOUT)
+        while pending and not stop.is_set():
+            try:
+                pending = pending[os.write(fd, pending[:65536]):]
+            except BlockingIOError:
+                poller.poll(100)
+            except BrokenPipeError:
+                break
+    except OSError as exc:
+        errors.append(exc)
+    finally:
+        os.close(fd)
+
+
+def owned_process(command, timeout=300, cwd=None, env=None, binary=False, input=None):
+    """Stop only this invocation's process group on catchable cancellation.
+
+    With binary=True stdout stays bytes (raw decoded frames or samples); stderr is still text.
+    input: bytes written to the tool's stdin (binary=True only).
+    """
+    require(input is None or (binary and isinstance(input, bytes)), 'TOOL_INPUT_NEEDS_BINARY')
     # Decode as UTF-8 regardless of locale; undecodable bytes in tool output
     # (for example container tags) become U+FFFD instead of aborting the run.
-    proc = subprocess.Popen(command, text=True, encoding='utf-8', errors='replace', stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, cwd=cwd, env=env,
-                            pass_fds=SUBPROCESS_LOCK_FDS.get(), start_new_session=True)
+    text = {} if binary else {'text': True, 'encoding': 'utf-8', 'errors': 'replace'}
+    # On CPython 3.12, communicate() does not resume writing stdin after a timed-out poll.
+    # Give the child a pipe, but keep the write end independent of communicate().
+    started = time.monotonic()
+    read_fd, write_fd = os.pipe() if input is not None else (None, None)
+    stop = threading.Event() if write_fd is not None else None
+    errors = []
+    feeder = None
+    try:
+        proc = subprocess.Popen(command, stdin=read_fd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                cwd=cwd, env=env, pass_fds=SUBPROCESS_LOCK_FDS.get(),
+                                start_new_session=True, **text)
+    except BaseException:
+        if write_fd is not None:
+            os.close(write_fd)
+        raise
+    finally:
+        if read_fd is not None:
+            os.close(read_fd)
+    if write_fd is not None:
+        feeder = threading.Thread(target=_feed_tool_stdin, args=(write_fd, input, stop, errors))
+        try:
+            feeder.start()
+        except RuntimeError:
+            os.close(write_fd)
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except _GROUP_GONE:
+                pass
+            proc.communicate()
+            raise
     reason = None
     deadline = time.monotonic() + timeout
     try:
-        while True:
-            cancellation = RUN_CANCELLATION.get()
-            if cancellation is not None and cancellation.is_set():
-                reason = 'cancelled'
-                break
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                reason = 'timeout'
-                break
-            try:
-                stdout, stderr = proc.communicate(timeout=min(0.1, remaining))
-                break
-            except subprocess.TimeoutExpired:
-                continue
-    except KeyboardInterrupt:
-        reason = 'cancelled'
-    if reason is not None:
         try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            stdout, stderr = proc.communicate(timeout=2)
-        except subprocess.TimeoutExpired:
+            while True:
+                cancellation = RUN_CANCELLATION.get()
+                if cancellation is not None and cancellation.is_set():
+                    reason = 'cancelled'
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    reason = 'timeout'
+                    break
+                try:
+                    stdout, stderr = proc.communicate(timeout=min(0.1, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        except KeyboardInterrupt:
+            reason = 'cancelled'
+        if reason is not None:
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except _GROUP_GONE:
                 pass
-            stdout, stderr = proc.communicate()
+            try:
+                stdout, stderr = proc.communicate(timeout=2)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except _GROUP_GONE:
+                    pass
+                stdout, stderr = proc.communicate()
+    finally:
+        if feeder is not None:
+            stop.set()
+            feeder.join()
+    if errors and reason is None:
+        raise errors[0]
+    if binary:
+        stderr = (stderr or b'').decode('utf-8', 'replace')
+    _record_tool_call(command, time.monotonic() - started, proc.returncode, reason)
     result = subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
     result.pid = proc.pid
     result.termination_reason = reason
     return result
 
 
-def exec_tool(command, timeout=300, cwd=None, env=None):
+def exec_tool(command, timeout=300, cwd=None, env=None, binary=False, failure='TOOL_FAILED', tail=4000,
+              input=None, check=True):
+    """Run a tool in its own process group: cancellation, timeout, source-binding observation and a
+    tool-termination-N.json diagnostic on failure. binary=True keeps stdout as bytes (the diagnostic then
+    records only its length); `failure` and `tail` shape the error for a non-zero exit. input: bytes for
+    stdin (binary=True only). check=False returns a non-zero exit to the caller, which then owns the error;
+    cancellation and timeout still raise."""
     from source_binding import ACTIVE_BINDING
     binding = ACTIVE_BINDING.get()
     touched = []
@@ -182,7 +279,9 @@ def exec_tool(command, timeout=300, cwd=None, env=None):
         command, touched = binding.command(command)
         binding.observe('before-tool-consumption', touched)
     try:
-        result = owned_process(command, timeout=timeout, cwd=cwd, **({"env":env} if env is not None else {}))
+        # Text-mode calls keep the original signature, so wrappers of owned_process (tests, tracing) still fit.
+        result = owned_process(command, timeout=timeout, cwd=cwd, **({"env": env} if env is not None else {}),
+                               **({"binary": True} if binary else {}), **({"input": input} if input is not None else {}))
     finally:
         if binding is not None:
             binding.observe('after-tool-consumption', touched)
@@ -190,14 +289,14 @@ def exec_tool(command, timeout=300, cwd=None, env=None):
     if directory is not None and (result.termination_reason is not None or result.returncode != 0):
         sequence = TOOL_DIAGNOSTIC_SEQUENCE.get() + 1
         TOOL_DIAGNOSTIC_SEQUENCE.set(sequence)
+        output = ({'stdout_bytes': len(result.stdout or b'')} if binary else {'stdout': result.stdout})
         write_json(directory / f'tool-termination-{sequence}.json',
                    {'argv': command, 'pid': result.pid, 'exit_code': result.returncode,
-                    'termination_reason': result.termination_reason,
-                    'stdout': result.stdout, 'stderr': result.stderr})
+                    'termination_reason': result.termination_reason, **output, 'stderr': result.stderr})
     if result.termination_reason == 'cancelled':
         raise OperationCancelled('TOOL_CANCELLED: partial outputs retained')
     require(result.termination_reason != 'timeout', 'TOOL_TIMEOUT: partial outputs retained')
-    require(result.returncode == 0, 'TOOL_FAILED: ' + result.stderr[-4000:])
+    require(not check or result.returncode == 0, failure + ': ' + result.stderr[-tail:])
     return result
 
 
@@ -1075,7 +1174,11 @@ def audio_mix(request, directory, tools):
         if 'envelope' in track:
             used[-1].update(envelope=dict(track['envelope']), envelope_pcm={'path':str(checked),'sha256':sha256(checked),'samples':count,'sample_rate':48000,'format':'pcm_f32le','padding':False})
     filters.append(''.join(labels)+f'amix=inputs={len(labels)}:duration=first:dropout_transition=0:normalize=0[mix]')
-    tools.ff(args+['-filter_complex',';'.join(filters),'-map','0:v:0','-map','[mix]','-c:v','copy','-c:a','aac','-b:a','192k',str(directory/'mixed.mp4')])
+    # Copy the picture from its own input instance: when the copied picture and the filtered
+    # base audio share one demuxer, FFmpeg 6.1 stops the AAC encoder early and drops the tail.
+    picture_input = len(request['tracks']) + 1
+    tools.ff(args+['-i',asset['path'],'-filter_complex',';'.join(filters),'-map',f'{picture_input}:v:0','-map','[mix]',
+                   '-c:v','copy','-c:a','aac','-b:a','192k',str(directory/'mixed.mp4')])
     return {'source':asset,'tracks':used,'base_gain_windows':windows,'picture_clock':picture_clock,
             'base_audio_clock_basis':base_clock.get('playback_basis') if base_clock is not None else None,
             'source_audio_evidence':'NOT_GRANTED_BY_MIX',
@@ -1093,9 +1196,11 @@ def caption_ass(request, width, height, duration, *, layout_padding=0):
     require(isinstance(rgb,str) and bool(re.fullmatch('[0-9A-Fa-f]{6}',rgb)), 'COLOR_RGB_INVALID')
     require(isinstance(request['cues'],list) and request['cues'],'CUES_REQUIRED')
     require(type(layout_padding) is int and layout_padding >= 0, 'CAPTION_PADDING_INVALID')
+    outline=request.get('outline_px',1)  # absent: the 1 px outline every earlier caption used
+    require(type(outline) is int and 0<=outline<=20,'OUTLINE_INVALID')
     ass='[Script Info]\nScriptType: v4.00+\nPlayResX: '+str(width + 2*layout_padding)+'\nPlayResY: '+str(height + 2*layout_padding)+'\nWrapStyle: 0\n'
     ass+='[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
-    ass+=f'Style: Default,{family},{size},&H00{rgb[4:6]}{rgb[2:4]}{rgb[0:2]},&H00000000,1,1,0,2,{20+layout_padding},{20+layout_padding},{margin+layout_padding},1\n'
+    ass+=f'Style: Default,{family},{size},&H00{rgb[4:6]}{rgb[2:4]}{rgb[0:2]},&H00000000,1,{outline},0,2,{20+layout_padding},{20+layout_padding},{margin+layout_padding},1\n'
     local_names={}
     for index,cue in enumerate(request['cues']):
         exact_keys(cue,['start','end','text','style_override'],['start','end','text'])
@@ -1105,7 +1210,7 @@ def caption_ass(request, width, height, duration, *, layout_padding=0):
             local_size=number(style['font_size'],'font_size',1);local_margin=number(style['margin_v'],'margin_v',0);local_rgb=style['color_rgb']
             require(local_size<=height and local_margin<height,'CAPTION_GEOMETRY_INVALID')
             name=f'Cue{index:04d}';local_names[index]=name
-            ass+=f'Style: {name},{family},{local_size},&H00{local_rgb[4:6]}{local_rgb[2:4]}{local_rgb[0:2]},&H00000000,1,1,0,2,{20+layout_padding},{20+layout_padding},{local_margin+layout_padding},1\n'
+            ass+=f'Style: {name},{family},{local_size},&H00{local_rgb[4:6]}{local_rgb[2:4]}{local_rgb[0:2]},&H00000000,1,{outline},0,2,{20+layout_padding},{20+layout_padding},{local_margin+layout_padding},1\n'
     ass+='[Events]\nFormat: Layer, Start, End, Style, Text\n'
     previous_end=0
     def ts(value):
@@ -1126,7 +1231,7 @@ def caption_ass(request, width, height, duration, *, layout_padding=0):
 
 
 def caption_burn(request, directory, tools):
-    exact_keys(request,['operation','source','font','font_family','font_size','margin_v','color_rgb','cues'],
+    exact_keys(request,['operation','source','font','font_family','font_size','margin_v','color_rgb','outline_px','cues'],
                ['operation','source','font','font_family','font_size','margin_v','color_rgb','cues'])
     asset=source(request['source']); font=source(request['font']); media=tools.probe(asset['path'])
     video=next((s for s in media['streams'] if s['codec_type']=='video'),None)
@@ -1394,6 +1499,8 @@ def loaded_runtime_modules(snapshot):
 
 
 def run(request, directory, tools):
+    started_at = datetime.now(timezone.utc)
+    clock = time.monotonic()
     require(isinstance(request, dict), 'REQUEST_OBJECT_REQUIRED')
     # Reject NaN/Infinity or non-JSON values before creating a directory that
     # could never receive a request copy or receipt.
@@ -1406,10 +1513,12 @@ def run(request, directory, tools):
     write_json(directory / 'request.json', request)
     receipt = {'schema': 'operation-receipt/1', 'runtime_version': VERSION,
                'runtime_sha256': sha256(__file__), 'request_sha256': request_sha256,
-               'operation': request.get('operation')}
+               'operation': request.get('operation'),
+               'started_at': started_at.isoformat(timespec='milliseconds')}
     directory_token = RUN_DIRECTORY.set(directory)
     sequence_token = TOOL_DIAGNOSTIC_SEQUENCE.set(0)
     clock_token = CLOCK_OBSERVATIONS.set({})
+    calls_token = TOOL_CALLS.set({'calls': [], 'omitted': 0})
     try:
         snapshot = {}
         try:
@@ -1453,10 +1562,19 @@ def run(request, directory, tools):
             (directory / 'internal-error-traceback.txt').write_text(traceback.format_exc(), encoding='utf-8')
         receipt['artifacts'] = [{'path': str(p.relative_to(directory)), 'sha256': sha256(p), 'bytes': p.stat().st_size}
                                 for p in sorted(directory.rglob('*')) if p.is_file()]
+        # Wall clock for when; monotonic clock for how long. Tool calls are this run's own,
+        # not those of nested runs, which have their own receipts.
+        receipt['finished_at'] = datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+        receipt['elapsed_seconds'] = round(time.monotonic() - clock, 3)
+        trace = TOOL_CALLS.get()
+        receipt['tool_calls'] = trace['calls']
+        if trace['omitted']:
+            receipt['tool_calls_omitted'] = trace['omitted']
         write_json(directory / 'receipt.json', receipt)
         return receipt
 
     finally:
+        TOOL_CALLS.reset(calls_token)
         CLOCK_OBSERVATIONS.reset(clock_token)
         TOOL_DIAGNOSTIC_SEQUENCE.reset(sequence_token)
         RUN_DIRECTORY.reset(directory_token)

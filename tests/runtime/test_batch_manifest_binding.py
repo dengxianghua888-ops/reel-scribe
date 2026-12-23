@@ -2,7 +2,7 @@
 import json
 import sqlite3
 import sys
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
@@ -49,7 +49,7 @@ def invoke(batch, action):
 
 
 def queue_state(folder):
-    with sqlite3.connect(folder / 'queue.sqlite') as db:
+    with closing(sqlite3.connect(folder / 'queue.sqlite')) as db, db:
         return [db.execute('SELECT * FROM ' + table + ' ORDER BY 1').fetchall()
                 for table in ['metadata', 'jobs', 'attempts']]
 

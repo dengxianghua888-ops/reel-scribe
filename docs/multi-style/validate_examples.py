@@ -22,6 +22,11 @@ SCHEMAS = {
     "drama-post-handoff/1": "post-handoff.schema.json",
     "shot-request/1": "shot-request.schema.json",
     "style-fingerprint/1": "style-fingerprint.schema.json",
+    "preference-event/1": "preference-event.schema.json",
+}
+# Sub-schemas stored in another schema's $defs: schema id -> (file, $defs key).
+SUBSCHEMAS = {
+    "generation-return/1": ("shot-request.schema.json", "generation_return"),
 }
 SKIN_OVERRIDABLE = {"design_system", "caption_style", "look", "sound", "components", "method", "rhythm"}
 AXES = ("tempo", "density", "ornament", "warmth", "contrast", "formality", "motion")
@@ -48,6 +53,11 @@ def main():
     validators = {}
     for schema_id, name in SCHEMAS.items():
         schema = load(HERE / "schemas" / name)
+        Draft202012Validator.check_schema(schema)
+        validators[schema_id] = Draft202012Validator(schema)
+    for schema_id, (name, key) in SUBSCHEMAS.items():
+        parent = load(HERE / "schemas" / name)
+        schema = {"$schema": parent["$schema"], "$defs": parent["$defs"], "$ref": f"#/$defs/{key}"}
         Draft202012Validator.check_schema(schema)
         validators[schema_id] = Draft202012Validator(schema)
 

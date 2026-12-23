@@ -1,2 +1,16 @@
-# Optional; required only for sync-offset-measure audio-correlation.
+# Pinned Python packages for the analysis and colour operations (the versions CI tests).
+# None is needed to read skills or the registry. Install only what the operations you use need:
+#   python3 scripts/install_doctor.py --root "$PWD"
+# reports, per operation, which of these it requires (ATOMIC_REQUIREMENTS and the
+# request-conditional rules in runtime/dependency_discovery.py are the source of truth).
+#
+# numpy: colour profile/grade/adjust/check/reference-fit/input/log transforms, film texture,
+#   layered or strength-derived color-lut-apply, still-color-normalize, and
+#   sync-offset-measure with method audio-correlation.
 numpy==2.3.5
+# Pillow: still-image-render, still-color-normalize, and layout-constrained caption checks.
+Pillow==12.3.0
+# opencolorio: color-log-transform with an OCIO processor (not needed for a vendor cube).
+opencolorio==2.6.0
+# Local speech recognition (speech-transcribe-local) has its own model/environment lock;
+# see contracts/local-asr-contract.md.

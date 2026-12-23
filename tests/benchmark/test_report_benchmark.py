@@ -99,3 +99,54 @@ def test_plan_replaced_after_artifact_check_rejected(tmp_path, monkeypatch):
         return h
     monkeypatch.setattr(b,'sha',swapped)
     with pytest.raises(ValueError,match='ARTIFACT_SIZE|HASH_MISMATCH'):b.report(tmp_path,[ref])
+
+
+# Engineering review 1.3: runtime 0.18.0-dev receipts record their own clock and tool calls.
+def timed(folder, name, elapsed=None, calls=None, omitted=0, children=()):
+    folder.mkdir(parents=True, exist_ok=True)
+    d = {'schema': 'operation-receipt/1', 'operation': name, 'status': 'SUCCEEDED', 'result': {}, 'artifacts': []}
+    if elapsed is not None:
+        d.update(started_at='2026-12-16T00:00:00.000+00:00', elapsed_seconds=elapsed,
+                 tool_calls=[{'executable': exe, 'argv_sha256': '0' * 64, 'elapsed_seconds': 0.1,
+                              'exit_code': 0, 'termination_reason': None} for exe in calls or []])
+        if omitted:
+            d['tool_calls_omitted'] = omitted
+    for child in children:
+        d['artifacts'].append({'path': str(Path(child['path']).relative_to(folder)), 'sha256': child['sha256'],
+                               'bytes': Path(child['path']).stat().st_size})
+    p = folder / 'receipt.json'
+    p.write_text(json.dumps(d))
+    return {'path': str(p), 'sha256': b.sha(p)}
+
+
+def test_new_receipts_report_their_timing(tmp_path):
+    ref = timed(tmp_path / 'a', 'caption-burn', 2.5, ['ffmpeg', 'ffprobe', 'ffmpeg'])
+    r = b.report(tmp_path, [ref])
+    assert r['elapsed_seconds'] == 2.5 and r['ffmpeg_invocations'] == 2
+    assert {k: r['evidence'][0][k] for k in ('elapsed_seconds', 'tool_calls', 'ffmpeg_invocations')} == \
+        {'elapsed_seconds': 2.5, 'tool_calls': 3, 'ffmpeg_invocations': 2}
+
+
+def test_mixed_old_and_new_receipts_keep_unknown_totals(tmp_path):
+    new = timed(tmp_path / 'new', 'caption-burn', 2.5, ['ffmpeg'])
+    old = timed(tmp_path / 'old', 'caption-burn')
+    r = b.report(tmp_path, [new, old])
+    assert r['elapsed_seconds'] == r['ffmpeg_invocations'] == 'NOT_RECORDED'
+    by_path = {Path(e['path']).parent.name: e for e in r['evidence']}
+    assert by_path['new']['elapsed_seconds'] == 2.5 and by_path['new']['ffmpeg_invocations'] == 1
+    assert by_path['old']['elapsed_seconds'] == by_path['old']['tool_calls'] == 'NOT_RECORDED'
+
+
+def test_nested_receipt_time_is_not_added_twice(tmp_path):
+    child = timed(tmp_path / 'parent' / 'child', 'caption-burn', 4.0, ['ffmpeg', 'ffmpeg'])
+    parent = timed(tmp_path / 'parent', 'work-render', 10.0, ['ffmpeg'], children=[child])
+    r = b.report(tmp_path, [parent])
+    assert len(r['evidence']) == 2
+    assert r['elapsed_seconds'] == 10.0, 'the child ran inside the parent'
+    assert r['ffmpeg_invocations'] == 3, 'each receipt lists only its own calls'
+
+
+def test_truncated_trace_counts_calls_but_not_ffmpeg(tmp_path):
+    ref = timed(tmp_path / 'a', 'caption-burn', 1.0, ['ffmpeg'], omitted=5)
+    r = b.report(tmp_path, [ref])
+    assert r['evidence'][0]['tool_calls'] == 6 and r['ffmpeg_invocations'] == 'NOT_RECORDED'

@@ -32,7 +32,7 @@ PACKAGE_NAMES = ('Pillow', 'numpy', 'opencolorio') + ASR_PACKAGES
 ATOMIC_REQUIREMENTS = {
     'audio-extract': ('ffmpeg', 'ffprobe'),
     'audio-mix': ('ffmpeg', 'ffprobe'),
-    'caption-burn': ('ffmpeg', 'ffprobe'),
+    'caption-burn': ('ffmpeg', 'ffprobe', 'ffmpeg-caption-filters'),
     'caption-map': ('ffprobe',),
     'frame-extract': ('ffmpeg', 'ffprobe'),
     'media-inspect': ('ffprobe',),
@@ -83,6 +83,18 @@ ATOMIC_REQUIREMENTS = {
     'visual-layer-render': ('ffmpeg', 'ffprobe'),
 }
 
+# Runtime operations that the registry lists under another entry's `runtime_operations`: work-version's delivery
+# history and host bridge, and the generation adapter's provider calls. They get their own local profile and are
+# reported as `selected_operation`, not as atomic rows. Remote providers, credentials and network are never probed.
+SUBOPERATION_REQUIREMENTS = {
+    'host-bridge': (),
+    'work-delivery': ('sqlite',),
+    'generation-task': ('sqlite',),
+    'model-text': ('sqlite',),
+    'model-text-deepseek': ('sqlite',),
+}
+PROVIDER_OPERATIONS = ('generation-task', 'model-text', 'model-text-deepseek')
+
 
 # A request selects one local runtime branch. Missing request data is not a
 # successful branch observation; it is reported as conditional unknown.
@@ -105,7 +117,7 @@ def _selected_requirements(identifier, request):
                 resolution = request.get('binding_resolution')
                 recipe = resolution.get('recipe') if isinstance(resolution, dict) else None
                 if isinstance(recipe, dict) and 'layout_constraints' in recipe:
-                    required += ['ffmpeg', 'Pillow']
+                    required += ['ffmpeg', 'ffmpeg-caption-filters', 'Pillow']
         elif branch == 'relink-style-resources':
             required.append('style-resources')
         elif branch != 'read':
@@ -131,7 +143,7 @@ def _selected_requirements(identifier, request):
             recipes = ([request.get('recipe')] if identifier == 'style-recipe-compile' else
                        [v.get('recipe') for v in request.get('variants', []) if isinstance(v, dict)])
             if any(isinstance(recipe, dict) and 'layout_constraints' in recipe for recipe in recipes):
-                required += ['ffmpeg', 'Pillow']
+                required += ['ffmpeg', 'ffmpeg-caption-filters', 'Pillow']
                 branch = 'actual-static-caption-layout'
             else:
                 branch = 'no-layout-constraints'
@@ -324,26 +336,51 @@ COLOR_FILTERS = ('lut1d', 'lut3d', 'haldclut', 'colorbalance', 'colortemperature
                  'histogram', 'vectorscope', 'waveform', 'deband', 'noise', 'vignette')
 
 
-def _color_filters_probe(ffmpeg_component):
+# Caption rendering: caption-burn and the static caption layout check burn ASS files with the ass filter (libass);
+# drawtext (freetype) draws text in evaluation sets. Some builds leave both out, e.g. Homebrew's slim ffmpeg bottle.
+CAPTION_FILTERS = ('ass', 'subtitles', 'drawtext')
+
+
+def _filter_listing(ffmpeg_component):
+    """(binary, filter names) from `ffmpeg -filters`, or (None, a status row) when the listing is unavailable."""
     if ffmpeg_component.get('status') != 'PRESENT_IDENTITY_OBSERVED':
-        return {'status': 'NEEDS_FFMPEG', 'recovery': 'Resolve ffmpeg identity first; filters are probed from that binary.'}
+        return None, {'status': 'NEEDS_FFMPEG', 'recovery': 'Resolve ffmpeg identity first; filters are probed from that binary.'}
     binary = ffmpeg_component['identity']['resolved_binary']['path']
     try:
         completed = subprocess.run([binary, '-hide_banner', '-filters'], capture_output=True, text=True,
                                    encoding='utf-8', errors='replace', timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return {'status': 'UNRESOLVED', 'reason': type(exc).__name__,
-                'recovery': 'Rerun the doctor; the ffmpeg filter listing did not complete.'}
+        return None, {'status': 'UNRESOLVED', 'reason': type(exc).__name__,
+                      'recovery': 'Rerun the doctor; the ffmpeg filter listing did not complete.'}
     if completed.returncode != 0:
-        return {'status': 'UNRESOLVED', 'reason': 'FILTER_LISTING_FAILED',
-                'recovery': 'Rerun the doctor; the ffmpeg filter listing exited with an error.'}
-    names = set(re.findall(r'^\s*[A-Z.|]{2,3}\s+(\S+)\s+\S+->\S+', completed.stdout, re.MULTILINE))
+        return None, {'status': 'UNRESOLVED', 'reason': 'FILTER_LISTING_FAILED',
+                      'recovery': 'Rerun the doctor; the ffmpeg filter listing exited with an error.'}
+    return binary, set(re.findall(r'^\s*[A-Z.|]{2,3}\s+(\S+)\s+\S+->\S+', completed.stdout, re.MULTILINE))
+
+
+def _color_filters_probe(ffmpeg_component):
+    binary, names = _filter_listing(ffmpeg_component)
+    if binary is None:
+        return names
     available = {name: name in names for name in COLOR_FILTERS}
     return {'status': 'OBSERVED_NOT_EXECUTED', 'binary': binary, 'filters': available,
             'routes': {'hdr_to_sdr_zscale_tonemap': available['zscale'] and available['tonemap'],
                        'hdr_to_sdr_libplacebo': available['libplacebo'],
                        'cube_lut': available['lut3d']},
             'limit': 'Filter names only; no transform was executed or validated.', 'recovery': None}
+
+
+def _caption_filters_probe(ffmpeg_component):
+    binary, names = _filter_listing(ffmpeg_component)
+    if binary is None:
+        return names
+    available = {name: name in names for name in CAPTION_FILTERS}
+    if available['ass']:
+        return {'status': 'PRESENT_NOT_EXECUTED', 'binary': binary, 'filters': available,
+                'limit': 'Filter names only; no caption was rendered.', 'recovery': None}
+    return {'status': 'MISSING', 'binary': binary, 'filters': available,
+            'recovery': 'This ffmpeg was built without libass, so captions cannot be burned. Use a build with libass '
+                        'and freetype (on Homebrew: brew install ffmpeg-full, then put its bin directory first on PATH).'}
 
 
 def _python_probe():
@@ -641,6 +678,7 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
                   'say': _say_probe(env), 'Pillow': packages['Pillow'], 'numpy': packages['numpy'],
                   'opencolorio': packages['opencolorio']}
     components['ffmpeg-color-filters'] = _color_filters_probe(components['ffmpeg'])
+    components['ffmpeg-caption-filters'] = _caption_filters_probe(components['ffmpeg'])
     components['style-resources'] = (_style_resources_probe(request)
         if request is not None and request.get('operation')=='work-version' and request.get('action')=='relink-style-resources'
         else {'status':'NEEDS_BINDING','recovery':'Select a concrete relink-style-resources request.'})
@@ -681,7 +719,9 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
     components['audio-time-stretch'] = stretch
     entries = data['entries']
     atomics = {e['id']: e for e in entries if e.get('layer') == 'atomic'}
-    if request is not None and request['operation'] not in atomics:
+    owners = {name: e['id'] for e in entries if e.get('layer') in ('atomic', 'agent-adapter')
+              for name in (e.get('runtime_operations') or [e['id']])}
+    if request is not None and request['operation'] not in owners:
         raise ValueError('REQUEST_LOCAL_ATOMIC_OPERATION_UNKNOWN')
     missing_declarations = sorted(set(atomics) - set(ATOMIC_REQUIREMENTS))
     obsolete_declarations = sorted(set(ATOMIC_REQUIREMENTS) - set(atomics))
@@ -742,6 +782,31 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
                                      'limit': 'Local runtime dependencies only; no generic Agent tool readiness, route, style, host, media, human or production test.'}
     if obsolete_declarations:
         raise ValueError('OBSOLETE_ATOMIC_PROFILES: ' + ','.join(obsolete_declarations))
+    obsolete_sub = sorted(set(SUBOPERATION_REQUIREMENTS) - (set(owners) - set(atomics)))
+    if obsolete_sub:
+        raise ValueError('OBSOLETE_SUBOPERATION_PROFILES: ' + ','.join(obsolete_sub))
+    selected_operation = None
+    if request is not None:
+        operation = request['operation']
+        if operation in atomics:
+            selected_operation = {'operation': operation, 'owner': operation, **atomic_rows[operation]}
+        elif operation not in SUBOPERATION_REQUIREMENTS:
+            selected_operation = {'operation': operation, 'owner': owners[operation],
+                                  'status': 'UNDECLARED_DEPENDENCIES', 'requirements': [],
+                                  'recovery': 'Add an explicit dependency profile before running this operation.'}
+        else:
+            requirements = ('python',) + SUBOPERATION_REQUIREMENTS[operation]
+            status, observations = _capability_status(requirements, components)
+            unknown = []
+            if operation in PROVIDER_OPERATIONS:
+                unknown.append('remote provider, credentials and network are not probed')
+                if status == 'DECLARED_DEPENDENCIES_PRESENT_NOT_EXECUTED':
+                    status = 'CONDITIONAL_DEPENDENCIES_UNKNOWN'
+            selected_operation = {'operation': operation, 'owner': owners[operation], 'status': status,
+                                  'requirements': list(requirements), 'branch': request.get('action'),
+                                  'conditional_unknown': unknown, 'observations': observations,
+                                  'recovery': [components[k]['recovery'] for k in requirements
+                                               if components[k].get('recovery')]}
     overall = ('BUNDLE_DIAGNOSTIC_IDENTITY_FAILED' if bundle_identity['status'] == 'BUNDLE_DIAGNOSTIC_IDENTITY_FAILED'
                else 'DIAGNOSTIC_ONLY_NOT_INSTALLATION_ACCEPTANCE')
     return {'schema': SCHEMA, 'status': overall, 'bundle_identity': bundle_identity,
@@ -755,7 +820,7 @@ def inspect(root, *, ffmpeg=None, ffprobe=None, bindings=None, env=None, request
                                   'visual_layers': len(selected_document.get('visual_layers', []))}
                                  if selected_document is not None else None),
                 'work_content_unknown': work_content_reason} if request else None,
-            'components': components,
+            'components': components, 'selected_operation': selected_operation,
             'optional_package_metadata': packages, 'atomic': atomic_rows, 'complex': complex_rows,
             'missing_atomic_declarations': missing_declarations,
             'unverified': ['FFmpeg codec/filter availability', 'Pillow/NumPy import and execution',

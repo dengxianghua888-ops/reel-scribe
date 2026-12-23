@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=640, height=360" />
+    <style>
+      @font-face { font-family: "CardCJK"; src: url("fonts/card-cjk-subset.otf"); }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 640px; height: 360px; overflow: hidden; background: #10151c; }
+      #root { position: absolute; inset: 0; font-family: "CardCJK", sans-serif; }
+      #title { position: absolute; left: 48px; top: 120px; color: #f2efe8; font-size: 44px;
+               animation: rise 0.6s ease-out 0.3s 1 both; }
+      #note { position: absolute; left: 48px; top: 190px; color: #9fb3c8; font-size: 22px;
+              animation: fade 0.5s linear 1.0s 1 both; }
+      #bar { position: absolute; left: 48px; top: 176px; height: 4px; width: 360px; background: #d9a441;
+             transform-origin: left center; animation: grow 0.8s ease-in-out 0.6s 1 both; }
+      @keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-no-timeline data-start="0" data-duration="3" data-width="640" data-height="360">
+      <div id="title" class="clip" data-start="0" data-duration="3">最后一个重测名额</div>
+      <div id="bar" class="clip" data-start="0" data-duration="3"></div>
+      <div id="note" class="clip" data-start="0" data-duration="3">请在三点前登记，过时不候。</div>
+    </div>
+  </body>
+</html>

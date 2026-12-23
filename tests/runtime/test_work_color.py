@@ -3,6 +3,7 @@
 Synthetic BT.709 media with known pixel values; proves arithmetic, scope and
 ordering, not whether any grade looks good.
 """
+from contextlib import closing
 import copy
 import hashlib
 import json
@@ -186,7 +187,7 @@ def test_render_grades_target_clips_only_and_before_visual_layers(work):
     assert preview['result']['preview_status'] == 'CANDIDATE_PREVIEW_NOT_COMMITTED'
     swapped = preview['result']['video']['path']
     assert abs(_frame_rgb(swapped, 12)[40:, 40:].mean() - up) < 3 and abs(_frame_rgb(swapped, 37)[40:, 40:].mean() - 100) < 3
-    with work_ops.connect(str(store)) as db:
+    with closing(work_ops.connect(str(store))) as db, db:
         assert work_ops.load(db)['version'] == state['version']
 
 
@@ -243,7 +244,7 @@ def init_store(work, doc, name):
 
 
 def head(store):
-    with work_ops.connect(str(store)) as db:
+    with closing(work_ops.connect(str(store))) as db, db:
         return work_ops.load(db)
 
 

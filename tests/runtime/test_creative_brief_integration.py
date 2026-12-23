@@ -1,4 +1,5 @@
 """Cross-operation contract checks. Synthetic clocks are not real-media acceptance."""
+from contextlib import closing
 import copy
 import json
 from pathlib import Path
@@ -16,7 +17,7 @@ from test_result_preview import case as work_case  # noqa: F401 - pytest fixture
 
 
 def state(q):
-    with work_ops.connect(q['store']) as db:return work_ops.load(db)
+    with closing(work_ops.connect(q['store'])) as db, db:return work_ops.load(db)
 
 
 def test_prepared_tutorial_runs_readonly_same_plan(case):

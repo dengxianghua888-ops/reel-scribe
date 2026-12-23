@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+    <style>
+      {{FONT_FACES}}
+      {{TOKENS_CSS}}
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; background: {{CANVAS_BG}}; }
+      #stage { position: absolute; inset: 0; }
+      #panel { position: absolute; {{SLOT_CSS}} display: flex; flex-direction: column; justify-content: center;
+               animation: fade var(--enter) var(--easing) 0s 1 both, leave var(--exit) linear var(--leave-at) 1 forwards; }
+      #note { position: relative; background: var(--bg); max-height: 100%; overflow: hidden;
+              padding: calc(var(--body-size) * 0.6) calc(var(--body-size) * 0.7) calc(var(--body-size) * 0.6) calc(var(--body-size) * 0.9); }
+      #stroke { position: absolute; left: calc(var(--body-size) * 0.35); top: calc(var(--body-size) * 0.6);
+                bottom: calc(var(--body-size) * 0.6); width: calc(var(--body-size) * 0.14); background: var(--accent);
+                transform-origin: center top; animation: grow 0.36s ease-out var(--stroke-at) 1 both; }
+      #title { font-family: var(--label-font); font-size: var(--label-size); font-weight: var(--label-weight); color: var(--ink-muted);
+               margin-bottom: calc(var(--body-size) * 0.3); line-break: strict; }
+      #text { font-family: var(--body-font); font-size: var(--body-size); font-weight: var(--body-weight); color: var(--ink);
+              line-height: 1.5; line-break: strict; text-align: justify; }
+      #panel.right #note { margin-left: auto; }
+      @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes leave { from { opacity: 1; } to { opacity: 0; } }
+    </style>
+  </head>
+  <body>
+    <div id="stage" data-composition-id="main" data-no-timeline data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}">
+      <div id="panel" class="clip" data-start="0" data-duration="{{DURATION}}"></div>
+    </div>
+    <script type="application/json" id="props">{{PROPS_JSON}}</script>
+    <script type="application/json" id="timing">{{TIMING_JSON}}</script>
+    <script>
+      (function () {
+        var props = JSON.parse(document.getElementById("props").textContent);
+        var timing = JSON.parse(document.getElementById("timing").textContent);
+        var root = document.documentElement.style;
+        root.setProperty("--leave-at", (timing.duration_s - timing.exit_s) + "s");
+        root.setProperty("--stroke-at", (timing.enter_s * 0.5 + timing.lead_s) + "s");
+        var panel = document.getElementById("panel");
+        var slot = timing.slot;
+        if (slot[0] + slot[2] / 2 > document.documentElement.clientWidth / 2) panel.className = "right";
+        var note = document.createElement("div");
+        note.id = "note";
+        var stroke = document.createElement("div");
+        stroke.id = "stroke";
+        note.appendChild(stroke);
+        if (props.title) {
+          var title = document.createElement("div");
+          title.id = "title";
+          title.textContent = props.title;
+          note.appendChild(title);
+        }
+        var text = document.createElement("div");
+        text.id = "text";
+        text.textContent = props.note;
+        note.appendChild(text);
+        panel.appendChild(note);
+      })();
+    </script>
+  </body>
+</html>

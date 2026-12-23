@@ -1,4 +1,5 @@
 """Brief preparation contract; never claims semantic parsing or media rendering."""
+from contextlib import closing
 import copy
 import json
 from pathlib import Path
@@ -26,7 +27,7 @@ def test_prepares_current_plan_without_execution(case):
     assert draft['operation']=='tutorial-plan-compile' and draft['plan']==doc['plan']
     assert result['status']=='READY_FOR_DOWNSTREAM_VALIDATION' and not result['executed']
     assert result['execution_guard']['require_fresh_work_read_before_execution']
-    with work_ops.connect(q['store']) as db:assert work_ops.load(db)['version']==q['expected_version']
+    with closing(work_ops.connect(q['store'])) as db, db:assert work_ops.load(db)['version']==q['expected_version']
 
 @pytest.mark.parametrize('mode',['PLAN','ANALYZE'])
 def test_plan_draft_only(case,mode):
@@ -151,7 +152,7 @@ def test_speech_prepares_fixed_transcript_and_does_not_apply(case):
     assert draft['output']=={k:doc['plan'][k] for k in ['fps','width','height','fit']}
     assert report['speech_binding']['adoption_state']=='REQUIRES_TIMELINE_REVISE_AND_DEPENDENT_MAPPING'
     assert not report['speech_binding']['apply_authorized_by_preparation']
-    with work_ops.connect(q['store']) as db:
+    with closing(work_ops.connect(q['store'])) as db, db:
         current=work_ops.load(db)
     assert current['document']==doc and current['version']==q['expected_version']
 
@@ -202,7 +203,7 @@ def test_speech_current_caption_remains_dependency_not_implicit_apply(case):
     report=mod.execute(q,out,tools)
     assert report['speech_binding']['dependent_resources']['captions']==['manual']
     assert report['speech_binding']['dependent_mapping_validation']=='NOT_RUN'
-    with work_ops.connect(store) as db:assert work_ops.load(db)['document']==doc
+    with closing(work_ops.connect(store)) as db, db:assert work_ops.load(db)['document']==doc
 
 
 def test_speech_existing_compiler_rejects_deleting_protected_word(case,monkeypatch):
@@ -268,4 +269,4 @@ def test_speech_prepared_request_real_compiler_on_synthetic_media(case):
     result=speech_ops.execute(report['draft_request'],compiled,tools)
     assert result['kept_word_ids']==['w1','w2','w3'] and result['semantic_review']=='NOT_RUN'
     assert (compiled/'execution-plan.json').exists()
-    with work_ops.connect(q['store']) as db:assert work_ops.load(db)['version']==q['expected_version']
+    with closing(work_ops.connect(q['store'])) as db, db:assert work_ops.load(db)['version']==q['expected_version']

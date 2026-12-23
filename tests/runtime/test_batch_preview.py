@@ -1,4 +1,5 @@
 """Actual short synthetic renders; reuse is identity validation, not content QA."""
+from contextlib import closing
 import copy
 import json
 from pathlib import Path
@@ -93,7 +94,7 @@ def test_same_path_candidate_replacement_never_reused(case,when):
 
 def test_completed_receipt_recovers_without_encoding(case):
     prepare(case);run(case,'first')
-    with sqlite3.connect(case['root']/'batch/queue.sqlite') as db:
+    with closing(sqlite3.connect(case['root']/'batch/queue.sqlite')) as db, db:
         db.execute("UPDATE jobs SET status='RUNNING',receipt=NULL,receipt_sha256=NULL")
         db.execute("UPDATE attempts SET status='RUNNING'")
     with patch.object(runtime,'run',side_effect=AssertionError('must recover final receipt')):
@@ -141,7 +142,7 @@ def test_interrupted_attempt_without_receipt_gets_fresh_attempt(case):
     folder=case['root']/'batch'
     attempt=folder/'jobs/0/attempt-0001';attempt.mkdir(parents=True)
     (attempt/'partial.mp4').write_bytes(b'not a completed render')
-    with sqlite3.connect(folder/'queue.sqlite') as db:
+    with closing(sqlite3.connect(folder/'queue.sqlite')) as db, db:
         db.execute("UPDATE jobs SET status='RUNNING',attempt=1")
         db.execute('INSERT INTO attempts VALUES(?,?,?,?,?)',('0',1,'RUNNING',str(attempt),None))
     result=run(case,'recover-partial')
@@ -171,10 +172,10 @@ def test_status_remains_read_only_after_candidate_invalid_before_first_attempt(c
     Path(case['candidates'][0]['path']).write_text('{}')
     run(case,'invalid')
     output=case['root']/'status';output.mkdir()
-    with sqlite3.connect(case['root']/'batch/queue.sqlite') as db:
+    with closing(sqlite3.connect(case['root']/'batch/queue.sqlite')) as db, db:
         before=db.execute('SELECT * FROM jobs').fetchall()
     result=batch_ops.batch_render({'operation':'work-batch-render','action':'status',
         'batch_dir':str(case['root']/'batch'),'manifest_sha256':case['manifest_sha256']},output,case['tools'])
-    with sqlite3.connect(case['root']/'batch/queue.sqlite') as db:
+    with closing(sqlite3.connect(case['root']/'batch/queue.sqlite')) as db, db:
         assert db.execute('SELECT * FROM jobs').fetchall()==before
     assert result['artifact_integrity']=='NOT_RECHECKED_STATUS_ONLY'

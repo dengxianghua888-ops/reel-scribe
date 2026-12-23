@@ -42,7 +42,7 @@ def test_live_ping_progress_and_cancel(monkeypatch):
                 if line is None:
                     return
                 yield line
-    def fake_tool(name, arguments, *, cancel_event, progress):
+    def fake_tool(name, arguments, *, cancel_event, progress, meta=None):
         started.set()
         assert cancel_event.wait(3), 'server did not process cancellation during tool call'
         progress('Cancellation observed')
@@ -81,7 +81,7 @@ def test_serialized_work_directory_guard_and_eof_drain(tmp_path):
     request = {'operation': 'generation-task', 'action': 'budget-create',
                'store': str(tmp_path / 'ledger.sqlite3'), 'budget_key': 'shared',
                'currency': 'USD', 'limit_micros': 100}
-    env = dict(os.environ, EDITING_SKILL_WORK_ROOT=str(work),
+    env = dict(os.environ, EDITING_SKILL_TOOL_EXPOSURE='atomic', EDITING_SKILL_WORK_ROOT=str(work),
                EDITING_FFMPEG=str(tmp_path / 'missing'), EDITING_FFPROBE=str(tmp_path / 'missing'))
     messages = [{'jsonrpc': '2.0', 'id': i, 'method': 'tools/call', 'params': {'name': 'run_operation',
         'arguments': {'request': request, 'work_dir': str(work / 'same')},
@@ -149,7 +149,7 @@ def test_completed_id_can_be_reused_without_erasing_new_cancel_token(monkeypatch
                     return
                 yield line
     calls = []
-    def fake_tool(name, arguments, *, cancel_event, progress):
+    def fake_tool(name, arguments, *, cancel_event, progress, meta=None):
         calls.append(cancel_event)
         if len(calls) == 2:
             second_started.set()

@@ -1,4 +1,5 @@
 """Three-way Work undo; fixture clocks are not listening acceptance."""
+from contextlib import closing
 import copy
 import json
 import sys
@@ -12,7 +13,7 @@ from test_result_preview import case, reinitialize  # noqa: F401 - pytest fixtur
 
 
 def state(q):
-    with work_ops.connect(q['store']) as db:
+    with closing(work_ops.connect(q['store'])) as db, db:
         return work_ops.load(db)
 
 
@@ -141,7 +142,7 @@ def test_same_gain_different_audio_identity_rejected(case,mutation):
 ])
 def test_history_integrity(case,column,value,error):
     commit(case,lambda d:d['caption_style'].update(font_size=14));q=request(case)
-    with work_ops.connect(q['store']) as db:
+    with closing(work_ops.connect(q['store'])) as db, db:
         db.execute(f'UPDATE revisions SET {column}=? WHERE sequence=2',(value,));db.commit()
     with pytest.raises(rt.ContractError,match=error):run(case,q)
 
@@ -179,7 +180,7 @@ def test_intervening_ancestry_corruption_rejected(case):
     commit(case,lambda d:d['caption_style'].update(font_size=14))
     commit(case,lambda d:d['notes'].update(manual='later'))
     q=request(case)
-    with work_ops.connect(q['store']) as db:
+    with closing(work_ops.connect(q['store'])) as db, db:
         db.execute('UPDATE revisions SET parent=1 WHERE sequence=3');db.commit()
     with pytest.raises(rt.ContractError,match='UNDO_HISTORY_PARENT_INVALID'):run(case,q)
 

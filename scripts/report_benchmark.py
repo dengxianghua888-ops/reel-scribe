@@ -8,6 +8,26 @@ from pathlib import Path
 UNKNOWN = 'NOT_RECORDED'
 
 
+def timing(d):
+    """Runtime 0.18.0-dev receipts carry their own clock and tool-call trace; older ones do not."""
+    elapsed = d.get('elapsed_seconds', UNKNOWN)
+    calls = d.get('tool_calls')
+    if not isinstance(calls, list):
+        return {'elapsed_seconds': elapsed, 'tool_calls': UNKNOWN, 'ffmpeg_invocations': UNKNOWN}
+    complete = 'tool_calls_omitted' not in d
+    ffmpeg = sum(c.get('executable') == 'ffmpeg' for c in calls)
+    return {'elapsed_seconds': elapsed,
+            'tool_calls': len(calls) + d.get('tool_calls_omitted', 0),
+            'ffmpeg_invocations': ffmpeg if complete else UNKNOWN}
+
+
+def total(entries, key):
+    values = [e[key] for e in entries]
+    if not values or any(v == UNKNOWN for v in values):
+        return UNKNOWN
+    return round(sum(values), 3) if key == 'elapsed_seconds' else sum(values)
+
+
 def sha(path):
     h = hashlib.sha256()
     with path.open('rb') as f:
@@ -38,6 +58,7 @@ def inside(root, path):
 def report(root, refs):
     root = Path(root).resolve(strict=True)
     evidence, seen, attempts, events, media = [], set(), {}, [], []
+    named = set()
 
     def bound(path, expected):
         p = inside(root, path)
@@ -55,7 +76,8 @@ def report(root, refs):
         if str(p) in seen: return
         seen.add(str(p))
         if d.get('schema') != 'operation-receipt/1': raise ValueError('RECEIPT_SCHEMA')
-        evidence.append({'path': str(p), 'sha256': expected, 'operation': d.get('operation'), 'status': d.get('status')})
+        evidence.append({'path': str(p), 'sha256': expected, 'operation': d.get('operation'), 'status': d.get('status'),
+                         **timing(d)})
         artifacts = {}
         for a in d.get('artifacts', []):
             ap = inside(root, p.parent / a['path'])
@@ -88,15 +110,22 @@ def report(root, refs):
         for ap, a in artifacts.items():
             if ap.name == 'receipt.json': receipt(ap, a['sha256'])
 
-    for ref in refs: receipt(ref['path'], ref['sha256'])
+    for ref in refs:
+        before = len(evidence)
+        receipt(ref['path'], ref['sha256'])
+        if len(evidence) > before: named.add(evidence[before]['path'])
+    roots = [e for e in evidence if e['path'] in named]
     return {'schema': 'receipt-benchmark/1', 'evidence': evidence, 'media': media,
             'attempts': list(attempts.values()), 'attempt_count': len(attempts),
             'failed_attempt_count': sum(a['status'] == 'FAILED' for a in attempts.values()),
             'events': events, 'reuse_verified_events': sum(e.get('action') == 'REUSED_VERIFIED' for e in events),
             'recovered_receipt_events': sum(e.get('action') == 'RECOVERED_RECEIPT' for e in events),
-            'elapsed_seconds': UNKNOWN, 'ffmpeg_invocations': UNKNOWN, 'model_calls': UNKNOWN,
+            # A nested run's time is inside its parent's, so elapsed time sums the named receipts only.
+            # Each receipt lists only its own tool calls, so invocations sum over every receipt.
+            'elapsed_seconds': total(roots, 'elapsed_seconds'),
+            'ffmpeg_invocations': total(evidence, 'ffmpeg_invocations'), 'model_calls': UNKNOWN,
             'cost': UNKNOWN, 'human_time_saved': UNKNOWN,
-            'scope': 'Historical bound receipt observations only; hashes detect changes, not forgery/authenticity. No current-head/cache approval. No timing inferred from mtime. Repeated receipt paths deduplicated; conflicting attempt snapshots rejected.'}
+            'scope': 'Historical bound receipt observations only; hashes detect changes, not forgery/authenticity. No current-head/cache approval. No timing inferred from mtime: timing comes only from receipts that record it (runtime 0.18.0-dev or later), and a total is NOT_RECORDED when any receipt it covers lacks it. Elapsed time sums the named receipts; tool invocations sum every bound receipt. Repeated receipt paths deduplicated; conflicting attempt snapshots rejected.'}
 
 
 def main():

@@ -27,7 +27,7 @@ python3 scripts/build_codex_plugin.py --out /absolute/new-plugin
 |---|---|---|
 | `v0.3.0-alpha.1` | `CHANGELOG.md` | 整个技能库源码预览的发行条目 |
 | `0.3.0` | 影视子集 `pyproject.toml` | `douyin-film-recap` Python 包 |
-| `0.17.0-dev` | `runtime/editing_runtime.py` 的 `VERSION` | 本地执行器；写入每份 receipt 的 `runtime_version`，随操作协议演进 |
+| `0.18.0-dev` | `runtime/editing_runtime.py` 的 `VERSION` | 本地执行器；写入每份 receipt 的 `runtime_version`，随操作协议演进（0.18 起 receipt 带计时与工具调用轨迹） |
 | `0.1.0` | `.codex-plugin/plugin.json`、MCP `serverInfo` | 插件与 stdio MCP 桥接；客户端安装验收前保持 `0.1.x` |
 
 发布新的库条目时，在 CHANGELOG 记录这几个组件当时的版本；单独修改某个组件时，只提升该组件自身的版本号。

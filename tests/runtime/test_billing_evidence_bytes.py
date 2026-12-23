@@ -4,6 +4,7 @@ All three ledgers use real temporary SQLite files and synthetic clients. The
 controlled I/O interleaving replaces real evidence bytes after their first read;
 it does not replace hashing, JSON parsing, accounting, or database operations.
 """
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
@@ -111,7 +112,7 @@ class BillingEvidenceBytesTests(unittest.TestCase):
 
     @staticmethod
     def snapshot(path):
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             tables = [row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
             return {table: db.execute('SELECT * FROM ' + table + ' ORDER BY rowid').fetchall()
@@ -119,7 +120,7 @@ class BillingEvidenceBytesTests(unittest.TestCase):
 
     @staticmethod
     def spent_reserved(path, kind):
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             table = 'budget' if kind == 'legacy-text' else 'budgets'
             return db.execute('SELECT spent_micros,reserved_micros FROM ' + table).fetchone()
 

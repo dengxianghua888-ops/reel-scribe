@@ -9,7 +9,7 @@ def test_compile_layout_requirements_are_conditional():
     assert 'ffmpeg' not in normal and 'Pillow' not in normal
     assert not unknown
     layout, unknown, branch = _selected_requirements('style-recipe-compile', {'recipe': {'layout_constraints': {}}})
-    assert {'ffmpeg', 'ffprobe', 'Pillow'} <= set(layout)
+    assert {'ffmpeg', 'ffprobe', 'ffmpeg-caption-filters', 'Pillow'} <= set(layout)
     assert branch == 'actual-static-caption-layout'
     assert _selected_requirements('style-recipe-compile', None)[1]
 
@@ -25,7 +25,8 @@ def test_local_undo_bound_recipe_layout_requirements():
     plain = {'action': 'prepare-local-undo'}
     assert set(_selected_requirements('work-version', plain)[0]) == {'sqlite', 'ffprobe'}
     bound = {**plain, 'binding_resolution': {'recipe': {'layout_constraints': {}}}}
-    assert {'sqlite', 'ffprobe', 'ffmpeg', 'Pillow'} <= set(_selected_requirements('work-version', bound)[0])
+    assert {'sqlite', 'ffprobe', 'ffmpeg', 'ffmpeg-caption-filters', 'Pillow'} <= \
+        set(_selected_requirements('work-version', bound)[0])
     assert 'ffmpeg' not in _selected_requirements('work-version', {**plain, 'binding_resolution': {'recipe': {}}})[0]
 
 def test_artifact_check_requires_probe_not_renderer():

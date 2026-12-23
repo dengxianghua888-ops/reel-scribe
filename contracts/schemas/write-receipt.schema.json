@@ -1,0 +1,259 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "reel-scribe/contracts/write-receipt/1",
+ "title": "write-receipt/1 写入回执（v1 草案，架构 v2 §三.4）",
+ "description": "每次写入留下的回执。readback 不是 verified 时不得向用户报告“完成”（V4）。intent_digest 是 edit-intent 规范化 JSON（键排序、紧凑分隔、UTF-8）的 SHA-256，与 runtime fingerprint 相同。",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "edit_id",
+  "work_id",
+  "base_version",
+  "intent_digest",
+  "outcome",
+  "new_version",
+  "actual_diff",
+  "readback",
+  "checks",
+  "cost"
+ ],
+ "properties": {
+  "schema": {
+   "const": "write-receipt/1"
+  },
+  "edit_id": {
+   "type": "string"
+  },
+  "work_id": {
+   "type": "string"
+  },
+  "base_version": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "new_version": {
+   "oneOf": [
+    {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "intent_digest": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "outcome": {
+   "enum": [
+    "committed",
+    "replayed",
+    "rejected"
+   ],
+   "description": "replayed：同一 edit_id 与同一意图重放，返回原回执内容"
+  },
+  "actual_diff": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "clips",
+    "captions",
+    "audio_tracks",
+    "components"
+   ],
+   "properties": {
+    "clips": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "changed",
+      "shifted",
+      "added",
+      "removed"
+     ],
+     "properties": {
+      "changed": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "shifted": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "added": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "removed": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "captions": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "audio_tracks": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "components": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "readback": {
+   "type": "object",
+   "required": [
+    "status",
+    "method"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "status": {
+     "enum": [
+      "verified",
+      "unverified",
+      "contradiction"
+     ]
+    },
+    "method": {
+     "type": "string",
+     "minLength": 1
+    },
+    "detail": {
+     "type": "string"
+    }
+   }
+  },
+  "checks": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "name",
+     "status"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "pass",
+       "fail",
+       "not-run"
+      ]
+     },
+     "detail": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "cost": {
+   "type": "object",
+   "required": [
+    "duration_s"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "duration_s": {
+     "type": "number",
+     "minimum": 0
+    },
+    "tokens": {
+     "oneOf": [
+      {
+       "type": "integer",
+       "minimum": 0
+      },
+      {
+       "const": "NOT_RECORDED"
+      }
+     ]
+    }
+   }
+  },
+  "rejection": {
+   "type": "object",
+   "required": [
+    "code",
+    "conflicts",
+    "relaxable"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "conflicts": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "relaxable": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "outcome": {
+      "const": "rejected"
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "rejection"
+    ],
+    "properties": {
+     "new_version": {
+      "type": "null"
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "new_version": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+     }
+    },
+    "not": {
+     "required": [
+      "rejection"
+     ]
+    }
+   }
+  }
+ ]
+}

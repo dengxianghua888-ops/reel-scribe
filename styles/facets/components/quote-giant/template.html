@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+    <style>
+      {{FONT_FACES}}
+      {{TOKENS_CSS}}
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; background: {{CANVAS_BG}}; }
+      #stage { position: absolute; inset: 0; }
+      #panel { position: absolute; {{SLOT_CSS}} background: var(--bg); display: flex; flex-direction: column;
+               align-items: center; justify-content: center; gap: calc(var(--label-size) * 0.6);
+               animation: leave var(--exit) linear var(--leave-at) 1 forwards; }
+      #quote { font-family: var(--title-font); font-size: var(--title-size); font-weight: var(--title-weight); color: var(--ink);
+               line-height: 1.25; text-align: center; line-break: strict; text-wrap: balance; max-width: var(--measure);
+               animation: punch var(--enter) var(--easing) 0s 1 both; }
+      .em { position: relative; color: var(--accent); }
+      .em::after { content: ""; position: absolute; left: 0; right: 0; bottom: -0.08em; height: 0.08em; background: var(--accent);
+                   transform-origin: left center; animation: underline 0.3s var(--easing) var(--em-at) 1 both; }
+      #attribution { font-family: var(--label-font); font-size: var(--label-size); color: var(--ink-muted);
+                     animation: fade 0.3s linear var(--em-at) 1 both; }
+      @keyframes punch { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+      @keyframes underline { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes leave { from { opacity: 1; } to { opacity: 0; } }
+    </style>
+  </head>
+  <body>
+    <div id="stage" data-composition-id="main" data-no-timeline data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}">
+      <div id="panel" class="clip" data-start="0" data-duration="{{DURATION}}"></div>
+    </div>
+    <script type="application/json" id="props">{{PROPS_JSON}}</script>
+    <script type="application/json" id="timing">{{TIMING_JSON}}</script>
+    <script>
+      (function () {
+        var props = JSON.parse(document.getElementById("props").textContent);
+        var timing = JSON.parse(document.getElementById("timing").textContent);
+        var root = document.documentElement.style;
+        root.setProperty("--leave-at", (timing.duration_s - timing.exit_s) + "s");
+        root.setProperty("--em-at", (timing.enter_s + timing.lead_s + 0.1) + "s");
+        var perLine = timing.cjk.max_chars_per_line || 12;
+        root.setProperty("--measure", "calc(var(--title-size) * " + (perLine + 0.5) + ")");
+        var panel = document.getElementById("panel");
+        var quote = document.createElement("div");
+        quote.id = "quote";
+        var chars = Array.from(props.text);
+        var marks = chars.map(function () { return false; });
+        props.emphasis_range.forEach(function (range) {
+          for (var i = range.start; i < range.end; i++) marks[i] = true;
+        });
+        var i = 0;
+        while (i < chars.length) {
+          var j = i;
+          while (j < chars.length && marks[j] === marks[i]) j++;
+          var piece = chars.slice(i, j).join("");
+          if (marks[i]) {
+            var em = document.createElement("span");
+            em.className = "em";
+            em.textContent = piece;
+            quote.appendChild(em);
+          } else {
+            quote.appendChild(document.createTextNode(piece));
+          }
+          i = j;
+        }
+        panel.appendChild(quote);
+        if (props.attribution) {
+          var by = document.createElement("div");
+          by.id = "attribution";
+          by.textContent = "——" + props.attribution;
+          panel.appendChild(by);
+        }
+      })();
+    </script>
+  </body>
+</html>
