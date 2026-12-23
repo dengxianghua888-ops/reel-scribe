@@ -576,7 +576,6 @@ def texture(request, directory, tools):
                 }
         rows.append(row)
         require(row['delta_e2000_median'] <= READBACK_MAX_MEDIAN_DE2000, 'TEXTURE_READBACK_MISMATCH: frame %d' % f)
-    source(request['source'])
     result = {
         'schema': SCHEMA,
         'source': asset,
@@ -608,5 +607,7 @@ def texture(request, directory, tools):
             'Radii and grain size are in coded pixels; with non-square pixels they are not round on screen.',
         ],
     }
+    # Check the source after hashing the derived media, before publishing the result.
+    source(request['source'])
     write_json(directory / 'film-texture.json', result)
     return result
