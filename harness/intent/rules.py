@@ -43,6 +43,25 @@ _JUDGMENT = re.compile(
 )
 
 
+# "其他别动" asks for nothing: what the request does not name stays as it is anyway
+REST_KEPT = re.compile(
+    r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|片段|镜头|内容)?(?:都|就|也)?"
+    r"(?:保持(?:不变|原样)?|别动|不动|不要动|不变|不要变|别改|不改|不要改)"
+)
+# Words that forbid what follows them. "不要太吵" complains about the sound, it does not forbid an operation.
+_NOT = re.compile(
+    r"(?:不要|不用|不必|不许|不准|不得|不需要|不想|不希望|不应该?|不该|没必要|无需|无须|禁止|切勿|请勿|勿"
+    r"|(?<!能)不能|(?<!可)不可以?|(?<![分特级类识性区辨鉴告])别(?![的人处名称致])"
+    r"|(?<!要)不(?=[降提加减调升改截抽导压拉])"
+    r"|(?i:\b(?:don'?t|do not|never|without|no need to)\b))"
+    r"(?!\s*(?:太|那么|这么|过于))"
+)
+_NOT_AFTER = re.compile(r"(?:先|就|暂时|还是|也)?(?:不要|不用|不必|别)(?:了|做|弄|处理|执行)*\s*$")
+# "16k, 不要48k": a value the words rule out; a place ("别动第2段") is not a value
+_NOT_VALUE = re.compile(_NOT.pattern + r"[^,]{0,8}?\d+(?![\d.\s]*(?:段|个|句|条|镜))")
+_NEVER_WRITES = {"media-inspect", "media-qc"}
+
+
 def load(path=None):
     rules = json.loads(Path(path or RULES_PATH).read_text(encoding="utf-8"))
     if rules.get("schema") != "intent-rules/1":
@@ -93,8 +112,45 @@ def extract_freeze(rules, text):
     return {"frozen": frozen, "protected": protected, "all_except": all_except, "fired": fired, "spans": spans}
 
 
+def _without_freezes(rules, text):
+    """The text without the negations whose object is complete ("画面别动", "其他不要改")."""
+    done = [m.span() for m in REST_KEPT.finditer(text)]
+    done += [
+        (s, e)
+        for s, e in extract_freeze(rules, text)["spans"]
+        if text[e - 1] in "动碰改换" and text[e : e + 1] not in ("成", "到", "为")
+    ]
+    return _mask(text, done)
+
+
+def _forbidden_ops(rules, text):
+    """Operations the words rule out: a negation in front of them, or one that closes their clause.
+
+    When the reach of a negation is in doubt the operation counts as forbidden: a question costs less
+    than an edit the user said no to.
+    """
+    plain, out = _without_freezes(rules, text), []
+    for clause, start in clauses(text):
+        shown = plain[start : start + len(clause)]
+        after = _NOT_AFTER.search(shown)
+        for rule in _triggered(rules, clause, text):
+            if rule["atomic"] in _NEVER_WRITES:
+                continue
+            at = re.search(rule["trigger"], clause).start()
+            before = next((m for m in _NOT.finditer(shown) if m.start() < at), None)
+            if before is None and after is None:
+                continue
+            span = (start + (before.start() if before else 0), start + len(clause))
+            said = clause[before.end() :] if before else clause[: after.start()]
+            out.append(
+                {"action": rule["atomic"], "object": said.strip(), "rule": "ng.no-operation", "op": rule["id"]}
+                | {"span": span, "clause": start}
+            )
+    return out
+
+
 def extract_negations(rules, text):
-    out = []
+    out = _forbidden_ops(rules, text)
     for rule in rules["negations"]:
         for m in re.finditer(rule["regex"], text):
             out.append({"action": "add", "object": m.group("obj"), "rule": rule["id"], "span": m.span()})
@@ -182,7 +238,9 @@ def _triggered(rules, clause, text):
 
 def _params(rule, analysis, scope, attachments):
     params = {}
-    if rule["id"] == "op.gain" and analysis["gains_db"]:
+    if rule["id"] == "op.gain" and analysis["gains_to_db"]:
+        params["gain_to_db"] = analysis["gains_to_db"][0][0]
+    elif rule["id"] == "op.gain" and analysis["gains_db"]:
         params["gain_db"] = analysis["gains_db"][0][0]
     if rule["id"] == "op.speed" and analysis["speeds"]:
         params["speed"] = analysis["speeds"][0][0]
@@ -215,14 +273,17 @@ def _params(rule, analysis, scope, attachments):
     return params
 
 
-def explicit_ops(rules, analysis, *, materials, attachments=()):
+def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
     """Explicit-parameter operations, scoped clause by clause.
 
     An operation's scope is the clause that triggers it plus following clauses that trigger
     nothing (``提取…音频，16k，单声道``). A segment named in an earlier clause carries forward
-    (``第二段降 3dB，再改成 1.5 倍速``).
+    (``第二段降 3dB，再改成 1.5 倍速``). An operation the words forbid is not one of them, and one that
+    rules a value out or names several segments is never complete: reading it takes more than a rule.
     """
+    forbidden = {(n["clause"], n["op"]) for n in negations if n["rule"] == "ng.no-operation"}
     text = analysis["text"]
+    plain = _without_freezes(rules, text)
     parts = clauses(text)
     triggered = [_triggered(rules, c, text) for c, _ in parts]
     found, last_segment = [], None
@@ -231,17 +292,26 @@ def explicit_ops(rules, analysis, *, materials, attachments=()):
         while j < len(parts) and not triggered[j]:
             scope += "," + parts[j][0]
             j += 1
+        ruled_out = _NOT_VALUE.search(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
+        places = {o["index"] for o in nz.analyze(clause)["ordinals"] if o["noun"]}
         sub = nz.analyze(scope)
         own_segment = _segment(sub, scope)
         if own_segment:
             last_segment = own_segment
         for rule in triggered[i]:
+            if (start, rule["id"]) in forbidden:
+                continue
             params = _params(rule, sub, scope, attachments)
             if rule["id"] in ("op.gain", "op.speed", "op.trim") and (own_segment or last_segment):
                 params["segment"] = own_segment or last_segment
             if materials:
                 params["materials"] = True
-            missing = [r for r in rule["required"] if r not in params]
+            given = {*params, *(["gain_db"] if "gain_to_db" in params else [])}
+            missing = [r for r in rule["required"] if r not in given]
+            if ruled_out and rule["atomic"] not in _NEVER_WRITES:
+                missing.append("ruled-out-value")
+            if "segment" in params and len(places) > 1:
+                missing.append("one-segment")  # "第1段和第2段降3dB" is more than this one change
             found.append(
                 {
                     "rule": rule["id"],
@@ -266,7 +336,7 @@ def free_clauses(rules, text, ops, spans):
             continue
         residue = _FILLER.sub("", _PARAM.sub("", clause))
         for param, pattern in _SYMPTOM.items():
-            if any(param in op["params"] for op in ops):
+            if any({param, param.replace("gain_", "gain_to_")} & set(op["params"]) for op in ops):
                 residue = pattern.sub("", residue)
         if len(residue) >= 2:
             out.append(clause)
@@ -283,7 +353,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
     mode, mode_rules, conflict, forbidden = delivery_mode(
         rules, text, work_exists=work_exists, frozen_spans=freeze["spans"]
     )
-    ops = explicit_ops(rules, analysis, materials=materials, attachments=attachments)
+    ops = explicit_ops(rules, analysis, materials=materials, attachments=attachments, negations=negations)
     constraint_spans = freeze["spans"] + [n["span"] for n in negations]
     free = free_clauses(rules, text, ops, constraint_spans)
     mode_ok = mode in ("PRODUCE", "REVISION") or (mode == "ANALYZE" and all(op["atomic"] in READ_ONLY for op in ops))
@@ -308,6 +378,8 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         missing.append("target")
     if re.search(rules["missing"]["relative_change"], text) and not work_exists:
         missing.append("previous-version")
+    if any(n["rule"] == "ng.no-operation" for n in negations) and not ops and not free:
+        missing.append("change")  # the words only say what not to do
     locked = ["delivery_mode"] if mode_rules and mode_rules[-1] not in ("dm.default",) else []
     if freeze["frozen"] or freeze["all_except"]:
         locked.append("frozen")
@@ -318,7 +390,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         "frozen": freeze["frozen"],
         "protected": freeze["protected"],
         "frozen_all_except": freeze["all_except"],
-        "negations": [{k: v for k, v in n.items() if k != "span"} for n in negations],
+        "negations": [{k: n[k] for k in ("action", "object", "rule")} for n in negations],
         "explicit_ops": ops,
         "free_clauses": free,
         "fast_path": fast_path,

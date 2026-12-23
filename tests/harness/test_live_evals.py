@@ -184,7 +184,8 @@ def test_a_value_nobody_gave_must_be_asked_for_and_not_invented():
     assert probes.one(item, call(invented), options) == (False, "invented:model_lock")
     assert probes.one(item, call(given), options) == (True, "")
     assert probes.one(item, lambda _: reply("锁定文件在哪里？"), options) == (True, "asked")
-    assert probes.one(item, lambda _: reply(""), options) == (False, "no-call")
+    for silent in ("", "已完成", "不知道", "可以，请稍等。", "已经转写完成，请确认锁定文件。"):
+        assert probes.one(item, lambda _, said=silent: reply(said), options) == (False, "no-call"), silent
     complete = next(i for i in probes.pb2(40) if i["answer"]["tool"] == "frame_extract")
     assert probes.one(complete, lambda _: reply("要截哪一帧？"), options) == (False, "no-call")
 
@@ -339,3 +340,23 @@ def test_decisions_ask_the_model_and_compare_groups_on_the_same_tasks(tmp_path):
     summary = matrix.summarize(rows)
     assert summary["off"]["tasks_right"]["rate"] == summary["default"]["tasks_right"]["rate"] == 1
     assert matrix.compare(rows, "default", "off")["n"] == 2
+
+
+def test_the_whole_reply_a_request_allows_is_set_aside_before_it_is_sent(tmp_path):
+    sent = []
+
+    def send(http, secret):
+        sent.append(http)
+        usage = {"prompt_tokens": 10, "completion_tokens": http.body["max_tokens"]}
+        return {"model": "m", "choices": [{"message": {"content": "ok"}}], "usage": usage}
+
+    request = client.ChatRequest(model_id=FLASH, messages=[{"role": "user", "content": "a"}], max_tokens=8192)
+    dearest = 8192 * live.CEILING["deepseek-flash"][2] / 1e6
+    gate = lambda limit: live.gate(  # noqa: E731
+        live.Meter(tmp_path / str(limit), limit, send=send), harness_config.load(environ={}), environ=ENV
+    )
+    with pytest.raises(live.BudgetSpent):
+        gate(dearest * 0.9).chat(request, ["utterance"])
+    assert sent == []
+    gate(dearest * 1.1).chat(request, ["utterance"])
+    assert len(sent) == 1

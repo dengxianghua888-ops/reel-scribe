@@ -134,8 +134,21 @@ _EN_GAIN = re.compile(
 )
 
 
+_GAIN_LEVEL = re.compile(r"(?:到|成|为|至|=|(?i:\b(?:to|at)\b))\s*([-+]?\d+(?:\.\d+)?)\s*dB")
+
+
+def parse_gain_to_db(text):
+    """dB levels to set, not changes: 设为 -6dB → -6, 恢复到 0dB → 0.
+
+    "降到 6dB" is not read: without a sign nobody can tell -6 from +6.
+    """
+    found = [(m.group(1), m.span()) for m in _GAIN_LEVEL.finditer(text)]
+    return [(float(n) + 0.0, span) for n, span in found if n[0] in "+-" or float(n) == 0]
+
+
 def parse_gain_db(text):
-    """Signed dB changes: 降3dB → -3, 提高 2.5 dB → +2.5, 音量 -6dB → -6."""
+    """Signed dB changes: 降3dB → -3, 提高 2.5 dB → +2.5, 音量 -6dB → -6. A level to set is not a change."""
+    text = _GAIN_LEVEL.sub(lambda m: " " * len(m.group(0)), text)
     rows = []
     for m in re.finditer(
         r"(降低|调低|压低|减小|减少|降|减|小|升高|提高|调高|增大|增加|升|加|大)\s*" + _NUMBER + r"\s*dB", text
@@ -239,6 +252,7 @@ def analyze(text):
         "text": norm,
         "durations": parse_durations(norm),
         "gains_db": parse_gain_db(norm),
+        "gains_to_db": parse_gain_to_db(norm),
         "speeds": parse_speed(norm),
         "ratios": parse_ratio(norm),
         "ordinals": parse_ordinals(norm),

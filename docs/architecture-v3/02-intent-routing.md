@@ -70,7 +70,7 @@ flowchart LR
 | 规则族 | 产出 | 例子 |
 | --- | --- | --- |
 | 交付形式 | `delivery_mode`：ANALYZE / PLAN / EDITABLE / PRODUCE / REVISION | “帮我看看哪里拖” → ANALYZE；“给个剪辑方案” → PLAN；“刚才那版把…” 且存在作品 → REVISION；“不用出片” 否定 PRODUCE |
-| 冻结与否定 | `frozen[]`、`negations[]`，并映射到作品对象 | “音乐和前面都别动” → 冻结音乐轨、冻结时间区间 [0, 当前目标起点) |
+| 冻结与否定 | `frozen[]`、`negations[]`，并映射到作品对象；被否定的操作（“不要降 3dB”）只记为否定，不作为子意图 | “音乐和前面都别动” → 冻结音乐轨、冻结时间区间 [0, 当前目标起点) |
 | 显式参数操作 | 原子 ID 与完整参数 | “第二段音乐降 3 dB” → `timeline-patch`（改指定片段增益），目标与增益齐全 → 快路径 |
 | 安全与授权 | `requires_confirmation` | 付费生成、覆盖原作、超出授权范围 |
 | 缺项 | `missing[]` | 需要素材却没有素材；“把那个换掉”但无法指代 |

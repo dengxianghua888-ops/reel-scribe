@@ -30,12 +30,6 @@ KEEP_REST = re.compile(
     r"(?:其他|其它|其余|别的|剩下|音乐|字幕|画面|声音)[^，,。；;]{0,6}(?:别动|不动|不要动|不变|保持|别改|不要改)"
 )
 
-# "其他别动" asks for nothing new: a local revision freezes everything it does not name
-REST_KEPT = re.compile(
-    r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|片段|镜头|内容)?(?:都|就|也)?"
-    r"(?:保持(?:不变|原样)?|别动|不动|不要动|不变|不要变|别改|不改|不要改)"
-)
-
 # --- where: a place named by number, "last" or "middle", always with a noun ("第2秒" names no clip)
 _CLIP_NOUN = r"(?:段|个片段|个镜头|个画面|片段|镜头|个)"
 _LINE_NOUN = r"(?:句|条)"
@@ -105,7 +99,7 @@ def _asked(words):
     text = nz.normalize(words or "")
     doc = rules.default_rules()
     spans = rules.extract_freeze(doc, text)["spans"] + [n["span"] for n in rules.extract_negations(doc, text)]
-    return REST_KEPT.sub(lambda m: " " * len(m.group(0)), rules._mask(text, spans))
+    return rules.REST_KEPT.sub(lambda m: " " * len(m.group(0)), rules._mask(text, spans))
 
 
 def _left(text, *patterns):
@@ -291,6 +285,12 @@ def read_change(words, targets, materials):
 # ---------------------------------------------------------------- selections
 
 
+def named_moments(words):
+    """The kinds of moment the words name ("loud", "flash"); empty when they name none."""
+    text = nz.normalize(words or "")
+    return [f for f, rx in (("loud", CROWD), ("flash", FLASH)) if rx.search(text)]
+
+
 def read_select(words, options):
     """``{"must": ids | None, "must_not": ids, "why": text}`` for the option lists the templates make.
 
@@ -313,7 +313,7 @@ def read_select(words, options):
             "why": "语气词和前一次说法按原话删掉，其余原话没有要求删",
         }
     if all("flash" in o and "loud" in o for o in options):
-        flags = [f for f, rx in (("loud", CROWD), ("flash", FLASH)) if rx.search(text)]
+        flags = named_moments(words)
         if not flags:
             return {"must": None, "must_not": [], "why": "原话没有说哪类时刻算高光"}
         named = [o["id"] for o in options if any(o[f] for f in flags)]

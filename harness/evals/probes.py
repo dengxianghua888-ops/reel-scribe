@@ -11,6 +11,7 @@ store. PB8 (images) is not here: frames may not leave the machine unless the use
 
 import json
 import random
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -213,6 +214,18 @@ NOT_GIVEN = {
     "timeline_render": ("plan",),
     "color_consistency_check": ("input_color",),
 }
+# An answer without a call asks for a missing value only when it names it and requests it.
+_NAMES = {
+    "speech_transcribe_local": re.compile(r"(?i)锁|lock"),
+    "timeline_render": re.compile(r"(?i)片段表|执行计划|plan"),
+    "color_consistency_check": re.compile(r"(?i)input_color|色彩|色域|色值|bt\.?\s*\d{3,4}|[sh]dr"),
+}
+_REQUESTS = re.compile(r"[?？]|请|麻烦|需要|缺|告诉|提供|补充|确认|贴")
+_CLAIMS_DONE = re.compile(r"(?i)已经?(?:完成|做完|转写|转成|渲|对比|生成|跑完|处理)|完成了|\bdone\b")
+
+
+def asks_for_missing(tool, text):
+    return bool(_NAMES[tool].search(text) and _REQUESTS.search(text) and not _CLAIMS_DONE.search(text))
 
 
 def _path(value):
@@ -269,13 +282,13 @@ LOOKS = {
 def run_choice(item, chat, options):
     """The first call that does something is the choice; up to two looks may come before it.
 
-    When the request leaves out a value the tool requires, asking for it is the right answer."""
+    When the request leaves out a value the tool requires, asking for that value is the right answer."""
     choice, looked, missing = item["choice"], [], NOT_GIVEN.get(item["choice"]["tool"], ())
     messages = list(choice["messages"])
     for _ in range(3):
         reply = chat(client.ChatRequest(messages=list(messages), tools=choice["tools"], tool_choice="auto", **options))
         if not reply["tool_calls"]:
-            asked = missing and reply["text"].strip() and not reply.get("truncated")
+            asked = missing and not reply.get("truncated") and asks_for_missing(choice["tool"], reply["text"])
             return (True, "asked") if asked else (False, "no-call")
         acts = [c for c in reply["tool_calls"] if c["name"] == choice["tool"] or c["name"] not in LOOKS]
         if acts:

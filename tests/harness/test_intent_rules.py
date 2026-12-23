@@ -51,3 +51,72 @@ def test_freeze_negation_confirmation_and_modes():
     assert rules.apply("写一个五集的短剧剧本")["delivery_mode"] == "PLAN"
     assert rules.apply("按这个分镜脚本出片", materials=1)["delivery_mode"] == "PRODUCE"
     assert "materials" in rules.apply("剪一个旅行vlog")["missing"]
+
+
+@pytest.mark.parametrize(
+    ("said", "action"),
+    [
+        ("第一段不要降3dB", "timeline-patch"),
+        ("不要把第二段降3dB", "timeline-patch"),
+        ("第二段别调成1.5倍速", "timeline-patch"),
+        ("第一段音乐不要调低3dB", "timeline-patch"),
+        ("第一段不降3dB", "timeline-patch"),
+        ("第一段降3dB就不用了", "timeline-patch"),
+        ("don't lower clip 1 by 3 dB", "timeline-patch"),
+        ("不要截第3秒的图", "frame-extract"),
+    ],
+)
+def test_an_operation_the_words_forbid_is_a_constraint_and_never_a_step(said, action):
+    r = rules.apply(said, work_exists=True, materials=1)
+    assert r["explicit_ops"] == [] and r["fast_path"] is None
+    assert [n["action"] for n in r["negations"]] == [action]
+    assert r["ask"] and "change" in r["missing"]
+
+
+@pytest.mark.parametrize(
+    ("said", "params"),
+    [
+        ("第一段不要降3dB，降2dB", {"gain_db": -2.0}),
+        ("第二段不用加速到1.5倍，降3dB", {"gain_db": -3.0}),
+        ("画面别动 第一段降3dB", {"gain_db": -3.0}),
+        ("第一段降3dB其他别动", {"gain_db": -3.0}),
+        ("第一段不要太响降3dB", {"gain_db": -3.0}),
+        ("能不能把第一段降3dB", {"gain_db": -3.0}),
+        ("要不第一段降3dB吧", {"gain_db": -3.0}),
+    ],
+)
+def test_a_negation_about_something_else_does_not_stop_the_operation(said, params):
+    fast = rules.apply(said, work_exists=True, materials=1)["fast_path"]
+    assert [{k: v for k, v in op["params"].items() if k != "segment"} for op in fast] == [params]
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "提取第0秒到第2秒的音频，不要16k，48k单声道",
+        "截第3秒的图不要第5秒",
+        "第一段和第二段降3dB",
+        "第一段降3dB第二段降2dB",
+    ],
+)
+def test_a_ruled_out_value_or_a_second_segment_is_not_run_by_rule(said):
+    r = rules.apply(said, work_exists=True, materials=1)
+    assert r["explicit_ops"] and not r["explicit_ops"][0]["complete"] and r["fast_path"] is None
+
+
+@pytest.mark.parametrize(
+    ("said", "params"),
+    [
+        ("第一段音量设为 -6dB", {"gain_to_db": -6.0}),
+        ("第一段音量改成-6dB", {"gain_to_db": -6.0}),
+        ("第一段恢复到0dB", {"gain_to_db": 0.0}),
+        ("lower clip 1 to -6 dB", {"gain_to_db": -6.0}),
+        ("第一段降低6dB", {"gain_db": -6.0}),
+        ("lower clip 1 by 6 dB", {"gain_db": -6.0}),
+        ("第一段降到6dB", {}),  # -6 or +6? not for a rule to say
+    ],
+)
+def test_a_level_to_set_is_not_a_change(said, params):
+    (op,) = rules.apply(said, work_exists=True, materials=1)["explicit_ops"]
+    assert {k: v for k, v in op["params"].items() if k != "segment"} == params
+    assert op["complete"] is bool(params)

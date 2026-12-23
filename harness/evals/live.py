@@ -31,7 +31,7 @@ CEILING = {
     "deepseek-v4-pro": (0.6, 9.5, 28.5),
     "deepseek-flash": (0.1, 3.2, 9.5),
 }
-LONG_REPLY = 5000  # tokens set aside for the reply of a request that is on its way
+LONG_REPLY = 8192  # tokens set aside for the reply of a request that states no limit of its own
 
 
 class BudgetSpent(RuntimeError):
@@ -48,10 +48,10 @@ def cost(model, usage):
 
 
 def most(body):
-    """What a request may cost: nothing cached, a long reply, and a token for every two bytes sent."""
+    """What a request may cost: nothing cached, the longest reply it allows, a token for every two bytes sent."""
     _, fresh, out = CEILING[body["model"]]
     size = len(json.dumps(body, ensure_ascii=False).encode("utf-8"))
-    return round((size / 2 * fresh + LONG_REPLY * out) / 1e6, 6)
+    return round((size / 2 * fresh + (body.get("max_tokens") or LONG_REPLY) * out) / 1e6, 6)
 
 
 class Meter:

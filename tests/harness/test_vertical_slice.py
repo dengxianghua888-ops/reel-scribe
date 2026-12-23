@@ -156,6 +156,51 @@ def test_speed_without_the_pinned_helper_selects_atempo_explicitly_and_records_a
         assert "audio_backend" not in renders["render_base"]
 
 
+def test_a_work_that_already_holds_a_retimed_clip_uses_one_backend_for_every_render():
+    backend, downgrades = plan_compile.time_stretch_backend(bridge)
+    current = work()
+    current["state"]["document"]["plan"]["clips"][0]["speed"] = "3/2"
+    for said, materials in (("第二段降3dB", ()), ("第二段换个镜头，其他别动", [material("D.mkv")])):
+        plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=current, materials=materials)
+        renders = {n["id"]: n["params"].get("audio_backend") for n in plan["nodes"] if n["op"] == "work-render"}
+        assert set(renders) == {"render_base", "preview", "render_head"}
+        assert set(map(str, renders.values())) == {str(backend)} and plan["downgrades"] == downgrades
+    # back to 1x: only the version that still holds the retimed clip needs it
+    plan = plan_compile.compile_plan(spec_for("第一段改成1倍速"), trace_id="t", work=current)
+    renders = {n["id"]: n["params"].get("audio_backend") for n in plan["nodes"] if n["op"] == "work-render"}
+    assert renders == {"render_base": backend, "preview": None, "render_head": None}
+
+
+def test_a_level_to_set_replaces_the_current_gain():
+    current = work()
+    current["state"]["document"]["plan"]["clips"][0]["gain_db"] = -3
+    plan = plan_compile.compile_plan(spec_for("第一段音量设为 -6dB"), trace_id="t", work=current)
+    assert plan["nodes"][3]["params"]["changes"][0]["set"] == {"gain_db": -6.0}
+    assert "目标值" in plan["assumptions"][0]["why"]
+
+
+@pytest.mark.parametrize(
+    ("said", "others"),
+    [
+        ("第二段换个镜头，再把0秒到2秒音频提取成16k单声道", "音频"),
+        ("第二段换个镜头，再出一个竖版", "竖版"),
+    ],
+)
+def test_a_request_with_a_second_job_is_asked_about_and_never_half_done(said, others):
+    spec = spec_for(said)
+    assert spec["scenario"] == "raven-local-revision" and len(spec["intents"]) == 2
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec, trace_id="t", work=work(), materials=[material("D.mkv")])
+    assert asked.value.code == "PLAN_SEVERAL_JOBS" and others in asked.value.question
+
+
+def test_a_revision_may_also_change_the_sound_of_another_segment():
+    spec = spec_for("第二段换个镜头，第三段降3dB")
+    spec.update(scenario="raven-local-revision", ask=None)
+    spec["intents"][0].update(target="raven-local-revision", candidates=[])
+    assert plan_compile.template_for(spec, work()) == "local-revision"
+
+
 def test_local_revision_binds_writes_to_the_located_target_and_maps_frozen_objects():
     spec = spec_for("第一段换成D素材的0到2秒，音乐别动")
     assert spec["routing"]["decision"] == "route" and spec["scenario"] == "raven-local-revision"

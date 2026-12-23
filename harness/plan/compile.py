@@ -19,7 +19,8 @@ import re
 from pathlib import Path
 
 from harness import runtime_bridge
-from harness.intent import material_brief
+from harness.intent import cards, material_brief
+from harness.plan import candidates
 
 LOCAL_REVISION = "raven-local-revision"
 
@@ -339,7 +340,7 @@ def _fast_media(b, spec, intent, materials, thresholds):
 # ---------------------------------------------------------------- Work spine
 
 
-def _work_head(b, work, document, materials):
+def _work_head(b, work, document, materials, audio_backend=None):
     store = work["store"]
     b.add(
         "snapshot",
@@ -368,10 +369,25 @@ def _work_head(b, work, document, materials):
         "work-render",
         "mechanical",
         role="preview",
-        params={"store": store},
+        params={"store": store, **({"audio_backend": audio_backend} if audio_backend else {})},
         inputs={"expected_version": _in("read_work.version", "work-version")},
         outputs={"video": _out("result.video", "media-ref"), "render": _out("result", "json")},
     )
+
+
+def _audio_backends(b, document, changed=None):
+    """The time-stretch backend for renders of the Work as it is and of the changed Work.
+
+    ``changed`` maps a clip id to the speed it gets. A Work that already holds a clip off 1x speed needs
+    the explicit choice for every render, whatever this plan changes.
+    """
+    now = {clip["id"]: str(clip.get("speed", "1")) for clip in document["plan"]["clips"]}
+    needed = [any(Fraction(s) != 1 for s in speeds.values()) for speeds in (now, {**now, **(changed or {})})]
+    if not any(needed):
+        return None, None
+    backend, downgrades = time_stretch_backend(b.bridge)
+    b.downgrades += downgrades
+    return tuple(backend if need else None for need in needed)
 
 
 def time_stretch_backend(bridge):
@@ -588,7 +604,9 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     params = intent["params"]
     clip = _segment_clip(document, params.get("segment"))
     change = {}
-    if "gain_db" in params:
+    if "gain_to_db" in params:
+        change["gain_db"] = float(params["gain_to_db"])
+    elif "gain_db" in params:
         change["gain_db"] = round(float(clip.get("gain_db", 0)) + float(params["gain_db"]), 6)
     if "speed" in params:
         change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
@@ -596,7 +614,8 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
         raise CompileError("PLAN_PARAMS_UNSUPPORTED: " + ",".join(sorted(params)))
     rt = b.bridge.rt
     writes = {"clip_ids": [clip["id"]], "caption_ids": [], "audio_ids": [], "tracks": []}
-    _work_head(b, work, document, [])
+    before, after = _audio_backends(b, document, {clip["id"]: change["speed"]} if "speed" in change else None)
+    _work_head(b, work, document, [], before)
     b.add(
         "patch",
         "timeline-patch",
@@ -620,14 +639,11 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
         inputs={"document": _in("read_work.document", "work-document"), "plan": _in("patch.plan", "execution-plan")},
         outputs={"candidate": _out("result.candidate", "work-document"), "scope": _out("result.scope", "json")},
     )
-    backend, downgrades = time_stretch_backend(b.bridge) if "speed" in change else (None, [])
-    b.downgrades += downgrades
-    _work_tail(b, store, spec, writes, frozen, thresholds, ["patch"], intent["id"], audio_backend=backend)
-    return (
-        [{"field": "gain_db", "value": change.get("gain_db"), "why": "“降/提高 N dB”按当前增益的相对变化计算"}]
-        if "gain_db" in change
-        else []
-    )
+    _work_tail(b, store, spec, writes, frozen, thresholds, ["patch"], intent["id"], audio_backend=after)
+    if "gain_db" not in change:
+        return []
+    relative, level = "“降/提高 N dB”按当前增益的相对变化计算", "原话给的是目标值，直接设成这个增益"
+    return [{"field": "gain_db", "value": change["gain_db"], "why": level if "gain_to_db" in params else relative}]
 
 
 def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):
@@ -636,7 +652,8 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
     for m in _media(materials):
         if media.setdefault(m["name"], m["ref"])["sha256"] != m["ref"]["sha256"]:
             raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有两个不同的素材都叫“{m['name']}”，请改名后再给我。")
-    _work_head(b, work, document, [m for m in materials if m["name"] in media])
+    before, after = _audio_backends(b, document)
+    _work_head(b, work, document, [m for m in materials if m["name"] in media], before)
     b.add(
         "locate",
         "locate",
@@ -693,6 +710,7 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
         thresholds,
         ["locate", "choose"],
         intent["id"],
+        audio_backend=after,
         content=content,
         candidate=candidate,
     )
@@ -949,7 +967,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
     duration = float(video["probe"]["duration"])
     if target > duration:
         raise CompileError("PLAN_DURATION_TOO_LONG", f"素材只有 {duration:.1f} 秒，高光要剪多长？")
-    output = _output_of(video)
+    output, wanted = _output_of(video), candidates.named_moments(spec["query"])
     b.add(
         "snapshot",
         "source-snapshot",
@@ -968,7 +986,10 @@ def _highlights(b, spec, intent, materials, store, thresholds):
         "moments",
         "highlight-options",
         "mechanical",
-        params={k: HIGHLIGHT_POLICY[k] for k in ("flash_luma", "loud_dbfs", "merge_seconds")},
+        params={
+            **{k: HIGHLIGHT_POLICY[k] for k in ("flash_luma", "loud_dbfs", "merge_seconds")},
+            **({"wanted": wanted} if wanted else {}),
+        },
         inputs={"scan": _in("scan.scan", "json")},
         outputs={"options": _out("result.options", "json"), "peaks": _out("result.peaks", "json")},
     )
@@ -1027,7 +1048,11 @@ def _highlights(b, spec, intent, materials, store, thresholds):
             "value": {"white_luma": HIGHLIGHT_POLICY["flash_luma"], "loud_dbfs": HIGHLIGHT_POLICY["loud_dbfs"]},
             "why": "候选时刻按测得的闪白与响度峰值列出，不判断精彩程度",
         },
-        {"field": "window", "value": "时刻前 1 秒起，每段等长，总长按原话", "why": "原话只给了总时长"},
+        {
+            "field": "window",
+            "value": "时刻前 1 秒起（每段不到 2 秒时，时刻放在正中），每段等长，总长按原话",
+            "why": "原话只给了总时长",
+        },
     ]
 
 
@@ -1135,7 +1160,45 @@ NEW_WORK = {"speech-cleanup": _speech_cleanup, "highlights": _highlights, "capti
 # ---------------------------------------------------------------- entry point
 
 
+# What a new-work template does by itself: a clause about this is not another job.
+OWN_WORDS = {
+    "speech-cleanup": CLEANUP_WORDS,
+    "captions": CAPTION_WORDS,
+    "highlights": re.compile(r"高光|集锦|精彩|欢呼|掌声|尖叫|闪光|闪白|highlight", re.I),
+}
+
+
+def _other_jobs(spec, template):
+    """The jobs the request holds beyond the one this template does, in the user's terms."""
+    rows = []
+    for intent in spec["intents"]:
+        clause = str(intent.get("source", "")).partition("clause:")[2]
+        if intent["kind"] == "scenario":
+            if intent["target"] in (None, spec["scenario"]):
+                continue
+            if clause and template in OWN_WORDS and OWN_WORDS[template].search(clause):
+                continue
+        elif template == "local-revision" and intent["target"] == "timeline-patch":
+            continue  # changing a segment of the Work is what the revision's own judgments write
+        entry = next((e for e in cards.load_index()["entries"] if e["id"] == intent["target"]), None)
+        rows.append(clause or (entry or {}).get("title") or intent["target"])
+    return list(dict.fromkeys(rows))
+
+
 def template_for(spec, work):
+    """The template that covers the request. One plan does one job: a request with another job in it is
+    asked about, never compiled into a plan that leaves that job out."""
+    template = _template_named(spec, work)
+    others = [] if template.startswith("fast-path/") else _other_jobs(spec, template)
+    if others:
+        raise CompileError(
+            "PLAN_SEVERAL_JOBS",
+            f"这句话里不止一件事（还有：{'；'.join(others)}），一次只能做一件。先做哪一件？",
+        )
+    return template
+
+
+def _template_named(spec, work):
     atomic = [i for i in spec["intents"] if i["kind"] == "atomic"]
     if spec["routing"]["decision"] == "fast_path" and len(spec["intents"]) == 1 and atomic and atomic[0]["complete"]:
         return "fast-path/" + atomic[0]["target"]

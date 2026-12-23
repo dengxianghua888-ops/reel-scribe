@@ -16,7 +16,8 @@ from harness.intent import task_spec
 from harness.plan import compile as plan_compile
 
 bridge = runtime_bridge.load()
-import contract_core  # noqa: E402 - runtime/ is on sys.path once the bridge has loaded
+import content_checks  # noqa: E402 - runtime/ is on sys.path once the bridge has loaded
+import contract_core  # noqa: E402
 import plan_material  # noqa: E402
 
 FFMPEG = os.environ.get("EDITING_FFMPEG") or shutil.which("ffmpeg")
@@ -66,6 +67,20 @@ def test_a_plan_whose_work_moved_on_is_refused_before_anything_is_judged_or_writ
         assert "PLAN_BASE_CHANGED" in record["error"]
         assert all(r["status"] == "NOT_RUN" for r in run["nodes"] if r["kind"] in ("commit", "judgment"))
     assert head(store, tmp_path / "after")["version"] == moved["version"]
+
+
+@needs_media
+def test_a_retimed_work_can_be_edited_again(fixture, tmp_path):
+    store, tools = vertical_fixtures.fresh_work(fixture, tmp_path / "work"), runtime_bridge.tools()
+    for n, said in enumerate(["第一段改成1.5倍速", "第二段降3dB", "第二段音量设为 -4dB"]):
+        work = {"store": str(store), "state": head(store, tmp_path / f"read-{n}")}
+        spec = task_spec.compile_spec(said, work={"exists": True}, brief=None)
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=work)
+        run = bridge.executor.execute(plan, tmp_path / f"run-{n}", tools, judge=None)
+        failed = next((r.get("error") for r in run["nodes"] if r["id"] == run["failed_node"]), None)
+        assert run["status"] == "SUCCEEDED", (said, run["failed_node"], failed)
+    first, second = head(store, tmp_path / "after")["document"]["plan"]["clips"][:2]
+    assert (first["speed"], second["gain_db"]) == ("3/2", -4)
 
 
 # ---------------------------------------------------------------- the transcript
@@ -169,6 +184,74 @@ def test_a_transcript_that_fills_the_source_compiles(tmp_path):
     }
     done = bridge.rt.run(request, tmp_path / "compile", tools)
     assert done["status"] == "SUCCEEDED", done.get("error")
+
+
+# ---------------------------------------------------------------- highlight windows
+
+
+def windows(firsts, target, duration=30.0, fps="25"):
+    params = {"target_seconds": target, "lead_seconds": 1.0, "duration": duration, "output": {"fps": fps}}
+    params |= {"source": {}, "source_id": "s"}
+    return plan_material.highlight_cut({"params": params}, {"chosen": [{"first": t} for t in firsts]})["segments"]
+
+
+def test_a_short_window_still_holds_the_moment_it_was_cut_for():
+    assert windows([3, 12], 8) == [[2.0, 6.0], [11.0, 15.0]]  # long enough: one second of run-up, as before
+    rng = random.Random(7)
+    for _ in range(2000):
+        fps, count = rng.choice(["24", "25", "60", "30000/1001"]), rng.randint(1, 8)
+        firsts = sorted(round(rng.uniform(0, 29.9), 3) for _ in range(count))
+        target = rng.choice([0.5, 1, 2, 3, 12, 20])
+        for first, (a, b) in zip(firsts, windows(firsts, target, fps=fps), strict=True):
+            assert a <= first <= b + 0.1 * (first > 29.8) and 0 <= a < b <= 30.02, (firsts, target, fps, a, b)
+    assert [a < t < b for t, (a, b) in zip([3, 6, 9, 12], windows([3, 6, 9, 12], 2), strict=True)] == [True] * 4
+    with pytest.raises(plan_material.MaterialError, match="HIGHLIGHT_WINDOWS_TOO_SHORT"):
+        windows(range(1, 29), 0.4)
+
+
+def test_only_the_kind_of_moment_the_request_names_has_to_be_in_the_cut():
+    scan = {
+        "video": {"frames": [{"time": t, "mean_luma": 230 if t in (3.4, 12.0) else 40} for t in (1.0, 3.4, 12.0)]},
+        "audio": {"windows": [{"start": 2.9, "end": 3.1, "rms_dbfs": -10.0}]},
+    }
+    policy = {"flash_luma": 180, "loud_dbfs": -26, "merge_seconds": 1.0}
+    found = lambda **more: plan_material.highlight_options({"params": policy | more}, {"scan": scan})  # noqa: E731
+    assert found()["peaks"] == [3.0, 3.4, 12.0]
+    assert found(wanted=["loud"])["peaks"] == [3.0] and found(wanted=["flash"])["peaks"] == [3.4, 12.0]
+    assert found(wanted=["loud"])["options"] == found()["options"]  # what can be chosen stays the same
+    limits = content_checks.DEFAULTS
+    rows = content_checks.highlight_coverage([[2.0, 6.0]], found(wanted=["loud"])["peaks"], 4.0, limits)
+    assert {r["status"] for r in rows} == {"passed"}
+
+
+# ---------------------------------------------------------------- caption times
+
+
+def cues(*spans, max_chars=16, max_cps=9):
+    params = {"phrase_gap": 0.18, "max_chars": max_chars, "max_cps": max_cps, "hold_seconds": 0.25}
+    params |= {"gap_seconds": 0.04, "output": {"fps": "25"}, "source_id": "s", "font": {"path": "f"}, "font_size": 20}
+    params |= {"placements": [{"id": "bottom", "margin_v": 10}], "color_rgb": "FFFFFF"}
+    inputs = {"transcript": {"words": words_of(*spans), "source": {}}, "duration": 10.0}
+    return list(plan_material.caption_options({"params": params}, inputs)["captions"].values())
+
+
+def test_every_caption_lasts_until_its_words_end(monkeypatch):
+    monkeypatch.setattr(plan_material, "_ref", lambda *_: None)
+    monkeypatch.setattr(plan_material, "font_family", lambda _: "Test")
+    first, second = cues((1.00, 1.02), (1.02, 1.10))
+    assert (first["start"], first["end"], second["start"]) == (1.0, 1.02, 1.02)
+    first, second = cues((1.0, 1.5), (3.0, 3.5))
+    assert (first["end"], second["end"]) == (1.75, 3.75)  # room to hold
+    rng = random.Random(11)
+    for _ in range(2000):
+        at, spans = rng.random(), []
+        for _ in range(rng.randint(1, 12)):
+            end = at + rng.choice([0.004, 0.02, 0.1, 0.3])
+            spans.append((round(at, 3), round(end, 3)))
+            at = rng.choice([at, end, end, end + 0.02, end + 0.1, end + 0.5])  # words may overlap or start together
+        rows = cues(*spans, max_chars=rng.choice([1, 2, 16]))
+        assert all(r["start"] < r["end"] for r in rows), (spans, rows)
+        assert all(a["end"] <= b["start"] for a, b in zip(rows, rows[1:], strict=False)), (spans, rows)
 
 
 # ---------------------------------------------------------------- replacement files

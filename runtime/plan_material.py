@@ -148,7 +148,11 @@ def speech_cut(node, inputs):
 
 
 def highlight_options(node, inputs):
-    """Candidate moments from a ``media-signal-scan``: white frames and loud windows, merged by time."""
+    """Candidate moments from a ``media-signal-scan``: white frames and loud windows, merged by time.
+
+    ``peaks`` are the times the finished cut has to hold: all of them, or only the kinds in ``wanted``
+    (``loud``, ``flash``) when the request names what counts as a highlight.
+    """
     params, scan = node['params'], inputs['scan']
     flashes = [r['time'] for r in scan['video']['frames'] if r['mean_luma'] >= params['flash_luma']]
     loud, run = [], []
@@ -177,11 +181,16 @@ def highlight_options(node, inputs):
         }
         for n, c in enumerate(clusters)
     ]
-    return {'options': options, 'peaks': [t for o in options for t in o['candidates']]}
+    kinds = {'flash': flash_set, 'loud': loud_set}
+    needed = set().union(*(kinds[k] for k in params.get('wanted') or kinds))
+    return {'options': options, 'peaks': [t for o in options for t in o['candidates'] if t in needed]}
 
 
 def highlight_cut(node, inputs):
-    """Equal windows starting ``lead_seconds`` before each chosen moment, summing to the target."""
+    """Equal windows starting ``lead_seconds`` before each chosen moment, summing to the target.
+
+    A window shorter than twice the lead holds its moment in the middle instead of ending before it.
+    """
     params, chosen = node['params'], inputs['chosen']
     if not chosen:
         raise MaterialError('HIGHLIGHT_NOTHING_CHOSEN')
@@ -190,10 +199,13 @@ def highlight_cut(node, inputs):
     each = target / len(chosen)
     if each > duration:
         raise MaterialError('HIGHLIGHT_TARGET_LONGER_THAN_SOURCE')
-    spans = []
+    length, spans = round(each * fps) / fps, []
+    if not length:
+        raise MaterialError('HIGHLIGHT_WINDOWS_TOO_SHORT')
+    lead = min(params['lead_seconds'], length / 2)
     for option in chosen:
-        a = min(max(0.0, round((option['first'] - params['lead_seconds']) * fps) / fps), duration - each)
-        spans.append([round(a, 4), round(a + round(each * fps) / fps, 4)])
+        a = min(max(0.0, round((option['first'] - lead) * fps) / fps), duration - each)
+        spans.append([round(a, 4), round(a + length, 4)])
     plan = {
         'schema': 'execution-plan/1',
         **params['output'],
@@ -222,14 +234,15 @@ def font_family(path):
 
 
 def caption_cues(words, gap, max_chars, max_cps):
-    """One cue per phrase; a phrase too long to read is split at a word boundary."""
+    """One cue per phrase; a phrase too long to read is split at a word boundary where time moves on."""
     cues = []
     for phrase in phrases(words, gap):
         parts, current = [], []
         for word in phrase:
             text = ''.join(w['text'] for w in current + [word])
             span = word['end'] - (current[0]['start'] if current else word['start'])
-            if current and (len(text) > max_chars or len(text) / max(span, 1e-3) > max_cps):
+            later = current and round(word['start'], 3) > round(current[0]['start'], 3)
+            if later and (len(text) > max_chars or len(text) / max(span, 1e-3) > max_cps):
                 parts.append(current)
                 current = []
             current.append(word)
@@ -246,10 +259,11 @@ def caption_options(node, inputs):
     captions = {}
     for n, group in enumerate(groups):
         following = groups[n + 1][0]['start'] if n + 1 < len(groups) else duration
+        spoken = min(group[-1]['end'], following)  # the gap comes out of the hold, never out of the words
         captions[f'cue-{n + 1:02d}'] = {
             'clip_id': 'all',
             'start': round(group[0]['start'], 3),
-            'end': round(min(group[-1]['end'] + params['hold_seconds'], following - params['gap_seconds']), 3),
+            'end': round(max(spoken, min(spoken + params['hold_seconds'], following - params['gap_seconds'])), 3),
             'text': ''.join(w['text'] for w in group),
         }
     font = params['font']

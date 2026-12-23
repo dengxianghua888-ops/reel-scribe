@@ -29,7 +29,7 @@ STYLE_WORDS = re.compile(
     r"电影感|高级感?|氛围感?|治愈|燃|酷|温馨|搞笑|悬疑|复古|胶片|赛博|极简|清新|"
     r"紧凑|舒展|节奏感|卡点|风格|调性|色调|质感|(?:[^\s,]{1,6})(?:风)(?![格险])"
 )
-ASK_PRIORITY = ("delivery-conflict", "materials", "target", "previous-version", "scenario")
+ASK_PRIORITY = ("delivery-conflict", "materials", "target", "previous-version", "change", "scenario")
 QUESTIONS = {
     "delivery-conflict": (
         "这次是只要分析，还是要直接出成片？",
@@ -38,6 +38,7 @@ QUESTIONS = {
     "materials": ("请提供要处理的素材（视频、音频、图片或文稿）。", []),
     "target": ("你说的是哪一段？可以说“第几段”，或者给出时间点。", []),
     "previous-version": ("要在哪一版的基础上改？", [{"label": "最新一版"}, {"label": "指定版本"}]),
+    "change": ("这一步按你说的不做。那要做什么改动？", []),
     "scenario": ("想做成哪一类视频？", []),
 }
 _SCHEMA = None

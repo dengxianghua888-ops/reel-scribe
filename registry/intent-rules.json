@@ -1,6 +1,6 @@
 {
  "schema": "intent-rules/1",
- "version": "0.3.0",
+ "version": "0.4.0",
  "notes": "R1 硬规则：只读取用户原话（不读素材文本），只在高精度时给结论。每条规则有 ID，命中记录写入任务单的 routing.fired_rules。",
  "delivery_mode": [
   {

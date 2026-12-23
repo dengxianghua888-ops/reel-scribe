@@ -58,6 +58,8 @@
 - 改现有作品的计划在第一次读作品时核对版本与文档摘要（`read_work` 的 `expect` 等于计划的 `base`）。计划生成后作品又被改过，就停在这里：不提问、不渲染、不写入，要重新编译。片段位置和冻结目标都是按旧版本算出来的，不能套到新版本上。
 - `json-read` 的 `about` 是这份 JSON 必须描述的媒体；逐字稿的 `source` 与它的内容哈希不一致时报 `TRANSCRIPT_OF_ANOTHER_SOURCE`。
 - 换素材时按文件名起素材 id（`m-<名字>`）；同一个 id 只给同一份内容，文件名撞上或全是中文时带上内容哈希。
+- 一份计划只做一件事：任务单里还有这个模板不做的事（局部修订之外再提取音频、再出一个竖版），编译器报 `PLAN_SEVERAL_JOBS` 并问先做哪一件，不编出漏掉一半的计划。
+- 作品里已有变速片段时，基线、候选与成品的渲染用同一个明确选择的变速后端。
 - 判断节点只把程序列出的选项交给代理；回答不在选项内即失败。判断记录写入 `plan-run.json` 与 `trace.jsonl`。
 - 目录：`plan.json`、`trace.jsonl`、`plan-run.json`（`plan-run/1`：状态、失败节点、每节点记录、输出、判断、计数、墙钟时间）、`nodes/<id>/receipt.json`。
 
@@ -91,7 +93,7 @@
 
 ## 新建作品的模板（第 6 批）
 
-`speech-cleanup`、`highlights`、`captions` 在一个 `select` 判断两侧各放一个机械步骤：`speech-options`／`highlight-options`／`caption-options` 列出素材提供的选项（句子、信号事件、字幕位置），代理按 id 挑选（回答必须是不重复、在选项内、数量在 `min`–`max` 之间的 id，结果按选项顺序排列，不改变素材顺序），`speech-cut`（再经 `speech-plan-compile`）／`highlight-cut`／`document-assemble` 用选中的项生成文档。规则推出的“建议保留”与 A5 用的 `must_keep`、`expected_text` 来自选项节点，不来自判断；判断漏选，A5 就失败。新作品只在本次运行的目录里初始化（`init` 写入范围绑定到 `assemble` 的 id），随后渲染、读回，A2、A3、A5、A4 都在写入之后核对。编译器只从原话、素材与探测取参数（目标时长、字幕字体、顶部标题区），缺了就追问（`PLAN_DURATION_REQUIRED`、`PLAN_FONT_REQUIRED`、`PLAN_TRANSCRIPT_REQUIRED`、`PLAN_TEMPLATE_AMBIGUOUS`），并把每条默认写进 `assumptions`。
+`speech-cleanup`、`highlights`、`captions` 在一个 `select` 判断两侧各放一个机械步骤：`speech-options`／`highlight-options`／`caption-options` 列出素材提供的选项（句子、信号事件、字幕位置），代理按 id 挑选（回答必须是不重复、在选项内、数量在 `min`–`max` 之间的 id，结果按选项顺序排列，不改变素材顺序），`speech-cut`（再经 `speech-plan-compile`）／`highlight-cut`／`document-assemble` 用选中的项生成文档。规则推出的“建议保留”与 A5 用的 `must_keep`、`expected_text` 来自选项节点，不来自判断；判断漏选，A5 就失败。原话点名了哪类时刻（欢呼或闪光），高光的 A5 只要求那一类都在成片里。新作品只在本次运行的目录里初始化（`init` 写入范围绑定到 `assemble` 的 id），随后渲染、读回，A2、A3、A5、A4 都在写入之后核对。编译器只从原话、素材与探测取参数（目标时长、字幕字体、顶部标题区），缺了就追问（`PLAN_DURATION_REQUIRED`、`PLAN_FONT_REQUIRED`、`PLAN_TRANSCRIPT_REQUIRED`、`PLAN_TEMPLATE_AMBIGUOUS`），并把每条默认写进 `assumptions`。
 
 ## 全局任务队列（第 6 批）
 
