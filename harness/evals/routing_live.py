@@ -59,6 +59,13 @@ def cases():
     return out
 
 
+def fewer(rows, n):
+    """A smaller set for a dearer model: hand-written cases first, then the generated ones evenly."""
+    held, rest = [r for r in rows if r["source"] == "holdout-v2"], [r for r in rows if r["source"] != "holdout-v2"]
+    left = max(0, n - len(held))
+    return held[:n] + [rest[i * len(rest) // left] for i in range(left)]
+
+
 # ---------------------------------------------------------------- what every group is told and answers
 
 

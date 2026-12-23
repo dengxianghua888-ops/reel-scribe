@@ -229,20 +229,47 @@ def pb2(size, n=30):
         kit = sorted(kits[group])
         name, words, want = _tool_requests(rng)[which]
 
-        def grade(reply, name=name, want=want):
-            if not reply["tool_calls"]:
-                return False, "no-call"
-            call = reply["tool_calls"][0]
-            if call["name"] != name:
-                return False, "tool:" + str(call["name"])
-            got = call["arguments"] or {}
-            wrong = [k for k, v in want.items() if not _same(v, _path(got.get(k)))]
-            return not wrong, "args:" + ",".join(wrong) if wrong else ""
-
         messages = [{"role": "system", "content": system}, {"role": "user", "content": words}]
-        ask = {"messages": messages, "tools": [tools[t] for t in kit], "tool_choice": "auto"}
-        items.append({"id": f"PB2@{size}-{k:02}", "ask": ask, "grade": grade, "answer": {"tool": name, "args": want}})
+        choice = {"messages": messages, "tools": [tools[t] for t in kit], "tool": name, "args": want}
+        items.append({"id": f"PB2@{size}-{k:02}", "choice": choice, "answer": {"tool": name, "args": want}})
     return items
+
+
+# Looking first is what the tool descriptions ask for, so it is answered and not held against the model.
+LOOKS = {
+    "media_inspect": {
+        "duration": 96.0,
+        "sha256": "a" * 64,
+        "streams": [{"codec_type": "video"}, {"codec_type": "audio"}],
+    },
+    "work_version_read": {"version": "v12", "sequence": 12, "history": [{"sequence": n} for n in range(1, 13)]},
+}
+
+
+def run_choice(item, chat, options):
+    """The first call that does something is the choice; up to two looks may come before it."""
+    choice, looked = item["choice"], []
+    messages = list(choice["messages"])
+    for _ in range(3):
+        reply = chat(client.ChatRequest(messages=list(messages), tools=choice["tools"], tool_choice="auto", **options))
+        if not reply["tool_calls"]:
+            return False, "no-call"
+        acts = [c for c in reply["tool_calls"] if c["name"] == choice["tool"] or c["name"] not in LOOKS]
+        if acts:
+            break
+        looked += [c["name"] for c in reply["tool_calls"]]
+        messages.append(reply["turn"])
+        for call in reply["tool_calls"]:
+            result = json.dumps(LOOKS[call["name"]], ensure_ascii=False)
+            messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": result})
+    else:
+        return False, "only-looked"
+    call = acts[0]
+    if call["name"] != choice["tool"]:
+        return False, "tool:" + str(call["name"])
+    got = call["arguments"] or {}
+    wrong = [k for k, v in choice["args"].items() if not _same(v, _path(got.get(k)))]
+    return not wrong, "args:" + ",".join(wrong) if wrong else ("looked-first" if looked else "")
 
 
 # ---------------------------------------------------------------- PB3 a chain of calls on a simulated store
@@ -628,6 +655,8 @@ def one(item, chat, options):
     try:
         if "chain" in item:
             return run_chain(item, chat, options)
+        if "choice" in item:
+            return run_choice(item, chat, options)
         if "talk" in item:
             return run_talk(item, chat, options)
         return item["grade"](chat(client.ChatRequest(**item["ask"], **options)))

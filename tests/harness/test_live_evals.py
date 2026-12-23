@@ -47,8 +47,16 @@ def test_the_right_answer_passes_and_another_items_answer_fails(name):
 def test_the_tool_probe_shows_the_right_tool_and_the_stated_number_of_tools():
     for size in (5, 15, 40):
         for item in probes.pb2(size):
-            names = [t["name"] for t in item["ask"]["tools"]]
+            names = [t["name"] for t in item["choice"]["tools"]]
             assert len(names) == len(set(names)) == size and item["answer"]["tool"] in names
+
+
+def test_looking_first_is_not_held_against_the_model():
+    item = next(i for i in probes.pb2(15) if i["answer"]["tool"] == "work_version_restore")
+    look = lambda request: reply(calls=[("work_version_read", {"store": "/w/x.sqlite"})])  # noqa: E731
+    careful = lambda request: right_answer(item) if len(request.messages) > 2 else look(request)  # noqa: E731
+    assert probes.one(item, careful, {"model_id": FLASH}) == (True, "looked-first")
+    assert probes.one(item, look, {"model_id": FLASH}) == (False, "only-looked")
 
 
 def solver(item, *, careless=False):
@@ -195,6 +203,8 @@ def test_every_case_is_graded_the_same_way_and_the_program_group_needs_no_model(
     assert sum(c["source"] == "holdout-v2" for c in rows) == 65
     done = routing_live.run_group("rules", rows)
     assert all(r["error"] is None for r in done)
+    some = routing_live.fewer(rows, 100)
+    assert len({c["id"] for c in some}) == 100 and sum(c["source"] == "holdout-v2" for c in some) == 65
     summary = routing_live.summarize(done)
     assert summary["overall"]["rate"] >= 0.85  # its gap is single operations, which only the entries offer
     assert summary["class"]["judgment"]["rate"] == 1

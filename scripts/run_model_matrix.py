@@ -26,7 +26,7 @@ PARTS = ("routing", "probes", "decisions", "tasks")
 def routing(args, meter, gate, log):
     rows = routing_live.cases()
     if args.cases:
-        rows = rows[:: max(1, len(rows) // args.cases)][: args.cases]
+        rows = routing_live.fewer(rows, args.cases)
     out = {}
     for group in args.groups or routing_live.GROUPS:
         done = routing_live.run_group(
@@ -69,7 +69,7 @@ def main(argv=None):
     parser.add_argument("--only", nargs="*", help="probe names or task ids")
     parser.add_argument("--effort", default="high")
     parser.add_argument("--trials", type=int, default=2)
-    parser.add_argument("--cases", type=int, help="use only this many cases (pilot)")
+    parser.add_argument("--cases", type=int, help="use only this many cases")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
@@ -103,7 +103,7 @@ def main(argv=None):
         result = matrix.end_to_end(folder, meter, lambda: live.gate(meter, settings), args.model, only=args.only)
         log(json.dumps({k: v for k, v in result.items() if k != "attempts"}, ensure_ascii=False))
     name = "-".join([args.part, args.model.replace("/", "-"), *(args.groups or []), *(args.only or [])])
-    path = meter.folder / f"{name}{'-pilot' if args.cases else ''}.json"
+    path = meter.folder / f"{name}{f'-{args.cases}' if args.cases else ''}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     after = meter.spent()
     log(
