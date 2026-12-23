@@ -11,7 +11,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-from harness.intent import cards, material_brief, material_files, task_spec
+from harness.intent import cards, material_brief, material_files, normalize, route, task_spec
 
 ROOT = Path(__file__).resolve().parents[1]
 LONG = ("skills/editing-skill-library/SKILL.md", "registry/router.md", "registry/skills.json")
@@ -66,18 +66,31 @@ def route_request(utterance, *, work_exists=False, materials=(), material_text="
     else:
         brief = material_brief.build([])
     spec = task_spec.compile_spec(utterance, work={"exists": work_exists}, brief=brief, material_text=material_text)
+    return cut(spec, utterance)
+
+
+def _single_operations(utterance, retriever=None):
+    """The closest atomic operations by wording: a request may want one plain step and no workflow."""
+    text = normalize.normalize(utterance)
+    found = (retriever or route.default_retriever()).search(text, k=3, layers=("atomic",))
+    return [c["id"] for c in found["candidates"] if c["source"] == "retrieval"][:3]
+
+
+def cut(spec, utterance):
+    """What the agent needs of a compiled request to take its next step."""
     step = next_step(spec)
     targets = [i["target"] for i in spec["intents"] if i["target"]]
     offered = [c["id"] for c in spec["routing"]["candidates"]][:5] if step in ("choose", "ask") else []
+    operations = [i for i in spec["intents"] if i["kind"] != "scenario" and i["target"]]
+    row = lambda c: {"id": c, "summary": _summaries()[c], "entry": _entries()[c]}  # noqa: E731
     return {
         "next": step,
         "delivery_mode": spec["delivery_mode"],
         "read": [{"id": t, "entry": _entries()[t]} for t in dict.fromkeys(targets)] if step == "read" else [],
-        "candidates": [{"id": c, "summary": _summaries()[c], "entry": _entries()[c]} for c in offered],
+        "candidates": [row(c) for c in offered],
+        "single_operations": [] if operations else [row(c) for c in _single_operations(utterance)],
         "operations": [
-            {"id": i["target"], "params": i["params"], "entry": _entries()[i["target"]]}
-            for i in spec["intents"]
-            if i["kind"] != "scenario" and i["target"]
+            {"id": i["target"], "params": i["params"], "entry": _entries()[i["target"]]} for i in operations
         ],
         "question": spec["ask"],
         "frozen": spec["frozen"],

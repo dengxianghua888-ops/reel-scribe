@@ -43,6 +43,8 @@ def test_selectable_excludes_retired_aliases_and_untrusted(doc):
 
 
 def test_mark_api_listed_upgrades_and_reports_unknown(doc):
+    doc = copy.deepcopy(doc)
+    catalog.index(doc)["deepseek/deepseek-v4-pro"]["verification"] = "official-snippet"
     updated, report = catalog.mark_api_listed(doc, "deepseek", ["deepseek-v4-pro", "deepseek-v9-secret"], "2026-12-14")
     assert "deepseek/deepseek-v4-pro" in report["confirmed"]
     assert report["listed_not_in_catalog"] == ["deepseek-v9-secret"]

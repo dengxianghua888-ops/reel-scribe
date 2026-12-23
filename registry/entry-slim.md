@@ -10,6 +10,8 @@
    - `ask`：只问返回的那一个问题；
    - `choose`：候选很接近。按原话的目标从 `candidates` 里选；仍分不清就问返回的问题；
    - `operations`：参数已经齐全，直接执行列出的原子操作。
+
+   无论 `next` 是什么，先看 `single_operations`：用户只要一步具体处理（取出声音、裁画幅、压字幕、转 LUT……），其中又有对得上的，就直接用那个原子操作，不进场景工作流。
 3. `frozen`、`negations`、`requires_confirmation` 是硬约束，整个任务里一直有效。
 
 ## 硬规则

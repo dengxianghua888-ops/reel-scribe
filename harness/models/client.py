@@ -146,10 +146,11 @@ def build(doc, request, region=None, protocol=None):
 
 def parse(protocol, payload):
     """Canonical response: text, tool calls with dict arguments, served model, usage."""
-    calls, texts, finish = [], [], None
+    calls, texts, finish, turn = [], [], None, None
     if protocol == "openai-chat":
         choice = (payload.get("choices") or [{}])[0]
         message, finish = choice.get("message") or {}, choice.get("finish_reason")
+        turn = {"role": "assistant", **message}
         if message.get("content"):
             texts.append(message["content"])
         for call in message.get("tool_calls") or []:
@@ -159,15 +160,21 @@ def parse(protocol, payload):
                 parsed = json.loads(args) if isinstance(args, str) else args
             except json.JSONDecodeError:
                 parsed = None
-            calls.append({"name": fn.get("name"), "arguments": parsed, "raw_arguments": args})
+            calls.append({"name": fn.get("name"), "arguments": parsed, "raw_arguments": args, "id": call.get("id")})
     elif protocol == "anthropic-messages":
         finish = payload.get("stop_reason")
+        turn = {"role": "assistant", "content": payload.get("content") or []}
         for block in payload.get("content") or []:
             if block.get("type") == "text":
                 texts.append(block.get("text", ""))
             elif block.get("type") == "tool_use":
                 calls.append(
-                    {"name": block.get("name"), "arguments": block.get("input"), "raw_arguments": block.get("input")}
+                    {
+                        "name": block.get("name"),
+                        "arguments": block.get("input"),
+                        "raw_arguments": block.get("input"),
+                        "id": block.get("id"),
+                    }
                 )
     else:
         raise ClientError("PROTOCOL_UNSUPPORTED:" + protocol)
@@ -177,6 +184,7 @@ def parse(protocol, payload):
         "model_served": payload.get("model"),
         "usage": payload.get("usage") or {},
         "truncated": finish in ("length", "max_tokens"),
+        "turn": turn,  # what a conversation appends before tool results: providers want their own form back
     }
 
 

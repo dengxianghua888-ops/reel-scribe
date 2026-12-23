@@ -1225,8 +1225,8 @@
    "retired_on": null,
    "alias_of": null,
    "replaced_by": null,
-   "context_tokens": 1000000,
-   "max_output_tokens": null,
+   "context_tokens": 1048576,
+   "max_output_tokens": 393216,
    "input_modalities": [
     "text"
    ],
@@ -1234,6 +1234,7 @@
     "style": "effort-levels",
     "param": "reasoning_effort",
     "levels": {
+     "off": "none",
      "low": "low",
      "medium": "high",
      "high": "high",
@@ -1246,12 +1247,13 @@
    "open_weights": false,
    "local_runtime": null,
    "prior_tier": "T2",
-   "verification": "official-snippet",
+   "verification": "api-listed",
    "sources": [
     "https://api-docs.deepseek.com/updates/",
     "https://api-docs.deepseek.com/guides/thinking_mode/"
    ],
-   "notes": "V4-Pro 正式版；思考默认开启，默认强度 high"
+   "notes": "V4-Pro 正式版；思考默认开启，默认强度 high。2026-12-23 实测：强制工具调用可与思考同用，强度 none 关闭思考",
+   "api_listed_on": "2026-12-23"
   },
   {
    "id": "deepseek/deepseek-flash",
@@ -1263,15 +1265,17 @@
    "retired_on": null,
    "alias_of": null,
    "replaced_by": null,
-   "context_tokens": 1000000,
-   "max_output_tokens": null,
+   "context_tokens": 1048576,
+   "max_output_tokens": 393216,
    "input_modalities": [
-    "text"
+    "text",
+    "image"
    ],
    "reasoning": {
     "style": "effort-levels",
     "param": "reasoning_effort",
     "levels": {
+     "off": "none",
      "low": "low",
      "medium": "high",
      "high": "high",
@@ -1284,12 +1288,13 @@
    "open_weights": false,
    "local_runtime": null,
    "prior_tier": "T2",
-   "verification": "official-snippet",
+   "verification": "api-listed",
    "sources": [
     "https://api-docs.deepseek.com/updates/",
     "https://api-docs.deepseek.com/guides/thinking_mode/"
    ],
-   "notes": "V4.1 Flash；有来源称支持原生多模态输入，待核实"
+   "notes": "V4.1 Flash；模型列表接口写明支持图片输入。2026-12-23 实测：强制工具调用可与思考同用，强度 none 关闭思考",
+   "api_listed_on": "2026-12-23"
   },
   {
    "id": "deepseek/deepseek-v4-flash",
@@ -1310,6 +1315,7 @@
     "style": "effort-levels",
     "param": "reasoning_effort",
     "levels": {
+     "off": "none",
      "low": "low",
      "medium": "high",
      "high": "high",
@@ -1347,6 +1353,7 @@
     "style": "effort-levels",
     "param": "reasoning_effort",
     "levels": {
+     "off": "none",
      "low": "low",
      "medium": "high",
      "high": "high",

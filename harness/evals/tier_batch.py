@@ -151,9 +151,11 @@ def requests_of(attempt_folder, asked):
     return {"asked": asked, "document": outputs.get("read_work", {}).get("document")}
 
 
-def decide(task, known, level, seed, model=WEAK):
-    """All judgments of one task once: ``{"steps", "result"}`` with result right / wrong / no-answer."""
-    made = make_judge(task, level, seed, model=model)
+def decide(task, known, level, seed, model=WEAK, made=None):
+    """All judgments of one task once: ``{"steps", "result"}`` with result right / wrong / no-answer.
+
+    ``made`` is a judge that asks a real model; without one the model is simulated."""
+    made = made or make_judge(task, level, seed, model=model)
     right, contract = Truth(task).right, runtime_bridge.load().judgments
     result, located = "right", None
     for node, request in known["asked"].items():
@@ -251,7 +253,10 @@ def _one(job):
     held = {}
 
     def judge_for(_):
-        held["judge"] = make_judge(task, level, f"{task['id']}/{seed}/{level}", model=model)
+        if level in ("perfect", *LEVELS):
+            held["judge"] = make_judge(task, level, f"{task['id']}/{seed}/{level}", model=model)
+        else:
+            held["judge"] = shared["live"][level](task, seed)
         return held["judge"]
 
     attempt = vertical.run_attempt(
@@ -281,7 +286,7 @@ def _one(job):
         "calls": made.calls,
         "tokens": made.tokens,
         "steps": made.steps,
-        "behaviours": [b["behaviour"] for b in made.simulated.log],
+        "behaviours": [b["behaviour"] for b in made.simulated.log] if hasattr(made, "simulated") else None,
         "wall_seconds": attempt["wall_seconds"],
     }
     if level == "perfect" and not task["needs"] and (folder / "run" / "plan-run.json").is_file():
@@ -327,6 +332,15 @@ def summarize(rows, decisions):
     return {"suites": by_suite, "measures": measures, "bar": BAR, "met": met, "passed": all(met.values())}
 
 
+def build_fixtures(out, tasks):
+    builders = {"vertical-slice": vertical_fixtures.build, "acceptance-set": acceptance_tasks.build}
+    _SHARED["tools"] = runtime_bridge.tools()
+    _SHARED["fixtures"] = {
+        name: builders[name](out / "fixtures" / name, _SHARED["tools"])
+        for name in sorted({t["fixture"] for t in tasks})
+    }
+
+
 def run_batch(out, *, level="weak", model=WEAK, seeds=None, trials=150, workers=4, only=None, log=print, tasks=None):
     """The perfect-model pass (one attempt per task), the decision layer and the end-to-end layer."""
     out = Path(out).resolve()
@@ -334,12 +348,7 @@ def run_batch(out, *, level="weak", model=WEAK, seeds=None, trials=150, workers=
     started = time.monotonic()
     tasks = [t for t in (tasks or load_tasks()) if not only or t["id"] in only]
     cards.load_index()
-    builders = {"vertical-slice": vertical_fixtures.build, "acceptance-set": acceptance_tasks.build}
-    _SHARED["tools"] = runtime_bridge.tools()
-    _SHARED["fixtures"] = {
-        name: builders[name](out / "fixtures" / name, _SHARED["tools"])
-        for name in sorted({t["fixture"] for t in tasks})
-    }
+    build_fixtures(out, tasks)
     seeds = {**SEEDS, **(seeds or {})}
     # a fast path asks the model nothing, so its one attempt below already is the perfect one
     judged = [t for t in tasks if t["suite"] != "fast-path"]

@@ -18,7 +18,7 @@ common = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(common)
 BUILDERS = ('build_portable_bundle.py', 'build_codex_plugin.py')
 MANIFESTS = ('bundle-manifest.json', 'plugin-package-manifest.json')
-DIRECTORIES = {'workflows', 'atomic', 'styles', 'contracts', 'runtime', 'registry'}
+DIRECTORIES = {'workflows', 'atomic', 'styles', 'contracts', 'runtime', 'registry', 'docs', 'scripts'}
 
 
 def run(*args, cwd, env=None, check=True):
