@@ -13,7 +13,7 @@
 | R5 决策 | `harness/intent/route.py`、`scripts/route.py` | `fast_path` / `route` / `disambiguate` / `ask`，追问时仍给出最可能的场景 |
 | 注入防护 | `harness/intent/guard.py` | 素材文本只标记、只作数据，规则层只读原话 |
 | 评测 | `evals/routing/templates.json` → `cases.json`、`pairs.json`；`harness/evals/`；`scripts/eval_routing.py` | 构造式标注、dev/holdout、变形关系、素材条件、注入用例 |
-| 模型与密钥 | `registry/model-catalog.json`、`harness/models/`、`harness/secrets.py`、`scripts/discover_models.py`、`scripts/check_no_secrets.py` | 见 [07](07-model-catalog-and-keys.md) |
+| 模型与密钥 | `registry/model-catalog.json`、`harness/models/`、`harness/api_keys.py`、`scripts/discover_models.py`、`scripts/check_no_secrets.py` | 见 [07](07-model-catalog-and-keys.md) |
 
 代码放在顶层 `harness/`，不放计划表原写的 `runtime/intent/`：运行时回执对 `runtime/*.py` 做快照，新代码放进去会改变所有回执的运行时身份。`harness/` 只用标准库，未加入 `contracts/package-members.json`，不随技能包分发。
 

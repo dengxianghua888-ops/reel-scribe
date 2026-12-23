@@ -37,7 +37,7 @@ M0 之后分两条轨并行：**路由轨** M1 → M2 → M3，**执行轨** M4 
 | M0.6 | 探针 PB1–PB7 与模拟运行时；为矩阵模型生成首批画像 | `evals/probes/`、`evals/model-profiles/` | M |
 | M0.7 | 遥测汇总：从回执汇总每任务调用、耗时、token | `scripts/summarize_telemetry.py` | S |
 | M0.8 | 开放模型目录与自动核实：收录各家最新与可回溯版本，带核实等级与退役日历；拿到密钥后调用模型列表接口自动核实（G1） | `registry/model-catalog.json`、`scripts/discover_models.py` | M |
-| M0.9 | 密钥卫生：`.env.example`、仓库密钥扫描进 CI、读取密钥的函数打码、录制回放去鉴权头（G2） | `scripts/check_no_secrets.py`、`harness/secrets.py` | S |
+| M0.9 | 密钥卫生：`.env.example`、仓库密钥扫描进 CI、读取密钥的函数打码、录制回放去鉴权头（G2） | `scripts/check_no_secrets.py`、`harness/api_keys.py` | S |
 
 **放行条件**
 

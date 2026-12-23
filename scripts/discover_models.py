@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from harness import secrets  # noqa: E402
+from harness import api_keys  # noqa: E402
 from harness.models import catalog  # noqa: E402
 
 
@@ -42,7 +42,7 @@ def discover(doc, *, environ=None, fetch=list_ids, region=None, today=None, prov
         if prov["id"] == "local":
             report.append({"provider": "local", "status": "skipped-local"})
             continue
-        secret = secrets.lookup(env, environ) if env else None
+        secret = api_keys.lookup(env, environ) if env else None
         if secret is None:
             report.append({"provider": prov["id"], "status": "skipped-no-credential", "credential_env": env})
             continue

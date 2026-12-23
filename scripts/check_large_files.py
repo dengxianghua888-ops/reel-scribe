@@ -2,7 +2,8 @@
 """No new file over 1 MB in the Git tree: every clone carries it for good (used in CI).
 
 Media for the README belongs in GitHub Release assets. The four demonstration files that were
-committed before this rule are listed with their exact size, so replacing one also needs a decision.
+committed before this rule, and the register of evaluation materials that came with the v2.1 line, are
+listed with their exact size, so replacing one also needs a decision.
 """
 
 import json
@@ -17,6 +18,7 @@ ALLOWED = {
     'docs/assets/readme/en/showcase.webp': 5839980,
     'docs/assets/readme/showcase.mp4': 6163645,
     'docs/assets/readme/showcase.webp': 5845384,
+    'evals/materials/registry.json': 3431086,
 }
 
 

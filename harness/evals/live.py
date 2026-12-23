@@ -1,10 +1,15 @@
 """Metered calls to real models: a spending cap, resumable records and Wilson intervals (batch 8.3).
 
-``Meter`` is the transport a ``Gateway`` sends through. Before each request it checks the cap, after
-each reply it adds the cost at the *ceiling* prices below, so a run stops early rather than late. The
-totals live in one locked file, shared by threads and processes. Replies are kept in the run folder,
-keyed by request and repetition, so a run that stopped continues without paying twice. Requests go to
-the folder without credentials; the folder is never part of the repository.
+``Meter`` is the transport a ``Gateway`` sends through. Before each request it sets the most that request
+may cost aside, after the reply it books the cost at the *ceiling* prices below instead, so a run stops
+early rather than late. A request that timed out or was cut off keeps its amount: the provider may have
+charged for it. The totals live in one locked file, shared by threads and processes, and are counted again
+from the kept replies if that file is lost. Replies are kept in the run folder, keyed by request and
+repetition, so a run that stopped continues without paying twice; a limit of 0 only reads them. Requests go
+to the folder without credentials; the folder is never part of the repository.
+
+Set the limit to what may really be spent. The account balance follows the use with a delay of minutes, so
+a discount guessed from it during a run is too good.
 """
 
 import contextlib
@@ -14,18 +19,19 @@ import json
 import math
 import threading
 import time
+import urllib.error
 from pathlib import Path
 
 from harness.models import client, gateway
 
 # CNY per million tokens: cached input, new input, output. The highest prices reported by the press for
 # weekday peak hours (August 2026); the provider's own page could not be read from here. They only stop
-# a run: what it really cost is the difference of the account balance before and after.
+# a run: what it really cost is the difference of the account balance before and some minutes after.
 CEILING = {
     "deepseek-v4-pro": (0.6, 9.5, 28.5),
     "deepseek-flash": (0.1, 3.2, 9.5),
 }
-RESERVE = 0.15  # CNY held back for the requests that are already on their way
+LONG_REPLY = 5000  # tokens set aside for the reply of a request that is on its way
 
 
 class BudgetSpent(RuntimeError):
@@ -39,6 +45,13 @@ def cost(model, usage):
     new = usage.get("prompt_cache_miss_tokens")
     new = (usage.get("prompt_tokens") or 0) - hit if new is None else new
     return (hit * cached + new * fresh + (usage.get("completion_tokens") or 0) * out) / 1e6
+
+
+def most(body):
+    """What a request may cost: nothing cached, a long reply, and a token for every two bytes sent."""
+    _, fresh, out = CEILING[body["model"]]
+    size = len(json.dumps(body, ensure_ascii=False).encode("utf-8"))
+    return round((size / 2 * fresh + LONG_REPLY * out) / 1e6, 6)
 
 
 class Meter:
@@ -60,17 +73,44 @@ class Meter:
         finally:
             self._here.state = before
 
-    def _update(self, **more):
-        with self.totals.open("a+", encoding="utf-8") as stream:
-            fcntl.flock(stream, fcntl.LOCK_EX)
-            stream.seek(0)
-            row = json.loads(stream.read() or "{}")
-            for key, value in more.items():
-                row[key] = round(row.get(key, 0) + value, 6)
+    def _recount(self):
+        """The totals from the kept replies: a lost or cut-off file must not set the count back to zero."""
+        row = {}
+        for path in sorted(self.replies.glob("*.json")):
+            kept = json.loads(path.read_text(encoding="utf-8"))
+            self._add(row, self._booked(kept["body"]["model"], kept["payload"].get("usage") or {}))
+        return row
+
+    @staticmethod
+    def _booked(model, usage):
+        return {
+            "requests": 1,
+            "cny": cost(model, usage),
+            "prompt_tokens": usage.get("prompt_tokens") or 0,
+            "cached_tokens": usage.get("prompt_cache_hit_tokens") or 0,
+            "completion_tokens": usage.get("completion_tokens") or 0,
+        }
+
+    @staticmethod
+    def _add(row, more):
+        for key, value in more.items():
+            row[key] = round(row.get(key, 0) + value, 6)
+
+    def _update(self, *, within=None, **more):
+        """Change the totals under the lock. ``within``: only if everything booked and held stays inside it."""
+        with (self.folder / "spent.lock").open("a", encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                row = json.loads(self.totals.read_text(encoding="utf-8"))
+            except (FileNotFoundError, json.JSONDecodeError):
+                row = self._recount()
+            self._add(row, more)
+            if within is not None and row.get("cny", 0) + row.get("held", 0) > within:
+                raise BudgetSpent(f"BUDGET_SPENT: limit {within} CNY")
             if more:
-                stream.seek(0)
-                stream.truncate()
-                stream.write(json.dumps(row))
+                part = self.totals.with_suffix(".part")
+                part.write_text(json.dumps(row), encoding="utf-8")
+                part.replace(self.totals)
         return row
 
     def spent(self):
@@ -89,22 +129,20 @@ class Meter:
             return json.loads(path.read_text(encoding="utf-8"))["payload"]
         if http.body["model"] not in CEILING:
             raise BudgetSpent("PRICE_UNKNOWN: " + http.body["model"])
-        if self.spent().get("cny", 0) + RESERVE >= self.limit:
-            raise BudgetSpent(f"BUDGET_SPENT: limit {self.limit} CNY")
+        aside = most(http.body)
+        self._update(within=self.limit, held=aside)
         started = time.monotonic()
         try:
             payload = self.send(http, secret)
+        except urllib.error.HTTPError as error:
+            refused = 400 <= error.code < 500  # nothing was generated, so nothing is charged
+            self._update(requests=1, failed=1, held=-aside if refused else 0)
+            raise
         except Exception:
             self._update(requests=1, failed=1)
             raise
         seconds, usage = round(time.monotonic() - started, 3), payload.get("usage") or {}
-        self._update(
-            requests=1,
-            cny=cost(http.body["model"], usage),
-            prompt_tokens=usage.get("prompt_tokens") or 0,
-            cached_tokens=usage.get("prompt_cache_hit_tokens") or 0,
-            completion_tokens=usage.get("completion_tokens") or 0,
-        )
+        self._update(held=-aside, **self._booked(http.body["model"], usage))
         payload["_seconds"] = seconds
         row = {"url": http.url, "body": http.body, "payload": payload}
         part = path.with_suffix(f".{threading.get_ident()}.part")

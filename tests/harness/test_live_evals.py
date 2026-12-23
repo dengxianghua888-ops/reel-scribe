@@ -3,6 +3,7 @@ the spending cap holds, and a stopped run resumes without paying again."""
 
 import json
 import re
+import urllib.error
 
 import pytest
 
@@ -156,10 +157,11 @@ def test_the_cap_stops_before_the_next_request_and_replies_are_not_paid_twice(tm
 
     each = live.cost("deepseek-flash", USAGE)
     assert each == pytest.approx((400 * 0.1 + 600 * 3.2 + 100 * 9.5) / 1e6)
-    meter = live.Meter(tmp_path, live.RESERVE + 1.5 * each, send=send)
+    meter = live.Meter(tmp_path, 1, send=send)
     gate = live.gate(meter, harness_config.load(environ={}), environ=ENV)
     first = gate.chat(ask("a"), ["utterance"])["text"]
     assert gate.chat(ask("a"), ["utterance"])["text"] == first and len(sent) == 1
+    meter.limit = live.most(sent[0].body) + 1.5 * each  # room for one more, set aside in full while it runs
     gate.chat(ask("b"), ["utterance"])
     with pytest.raises(live.BudgetSpent):
         gate.chat(ask("c"), ["utterance"])
@@ -172,6 +174,41 @@ def test_the_cap_stops_before_the_next_request_and_replies_are_not_paid_twice(tm
         with more.repetition("second"):
             live.gate(more, harness_config.load(environ={}), environ=ENV).chat(ask("a"), ["utterance"])
     assert len(sent) == 3
+
+
+def test_a_request_that_was_lost_stays_booked_and_a_cut_off_file_is_counted_again(tmp_path):
+    behaviour = {"now": None}
+
+    def send(http, secret):
+        if behaviour["now"]:
+            raise behaviour["now"]
+        return {"model": "m", "choices": [{"message": {"content": "ok"}}], "usage": USAGE}
+
+    def call(text):
+        body = {"model": "deepseek-flash", "messages": [{"role": "user", "content": text}]}
+        http = client.HttpRequest("https://api.deepseek.com/x", {}, body, "deepseek-chat", None, [])
+        return live.Meter(tmp_path, 1, send=send)(http, None), live.most(body)
+
+    each = live.cost("deepseek-flash", USAGE)
+    _, aside = call("a")
+    assert live.Meter(tmp_path, 1).spent()["held"] == 0
+    behaviour["now"] = TimeoutError()
+    with pytest.raises(TimeoutError):
+        call("b")
+    spent = live.Meter(tmp_path, 1).spent()
+    assert spent["held"] == pytest.approx(aside, abs=1e-6) and spent["failed"] == 1
+    behaviour["now"] = urllib.error.HTTPError("u", 429, "slow down", {}, None)
+    with pytest.raises(urllib.error.HTTPError):
+        call("c")
+    assert live.Meter(tmp_path, 1).spent()["held"] == pytest.approx(aside, abs=1e-6)
+    # killed while writing, as happened in the first long run: the count must not start again at zero
+    (tmp_path / "spent.json").write_text("")
+    assert live.Meter(tmp_path, 1).spent()["cny"] == pytest.approx(each, abs=1e-6)
+    behaviour["now"] = None
+    call("a")  # a kept reply is free, whatever the limit
+    with pytest.raises(live.BudgetSpent):
+        body = {"model": "deepseek-flash", "messages": []}
+        live.Meter(tmp_path, each, send=send)(client.HttpRequest("u", {}, body, "deepseek-chat", None, []), None)
 
 
 def test_a_model_without_a_price_is_not_called(tmp_path):

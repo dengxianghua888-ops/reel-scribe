@@ -11,7 +11,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from harness import secrets
+from harness import api_keys
 from harness.models import catalog
 from harness.models import strict as strict_schema
 
@@ -279,7 +279,7 @@ def send(http, transport, *, environ=None, cassette=None, record=False):
     if isinstance(transport, FakeModel):
         payload = transport(http)
     else:
-        secret = secrets.require(http.credential_env, environ) if http.credential_env else None
+        secret = api_keys.require(http.credential_env, environ) if http.credential_env else None
         payload = transport(http, secret)
     if cassette is not None and record:
         cassette.record(http, payload)

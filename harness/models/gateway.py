@@ -14,7 +14,7 @@ import time
 import urllib.error
 
 from harness import config as harness_config
-from harness import secrets
+from harness import api_keys
 from harness.models import catalog, client, egress
 
 RETRYABLE = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 529})
@@ -47,7 +47,7 @@ def _seconds(value):
 
 def classify(exc):
     """``(code, retryable, retry_after)`` for a failed send; never includes headers or bodies."""
-    if isinstance(exc, secrets.SecretError):
+    if isinstance(exc, api_keys.SecretError):
         return "CREDENTIAL_MISSING", False, None
     if isinstance(exc, urllib.error.HTTPError):
         status, after = exc.code, _seconds((exc.headers or {}).get("retry-after"))

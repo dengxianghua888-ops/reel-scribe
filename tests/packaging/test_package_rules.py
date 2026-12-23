@@ -28,6 +28,10 @@ def test_the_checked_in_list_matches_the_rules():
     assert members.build(ROOT) == current
 
 
+# Left out of the package on purpose, and only imported behind a check that refuses when it is not there.
+GUARDED = {'style_apply': 'style_ops_available'}
+
+
 def test_every_runtime_import_of_a_packaged_module_is_packaged():
     """A new runtime module that a packaged one needs may not be excluded by a rule."""
     import ast
@@ -35,10 +39,15 @@ def test_every_runtime_import_of_a_packaged_module_is_packaged():
     files = {Path(name) for name in members.build(ROOT)['files']}
     for folder, names in (('runtime', {p.stem for p in ROOT.glob('runtime/*.py')}), ('scripts', {'mcp_tools'})):
         for path in sorted(p for p in files if p.parent == Path(folder) and p.suffix == '.py'):
-            for node in ast.walk(ast.parse((ROOT / path).read_text(encoding='utf-8'))):
+            source = (ROOT / path).read_text(encoding='utf-8')
+            tree = ast.parse(source)
+            for node in ast.walk(tree):
                 used = [node.module] if isinstance(node, ast.ImportFrom) else []
                 used += [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
                 for name in set(used) & names:
+                    if name in GUARDED:
+                        assert node not in tree.body and GUARDED[name] in source, (str(path), name)
+                        continue
                     assert Path(folder, name + '.py') in files, (str(path), name)
 
 

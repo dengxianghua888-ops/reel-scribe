@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from harness.secrets import NAME_RE
+from harness.api_keys import NAME_RE
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG_PATH = ROOT / "registry" / "model-catalog.json"
