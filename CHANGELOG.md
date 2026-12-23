@@ -20,6 +20,8 @@
 
 - MCP（[本地接入](docs/local-setup.md)）：支持协议 `2025-11-25`；结果同时给出 `structuredContent` 与文本，工具都声明 `outputSchema`；新增按组开放的操作工具（`EDITING_MCP_GROUPS`，默认关闭），文件哈希与作品版本由服务保管；用官方 Python SDK 作客户端测试。
 
+- 首页说明（[README](README.md)、[English](README.en.md)）按整个仓库的能力重写：能力全景图、17 条工作流的说法示例、口播精剪、局部修改与多画幅的演示、十类原子操作与可靠性说明；其中的数字由测试与仓库核对。
+
 - 工程第三轮（[方案](docs/engineering-review-20261214/02-iteration-plan.md)）：
   - `runtime/store_core.py` 统一 SQLite 的连接、加锁、布局编号与迁移；作品库 `init` 改为写好再改名，中断不留半成品；
   - `model-text-deepseek` 改用通用文本账本的内置配置，兼容入口与错误码保留；

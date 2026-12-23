@@ -68,3 +68,40 @@ def test_analysis_pin_matches_the_ci_pin():
     assert pin(ROOT / 'runtime' / 'requirements-analysis.txt') == pin(
         ROOT / '.github' / 'ci' / 'runtime-requirements.txt'
     )
+
+
+def readme_numbers(name):
+    """(workflows, style cards, style categories, operations, operation counts by group) as the page states them."""
+    text = (ROOT / name).read_text(encoding='utf-8')
+    if name == 'README.md':
+        patterns = (r'(\d+) 条[^\n]{0,8}工作流', r'(\d+) 张', r'(\d+) 类', r'(\d+) 个[^\n]{0,8}(?:原子操作|素材、字幕)')
+        section = '## 🧰 能力一览'
+    else:
+        patterns = (
+            r'(\d+) (?:scenario |editing )?workflows',
+            r'(\d+) (?:storytelling |style |narrative, |cards like)',
+            r'(\d+) (?:kinds of content|categories)',
+            r'(\d+) (?:atomic )?operations',
+        )
+        section = '## 🧰 Capabilities'
+    stated = [sorted({int(value) for value in re.findall(pattern, text)}) for pattern in patterns]
+    table = text.split(section, 1)[1].split('\n## ', 1)[0]
+    return stated, [int(value) for value in re.findall(r'^\| [^|]+ \| (\d+) \|', table, re.M)]
+
+
+def test_readme_numbers_match_the_repository():
+    catalogs = sorted((ROOT / 'styles').glob('*/catalog.json'))
+    cards = sum(len(json.loads(path.read_text(encoding='utf-8'))['styles']) for path in catalogs)
+    facts = actual_facts()
+    expected = [[facts['`workflows/` 场景目录']], [cards], [len(catalogs)], [facts['`atomic/` 目录']]]
+    for name in ('README.md', 'README.en.md'):
+        stated, groups = readme_numbers(name)
+        assert stated == expected, name
+        assert len(groups) == 10 and sum(groups) == facts['`atomic/` 目录'], name
+
+
+def test_readme_links_every_workflow():
+    workflows = {path.name for path in (ROOT / 'workflows').iterdir() if path.is_dir()}
+    for name, start in (('README.md', '## 🧭 能剪什么片子'), ('README.en.md', '## 🧭 What it can edit')):
+        section = (ROOT / name).read_text(encoding='utf-8').split(start, 1)[1].split('\n## ', 1)[0]
+        assert set(re.findall(r'\]\(workflows/([^/)]+)/SKILL\.md\)', section)) == workflows, name
