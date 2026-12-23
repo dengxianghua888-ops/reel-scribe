@@ -47,6 +47,7 @@ from process_core import (  # noqa: F401
     RUN_TRACE,
     SUBPROCESS_LOCK_FDS,
     TOOL_CALLS,
+    TOOL_CALL_LIMIT,
     TOOL_DIAGNOSTIC_SEQUENCE,
     exec_tool,
     owned_process,

@@ -280,6 +280,19 @@ def _frame(t):
     return math.floor(t * FPS + 1e-9) / FPS
 
 
+def validate_profile(profile):
+    """Raise ValueError when a material profile breaks its schema (needs jsonschema, which the runtime never imports)."""
+    import jsonschema
+
+    schema = json.loads((ROOT / 'docs/multi-style/schemas/material-profile.schema.json').read_text(encoding='utf-8'))
+    errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(profile), key=lambda e: list(e.path))
+    if errors:
+        raise ValueError(
+            'PROFILE_SCHEMA: ' + '; '.join(f'{"/".join(map(str, e.path))}: {e.message}' for e in errors[:5])
+        )
+    return profile
+
+
 def cut_window(words, duration):
     """(start, end, how the end was chosen). From just before the first word to the last sentence end that leaves
     at least MIN_CUT_S; the opening was cut at a fixed length, so its last words may stop mid-sentence."""
@@ -460,7 +473,7 @@ def prepare(
         noise_floor=mp.noise_floor_db(talk, window),
     )
     try:
-        mp.validate(profile)
+        validate_profile(profile)
     except ImportError:
         pass
     write(folder / 'profile.json', profile)

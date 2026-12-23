@@ -195,7 +195,9 @@ def test_the_profile_carries_rules_observations_faces_and_follows_the_schema(pre
     profile = json.loads(Path(prepared['profile']).read_text(encoding='utf-8'))
     jsonschema = pytest.importorskip('jsonschema')
     assert jsonschema
-    prepare.mp.validate(profile)
+    prepare.validate_profile(profile)
+    with pytest.raises(ValueError, match='PROFILE_SCHEMA'):
+        prepare.validate_profile(dict(profile, derived={**profile['derived'], 'free_side': 'up'}))
     assert prepared['signals'] == {'numeric': 6, 'spec_pair': 5, 'turn': 2, 'claim': 3}
     assert [p['fields']['label'] for p in profile['signals'] if p['type'] == 'spec_pair'] == [
         '重量',

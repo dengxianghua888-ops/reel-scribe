@@ -27,6 +27,9 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from contract_core import sha256
+from process_core import exec_tool
+
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = '0.9.58'
 OFFLINE = {
@@ -181,7 +184,6 @@ def render(project, output, fps, tools, workers=1, root=ROOT, container='mp4'):
 
 def _render_copy(project, output, fps, tools, workers, entry, env, container='mp4'):
     # Through exec_tool: cancellation and timeout stop the whole process group, browser included.
-    from editing_runtime import exec_tool, sha256
 
     lint = exec_tool(['node', str(entry), 'lint', '.', '--json'], cwd=project, env=env, timeout=120, check=False)
     try:

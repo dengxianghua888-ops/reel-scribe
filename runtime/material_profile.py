@@ -23,15 +23,12 @@ Metrics that need model observations are left out when no model observed the tra
 missing observation never reads as "zero". Internal (visibility: internal) during the freeze.
 """
 
-import json
 import math
 import re
-from pathlib import Path
 
 import content_signals as cs
+from process_core import exec_tool
 
-ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = ROOT / 'docs' / 'multi-style' / 'schemas' / 'material-profile.schema.json'
 ARGUMENT = ('claim', 'turn', 'comparison', 'example', 'limitation')
 NUMERIC_MIN = 0.8
 OBSERVED_MIN = 0.5
@@ -70,7 +67,6 @@ def speech_measures(words):
 def noise_floor_db(path, window, ffmpeg='ffmpeg'):
     """5th percentile of 100 ms RMS levels (dBFS) of the first audio stream inside the window."""
     import numpy as np
-    from editing_runtime import exec_tool
 
     raw = exec_tool(
         [
@@ -178,17 +174,4 @@ def build(
     }
     if visual:
         profile['visual'] = visual
-    return profile
-
-
-def validate(profile, schema_path=SCHEMA):
-    """Raise ValueError when the profile breaks the schema (needs jsonschema)."""
-    import jsonschema
-
-    schema = json.loads(Path(schema_path).read_text(encoding='utf-8'))
-    errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(profile), key=lambda e: list(e.path))
-    if errors:
-        raise ValueError(
-            'PROFILE_SCHEMA: ' + '; '.join(f'{"/".join(map(str, e.path))}: {e.message}' for e in errors[:5])
-        )
     return profile

@@ -21,6 +21,8 @@ frames (07 chapter). Internal (visibility: internal): plain runtime functions du
 
 import json
 
+from process_core import exec_tool
+
 FREE_MIN = 0.3
 SHOULDERS = 3.0
 SIDE_SHARE = 0.6
@@ -28,7 +30,6 @@ MIN_FACE_SHARE = 0.5
 
 
 def probe(path, ffprobe='ffprobe'):
-    from editing_runtime import exec_tool
 
     out = json.loads(
         exec_tool(
@@ -55,7 +56,6 @@ def probe(path, ffprobe='ffprobe'):
 def frames(path, interval_s=1.0, width=640, ffmpeg='ffmpeg', ffprobe='ffprobe'):
     """(source width, source height, [(t seconds, gray frame as a numpy array at the scaled size)])."""
     import numpy as np
-    from editing_runtime import exec_tool
 
     src_w, src_h, _ = probe(path, ffprobe)
     w = min(width, src_w) // 2 * 2

@@ -1,5 +1,6 @@
 """runtime/material_profile.py and runtime/subject_zones.py: deterministic profile aggregation and face summaries."""
 
+import json
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,13 @@ sys.path.insert(0, str(ROOT / 'runtime'))
 import content_signals as cs  # noqa: E402
 import material_profile as mp  # noqa: E402
 import subject_zones  # noqa: E402
+
+
+def schema_errors(profile):
+    jsonschema = pytest.importorskip('jsonschema')
+    path = ROOT / 'docs' / 'multi-style' / 'schemas' / 'material-profile.schema.json'
+    schema = json.loads(path.read_text(encoding='utf-8'))
+    return [list(e.path) for e in jsonschema.Draft202012Validator(schema).iter_errors(profile)]
 
 
 def words(spec):
@@ -116,12 +124,11 @@ def test_profile_keeps_signals_inside_the_window_and_follows_the_schema():
         visual_derived={'free_side': 'right', 'face_center_ratio': 0.0},
         noise_floor=-58.2,
     )
-    mp.validate(profile)
+    assert schema_errors(profile) == []
     assert [s['type'] for s in profile['signals']] == ['numeric', 'spec_pair'], 'the claim after the cut is left out'
     assert profile['transcript_ref']['timing'] == 'model-aligned' and profile['audio']['noise_floor_db'] == -58.2
     broken = dict(profile, derived={**profile['derived'], 'free_side': 'up'})
-    with pytest.raises(ValueError, match='PROFILE_SCHEMA'):
-        mp.validate(broken)
+    assert ['derived', 'free_side'] in schema_errors(broken)
 
 
 @pytest.mark.parametrize(

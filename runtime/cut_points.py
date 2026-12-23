@@ -25,6 +25,8 @@ import json
 import math
 from pathlib import Path
 
+from process_core import exec_tool
+
 WINDOW_MS = 40
 FRAME_MS = 10  # energy is measured over a 10 ms frame centred on each candidate point
 HOP_MS = 1
@@ -67,7 +69,6 @@ def load_audio(path, tools, rate=None):
         raise CutPointError('NO_AUDIO: ' + str(path))
     rate = rate or int(audio['sample_rate'])
     channels = int(audio.get('channels', 1))
-    from editing_runtime import exec_tool
 
     raw = exec_tool(
         [
@@ -425,7 +426,6 @@ def room_tone_fill(path, output, tools, holes=None, tone_from=None, crossfade_ms
             'pcm_f32le',
             str(output),
         ]
-    from editing_runtime import exec_tool
 
     run = exec_tool(cmd, timeout=600, binary=True, input=filled.astype('<f4').tobytes(), check=False)
     if run.returncode != 0:

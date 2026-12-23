@@ -27,6 +27,8 @@ import re
 from fractions import Fraction
 from pathlib import Path
 
+from process_core import exec_tool
+
 PURPOSES = ('preview', 'release')
 WAIVABLE = {'ad-words'}  # filing numbers and AIGC labels are never waivable
 HDR_TRANSFERS = {'smpte2084', 'arib-std-b67'}
@@ -101,7 +103,6 @@ def _rate(text):
 
 def measure_loudness(tools, path):
     """Integrated loudness (LUFS) and true peak (dBTP) with FFmpeg's ebur128 filter."""
-    from editing_runtime import exec_tool
 
     binary = tools.binary('ffmpeg')
     # A failed measurement leaves the values unknown (None) for the gate to report; it is not an error here.
