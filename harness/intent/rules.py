@@ -16,6 +16,7 @@ MODES = ("ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION")
 TRACK_WORDS = {
     "music": "背景音乐|音乐|BGM|配乐|(?i:music|bgm)",
     "voice": "人声|原声|口播|对白|旁白|解说|(?i:voice|dialogue|vocals?)",
+    "captions": "字幕|花字",
     "audio": "音量|声音",
 }
 READ_ONLY = {"media-inspect", "frame-extract", "media-qc"}
@@ -201,15 +202,11 @@ def delivery_mode(rules, text, *, work_exists, frozen_spans=()):
 
 
 def _segment(analysis, text):
+    """The segment the words name and what they name in it; ``text`` has the parts to leave alone masked."""
     ordinal = next((o for o in analysis["ordinals"] if o["noun"] or o["index"] != 1), None)
     if ordinal is None:
         return None
-    track = None
-    window = text[max(0, ordinal["span"][0] - 4) : ordinal["span"][1] + 8]
-    for key, words in TRACK_WORDS.items():
-        if re.search(words, window):
-            track = key
-            break
+    track = next((key for key, words in TRACK_WORDS.items() if re.search(words, text)), None)
     return {"index": ordinal["index"], "noun": ordinal["noun"], "track": track}
 
 
@@ -295,7 +292,9 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
         ruled_out = _NOT_VALUE.search(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
         places = {o["index"] for o in nz.analyze(clause)["ordinals"] if o["noun"]}
         sub = nz.analyze(scope)
-        own_segment = _segment(sub, scope)
+        # "音乐太大了，第一段降3dB": what the lead-in complains about is what the change is for
+        lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k]), 0)
+        own_segment = _segment(sub, ",".join(plain[s : s + len(c)] for c, s in parts[lead:j]))
         if own_segment:
             last_segment = own_segment
         for rule in triggered[i]:

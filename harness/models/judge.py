@@ -9,6 +9,7 @@ offered and against the user's own words, and then:
 - a choice the words cannot confirm is voted on when the model's measured accuracy allows it (K11);
 - when attempts run out, or the tier needs an answer the words confirm (K6 ``required``) and they do
   not, a stronger configured model takes the step (K9), within the task's escalation cap (K12);
+- an alternate whose tier may not finish this kind of work (K10) only proposes: the result is a candidate;
 - otherwise it raises ``NoAnswer`` with the best proposal it has, and the caller delivers a lower rung.
 
 It never fills a gap with a guess of its own, and it keeps a record of every attempt for the report.
@@ -85,6 +86,8 @@ class ModelJudge:
         self.primary = seats([models["primary"], *models.get("alternates", [])])
         self.stronger = seats(models.get("escalation", []))
         self.seat = self.primary[0]
+        self.template = None  # what is being made, once known: some tiers may not finish every template
+        self.answered_by = []  # seats whose answers a finished result would rest on
         self.name = "model:" + self.seat.model_id
         self.steps, self.accepted, self.proposals, self.asked = [], {}, {}, {}
         self.calls = self.tokens = self.escalations = 0
@@ -188,10 +191,17 @@ class ModelJudge:
         last = None
         for seat in seats:
             try:
-                return self._attempts(seat, request, step, for_candidate)
+                answer = self._attempts(seat, request, step, for_candidate)
             except (gateway.ProviderUnavailable, egress.EgressDenied) as exc:
                 last = getattr(exc, "code", None) or str(exc)
                 step["failover"].append({"from": seat.model_id, "why": last})
+                continue
+            if for_candidate:
+                return answer
+            if self.template and not tiers.allows_final(self.template, seat.knobs, self.config):
+                raise NoAnswer("TEMPLATE_NOT_SAFE_FOR_TIER", f"{seat.model_id} ({seat.tier})", answer)
+            self.answered_by.append(seat)
+            return answer
         code = "EGRESS_DENIED" if str(last).startswith("EGRESS_DENIED") else "MODEL_UNAVAILABLE"
         raise NoAnswer(code, str(last))
 

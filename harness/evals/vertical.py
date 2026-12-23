@@ -389,6 +389,8 @@ def _finish_or_step_down(context, agent, reason):
     """Run the plan for a finished result; go down the ladder when the model, not the machine, is why it
     is not reached. Returns ``{delivery, plan, run, run_dir, others}`` (``delivery`` None: a finished run)."""
     plan, folder, first = context.get("plan"), context["folder"], []
+    if agent.ladder:
+        agent.template = context.get("template")
     if plan is not None and reason is None and agent.ladder and not deliver.permitted(context["template"], agent):
         reason = deliver.not_permitted(context["template"], agent)
     distrust = ()

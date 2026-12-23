@@ -171,6 +171,58 @@ def test_a_work_that_already_holds_a_retimed_clip_uses_one_backend_for_every_ren
     assert renders == {"render_base": backend, "preview": None, "render_head": None}
 
 
+def sounding(**tracks):
+    """The Work with other audio tracks: ``{id: (anchor clip, offset, seconds)}``; every clip is two seconds."""
+    w = work()
+    ref = {"source": {"path": "/fixture/x.wav", "sha256": "1" * 64}, "start": 0, "gain_db": -2}
+    w["state"]["document"]["audio_tracks"] = {
+        k.replace("_", "-"): {**ref, "end": seconds, "anchor_clip_id": anchor, "offset": offset}
+        for k, (anchor, offset, seconds) in tracks.items()
+    }
+    w["state"]["document_sha256"] = bridge.rt.fingerprint(w["state"]["document"])
+    return w
+
+
+def test_music_named_in_a_segment_is_changed_on_its_own_track():
+    for said in ("第二段音乐降低3dB，原声别动", "第二段音乐降低3dB", "音乐太大了，第二段降3dB"):
+        w = sounding(music_a=("a", 0, 1.5), music_b=("b", 0.5, 1.5), voice=("b", 0, 2))
+        plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=w)
+        assert bridge.plan_check.check(plan) == []
+        propose = next(n for n in plan["nodes"] if n["id"] == "propose")
+        assert propose["params"]["edits"] == [{"audio_id": "music-b", "set": {"gain_db": -5.0}}]
+        assert propose["writes"] == {"clip_ids": [], "caption_ids": [], "audio_ids": ["music-b"], "tracks": []}
+        assert "patch" not in {n["id"] for n in plan["nodes"]}
+
+
+@pytest.mark.parametrize(
+    "said, tracks, code",
+    [
+        ("第二段音乐降低3dB，原声别动", {"music": ("a", 0, 5)}, "PLAN_MUSIC_REACHES_FURTHER"),
+        ("第二段音乐降低3dB", {}, "PLAN_MUSIC_NOT_SEPARATE"),
+        ("第二段音乐降低3dB", {"music": ("c", 0, 2)}, "PLAN_MUSIC_NOT_SEPARATE"),
+        ("第二段音乐降低3dB", {"bed": ("b", 0, 2)}, "PLAN_MUSIC_NOT_SEPARATE"),
+        ("第二段音乐降低3dB", {"music_a": ("b", 0, 1), "music_b": ("b", 1, 1)}, "PLAN_MUSIC_AMBIGUOUS"),
+        ("第二条音乐降低3dB", {"music_a": ("b", 0, 1), "music_b": ("c", 0, 1)}, "PLAN_MUSIC_AMBIGUOUS"),
+        ("第二段音乐加速到1.5倍", {"music": ("b", 0, 2)}, "PLAN_TARGET_NOT_A_CLIP"),
+        ("第二段字幕加速到1.5倍", {}, "PLAN_TARGET_NOT_A_CLIP"),
+        ("第二段人声降低3dB", {"narration": ("b", 0, 2)}, "PLAN_VOICE_AMBIGUOUS"),
+        ("第二段降低3dB，原声别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段改成1.5倍速，画面别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+    ],
+)
+def test_a_sound_that_cannot_be_changed_alone_is_asked_about(said, tracks, code):
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding(**tracks))
+    assert info.value.code == code and info.value.question
+
+
+def test_the_recorded_sound_of_a_segment_is_the_clip_itself():
+    tracks = {"music": ("a", 0, 5), "narration": ("b", 0, 2)}
+    for said in ("第二段原声降低3dB", "第二段降低3dB，音乐别动", "第二段声音降低3dB"):
+        plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding(**tracks))
+        assert next(n for n in plan["nodes"] if n["id"] == "patch")["params"]["allowed_clip_ids"] == ["b"]
+
+
 def test_a_level_to_set_replaces_the_current_gain():
     current = work()
     current["state"]["document"]["plan"]["clips"][0]["gain_db"] = -3

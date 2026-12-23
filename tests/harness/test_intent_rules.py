@@ -40,6 +40,23 @@ def test_no_fast_path_when_judgment_or_incomplete(text):
     assert r["fast_path"] is None
 
 
+@pytest.mark.parametrize(
+    "text, track",
+    [
+        ("第一段音乐降低3dB，原声别动", "music"),
+        ("第一段降3dB，音乐别动", None),  # what to leave alone is not what to change
+        ("第一段降3dB，原声别动", None),
+        ("第一段里面那个特别吵特别吵的音乐降3dB", "music"),
+        ("音乐太大了，第一段降3dB", "music"),
+        ("第二段字幕加速到1.5倍", "captions"),
+        ("第二段降3dB", None),
+    ],
+)
+def test_the_sound_a_segment_change_is_about(text, track):
+    op = rules.apply(text, work_exists=True)["fast_path"][0]
+    assert op["params"]["segment"]["track"] == track
+
+
 def test_freeze_negation_confirmation_and_modes():
     r = rules.apply("刚才那版把结尾的拥抱换掉，音乐和前面都别动", work_exists=True)
     assert r["delivery_mode"] == "REVISION" and set(r["frozen"]) == {"music", "range:before-target"}

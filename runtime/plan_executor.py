@@ -219,7 +219,7 @@ def _material_source_id(name, source, sources):
 
 
 def _edit_propose(node, inputs, writes, tools):
-    """Apply explicit edits (from a judgment) or a patched plan to the document; never decide anything."""
+    """Apply explicit edits (from a judgment, or fixed in the plan) or a patched plan; never decide anything."""
     doc = copy.deepcopy(inputs['document'])
     params = node['params']
     materials = params.get('materials', {})
@@ -230,7 +230,7 @@ def _edit_propose(node, inputs, writes, tools):
         before = {c['id']: c for c in inputs['document']['plan']['clips']}
         doc['plan'] = copy.deepcopy(inputs['plan'])
         touched['clip_ids'] = {c['id'] for c in doc['plan']['clips'] if before.get(c['id']) != c}
-    for edit in inputs.get('edits', {}).get('edits', []):
+    for edit in params.get('edits', []) + inputs.get('edits', {}).get('edits', []):
         if 'clip_id' in edit:
             clip = clips.get(edit['clip_id'])
             if clip is None:

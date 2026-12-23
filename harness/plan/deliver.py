@@ -52,6 +52,7 @@ WHY = {
     "MODEL_UNAVAILABLE": "配置的模型都联系不上",
     "EGRESS_DENIED": "数据外发规则不允许把这一步需要的内容发给配置的模型",
     "CALL_BUDGET_SPENT": "这个任务的模型调用次数用完了",
+    "TEMPLATE_NOT_SAFE_FOR_TIER": "首选模型联系不上，作答的备用模型档位较低，不能直接交付这类成片",
 }
 RECOVER = {
     "MODEL_UNAVAILABLE": "模型恢复后重试，或在配置里加一个备用模型",
@@ -72,14 +73,20 @@ def no_answer(exc, request):
 
 
 def permitted(template, judge):
-    """K10: whether this model's tier may deliver a finished result for the template."""
-    return tiers.allows_final(template, judge.seat.knobs, judge.config)
+    """K10: whether every model behind the result so far may deliver a finished one for the template."""
+    return _too_weak(template, judge) is None
+
+
+def _too_weak(template, judge):
+    seats = [judge.seat, *judge.answered_by]
+    return next((s for s in seats if not tiers.allows_final(template, s.knobs, judge.config)), None)
 
 
 def not_permitted(template, judge):
     name = TEMPLATE_NAMES.get(template, template)
     return reason(
-        "TEMPLATE_NOT_SAFE_FOR_TIER", f"{judge.seat.tier} 档模型不直接交付“{name}”的成片，要先由你或更强的模型确认"
+        "TEMPLATE_NOT_SAFE_FOR_TIER",
+        f"{_too_weak(template, judge).tier} 档模型不直接交付“{name}”的成片，要先由你或更强的模型确认",
     )
 
 

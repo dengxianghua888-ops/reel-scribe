@@ -21,6 +21,7 @@ from harness.intent import rules
 
 LOCAL_REVISION = "raven-local-revision"
 MUSIC_IDS = ("music", "bgm", "音乐", "配乐")
+SPOKEN_IDS = re.compile(r"(?i)voice|vocal|narrat|speech|dialog|人声|旁白|解说|配音|口播|对白")
 MUSIC = re.compile(r"背景音乐|音乐|配乐|(?i:bgm|music)")
 CAPTION = re.compile(r"字幕")
 CHANGE_VERB = re.compile(r"替换成|替换为|换成|改成|改为|换为|写成|替换|换")
@@ -180,7 +181,8 @@ def read_targets(words, options):
             return {"ids": ids(caption_ids=[r[0] for r in inside]), "why": "原话点名了片段位置，该段只有一句字幕"}
         return unread("原话没有说清是哪句字幕")
     if MUSIC.search(part):
-        named = [t["id"] for t in tracks if any(w in t["id"].lower() for w in MUSIC_IDS)] or [t["id"] for t in tracks]
+        named = [t["id"] for t in tracks if any(w in t["id"].lower() for w in MUSIC_IDS)]
+        named = named or [t["id"] for t in tracks if not SPOKEN_IDS.search(t["id"])]
         if len(named) == 1 and not where:
             return {"ids": ids(audio_ids=named), "why": "作品里只有这一条音乐"}
         return unread("原话提到音乐，但对不上唯一一条音轨")

@@ -78,6 +78,16 @@ def test_a_target_named_in_words_is_read(words, ids):
     assert [i for v in read["ids"].values() for i in v] == ids
 
 
+def test_a_voice_track_is_never_taken_for_the_music():
+    def read(*tracks):
+        document = {**DOCUMENT, "audio_tracks": {t: {"gain_db": 0} for t in tracks}}
+        words = "背景音乐小一点，其他别动"
+        return candidates.read_targets(words, locate(words, document)["options"])["ids"]
+
+    assert read("narration") is None and read("旁白") is None
+    assert read("narration", "bed")["audio_ids"] == ["bed"]
+
+
 @pytest.mark.parametrize(
     "words",
     [

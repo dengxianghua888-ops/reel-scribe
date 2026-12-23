@@ -122,7 +122,7 @@
 成片 → 未采用到原作的候选 → 可编辑计划 → 文字方案 → 分析
 ```
 
-- **何时降级**：判断节点没有可用答案；选出来的内容编不成成片或没通过 A2、A3、A5；或者档位旋钮 K10 不允许这个模板直接交付成片（T3 只允许 `registry/harness-tiers.json` 里 `t3_safe` 列出的模板）。工具坏了、提交失败属于故障，仍是 `FAILED`，不算降级。
+- **何时降级**：判断节点没有可用答案；选出来的内容编不成成片或没通过 A2、A3、A5；或者档位旋钮 K10 不允许这个模板直接交付成片（T3 只允许 `registry/harness-tiers.json` 里 `t3_safe` 列出的模板；备用模型作答时按备用模型的档位算）。工具坏了、提交失败属于故障，仍是 `FAILED`，不算降级。
 - **候选**：编译成 `delivery: candidate` 的计划，经过同样的门。局部修订停在提交之前，末尾用 A4 的 `work-unchanged` 检查读回原作，确认版本没有变；新建作品写进单独的文件夹。改哪里都无法从原话核对出来时不渲染候选。
 - **可编辑计划** `editable-plan/1`：检查过的计划、空着的判断及其选项、已有的提议；补上答案后 `resume` 继续执行。
 - **文字方案与分析**：已经理解的内容、缺什么、要回答的那个问题。
@@ -131,6 +131,8 @@
 ## 局部修订模板的约束
 
 `edit-propose` 只应用代理给出的明确改动，不做决定：改动必须落在定位结果内（`EDIT_OUTSIDE_AUTHORIZED_TARGETS`），`same-length` 策略下片段时长不变（`EDIT_LENGTH_CHANGED`），素材只能取任务给出的（`EDIT_MATERIAL_UNKNOWN`）。与改动片段重叠的字幕和音轨进入复核范围（运行时 `*_REVIEW_SCOPE_REQUIRED` 的要求）；复核范围不等于允许改动，A3 仍按实际差异核对。
+
+单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）。
 
 ## 验收
 

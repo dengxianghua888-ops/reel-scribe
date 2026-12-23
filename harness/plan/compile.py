@@ -150,11 +150,7 @@ def frozen_targets(spec, document):
     notes = []
     for obj in spec.get("frozen", []):
         if obj == "music" and document is not None:
-            ids = sorted(
-                a
-                for a, t in document["audio_tracks"].items()
-                if any(w in (a + " " + t["source"]["path"]).lower() for w in MUSIC_WORDS)
-            )
+            ids = sorted(a for a, t in document["audio_tracks"].items() if _is_music(a, t))
             targets["audio_ids"] += ids
             notes.append({"object": obj, "resolved": bool(ids), "ids": ids})
         elif obj == "captions" and document is not None:
@@ -606,51 +602,126 @@ def _segment_clip(document, segment):
     return clips[index - 1]
 
 
+def _is_music(track_id, track):
+    return any(w in (track_id + " " + track["source"]["path"]).lower() for w in MUSIC_WORDS)
+
+
+def _sounds_over(document, clip):
+    """``{track id: whether it sounds within this clip only}`` for the audio tracks heard during the clip."""
+    spans, at = {}, Fraction(0)
+    for c in document["plan"]["clips"]:
+        length = (Fraction(str(c["end"])) - Fraction(str(c["start"]))) / Fraction(str(c.get("speed", "1")))
+        spans[c["id"]] = (at, at + length)
+        at += length
+    a, b = spans[clip["id"]]
+    slack, found = 1 / Fraction(str(document["plan"]["fps"])), {}
+    for track_id, t in document["audio_tracks"].items():
+        start = Fraction(str(t["offset"])) + (spans[t["anchor_clip_id"]][0] if t["anchor_clip_id"] is not None else 0)
+        end = start + Fraction(str(t["end"])) - Fraction(str(t["start"]))
+        if start < b and end > a:
+            found[track_id] = a - slack <= start and end <= b + slack
+    return found
+
+
+def _patched_track(spec, document, clip, params):
+    """The audio track a one-step change is about, or ``None`` for the clip itself.
+
+    A clip carries its own recorded sound; music and voice-over are separate tracks with one gain each. Words
+    that name something this change cannot reach alone, or that they also say to leave alone, become a question.
+    """
+    position, named = params["segment"]["index"], params["segment"].get("track")
+    if named == "captions" or (named == "music" and "speed" in params):
+        what = "字幕" if named == "captions" else "音乐"
+        raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"第 {position} 段的{what}不能单独这样改。要改的是这一段画面吗？")
+    heard = _sounds_over(document, clip)
+    music = [t for t in heard if _is_music(t, document["audio_tracks"][t])]
+    others = [t for t in heard if t not in music]
+    if named == "music":
+        if "music" in spec["frozen"]:
+            raise CompileError("PLAN_CONTRADICTS_FREEZE", "原话既要改音乐，又说音乐不动。到底要改哪一条声音？")
+        if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
+            music = [t for t, row in document["audio_tracks"].items() if _is_music(t, row)]
+            if len(music) == position == 1:
+                return music[0]
+            named = f"作品里的音乐有：{'、'.join(music)}" if music else "作品里没有单独的音乐轨"
+            raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"{named}。要改哪一条声音？")
+        if not music:
+            why = f"只另有音轨：{'、'.join(others)}" if others else "音乐和原声混在一起"
+            question = f"第 {position} 段没有单独的音乐轨（{why}）。要改哪一条声音，还是整段声音一起改？"
+            raise CompileError("PLAN_MUSIC_NOT_SEPARATE", question)
+        if len(music) > 1:
+            raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"第 {position} 段有几条音乐：{'、'.join(music)}。要改哪一条？")
+        if not heard[music[0]]:
+            question = f"这条音乐不只在第 {position} 段响，单独改这一段做不到。要整条音乐一起改吗？"
+            raise CompileError("PLAN_MUSIC_REACHES_FURTHER", question)
+        return music[0]
+    if named == "voice" and others and "原声" not in spec["normalized"]:
+        question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(others)}。要改原声还是音轨？"
+        raise CompileError("PLAN_VOICE_AMBIGUOUS", question)
+    if "voice" in spec["frozen"]:
+        question = f"原话说人声不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    if "video" in spec["frozen"] and "speed" in params:
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", f"原话说画面不动，可变速会改动第 {position} 段画面。还要变速吗？")
+    return None
+
+
 def _fast_patch(b, spec, intent, work, frozen, thresholds):
     document, store = work["state"]["document"], work["store"]
     params = intent["params"]
     clip = _segment_clip(document, params.get("segment"))
+    track = _patched_track(spec, document, clip, params)
+    target = clip if track is None else document["audio_tracks"][track]
     change = {}
     if "gain_to_db" in params:
         change["gain_db"] = float(params["gain_to_db"])
     elif "gain_db" in params:
-        change["gain_db"] = round(float(clip.get("gain_db", 0)) + float(params["gain_db"]), 6)
+        change["gain_db"] = round(float(target.get("gain_db", 0)) + float(params["gain_db"]), 6)
     if "speed" in params:
         change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
     if not change:
         raise CompileError("PLAN_PARAMS_UNSUPPORTED: " + ",".join(sorted(params)))
     rt = b.bridge.rt
-    writes = {"clip_ids": [clip["id"]], "caption_ids": [], "audio_ids": [], "tracks": []}
+    writes = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
+    writes["clip_ids" if track is None else "audio_ids"] = [clip["id"] if track is None else track]
     before, after = _audio_backends(b, document, {clip["id"]: change["speed"]} if "speed" in change else None)
     _work_head(b, work, document, [], before)
-    b.add(
-        "patch",
-        "timeline-patch",
-        "mechanical",
-        writes=writes,
-        intent=intent["id"],
-        params={
-            "expected_revision": rt.fingerprint(document["plan"]),
-            "allowed_clip_ids": [clip["id"]],
-            "changes": [{"clip_id": clip["id"], "set": change}],
-        },
-        inputs={"plan": _in("read_work.plan", "execution-plan")},
-        outputs={"plan": _out("artifact-json:execution-plan.json", "execution-plan")},
-    )
+    propose = {"document": _in("read_work.document", "work-document")}
+    if track is None:
+        b.add(
+            "patch",
+            "timeline-patch",
+            "mechanical",
+            writes=writes,
+            intent=intent["id"],
+            params={
+                "expected_revision": rt.fingerprint(document["plan"]),
+                "allowed_clip_ids": [clip["id"]],
+                "changes": [{"clip_id": clip["id"], "set": change}],
+            },
+            inputs={"plan": _in("read_work.plan", "execution-plan")},
+            outputs={"plan": _out("artifact-json:execution-plan.json", "execution-plan")},
+        )
+        propose["plan"] = _in("patch.plan", "execution-plan")
     b.add(
         "propose",
         "edit-propose",
         "mechanical",
         writes=writes,
-        params={"freeze": None},
-        inputs={"document": _in("read_work.document", "work-document"), "plan": _in("patch.plan", "execution-plan")},
+        **({"intent": intent["id"]} if track else {}),
+        params={"freeze": None} | ({"edits": [{"audio_id": track, "set": change}]} if track else {}),
+        inputs=propose,
         outputs={"candidate": _out("result.candidate", "work-document"), "scope": _out("result.scope", "json")},
     )
-    _work_tail(b, store, spec, writes, frozen, thresholds, ["patch"], intent["id"], audio_backend=after)
+    changed = ["patch"] if track is None else []
+    _work_tail(b, store, spec, writes, frozen, thresholds, changed, intent["id"], audio_backend=after)
     if "gain_db" not in change:
         return []
     relative, level = "“降/提高 N dB”按当前增益的相对变化计算", "原话给的是目标值，直接设成这个增益"
-    return [{"field": "gain_db", "value": change["gain_db"], "why": level if "gain_to_db" in params else relative}]
+    notes = [{"field": "gain_db", "value": change["gain_db"], "why": level if "gain_to_db" in params else relative}]
+    if track:
+        notes.append({"field": "audio_track", "value": track, "why": "这一段里单独的音乐轨；片段自带的声音不变"})
+    return notes
 
 
 def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):

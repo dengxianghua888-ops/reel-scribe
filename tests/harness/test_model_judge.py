@@ -11,6 +11,7 @@ import pytest
 from harness import config as harness_config
 from harness import runtime_bridge
 from harness.models import catalog, client, gateway, judge, prompts, tiers
+from harness.plan import deliver
 
 judgments = runtime_bridge.load().judgments
 DOC = catalog.load()
@@ -384,6 +385,30 @@ def test_an_unreachable_model_is_replaced_by_the_alternate_with_its_own_knobs():
     step = j.summary()["steps"][0]
     assert step["failover"] == [{"from": MIDDLE, "why": "PROVIDER_HTTP_500"}] and step["tier"] == "T3"
     assert "tools" in sent[0].body and "tools" not in sent[1].body
+
+
+def test_an_alternate_answers_only_within_what_its_own_tier_may_finish():
+    replies = [gateway.HttpStatus(500), text('{"pick": [2]}')]
+    j, _ = make(replies, primary=MIDDLE, alternates=[WEAK])
+    j.template = "highlights"
+    with pytest.raises(judge.NoAnswer, match="TEMPLATE_NOT_SAFE_FOR_TIER") as info:
+        j(locate())
+    assert info.value.proposal == B and not j.accepted and j.proposals  # kept for a candidate
+    j, _ = make(replies, primary=MIDDLE, alternates=[WEAK])
+    j.template = "highlights"
+    assert j.ask(locate(), for_candidate=True) == B and deliver.permitted("highlights", j)
+    # before the template is known: the answer stands, and the finished result is then refused
+    j, _ = make(replies, primary=MIDDLE, alternates=[WEAK])
+    assert deliver.permitted("highlights", j) and j(locate()) == B
+    assert not deliver.permitted("highlights", j) and deliver.permitted("local-revision", j)
+    assert "T3" in deliver.not_permitted("highlights", j)["message"]
+
+
+def test_a_stronger_model_takes_over_from_an_alternate_that_may_not_finish():
+    replies = [gateway.HttpStatus(500), text('{"pick": [2]}'), tool(B)]
+    j, _ = make(replies, primary=MIDDLE, alternates=[WEAK], escalation=[STRONG])
+    j.template = "highlights"
+    assert j(locate()) == B and j.summary()["steps"][0]["model"] == STRONG
 
 
 def test_an_alternate_the_data_policy_closes_is_skipped():

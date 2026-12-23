@@ -347,6 +347,32 @@ def test_each_operation_gets_a_material_it_can_read():
         assert info.value.code == code
 
 
+@needs_media
+def test_music_inside_a_segment_changes_and_the_recorded_sound_stays(fixture, tmp_path):
+    tools = runtime_bridge.tools()
+    document = head(vertical_fixtures.fresh_work(fixture, tmp_path / "work"), tmp_path / "read")["document"]
+    document["audio_tracks"]["music"] |= {"end": 1.5, "anchor_clip_id": "b", "offset": 0.2}
+    store = tmp_path / "short.sqlite"
+    request = {
+        "operation": "work-version",
+        "action": "init",
+        "store": str(store),
+        "work_id": "short",
+        "document": document,
+    }
+    made = bridge.rt.run(request | {"author": "human", "message": "short music"}, tmp_path / "init", tools)
+    assert made["status"] == "SUCCEEDED", made.get("error")
+    work = {"store": str(store), "state": head(store, tmp_path / "before")}
+    spec = task_spec.compile_spec("第二段音乐降低3dB，原声别动", work={"exists": True})
+    plan = plan_compile.compile_plan(spec, trace_id="t", work=work)
+    assert bridge.plan_check.check(plan) == []
+    done = bridge.scheduler.execute(plan, tmp_path / "run", tools, judge=None)
+    assert done["status"] == "SUCCEEDED", done["failed_node"]
+    before, after = work["state"]["document"], head(store, tmp_path / "after")["document"]
+    assert after["plan"] == before["plan"]
+    assert after["audio_tracks"]["music"]["gain_db"] == before["audio_tracks"]["music"]["gain_db"] - 3
+
+
 # ---------------------------------------------------------------- replacement files
 
 
