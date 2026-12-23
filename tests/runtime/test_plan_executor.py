@@ -7,8 +7,10 @@ import pytest
 
 from synthetic_media import colour_video, ref, tools as make_tools, work_document
 import editing_runtime as rt
+import memo_cache
 import plan_check
 import plan_executor
+import scheduler
 
 
 @pytest.fixture(scope='module')
@@ -335,3 +337,44 @@ def test_edits_outside_the_located_target_or_changing_length_are_refused(work, m
         choose={'edits': [{'clip_id': 'b', 'set': {'source': 'elsewhere.mkv', 'start': 0, 'end': 2}}]},
     )
     assert 'EDIT_MATERIAL_UNKNOWN' in nodes['propose']['error']
+
+
+def inspecting(source, **fields):
+    outputs = {'seconds': out('result.media.duration', 'number')}
+    return plan([node('inspect', 'media-inspect', params={'source': source}, outputs=outputs, **fields)])
+
+
+def test_a_reused_result_must_still_be_what_the_plan_expects(media, tools, tmp_path):
+    memo = memo_cache.MemoIndex(tmp_path / 'memo.sqlite')
+
+    def run(name, **fields):
+        p = inspecting(ref(media['red']), **fields)
+        return scheduler.execute(p, tmp_path / name, tools, judge=Judge(), memo=memo)
+
+    seconds = run('first')['outputs']['inspect']['seconds']
+    same = run('same', expect={'seconds': seconds})
+    assert same['status'] == 'SUCCEEDED' and same['nodes'][0]['reuse'] == 'memo'
+    other = run('other', expect={'seconds': 99})
+    assert other['status'] == 'FAILED' and other['nodes'][0]['reuse'] == 'memo'
+    assert 'PLAN_BASE_CHANGED' in other['nodes'][0]['error'] and 'inspect' not in other['outputs']
+
+
+def test_a_source_named_by_path_alone_is_looked_at_every_time(media, tools, tmp_path):
+    memo, clip = memo_cache.MemoIndex(tmp_path / 'memo.sqlite'), tmp_path / 'clip.mkv'
+    seconds = []
+    for name in ('red', 'blue'):
+        clip.write_bytes(Path(media[name]).read_bytes())
+        p = inspecting({'path': str(clip)})
+        run = scheduler.execute(p, tmp_path / name, tools, judge=Judge(), memo=memo)
+        assert 'reuse' not in run['nodes'][0]
+        assert run['nodes'][0]['memo_declined'] == 'INPUT_WITHOUT_SHA256: ' + str(clip)
+        seconds.append(round(run['outputs']['inspect']['seconds']))
+    assert seconds == [2, 4] and memo.counts()['nodes'] == 0
+
+
+@pytest.mark.parametrize('execute', [plan_executor.execute, scheduler.execute])
+@pytest.mark.parametrize('policy', ['retry', 'degrade'])
+def test_a_policy_nobody_carries_out_is_refused_before_anything_runs(media, tools, tmp_path, execute, policy):
+    with pytest.raises(ValueError, match='PLAN_REJECTED: PLAN_ON_FAIL_INVALID'):
+        execute(inspecting(ref(media['red']), on_fail=policy), tmp_path / 'run', tools, judge=Judge())
+    assert not (tmp_path / 'run').exists()

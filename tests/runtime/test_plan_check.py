@@ -228,6 +228,10 @@ def test_structure_errors_unknown_operation_effects_kind_and_cycle():
     plan = work_plan()
     find(plan, 'read')['expect'] = {'nothing': 1}
     assert codes(plan) == ['PLAN_EXPECT_INVALID']
+    for policy in ('retry', 'replan', 'escalate', 'degrade', 'ignore', None):
+        plan = work_plan()
+        find(plan, 'read')['on_fail'] = policy
+        assert codes(plan) == ['PLAN_ON_FAIL_INVALID'], policy
     assert codes({'schema': 'plan-graph/0'}) == ['PLAN_SCHEMA_UNSUPPORTED']
     plan = work_plan()
     del plan['budget']

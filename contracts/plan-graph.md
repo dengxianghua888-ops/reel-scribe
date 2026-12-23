@@ -36,7 +36,7 @@
 | `role` | 渲染节点的 `preview` 或 `deliverable` |
 | `gate`、`covers` | 门节点的门号与它覆盖的上游节点 |
 | `intent` | 节点服务的任务单意图，报告据此判断意图是否完成 |
-| `on_fail` | 本批只执行 `stop`：失败后其余节点记为 `NOT_RUN` |
+| `on_fail` | 只能是 `stop`：失败后其余节点记为 `NOT_RUN`。执行器不做的策略（重试、降级等）在静态检查时就拒绝（`PLAN_ON_FAIL_INVALID`） |
 
 输出来源：`result`、`result.<路径>`、`artifact:<文件>`（文件引用）、`artifact-json:<文件>`（文件内容）、`artifact-glob:<模式>`（多个文件引用）。类型：`json`、`number`、`text`、`media-ref`、`file-ref`、`file-refs`、`work-state`、`work-version`、`work-document`、`work-candidate`、`revision-diff`、`execution-plan`、`choice`、`gate-result`。执行器在绑定时再按类型核对一次。
 
@@ -65,7 +65,7 @@
 
 ## 调度执行（第 6 批）
 
-`scheduler.execute` 是批跑工具的默认执行器（X4 达标后切换）。它与串行执行器跑同一份计划、同一个节点执行函数，结论相同（计划状态只看有没有 `stop` 失败），回执、追踪与验收报告的格式不变：
+`scheduler.execute` 是批跑工具的默认执行器（X4 达标后切换）。它与串行执行器跑同一份计划、同一个节点执行函数，结论相同（有节点失败，计划就是失败），回执、追踪与验收报告的格式不变：
 
 - **顺序**：节点在依赖（输入、绑定型写入、`after`、门的 `covers`）都完成后才提交给线程池；就绪节点按计划里的拓扑顺序提交。没有数据依赖的节点同时运行，例如局部修订的基线渲染与提议，A3 与 A5 两道门。
 - **资源**：每个节点先向资源分配器要一个槽：`media`（渲染、抽帧等，默认 max(2, 核数 // 2)）、`light`（8）、`model`（判断，2）、`write:<作品库>`（每个作品库 1 个）。同类内按优先级 `fast` > `interactive` > `batch`，同级先到先得；槽只占一个节点，长任务在节点之间让出。
@@ -89,7 +89,7 @@
 | decide | 判断节点 | 跨运行从不复用；同一运行续跑时从检查点恢复 |
 | write | 写作品、付费 | 从不复用；单写者 + 读回恢复 |
 
-命中时复用前先核对来源回执的哈希与每个产物的大小和哈希，写 `cached-node-receipt/1`（`execution: REUSED_VERIFIED_NOT_EXECUTED`，`cache` 块记来源回执、来源追踪、核对过的输入与产物；`tools` 是本次的 `doctor()`）。产物里嵌套回执、产物名含自己的目录、结果指向缺失文件的节点不登记。
+命中时复用前先核对来源回执的哈希与每个产物的大小和哈希，写 `cached-node-receipt/1`（`execution: REUSED_VERIFIED_NOT_EXECUTED`，`cache` 块记来源回执、来源追踪、核对过的输入与产物；`tools` 是本次的 `doctor()`）。产物里嵌套回执、产物名含自己的目录、结果指向缺失文件的节点不登记。输入文件只给了路径、没给哈希时既不查也不登记，照常执行，原因记在节点的 `memo_declined`。复用的结果同样要过 `expect`。
 
 ## 新建作品的模板（第 6 批）
 

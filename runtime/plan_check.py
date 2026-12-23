@@ -21,7 +21,7 @@ import re
 SCHEMA = 'plan-graph/1'
 KINDS = ('mechanical', 'judgment', 'gate', 'commit')
 EFFECTS = ('read', 'run-dir', 'work', 'paid')
-ON_FAIL = ('stop', 'retry', 'replan', 'escalate', 'degrade')
+ON_FAIL = ('stop',)  # the only policy the executors carry out; any other would let a failed node pass as done
 GATES = ('A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6')
 MODES = ('ANALYZE', 'PLAN', 'EDITABLE', 'PRODUCE', 'REVISION')
 SCOPE_KEYS = ('clip_ids', 'caption_ids', 'audio_ids', 'tracks')
@@ -300,7 +300,13 @@ def _structure(plan, errors):
             )
         if n.get('on_fail', 'stop') not in ON_FAIL:
             errors.append(
-                _error('structure', node_id, 'PLAN_ON_FAIL_INVALID', f'on_fail must be one of {ON_FAIL}', 'set on_fail')
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_ON_FAIL_INVALID',
+                    f'on_fail {n["on_fail"]!r} is not carried out by any executor',
+                    'set on_fail to stop: a failed node ends the run',
+                )
             )
         if n.get('kind') == 'gate' and (n.get('gate') not in GATES or op != 'acceptance-gate'):
             errors.append(

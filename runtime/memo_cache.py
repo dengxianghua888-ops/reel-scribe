@@ -106,6 +106,19 @@ def file_refs(value):
     return found
 
 
+def unpinned(value):
+    """Why a request cannot be keyed: it names a file by path alone, so the key would not see it change."""
+    if isinstance(value, dict):
+        if isinstance(value.get('path'), str) and not file_refs(
+            {k: value[k] for k in ('path', 'sha256') if k in value}
+        ):
+            return 'INPUT_WITHOUT_SHA256: ' + value['path']
+        value = list(value.values())
+    if isinstance(value, list):
+        return next((why for why in map(unpinned, value) if why is not None), None)
+    return None
+
+
 def environment(tools):
     """Runtime files and tool identities, as receipts record them."""
     from render_reuse import runtime_files, tool_projection

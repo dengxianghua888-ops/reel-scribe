@@ -306,6 +306,7 @@ class _Run:
             values = {k: pe._extract(spec, result, node_dir) for k, spec in (node.get('outputs') or {}).items()}
             for k, spec in (node.get('outputs') or {}).items():
                 pe._check_type(values[k], spec['type'], f'{node["id"]}.{k}')
+            pe._check_expected(node, values)
         except (pe.NodeFailed, KeyError, IndexError, ValueError) as exc:
             return {**record, 'status': 'FAILED', 'error': str(exc)}
         self.outputs[node['id']] = values
@@ -341,13 +342,14 @@ class _Run:
 
     def run_node(self, node, node_dir):
         cls = memo_cache.policy(node)
-        key = None
+        key = declined = None
         if self.memo is not None and cls == 'produce':
             try:
                 payload = self._payload(node)
             except (pe.NodeFailed, KeyError):
                 payload = None  # the node runner reports the binding error
-            if payload is not None:
+            declined = memo_cache.unpinned(payload)
+            if payload is not None and declined is None:
                 key = rt.fingerprint(memo_cache.node_key(node, payload, self.directory, self.env))
                 record = self._memo_hit(node, node_dir, key, payload)
                 if record is not None:
@@ -369,7 +371,9 @@ class _Run:
             if why is None:
                 self.memo.remember(key, node['op'], receipt_path, self.directory, node_dir)
             else:
-                record['memo_declined'] = why
+                declined = why
+        if declined is not None:
+            record['memo_declined'] = declined
         if cls == 'render':
             if self._index_donor(receipt_path):
                 record['reuse'] = 'render'
@@ -571,7 +575,7 @@ class _Run:
                         continue
                     self.records[node_id] = record
                     finished.add(node_id)
-                    if record['status'] != 'SUCCEEDED' and self.nodes[node_id].get('on_fail', 'stop') == 'stop':
+                    if record['status'] != 'SUCCEEDED':
                         failures.append(node_id)
                         stopping = True
         if error is not None:

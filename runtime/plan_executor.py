@@ -370,7 +370,7 @@ def execute(plan, directory, tools, *, judge, gates=None):
             receipt=record.get('receipt'),
             error=record.get('error'),
         )
-        if record['status'] != 'SUCCEEDED' and node.get('on_fail', 'stop') == 'stop':
+        if record['status'] != 'SUCCEEDED':
             failed = node_id
     run = {
         'schema': RUN_SCHEMA,
