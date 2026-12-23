@@ -353,3 +353,40 @@ def test_picks_become_one_answer_and_only_targets_can_be_combined():
 )
 def test_the_programs_own_choice_is_cautious_or_absent(request_, answer):
     assert candidates.program_answer(request_) == answer
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "把这段口播精剪一下，只保留最后一句",
+        "只要前两句",
+        "删掉第二句",
+        "把第二遍删掉",
+        "去掉开头的自我介绍",
+        "把讲价格的那段删掉",
+        "不要讲价格的那段",
+        "删掉中间的部分",
+        "这段讲解里的废话剪掉",
+    ],
+)
+def test_choosing_sentences_by_content_is_noticed(said):
+    assert candidates.sentences_chosen(said)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "口播精剪一下",
+        "把这段口播精剪一下：去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。",
+        "口播里卡壳的地方都去掉吧，留下说得顺的那遍",
+        "讲解视频里的嗯嗯啊啊和重复的句子删干净",
+        "口播精剪，不要改原意，不要删重要内容",
+        "把每句话之间的停顿剪掉",
+        "去掉开头和结尾的空白",
+        "把口头禅“那个”删掉",
+        "只要干净就行",
+        "口播精剪，不用加字幕",
+    ],
+)
+def test_what_the_cleanup_rule_removes_by_itself_is_no_choice_of_content(said):
+    assert candidates.sentences_chosen(said) is None

@@ -156,23 +156,29 @@ def _is_spoken(track_id, track):
 VOICE_OVER = re.compile(r"人声|旁白|解说|配音|对白|口播")
 
 
-def _kept_in_clips(spec, document, others=True):
+def _all_except(spec):
+    """The objects "除了…以外都别动" lets change; empty when the words do not say that, or name a time range."""
+    but = set(spec["frozen_all_except"])
+    return set() if any(o.startswith("range:") for o in but) else but
+
+
+def _kept_in_clips(spec, document):
     """What the words leave alone inside the clips; ``edit-propose`` refuses an edit that changes it.
 
     ``sound``: the recorded sound and its level; ``picture``: the footage and its speed; ``recording``: the
     footage only ("保留原声" may still be turned down). A clip has one source for picture and sound, so new
     footage changes both. "人声" means the voice-over when the Work has one, "原声" always the clip's own sound.
-    ``others`` also reads "除了…以外都别动".
+    "除了…以外都别动" leaves alone whatever it does not name.
     """
-    frozen, words, but = set(spec["frozen"]), spec["normalized"], set(spec["frozen_all_except"])
-    if others and but and not any(o.startswith("range:") for o in but):
-        frozen |= {"video"} - but | (set() if but & {"voice", "sound"} else {"sound"})
+    frozen, words, but = set(spec["frozen"]), spec["normalized"], _all_except(spec)
     spoken = any(_is_spoken(t, row) for t, row in document["audio_tracks"].items())
-    voice = set() if spoken and VOICE_OVER.search(words) and "原声" not in words else {"voice"}
+    own = {"sound"} if spoken and VOICE_OVER.search(words) and "原声" not in words else {"voice", "sound"}
+    if but:
+        frozen |= ({"video"} - but) | (set() if but & own else {"sound"})
     kept = {
-        "sound": frozen & (voice | {"sound"}),
+        "sound": frozen & own,
         "picture": frozen & {"video"},
-        "recording": set(spec["protected"]) & (voice | {"sound", "video"}),
+        "recording": set(spec["protected"]) & (own | {"video"}),
     }
     return [k for k, found in kept.items() if found]
 
@@ -634,11 +640,13 @@ def _work_tail(
 
 
 def _segment_clip(document, segment):
+    """``(position, clip)`` of the segment the words name; -1 is the last one, -2 the one before it."""
     clips = document["plan"]["clips"]
     index = (segment or {}).get("index")
-    if not isinstance(index, int) or not 1 <= index <= len(clips):
+    position = index + len(clips) + 1 if isinstance(index, int) and index < 0 else index
+    if not isinstance(position, int) or not 1 <= position <= len(clips):
         raise CompileError("PLAN_SEGMENT_NOT_FOUND", f"作品只有 {len(clips)} 段，要改哪一段？")
-    return clips[index - 1]
+    return position, clips[position - 1]
 
 
 def _sounds_over(document, clip):
@@ -658,13 +666,13 @@ def _sounds_over(document, clip):
     return found
 
 
-def _patched_track(spec, document, clip, params):
+def _patched_track(spec, document, position, clip, params):
     """The audio track a one-step change is about, or ``None`` for the clip itself.
 
     A clip carries its own recorded sound; music and voice-over are separate tracks with one gain each. Words
     that name something this change cannot reach alone, or that they also say to leave alone, become a question.
     """
-    position, named = params["segment"]["index"], params["segment"].get("track")
+    named, but = params["segment"].get("track"), _all_except(spec)
     if named == "captions" or (named == "music" and "speed" in params):
         what = "字幕" if named == "captions" else "音乐"
         raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"第 {position} 段的{what}不能单独这样改。要改的是这一段画面吗？")
@@ -672,11 +680,11 @@ def _patched_track(spec, document, clip, params):
     music = [t for t in heard if _is_music(t, document["audio_tracks"][t])]
     others = [t for t in heard if t not in music]
     if named == "music":
-        if {"music", "sound"} & set(spec["frozen"]):
+        if {"music", "sound"} & set(spec["frozen"]) or (but and not but & {"music", "sound"}):
             raise CompileError("PLAN_CONTRADICTS_FREEZE", "原话既要改音乐，又说音乐不动。到底要改哪一条声音？")
         if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
             music = [t for t, row in document["audio_tracks"].items() if _is_music(t, row)]
-            if len(music) == position == 1:
+            if len(music) == 1 and params["segment"]["index"] in (1, -1):
                 return music[0]
             named = f"作品里的音乐有：{'、'.join(music)}" if music else "作品里没有单独的音乐轨"
             raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"{named}。要改哪一条声音？")
@@ -693,8 +701,8 @@ def _patched_track(spec, document, clip, params):
     if named == "voice" and others and "原声" not in spec["normalized"]:
         question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(others)}。要改原声还是音轨？"
         raise CompileError("PLAN_VOICE_AMBIGUOUS", question)
-    kept = _kept_in_clips(spec, document, others=False)
-    if "sound" in kept:
+    kept = _kept_in_clips(spec, document)
+    if "sound" in kept and not (clip.get("mute") and "speed" in params):  # a muted clip has no sound to retime
         question = f"原话说声音不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
         raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
     if "picture" in kept and "speed" in params:
@@ -705,8 +713,8 @@ def _patched_track(spec, document, clip, params):
 def _fast_patch(b, spec, intent, work, frozen, thresholds):
     document, store = work["state"]["document"], work["store"]
     params = intent["params"]
-    clip = _segment_clip(document, params.get("segment"))
-    track = _patched_track(spec, document, clip, params)
+    position, clip = _segment_clip(document, params.get("segment"))
+    track = _patched_track(spec, document, position, clip, params)
     target = clip if track is None else document["audio_tracks"][track]
     change = {}
     if "gain_to_db" in params:
@@ -963,6 +971,15 @@ def _new_work_tail(b, store, template, intent_id, thresholds, content, content_i
 
 
 def _speech_cleanup(b, spec, intent, materials, store, thresholds):
+    # A5 holds the result to the rule below: every sentence that is no filler and no earlier take stays.
+    wanted = candidates.sentences_chosen(spec["query"])
+    seconds = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
+    if wanted or seconds:
+        beyond = f"按“{wanted}”挑句子" if wanted else f"保证剪到 {seconds:g} 秒"
+        raise CompileError(
+            "PLAN_SPEECH_RULE_ONLY",
+            f"口播精剪现在只会去掉语气词、停顿和重说的前几遍，还不能{beyond}。先只做前面这几样吗？",
+        )
     video = _one_material(materials)
     transcript = _one_file(
         materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"

@@ -72,6 +72,9 @@ def test_routing_picks_the_template_from_scenario_and_request():
     ("utterance", "scenario", "materials", "code"),
     [
         (CLEANUP, "raven-speech-edit", TALK[:1], "PLAN_TRANSCRIPT_REQUIRED"),
+        ("把这段口播精剪一下，只保留最后一句", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
+        ("把这段口播精剪一下，把讲价格的那段删掉", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
+        ("把这段口播精剪一下，剪到30秒", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
         (CAPTIONS, "raven-speech-edit", TALK, "PLAN_FONT_REQUIRED"),
         ("从这段比赛录像里剪一条高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_REQUIRED"),
         ("剪一条 90 秒的高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_TOO_LONG"),

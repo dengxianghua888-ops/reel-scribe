@@ -3,7 +3,7 @@
 import pytest
 
 from harness.intent import normalize as nz
-from harness.intent import rules
+from harness.intent import rules, task_spec
 
 
 def test_normalize_units_numerals_and_english():
@@ -137,3 +137,19 @@ def test_a_level_to_set_is_not_a_change(said, params):
     (op,) = rules.apply(said, work_exists=True, materials=1)["explicit_ops"]
     assert {k: v for k, v in op["params"].items() if k != "segment"} == params
     assert op["complete"] is bool(params)
+
+
+@pytest.mark.parametrize(
+    "said, index",
+    [
+        ("最后一段降3dB", -1),
+        ("结尾那段降3dB", -1),
+        ("最后把音乐降3dB", None),
+        ("最后降3dB", None),
+        ("第一，降3dB", None),
+    ],
+)
+def test_finally_is_no_place_without_a_noun(said, index):
+    spec = task_spec.compile_spec(said, work={"exists": True})
+    params = next(i["params"] for i in spec["intents"] if "gain_db" in i["params"])
+    assert (params.get("segment") or {}).get("index") == index

@@ -85,6 +85,16 @@ _PART = re.compile(
 _SPEECH = re.compile(
     r"这段|那段|这条|口播|讲解|视频|录音|素材|精剪|剪辑|剪|去掉|删掉|去除|删除|清掉|长?停顿|同(?:1|一)句|说了|说|只留|只保留|保留|留|完整|那?(?:1|一)?(?:次|遍)|和|与|、|以及|里|干净|:"
 )
+# A clause that picks sentences by what they say or where they are, and one that asks to spare them.
+_PICKS = re.compile(
+    r"只(?:保留|留|剩|要(?!.*就))|留下|删|去掉|去除|清掉|剪掉|剪去|砍掉|拿掉|不要.*(?:段|句|部分|内容|话)"
+)
+_SPARES = re.compile(r"(?:别|不要|不能|不用|不许)[^,.;!?]{0,8}(?:删|剪|去掉|丢|漏|砍)")
+_UNDER_RULE = re.compile(
+    r"长?停顿|卡壳|卡顿|磕巴|结巴|气口|口癖|空白|静音|沉默|嗯+|啊+|呃+|[“\"'「](?:那个|就是)[”\"'」]"
+)
+_WHERE = re.compile(r"每?(?:1|一)?(?:句话?|段话?|个字)?之间|中间|多余|开头|结尾|前后|首尾|每(?:1|一)?(?:句|段|处|个)")
+_ANY_SPEECH = re.compile(r"删|清|掉|下|地方|部分|句子|所有|全部?|太多|得|最|顺|好|流畅|清楚")
 _HIGHLIGHT = re.compile(
     r"从|这段|这场|这个|比赛|录像|视频|素材|里|剪|出|(?:1|一)?条|(?:1|一)?个|\d+(?:\.\d+)?\s*(?:秒|分钟)|左右|高光|集锦|声|地方|时刻|瞬间|和|与|、|以及|都|有"
 )
@@ -291,6 +301,23 @@ def read_change(words, targets, materials):
 
 
 # ---------------------------------------------------------------- selections
+
+
+def sentences_chosen(words):
+    """The clause asking for particular sentences to go or stay ("只保留最后一句", "把讲价格的那段删掉"), else None.
+
+    Fillers, pauses and earlier takes are what the cleanup rule removes by itself; anything else that is to be
+    cut is the user's own choice of content, which that rule would hold against them.
+    """
+    text = nz.normalize(words or "")
+    text = rules._mask(text, [n["span"] for n in rules.extract_negations(rules.default_rules(), text)])
+    for clause in re.split(r"[,，。.;；!！?？:：]", text):
+        if not _PICKS.search(clause) or _SPARES.search(clause):
+            continue
+        where = (_WHERE,) if _UNDER_RULE.search(clause) or FILLER.search(clause) else ()  # "删掉中间的停顿"
+        if _left(clause, FILLER, RETAKE, _UNDER_RULE, *where, _SPEECH, _ANY_SPEECH):
+            return clause.strip()
+    return None
 
 
 def named_moments(words):

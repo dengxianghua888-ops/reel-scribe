@@ -203,7 +203,8 @@ def delivery_mode(rules, text, *, work_exists, frozen_spans=()):
 
 def _segment(analysis, text):
     """The segment the words name and what they name in it; ``text`` has the parts to leave alone masked."""
-    ordinal = next((o for o in analysis["ordinals"] if o["noun"] or o["index"] != 1), None)
+    # "第一，…" and "最后把音乐调小" order the work; only with a noun do they name a place
+    ordinal = next((o for o in analysis["ordinals"] if o["noun"] or o["index"] not in (1, -1)), None)
     if ordinal is None:
         return None
     track = next((key for key, words in TRACK_WORDS.items() if re.search(words, text)), None)

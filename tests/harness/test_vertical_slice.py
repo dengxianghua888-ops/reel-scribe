@@ -208,12 +208,43 @@ def test_music_named_in_a_segment_is_changed_on_its_own_track():
         ("第二段人声降低3dB", {"narration": ("b", 0, 2)}, "PLAN_VOICE_AMBIGUOUS"),
         ("第二段降低3dB，原声别动", {}, "PLAN_CONTRADICTS_FREEZE"),
         ("第二段改成1.5倍速，画面别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第一段改成2倍速，除了画面以外都别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第一段降低3dB，除了画面以外都别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第一段改成2倍速，除了人声以外都保持不变", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段音乐降低3dB，除了画面以外都别动", {"music": ("b", 0, 2)}, "PLAN_CONTRADICTS_FREEZE"),
+        ("倒数第九段降低3dB", {}, "PLAN_SEGMENT_NOT_FOUND"),
     ],
 )
 def test_a_sound_that_cannot_be_changed_alone_is_asked_about(said, tracks, code):
     with pytest.raises(plan_compile.CompileError) as info:
         plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding(**tracks))
     assert info.value.code == code and info.value.question
+
+
+@pytest.mark.parametrize(
+    "said, tracks, writes, change",
+    [
+        ("最后一段降3dB", {}, {"clip_ids": ["c"]}, {"gain_db": -3.0}),
+        ("倒数第二段改成2倍速", {}, {"clip_ids": ["b"]}, {"speed": "2"}),
+        ("最后一条音乐降3dB", {"music": ("a", 0, 5)}, {"audio_ids": ["music"]}, {"gain_db": -5.0}),
+        ("第一段降3dB，除了人声以外都保持不变", {}, {"clip_ids": ["a"]}, {"gain_db": -3.0}),
+    ],
+)
+def test_a_place_counted_from_the_end_is_found(said, tracks, writes, change):
+    plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding(**tracks))
+    assert bridge.plan_check.check(plan) == []
+    by_id = {n["id"]: n for n in plan["nodes"]}
+    assert {k: v for k, v in by_id["propose"]["writes"].items() if v} == writes
+    edit = by_id["patch"]["params"]["changes"][0] if "patch" in by_id else by_id["propose"]["params"]["edits"][0]
+    assert edit["set"] == change
+
+
+def test_a_muted_segment_has_no_sound_that_a_new_speed_could_change():
+    w = sounding()
+    w["state"]["document"]["plan"]["clips"][0]["mute"] = True
+    w["state"]["document_sha256"] = bridge.rt.fingerprint(w["state"]["document"])
+    plan = plan_compile.compile_plan(spec_for("第一段改成2倍速，除了画面以外都别动"), trace_id="t", work=w)
+    assert next(n for n in plan["nodes"] if n["id"] == "patch")["writes"]["clip_ids"] == ["a"]
 
 
 D = dict(material("D.mkv"), signals={})

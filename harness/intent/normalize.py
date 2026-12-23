@@ -212,7 +212,7 @@ def parse_ordinals(text):
         rows.append({"index": -int(m.group(1)), "noun": m.group(2), "span": m.span()})
     for m in re.finditer(r"(?<!倒数)第(\d+)(?!\d)(?!\s*版)\s*(" + _NOUNS + ")?", text):
         rows.append({"index": int(m.group(1)), "noun": m.group(2), "span": m.span()})
-    for m in re.finditer(r"(最后|结尾|末尾)(?:的)?(?:一|那)?(" + _NOUNS + "|那个)?", text):
+    for m in re.finditer(r"(最后|结尾|末尾)(?:的)?(?:一|1|那)?(" + _NOUNS + "|那个)?", text):
         rows.append({"index": -1, "noun": m.group(2), "span": m.span()})
     for m in re.finditer(r"(开头|最前面|第一)(?:的)?(" + _NOUNS + ")?", text):
         if not any(r["span"][0] <= m.start() < r["span"][1] for r in rows):
