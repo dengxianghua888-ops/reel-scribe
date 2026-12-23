@@ -71,6 +71,7 @@ def main(argv=None):
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--cases", type=int, help="use only this many cases")
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--timeout", type=float, default=300, help="seconds per request; a lost one is still charged")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     log = lambda line: print(line, flush=True)  # noqa: E731
@@ -81,7 +82,7 @@ def main(argv=None):
             )
         )
         return 0
-    meter = live.Meter(args.out, args.limit)
+    meter = live.Meter(args.out, args.limit, timeout=args.timeout)
     settings = harness_config.load()
     gate = live.gate(meter, settings)
     before = meter.spent()
