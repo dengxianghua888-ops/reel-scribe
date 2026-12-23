@@ -16,6 +16,7 @@ check passes, and refuses a second activation.
   python3 scripts/activate_v2.py            # check
   python3 scripts/activate_v2.py --apply    # at M1
 """
+
 import argparse
 import json
 import os
@@ -47,6 +48,7 @@ def rewrite_links(text, source, target):
         path, sep, anchor = link.partition('#')
         moved = os.path.relpath(os.path.normpath(source_dir / path), target_dir)
         return f'[{label}]({moved}{sep}{anchor})'
+
     return LINK.sub(fix, text)
 
 
@@ -77,6 +79,7 @@ def plan(root=ROOT):
 def validate(writes, root=ROOT):
     """Problems with a plan, checked against the repository as it would be after writing."""
     import card_index
+
     root = Path(root)
     problems = []
     exists = lambda rel: rel in writes or (root / rel).exists()  # noqa: E731
@@ -119,8 +122,11 @@ def main(argv=None):
         print(json.dumps({'status': 'FAILED', 'error': str(exc)}, ensure_ascii=False))
         return 1
     problems = validate(writes, root)
-    report = {'status': 'FAILED' if problems else 'READY' if not args.apply else 'APPLIED',
-              'files': sorted(writes), 'problems': problems}
+    report = {
+        'status': 'FAILED' if problems else 'READY' if not args.apply else 'APPLIED',
+        'files': sorted(writes),
+        'problems': problems,
+    }
     if args.apply and not problems:
         apply(writes, root)
     print(json.dumps(report, ensure_ascii=False, indent=1))

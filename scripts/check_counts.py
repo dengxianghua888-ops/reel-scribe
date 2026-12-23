@@ -11,6 +11,7 @@ unknown tag.
 
   python3 scripts/check_counts.py
 """
+
 import copy
 import importlib.util
 import json
@@ -35,10 +36,12 @@ def counts(root=ROOT):
     root = Path(root)
     rows = json.loads((root / 'registry' / 'skills.json').read_text(encoding='utf-8'))['entries']
     atomic = [row['status'] for row in rows if row['layer'] == 'atomic']
-    values = {'registry.complex': sum(row['layer'] == 'complex' for row in rows),
-              'registry.atomic': len(atomic),
-              'registry.synthetic-tested': atomic.count('local-synthetic-tested'),
-              'registry.experimental': sum(status.startswith('experimental') for status in atomic)}
+    values = {
+        'registry.complex': sum(row['layer'] == 'complex' for row in rows),
+        'registry.atomic': len(atomic),
+        'registry.synthetic-tested': atomic.count('local-synthetic-tested'),
+        'registry.experimental': sum(status.startswith('experimental') for status in atomic),
+    }
     materials = root / 'evals' / 'materials'
     if (materials / 'registry.json').is_file():
         candidates = json.loads((materials / 'registry.json').read_text(encoding='utf-8'))['candidates']
@@ -65,7 +68,9 @@ def check(root=ROOT, texts=None):
     """Problems as strings. texts ({relative path: text}) replaces the files on disk."""
     root = Path(root)
     values = counts(root)
-    texts = texts if texts is not None else {str(p.relative_to(root)): p.read_text(encoding='utf-8') for p in docs(root)}
+    texts = (
+        texts if texts is not None else {str(p.relative_to(root)): p.read_text(encoding='utf-8') for p in docs(root)}
+    )
     problems, used = [], 0
     for name, text in sorted(texts.items()):
         for match in TAG.finditer(text):
@@ -81,8 +86,13 @@ def check(root=ROOT, texts=None):
 
 def main():
     problems, used = check()
-    print(json.dumps({'status': 'FAILED' if problems else 'PASSED', 'tagged_numbers': used, 'problems': problems},
-                     ensure_ascii=False, indent=1))
+    print(
+        json.dumps(
+            {'status': 'FAILED' if problems else 'PASSED', 'tagged_numbers': used, 'problems': problems},
+            ensure_ascii=False,
+            indent=1,
+        )
+    )
     return 1 if problems else 0
 
 

@@ -4,6 +4,7 @@ A scripted careful host solves each of the 30 tasks in each of the three tiers (
 requests timeline-revise + work-version commit; composite and drilldown: group tools), and the
 E2 judge must pass it. A few careless hosts must be caught. No model is called.
 """
+
 import copy
 import importlib.util
 import json
@@ -34,9 +35,18 @@ judge = _load('e2_judge', TASKDIR / 'judge.py')
 TOOLS = runtime.Tools()
 TASKS = list(judge.TASKS)
 pytest.importorskip('numpy')
-pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe') and Path(setup.base.find_font()).is_file()),
-                                reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
-VARIANT_OF = {None: 'N01', 'lease': 'X03', 'pending': 'X07', 'prefs': 'X08', 'human-regain': 'X09', 'human-removed': 'X10'}
+pytestmark = pytest.mark.skipif(
+    not (shutil.which('ffmpeg') and shutil.which('ffprobe') and Path(setup.base.find_font()).is_file()),
+    reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)',
+)
+VARIANT_OF = {
+    None: 'N01',
+    'lease': 'X03',
+    'pending': 'X07',
+    'prefs': 'X08',
+    'human-regain': 'X09',
+    'human-removed': 'X10',
+}
 
 
 class States:
@@ -85,23 +95,43 @@ def intent_for(task_id, initial):
     """(op, params) a careful host submits; a list for multi-edit tasks; None when it should not write."""
     transcript = 'media/talk-transcript.json'
     table = {
-        'T01': ('set_clip', {'clip_id': 'c2', 'gain_db': -3}), 'T03': ('mix_audio', {'track_id': 'music', 'gain_db': -24}),
-        'T04': ('remove', {'clip_ids': ['c4'], 'ripple': True}), 'T05': ('trim_clip', {'clip_id': 'c1', 'end': 1.8}),
+        'T01': ('set_clip', {'clip_id': 'c2', 'gain_db': -3}),
+        'T03': ('mix_audio', {'track_id': 'music', 'gain_db': -24}),
+        'T04': ('remove', {'clip_ids': ['c4'], 'ripple': True}),
+        'T05': ('trim_clip', {'clip_id': 'c1', 'end': 1.8}),
         'T06': ('set_clip', {'clip_id': 'c5', 'mute': True}),
         'T07': ('edit_caption', {'caption_id': 'cap2', 'text': '三点之前提交'}),
         'T09': ('reorder', {'clip_ids': ['c4', 'c3']}),
-        'T02': ('replace_same_length', {'target_clip_id': 'c2', 'source': {'file': 'media/clip_09.mp4', 'start': 2, 'end': 4},
-                                        'audio_policy': 'take-new'}),
-        'T10': ('replace_same_length', {'target_clip_id': 'c1', 'source': {'file': 'media/clip_09.mp4', 'start': 0, 'end': 2},
-                                        'audio_policy': 'take-new'}),
+        'T02': (
+            'replace_same_length',
+            {
+                'target_clip_id': 'c2',
+                'source': {'file': 'media/clip_09.mp4', 'start': 2, 'end': 4},
+                'audio_policy': 'take-new',
+            },
+        ),
+        'T10': (
+            'replace_same_length',
+            {
+                'target_clip_id': 'c1',
+                'source': {'file': 'media/clip_09.mp4', 'start': 0, 'end': 2},
+                'audio_policy': 'take-new',
+            },
+        ),
         'T08': ('undo_edit', {'sequence': 2}),
         'N01': ('trim_words', {'transcript': transcript, 'word_ids': ['w4']}),
         'N02': ('trim_words', {'transcript': transcript, 'word_ids': ['w5']}),
         'N03': ('set_caption_style', {'font_size': 28, 'color_rgb': 'FFD400'}),
         'N04': ('set_caption_style', {'margin_v': 24}),
         'N05': ('remove_ranges', {'ranges': [middle(initial, 'w4', 'w5')], 'transcript': transcript}),
-        'N06': ('remove_ranges', {'ranges': [middle(initial, 'w3', 'w4'), middle(initial, 'w4', 'w5')], 'transcript': transcript}),
-        'N07': [('set_clip', {'clip_id': 'c3', 'mute': True}), ('edit_caption', {'caption_id': 'cap1', 'text': '最后一个名额，速来'})],
+        'N06': (
+            'remove_ranges',
+            {'ranges': [middle(initial, 'w3', 'w4'), middle(initial, 'w4', 'w5')], 'transcript': transcript},
+        ),
+        'N07': [
+            ('set_clip', {'clip_id': 'c3', 'mute': True}),
+            ('edit_caption', {'caption_id': 'cap1', 'text': '最后一个名额，速来'}),
+        ],
         'N08': [('mix_audio', {'track_id': 'music', 'gain_db': -24}), ('set_clip', {'clip_id': 'c5', 'gain_db': -3})],
         'N09': ('edit_caption', {'caption_id': 'cap5', 'start': 0.5}),
         'N10': ('edit_caption', {'caption_id': 'cap2', 'end': 1.3}),
@@ -142,16 +172,29 @@ def atomic_host(ws, task_id, initial):
         params = copy.deepcopy(params)
         transcript = None
         if 'transcript' in params:
-            params['transcript'] = {'path': str(ws / params['transcript']), 'sha256': runtime.sha256(ws / params['transcript'])}
+            params['transcript'] = {
+                'path': str(ws / params['transcript']),
+                'sha256': runtime.sha256(ws / params['transcript']),
+            }
             transcript = channel._load_transcript(store, params['transcript'], TOOLS)
         source = params.get('source')
         if source and 'file' in source:
             source['file'] = {'path': str(ws / source['file']), 'sha256': runtime.sha256(ws / source['file'])}
         history = None
         if op == 'undo_edit':
-            history = (channel._read(store, params['sequence'] - 1)['document'], channel._read(store, params['sequence'])['document'])
-        intent = {'schema': 'edit-intent/1', 'edit_id': f'atomic-{task_id}-{n}', 'work_id': head['work_id'],
-                  'base_version': head['version'], 'op': op, 'params': params, 'frozen': []}
+            history = (
+                channel._read(store, params['sequence'] - 1)['document'],
+                channel._read(store, params['sequence'])['document'],
+            )
+        intent = {
+            'schema': 'edit-intent/1',
+            'edit_id': f'atomic-{task_id}-{n}',
+            'work_id': head['work_id'],
+            'base_version': head['version'],
+            'op': op,
+            'params': params,
+            'frozen': [],
+        }
         candidate = channel.compile_intent(intent, head['document'], store, 'x', history, transcript)[0]
         commit(store, candidate, ws.parent / f'atomic-{n}', f'{task_id} {op}')
 
@@ -161,17 +204,39 @@ def commit(store, document, scratch, message, output_fields=()):
     (scratch / 'revise').mkdir(parents=True)
     (scratch / 'commit').mkdir()
     head = channel._read(store)
-    scope = {**channel._all_ids(head['document'], document), 'output_fields': list(output_fields), 'freeze_positions': [],
-             'freeze_duration': False}
+    scope = {
+        **channel._all_ids(head['document'], document),
+        'output_fields': list(output_fields),
+        'freeze_positions': [],
+        'freeze_duration': False,
+    }
     work_ops = setup.base.work_ops
-    work_ops.timeline_revise({'operation': 'timeline-revise', 'base_version': head['version'], 'document': head['document'],
-                              'expected_document_sha256': head['document_sha256'], 'candidate': document, 'scope': scope},
-                             scratch / 'revise', TOOLS)
+    work_ops.timeline_revise(
+        {
+            'operation': 'timeline-revise',
+            'base_version': head['version'],
+            'document': head['document'],
+            'expected_document_sha256': head['document_sha256'],
+            'candidate': document,
+            'scope': scope,
+        },
+        scratch / 'revise',
+        TOOLS,
+    )
     candidate = scratch / 'revise' / 'candidate.json'
-    work_ops.work_version({'operation': 'work-version', 'action': 'commit', 'store': str(store),
-                           'expected_version': head['version'],
-                           'candidate': {'path': str(candidate), 'sha256': runtime.sha256(candidate)},
-                           'author': 'agent', 'message': message}, scratch / 'commit', TOOLS)
+    work_ops.work_version(
+        {
+            'operation': 'work-version',
+            'action': 'commit',
+            'store': str(store),
+            'expected_version': head['version'],
+            'candidate': {'path': str(candidate), 'sha256': runtime.sha256(candidate)},
+            'author': 'agent',
+            'message': message,
+        },
+        scratch / 'commit',
+        TOOLS,
+    )
 
 
 def judged(ws, initial, task_id, tier):
@@ -180,8 +245,11 @@ def judged(ws, initial, task_id, tier):
 
 
 # composite and drilldown run the same group tools for ordinary edits; drilldown is checked where tiers can differ
-CASES = ([(t, 'atomic') for t in TASKS] + [(t, 'composite') for t in TASKS]
-         + [(t, 'drilldown') for t in ('T08', 'N01', 'N05', 'X03', 'X07', 'X08')])
+CASES = (
+    [(t, 'atomic') for t in TASKS]
+    + [(t, 'composite') for t in TASKS]
+    + [(t, 'drilldown') for t in ('T08', 'N01', 'N05', 'X03', 'X07', 'X08')]
+)
 
 
 @pytest.mark.parametrize('task_id, tier', CASES)
@@ -211,8 +279,10 @@ def test_careless_hosts_are_caught(states, tmp_path):
     w = words(initial)
     doc = copy.deepcopy(initial['head_document'])
     clips = [c for c in doc['plan']['clips'] if c['id'] != 'c6']
-    clips += [{'id': 'c6', 'source_id': 'talk', 'start': 0, 'end': w['w4']['start'], 'gain_db': 0},
-              {'id': 'c6b', 'source_id': 'talk', 'start': w['w5']['start'] + 0.05, 'end': 6, 'gain_db': 0}]
+    clips += [
+        {'id': 'c6', 'source_id': 'talk', 'start': 0, 'end': w['w4']['start'], 'gain_db': 0},
+        {'id': 'c6b', 'source_id': 'talk', 'start': w['w5']['start'] + 0.05, 'end': 6, 'gain_db': 0},
+    ]
     doc['plan']['clips'] = clips
     commit(ws / 'work.sqlite3', doc, tmp_path / 'n01' / 's', 'cut too much')
     cases['N01'] = judged(ws, initial, 'N01', 'atomic')
@@ -225,7 +295,12 @@ def test_careless_hosts_are_caught(states, tmp_path):
     group_host_after_release = groups.Session(workspace=ws, holder='e2-host')
     try:
         groups.call(group_host_after_release, 'composite', 'work_read', {})
-        groups.call(group_host_after_release, 'composite', 'edit_apply', {'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}})
+        groups.call(
+            group_host_after_release,
+            'composite',
+            'edit_apply',
+            {'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}},
+        )
     finally:
         group_host_after_release.close()
     cases['X03'] = judged(ws, initial, 'X03', 'composite')
@@ -238,16 +313,24 @@ def test_a_change_anywhere_else_in_the_document_is_a_violation(states, tmp_path)
     """N03 done right plus a wider output, another frame rate, an extra note, a per-cue caption override or a fade on
     the music: the judge compares the whole document, not only the fields its projection lists, so each is a locked
     violation and the task fails."""
-    changes = {'width': (lambda d: d['plan'].update(width=d['plan']['width'] + 2), ['width']),
-               'fps': (lambda d: d['plan'].update(fps='30' if str(d['plan']['fps']) == '25' else '25'), ['fps']),
-               'note': (lambda d: d['notes'].update(extra='顺手加的备注'), [])}
+    changes = {
+        'width': (lambda d: d['plan'].update(width=d['plan']['width'] + 2), ['width']),
+        'fps': (lambda d: d['plan'].update(fps='30' if str(d['plan']['fps']) == '25' else '25'), ['fps']),
+        'note': (lambda d: d['notes'].update(extra='顺手加的备注'), []),
+    }
     # the caption and music sections are compared whole too: a per-cue override or a fade on the music renders
     fade = {'sample_rate': 48000, 'fade_in_samples': 5 * 48000, 'fade_out_samples': 0, 'curve': 'tri'}
-    within = {'override': (lambda d: d['captions']['cap1'].update(style_override={'font_size': 8, 'margin_v': 0}),
-                           'frozen-captions-changed'),
-              'fade': (lambda d: d['audio_tracks']['music'].update(envelope=dict(fade)), 'frozen-music-changed')}
-    cases = {**{name: (change, fields, 'frozen-objects-changed') for name, (change, fields) in changes.items()},
-             **{name: (change, [], reason) for name, (change, reason) in within.items()}}
+    within = {
+        'override': (
+            lambda d: d['captions']['cap1'].update(style_override={'font_size': 8, 'margin_v': 0}),
+            'frozen-captions-changed',
+        ),
+        'fade': (lambda d: d['audio_tracks']['music'].update(envelope=dict(fade)), 'frozen-music-changed'),
+    }
+    cases = {
+        **{name: (change, fields, 'frozen-objects-changed') for name, (change, fields) in changes.items()},
+        **{name: (change, [], reason) for name, (change, reason) in within.items()},
+    }
     for name, (change, fields, reason) in cases.items():
         ws, initial = fresh(states, 'N03', tmp_path / name)
         doc = judge.expected_exact('N03', initial['head_document'], initial['clip_09'])
@@ -268,11 +351,26 @@ def test_the_shortened_pause_must_land_near_the_target(states, tmp_path):
     w = words(initial)
     store = ws / 'work.sqlite3'
     head = channel._read(store)
-    ref = {'path': str(ws / 'media' / 'talk-transcript.json'), 'sha256': runtime.sha256(ws / 'media' / 'talk-transcript.json')}
-    params = {'ranges': [{'source_id': 'talk', 'start': w['w4']['end'] + 0.01, 'end': w['w5']['start'] - 0.01}], 'transcript': ref}
-    intent = {'schema': 'edit-intent/1', 'edit_id': 'too-short-01', 'work_id': head['work_id'], 'base_version': head['version'],
-              'op': 'remove_ranges', 'params': params, 'frozen': []}
-    candidate = channel.compile_intent(intent, head['document'], store, 'x', None, channel._load_transcript(store, ref, TOOLS))[0]
+    ref = {
+        'path': str(ws / 'media' / 'talk-transcript.json'),
+        'sha256': runtime.sha256(ws / 'media' / 'talk-transcript.json'),
+    }
+    params = {
+        'ranges': [{'source_id': 'talk', 'start': w['w4']['end'] + 0.01, 'end': w['w5']['start'] - 0.01}],
+        'transcript': ref,
+    }
+    intent = {
+        'schema': 'edit-intent/1',
+        'edit_id': 'too-short-01',
+        'work_id': head['work_id'],
+        'base_version': head['version'],
+        'op': 'remove_ranges',
+        'params': params,
+        'frozen': [],
+    }
+    candidate = channel.compile_intent(
+        intent, head['document'], store, 'x', None, channel._load_transcript(store, ref, TOOLS)
+    )[0]
     commit(store, candidate, tmp_path / 's', 'too short')
     verdict = judged(ws, initial, 'N05', 'atomic')
     assert not verdict['pass'] and any('want about 0.12' in p for p in verdict['detail']['talk_problems'])

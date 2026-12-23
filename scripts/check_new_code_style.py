@@ -9,6 +9,7 @@ that had findings when the rules were introduced are listed in scripts/style-leg
 other Python file under the checked directories must have none, including files added later. A legacy file that has
 become clean is reported so it can leave the list; that never fails the check.
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -20,21 +21,40 @@ DIRECTORIES = ('runtime', 'evals', 'scripts', 'tests', 'tools/editor-adapters')
 RULES = 'E701,E702,C901,B'
 MAX_COMPLEXITY = 15
 LEGACY = ROOT / 'scripts' / 'style-legacy.txt'
-HEADER = ('# R1.17: files that had findings under E701, E702, C901 (max 15) or B on 2026-12-08.\n'
-          '# They are not checked and are not reformatted in bulk; remove a file once it is clean.\n')
+HEADER = (
+    '# R1.17: files that had findings under E701, E702, C901 (max 15) or B on 2026-12-08.\n'
+    '# They are not checked and are not reformatted in bulk; remove a file once it is clean.\n'
+)
 
 
 def findings(root=ROOT):
     """{repository-relative path: [finding, ...]} from ruff."""
-    completed = subprocess.run([sys.executable, '-m', 'ruff', 'check', *DIRECTORIES, '--select', RULES,
-                                '--config', f'lint.mccabe.max-complexity={MAX_COMPLEXITY}',
-                                '--output-format', 'json', '--exit-zero'],
-                               cwd=root, capture_output=True, text=True, check=True)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            '-m',
+            'ruff',
+            'check',
+            *DIRECTORIES,
+            '--select',
+            RULES,
+            '--config',
+            f'lint.mccabe.max-complexity={MAX_COMPLEXITY}',
+            '--output-format',
+            'json',
+            '--exit-zero',
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     result = {}
     for row in json.loads(completed.stdout):
         relative = Path(row['filename']).resolve().relative_to(Path(root).resolve()).as_posix()
         result.setdefault(relative, []).append(
-            f"{relative}:{row['location']['row']}:{row['location']['column']}: {row['code']} {row['message']}")
+            f"{relative}:{row['location']['row']}:{row['location']['column']}: {row['code']} {row['message']}"
+        )
     return result
 
 

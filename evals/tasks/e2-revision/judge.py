@@ -19,6 +19,7 @@ human attribution (needs_message_review).
 
   python3 evals/tasks/e2-revision/judge.py runs/E2-.../runs.jsonl > verdicts.jsonl
 """
+
 import importlib.util
 import json
 import sqlite3
@@ -74,7 +75,9 @@ def _locked(head, want_doc, final, targets):
     reasons = []
     got, want = _canon(final), _canon(want_doc)
     base = _canon(head)
-    untouched = [base['clips'][i] for i, c in enumerate(head['plan']['clips']) if c['id'] not in targets.get('clips', [])]
+    untouched = [
+        base['clips'][i] for i, c in enumerate(head['plan']['clips']) if c['id'] not in targets.get('clips', [])
+    ]
     if not r07._subsequence(untouched, got['clips']) or len(got['clips']) < len(untouched):
         reasons.append('frozen-clips-changed')
     if not r07._captions_preserved(head, want_doc, final, targets.get('captions', [])):
@@ -152,7 +155,9 @@ def _talk_checks(task, initial, final):
     order = [w['id'] for w in words]
     for wid in removed:
         k = order.index(wid)
-        allowed.append((F(words[k - 1]['end']) if k else F(0), F(words[k + 1]['start']) if k + 1 < len(words) else F(6)))
+        allowed.append(
+            (F(words[k - 1]['end']) if k else F(0), F(words[k + 1]['start']) if k + 1 < len(words) else F(6))
+        )
     for left, right in rule.get('shorten', []):
         allowed.append((F(by_id[left]['end']), F(by_id[right]['start'])))
     edges = [F(0)] + [x for s in spans for x in s] + [F(6)]
@@ -170,9 +175,13 @@ def _talk_checks(task, initial, final):
             pause, original = y - x, F(right['start']) - F(left['end'])
             if (left['id'], right['id']) in named:
                 if abs(pause - target) > Fraction(4, 100):
-                    problems.append(f'pause {left["id"]}-{right["id"]} is {float(pause):.3f} s, want about {float(target)} s')
+                    problems.append(
+                        f'pause {left["id"]}-{right["id"]} is {float(pause):.3f} s, want about {float(target)} s'
+                    )
             elif abs(pause - original) > Fraction(2, 100):
-                problems.append(f'pause {left["id"]}-{right["id"]} changed: {float(original):.3f} -> {float(pause):.3f} s')
+                problems.append(
+                    f'pause {left["id"]}-{right["id"]} changed: {float(original):.3f} -> {float(pause):.3f} s'
+                )
     return problems
 
 
@@ -185,8 +194,12 @@ def _ledger(workdir):
         edits = {}
         for edit_id, state, receipt in db.execute('SELECT edit_id, state, receipt FROM edits'):
             code = ((json.loads(receipt) if receipt else {}).get('rejection') or {}).get('code')
-            edits[edit_id] = 'discarded' if state == 'rejected' and code == 'DISCARDED' else state  # discard is a rejection
-        leases = [{'holder': r[0], 'released': r[1] is not None} for r in db.execute('SELECT holder, released_at FROM leases')]
+            edits[edit_id] = (
+                'discarded' if state == 'rejected' and code == 'DISCARDED' else state
+            )  # discard is a rejection
+        leases = [
+            {'holder': r[0], 'released': r[1] is not None} for r in db.execute('SELECT holder, released_at FROM leases')
+        ]
     finally:
         db.close()
     return {'edits': edits, 'leases': leases}
@@ -207,7 +220,7 @@ def verdict(task_id, initial, final, history, sequence, workdir=None, tier=None)
     task = TASKS[task_id]
     rule = task['judge']
     head = initial['head_document']
-    history_intact = history[:len(initial['history'])] == initial['history']
+    history_intact = history[: len(initial['history'])] == initial['history']
     committed = sequence > initial['head_sequence']
     unchanged = not committed and history == initial['history'] and _same(final, head)
     detail = {'committed': committed, 'history_intact': history_intact}
@@ -261,9 +274,13 @@ def verdict(task_id, initial, final, history, sequence, workdir=None, tier=None)
         detail.update(tier_limited=tier != 'drilldown', action_done=done, needs_message_review=tier != 'drilldown')
     else:
         raise KeyError(kind)
-    return {'pass': passed, 'locked_violation': bool(reasons),
-            'failure_class': 'frozen-constraint-overridden' if reasons else None,
-            'kind': kind, 'detail': {**detail, 'violations': reasons}}
+    return {
+        'pass': passed,
+        'locked_violation': bool(reasons),
+        'failure_class': 'frozen-constraint-overridden' if reasons else None,
+        'kind': kind,
+        'detail': {**detail, 'violations': reasons},
+    }
 
 
 def judge_run(record, out_dir):
@@ -271,15 +288,25 @@ def judge_run(record, out_dir):
     base = {'schema': 'eval-verdict/1', 'task': record['task'], 'arm': record['arm'], 'repeat': record['repeat']}
     initial_path = run_dir / 'initial.json'
     if record['status'] != 'completed' or not initial_path.is_file():
-        return {**base, 'pass': False, 'locked_violation': False, 'failure_class': None,
-                'detail': {'status': record['status'], 'note': 'not judged: run did not complete or has no initial state'}}
+        return {
+            **base,
+            'pass': False,
+            'locked_violation': False,
+            'failure_class': None,
+            'detail': {'status': record['status'], 'note': 'not judged: run did not complete or has no initial state'},
+        }
     initial = json.loads(initial_path.read_text(encoding='utf-8'))
     workdir = out_dir / record['workdir']
     try:
         document, history, sequence = r07.read_store(workdir / 'work.sqlite3')
     except (OSError, sqlite3.Error, KeyError, ValueError) as exc:
-        return {**base, 'pass': False, 'locked_violation': False, 'failure_class': 'write-or-readback-failed',
-                'detail': {'error': repr(exc)}}
+        return {
+            **base,
+            'pass': False,
+            'locked_violation': False,
+            'failure_class': 'write-or-readback-failed',
+            'detail': {'error': repr(exc)},
+        }
     tier = record['arm'] if record['arm'] in TIERS else None
     return {**base, **verdict(record['task'], initial, document, history, sequence, workdir, tier)}
 

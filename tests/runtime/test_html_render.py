@@ -4,6 +4,7 @@ The component rules run everywhere. The render test runs where the renderer is i
 ((cd tools/html-render && npm ci --ignore-scripts) plus a headless Chromium); it renders the
 fixture card twice, with one and two workers, and expects byte-identical output.
 """
+
 import json
 from pathlib import Path
 import shutil
@@ -33,15 +34,22 @@ def test_fixture_follows_the_component_rules():
     assert html_render.check_composition(CARD) == []
 
 
-@pytest.mark.parametrize('old, new, expected', [
-    ('<style>', '<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script><style>', 'external URL'),
-    ('<style>', '<script src="lib/gsap.min.js"></script><style>', 'GSAP'),
-    ('url("fonts/card-cjk-subset.otf")', 'url("https://fonts.example.org/cjk.otf")', 'external URL'),
-    ('url("fonts/card-cjk-subset.otf")', 'local("Noto Sans CJK SC")', 'local() font'),
-    ('url("fonts/card-cjk-subset.otf")', 'url("fonts/missing.otf")', 'missing local file'),
-    ('<div id="note" class="clip"', '<div id="note"', 'without class "clip"'),
-    (' data-no-timeline', '', 'neither data-no-timeline'),
-])
+@pytest.mark.parametrize(
+    'old, new, expected',
+    [
+        (
+            '<style>',
+            '<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script><style>',
+            'external URL',
+        ),
+        ('<style>', '<script src="lib/gsap.min.js"></script><style>', 'GSAP'),
+        ('url("fonts/card-cjk-subset.otf")', 'url("https://fonts.example.org/cjk.otf")', 'external URL'),
+        ('url("fonts/card-cjk-subset.otf")', 'local("Noto Sans CJK SC")', 'local() font'),
+        ('url("fonts/card-cjk-subset.otf")', 'url("fonts/missing.otf")', 'missing local file'),
+        ('<div id="note" class="clip"', '<div id="note"', 'without class "clip"'),
+        (' data-no-timeline', '', 'neither data-no-timeline'),
+    ],
+)
 def test_rule_violations_are_named(tmp_path, old, new, expected):
     problems = html_render.check_composition(variant(tmp_path, old, new))
     assert any(expected in p for p in problems), problems
@@ -96,13 +104,17 @@ def test_a_configured_ffmpeg_counts_without_one_on_path(tmp_path, monkeypatch):
     assert html_render.available() and html_render.available(tools=runtime.Tools())
 
 
-@pytest.mark.skipif(not html_render.available(), reason='renderer not installed: (cd tools/html-render && npm ci --ignore-scripts)')
+@pytest.mark.skipif(
+    not html_render.available(), reason='renderer not installed: (cd tools/html-render && npm ci --ignore-scripts)'
+)
 def test_offline_render_is_byte_identical_across_runs_and_workers(tmp_path):
     tools = runtime.Tools()
     before = {str(p.relative_to(CARD)): runtime.sha256(p) for p in CARD.rglob('*') if p.is_file()}
     one = html_render.render(CARD, tmp_path / 'one.mp4', 25, tools)
     after = {str(p.relative_to(CARD)): runtime.sha256(p) for p in CARD.rglob('*') if p.is_file()}
-    assert after == before, 'rendering must not write into the component (HyperFrames keeps .hyperframes/ history there)'
+    assert after == before, (
+        'rendering must not write into the component (HyperFrames keeps .hyperframes/ history there)'
+    )
     two = html_render.render(CARD, tmp_path / 'two.mp4', 25, tools, workers=2)
     assert one['video']['sha256'] == two['video']['sha256']
     assert one['renderer']['version'] == html_render.PINNED and one['renderer']['offline'] is True

@@ -1,4 +1,5 @@
 """R1.17: stricter ruff rules apply to every file outside the legacy list, new files included."""
+
 from pathlib import Path
 import sys
 
@@ -10,8 +11,10 @@ import check_new_code_style  # noqa: E402
 
 
 def test_findings_outside_the_legacy_list_fail_and_clean_legacy_files_are_noted():
-    found = {'runtime/new_ops.py': ['runtime/new_ops.py:3:9: E701 Multiple statements on one line (colon)'],
-             'runtime/old_ops.py': ['runtime/old_ops.py:1:1: C901 `f` is too complex (16 > 15)']}
+    found = {
+        'runtime/new_ops.py': ['runtime/new_ops.py:3:9: E701 Multiple statements on one line (colon)'],
+        'runtime/old_ops.py': ['runtime/old_ops.py:1:1: C901 `f` is too complex (16 > 15)'],
+    }
     problems, clean = check_new_code_style.check(found, {'runtime/old_ops.py', 'runtime/fixed_ops.py'})
     assert problems == ['runtime/new_ops.py:3:9: E701 Multiple statements on one line (colon)']
     assert clean == ['runtime/fixed_ops.py']

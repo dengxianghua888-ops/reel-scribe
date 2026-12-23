@@ -13,6 +13,7 @@ crashed or has no verdict counts as not passed; a missing verdict is reported, n
 assumed. Locked-object violations are counted per run, with the Clopper-Pearson 95%
 upper bound on the violation rate (architecture-v2 chapter 07, P10).
 """
+
 import argparse
 import json
 import math
@@ -21,9 +22,17 @@ import sys
 from pathlib import Path
 
 NOT_RECORDED = "NOT_RECORDED"
-FAILURE_CLASSES = ("wrong-asset", "over-executed", "wrong-parameters", "frozen-constraint-overridden",
-                   "evidence-missed", "wrong-judgment", "write-or-readback-failed", "render-misaligned",
-                   "reviewer-misjudged")
+FAILURE_CLASSES = (
+    "wrong-asset",
+    "over-executed",
+    "wrong-parameters",
+    "frozen-constraint-overridden",
+    "evidence-missed",
+    "wrong-judgment",
+    "write-or-readback-failed",
+    "render-misaligned",
+    "reviewer-misjudged",
+)
 
 
 def read_jsonl(path):
@@ -38,7 +47,7 @@ def violation_upper_bound(violations, runs, alpha=0.05):
         return 1.0
 
     def lower_tail(p):
-        return sum(math.comb(runs, i) * p ** i * (1 - p) ** (runs - i) for i in range(0, violations + 1))
+        return sum(math.comb(runs, i) * p**i * (1 - p) ** (runs - i) for i in range(0, violations + 1))
 
     lo, hi = violations / runs, 1.0
     for _ in range(80):
@@ -52,9 +61,12 @@ def violation_upper_bound(violations, runs, alpha=0.05):
 
 def numeric(values):
     known = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
-    return {"recorded": len(known), "not_recorded": len(values) - len(known),
-            "total": sum(known) if known else None,
-            "median": statistics.median(known) if known else None}
+    return {
+        "recorded": len(known),
+        "not_recorded": len(values) - len(known),
+        "total": sum(known) if known else None,
+        "median": statistics.median(known) if known else None,
+    }
 
 
 def summarise(runs, verdicts):
@@ -100,12 +112,16 @@ def summarise(runs, verdicts):
             per_task.setdefault(run["task"], []).append(ok)
         k = min(len(v) for v in per_task.values())
         out[arm] = {
-            "attempts": len(items), "by_status": statuses, "missing_verdicts": missing,
+            "attempts": len(items),
+            "by_status": statuses,
+            "missing_verdicts": missing,
             "pass_rate": passed / len(items),
-            "tasks": len(per_task), "repeats_per_task": k,
+            "tasks": len(per_task),
+            "repeats_per_task": k,
             "pass_at_k": sum(any(v) for v in per_task.values()) / len(per_task),
             "pass_hat_k": sum(all(v) for v in per_task.values()) / len(per_task),
-            "locked_violations": violations, "judged_runs": len(items) - missing,
+            "locked_violations": violations,
+            "judged_runs": len(items) - missing,
             "violation_rate_upper_95": violation_upper_bound(violations, len(items) - missing),
             "failure_classes": classes,
             "input_tokens": numeric([r["usage"].get("input_tokens") for r in items]),

@@ -22,6 +22,7 @@ to the copy there, rewrites the prompt to the new version and records the bindin
   python3 evals/e6/b1a.py materials.json --out runs/E6/b1a \
       --host-command '["claude","-p","@{prompt_file}","--output-format","json"]' --fixed '{"model":"..."}'
 """
+
 import argparse
 import hashlib
 import json
@@ -48,22 +49,33 @@ PROMPT = """{brief}
 def read_work(material):
     head = write_channel._read(Path(material['initial_state']) / material['store'])
     clips = [c['id'] for c in head['document']['plan']['clips']]
-    return {'work_id': head['work_id'], 'version': head['version'], 'document_sha256': head['document_sha256'],
-            'clips': f'clips:{clips[0]}..{clips[-1]}'}
+    return {
+        'work_id': head['work_id'],
+        'version': head['version'],
+        'document_sha256': head['document_sha256'],
+        'clips': f'clips:{clips[0]}..{clips[-1]}',
+    }
 
 
 def task_spec(material, work):
     return {
-        'schema': 'task-spec/1', 'task_id': 'e6-b1a-' + material['id'], 'request': material['brief'],
+        'schema': 'task-spec/1',
+        'task_id': 'e6-b1a-' + material['id'],
+        'request': material['brief'],
         'delivery_mode': {'value': 'render', 'source': 'context'},
         'scenario': {'id': 'adhoc', 'status': 'adhoc', 'selected_by': 'explicit-request'},
         'production_route': {'route': 'EDIT', 'rework_unit': '包装（字幕样式、图形、影调）'},
-        'frozen': [{'target': work['clips'], 'phrase': '不要改动剪辑：片段、顺序、时长', 'source': 'context'},
-                   {'target': 'duration', 'phrase': '时长保持不变', 'source': 'context'}],
-        'negations': [], 'style_intent': [{'phrase': material['brief'], 'source': 'utterance'}],
-        'budget': {'per_batch_confirmation': True}, 'state_authority': 'local-work',
+        'frozen': [
+            {'target': work['clips'], 'phrase': '不要改动剪辑：片段、顺序、时长', 'source': 'context'},
+            {'target': 'duration', 'phrase': '时长保持不变', 'source': 'context'},
+        ],
+        'negations': [],
+        'style_intent': [{'phrase': material['brief'], 'source': 'utterance'}],
+        'budget': {'per_batch_confirmation': True},
+        'state_authority': 'local-work',
         'work': {k: work[k] for k in ('work_id', 'version', 'document_sha256')},
-        'cards': [], 'missing': [],
+        'cards': [],
+        'missing': [],
     }
 
 
@@ -74,19 +86,58 @@ def build(materials, out, host_command, fixed, repeats=1, timeout_s=3600):
     for material in materials:
         work = read_work(material)
         spec = task_spec(material, work)
-        (out / f'{spec["task_id"]}.task.json').write_text(json.dumps(spec, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-        prompt = PROMPT.format(brief=material['brief'], store=material['store'], work_id=work['work_id'],
-                               version_short=work['version'][:12], aspect=material['aspect'])
-        tasks.append({'id': spec['task_id'], 'prompt': prompt, 'initial_state': str(Path(material['initial_state']).resolve()),
-                      'store': material['store'], 'tree_sha256': harness.tree_sha256(material['initial_state'])})
-    manifest = {'schema': 'eval-run-manifest/1', 'experiment': 'E6', 'prereg': 'evals/prereg/E6.md', 'repeats': repeats,
-                'fixed': {**fixed, 'cards': 'none', 'style_packs': 'none', 'entry': 'evals/variants/no-pack/SKILL.md'},
-                'host': {'command': host_command, 'timeout_s': timeout_s, 'env': {},
-                         'setup': ['python3', str(Path(__file__).resolve()), 'setup', '{manifest_dir}/manifest.json', '{task}',
-                                   '{workdir}', '{run_dir}', '{prompt_file}']},
-                'arms': [{'id': 'B1-A', 'env': {'EDITING_SKILL_VARIANT': 'no-pack', 'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown',
-                                                'EDITING_SKILL_HIDE_TOOLS': HIDDEN}}],
-                'tasks': tasks}
+        (out / f'{spec["task_id"]}.task.json').write_text(
+            json.dumps(spec, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
+        )
+        prompt = PROMPT.format(
+            brief=material['brief'],
+            store=material['store'],
+            work_id=work['work_id'],
+            version_short=work['version'][:12],
+            aspect=material['aspect'],
+        )
+        tasks.append(
+            {
+                'id': spec['task_id'],
+                'prompt': prompt,
+                'initial_state': str(Path(material['initial_state']).resolve()),
+                'store': material['store'],
+                'tree_sha256': harness.tree_sha256(material['initial_state']),
+            }
+        )
+    manifest = {
+        'schema': 'eval-run-manifest/1',
+        'experiment': 'E6',
+        'prereg': 'evals/prereg/E6.md',
+        'repeats': repeats,
+        'fixed': {**fixed, 'cards': 'none', 'style_packs': 'none', 'entry': 'evals/variants/no-pack/SKILL.md'},
+        'host': {
+            'command': host_command,
+            'timeout_s': timeout_s,
+            'env': {},
+            'setup': [
+                'python3',
+                str(Path(__file__).resolve()),
+                'setup',
+                '{manifest_dir}/manifest.json',
+                '{task}',
+                '{workdir}',
+                '{run_dir}',
+                '{prompt_file}',
+            ],
+        },
+        'arms': [
+            {
+                'id': 'B1-A',
+                'env': {
+                    'EDITING_SKILL_VARIANT': 'no-pack',
+                    'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown',
+                    'EDITING_SKILL_HIDE_TOOLS': HIDDEN,
+                },
+            }
+        ],
+        'tasks': tasks,
+    }
     path = out / 'manifest.json'
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     harness.load_manifest(path)  # the harness accepts it
@@ -130,16 +181,35 @@ def setup_run(manifest_path, task_id, workdir, run_dir, prompt_file, tools=None)
             stale.unlink()
     scratch = run_dir / 'b1a-setup'
     scratch.mkdir()
-    work_ops.work_version({'operation': 'work-version', 'action': 'init', 'store': str(store), 'work_id': head['work_id'],
-                           'document': document, 'author': 'agent',
-                           'message': 'E6 B1-A 本次运行的作品副本（素材指向运行目录）'}, scratch, tools or runtime.Tools())
+    work_ops.work_version(
+        {
+            'operation': 'work-version',
+            'action': 'init',
+            'store': str(store),
+            'work_id': head['work_id'],
+            'document': document,
+            'author': 'agent',
+            'message': 'E6 B1-A 本次运行的作品副本（素材指向运行目录）',
+        },
+        scratch,
+        tools or runtime.Tools(),
+    )
     shutil.rmtree(scratch)
     new = write_channel._read(store)
     prompt = Path(prompt_file).read_text(encoding='utf-8')
     Path(prompt_file).write_text(prompt.replace(head['version'][:12], new['version'][:12]), encoding='utf-8')
-    binding = {'schema': 'e6-b1a-run/1', 'task': task_id, 'work_id': new['work_id'], 'prepared_version': head['version'],
-               'version': new['version'], 'document_sha256': new['document_sha256'], 'relocated': sorted(set(moved))}
-    (run_dir / 'work-binding.json').write_text(json.dumps(binding, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    binding = {
+        'schema': 'e6-b1a-run/1',
+        'task': task_id,
+        'work_id': new['work_id'],
+        'prepared_version': head['version'],
+        'version': new['version'],
+        'document_sha256': new['document_sha256'],
+        'relocated': sorted(set(moved)),
+    }
+    (run_dir / 'work-binding.json').write_text(
+        json.dumps(binding, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
+    )
     return binding
 
 
@@ -157,7 +227,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     materials = json.loads(Path(args.materials).read_text(encoding='utf-8'))
     manifest = build(materials, args.out, json.loads(args.host_command), json.loads(args.fixed), args.repeats)
-    print(json.dumps({'status': 'OK', 'tasks': len(manifest['tasks']), 'manifest': str(Path(args.out) / 'manifest.json')}))
+    print(
+        json.dumps({'status': 'OK', 'tasks': len(manifest['tasks']), 'manifest': str(Path(args.out) / 'manifest.json')})
+    )
     return 0
 
 

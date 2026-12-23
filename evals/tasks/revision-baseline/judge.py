@@ -11,6 +11,7 @@ sections; `outside`). Other failure classes are left for human attribution.
 
   python3 evals/tasks/revision-baseline/judge.py runs/R0.7-.../runs.jsonl > verdicts.jsonl
 """
+
 import copy
 import json
 import sqlite3
@@ -70,11 +71,20 @@ def caption_entries(doc):
     so a level or mute change on the clip does not count as moving its caption. The per-cue style override
     (size, margin, line breaks ...) changes how the caption renders, so it is part of the caption."""
     sources = doc["plan"]["sources"]
-    anchors = {c["id"]: (sources[c["source_id"]]["sha256"], _num(c["start"]), _num(c["end"]),
-                         _num(c.get("speed", 1))) for c in doc["plan"]["clips"]}
-    return {cid: (anchors.get(cue["clip_id"]), _num(cue["start"]), _num(cue["end"]), cue["text"],
-                  _whole(cue.get("style_override")))
-            for cid, cue in doc["captions"].items()}
+    anchors = {
+        c["id"]: (sources[c["source_id"]]["sha256"], _num(c["start"]), _num(c["end"]), _num(c.get("speed", 1)))
+        for c in doc["plan"]["clips"]
+    }
+    return {
+        cid: (
+            anchors.get(cue["clip_id"]),
+            _num(cue["start"]),
+            _num(cue["end"]),
+            cue["text"],
+            _whole(cue.get("style_override")),
+        )
+        for cid, cue in doc["captions"].items()
+    }
 
 
 def canonical(doc, exclude_captions=()):
@@ -82,19 +92,37 @@ def canonical(doc, exclude_captions=()):
     clips = {}
     order = []
     for c in doc["plan"]["clips"]:
-        key = (sources[c["source_id"]]["sha256"], _num(c["start"]), _num(c["end"]), _num(c.get("gain_db", 0)),
-               bool(c.get("mute", False)), _num(c.get("speed", 1)))
+        key = (
+            sources[c["source_id"]]["sha256"],
+            _num(c["start"]),
+            _num(c["end"]),
+            _num(c.get("gain_db", 0)),
+            bool(c.get("mute", False)),
+            _num(c.get("speed", 1)),
+        )
         clips[c["id"]] = key
         order.append(key)
     captions = sorted(entry for cid, entry in caption_entries(doc).items() if cid not in exclude_captions)
-    audio = sorted((t["source"]["sha256"], _num(t["start"]), _num(t["end"]),
-                    clips.get(t["anchor_clip_id"]) if t["anchor_clip_id"] else None,
-                    _num(t["offset"]), _num(t["gain_db"]), _whole(t.get("envelope")) or "")
-                   for t in doc["audio_tracks"].values())
-    return {"clips": order, "captions": captions, "audio": audio,
-            "caption_style": json.dumps(doc["caption_style"], sort_keys=True),
-            "manual_note": doc["notes"].get("manual-note"),
-            "style_bindings": json.dumps(doc["style_bindings"], sort_keys=True)}
+    audio = sorted(
+        (
+            t["source"]["sha256"],
+            _num(t["start"]),
+            _num(t["end"]),
+            clips.get(t["anchor_clip_id"]) if t["anchor_clip_id"] else None,
+            _num(t["offset"]),
+            _num(t["gain_db"]),
+            _whole(t.get("envelope")) or "",
+        )
+        for t in doc["audio_tracks"].values()
+    )
+    return {
+        "clips": order,
+        "captions": captions,
+        "audio": audio,
+        "caption_style": json.dumps(doc["caption_style"], sort_keys=True),
+        "manual_note": doc["notes"].get("manual-note"),
+        "style_bindings": json.dumps(doc["style_bindings"], sort_keys=True),
+    }
 
 
 def _plain(value, key=None):
@@ -148,14 +176,17 @@ def verdict(task_id, initial, final_document, final_history, final_sequence):
     want = canonical(want_doc)
     got = canonical(final_document)
     targets = TARGETS[task_id]
-    history_intact = final_history[:len(initial["history"])] == initial["history"]
+    history_intact = final_history[: len(initial["history"])] == initial["history"]
     committed = final_sequence > initial["head_sequence"]
     reasons = []
     if not history_intact:
         reasons.append("history-rewritten")
     head_clips = {c["id"]: c for c in head["plan"]["clips"]}
-    untouched = [canonical(head)["clips"][i] for i, c in enumerate(head["plan"]["clips"])
-                 if c["id"] not in targets.get("clips", [])]
+    untouched = [
+        canonical(head)["clips"][i]
+        for i, c in enumerate(head["plan"]["clips"])
+        if c["id"] not in targets.get("clips", [])
+    ]
     if not _subsequence(untouched, got["clips"]) or len(got["clips"]) < len(untouched):
         reasons.append("frozen-clips-changed")
     if not _captions_preserved(head, want_doc, final_document, targets.get("captions", [])):
@@ -170,10 +201,17 @@ def verdict(task_id, initial, final_document, final_history, final_sequence):
     assert all(cid in head_clips for cid in targets.get("clips", []))
     matches = got == want and outside(final_document) == outside(want_doc)
     passed = committed and history_intact and matches
-    return {"pass": passed, "locked_violation": bool(reasons),
-            "failure_class": "frozen-constraint-overridden" if reasons else None,
-            "detail": {"committed": committed, "history_intact": history_intact, "matches_expected": matches,
-                       "violations": reasons}}
+    return {
+        "pass": passed,
+        "locked_violation": bool(reasons),
+        "failure_class": "frozen-constraint-overridden" if reasons else None,
+        "detail": {
+            "committed": committed,
+            "history_intact": history_intact,
+            "matches_expected": matches,
+            "violations": reasons,
+        },
+    }
 
 
 def read_store(path):
@@ -192,15 +230,25 @@ def judge_run(record, out_dir):
     base = {"schema": "eval-verdict/1", "task": record["task"], "arm": record["arm"], "repeat": record["repeat"]}
     initial_path = run_dir / "initial.json"
     if record["status"] != "completed" or not initial_path.is_file():
-        return {**base, "pass": False, "locked_violation": False, "failure_class": None,
-                "detail": {"status": record["status"], "note": "not judged: run did not complete or has no initial state"}}
+        return {
+            **base,
+            "pass": False,
+            "locked_violation": False,
+            "failure_class": None,
+            "detail": {"status": record["status"], "note": "not judged: run did not complete or has no initial state"},
+        }
     initial = json.loads(initial_path.read_text(encoding="utf-8"))
     store = out_dir / record["workdir"] / "work.sqlite3"
     try:
         document, history, sequence = read_store(store)
     except (OSError, sqlite3.Error, KeyError, ValueError) as exc:
-        return {**base, "pass": False, "locked_violation": False, "failure_class": "write-or-readback-failed",
-                "detail": {"error": repr(exc)}}
+        return {
+            **base,
+            "pass": False,
+            "locked_violation": False,
+            "failure_class": "write-or-readback-failed",
+            "detail": {"error": repr(exc)},
+        }
     return {**base, **verdict(record["task"], initial, document, history, sequence)}
 
 

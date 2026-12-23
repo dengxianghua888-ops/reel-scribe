@@ -13,6 +13,7 @@ covers E6 only (evals/resources.md §三).
   python3 evals/e7/clips.py --lock evals/materials/materials.lock.json --cache ~/eval-media \
       --out ~/eval-media/e7-clips --seconds 12 --per-material 2 --config-out ~/eval-media/e7-clean.json
 """
+
 import argparse
 import hashlib
 import json
@@ -23,18 +24,52 @@ import sys
 
 
 def duration(path):
-    out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(path)],
-                         capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        ['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     return float(out.strip())
 
 
-CUT_SETTINGS = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '25', '-c:a', 'aac', '-ar', '48000', '-ac', '2',
-                '-movflags', '+faststart']
+CUT_SETTINGS = [
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-r',
+    '25',
+    '-c:a',
+    'aac',
+    '-ar',
+    '48000',
+    '-ac',
+    '2',
+    '-movflags',
+    '+faststart',
+]
 
 
 def cut(source, start, seconds, out):
-    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', f'{start:.3f}', '-i', str(source), '-t', f'{seconds:.3f}',
-                    *CUT_SETTINGS, str(out)], check=True)
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-nostdin',
+            '-v',
+            'error',
+            '-y',
+            '-ss',
+            f'{start:.3f}',
+            '-i',
+            str(source),
+            '-t',
+            f'{seconds:.3f}',
+            *CUT_SETTINGS,
+            str(out),
+        ],
+        check=True,
+    )
     return out
 
 
@@ -57,12 +92,49 @@ def _cached(target, made_from):
 
 def _frames(path, times):
     import numpy as np
-    probe = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height',
-                                       '-of', 'json', str(path)], capture_output=True, text=True, check=True).stdout)
+
+    probe = json.loads(
+        subprocess.run(
+            [
+                'ffprobe',
+                '-v',
+                'error',
+                '-select_streams',
+                'v:0',
+                '-show_entries',
+                'stream=width,height',
+                '-of',
+                'json',
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
     width, height = probe['streams'][0]['width'], probe['streams'][0]['height']
     for t in times:
-        raw = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-ss', f'{t:.3f}', '-i', str(path), '-frames:v', '1',
-                              '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True, check=True).stdout
+        raw = subprocess.run(
+            [
+                'ffmpeg',
+                '-nostdin',
+                '-v',
+                'error',
+                '-ss',
+                f'{t:.3f}',
+                '-i',
+                str(path),
+                '-frames:v',
+                '1',
+                '-f',
+                'rawvideo',
+                '-pix_fmt',
+                'gray',
+                '-',
+            ],
+            capture_output=True,
+            check=True,
+        ).stdout
         if len(raw) == width * height:
             yield width, height, np.frombuffer(raw, dtype='uint8').reshape(height, width)
 
@@ -110,7 +182,12 @@ def build(lock, cache, out, seconds=12.0, per_material=2):
             target = out / f'{entry["id"]}-{k:02d}.mp4'
             # A clip is reused only when it came from the same source bytes, window and encoder settings; a rerun
             # with another --seconds or a re-fetched segment cuts it again rather than describe other footage.
-            made_from = {'source_sha256': source_sha256, 'start_s': k * seconds, 'seconds': seconds, 'settings': CUT_SETTINGS}
+            made_from = {
+                'source_sha256': source_sha256,
+                'start_s': k * seconds,
+                'seconds': seconds,
+                'settings': CUT_SETTINGS,
+            }
             if not _cached(target, made_from):
                 stamp = target.with_name(target.name + '.cut.json')
                 stamp.unlink(missing_ok=True)
@@ -138,9 +215,15 @@ def main(argv=None):
     lock = json.loads(Path(args.lock).read_text(encoding='utf-8'))
     clips, no_face = build(lock, args.cache, args.out, args.seconds, args.per_material)
     config = {'schema': 'e7-build/1', 'seed': 7, 'e6_arms': [], 'clean_clips': clips, 'content': []}
-    Path(args.config_out).expanduser().write_text(json.dumps(config, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-    print(json.dumps({'status': 'OK', 'clips': len(clips), 'with_face_box': len(clips) - len(no_face), 'no_face': no_face},
-                     ensure_ascii=False))
+    Path(args.config_out).expanduser().write_text(
+        json.dumps(config, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
+    )
+    print(
+        json.dumps(
+            {'status': 'OK', 'clips': len(clips), 'with_face_box': len(clips) - len(no_face), 'no_face': no_face},
+            ensure_ascii=False,
+        )
+    )
     return 0
 
 

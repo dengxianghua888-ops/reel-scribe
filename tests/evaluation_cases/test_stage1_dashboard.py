@@ -1,4 +1,5 @@
 """R1.15: the stage-1 dashboard reads facts and receipts, and says NOT_RECORDED for what is missing."""
+
 import importlib.util
 import json
 from pathlib import Path
@@ -27,29 +28,55 @@ def test_ledgers_and_run_logs_are_counted(tmp_path):
     folder = tmp_path / 'w' / 'work.sqlite3.channel'
     folder.mkdir(parents=True)
     db = sqlite3.connect(folder / 'ledger.sqlite3')
-    db.execute('CREATE TABLE edits(edit_id TEXT PRIMARY KEY, intent_digest TEXT, intent TEXT, state TEXT, proposal TEXT, '
-               'receipt TEXT, updated_at REAL)')
-    rows = [('e1', 'committed', {'op': 'set_clip'}, {'readback': {'status': 'verified'}}),
-            ('e2', 'committed', {'op': 'add_component'}, {'readback': {'status': 'contradiction'}}),
-            ('e3', 'rejected', {'op': 'remove'}, {'rejection': {'code': 'FROZEN_TARGET_CHANGED'}})]
+    db.execute(
+        'CREATE TABLE edits(edit_id TEXT PRIMARY KEY, intent_digest TEXT, intent TEXT, state TEXT, proposal TEXT, '
+        'receipt TEXT, updated_at REAL)'
+    )
+    rows = [
+        ('e1', 'committed', {'op': 'set_clip'}, {'readback': {'status': 'verified'}}),
+        ('e2', 'committed', {'op': 'add_component'}, {'readback': {'status': 'contradiction'}}),
+        ('e3', 'rejected', {'op': 'remove'}, {'rejection': {'code': 'FROZEN_TARGET_CHANGED'}}),
+    ]
     for edit_id, state, intent, receipt in rows:
-        db.execute('INSERT INTO edits VALUES(?,?,?,?,?,?,?)', (edit_id, 'x', json.dumps(intent), state, None, json.dumps(receipt), 0))
+        db.execute(
+            'INSERT INTO edits VALUES(?,?,?,?,?,?,?)',
+            (edit_id, 'x', json.dumps(intent), state, None, json.dumps(receipt), 0),
+        )
     db.commit()
     db.close()
     runs = tmp_path / 'runs'
     runs.mkdir()
-    (runs / 'runs.jsonl').write_text('\n'.join(json.dumps(r) for r in (
-        # the fields evals/harness/run.py parse_usage writes: input and output, never a total
-        {'experiment': 'E2', 'status': 'completed', 'usage': {'input_tokens': 800, 'output_tokens': 200}},
-        {'experiment': 'E2', 'status': 'completed', 'usage': {'input_tokens': 500, 'output_tokens': 'NOT_RECORDED'}},
-        {'experiment': 'E2', 'status': 'timeout', 'usage': {'input_tokens': 'NOT_RECORDED', 'output_tokens': 'NOT_RECORDED'}})) + '\n',
-        encoding='utf-8')
+    (runs / 'runs.jsonl').write_text(
+        '\n'.join(
+            json.dumps(r)
+            for r in (
+                # the fields evals/harness/run.py parse_usage writes: input and output, never a total
+                {'experiment': 'E2', 'status': 'completed', 'usage': {'input_tokens': 800, 'output_tokens': 200}},
+                {
+                    'experiment': 'E2',
+                    'status': 'completed',
+                    'usage': {'input_tokens': 500, 'output_tokens': 'NOT_RECORDED'},
+                },
+                {
+                    'experiment': 'E2',
+                    'status': 'timeout',
+                    'usage': {'input_tokens': 'NOT_RECORDED', 'output_tokens': 'NOT_RECORDED'},
+                },
+            )
+        )
+        + '\n',
+        encoding='utf-8',
+    )
     data = dashboard.collect([tmp_path / 'w'], [runs], generated='2026-12-02')
     ledger = data['interface']['ledgers']
     assert ledger['edits'] == {'committed': 2, 'rejected': 1} and ledger['rejection_rate'] == round(1 / 3, 4)
     assert ledger['contradiction_rate'] == 0.5 and ledger['rejection_codes'] == {'FROZEN_TARGET_CHANGED': 1}
-    assert data['interface']['runs'] == {'attempts': 3, 'status': {'completed': 2, 'timeout': 1}, 'tokens_recorded': 1,
-                                         'tokens_mean': 1000}
+    assert data['interface']['runs'] == {
+        'attempts': 3,
+        'status': {'completed': 2, 'timeout': 1},
+        'tokens_recorded': 1,
+        'tokens_mean': 1000,
+    }
     assert data['experiments']['E2']['state'] == 'running'
 
 

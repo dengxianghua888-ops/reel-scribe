@@ -1,4 +1,5 @@
 """R1.16: relocated copies count against the repository file they copy; the comparison reports drops."""
+
 import json
 import os
 from pathlib import Path
@@ -20,17 +21,24 @@ def test_copies_fold_onto_the_repository_file_only_when_identical(tmp_path):
     modified.parent.mkdir(parents=True)
     modified.write_bytes((ROOT / runtime).read_bytes() + b'\n# changed\n')
     deleted = tmp_path / 'gone' / 'scripts' / 'install_doctor.py'
-    folded, counts = coverage_baseline.fold({
-        str(ROOT / runtime): [1, 2],
-        str(verified): [3],
-        str(modified): [4],
-        str(deleted): [5],
-        str(ROOT / 'tests' / 'packaging' / 'test_counts.py'): [1],
-        str(tmp_path / 'elsewhere' / 'unrelated.py'): [1],
-    })
+    folded, counts = coverage_baseline.fold(
+        {
+            str(ROOT / runtime): [1, 2],
+            str(verified): [3],
+            str(modified): [4],
+            str(deleted): [5],
+            str(ROOT / 'tests' / 'packaging' / 'test_counts.py'): [1],
+            str(tmp_path / 'elsewhere' / 'unrelated.py'): [1],
+        }
+    )
     assert folded == {runtime: {1, 2, 3}, 'scripts/install_doctor.py': {5}}
-    assert counts == {'repository': 1, 'copies_verified': 1, 'copies_deleted_unverified': 1,
-                      'copies_modified_skipped': 1, 'other_files': 2}
+    assert counts == {
+        'repository': 1,
+        'copies_verified': 1,
+        'copies_deleted_unverified': 1,
+        'copies_modified_skipped': 1,
+        'other_files': 2,
+    }
 
 
 def test_measured_files_cover_the_four_source_directories_without_tests():
@@ -51,7 +59,8 @@ def test_compare_lists_drops_and_only_strict_mode_fails_on_stage_1(tmp_path):
     result = coverage_baseline.compare(current, baseline)
     assert result['drops'] == [
         {'module': 'runtime/asr_ops.py', 'baseline': 63.0, 'now': 50.0, 'stage_1': False},
-        {'module': 'runtime/write_channel.py', 'baseline': 88.0, 'now': 87.9, 'stage_1': True}]
+        {'module': 'runtime/write_channel.py', 'baseline': 88.0, 'now': 87.9, 'stage_1': True},
+    ]
     assert result['new_modules'] == ['runtime/new_ops.py']
     paths = []
     for name, data in (('current', current), ('baseline', baseline)):
@@ -62,13 +71,22 @@ def test_compare_lists_drops_and_only_strict_mode_fails_on_stage_1(tmp_path):
 
 
 def test_adopt_reads_the_record_from_a_ci_job_log(tmp_path):
-    record = {'schema': coverage_baseline.SCHEMA, 'commit': 'abc', 'pytest_exit_code': 0,
-              'totals': {'all': {'statements': 2, 'missing': 1, 'percent': 50.0}}, 'modules': {}}
+    record = {
+        'schema': coverage_baseline.SCHEMA,
+        'commit': 'abc',
+        'pytest_exit_code': 0,
+        'totals': {'all': {'statements': 2, 'missing': 1, 'percent': 50.0}},
+        'modules': {},
+    }
     body = json.dumps(record, indent=1).splitlines()
-    log = '\n'.join(['2026-12-08T14:25:06.8390676Z {"drops": []}',
-                     '2026-12-08T14:25:06.8400000Z ##[group]coverage.json',
-                     *(f'2026-12-08T14:25:06.84{i:05d}Z {line}' for i, line in enumerate(body)),
-                     '2026-12-08T14:25:06.8500000Z ##[endgroup]'])
+    log = '\n'.join(
+        [
+            '2026-12-08T14:25:06.8390676Z {"drops": []}',
+            '2026-12-08T14:25:06.8400000Z ##[group]coverage.json',
+            *(f'2026-12-08T14:25:06.84{i:05d}Z {line}' for i, line in enumerate(body)),
+            '2026-12-08T14:25:06.8500000Z ##[endgroup]',
+        ]
+    )
     (tmp_path / 'job.log').write_text(log, encoding='utf-8')
     target = tmp_path / 'baseline.json'
     assert coverage_baseline.main(['adopt', str(tmp_path / 'job.log'), '--baseline', str(target)]) == 0
@@ -101,7 +119,9 @@ def test_isolated_children_and_relocated_copies_are_measured(tmp_path):
         '    copy.mkdir(parents=True)\n'
         '    shutil.copy(ROOT / "scripts" / "check_counts.py", copy)\n'
         '    subprocess.run([sys.executable, "-I", str(copy / "check_counts.py")], env={"PATH": "/usr/bin:/bin"},\n'
-        '                   cwd=ROOT, check=False, capture_output=True)\n', encoding='utf-8')
+        '                   cwd=ROOT, check=False, capture_output=True)\n',
+        encoding='utf-8',
+    )
     out = tmp_path / 'out'
     assert coverage_baseline.main(['run', '--out', str(out), '--', '-q', '-p', 'no:cacheprovider', str(probe)]) == 0
     result = json.loads((out / 'coverage.json').read_text(encoding='utf-8'))

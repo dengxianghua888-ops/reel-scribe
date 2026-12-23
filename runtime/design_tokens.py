@@ -15,6 +15,7 @@ the resolved tokens for one canvas:
 
 Resolution is deterministic and fails with a named reason, never with a guessed default.
 """
+
 import copy
 import hashlib
 import json
@@ -46,7 +47,9 @@ def load_design_system(design_id, root=ROOT):
         raise TokenError('DESIGN_SYSTEM_UNKNOWN: ' + match.group(1))
     facet = json.loads(path.read_text(encoding='utf-8'))
     if match.group(2) and facet.get('version') != match.group(2):
-        raise TokenError(f'DESIGN_SYSTEM_VERSION: {match.group(1)} is {facet.get("version")}, pack asks {match.group(2)}')
+        raise TokenError(
+            f'DESIGN_SYSTEM_VERSION: {match.group(1)} is {facet.get("version")}, pack asks {match.group(2)}'
+        )
     return facet
 
 
@@ -91,8 +94,12 @@ def resolve(facet, width, height):
     for level, spec in body['typography']['levels'].items():
         if spec['family'] not in fonts:
             raise TokenError(f'TYPE_LEVEL_FAMILY_UNKNOWN: {level} -> {spec["family"]}')
-        levels[level] = {'font_id': fonts[spec['family']], 'family': spec['family'],
-                         'px': max(1, math.ceil(spec['min_px'] * scale)), 'weight': spec.get('weight', 400)}
+        levels[level] = {
+            'font_id': fonts[spec['family']],
+            'family': spec['family'],
+            'px': max(1, math.ceil(spec['min_px'] * scale)),
+            'weight': spec.get('weight', 400),
+        }
     absent = [lv for lv in LEVELS if lv not in levels]
     if absent:
         raise TokenError('TYPE_LEVEL_MISSING: ' + ', '.join(absent))
@@ -109,20 +116,39 @@ def resolve(facet, width, height):
     motion = body['motion']
     tokens = {
         'schema': 'design-tokens/1',
-        'design_system': {'id': facet['id'], 'version': facet['version'],
-                          'sha256': hashlib.sha256(json.dumps(facet, ensure_ascii=False, sort_keys=True,
-                                                              separators=(',', ':')).encode('utf-8')).hexdigest()},
+        'design_system': {
+            'id': facet['id'],
+            'version': facet['version'],
+            'sha256': hashlib.sha256(
+                json.dumps(facet, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
+            ).hexdigest(),
+        },
         'canvas': {'width': width, 'height': height, 'aspect': aspect},
-        'scale': float(scale), 'colors': colors, 'area_limits': limits, 'type': levels, 'fonts': fonts, 'slots': slots,
-        'motion': {'enter_s': motion['enter_ms'] / 1000, 'exit_s': motion['exit_ms'] / 1000, 'easing': motion['easing'],
-                   'allowed': list(motion.get('allowed', [])), 'max_hold_s': motion.get('max_hold_ms', 0) / 1000},
+        'scale': float(scale),
+        'colors': colors,
+        'area_limits': limits,
+        'type': levels,
+        'fonts': fonts,
+        'slots': slots,
+        'motion': {
+            'enter_s': motion['enter_ms'] / 1000,
+            'exit_s': motion['exit_ms'] / 1000,
+            'easing': motion['easing'],
+            'allowed': list(motion.get('allowed', [])),
+            'max_hold_s': motion.get('max_hold_ms', 0) / 1000,
+        },
         'cjk': copy.deepcopy(body['typography'].get('cjk', {})),
         'texture': copy.deepcopy(body.get('texture', {})),
-        'dos': list(body.get('dos', [])), 'donts': list(body.get('donts', [])),
+        'dos': list(body.get('dos', [])),
+        'donts': list(body.get('donts', [])),
     }
     css = [f'--{role}: {value};' for role, value in sorted(colors.items())]
-    css += [f'--{level}-size: {spec["px"]}px; --{level}-weight: {spec["weight"]}; --{level}-font: "{spec["font_id"]}-{spec["weight"]}";'
-            for level, spec in sorted(levels.items())]
-    css += [f'--enter: {tokens["motion"]["enter_s"]}s; --exit: {tokens["motion"]["exit_s"]}s; --easing: {motion["easing"]};']
+    css += [
+        f'--{level}-size: {spec["px"]}px; --{level}-weight: {spec["weight"]}; --{level}-font: "{spec["font_id"]}-{spec["weight"]}";'
+        for level, spec in sorted(levels.items())
+    ]
+    css += [
+        f'--enter: {tokens["motion"]["enter_s"]}s; --exit: {tokens["motion"]["exit_s"]}s; --easing: {motion["easing"]};'
+    ]
     tokens['css'] = ':root { ' + ' '.join(css) + ' }'
     return tokens

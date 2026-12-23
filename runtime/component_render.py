@@ -11,6 +11,7 @@ typed property table. Rendering one:
      textContent only, so prop text can never become markup;
   5. render offline through runtime/html_render.py, which enforces the component rules.
 """
+
 import hashlib
 import json
 import re
@@ -19,7 +20,17 @@ from pathlib import Path
 from design_tokens import ROOT, TokenError, load_design_system, resolve
 import html_render
 
-PLACEHOLDERS = ('WIDTH', 'HEIGHT', 'DURATION', 'CANVAS_BG', 'FONT_FACES', 'TOKENS_CSS', 'SLOT_CSS', 'PROPS_JSON', 'TIMING_JSON')
+PLACEHOLDERS = (
+    'WIDTH',
+    'HEIGHT',
+    'DURATION',
+    'CANVAS_BG',
+    'FONT_FACES',
+    'TOKENS_CSS',
+    'SLOT_CSS',
+    'PROPS_JSON',
+    'TIMING_JSON',
+)
 ALWAYS_GLYPHS = '0123456789.,:%-+/ ×·…—，。、；：？！（）“”'
 
 
@@ -43,8 +54,12 @@ def load_component(component_id, root=ROOT):
 
 
 def _type_ok(kind, value):
-    return {'string': isinstance(value, str), 'integer': type(value) is int, 'boolean': type(value) is bool,
-            'number': type(value) in (int, float)}.get(kind, False)
+    return {
+        'string': isinstance(value, str),
+        'integer': type(value) is int,
+        'boolean': type(value) is bool,
+        'number': type(value) in (int, float),
+    }.get(kind, False)
 
 
 def check_props(spec, props):
@@ -149,11 +164,24 @@ def bind_fonts(tokens, glyphs, folder, root=ROOT):
         name = f'{font_id}-{weight}.otf'
         out = Path(folder) / 'fonts' / name
         font.save(str(out))
-        css.append(f'@font-face {{ font-family: "{font_id}-{weight}"; src: url("fonts/{name}"); font-weight: {weight}; }}')
-        records.append({'font_id': font_id, 'weight': weight, 'file_weight': int(nearest), 'license': entry['license'],
-                        'source': {'path': str(source), 'sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
-                                   'face': entry['face_name']},
-                        'subset_sha256': hashlib.sha256(out.read_bytes()).hexdigest(), 'glyphs': len(set(glyphs))})
+        css.append(
+            f'@font-face {{ font-family: "{font_id}-{weight}"; src: url("fonts/{name}"); font-weight: {weight}; }}'
+        )
+        records.append(
+            {
+                'font_id': font_id,
+                'weight': weight,
+                'file_weight': int(nearest),
+                'license': entry['license'],
+                'source': {
+                    'path': str(source),
+                    'sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
+                    'face': entry['face_name'],
+                },
+                'subset_sha256': hashlib.sha256(out.read_bytes()).hexdigest(),
+                'glyphs': len(set(glyphs)),
+            }
+        )
     return '\n'.join(css), records
 
 
@@ -161,8 +189,19 @@ def _json_for_script(value):
     return json.dumps(value, ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
 
 
-def build(component_id, props, design_system, width, height, slot, duration_s, folder, canvas_bg='#000000',
-          fonts=True, root=ROOT):
+def build(
+    component_id,
+    props,
+    design_system,
+    width,
+    height,
+    slot,
+    duration_s,
+    folder,
+    canvas_bg='#000000',
+    fonts=True,
+    root=ROOT,
+):
     """Write a renderable project into folder. Returns a manifest of everything that went in.
     fonts=False writes empty font placeholders, for rule checks where fontTools is not installed."""
     facet, template = load_component(component_id, root)
@@ -171,13 +210,16 @@ def build(component_id, props, design_system, width, height, slot, duration_s, f
     if problems:
         raise ComponentError('PROPS_INVALID: ' + '; '.join(problems))
     try:
-        tokens = resolve(load_design_system(design_system, root) if isinstance(design_system, str) else design_system,
-                         width, height)
+        tokens = resolve(
+            load_design_system(design_system, root) if isinstance(design_system, str) else design_system, width, height
+        )
     except TokenError as exc:
         raise ComponentError(str(exc)) from exc
     if body.get('motion') and tokens['motion']['allowed'] and body['motion'] not in tokens['motion']['allowed']:
-        raise ComponentError(f'MOTION_NOT_ALLOWED: {body["motion"]}; {tokens["design_system"]["id"]} allows '
-                             f'{tokens["motion"]["allowed"]}')
+        raise ComponentError(
+            f'MOTION_NOT_ALLOWED: {body["motion"]}; {tokens["design_system"]["id"]} allows '
+            f'{tokens["motion"]["allowed"]}'
+        )
     allowed = [s for s in body['placement']['slots'] if s in tokens['slots']]
     if slot not in allowed:
         raise ComponentError(f'SLOT_NOT_ALLOWED: {slot}; this component and design system allow {allowed}')
@@ -186,7 +228,9 @@ def build(component_id, props, design_system, width, height, slot, duration_s, f
     if hold * 1000 < timing.get('min_hold_ms', 0):
         raise ComponentError(f'DURATION_TOO_SHORT: hold {hold:.2f} s, component needs {timing["min_hold_ms"] / 1000} s')
     if tokens['motion']['max_hold_s'] and hold > tokens['motion']['max_hold_s']:
-        raise ComponentError(f'DURATION_TOO_LONG: hold {hold:.2f} s, design system allows {tokens["motion"]["max_hold_s"]} s')
+        raise ComponentError(
+            f'DURATION_TOO_LONG: hold {hold:.2f} s, design system allows {tokens["motion"]["max_hold_s"]} s'
+        )
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     glyphs = ''.join(sorted(set(''.join(_strings(filled)) + ALWAYS_GLYPHS)))
@@ -197,17 +241,32 @@ def build(component_id, props, design_system, width, height, slot, duration_s, f
         wanted = sorted({(spec['font_id'], spec['weight']) for spec in tokens['type'].values()})
         for font_id, weight in wanted:
             (folder / 'fonts' / f'{font_id}-{weight}.otf').write_bytes(b'')
-        font_css = '\n'.join(f'@font-face {{ font-family: "{f}-{w}"; src: url("fonts/{f}-{w}.otf"); font-weight: {w}; }}'
-                             for f, w in wanted)
+        font_css = '\n'.join(
+            f'@font-face {{ font-family: "{f}-{w}"; src: url("fonts/{f}-{w}.otf"); font-weight: {w}; }}'
+            for f, w in wanted
+        )
         font_records = []
     x, y, w, h = tokens['slots'][slot]
-    values = {'WIDTH': str(width), 'HEIGHT': str(height), 'DURATION': f'{duration_s:g}', 'CANVAS_BG': canvas_bg,
-              'FONT_FACES': font_css, 'TOKENS_CSS': tokens['css'],
-              'SLOT_CSS': f'left: {x}px; top: {y}px; width: {w}px; height: {h}px;',
-              'PROPS_JSON': _json_for_script(filled),
-              'TIMING_JSON': _json_for_script({'duration_s': duration_s, 'enter_s': tokens['motion']['enter_s'],
-                                               'exit_s': tokens['motion']['exit_s'], 'lead_s': timing.get('lead_ms', 0) / 1000,
-                                               'cjk': tokens['cjk'], 'slot': [x, y, w, h]})}
+    values = {
+        'WIDTH': str(width),
+        'HEIGHT': str(height),
+        'DURATION': f'{duration_s:g}',
+        'CANVAS_BG': canvas_bg,
+        'FONT_FACES': font_css,
+        'TOKENS_CSS': tokens['css'],
+        'SLOT_CSS': f'left: {x}px; top: {y}px; width: {w}px; height: {h}px;',
+        'PROPS_JSON': _json_for_script(filled),
+        'TIMING_JSON': _json_for_script(
+            {
+                'duration_s': duration_s,
+                'enter_s': tokens['motion']['enter_s'],
+                'exit_s': tokens['motion']['exit_s'],
+                'lead_s': timing.get('lead_ms', 0) / 1000,
+                'cjk': tokens['cjk'],
+                'slot': [x, y, w, h],
+            }
+        ),
+    }
     html = template.read_text(encoding='utf-8')
     for key in PLACEHOLDERS:
         html = html.replace('{{' + key + '}}', values[key])
@@ -215,19 +274,50 @@ def build(component_id, props, design_system, width, height, slot, duration_s, f
     if left:
         raise ComponentError('TEMPLATE_PLACEHOLDER_UNKNOWN: ' + ', '.join(sorted(set(left))))
     (folder / 'index.html').write_text(html, encoding='utf-8')
-    return {'schema': 'component-render/1', 'component': {'id': facet['id'], 'version': facet['version']},
-            'props': filled, 'props_sha256': hashlib.sha256(_json_for_script(filled).encode('utf-8')).hexdigest(),
-            'design_tokens': {k: tokens[k] for k in ('design_system', 'canvas')}, 'slot': {'name': slot, 'rect': [x, y, w, h]},
-            'duration_s': duration_s, 'fonts': font_records}
+    return {
+        'schema': 'component-render/1',
+        'component': {'id': facet['id'], 'version': facet['version']},
+        'props': filled,
+        'props_sha256': hashlib.sha256(_json_for_script(filled).encode('utf-8')).hexdigest(),
+        'design_tokens': {k: tokens[k] for k in ('design_system', 'canvas')},
+        'slot': {'name': slot, 'rect': [x, y, w, h]},
+        'duration_s': duration_s,
+        'fonts': font_records,
+    }
 
 
-def render(component_id, props, design_system, width, height, fps, slot, duration_s, output, tools, workdir,
-           canvas_bg='#000000', root=ROOT, alpha=False):
+def render(
+    component_id,
+    props,
+    design_system,
+    width,
+    height,
+    fps,
+    slot,
+    duration_s,
+    output,
+    tools,
+    workdir,
+    canvas_bg='#000000',
+    root=ROOT,
+    alpha=False,
+):
     """Build into workdir and render offline to output. Returns the build manifest plus the render identity.
 
     alpha=True renders a transparent canvas to MOV (ProRes 4444): a layer for visual-layer-render
     that covers the whole frame, transparent outside the component."""
-    manifest = build(component_id, props, design_system, width, height, slot, duration_s, workdir,
-                     'transparent' if alpha else canvas_bg, True, root)
+    manifest = build(
+        component_id,
+        props,
+        design_system,
+        width,
+        height,
+        slot,
+        duration_s,
+        workdir,
+        'transparent' if alpha else canvas_bg,
+        True,
+        root,
+    )
     rendered = html_render.render(workdir, output, fps, tools, container='mov' if alpha else 'mp4')
     return {**manifest, 'fps': fps, **rendered}
