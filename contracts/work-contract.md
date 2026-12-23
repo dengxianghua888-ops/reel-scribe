@@ -8,7 +8,7 @@
 schema: work-document/1
 plan: ExecutionPlan
 captions: {caption_id:{clip_id,start,end,text}}
-caption_style: null 或 {font:{path,sha256},font_family,font_size,margin_v,color_rgb}
+caption_style: null 或 {font:{path,sha256},font_family,font_size,margin_v,color_rgb,outline_px?}（outline_px：黑色描边像素宽 0–20，缺省 1，与此前所有字幕一致）
 audio_tracks: {audio_id:{source:{path,sha256},start,end,anchor_clip_id,offset,gain_db}}
 style_bindings: {"*"或clip_id:{family,style_id,version,card:{path,sha256},parameters:{...}}}
 notes: {稳定备注ID: JSON值}
@@ -40,6 +40,8 @@ style_bindings 是创作记录，不是自动生效的滤镜/节奏宏。真正�
 | migrate | expected_version | 把旧布局的作品库升级到当前布局；不追加版本，版本令牌、历史与交付事件逐行不变 |
 
 author 为 agent 或 human，表示提交来源声明，不能把测试注入写成真实用户操作。版本令牌绑定 work_id、递增sequence与文档哈希；内容恢复相同也不会使旧候选重新有效。锁冲突返回 WORK_BUSY，无盲目自动覆盖或重试。
+
+commit、set-protection、restore、relink-style-resources、migrate 可带可选字段 `write_lease`。写入通道（`runtime/write_channel.py`，架构 v2 工作包 R1.2）在作品旁的 `<store>.channel/` 登记租约；该作品有有效租约时，不带此租约的修改型写入返回 `WORK_LEASE_HELD`，带了但租约已失效返回 `WORK_LEASE_NOT_ACTIVE`。没有租约时行为不变。租约只协调合作的写者，防止陈旧写入仍靠上面的版本比对。
 
 `commit` 从同一次 UTF-8 候选字节读取核对请求 SHA 并解析文档；范围检查完成后、追加 revision 前再次检查该文件摘要。候选发生可观察变化则拒绝且不移动 Work 头，也不追加采用记录，不能在记录候选 A 的 SHA 时消费候选 B。该读回不替代当前版本 CAS、范围校验或真实媒体评审，也不是持续文件锁。
 

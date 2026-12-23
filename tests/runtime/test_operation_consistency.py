@@ -178,6 +178,19 @@ def test_diagnostics_reject_an_undeclared_operation(missing_tools):
         dependency_discovery.inspect(ROOT, request={'operation': 'not-an-operation'}, **missing_tools)
 
 
+def test_the_selected_operation_is_reported_with_its_owner(missing_tools):
+    """`selected_operation` repeats the requested row, so a caller need not know which table holds it."""
+    for operation, layer in (('media-inspect', 'atomic'), ('work-delivery', 'supporting_operations')):
+        report = dependency_discovery.inspect(ROOT, request={'operation': operation}, **missing_tools)
+        row = report[layer][operation]
+        assert report['selected_operation'] == {
+            'operation': operation,
+            'owner': operation if layer == 'atomic' else 'work-version',
+            **row,
+        }
+    assert dependency_discovery.inspect(ROOT, **missing_tools)['selected_operation'] is None
+
+
 def test_supporting_operations_name_their_registry_entry(missing_tools):
     report = dependency_discovery.inspect(ROOT, **missing_tools)
     owners = {row['declared_by'] for row in report['supporting_operations'].values()}

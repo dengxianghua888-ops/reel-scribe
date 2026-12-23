@@ -87,7 +87,8 @@ def run_directory(tmp_path):
 @pytest.mark.parametrize('site', sorted(DECODES))
 def test_failure_is_a_tool_failure_with_diagnostic(site, tmp_path, run_directory):
     call, _ = DECODES[site]
-    with pytest.raises(ContractError, match=r'^TOOL_FAILED: boom'):
+    code = 'SYNC_DECODE_FAILED' if site.startswith('sync-offset') else 'TOOL_FAILED'
+    with pytest.raises(ContractError, match='^' + code + ': boom'):
         call(fake_tools(tmp_path, 'fail'))
     diagnostic = json.loads((run_directory / 'tool-termination-1.json').read_text(encoding='utf-8'))
     assert diagnostic['exit_code'] == 3
@@ -128,7 +129,7 @@ def test_short_output_is_reported_by_the_operation(site, tmp_path, run_directory
 def test_timeout_is_a_contract_error(tmp_path, run_directory):
     tools = fake_tools(tmp_path, 'hang')
     with pytest.raises(ContractError, match='TOOL_TIMEOUT'):
-        editing_runtime.exec_tool([tools.ffmpeg], timeout=0.3, binary_output=True)
+        editing_runtime.exec_tool([tools.ffmpeg], timeout=0.3, binary=True)
     diagnostic = json.loads((run_directory / 'tool-termination-1.json').read_text(encoding='utf-8'))
     assert diagnostic['termination_reason'] == 'timeout'
 

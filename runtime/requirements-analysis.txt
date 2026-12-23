@@ -1,7 +1,18 @@
-# Optional NumPy pin for local analysis operations; not needed to read or route Skills.
-# In a source checkout, pip install -e ".[color,still]" installs this and the other optional
-# dependencies (pyproject.toml); this file stays for packages, which carry no project file.
-# Used by sync-offset-measure (audio-correlation) and the color, film-texture and
-# still-color operations. The per-operation list is ATOMIC_REQUIREMENTS in
-# runtime/dependency_discovery.py; diagnose_installation reports what is missing.
+# Pinned Python packages for the analysis and colour operations (the versions CI tests).
+# None is needed to read skills or the registry. Install only what the operations you use need:
+#   python3 scripts/install_doctor.py --root "$PWD"
+# reports, per operation, which of these it requires (the operation manifest, runtime/operations.py, and the
+# request-conditional rules in runtime/dependency_discovery.py are the source of truth).
+# In a source checkout, pip install -e ".[color,still]" installs the same pins (pyproject.toml); this file
+# stays for packages, which carry no project file.
+#
+# numpy: colour profile/grade/adjust/check/reference-fit/input/log transforms, film texture,
+#   layered or strength-derived color-lut-apply, still-color-normalize, and
+#   sync-offset-measure with method audio-correlation.
 numpy==2.3.5
+# Pillow: still-image-render, still-color-normalize, and layout-constrained caption checks.
+Pillow==12.3.0
+# opencolorio: color-log-transform with an OCIO processor (not needed for a vendor cube).
+opencolorio==2.6.0
+# Local speech recognition (speech-transcribe-local) has its own model/environment lock;
+# see contracts/local-asr-contract.md.

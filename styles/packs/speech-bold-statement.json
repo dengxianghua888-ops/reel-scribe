@@ -1,0 +1,188 @@
+{
+ "schema": "style-pack/1",
+ "id": "speech-bold-statement",
+ "name": "观点大字",
+ "version": "0.1.0",
+ "status": "authored-unvalidated",
+ "extends": "speech-packaging-base@0.1.0",
+ "cost_tier": "skin",
+ "routes": [
+  "EDIT"
+ ],
+ "workflow": "raven-speech-edit",
+ "facets": {
+  "method": "method/speech/crisp-argument@0.1.0",
+  "rhythm": "rhythm/fast-claim-first@0.1.0",
+  "caption_style": "cap/none-when-component@0.1.0",
+  "look": "look/punchy@0.1.0",
+  "sound": "snd/statement-hits@0.1.0",
+  "design_system": "ds/bold-type-yellow@0.1.0",
+  "components": [
+   "cmp/quote-giant@0.1.0",
+   "cmp/number-impact@0.1.0"
+  ]
+ },
+ "fit": {
+  "signals": [
+   {
+    "signal": "signals.claim",
+    "op": "count>=",
+    "value": 3,
+    "weight": 0.35,
+    "why": "有可以独立成句的主张"
+   },
+   {
+    "signal": "signals.turn",
+    "op": "count>=",
+    "value": 2,
+    "weight": 0.2
+   },
+   {
+    "signal": "derived.argument_ratio",
+    "op": ">=",
+    "value": 0.3,
+    "weight": 0.25
+   },
+   {
+    "signal": "context.goal",
+    "op": "in",
+    "value": [
+     "persuade",
+     "explain"
+    ],
+    "weight": 0.1
+   }
+  ],
+  "anti": [
+   {
+    "signal": "derived.story_ratio",
+    "op": ">=",
+    "value": 0.6,
+    "weight": -0.3
+   },
+   {
+    "signal": "context.goal",
+    "op": "==",
+    "value": "record",
+    "weight": -0.5,
+    "why": "留档类不能把原话压成口号"
+   }
+  ],
+  "requires_signals": [
+   "claim"
+  ],
+  "goals": [
+   "persuade",
+   "explain"
+  ]
+ },
+ "decision_slots": [
+  {
+   "id": "design_system",
+   "mode": "locked"
+  },
+  {
+   "id": "which_claims",
+   "mode": "runtime",
+   "owner": "deterministic",
+   "rule": "只用 16 字以内的原话"
+  }
+ ],
+ "binding_rules": [
+  {
+   "id": "giant-claim",
+   "on": {
+    "signal": "claim",
+    "where": "length_chars <= 16",
+    "min_confidence": 0.75
+   },
+   "do": {
+    "component": "cmp/quote-giant@0.1.0",
+    "props": {
+     "text": "$signal.text"
+    }
+   },
+   "timing": {
+    "anchor": "signal-span",
+    "lead_ms": 0,
+    "min_hold_ms": 1200,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "fullscreen"
+    ],
+    "avoid": []
+   },
+   "density": {
+    "max_per_min": 2,
+    "min_gap_ms": 12000
+   },
+   "priority": 85,
+   "fallback": "caption-emphasis"
+  },
+  {
+   "id": "number-hit",
+   "on": {
+    "signal": "numeric",
+    "where": "not part_of(spec_pair)",
+    "min_confidence": 0.9
+   },
+   "do": {
+    "component": "cmp/number-impact@0.1.0",
+    "props": {
+     "number": "$signal.fields.value",
+     "unit": "$signal.fields.unit"
+    }
+   },
+   "timing": {
+    "anchor": "value_words",
+    "lead_ms": 0,
+    "min_hold_ms": 1000,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "fullscreen"
+    ],
+    "avoid": []
+   },
+   "density": {
+    "max_per_min": 1,
+    "min_gap_ms": 15000
+   },
+   "priority": 70,
+   "fallback": "drop"
+  }
+ ],
+ "signature": {
+  "device": "整屏原话大字，强调色只给一处",
+  "strength": 0.8,
+  "min_occurrences": 2,
+  "rule": "giant-claim"
+ },
+ "restraint": [
+  "同一分钟最多 2 次大字",
+  "大字只用原话，不改写成口号",
+  "整屏组件出现时字幕让位"
+ ],
+ "checks": [
+  "protection-untouched",
+  "density-budget",
+  "unit-integrity",
+  "token-compliance"
+ ],
+ "vector": {
+  "tempo": 0.85,
+  "density": 0.5,
+  "ornament": 0.3,
+  "warmth": 0.5,
+  "contrast": 0.9,
+  "formality": 0.45,
+  "motion": 0.7
+ },
+ "provenance": {
+  "type": "original-synthesis",
+  "notes": "视觉与规则为本库原创"
+ }
+}

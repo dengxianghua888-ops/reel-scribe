@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "reel-scribe/multi-style/preference-event/1",
+  "title": "preference-event/1 偏好事件（v1，2026-11-29 冻结）",
+  "description": "盲评选择、方向选择、采用与撤回、用户手改、短剧选片。只存特征与哈希，不存原素材；须有明确同意，可删除。短剧 11 章的 take-preference/1 并入 kind=take-selection。",
+  "type": "object",
+  "required": [
+    "schema",
+    "event_id",
+    "recorded_at",
+    "kind",
+    "consent_ref",
+    "options",
+    "choice"
+  ],
+  "properties": {
+    "schema": {
+      "const": "preference-event/1"
+    },
+    "event_id": {
+      "type": "string"
+    },
+    "recorded_at": {
+      "type": "string",
+      "description": "ISO 8601 时间"
+    },
+    "kind": {
+      "enum": [
+        "blind-pair",
+        "direction-choice",
+        "adopt",
+        "revert",
+        "user-edit",
+        "take-selection"
+      ]
+    },
+    "consent_ref": {
+      "type": "string",
+      "description": "同意记录的编号；没有同意记录时不写入事件"
+    },
+    "scenario": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "object",
+      "properties": {
+        "work_id": {
+          "type": "string"
+        },
+        "work_version": {
+          "type": "string"
+        },
+        "material_profile_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "shot_id": {
+          "type": "string"
+        },
+        "task_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "options": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pack",
+              "direction",
+              "take",
+              "version",
+              "component"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "features": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "properties": {
+        "selected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tie": {
+          "type": "boolean"
+        },
+        "deliverable": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "description": "每一版单独回答能否交付（G2 v2.1）"
+        },
+        "order_shown": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "盲评时的左右或先后顺序"
+        }
+      }
+    },
+    "take_selection": {
+      "type": "object",
+      "required": [
+        "purpose",
+        "selected_ranges"
+      ],
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "description": "下一镜要它做什么"
+        },
+        "selected_ranges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "take_id",
+              "range"
+            ],
+            "properties": {
+              "take_id": {
+                "type": "string"
+              },
+              "range": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "take_id",
+              "reason"
+            ],
+            "properties": {
+              "take_id": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "reviewer_agreement": {
+          "enum": [
+            "agree",
+            "disagree",
+            "partial",
+            "unknown"
+          ]
+        },
+        "method": {
+          "type": "object",
+          "properties": {
+            "audio_heard": {
+              "type": "boolean"
+            },
+            "frame_interval_s": {
+              "type": "number"
+            },
+            "chooser": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "take-selection"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "take_selection"
+        ]
+      }
+    }
+  ]
+}

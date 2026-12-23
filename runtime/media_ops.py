@@ -261,13 +261,18 @@ def audio_mix(request, directory, tools):
                 },
             )
     filters.append(''.join(labels) + f'amix=inputs={len(labels)}:duration=first:dropout_transition=0:normalize=0[mix]')
+    # Copy the picture from its own input instance: when the copied picture and the filtered
+    # base audio share one demuxer, FFmpeg 6.1 stops the AAC encoder early and drops the tail.
+    picture_input = len(request['tracks']) + 1
     tools.ff(
         args
         + [
+            '-i',
+            asset['path'],
             '-filter_complex',
             ';'.join(filters),
             '-map',
-            '0:v:0',
+            f'{picture_input}:v:0',
             '-map',
             '[mix]',
             '-c:v',

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+    <style>
+      {{FONT_FACES}}
+      {{TOKENS_CSS}}
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; background: {{CANVAS_BG}}; }
+      #stage { position: absolute; inset: 0; }
+      #panel { position: absolute; {{SLOT_CSS}} background: var(--bg); padding: calc(var(--label-size) * 0.7);
+               display: flex; flex-direction: column; justify-content: center; gap: calc(var(--label-size) * 0.35);
+               animation: enter var(--enter) var(--easing) 0s 1 both, leave var(--exit) linear var(--leave-at) 1 forwards; }
+      #title { font-family: var(--title-font); font-size: var(--title-size); font-weight: var(--title-weight); color: var(--ink);
+               line-break: strict; margin-bottom: calc(var(--label-size) * 0.2); }
+      .row { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--label-size) * 0.5);
+             padding: calc(var(--label-size) * 0.25) calc(var(--label-size) * 0.45); background: var(--surface); }
+      .label { font-family: var(--label-font); font-size: var(--label-size); font-weight: var(--label-weight); color: var(--ink-muted);
+               white-space: nowrap; overflow: hidden; text-overflow: clip; }
+      .value { font-family: var(--value-font); font-size: var(--value-size); font-weight: var(--value-weight); color: var(--ink-muted);
+               font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .row.active .value { animation: lit 0.24s linear var(--active-at) 1 both; }
+      .row.active .label { animation: lit-label 0.24s linear var(--active-at) 1 both; }
+      .bar { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--label-size) * 0.18); background: transparent; }
+      .row.active .bar { background: var(--accent); transform-origin: center top; animation: drop 0.24s var(--easing) var(--active-at) 1 both; }
+      @keyframes enter { from { opacity: 0; transform: translateX(calc(var(--label-size) * 0.8)); } to { opacity: 1; transform: none; } }
+      @keyframes leave { from { opacity: 1; } to { opacity: 0; } }
+      @keyframes lit { from { color: var(--ink-muted); } to { color: var(--highlight); } }
+      @keyframes lit-label { from { color: var(--ink-muted); } to { color: var(--ink); } }
+      @keyframes drop { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+    </style>
+  </head>
+  <body>
+    <div id="stage" data-composition-id="main" data-no-timeline data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}">
+      <div id="panel" class="clip" data-start="0" data-duration="{{DURATION}}"></div>
+    </div>
+    <script type="application/json" id="props">{{PROPS_JSON}}</script>
+    <script type="application/json" id="timing">{{TIMING_JSON}}</script>
+    <script>
+      (function () {
+        var props = JSON.parse(document.getElementById("props").textContent);
+        var timing = JSON.parse(document.getElementById("timing").textContent);
+        var root = document.documentElement.style;
+        root.setProperty("--leave-at", (timing.duration_s - timing.exit_s) + "s");
+        root.setProperty("--active-at", (timing.enter_s + timing.lead_s) + "s");
+        var panel = document.getElementById("panel");
+        if (props.title) {
+          var title = document.createElement("div");
+          title.id = "title";
+          title.textContent = props.title;
+          panel.appendChild(title);
+        }
+        props.rows.forEach(function (row, index) {
+          var active = index === props.active_row;
+          if (!props.show_inactive && !active) return;
+          var line = document.createElement("div");
+          line.className = active ? "row active" : "row";
+          var bar = document.createElement("div");
+          bar.className = "bar";
+          var label = document.createElement("div");
+          label.className = "label";
+          label.textContent = row.label;
+          var value = document.createElement("div");
+          value.className = "value";
+          value.textContent = row.unit ? row.value + " " + row.unit : row.value;
+          line.appendChild(bar);
+          line.appendChild(label);
+          line.appendChild(value);
+          panel.appendChild(line);
+        });
+      })();
+    </script>
+  </body>
+</html>

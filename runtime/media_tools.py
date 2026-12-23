@@ -338,10 +338,10 @@ class Tools:
         self.binary('ffmpeg')
         return result
 
-    def ff_bytes(self, args, timeout=600):
+    def ff_bytes(self, args, timeout=600, failure='TOOL_FAILED'):
         """Decode to stdout: raw frames or samples as bytes, through the same execution path as ff()."""
         binary = self.binary('ffmpeg')
-        result = exec_tool([binary, '-nostdin', '-v', 'error'] + args, timeout=timeout, binary_output=True)
+        result = exec_tool([binary, '-nostdin', '-v', 'error'] + args, timeout=timeout, binary=True, failure=failure)
         self.binary('ffmpeg')
         return result.stdout
 

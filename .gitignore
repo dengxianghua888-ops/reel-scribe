@@ -19,3 +19,10 @@ build/
 *.mp3
 .coverage
 .coverage.*
+
+# Optional HTML renderer install (tools/html-render: npm ci --ignore-scripts)
+tools/html-render/node_modules/
+# HyperFrames project history (written by its CLI; html_render renders from a temporary copy)
+.hyperframes/
+# Machine-specific copies of eval run manifests (local paths stay out of the repository)
+*.local.json

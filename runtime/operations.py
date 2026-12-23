@@ -82,7 +82,7 @@ OPERATIONS = (
         'atomic',
         'caption_core',
         'caption_burn',
-        ('ffmpeg', 'ffprobe'),
+        ('ffmpeg', 'ffprobe', 'ffmpeg-caption-filters'),
         'font',
         ('writes-run-dir',),
         'contracts/operation-contract.md',

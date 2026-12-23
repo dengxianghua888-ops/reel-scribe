@@ -1,12 +1,13 @@
-# Runtime and independent package job (.github/workflows/ci.yml: runtime-and-packages).
+# Runtime and independent package jobs (.github/workflows/ci.yml). Pins live here, not in the workflow, so a
+# Dependabot pull request is tested with the versions it proposes.
+# numpy, Pillow and opencolorio come from the list users install from.
+-r ../../runtime/requirements-analysis.txt
 pytest==8.4.2
 ruff==0.16.8
-coverage==7.13.0
-numpy==2.3.5
-Pillow==12.3.0
 pydantic==2.14.1
 PyYAML==6.0.3
-opencolorio==2.6.0
+# docs/architecture-v2/reports/coverage-baseline.json was recorded with this version; change both together.
+coverage==7.6.10
 # Test-only: request schema differential tests (tests/runtime/test_request_schemas.py). The runtime never imports it.
 jsonschema==4.26.0
 # Test-only: the official MCP SDK as a client of scripts/mcp_server.py (tests/packaging/test_mcp_sdk.py).

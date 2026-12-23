@@ -18,6 +18,8 @@ INVALID_OBJECTS = (None, [], [1], '', 'invalid', False, True, 0, 1)
 
 class McpRequestTests(unittest.TestCase):
     def exchange(self, messages, *, env=None, cwd=None):
+        env = dict(os.environ if env is None else env)
+        env.setdefault('EDITING_SKILL_TOOL_EXPOSURE', 'atomic')  # these tests cover the atomic tier
         result = subprocess.run(
             [sys.executable, str(SERVER)],
             input=''.join(json.dumps(message) + '\n' for message in messages),
@@ -57,6 +59,7 @@ class McpRequestTests(unittest.TestCase):
         env.update(
             PATH='',
             PYTHONDONTWRITEBYTECODE='1',
+            EDITING_SKILL_TOOL_EXPOSURE='atomic',  # these tests cover the atomic tier's run_operation
             EDITING_SKILL_WORK_ROOT=str(work_root),
             EDITING_FFMPEG=str(work_root / 'missing-ffmpeg'),
             EDITING_FFPROBE=str(work_root / 'missing-ffprobe'),
@@ -125,7 +128,10 @@ class McpRequestTests(unittest.TestCase):
             for response in responses:
                 output = self.tool_output(response)
                 self.assertEqual(output['schema'], registry['schema'])
-                self.assertEqual(output['entries'], expected)
+                # Group tiers add visibility fields (R1.3); the registry columns are the same in every tier.
+                self.assertEqual(
+                    [{k: row.get(k) for k in ('id', 'layer', 'entry', 'status')} for row in output['entries']], expected
+                )
             self.assertEqual(self.snapshot(directory), before)
             self.assertEqual(registry_path.read_bytes(), registry_bytes)
             self.assertEqual(responses[0]['result'], responses[1]['result'])

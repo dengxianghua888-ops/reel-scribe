@@ -39,7 +39,7 @@ B 和 C 是“Skill”的本义：保存方法。E 和 F 是“能力”：一�
 | `raven-speech-edit` 口播 | 活跃（阶段 1 纵切） | 研究库首个建设方向；有 `speech-plan-compile` 与 `zh-cut-truth` 可测 |
 | `raven-local-revision` 局部修订 | 活跃（阶段 1 纵切） | 用户信任的关键；等长替换是组合入口的首个样例 |
 | `raven-commerce-story` 商品故事 | 活跃（阶段 2） | 研究库第二个方向；主张—证据表可程序核对 |
-| `raven-drama-production` 剧情制作 | 合并 | 与精品短剧 Skill 合并为“导演手册在短剧仓、执行在影述工具组”，见短剧仓库《12 迭代方案 v2》 |
+| `raven-drama-production` 剧情制作 | 合并（v2.1：`SKILL.md` 休眠；`runtime/drama_*.py` 与 `contracts/drama/` 保留为内部单元） | 与精品短剧 Skill 合并为“导演手册在短剧仓、执行在影述工具组”，见短剧仓库《12 迭代方案 v2》；逐项落法见 [07](07-second-review.md) P16 |
 | `raven-film-recap` 影视解说 | 隔离 | 自带 13 阶段代码流水线与独立状态；保留现状，阶段 3 前迁到通用 Work |
 | `raven-interview-multicam`、`raven-software-tutorial`、`raven-course-meeting` | 休眠 | 文档保留；进入路由池前先做有无配对 |
 | 其余 9 条 | 休眠 | 同上 |
@@ -55,6 +55,7 @@ B 和 C 是“Skill”的本义：保存方法。E 和 F 是“能力”：一�
 - **程序持有机械信息。** 哈希、版本令牌、绝对路径、工作目录由运行时持有，模型只引用对象 ID。
 - **错误可行动。** 拒绝时返回冲突约束与可放宽项，而不是一句“请求无效”。
 - **读写分组。** 取证助手只拿到读取组；写入组只给主 Agent。
+- **默认列出不超过 20 个工具（v2.1）。** 高频组合入口加基础读取默认列出，其余操作经 `describe` 与操作列表下钻。MCP 服务提供原子直调、组合入口、组合加下钻三档暴露开关，供 E2 切换，也用于回滚。见 [07](07-second-review.md) P13。
 
 ### 2. 十组工具
 
@@ -73,6 +74,8 @@ B 和 C 是“Skill”的本义：保存方法。E 和 F 是“能力”：一�
 | `review.*` | 读 | `check`（程序硬门）、`prescreen`（模型预筛）、`blind_task`（生成盲评任务） | `media-qc`、`style-conformance-check`、`taste-review`、合规门、排版门 |
 
 `look.*`、`audio.*`、`style.*` 只产生候选，写入仍经 `edit.propose` 与 `edit.commit`。
+
+> v2.1 实现注（R1.3 工具组 v1，`runtime/tool_groups.py`）：MCP 工具名不能含点，`work.read` 注册为 `work_read`，其余同理。默认列出 14 个分组工具：`work_read`、`work_history`、`work_diff`、`work_undo_edit`、`edit_propose`、`edit_commit`、`edit_apply`、`edit_replace_same_length`、`render_preview`、`review_check`、`media_inspect`、`media_frames`、`style_search`、`guide_search`（R1.4 加入，检索场景卡与方法卡）、`transcript_words`（R1.2b 加入，列逐词稿的词编号与是否在时间线里）；另有 `list_skills`、`diagnose_installation` 两个基础工具，下钻档再加 `describe`、`invoke`，合计 19 个。`work_list`、`edit_discard`、`render_export`、`media_audio_slice`、`transcript_import`、`style_card` 与直接请求 `run_operation` 只能经下钻调用。“局部撤销”走写入通道的 `undo_edit` 意图，按字段三方比较，保留之后的修改，冲突时拒绝；它取代了只支持字幕样式、音轨音量与调色字段的 `prepare-local-undo`，成为 `work.undo_edit` 的后端。`evidence.*`、`look.*`、`audio.*`、`gen.*` 与 `transcript.transcribe` 不在 v1：前三者等 R2.1 与色彩、声音入口的设计，`gen.*` 等生成侧接入，转写需要本地模型锁，暂经直接请求。暴露档位由 `EDITING_SKILL_TOOL_EXPOSURE` 切换；冻结期内默认仍是 `atomic`（原有三个工具），阶段 1 放行（M1）后随 R1.6 改为 `drilldown`。
 
 ### 3. 多风格方案 19 个新原子的归属
 
@@ -126,3 +129,5 @@ B 和 C 是“Skill”的本义：保存方法。E 和 F 是“能力”：一�
 | `retired` | 新模型裸做已持平，或出现负迁移 | 否，保留记录 |
 
 `retired` 很重要。模型升级后，部分方法会变得多余，继续加载只会增加路由负担。每次升级模型都用同一批测试重跑一次。
+
+**两条轴（v2.1）。** 本阶梯记录 B、C、D 类资产的内容效果，字段名为 `content_status`。注册表现有的 `local-synthetic-tested`、`experimental-content-unvalidated` 等取值描述执行验证程度，作为 E、F 类的 `exec_status` 保留，两者不互相替代。`docs/development-status.md` 中的原验收模型（portfolio v0.48）保留为历史记录，不作为 v2 各阶段的放行依据。见 [07](07-second-review.md) P17。

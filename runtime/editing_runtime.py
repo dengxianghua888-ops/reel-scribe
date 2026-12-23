@@ -164,7 +164,7 @@ def run(request, directory, tools):
     directory_token = RUN_DIRECTORY.set(directory)
     sequence_token = TOOL_DIAGNOSTIC_SEQUENCE.set(0)
     clock_token = CLOCK_OBSERVATIONS.set({})
-    calls_token = TOOL_CALLS.set([])
+    calls_token = TOOL_CALLS.set({'calls': [], 'omitted': 0})
     full_receipt = os.environ.get(FULL_RECEIPT_ENV) == '1'
     try:
         snapshot = {}
@@ -230,8 +230,10 @@ def run(request, directory, tools):
             dict(call, termination_reason=call['termination_reason'] or 'exit-not-observed')
             if call['exit_code'] is None
             else call
-            for call in TOOL_CALLS.get()
+            for call in TOOL_CALLS.get()['calls']
         ]
+        if TOOL_CALLS.get()['omitted']:
+            receipt['tool_calls_omitted'] = TOOL_CALLS.get()['omitted']
         receipt['finished_at'] = _utc_now()
         receipt['elapsed_seconds'] = round(time.monotonic() - started, 6)
         write_json(directory / 'receipt.json', receipt)

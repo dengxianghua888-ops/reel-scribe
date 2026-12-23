@@ -47,6 +47,35 @@
     },
     {
       "exclude": [
+        "contracts/schemas/README.md",
+        "contracts/schemas/*.schema.json",
+        "contracts/schemas/examples/*.example.json",
+        "contracts/schemas/examples/edit-intent.*.json",
+        "contracts/schemas/examples/evidence-record.*.json",
+        "contracts/schemas/examples/task-spec.*.json",
+        "contracts/schemas/examples/write-receipt.*.json"
+      ],
+      "reason": "架构 v2 契约 v1 仍是草案（源码仓库 docs/architecture-v2/08-execution-plan.md R1.1）；请求 Schema 与其示例照常入包"
+    },
+    {
+      "exclude": [
+        "styles/facets/**",
+        "styles/fonts/**",
+        "styles/packs/**",
+        "runtime/component_render.py",
+        "runtime/content_signals.py",
+        "runtime/cut_points.py",
+        "runtime/design_tokens.py",
+        "runtime/material_profile.py",
+        "runtime/style_apply.py",
+        "runtime/style_pack_compile.py",
+        "runtime/style_route.py",
+        "runtime/subject_zones.py"
+      ],
+      "reason": "风格包、组件与剪点原子仍是草案，冻结期内不入包；包内的写入通道据此拒绝风格类修改"
+    },
+    {
+      "exclude": [
         "runtime/acceptance.py",
         "runtime/content_checks.py",
         "runtime/judgments.py",

@@ -2,7 +2,7 @@
  "schema": "capability-index/1",
  "generated": true,
  "notes": "生成文件，勿手改：由 scripts/build_capability_index.py 从 registry/skills.json、registry/cards/、runtime/operations.py 与 contracts/schemas/requests/ 生成。",
- "index_digest": "767493eda6673184a491cbfac0e1afe6d57e289df90dc7e28f259577932252e2",
+ "index_digest": "cb5817a87e3b461169e59e1ce7c01716aab1517fc4413d3ae88066c0b09807ae",
  "sources": {
   "registry/skills.json": "e3126e66278124452133063f835239c7a9bed2a1838cbbc0620044870af4829e",
   "registry/cards/audio-envelope.json": "1b4ecaa3f64fefc2b5209c5479dbb07069a23a93cb5304a2236f8dd10f976e78",
@@ -73,11 +73,11 @@
   "registry/cards/work-render.json": "3f6cf091135cd81ba1f16786f242d34a5385c9b0aff27ebd893066aed5c9916b",
   "registry/cards/work-variant-create.json": "12ab5111725f73578a28b780c1e97dd70f4395be2b0eed3e4d8584fc95f89e03",
   "registry/cards/work-version.json": "369234fa463c56c82dd46051313fb36b4b97e4c77269b5fb6463e9f71a750265",
-  "runtime/operations.py": "7ae4b583b58fb236433473233402578e6e4ddb0e9f858ca547963dffe511cef3",
+  "runtime/operations.py": "4b0c435dab745e987c0e4cec3a372696c4658b95be4ddd6f335998ffc9b47bbd",
   "contracts/schemas/requests/audio-envelope.schema.json": "a024eb2c3ac1b2a0a69aff40f72524f057a4422888767236d131283f7bd280bb",
   "contracts/schemas/requests/audio-extract.schema.json": "de6469d72265c41bb90f677801782195c95fe3a9e6586276980541dc46fbf0f1",
   "contracts/schemas/requests/audio-mix.schema.json": "04dd0217724d90d5409e33ec28634e7a4bf7cf87ae3764770786e8c7028e8963",
-  "contracts/schemas/requests/caption-burn.schema.json": "55bdde3e591ecca858195b8a783ace44222da443dbd7f3ec8c549cc97c0f105e",
+  "contracts/schemas/requests/caption-burn.schema.json": "0e4e57d9fce1894716fadb09790ef65b771070683e329d4e1142bdfbdc5f6f86",
   "contracts/schemas/requests/caption-coverage-check.schema.json": "d1220000dbbc73d160ef90a54c0769032237f1a662f6c2c8257ba681e52ab37e",
   "contracts/schemas/requests/caption-map.schema.json": "d00563d73a47544a64fd3572078d271c4aa033f4f102100a42713c504a0eef65",
   "contracts/schemas/requests/color-consistency-check.schema.json": "146a0b7aeffd51d1e4728246adff6cd80f7f93e7be3e1999d40c720c5257dd26",
@@ -124,7 +124,7 @@
   "contracts/schemas/requests/work-batch-render.schema.json": "293f143052989ec303061065500b3c3c43d27103147a46b7ac51049fa61dab53",
   "contracts/schemas/requests/work-render.schema.json": "bb9daae8ba07e45f1a2ddb1d6607cc2675a5c961e95a0c64efac418455b5a40e",
   "contracts/schemas/requests/work-variant-create.schema.json": "6b6d8c9c0334ed461d7f380bdfa2e2883a8d29477feb2f5944047b4defc682e1",
-  "contracts/schemas/requests/work-version.schema.json": "0642aeab6672b8108dfb9da6da945022771382e2379f3f129109ae7b1ef17ba2",
+  "contracts/schemas/requests/work-version.schema.json": "797c3a19dbe04eeebbbf113f8beb0d6e351c23a3041f06bd87abbe09947d151f",
   "contracts/schemas/requests/generation-task.schema.json": "60575982ef4eb0380f758f2178c587f1a68403373bd4395da3072313b613b64b",
   "contracts/schemas/requests/host-bridge.schema.json": "02a89096ec51ed7d82481f7de6be0a7d34c9de253bb5d2de6aad6f1593114344",
   "contracts/schemas/requests/model-text.schema.json": "99aed68ce0f12b44b97d7a2f800671b7444d379f69b8e569cb0dc7fd780dda0f",
@@ -323,7 +323,8 @@
      ],
      "requirements": [
       "ffmpeg",
-      "ffprobe"
+      "ffprobe",
+      "ffmpeg-caption-filters"
      ],
      "branch_key": "font",
      "contract": "contracts/operation-contract.md",
@@ -340,7 +341,9 @@
         "color_rgb",
         "cues"
        ],
-       "optional": []
+       "optional": [
+        "outline_px"
+       ]
       }
      ]
     }
@@ -1515,7 +1518,9 @@
         "message",
         "author"
        ],
-       "optional": []
+       "optional": [
+        "write_lease"
+       ]
       },
       {
        "when": {
@@ -1529,7 +1534,9 @@
         "message",
         "author"
        ],
-       "optional": []
+       "optional": [
+        "write_lease"
+       ]
       },
       {
        "when": {
@@ -1543,7 +1550,8 @@
         "author"
        ],
        "optional": [
-        "style_resource_relocations"
+        "style_resource_relocations",
+        "write_lease"
        ]
       },
       {
@@ -1557,7 +1565,9 @@
         "message",
         "author"
        ],
-       "optional": []
+       "optional": [
+        "write_lease"
+       ]
       },
       {
        "when": {
@@ -1567,7 +1577,9 @@
         "store",
         "expected_version"
        ],
-       "optional": []
+       "optional": [
+        "write_lease"
+       ]
       }
      ]
     },

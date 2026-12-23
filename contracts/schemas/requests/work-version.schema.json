@@ -150,6 +150,11 @@
         },
         "author": {
           "type": "string"
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
         }
       },
       "required": [
@@ -189,6 +194,11 @@
         },
         "author": {
           "type": "string"
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
         }
       },
       "required": [
@@ -230,6 +240,11 @@
         },
         "style_resource_relocations": {
           "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
         }
       },
       "required": [
@@ -266,6 +281,11 @@
         },
         "author": {
           "type": "string"
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
         }
       },
       "required": [
@@ -293,6 +313,11 @@
         },
         "expected_version": {
           "$ref": "#/$defs/sha256"
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
         }
       },
       "required": [

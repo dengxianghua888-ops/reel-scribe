@@ -1,0 +1,70 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "reel-scribe/contracts/compliance-signoff/1",
+ "title": "compliance-signoff/1 合规负责人确认（v1 草案，R1.9）",
+ "description": "项目合规负责人本人填写的发布前确认；Agent 只能读取，不能代填（精品短剧 11 章 D2）。review.check 的合规门以它为发布条件，豁免只能写在这里，且只限广告用语初筛命中。文件声明不等于身份核实。",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "project",
+  "confirmed_by",
+  "confirmed_at"
+ ],
+ "properties": {
+  "schema": {
+   "const": "compliance-signoff/1"
+  },
+  "project": {
+   "type": "string",
+   "minLength": 1
+  },
+  "episode": {
+   "type": "string",
+   "minLength": 1
+  },
+  "confirmed_by": {
+   "type": "string",
+   "minLength": 1,
+   "description": "合规负责人本人；Agent 不得填写"
+  },
+  "confirmed_at": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+  },
+  "tier": {
+   "enum": [
+    "重点",
+    "普通",
+    "其他"
+   ],
+   "description": "分类分层的确认结果（据报道的口径，取得原文前仅作记录）"
+  },
+  "waivers": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "check",
+     "reason"
+    ],
+    "properties": {
+     "check": {
+      "enum": [
+       "ad-words"
+      ],
+      "description": "可豁免的只有广告用语初筛；许可证或备案号、生成内容标识不可豁免"
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   }
+  },
+  "note": {
+   "type": "string"
+  }
+ }
+}

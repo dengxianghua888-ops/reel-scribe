@@ -21,7 +21,7 @@ restore 会以指定历史内容追加新版本，保留中间历史；恢复后
 
 内容保护属于作品版本。普通 commit 不可增删或改写保护声明；明确登记/修订保护时使用 set-protection，传 protection、change_basis、expected_version、message、author；protection:null 为显式撤销。原子仅记录依据，不判断用户是否授权，不能把 author=human 当批准证明。完整 restore 连同保护一起恢复，可能回到无保护的历史版；按用户指定的恢复范围调用，不能借恢复绕过普通修改限制。
 
-WORK_BUSY 表示其他写事务占用，先重读或核对句柄；WORK_VERSION_CONFLICT 必须重新读取并重新判断，不以修改 expected_version 强行覆盖。若数据库提交后导出失败，先 read 检查是否已提交，避免重放。
+WORK_BUSY 表示其他写事务占用，先重读或核对句柄；WORK_LEASE_HELD 表示写入通道的租约正由别的写者持有，等它释放或改走写入通道，不要绕开；WORK_VERSION_CONFLICT 必须重新读取并重新判断，不以修改 expected_version 强行覆盖。若数据库提交后导出失败，先 read 检查是否已提交，避免重放。
 
 ## 宿主工程桥
 

@@ -1,0 +1,524 @@
+{
+  "schema": "drama-post-handoff/1",
+  "project": "青锋有痕",
+  "episode": "登记桌前 15 秒（首次付费试拍）",
+  "revision": "空间修订",
+  "bible_ref": {
+    "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/inputs/art/art.json",
+    "sha256": "9339a0ef5c1845ca26f84c6f3ef5fa271e2bd34fc9294e370121d1c769a2826b",
+    "version": "trial-20261124",
+    "direction_id": "qingfeng-locked-semi-real-3d"
+  },
+  "takes": [
+    {
+      "take_id": "T378",
+      "shot_id": "S1",
+      "generation_task_id": "e9cf5fd1-5a89-4fa0-bea4-99c7d094cfef",
+      "model": "seedance-2.5（即梦正式，720p，每次 7 秒）",
+      "asset": {
+        "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/review/匿名/甲柜/T378.mp4",
+        "sha256": "c900ac0b1d54114e56ef5f5ae87ecca6695b0ee6ec4f41035bf3df8621bdfd7f"
+      },
+      "fps": "24",
+      "usable_ranges": [
+        [
+          0,
+          167
+        ]
+      ],
+      "range_uses": [
+        {
+          "range": [
+            43,
+            108
+          ],
+          "purpose": "从登记吏近景切下到石头、掌指、补丁袖口与桌沿。保留原来65帧的下放、接触与离手，画框上沿仅留一小部分册页和虚景，不再交代册后座位。"
+        }
+      ],
+      "defects": [
+        {
+          "note": "0–2 秒拇指被石和其他手指挡住；4 秒左右指腹在石上多留了半拍。"
+        }
+      ],
+      "cost": {
+        "credits": 224,
+        "currency": "XJM"
+      }
+    },
+    {
+      "take_id": "T943",
+      "shot_id": "S1",
+      "generation_task_id": "5537923e-3791-4709-ac2b-4d650f3a7ac7",
+      "model": "seedance-2.5（即梦正式，720p，每次 7 秒）",
+      "asset": {
+        "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/review/匿名/壬柜/T943.mp4",
+        "sha256": "393e2a3958a0b3bdfcba0842af994b0545690b6f61825326fa698b12a1b39e2d"
+      },
+      "fps": "24",
+      "usable_ranges": [
+        [
+          0,
+          68
+        ],
+        [
+          97,
+          168
+        ]
+      ],
+      "range_uses": [
+        {
+          "range": [
+            0,
+            16
+          ],
+          "purpose": "三人同框，以右边青年抬起的左掌、灰石和中央的登记册建立视线与空间。"
+        },
+        {
+          "range": [
+            107,
+            143
+          ],
+          "purpose": "随登记吏开口切近。保留他望向林凡的视线，用反应隔开两条素材间的翻掌与换握。"
+        }
+      ],
+      "defects": [
+        {
+          "note": "3.0–3.75 秒掌仍向相机摊开，石下沉到并起的手指背后，手指随后上提，石停在正下方。"
+        }
+      ],
+      "cost": {
+        "credits": 224,
+        "currency": "XJM"
+      }
+    },
+    {
+      "take_id": "T324",
+      "shot_id": "S2",
+      "generation_task_id": "97d606df-1190-4a4e-ba1c-b3688a35d1f6",
+      "model": "seedance-2.5（即梦正式，720p，每次 7 秒）",
+      "asset": {
+        "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/review/匿名/丁柜/T324.mp4",
+        "sha256": "9859376d555b62952ebcc0d9cd2473b0c49dabca7bc4f1bf7972a030c88a5bb4"
+      },
+      "fps": "24",
+      "usable_ranges": [
+        [
+          85,
+          167
+        ]
+      ],
+      "range_uses": [
+        {
+          "range": [
+            11,
+            80
+          ],
+          "purpose": "承接压册的身位，跟住白衣人的质问。以原声“裂”的近似发射对齐固定声轨，脸部有真实发音运动。"
+        }
+      ],
+      "defects": [
+        {
+          "note": "左手已压册开场；约 0–4 秒笔尖几乎不动，没有阻拦前的运笔可比较。"
+        }
+      ],
+      "cost": {
+        "credits": 224,
+        "currency": "XJM"
+      }
+    },
+    {
+      "take_id": "T764",
+      "shot_id": "S2",
+      "generation_task_id": "0d2c9cee-406c-4472-bfbd-8284c7c5de42",
+      "model": "seedance-2.5（即梦正式，720p，每次 7 秒）",
+      "asset": {
+        "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/review/匿名/丁柜/T764.mp4",
+        "sha256": "bb3573860a0f2b9139304373040b00e7ca50537e6d03f671ca59a6bd79260faa"
+      },
+      "fps": "24",
+      "usable_ranges": [
+        [
+          0,
+          35
+        ],
+        [
+          106,
+          167
+        ]
+      ],
+      "range_uses": [
+        {
+          "range": [
+            5,
+            18
+          ],
+          "purpose": "回全景，白衣周天骄从桌左伸手，掌缘触纸。右为林凡，中为登记吏。"
+        },
+        {
+          "range": [
+            111,
+            142
+          ],
+          "purpose": "在质问尾音切到执笔的人。他抬眼望向白衣人，压册的白袖仍在画面左下。"
+        }
+      ],
+      "defects": [
+        {
+          "note": "0–4 秒逐看笔尖，白手进画之前与压住之后都顶在右页同一处，几乎没有运笔，更没有明显的由写到停。完整五秒很难同时取全落手和转头到位。"
+        }
+      ],
+      "cost": {
+        "credits": 224,
+        "currency": "XJM"
+      }
+    },
+    {
+      "take_id": "T342",
+      "shot_id": "S3",
+      "generation_task_id": "0b133502-e51e-42d5-9d4c-5907168acbd4",
+      "model": "seedance-2.5（即梦正式，720p，每次 7 秒）",
+      "asset": {
+        "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/review/匿名/辛柜/T342.mp4",
+        "sha256": "dfbbc73456390f954944657c3a115e9be21845fa1ed1c4578b7b21dee09bd8c2"
+      },
+      "fps": "24",
+      "usable_ranges": [
+        [
+          16,
+          167
+        ]
+      ],
+      "range_uses": [
+        {
+          "range": [
+            78,
+            111
+          ],
+          "purpose": "保留同一段正面白衣发令表演，略收下沿排除已移入圆盘的灰石。手从画面下缘退去，白袍、绿襟、嘴部张合和14.500秒的正脸均可辨。"
+        }
+      ],
+      "defects": [
+        {
+          "note": "白衣反应镜较远，脸上的变化较短；中间镜器物侧看偏薄。"
+        }
+      ],
+      "cost": {
+        "credits": 224,
+        "currency": "XJM"
+      }
+    },
+    {
+      "take_id": "T757",
+      "shot_id": "S3",
+      "generation_task_id": "94417261-cdb3-433b-bc81-de48e1e12071",
+      "model": "seedance-2.5（即梦正式，720p，每次 7 秒）",
+      "asset": {
+        "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/review/匿名/庚柜/T757.mp4",
+        "sha256": "0522d1f5d42da6d07d057f13b2c979824ffd7c3c02cb39dba2e452a077e96a9d"
+      },
+      "fps": "24",
+      "usable_ranges": [
+        [
+          6,
+          166
+        ]
+      ],
+      "range_uses": [
+        {
+          "range": [
+            0,
+            73
+          ],
+          "purpose": "白袖退出，先看到两枚带磨损的金属锔，一枚横跨竖裂、一枚斜跨右支裂。林凡的质疑从物证上起。"
+        },
+        {
+          "range": [
+            73,
+            86
+          ],
+          "purpose": "留住问句最后几个字与白衣人的听者反应。声落之后，从近景切到能看全衣襟与双袖的正面中景。"
+        }
+      ],
+      "defects": [
+        {
+          "note": "4.83 秒切回时换成宽景，器物像竖靠在托盘上；前段极近景缺少托盘参照，不宜强调器物在切点前后精确不动。"
+        }
+      ],
+      "cost": {
+        "credits": 224,
+        "currency": "XJM"
+      }
+    },
+    {
+      "take_id": "T909",
+      "shot_id": "S3",
+      "generation_task_id": "25c7eab7-f971-40c6-8447-eedb4ccd9099",
+      "model": "seedance-2.5（即梦正式，720p，每次 7 秒）",
+      "asset": {
+        "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/review/匿名/庚柜/T909.mp4",
+        "sha256": "406050bddcfb4c5717c1641a62779a3245e57255ca33fdf301e09b816cd0b866"
+      },
+      "fps": "24",
+      "usable_ranges": [
+        [
+          20,
+          166
+        ]
+      ],
+      "range_uses": [
+        {
+          "range": [
+            156,
+            167
+          ],
+          "purpose": "“验”字完整结束后，切登记吏褐袖扶住青色器物、俯身贴近斜锔查看的原画幅。Y形裂缝、横锔与斜锔重回同一画面，画中没有灰石。手已握在锔旁，不能从这些帧断言指尖直接触锔。"
+        }
+      ],
+      "defects": [
+        {
+          "note": "白衣的脸在器物后方，左边留有白袖，约 4 秒的手势归属缺少完整肩臂；后段棕衣手遮住右侧一锔。"
+        }
+      ],
+      "cost": {
+        "credits": 224,
+        "currency": "XJM"
+      }
+    }
+  ],
+  "timeline": [
+    {
+      "order": 1,
+      "shot_id": "S1",
+      "take_id": "T943",
+      "source_in": 0,
+      "source_out": 16,
+      "timeline_in": 0,
+      "timeline_out": 16,
+      "cut_reason": "三人同框，以右边青年抬起的左掌、灰石和中央的登记册建立视线与空间。"
+    },
+    {
+      "order": 2,
+      "shot_id": "S1",
+      "take_id": "T943",
+      "source_in": 107,
+      "source_out": 143,
+      "timeline_in": 16,
+      "timeline_out": 52,
+      "cut_reason": "随登记吏开口切近。保留他望向林凡的视线，用反应隔开两条素材间的翻掌与换握。"
+    },
+    {
+      "order": 3,
+      "shot_id": "S1",
+      "take_id": "T378",
+      "source_in": 43,
+      "source_out": 108,
+      "timeline_in": 52,
+      "timeline_out": 117,
+      "cut_reason": "从登记吏近景切下到石头、掌指、补丁袖口与桌沿。保留原来65帧的下放、接触与离手，画框上沿仅留一小部分册页和虚景，不再交代册后座位。"
+    },
+    {
+      "order": 4,
+      "shot_id": "S2",
+      "take_id": "T764",
+      "source_in": 5,
+      "source_out": 18,
+      "timeline_in": 117,
+      "timeline_out": 130,
+      "cut_reason": "回全景，白衣周天骄从桌左伸手，掌缘触纸。右为林凡，中为登记吏。"
+    },
+    {
+      "order": 5,
+      "shot_id": "S2",
+      "take_id": "T324",
+      "source_in": 11,
+      "source_out": 80,
+      "timeline_in": 130,
+      "timeline_out": 199,
+      "cut_reason": "承接压册的身位，跟住白衣人的质问。以原声“裂”的近似发射对齐固定声轨，脸部有真实发音运动。"
+    },
+    {
+      "order": 6,
+      "shot_id": "S2",
+      "take_id": "T764",
+      "source_in": 111,
+      "source_out": 142,
+      "timeline_in": 199,
+      "timeline_out": 230,
+      "cut_reason": "在质问尾音切到执笔的人。他抬眼望向白衣人，压册的白袖仍在画面左下。"
+    },
+    {
+      "order": 7,
+      "shot_id": "S3",
+      "take_id": "T757",
+      "source_in": 0,
+      "source_out": 73,
+      "timeline_in": 230,
+      "timeline_out": 303,
+      "cut_reason": "白袖退出，先看到两枚带磨损的金属锔，一枚横跨竖裂、一枚斜跨右支裂。林凡的质疑从物证上起。"
+    },
+    {
+      "order": 8,
+      "shot_id": "S3",
+      "take_id": "T757",
+      "source_in": 73,
+      "source_out": 86,
+      "timeline_in": 303,
+      "timeline_out": 316,
+      "cut_reason": "留住问句最后几个字与白衣人的听者反应。声落之后，从近景切到能看全衣襟与双袖的正面中景。"
+    },
+    {
+      "order": 9,
+      "shot_id": "S3",
+      "take_id": "T342",
+      "source_in": 78,
+      "source_out": 111,
+      "timeline_in": 316,
+      "timeline_out": 349,
+      "cut_reason": "保留同一段正面白衣发令表演，略收下沿排除已移入圆盘的灰石。手从画面下缘退去，白袍、绿襟、嘴部张合和14.500秒的正脸均可辨。"
+    },
+    {
+      "order": 10,
+      "shot_id": "S3",
+      "take_id": "T909",
+      "source_in": 156,
+      "source_out": 167,
+      "timeline_in": 349,
+      "timeline_out": 360,
+      "cut_reason": "“验”字完整结束后，切登记吏褐袖扶住青色器物、俯身贴近斜锔查看的原画幅。Y形裂缝、横锔与斜锔重回同一画面，画中没有灰石。手已握在锔旁，不能从这些帧断言指尖直接触锔。"
+    }
+  ],
+  "audio_stems": [
+    {
+      "role": "mix",
+      "asset": {
+        "path": "premium-ai-short-drama-skill/付费验证/登记桌15秒/inputs/audio/fixed_mix_15s.wav",
+        "sha256": "c2e4ebf5940ad5fb88678e86b09c441545bd1ef78b5424f0e9cfce3e4c76c2ba"
+      },
+      "offset_ms": 0
+    }
+  ],
+  "captions": [
+    {
+      "speaker_id": "registrar",
+      "start_ms": 583,
+      "end_ms": 2893,
+      "text": "最后一个重测名额。",
+      "burn_allowed": true
+    },
+    {
+      "speaker_id": "zhou-tianjiao",
+      "start_ms": 5333,
+      "end_ms": 8873,
+      "text": "昨夜你收的剑，怎么裂了？",
+      "burn_allowed": true
+    },
+    {
+      "speaker_id": "lin-fan",
+      "start_ms": 11208,
+      "end_ms": 12978,
+      "text": "新裂，哪来的旧钉？",
+      "burn_allowed": true
+    },
+    {
+      "speaker_id": "zhou-tianjiao",
+      "start_ms": 14000,
+      "end_ms": 14390,
+      "text": "验。",
+      "burn_allowed": true
+    }
+  ],
+  "protections": [
+    {
+      "id": "p-dialogue",
+      "kind": "dialogue-text",
+      "ref": "captions",
+      "note": "四句对白在开拍前冻结，文字与时码不改"
+    },
+    {
+      "id": "p-mix",
+      "kind": "sound-first-entry",
+      "ref": "audio_stems[0]",
+      "note": "固定混音逐采样保持；画面原声不混入"
+    },
+    {
+      "id": "p-evidence",
+      "kind": "evidence-shot",
+      "ref": "timeline[order=7]",
+      "note": "两枚跨裂旧锔在成片第 250 帧前读清"
+    },
+    {
+      "id": "p-reveal",
+      "kind": "reveal-order",
+      "ref": "timeline[order=7..8]",
+      "note": "物证先于“新裂，哪来的旧钉？”起句约 0.79 秒出现"
+    },
+    {
+      "id": "p-duration",
+      "kind": "duration-floor",
+      "ref": "timeline",
+      "note": "全片 360 帧（24 fps，15 秒）"
+    }
+  ],
+  "post_facets": {
+    "look": {
+      "facet": "locked-semi-real-3d",
+      "intent": "保持《青锋有痕》已锁定的半写实三维国漫影调；本场不另调色"
+    },
+    "caption_style": "整句白字，仅烧入冻结的四句对白，不加姓名与剧情说明",
+    "sound": "固定混音，不再混入画面原声",
+    "rhythm": "沿用决定归属返剪的切点"
+  },
+  "deliverables": [
+    {
+      "id": "watch-16x9",
+      "aspect": "16:9",
+      "duration_s": 15,
+      "burned_captions": false,
+      "license_or_filing_no": ""
+    },
+    {
+      "id": "captioned-16x9",
+      "aspect": "16:9",
+      "duration_s": 15,
+      "burned_captions": true,
+      "license_or_filing_no": ""
+    }
+  ],
+  "known_issues": [
+    {
+      "timecode": "00:00:02.167-00:00:04.875",
+      "note": "交石近景拍到册后空台阶；以 608×342 裁框避开，原片仍缺全景到近景的真实空间连续",
+      "owner": "generation"
+    },
+    {
+      "timecode": "00:00:10.417-00:00:12.978",
+      "note": "首读仍说不出反问旧钉的是谁，也无法判断裂的是剑身还是鞘",
+      "owner": "generation"
+    },
+    {
+      "timecode": "00:00:14.000-00:00:14.390",
+      "note": "“验”由谁发令依赖正面人物与字幕；自动评审仍可能读错说话人",
+      "owner": "edit"
+    }
+  ],
+  "aigc": {
+    "generated_ranges": [
+      {
+        "timeline_in": 0,
+        "timeline_out": 360,
+        "model": "seedance-2.5（即梦正式，720p，每次 7 秒）"
+      }
+    ],
+    "preserve_metadata": [
+      "即梦回片入库时记录的文件元数据（逐项字段待按即梦适配器能力表核对）"
+    ],
+    "explicit_label": {
+      "status": "not-for-release",
+      "note": "试拍样片不发布；发布前按风格圣经第 12 节加显式标识"
+    },
+    "implicit_label": {
+      "required": true
+    },
+    "drama_notice": "发布版每集在明显位置加 AI 微短剧提示标识（11 章 D2）"
+  }
+}

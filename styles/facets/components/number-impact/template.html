@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+    <style>
+      {{FONT_FACES}}
+      {{TOKENS_CSS}}
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; background: {{CANVAS_BG}}; }
+      #stage { position: absolute; inset: 0; }
+      #panel { position: absolute; {{SLOT_CSS}} background: var(--bg); display: flex; flex-direction: column;
+               align-items: center; justify-content: center; gap: calc(var(--label-size) * 0.5);
+               animation: leave var(--exit) linear var(--leave-at) 1 forwards; }
+      #figure { display: flex; align-items: baseline; justify-content: center; white-space: nowrap;
+                animation: punch var(--enter) var(--easing) 0s 1 both; }
+      #number { font-family: var(--value-font); font-size: var(--number-size); font-weight: var(--value-weight);
+                color: var(--highlight); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+      #unit { font-family: var(--title-font); font-size: calc(var(--number-size) * 0.36); font-weight: var(--title-weight);
+              color: var(--ink); margin-left: 0.12em; }
+      #caption { font-family: var(--body-font); font-size: var(--body-size); font-weight: var(--body-weight); color: var(--ink);
+                 text-align: center; line-break: strict; text-wrap: balance; max-width: var(--measure);
+                 animation: fade 0.24s linear var(--caption-at) 1 both; }
+      @keyframes punch { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: none; } }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes leave { from { opacity: 1; } to { opacity: 0; } }
+    </style>
+  </head>
+  <body>
+    <div id="stage" data-composition-id="main" data-no-timeline data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}">
+      <div id="panel" class="clip" data-start="0" data-duration="{{DURATION}}"></div>
+    </div>
+    <script type="application/json" id="props">{{PROPS_JSON}}</script>
+    <script type="application/json" id="timing">{{TIMING_JSON}}</script>
+    <script>
+      (function () {
+        var props = JSON.parse(document.getElementById("props").textContent);
+        var timing = JSON.parse(document.getElementById("timing").textContent);
+        var root = document.documentElement.style;
+        var css = getComputedStyle(document.documentElement);
+        root.setProperty("--leave-at", (timing.duration_s - timing.exit_s) + "s");
+        root.setProperty("--caption-at", (timing.enter_s + timing.lead_s + 0.12) + "s");
+        var perLine = timing.cjk.max_chars_per_line || 12;
+        root.setProperty("--measure", "calc(var(--body-size) * " + (perLine + 0.5) + ")");
+        // Size from the text, not from measuring: an em-width estimate (CJK 1, other 0.6) keeps
+        // the number inside 88% of the slot width and 45% of its height, and never above 2.2x the
+        // value level. Deterministic, so it does not depend on when the font finishes loading.
+        function ems(text) {
+          return Array.from(text).reduce(function (sum, ch) { return sum + (/[⺀-￯]/.test(ch) ? 1 : 0.6); }, 0);
+        }
+        var width = ems(props.number) + (props.unit ? 0.12 + 0.36 * ems(props.unit) : 0);
+        var valueSize = parseFloat(css.getPropertyValue("--value-size"));
+        var size = Math.floor(Math.min(valueSize * 2.2, timing.slot[2] * 0.88 / width, timing.slot[3] * 0.45));
+        root.setProperty("--number-size", size + "px");
+        var panel = document.getElementById("panel");
+        var figure = document.createElement("div");
+        figure.id = "figure";
+        var number = document.createElement("div");
+        number.id = "number";
+        number.textContent = props.number;
+        figure.appendChild(number);
+        if (props.unit) {
+          var unit = document.createElement("div");
+          unit.id = "unit";
+          unit.textContent = props.unit;
+          figure.appendChild(unit);
+        }
+        panel.appendChild(figure);
+        if (props.caption) {
+          var caption = document.createElement("div");
+          caption.id = "caption";
+          caption.textContent = props.caption;
+          panel.appendChild(caption);
+        }
+      })();
+    </script>
+  </body>
+</html>

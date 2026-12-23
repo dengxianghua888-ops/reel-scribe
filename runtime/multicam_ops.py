@@ -42,6 +42,7 @@ def decode_window(tools, path, start, duration, rate):
             '-',
         ],
         timeout=300,
+        failure='SYNC_DECODE_FAILED',
     )
     require(len(raw) % 4 == 0, 'SYNC_DECODE_INCOMPLETE')
     data = np.frombuffer(raw, dtype='<f4').astype(np.float64)

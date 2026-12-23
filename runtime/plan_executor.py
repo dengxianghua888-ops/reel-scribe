@@ -422,7 +422,7 @@ def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgmen
         'started_at': started_at,
         'trace': context,
     }
-    calls_token = rt.TOOL_CALLS.set([])
+    calls_token = rt.TOOL_CALLS.set({'calls': [], 'omitted': 0})
     dir_token = rt.RUN_DIRECTORY.set(node_dir)
     trace_token = rt.RUN_TRACE.set(context)
     result = None
@@ -473,19 +473,21 @@ def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgmen
         receipt['status'] = 'FAILED'
         receipt['error'] = str(exc)
     finally:
-        calls = rt.TOOL_CALLS.get()
+        traced = rt.TOOL_CALLS.get()
         rt.RUN_TRACE.reset(trace_token)
         rt.RUN_DIRECTORY.reset(dir_token)
         rt.TOOL_CALLS.reset(calls_token)
     receipt['result'] = result
-    receipt['tool_calls'] = calls
+    receipt['tool_calls'] = traced['calls']
+    if traced['omitted']:
+        receipt['tool_calls_omitted'] = traced['omitted']
     receipt['finished_at'] = rt._utc_now()
     receipt['elapsed_seconds'] = round(time.monotonic() - started, 6)
     rt.write_json(node_dir / 'receipt.json', receipt)
     record.update(
         receipt=file_ref(node_dir / 'receipt.json'),
         elapsed_seconds=receipt['elapsed_seconds'],
-        tool_calls=len(calls),
+        tool_calls=len(traced['calls']) + traced['omitted'],
         status=receipt['status'],
     )
     if receipt['status'] != 'SUCCEEDED':

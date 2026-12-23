@@ -1,0 +1,194 @@
+{
+ "schema": "style-pack/1",
+ "id": "speech-notebook-companion",
+ "name": "陪伴手记",
+ "version": "0.1.0",
+ "status": "authored-unvalidated",
+ "extends": "speech-packaging-base@0.1.0",
+ "cost_tier": "skin",
+ "routes": [
+  "EDIT"
+ ],
+ "workflow": "raven-speech-edit",
+ "facets": {
+  "method": "method/speech/conversational-company@0.1.0",
+  "rhythm": "rhythm/unhurried@0.1.0",
+  "caption_style": "cap/sentence-hand@0.1.0",
+  "look": "look/warm-soft-grain@0.1.0",
+  "sound": "snd/lofi-bed-quiet@0.1.0",
+  "design_system": "ds/paper-highlighter@0.1.0",
+  "components": [
+   "cmp/highlighter-stroke@0.1.0",
+   "cmp/margin-note@0.1.0"
+  ]
+ },
+ "fit": {
+  "signals": [
+   {
+    "signal": "audio.pause_ratio",
+    "op": ">=",
+    "value": 0.08,
+    "weight": 0.2,
+    "why": "说话人有自然停顿可保留"
+   },
+   {
+    "signal": "context.goal",
+    "op": "in",
+    "value": [
+     "accompany",
+     "explain",
+     "teach"
+    ],
+    "weight": 0.25
+   },
+   {
+    "signal": "signals.emphasis_word",
+    "op": "count>=",
+    "value": 5,
+    "weight": 0.2
+   },
+   {
+    "signal": "derived.humor_density_per_min",
+    "op": ">=",
+    "value": 0.2,
+    "weight": 0.1
+   }
+  ],
+  "anti": [
+   {
+    "signal": "context.goal",
+    "op": "==",
+    "value": "sell",
+    "weight": -0.2
+   },
+   {
+    "signal": "derived.numeric_density_per_min",
+    "op": ">=",
+    "value": 3,
+    "weight": -0.25,
+    "why": "参数过多时手写批注显得零碎"
+   }
+  ],
+  "goals": [
+   "accompany",
+   "explain",
+   "teach"
+  ]
+ },
+ "decision_slots": [
+  {
+   "id": "design_system",
+   "mode": "locked"
+  },
+  {
+   "id": "note_side",
+   "mode": "runtime",
+   "owner": "deterministic",
+   "rule": "人脸对侧"
+  }
+ ],
+ "binding_rules": [
+  {
+   "id": "key-line",
+   "on": {
+    "signal": "quote",
+    "where": "length_chars <= 12",
+    "min_confidence": 0.75
+   },
+   "do": {
+    "component": "cmp/highlighter-stroke@0.1.0",
+    "props": {
+     "text": "$signal.text"
+    }
+   },
+   "timing": {
+    "anchor": "word-span",
+    "lead_ms": 150,
+    "min_hold_ms": 1200,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "upper-band",
+     "lower-third"
+    ],
+    "avoid": [
+     "face",
+     "caption-band"
+    ]
+   },
+   "density": {
+    "max_per_min": 2,
+    "min_gap_ms": 8000
+   },
+   "priority": 60,
+   "fallback": "caption-emphasis"
+  },
+  {
+   "id": "aside",
+   "on": {
+    "signal": "limitation",
+    "where": "length_chars <= 24",
+    "min_confidence": 0.7
+   },
+   "do": {
+    "component": "cmp/margin-note@0.1.0",
+    "props": {
+     "title": "旁注",
+     "note": "$signal.text"
+    }
+   },
+   "timing": {
+    "anchor": "word-span",
+    "lead_ms": 0,
+    "min_hold_ms": 1500,
+    "exit": "end-of-sentence"
+   },
+   "placement": {
+    "prefer": [
+     "margin-note-opposite"
+    ],
+    "avoid": [
+     "face",
+     "caption-band"
+    ]
+   },
+   "density": {
+    "max_per_min": 2,
+    "min_gap_ms": 10000
+   },
+   "priority": 50,
+   "fallback": "drop"
+  }
+ ],
+ "signature": {
+  "device": "便签上一句话，荧光笔只划一处",
+  "strength": 0.5,
+  "min_occurrences": 2,
+  "rule": "key-line"
+ },
+ "restraint": [
+  "不给每句话都划线",
+  "页边批注只补画外的话，不重复台词"
+ ],
+ "checks": [
+  "protection-untouched",
+  "face-occlusion",
+  "density-budget",
+  "caption-band",
+  "token-compliance"
+ ],
+ "vector": {
+  "tempo": 0.3,
+  "density": 0.25,
+  "ornament": 0.55,
+  "warmth": 0.8,
+  "contrast": 0.35,
+  "formality": 0.25,
+  "motion": 0.2
+ },
+ "provenance": {
+  "type": "original-synthesis",
+  "notes": "视觉与规则为本库原创"
+ }
+}

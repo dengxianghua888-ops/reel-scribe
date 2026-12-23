@@ -4,9 +4,16 @@
 The server speaks newline-delimited JSON-RPC over stdio. It does not perform
 remote model calls, select an editing host, or infer that a listed skill works.
 
-Three tools are always there. ``EDITING_MCP_GROUPS`` additionally opens tool groups
-(``mcp_tools``); the project setting ``slim_entry`` adds the slim entry as server
-instructions and its ``route_request`` tool. Both are off by default.
+Three tools are there by default. Three switches, read once per process, change the surface:
+
+EDITING_SKILL_TOOL_EXPOSURE (architecture v2, chapter 03 §四 and 07 P13; runtime/tool_groups.py)
+  atomic     diagnose_installation, list_skills, run_operation (default until the stage-1 gate)
+  composite  diagnose_installation, list_skills and the listed group tools
+  drilldown  as composite, plus describe and invoke
+EDITING_MCP_GROUPS adds typed one-operation tools (``mcp_tools``) to the atomic surface. The two
+surfaces guard writes differently, so asking for both is refused at start.
+The project setting ``slim_entry`` adds the slim entry as server instructions and its
+``route_request`` tool to any surface.
 """
 
 import contextlib
@@ -17,6 +24,7 @@ from pathlib import Path
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
@@ -29,6 +37,86 @@ _OUTPUT_LOCK = threading.Lock()
 VERSION = '0.2.0'
 NAME = 'editing-skill-library'
 SUPPORTED_PROTOCOL_VERSIONS = ('2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25')  # Oldest to latest.
+TIERS = ('atomic', 'composite', 'drilldown')
+# Codex adds the thread's sandbox state, with its project folder, to each call of a server that declares this.
+HOST_STATE = 'codex/sandbox-state-meta'
+_SESSIONS = {}  # workspace, or None for the process default -> tool-group session
+_ACTIVE = None  # the session that may hold write leases
+
+
+def default_exposure():
+    """contracts/tool-surface.json holds the default; a missing or unreadable file means atomic."""
+    try:
+        surface = json.loads((library_root() / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8'))
+        tier = surface.get('default_exposure', 'atomic')
+    except (OSError, ValueError):
+        return 'atomic'
+    return tier if tier in TIERS else 'atomic'
+
+
+def exposure():
+    tier = os.environ.get('EDITING_SKILL_TOOL_EXPOSURE') or default_exposure()
+    if tier not in TIERS:
+        raise ValueError('TOOL_EXPOSURE_UNKNOWN: set EDITING_SKILL_TOOL_EXPOSURE to atomic, composite or drilldown')
+    return tier
+
+
+def _host_workspace(root, meta):
+    """The project folder the host names for this call, or None. It comes from the host's request metadata, which
+    the model cannot write. The library itself and a filesystem root are never the user's project."""
+    state = meta.get(HOST_STATE) if isinstance(meta, dict) else None
+    folder = state.get('sandboxCwd') if isinstance(state, dict) else None
+    if not isinstance(folder, str):
+        return None
+    uri = urlsplit(folder)
+    if uri.scheme == 'file' and uri.netloc in ('', 'localhost'):
+        folder = unquote(uri.path)
+    path = Path(folder)
+    if not path.is_absolute() or not path.is_dir():
+        return None
+    path, library = path.resolve(), root.resolve()
+    return None if path == library or library in path.parents or path == Path(path.anchor) else path
+
+
+def _host_is_read_only(meta):
+    """True when the host says this thread may write no file at all. This server runs outside the host's sandbox, so
+    nothing else would stop an edit. An unfamiliar or missing description never blocks."""
+    state = meta.get(HOST_STATE) if isinstance(meta, dict) else None
+    profile = state.get('permissionProfile') if isinstance(state, dict) else None
+    files = profile.get('file_system') if isinstance(profile, dict) else None
+    entries = files.get('entries') if isinstance(files, dict) and files.get('type') == 'restricted' else None
+    return (
+        isinstance(entries, list)
+        and bool(entries)
+        and all(isinstance(e, dict) and e.get('access') in ('read', 'none') for e in entries)
+    )
+
+
+def _session(root, meta=None):
+    """EDITING_SKILL_WORKSPACE when set, else the project folder the host names, else the folder the server runs in."""
+    global _ACTIVE
+    workspace = None if os.environ.get('EDITING_SKILL_WORKSPACE') else _host_workspace(root, meta)
+    if workspace is None and not os.environ.get('EDITING_SKILL_WORKSPACE') and Path.cwd().resolve() == root.resolve():
+        # The plugin starts the server in the library root; never treat the library as the user's project.
+        raise ValueError(
+            'WORKSPACE_REQUIRED: the host did not name a project folder; open the folder that holds the '
+            'Work and its media as the project, or set EDITING_SKILL_WORKSPACE to its absolute path'
+        )
+    session = _SESSIONS.get(workspace)
+    if session is None:
+        session = _SESSIONS[workspace] = _import(root, 'runtime', 'tool_groups').Session(workspace=workspace)
+    if _ACTIVE is not None and _ACTIVE is not session:
+        _ACTIVE.close()  # one project at a time: a nested folder may reach the same Work, whose lease this one holds
+    _ACTIVE = session
+    return session
+
+
+def _writes_unasked(groups, tier, name):
+    """Listed tools that write and that the host runs without asking; it asks before a destructive one (invoke)."""
+    return any(
+        s['name'] == name and not s['annotations']['readOnlyHint'] and not s['annotations']['destructiveHint']
+        for s in groups.listed_specs(tier)
+    )
 
 
 def library_root():
@@ -65,7 +153,13 @@ class Surface:
 
     def __init__(self, root, environ):
         self.root, self.tools, self.instructions, self.entry = root, {}, None, None
+        self.tier = exposure()
         self.groups = mcp_tools.open_groups(root, environ.get(mcp_tools.GROUPS_ENV))
+        if self.groups and self.tier != 'atomic':
+            raise ValueError(
+                f'TOOL_SURFACES_EXCLUSIVE: {mcp_tools.GROUPS_ENV} adds tools to the atomic surface; '
+                'unset it or set EDITING_SKILL_TOOL_EXPOSURE to atomic'
+            )
         if self.groups:
             operations = _import(root, 'runtime', 'operations')
             self.catalog = mcp_tools.load_tools(root, operations)
@@ -88,9 +182,11 @@ class Surface:
                 self.instructions = '\n'.join((root / f).read_text(encoding='utf-8') for f in self.entry.SLIM)
 
     def specs(self):
-        found = _base_specs()
+        found = [s for s in _base_specs() if self.tier == 'atomic' or s['name'] != 'run_operation']
         if self.entry:
             found.append(ROUTE_SPEC)
+        if self.tier != 'atomic':
+            found.extend(_import(self.root, 'runtime', 'tool_groups').listed_specs(self.tier))
         if self.tools:
             found.append(mcp_tools.describe_spec(list(self.tools)))
             found.extend(tool.spec() for tool in self.tools.values())
@@ -241,19 +337,25 @@ def _base_specs():
     ]
 
 
-def call_tool(name, arguments, *, cancel_event=None, progress=None):
+def call_tool(name, arguments, *, cancel_event=None, progress=None, tier=None, meta=None):
     if not isinstance(arguments, dict):
         raise ValueError('TOOL_ARGUMENTS_OBJECT_REQUIRED')
     root = library_root()
+    tier = tier or exposure()
     if name == 'list_skills':
         if arguments:
             raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
+        if tier != 'atomic':
+            groups = _import(root, 'runtime', 'tool_groups')
+            return groups.list_skills(root, tier)  # adds visibility and reached_through
         registry = json.loads((root / 'registry' / 'skills.json').read_text(encoding='utf-8'))
         return {
             'schema': registry.get('schema'),
             'entries': [{k: row.get(k) for k in ('id', 'layer', 'entry', 'status')} for row in registry['entries']],
             'limit': 'Static registry listing; no installation, route or capability execution claim.',
         }
+    if tier != 'atomic' and name not in ('diagnose_installation', 'route_request'):
+        return _call_grouped(root, tier, name, arguments, cancel_event, progress, meta)
     if name == 'diagnose_installation':
         if set(arguments) - {'ffmpeg', 'ffprobe', 'bindings', 'request'}:
             raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
@@ -298,6 +400,24 @@ def call_tool(name, arguments, *, cancel_event=None, progress=None):
             'limit': 'Runtime execution only; no human audiovisual or host acceptance.',
         }
     return _call_offered(name, arguments, cancel_event, progress)
+
+
+def _call_grouped(root, tier, name, arguments, cancel_event, progress, meta):
+    """One call on the composite or drilldown surface (runtime/tool_groups.py)."""
+    groups = _import(root, 'runtime', 'tool_groups')
+    try:
+        if _host_is_read_only(meta) and _writes_unasked(groups, tier, name):
+            raise groups.ToolError(
+                'HOST_READ_ONLY',
+                f'{name} writes files and this thread is read-only; nothing was changed',
+                'ask the user to allow writing in the workspace, then call again',
+            )
+        with _on_path(root / 'runtime'):
+            return groups.call(
+                _session(root, meta), tier, name, arguments, cancel_event=cancel_event, progress=progress
+            )
+    except groups.ToolError as exc:
+        return exc.payload()
 
 
 @contextlib.contextmanager
@@ -362,6 +482,7 @@ def serve():
     # live for ping and cancellation; output is atomic across both threads.
     pending = {}
     pending_lock = threading.Lock()
+    tier = exposure()
 
     def release_request(identifier, cancellation):
         with pending_lock:
@@ -390,13 +511,18 @@ def serve():
         try:
             progress('Started; cancellation is cooperative')
             output = call_tool(
-                params.get('name'), params.get('arguments', {}), cancel_event=cancellation, progress=progress
+                params.get('name'),
+                params.get('arguments', {}),
+                cancel_event=cancellation,
+                progress=progress,
+                meta=params.get('_meta'),
             )
             progress('Finished')
             # Release before publishing the terminal reply: a client can reuse
             # an ID immediately after reading it. Cleanup must not erase that
             # newer request's cancellation token.
             release_request(identifier, cancellation)
+            # Group tool refusals also carry status FAILED, with an error code and a hint.
             _response(
                 identifier,
                 {
@@ -463,6 +589,8 @@ def serve():
                         'capabilities': {'tools': {'listChanged': False}},
                         'serverInfo': {'name': NAME, 'version': VERSION},
                     }
+                    if tier != 'atomic':  # the atomic tier takes absolute paths and needs no project folder
+                        started['capabilities']['experimental'] = {HOST_STATE: {}}
                     if surface().instructions:
                         started['instructions'] = surface().instructions
                     _response(identifier, started)
@@ -488,6 +616,8 @@ def serve():
             except (ValueError, TypeError, KeyError) as exc:
                 if isinstance(message, dict) and _valid_request_id(message.get('id')):
                     _response(message['id'], error={'code': -32600, 'message': str(exc)})
+    for session in _SESSIONS.values():
+        session.close()  # release write leases held by this process
     return 0
 
 

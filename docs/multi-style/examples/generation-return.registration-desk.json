@@ -1,0 +1,54 @@
+{
+  "schema": "generation-return/1",
+  "request_id": "sr-registration-desk-verify-01",
+  "candidates": [
+    {
+      "take_id": "TX01",
+      "task_id": "example-submit-id-01",
+      "status": "SUCCEEDED",
+      "task_state": "VERIFIED",
+      "asset": {
+        "path": "example/TX01.mp4",
+        "sha256": "62396bd88fbfcc0c112921131d1bf4c07a94ac636530a72f70f9745489b25ce2"
+      },
+      "usable_ranges": [
+        [
+          12,
+          48
+        ]
+      ],
+      "range_uses": [
+        {
+          "range": [
+            12,
+            45
+          ],
+          "purpose": "“验”字期间正脸与嘴部张合",
+          "note": "示例数据"
+        }
+      ],
+      "defects": [
+        {
+          "note": "示例：第 46 帧后右手入画，与下一镜不接"
+        }
+      ],
+      "cost": {
+        "credits": 224,
+        "currency": "XJM"
+      },
+      "agent_pick": true,
+      "pick_reason": "示例数据"
+    },
+    {
+      "take_id": "TX02",
+      "task_id": "example-submit-id-02",
+      "status": "UNKNOWN",
+      "task_state": "SUBMISSION_UNKNOWN",
+      "cost": {
+        "credits": 224,
+        "currency": "XJM",
+        "note": "预留，未结算"
+      }
+    }
+  ]
+}

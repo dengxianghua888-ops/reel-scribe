@@ -132,7 +132,7 @@ def _order(nodes, errors):
     deps = {}
     for n in nodes:
         found = set(n.get('after', ()))
-        for name, binding in (n.get('inputs') or {}).items():
+        for binding in (n.get('inputs') or {}).values():
             m = _REF.match(binding.get('ref', '')) if isinstance(binding, dict) else None
             if m:
                 found.add(m.group(1))

@@ -229,6 +229,33 @@ def test_unknown_core_binary_rejected(source, tmp_path, builder):
     assert not any((output / name).exists() for name in MANIFESTS)
 
 
+def test_the_plugin_withholds_component_tools_it_cannot_run(source, tmp_path):
+    """The plugin carries no HTML resources, so no component templates: the catalogue is not offered and style edit
+    ops are refused by name, instead of failing with ModuleNotFoundError: style_apply."""
+    output = tmp_path / 'plugin'
+    run(sys.executable, source / 'scripts/build_codex_plugin.py', '--out', output, cwd=tmp_path)
+    probe = (
+        'import json, sys\n'
+        'sys.path.insert(0, "runtime")\n'
+        'import tool_groups as g\n'
+        's = g.Session(workspace=".")\n'
+        'out = {"available": g.channel.style_ops_available(), "hidden": sorted(g.hidden()),\n'
+        '       "described": [t["tool"] for t in g.describe("style")["tools"]]}\n'
+        'try:\n'
+        '    g.call(s, "drilldown", "invoke", {"tool": "style_components", "arguments": {}})\n'
+        'except g.ToolError as exc:\n'
+        '    out["invoke"] = exc.code\n'
+        'print(json.dumps(out))\n'
+    )
+    result = json.loads(run(sys.executable, '-I', '-c', probe, cwd=output).stdout)
+    assert result == {
+        'available': False,
+        'hidden': ['style_components'],
+        'described': ['style_search', 'style_card'],
+        'invoke': 'TOOL_NOT_EXPOSED',
+    }, result
+
+
 def test_portable_resource_is_explicit_and_plugin_fails_closed(source, tmp_path):
     add_member(source, 'docs/view.html', '<html><img src="picture.bin"></html>')
     picture = source / 'docs/picture.bin'

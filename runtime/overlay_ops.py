@@ -5,7 +5,12 @@ from contract_core import exact_keys, fingerprint, frame_rate, number, require, 
 from process_core import exec_tool
 
 
-def video_info(ref, tools):
+ALPHA_FORMATS = ('yuva420p', 'yuva444p10le', 'yuva444p12le')  # e.g. ProRes 4444 from the HTML component renderer
+
+
+def video_info(ref, tools, allow_alpha=False):
+    """Probe one overlay input. The base is always opaque 8-bit 4:2:0; a layer may also carry alpha,
+    which the composite keeps (format=yuva420p) and multiplies by the layer's opacity."""
     from color_ops import frame_clock
 
     asset = source(ref)
@@ -13,7 +18,11 @@ def video_info(ref, tools):
     videos = [s for s in media['streams'] if s['codec_type'] == 'video']
     require(len(videos) == 1, 'OVERLAY_SINGLE_VIDEO_REQUIRED')
     v = videos[0]
-    require(v.get('pix_fmt') == 'yuv420p', 'OVERLAY_8BIT_420_REQUIRED')
+    alpha = v.get('pix_fmt') in ALPHA_FORMATS
+    require(
+        v.get('pix_fmt') == 'yuv420p' or (allow_alpha and alpha),
+        'OVERLAY_8BIT_420_REQUIRED' + (': layers may also use ' + ', '.join(ALPHA_FORMATS) if allow_alpha else ''),
+    )
     require(v.get('sample_aspect_ratio') in [None, '1:1', '0:1'], 'OVERLAY_SQUARE_PIXELS_REQUIRED')
     rotations = [v.get('tags', {}).get('rotate', 0)] + [s.get('rotation', 0) for s in v.get('side_data_list', [])]
     require(all(float(x) % 360 == 0 for x in rotations), 'OVERLAY_ROTATION_UNSUPPORTED')
@@ -30,7 +39,15 @@ def video_info(ref, tools):
     require(
         all(abs(t - float(Fraction(i, 1) / fps)) < 0.00001 for i, t in enumerate(times)), 'OVERLAY_ZERO_ORIGIN_REQUIRED'
     )
-    return {'asset': asset, 'media': media, 'video': v, 'fps': fps, 'frames': len(times), 'clock': times}
+    return {
+        'asset': asset,
+        'media': media,
+        'video': v,
+        'fps': fps,
+        'frames': len(times),
+        'clock': times,
+        'alpha': alpha,
+    }
 
 
 def normalize_layers(layers, canvas, fps, frames, tools):
@@ -81,7 +98,11 @@ def normalize_layers(layers, canvas, fps, frames, tools):
         )
         # Cache only within this validation; render rechecks source identity afterwards.
         key = fingerprint(layer['source'])
-        info = cache.setdefault(key, video_info(layer['source'], tools)) if key not in cache else cache[key]
+        info = (
+            cache.setdefault(key, video_info(layer['source'], tools, allow_alpha=True))
+            if key not in cache
+            else cache[key]
+        )
         require(info['fps'] == fps, 'OVERLAY_FPS_MISMATCH_NORMALIZE_EXPLICITLY')
         require(sa + n <= info['frames'], 'OVERLAY_SOURCE_TOO_SHORT_NO_FREEZE')
         iw, ih = info['video']['width'], info['video']['height']
@@ -92,6 +113,7 @@ def normalize_layers(layers, canvas, fps, frames, tools):
                 **layer,
                 'source_frames': info['frames'],
                 'source_size': [iw, ih],
+                'source_alpha': info['alpha'],
                 'end_frame': a + n,
                 'source_end_frame': sa + n,
                 'opacity': opacity,
@@ -159,10 +181,14 @@ def composite(q, directory, tools):
             # Opacity scales the alpha plane in place: an RGB colorchannelmixer round trip mixed BT.601/709 matrices.
             f'lut=a=val*{layer["opacity"]}[layer{i}]'
         )
-        # Use timestamps only to synchronize secondary input. Main frame index sets exact half-open visibility.
+        # Half-open visibility [a,b) gated on the main frame's time with half a frame of margin. The main
+        # clock is checked zero-origin CFR above, so frame k is at k/fps exactly. Not the frame index n:
+        # from the second chained overlay on, FFmpeg's n no longer equals the main frame number, and a
+        # layer starting at frame a appeared at about 2a (found applying a style plan, 2026-12-02).
+        on, off = [f'{(2 * k - 1) * fps.denominator}/{2 * fps.numerator}' for k in (a, b)]
         filters.append(
             f'[{last}][layer{i}]overlay=x={x}:y={y}:eof_action=pass:repeatlast=0:shortest=0:'
-            f'enable=\'gte(n,{a})*lt(n,{b})\':format=yuv420[out{i}]'
+            f'enable=\'gte(t,{on})*lt(t,{off})\':format=yuv420[out{i}]'
         )
         last = f'out{i}'
     output = directory / 'composited.mp4'
@@ -262,6 +288,7 @@ def composite(q, directory, tools):
         'visual_review': 'NOT_RUN',
         'limits': [
             'Explicit static rectangles and constant opacity only; no tracking, asset choice or cut repair.',
+            'A layer with an alpha plane (yuva420p, ProRes 4444) is blended by that alpha times its opacity; the base stays opaque.',
             'Same rational FPS and zero-origin CFR required; no hidden looping, freeze, retiming or cropping.',
             'Layer source index=source_start_frame+(output_frame-start_frame), active in[start_frame,end_frame).',
             'H264 re-encode; outside-layer pixels are not promised bit-identical.',

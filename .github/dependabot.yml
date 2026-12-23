@@ -1,15 +1,37 @@
-# Version update pull requests only; nothing is merged automatically.
+# Version update pull requests, at most one per entry each week. Nothing merges by itself.
+#
+# Left out on purpose:
+# - tools/html-render (npm): HyperFrames is pinned in code and in every component, and a new version is taken only
+#   after checking that renders stay the same (docs/architecture-v2/reports/hyperframes-spike.md).
+# - workflows/raven-film-recap/douyin-film-recap (pip): CI already installs the newest versions its ranges allow;
+#   its exact pins are a reviewed lock and the tested local-alignment set.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+  # Also updates runtime/requirements-analysis.txt, which runtime-requirements.txt includes.
   - package-ecosystem: pip
     directory: /.github/ci
     schedule:
       interval: weekly
-  - package-ecosystem: pip
-    directory: /workflows/raven-film-recap/douyin-film-recap
-    schedule:
-      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns: ["*"]
+    ignore:
+      # Tied to the recorded coverage baseline.
+      - dependency-name: coverage

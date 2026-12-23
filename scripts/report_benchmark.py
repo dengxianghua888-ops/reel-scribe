@@ -9,6 +9,46 @@ from pathlib import Path
 UNKNOWN = 'NOT_RECORDED'
 
 
+def tool_calls(d):
+    calls = d.get('tool_calls')
+    if calls is None:
+        return None
+    if not isinstance(calls, list):
+        raise ValueError('RECEIPT_TOOL_CALLS_INVALID')
+    counts = {}
+    for call in calls:
+        if not isinstance(call, dict) or not isinstance(call.get('executable'), str):
+            raise ValueError('RECEIPT_TOOL_CALL_INVALID')
+        counts[call['executable']] = counts.get(call['executable'], 0) + 1
+    return counts
+
+
+def timing(d):
+    """Runtime 0.18.0-dev receipts carry their own clock and tool-call trace; older ones do not."""
+    elapsed = d.get('elapsed_seconds', UNKNOWN)
+    if elapsed != UNKNOWN and (isinstance(elapsed, bool) or not isinstance(elapsed, (int, float)) or elapsed < 0):
+        raise ValueError('RECEIPT_ELAPSED_INVALID')
+    counts, omitted = tool_calls(d), d.get('tool_calls_omitted', 0)
+    # A capped trace still knows how many calls there were, but not which tools the rest ran.
+    complete = counts is not None and not omitted
+    return {
+        'runtime_version': d.get('runtime_version', UNKNOWN),
+        'elapsed_seconds': elapsed,
+        'tool_calls': UNKNOWN if counts is None else sum(counts.values()) + omitted,
+        'ffmpeg_invocations': counts.get('ffmpeg', 0) if complete else UNKNOWN,
+        'tool_calls_by_executable': counts if complete else UNKNOWN,
+    }
+
+
+def total(entries, key):
+    values = [e[key] for e in entries]
+    if not values or any(v == UNKNOWN for v in values):
+        return UNKNOWN
+    if key == 'tool_calls_by_executable':
+        return {name: sum(v.get(name, 0) for v in values) for name in sorted(set().union(*values))}
+    return round(sum(values), 6) if key == 'elapsed_seconds' else sum(values)
+
+
 def sha(path):
     h = hashlib.sha256()
     with path.open('rb') as f:
@@ -41,42 +81,10 @@ def inside(root, path):
     return p.resolve(strict=True)
 
 
-def timing(d):
-    value = d.get('elapsed_seconds')
-    if value is None:
-        return UNKNOWN
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-        raise ValueError('RECEIPT_ELAPSED_INVALID')
-    return value
-
-
-def tool_calls(d):
-    calls = d.get('tool_calls')
-    if calls is None:
-        return UNKNOWN
-    if not isinstance(calls, list):
-        raise ValueError('RECEIPT_TOOL_CALLS_INVALID')
-    by_executable, elapsed, unfinished = {}, 0.0, 0
-    for call in calls:
-        if not isinstance(call, dict) or not isinstance(call.get('executable'), str):
-            raise ValueError('RECEIPT_TOOL_CALL_INVALID')
-        name = call['executable']
-        by_executable[name] = by_executable.get(name, 0) + 1
-        if isinstance(call.get('elapsed_seconds'), (int, float)):
-            elapsed += call['elapsed_seconds']
-        if call.get('exit_code') is None:
-            unfinished += 1
-    return {
-        'count': len(calls),
-        'by_executable': by_executable,
-        'elapsed_seconds': round(elapsed, 6),
-        'without_observed_exit': unfinished,
-    }
-
-
 def report(root, refs):
     root = Path(root).resolve(strict=True)
     evidence, seen, attempts, events, media = [], set(), {}, [], []
+    named = set()
 
     def bound(path, expected):
         p = inside(root, path)
@@ -104,9 +112,7 @@ def report(root, refs):
                 'sha256': expected,
                 'operation': d.get('operation'),
                 'status': d.get('status'),
-                'runtime_version': d.get('runtime_version', UNKNOWN),
-                'elapsed_seconds': timing(d),
-                'tool_calls': tool_calls(d),
+                **timing(d),
             }
         )
         artifacts = {}
@@ -157,24 +163,12 @@ def report(root, refs):
             if ap.name == 'receipt.json':
                 receipt(ap, a['sha256'])
 
-    top = []
     for ref in refs:
         before = len(evidence)
         receipt(ref['path'], ref['sha256'])
         if len(evidence) > before:
-            top.append(evidence[before])
-    # A nested receipt (a batch job) runs inside its parent's elapsed time, so the total
-    # counts passed receipts only; tool calls are per run, so every receipt counts.
-    elapsed = (
-        round(sum(e['elapsed_seconds'] for e in top), 6)
-        if top and all(e['elapsed_seconds'] != UNKNOWN for e in top)
-        else UNKNOWN
-    )
-    traced = bool(evidence) and all(e['tool_calls'] != UNKNOWN for e in evidence)
-    by_executable = {}
-    for e in evidence if traced else ():
-        for name, count in e['tool_calls']['by_executable'].items():
-            by_executable[name] = by_executable.get(name, 0) + count
+            named.add(evidence[before]['path'])
+    roots = [e for e in evidence if e['path'] in named]
     return {
         'schema': 'receipt-benchmark/1',
         'evidence': evidence,
@@ -185,11 +179,11 @@ def report(root, refs):
         'events': events,
         'reuse_verified_events': sum(e.get('action') == 'REUSED_VERIFIED' for e in events),
         'recovered_receipt_events': sum(e.get('action') == 'RECOVERED_RECEIPT' for e in events),
-        'elapsed_seconds': elapsed,
-        'ffmpeg_invocations': sum(n for name, n in by_executable.items() if name.startswith('ffmpeg'))
-        if traced
-        else UNKNOWN,
-        'tool_calls_by_executable': by_executable if traced else UNKNOWN,
+        # A nested run's time is inside its parent's, so elapsed time sums the named receipts only.
+        # Each receipt lists only its own tool calls, so invocations sum over every receipt.
+        'elapsed_seconds': total(roots, 'elapsed_seconds'),
+        'ffmpeg_invocations': total(evidence, 'ffmpeg_invocations'),
+        'tool_calls_by_executable': total(evidence, 'tool_calls_by_executable'),
         'timing_coverage': {
             'receipts': len(evidence),
             'with_elapsed': sum(e['elapsed_seconds'] != UNKNOWN for e in evidence),
@@ -198,7 +192,7 @@ def report(root, refs):
         'model_calls': UNKNOWN,
         'cost': UNKNOWN,
         'human_time_saved': UNKNOWN,
-        'scope': 'Historical bound receipt observations only; hashes detect changes, not forgery/authenticity. No current-head/cache approval. No timing inferred from mtime; receipts before runtime 0.18.0-dev carry no timing and stay NOT_RECORDED. Repeated receipt paths deduplicated; conflicting attempt snapshots rejected.',
+        'scope': 'Historical bound receipt observations only; hashes detect changes, not forgery/authenticity. No current-head/cache approval. No timing inferred from mtime: timing comes only from receipts that record it (runtime 0.18.0-dev or later), and a total is NOT_RECORDED when any receipt it covers lacks it. Elapsed time sums the named receipts; tool invocations sum every bound receipt. Repeated receipt paths deduplicated; conflicting attempt snapshots rejected.',
     }
 
 

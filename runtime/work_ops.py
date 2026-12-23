@@ -81,8 +81,12 @@ def validate_document(doc, tools):
     if style is not None:
         exact_keys(
             style,
+            ['font', 'font_family', 'font_size', 'margin_v', 'color_rgb', 'outline_px'],
             ['font', 'font_family', 'font_size', 'margin_v', 'color_rgb'],
-            ['font', 'font_family', 'font_size', 'margin_v', 'color_rgb'],
+        )
+        require(
+            'outline_px' not in style or (type(style['outline_px']) is int and 0 <= style['outline_px'] <= 20),
+            'OUTLINE_INVALID',
         )
         source(style['font'])
         require(isinstance(style['font_family'], str) and style['font_family'].strip(), 'FONT_FAMILY_REQUIRED')
@@ -490,12 +494,18 @@ def connect(path):
     require(p.is_absolute() and p.is_file(), 'WORK_STORE_NOT_FOUND')
     try:
         db = store_core.connect(p, timeout=store_core.WORK_TIMEOUT, existing=True)
-        if store_core.version_of(db) not in READABLE:
-            db.close()
-            raise ContractError('WORK_STORE_SCHEMA_UNSUPPORTED')
-        return db
     except sqlite3.Error as exc:
         raise ContractError('WORK_STORE_ERROR: ' + str(exc)) from exc
+    try:
+        # The first statement is where a corrupt or locked file fails; close before raising.
+        version = store_core.version_of(db)
+    except sqlite3.Error as exc:
+        db.close()
+        raise ContractError('WORK_STORE_ERROR: ' + str(exc)) from exc
+    if version not in READABLE:
+        db.close()
+        raise ContractError('WORK_STORE_SCHEMA_UNSUPPORTED')
+    return db
 
 
 def require_current_layout(db):
@@ -989,9 +999,20 @@ def work_version(request, directory, tools):
         if action == 'prepare-local-undo'
         else []
     )
-    exact_keys(request, ['operation', 'action'] + fields[action] + optional, ['operation', 'action'] + fields[action])
+    mutating = action in ('commit', 'set-protection', 'restore', 'relink-style-resources', 'migrate')
+    exact_keys(
+        request,
+        ['operation', 'action'] + fields[action] + optional + (['write_lease'] if mutating else []),
+        ['operation', 'action'] + fields[action],
+    )
     p = Path(request['store'])
     require(p.is_absolute(), 'ABSOLUTE_STORE_PATH_REQUIRED')
+    if mutating:
+        # One pen (architecture v2 V1): while the write channel holds a lease on this Work,
+        # only writes carrying that lease pass. The version check below stays the hard guard.
+        from write_channel import lease_gate
+
+        lease_gate(p, request.get('write_lease'))
     if action == 'init':
         result = _work_init(request, tools, p)
     else:

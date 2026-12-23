@@ -44,6 +44,17 @@ def test_status_page_counts_match_the_repository():
     assert stated_facts() == actual_facts()
 
 
+def ci_pins(path=ROOT / '.github' / 'ci' / 'runtime-requirements.txt'):
+    """The pins CI installs, following -r lines the way pip does."""
+    pins = []
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line.startswith('-r '):
+            pins += ci_pins((path.parent / line[3:].strip()).resolve())
+        elif line and not line.startswith('#'):
+            pins.append(line)
+    return pins
+
+
 def test_project_extras_carry_the_ci_pins():
     """pip install -e ".[color,still,dev]" gives what the runtime-and-packages job tests with."""
     import tomllib
@@ -53,35 +64,31 @@ def test_project_extras_carry_the_ci_pins():
     # The local embedding model pulls in PyTorch and is not installed in CI.
     assert [pin.split('==')[0] for pin in groups.pop('retrieval')] == ['sentence-transformers']
     extras = [pin for group in groups.values() for pin in group]
-    required = (ROOT / '.github' / 'ci' / 'runtime-requirements.txt').read_text(encoding='utf-8').splitlines()
-    assert sorted(extras) == sorted(line for line in required if line and not line.startswith('#'))
+    assert sorted(extras) == sorted(ci_pins())
     assert project['dependencies'] == []
     workflow = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
     oldest = min(re.findall(r'"(3\.\d+)"', workflow), key=lambda text: int(text.split('.')[1]))
     assert project['requires-python'] == '>=' + oldest
 
 
-def test_analysis_pin_matches_the_ci_pin():
-    def pin(path):
-        return re.search(r'^numpy==(\S+)$', path.read_text(encoding='utf-8'), re.M).group(1)
-
-    assert pin(ROOT / 'runtime' / 'requirements-analysis.txt') == pin(
-        ROOT / '.github' / 'ci' / 'runtime-requirements.txt'
-    )
+def test_analysis_pins_are_the_ones_ci_installs():
+    analysis = ci_pins(ROOT / 'runtime' / 'requirements-analysis.txt')
+    assert {pin.split('==')[0] for pin in analysis} == {'numpy', 'Pillow', 'opencolorio'}
+    assert set(analysis) <= set(ci_pins())
 
 
 def readme_numbers(name):
     """(workflows, style cards, style categories, operations, operation counts by group) as the page states them."""
     text = (ROOT / name).read_text(encoding='utf-8')
     if name == 'README.md':
-        patterns = (r'(\d+) 条[^\n]{0,8}工作流', r'(\d+) 张', r'(\d+) 类', r'(\d+) 个[^\n]{0,8}(?:原子操作|素材、字幕)')
+        patterns = (r'(\d+) 条[^\n]{0,8}工作流', r'(\d+) 张', r'(\d+) 类', r'(\d+) 个(?:剪辑操作|素材、字幕)')
         section = '## 🧰 能力一览'
     else:
         patterns = (
             r'(\d+) (?:scenario |editing )?workflows',
             r'(\d+) (?:storytelling |style |narrative, |cards like)',
             r'(\d+) (?:kinds of content|categories)',
-            r'(\d+) (?:atomic )?operations',
+            r'(\d+) editing operations',
         )
         section = '## 🧰 Capabilities'
     stated = [sorted({int(value) for value in re.findall(pattern, text)}) for pattern in patterns]

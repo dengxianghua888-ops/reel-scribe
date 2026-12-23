@@ -31,6 +31,9 @@ def snapshot(root):
 class MCPMetadataTests(unittest.TestCase):
     def exchange(self, messages):
         env = {k: v for k, v in os.environ.items() if not k.startswith('EDITING_') and k != 'DEEPSEEK_API_KEY'}
+        env['EDITING_SKILL_TOOL_EXPOSURE'] = (
+            'atomic'  # the atomic tier's declarations; the default is tested separately
+        )
         env['PYTHONDONTWRITEBYTECODE'] = '1'
         result = subprocess.run(
             [sys.executable, str(ROOT / 'scripts/mcp_server.py')],
@@ -87,6 +90,7 @@ class MCPMetadataTests(unittest.TestCase):
             work = folder / 'runs'
             work.mkdir()
             os.environ['EDITING_SKILL_WORK_ROOT'] = str(work)
+            os.environ['EDITING_SKILL_TOOL_EXPOSURE'] = 'atomic'
             ledger = folder / 'provider.sqlite'
             request = {
                 'operation': 'model-text-deepseek',
@@ -152,6 +156,7 @@ class MCPMetadataTests(unittest.TestCase):
             work = folder / 'runs'
             work.mkdir()
             os.environ['EDITING_SKILL_WORK_ROOT'] = str(work)
+            os.environ['EDITING_SKILL_TOOL_EXPOSURE'] = 'atomic'
             occupied = work / 'occupied'
             occupied.mkdir()
             (occupied / 'manual.txt').write_text('preserve')

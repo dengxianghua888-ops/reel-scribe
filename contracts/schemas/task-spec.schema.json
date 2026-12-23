@@ -1,0 +1,312 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "reel-scribe/contracts/task-spec/1",
+ "title": "task-spec/1 任务单（v1 草案，架构 v2 §三.1）",
+ "description": "主 Agent 在任何读写前填好的一份任务单，代替场景、生产路线、风格意图三级路由。用户可见、可改。每个解析出的字段都标明来源：原话、上下文或推断。",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "task_id",
+  "request",
+  "delivery_mode",
+  "scenario",
+  "production_route",
+  "frozen",
+  "negations",
+  "style_intent",
+  "budget",
+  "state_authority",
+  "missing"
+ ],
+ "properties": {
+  "schema": {
+   "const": "task-spec/1"
+  },
+  "task_id": {
+   "type": "string",
+   "minLength": 1
+  },
+  "request": {
+   "type": "string",
+   "minLength": 1,
+   "description": "用户原话"
+  },
+  "delivery_mode": {
+   "$ref": "#/$defs/sourced_enum",
+   "properties": {
+    "value": {
+     "enum": [
+      "analysis",
+      "plan",
+      "editable",
+      "render",
+      "revision"
+     ]
+    }
+   }
+  },
+  "scenario": {
+   "type": "object",
+   "required": [
+    "id",
+    "status",
+    "selected_by"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "description": "场景卡 ID，或 adhoc"
+    },
+    "status": {
+     "enum": [
+      "active",
+      "dormant",
+      "adhoc"
+     ]
+    },
+    "selected_by": {
+     "enum": [
+      "user-card",
+      "retrieval",
+      "explicit-request"
+     ]
+    },
+    "version": {
+     "type": "string"
+    }
+   }
+  },
+  "production_route": {
+   "type": "object",
+   "required": [
+    "route",
+    "rework_unit"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "route": {
+     "enum": [
+      "EDIT",
+      "GENERATE",
+      "HYBRID",
+      "PLAN"
+     ]
+    },
+    "rework_unit": {
+     "type": "string",
+     "minLength": 1
+    }
+   }
+  },
+  "frozen": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/constraint"
+   },
+   "description": "冻结：这些对象不得改动；编译器按保护项执行（V7）"
+  },
+  "negations": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/constraint"
+   },
+   "description": "否定约束，如“别剧透”“不要加音乐”"
+  },
+  "style_intent": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "phrase",
+     "source"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "phrase": {
+      "type": "string",
+      "minLength": 1
+     },
+     "source": {
+      "$ref": "#/$defs/source"
+     }
+    }
+   }
+  },
+  "budget": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "per_batch_confirmation"
+   ],
+   "properties": {
+    "tokens": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "duration_s": {
+     "type": "number",
+     "minimum": 0
+    },
+    "credits": {
+     "type": "object",
+     "required": [
+      "amount",
+      "currency"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "amount": {
+       "type": "number",
+       "minimum": 0
+      },
+      "currency": {
+       "type": "string",
+       "pattern": "^[A-Z]{3}$"
+      }
+     }
+    },
+    "per_batch_confirmation": {
+     "type": "boolean",
+     "description": "没设积分上限时为 true：逐批建预算、逐批确认（v2.1 Q3）"
+    }
+   }
+  },
+  "state_authority": {
+   "type": "string",
+   "pattern": "^(local-work|host:.+)$",
+   "description": "local-work（兼容模式）或 host:<项目 ID>（接入模式）；任务进行中不切换"
+  },
+  "work": {
+   "type": "object",
+   "required": [
+    "work_id",
+    "version",
+    "document_sha256"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "work_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "version": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "document_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  },
+  "cards": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "version"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    }
+   },
+   "description": "本任务加载的场景卡与方法卡及其版本"
+  },
+  "missing": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "item",
+     "question"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "item": {
+      "type": "string"
+     },
+     "question": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "delivery_mode": {
+      "properties": {
+       "value": {
+        "const": "revision"
+       }
+      }
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "work"
+    ]
+   }
+  }
+ ],
+ "$defs": {
+  "source": {
+   "enum": [
+    "utterance",
+    "context",
+    "inferred"
+   ]
+  },
+  "sourced_enum": {
+   "type": "object",
+   "required": [
+    "value",
+    "source"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "value": {},
+    "source": {
+     "$ref": "#/$defs/source"
+    }
+   }
+  },
+  "constraint": {
+   "type": "object",
+   "required": [
+    "target",
+    "phrase",
+    "source"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "target": {
+     "type": "string",
+     "minLength": 1,
+     "description": "作品内对象引用，如 audio_tracks.music、clips:c1..c4"
+    },
+    "phrase": {
+     "type": "string",
+     "minLength": 1,
+     "description": "原话片段"
+    },
+    "source": {
+     "$ref": "#/$defs/source"
+    }
+   }
+  }
+ }
+}

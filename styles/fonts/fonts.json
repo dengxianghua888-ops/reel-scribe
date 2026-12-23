@@ -1,0 +1,30 @@
+{
+ "schema": "font-registry/1",
+ "note": "组件字体只从这里绑定：渲染时按所用字形抽取子集写入临时工程，回执记录来源文件与子集的哈希。系统字体路径按顺序查找。",
+ "fonts": {
+  "noto-sans-cjk-sc": {
+   "face_name": "Noto Sans CJK SC",
+   "license": "OFL-1.1",
+   "weights": {
+    "400": [
+     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+    ],
+    "700": [
+     "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
+    ]
+   }
+  },
+  "noto-serif-cjk-sc": {
+   "face_name": "Noto Serif CJK SC",
+   "license": "OFL-1.1",
+   "weights": {
+    "400": [
+     "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc"
+    ],
+    "700": [
+     "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc"
+    ]
+   }
+  }
+ }
+}

@@ -15,7 +15,7 @@ Read the footage · decide how to tell it · cut, caption, mix, frame and grade 
 
 [What it can edit](#-what-it-can-edit) · [Showcase](#-showcase) · [Capabilities](#-capabilities) · [Quick start](#-quick-start) · [Film recaps](workflows/raven-film-recap/SKILL.md)
 
-![Capability map: one sentence goes through 17 scenario workflows, 580 storytelling cards and 52 atomic operations and becomes a video you can safely revise](https://raw.githubusercontent.com/dengxianghua888-ops/reel-scribe/main/docs/assets/readme/en/overview.jpg)
+![Capability map: one sentence goes through 17 scenario workflows, 580 storytelling cards and 52 editing operations and becomes a video you can safely revise](https://raw.githubusercontent.com/dengxianghua888-ops/reel-scribe/main/docs/assets/readme/en/overview.jpg)
 
 </div>
 
@@ -31,7 +31,7 @@ Read the footage · decide how to tell it · cut, caption, mix, frame and grade 
   - Not sure? Ask the agent for a few directions first, then pick one.
 - 🗣️ **Revise the way you talk**
   - "Shorter", "warmer", "keep this caption", "don't touch the last shot" become reproducible parameters and explicit edit scopes.
-  - Change one thing without disturbing the parts you already like.
+  - Change one thing without disturbing the parts you already like, and undo just that step if you change your mind.
 - ✅ **Every step can be checked**
   - Every run leaves a receipt, and rendered Works are read back to check frames and protected ranges.
   - Every version is recorded, so you can always step back.
@@ -51,40 +51,43 @@ Describe what you want and what must not change. The agent picks the matching wo
 
 ### Make it clear
 
-| Scenario | You can say | What the agent watches |
-|---|---|---|
-| [Talks and explainers](workflows/raven-speech-edit/SKILL.md) | "Cut it to three minutes, keep the argument" | Removes slips and repeats; keeps the argument, its limits and natural pauses |
-| [Interviews and multicam](workflows/raven-interview-multicam/SKILL.md) | "Sync the three cameras and cut to whoever speaks" | Question and answer, camera sync, reaction shots |
-| [Courses and meetings](workflows/raven-course-meeting/SKILL.md) | "Turn this two-hour class into ten minutes" | What must be learned first, and who said what |
-| [Software tutorials](workflows/raven-software-tutorial/SKILL.md) | "Make this recording easy for a beginner to follow" | Complete steps, clear focus, visible results |
+| Scenario | You can say | What the agent watches | Focus |
+|---|---|---|---|
+| [Talks and explainers](workflows/raven-speech-edit/SKILL.md) | "Cut it to three minutes, keep the argument" | Removes slips and repeats; keeps the argument, its limits and natural pauses | Stage 1 focus |
+| [Interviews and multicam](workflows/raven-interview-multicam/SKILL.md) | "Sync the three cameras and cut to whoever speaks" | Question and answer, camera sync, reaction shots | Paused |
+| [Courses and meetings](workflows/raven-course-meeting/SKILL.md) | "Turn this two-hour class into ten minutes" | What must be learned first, and who said what | Paused |
+| [Software tutorials](workflows/raven-software-tutorial/SKILL.md) | "Make this recording easy for a beginner to follow" | Complete steps, clear focus, visible results | Paused |
 
 ### Tell the story
 
-| Scenario | You can say | What the agent watches |
-|---|---|---|
-| [Film and series recaps](workflows/raven-film-recap/SKILL.md) | "Make it a thriller recap, no spoilers yet" | Characters and causality, reveal order, key scenes, narration vs. original sound |
-| [Original short drama](workflows/raven-drama-production/SKILL.md) | "Write three episodes, then storyboard them" | Character goals, state across scenes, storyboards, targeted fixes |
-| [Documentary](workflows/raven-documentary-story/SKILL.md) | "Tell this story from the interviews and archives" | Keeps facts, quotes and opinions apart, each with a source |
-| [Vlog and travel](workflows/raven-vlog-journey/SKILL.md) | "Turn three days of footage into one short film" | Point of view, route and how the experience changes, not a scenery reel |
+| Scenario | You can say | What the agent watches | Focus |
+|---|---|---|---|
+| [Film and series recaps](workflows/raven-film-recap/SKILL.md) | "Make it a thriller recap, no spoilers yet" | Characters and causality, reveal order, key scenes, narration vs. original sound | Maintained separately |
+| [Original short drama](workflows/raven-drama-production/SKILL.md) | "Write three episodes, then storyboard them" | Character goals, state across scenes, storyboards, targeted fixes | Merged into the drama skill |
+| [Documentary](workflows/raven-documentary-story/SKILL.md) | "Tell this story from the interviews and archives" | Keeps facts, quotes and opinions apart, each with a source | Paused |
+| [Vlog and travel](workflows/raven-vlog-journey/SKILL.md) | "Turn three days of footage into one short film" | Point of view, route and how the experience changes, not a scenery reel | Paused |
 
 ### Make it hit
 
-| Scenario | You can say | What the agent watches |
-|---|---|---|
-| [Event highlights](workflows/raven-event-highlights/SKILL.md) | "Find five highlights in this match" | Setup, action and outcome together, not just the loudest moments |
-| [Music montage](workflows/raven-music-montage/SKILL.md) | "Cut to this song and let the chorus explode" | Song structure, visual motifs and emotional shape |
-| [Commerce stories](workflows/raven-commerce-story/SKILL.md) | "Show why this cup is good in 30 seconds" | Result first, claims backed by evidence, no exaggeration |
-| [Script to video](workflows/raven-script-generation/SKILL.md) | "Make a short from this article and these images" | How the text maps to shots, and continuity between them |
+| Scenario | You can say | What the agent watches | Focus |
+|---|---|---|---|
+| [Event highlights](workflows/raven-event-highlights/SKILL.md) | "Find five highlights in this match" | Setup, action and outcome together, not just the loudest moments | Paused |
+| [Music montage](workflows/raven-music-montage/SKILL.md) | "Cut to this song and let the chorus explode" | Song structure, visual motifs and emotional shape | Paused |
+| [Commerce stories](workflows/raven-commerce-story/SKILL.md) | "Show why this cup is good in 30 seconds" | Result first, claims backed by evidence, no exaggeration | Next stage |
+| [Script to video](workflows/raven-script-generation/SKILL.md) | "Make a short from this article and these images" | How the text maps to shots, and continuity between them | Paused |
 
 ### Revise and ship
 
-| Scenario | You can say | What the agent watches |
-|---|---|---|
-| [Local revision](workflows/raven-local-revision/SKILL.md) | "Fix the last caption, touch nothing else" | Changes only what you name; your manual edits stay |
-| [Pacing](workflows/raven-pacing-restructure/SKILL.md) | "The middle drags, tighten it" | Where to speed up and where to hold, without hurting words or causality |
-| [Reference style](workflows/raven-reference-style/SKILL.md) | "Use this video's rhythm, not its captions" | Takes the reference apart and moves over only what you chose |
-| [Multi-platform versions](workflows/raven-multiplatform-batch/SKILL.md) | "Give me a vertical and a square version" | Every version tells the whole story, with framing and captions redone |
-| [Localization](workflows/raven-localization/SKILL.md) | "Add English subtitles" | Faithful meaning, consistent terms, captions you have time to read |
+| Scenario | You can say | What the agent watches | Focus |
+|---|---|---|---|
+| [Local revision](workflows/raven-local-revision/SKILL.md) | "Fix the last caption, touch nothing else" | Changes only what you name; your manual edits stay | Stage 1 focus |
+| [Pacing](workflows/raven-pacing-restructure/SKILL.md) | "The middle drags, tighten it" | Where to speed up and where to hold, without hurting words or causality | Paused |
+| [Reference style](workflows/raven-reference-style/SKILL.md) | "Use this video's rhythm, not its captions" | Takes the reference apart and moves over only what you chose | Paused |
+| [Multi-platform versions](workflows/raven-multiplatform-batch/SKILL.md) | "Give me a vertical and a square version" | Every version tells the whole story, with framing and captions redone | Paused |
+| [Localization](workflows/raven-localization/SKILL.md) | "Add English subtitles" | Faithful meaning, consistent terms, captions you have time to read | Paused |
+
+> **"Focus" shows where our work goes now, not which workflows you may use: all 17 can be asked for by name.**
+> **Stage 1 focus**: being prepared for evaluation on real footage. **Next stage**: comes after that. **Maintained separately**: has its own complete tool. **Merged into the drama skill**: directing moves to a separate short-drama skill, execution stays here. **Paused**: the method stays, without updates for now.
 
 ## 🎨 Showcase
 
@@ -93,6 +96,8 @@ Describe what you want and what must not change. The agent picks the matching wo
 ![Example: a spoken passage with fillers, a false start and a long pause struck out, and the qualifier kept](https://raw.githubusercontent.com/dengxianghua888-ops/reel-scribe/main/docs/assets/readme/en/speech.jpg)
 
 Fillers, false starts and overlong pauses go. A limit like "this only holds for beginners" stays, because the meaning changes without it. Cuts follow word-level timing, and in and out points are checked against the sound first, so words are not chopped in half. (The text in the picture is an example.)
+
+With the grouped tools turned on you can also edit by word: remove a run of words, or bring removed words back, and picture, sound and captions follow.
 
 ### "Don't touch" means untouched
 
@@ -118,6 +123,12 @@ The same footage becomes a different video when it is told differently. Take the
 | How to tell it worked | Viewers can repeat the claim and when it applies |
 
 There are 580 cards like this in 16 categories, including talks, interviews, recaps, documentary, commerce, montage, vlogs and tutorials. See [styles/](styles/) (in Chinese).
+
+### A different set of graphics
+
+![Real renders: three looks on the same footage, with six graphic components](https://raw.githubusercontent.com/dengxianghua888-ops/reel-scribe/main/docs/assets/readme/en/packs.jpg)
+
+Spec tables, big type and margin notes are rendered as transparent layers over the picture. The three looks share one cut and change only the appearance; change the second row of a table and no other component is redone. (Draft, for trying out in the source repository; the text in the picture is an example.)
 
 ### Chinese captions
 
@@ -168,7 +179,13 @@ Apply one grade layer to every shot in a Work. You can also:
 
 ## 🧰 Capabilities
 
-Under the workflows sit 52 operations that can also be called on their own. The agent combines them as needed:
+![Capability architecture: five layers, listen, judge, do, protect and verify, plus dedicated tools and features being refined](https://raw.githubusercontent.com/dengxianghua888-ops/reel-scribe/main/docs/assets/readme/en/architecture.jpg)
+
+A video passes through five layers: work out what you want, decide how to cut it, do the work, protect what you already like, and check that it was really done. Anything marked "Optional" has to be turned on.
+
+### 52 editing operations
+
+Each can be called on its own, and the agent combines them as needed:
 
 | Area | Count | What it covers |
 |---|---|---|
@@ -183,27 +200,47 @@ Under the workflows sit 52 operations that can also be called on their own. The 
 | Delivery checks | 2 | Technical QC, and whether a tutorial's result was really produced |
 | Generation | 1 | Keeps the ledger for your chosen generation model; an unclear submission is never sent twice automatically |
 
-The repository also includes:
+See [atomic/](atomic/) for the full list and [registry/router.md](registry/router.md) for task routing. Most docs are in Chinese.
+
+### Dedicated tools
 
 - 🎞️ **[Film recap pipeline](workflows/raven-film-recap/douyin-film-recap/README.md)**: a complete production tool you can install on its own, from subtitles and shots to storyboard, voice-over, vertical video and a QC report.
 - 🎭 **Drama tools**: check that character state and storyboards stay consistent; after a change, list the scenes it affects from the dependencies you declared.
 - 🧩 **Blender bridge**: import cuts into Blender, read back your manual changes, exchange grade parameters.
-- 🧪 **Smart orchestration (experimental)**: turns a sentence into a task spec and a step graph, schedules it, resumes after a stop and checks every step; when the model isn't strong enough it falls back to a safer method and says so. Tested only with synthetic media and simulated models so far, and off by default. See [harness/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/harness).
 
-See [atomic/](atomic/) for the full list and [registry/router.md](registry/router.md) for task routing. Most docs are in Chinese.
+### Optional and experimental
+
+All of this is written and has automated tests, but the results have not been evaluated on real videos, so it is off by default:
+
+| Feature | What it does | How to use it |
+|---|---|---|
+| 🧰 Grouped tools | Combines common steps into 15 simpler tools: read a Work, propose a change, commit it, undo one step, render a preview | Set `EDITING_SKILL_TOOL_EXPOSURE` |
+| ✂️ Edit by word | Remove or restore words; protected words cannot be cut, and cuts that are too tight are refused with a reason | With grouped tools |
+| ✍️ One writer at a time | Shows what will move before writing; only one side can change a Work at a time, and a repeated commit is never written twice | With grouped tools |
+| 🚦 Release checks | Picture and sound specs, caption reading speed and line breaks, Chinese punctuation, AI labels and filing details | With grouped tools |
+| 🎨 On-screen graphics | Three looks and six graphic components; change just one of them | Source repository |
+| 🔎 Footage profile | Finds numbers, quotable lines, pauses and faces to guide graphics and cut points | Source repository |
+| 🧪 Orchestration | Turns a sentence into a task spec and a step graph, schedules it, resumes after a stop and checks every step; falls back to a safer method when the model isn't strong enough, and says so | Source repository, see [harness/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/harness) |
+
+Switches are described in the [local setup guide](docs/local-setup.md).
 
 ## 🔒 Safe to hand over
 
 | You worry that | What Reel Scribe does |
 |---|---|
 | One change shifts something else | Sets the edit scope first; a change outside it is not committed |
-| A bad edit can't be undone | Every change is a new version and the old ones stay |
+| A bad edit can't be undone | Every change is a new version, the old ones stay, and you can undo just one step |
 | The original footage gets altered | Source files are only read; results go to a new location |
 | "Done" isn't really done | Every run leaves a receipt, and the render is read back and checked |
 | It quietly does something else | Unsupported parameters or unsuitable footage stop the run with a reason |
 | Keys and costs | Reading the skills needs no key; whether to use an online model, and which, is up to you |
 
-> **Where it stands**: most operations have automated tests, mainly on synthetic media; some color operations have also run on real footage. The workflows and style cards are written-up editing methods that have not yet been validated on a large number of real videos. Details in the [development status](docs/development-status.md) (in Chinese).
+> **Still experimental.** Everything runs locally, but whether the results are good has not yet been tested on real videos or with viewers:
+> - the 17 scenario workflows and 580 style cards are written-up editing methods whose effect is unvalidated;
+> - of the 51 atomic entries, 43 are marked in the registry as tested on synthetic media and 8 are still experimental; one more entry connects generation models;
+> - grading, Log conversion, film texture, Chinese transcription and recovery from interrupted renders have been run on real footage.
+>
+> Evaluation starts with two lines, talks and local revision. See the [development status](docs/development-status.md) (in Chinese).
 
 ## 🚀 Quick start
 
@@ -234,7 +271,7 @@ Reading the skills needs no API key; your agent decides which model and tools to
 python3 scripts/install_doctor.py --root "$PWD"   # checks FFmpeg, numpy and friends
 ```
 
-- The local MCP server exposes three tools by default, `list_skills`, `diagnose_installation` and `run_operation`; one tool per operation can be opened by group, see the [local setup guide](docs/local-setup.md).
+- The local MCP server exposes three tools by default, `list_skills`, `diagnose_installation` and `run_operation`; more tools can be opened by group, see the [local setup guide](docs/local-setup.md).
 - For film recaps, use the [film recap pipeline](workflows/raven-film-recap/douyin-film-recap/README.md) with storyboards, captions, rendering and QC.
 
 ## 🏗️ How it works
@@ -244,7 +281,7 @@ flowchart TB
     U[Your sentence + footage] --> W[Scenario workflow: how should this be cut]
     S[Style cards: how should it be told] --> W
     W --> C[Edit plan and scope: what may change, what may not]
-    C --> A[Atomic operations: cut · captions · audio · frame · color]
+    C --> A[Editing operations: cut · captions · audio · frame · color]
     A --> R[Local executor, or your MCP servers, CLIs and editors]
     R --> V[Versions · receipts · render readback]
     V -->|say one more thing| W
@@ -254,10 +291,14 @@ flowchart TB
 |---|---|
 | [workflows/](workflows/) | 17 editing workflows by scenario |
 | [styles/](styles/) | 580 narrative, pacing, sound and visual style cards |
-| [atomic/](atomic/) | 52 operations for media, captions, audio, color and timelines |
+| [atomic/](atomic/) | 52 editing operations for media, captions, audio, color and timelines |
 | [contracts/](contracts/) | Inputs, outputs, edit scopes and handoff protocols |
-| [runtime/](runtime/) | The local executor |
-| [registry/](registry/) | Skill index and task routing |
+| [runtime/](runtime/) | The local executor: rendering, versions, write protection, checks |
+| [registry/](registry/) | Capability index and task routing |
+| [scripts/](scripts/) | MCP server, setup check, packaging and checking tools |
+| [harness/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/harness) | Orchestration (experimental): understands requests, plans steps, connects models |
+| [evals/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/evals) | Evaluation tasks and preregistered plans; the quality evaluations have not run yet |
+| [docs/](docs/) | Setup, development status, architecture plans and records of real runs |
 
 ## 🤝 Contributing and license
 

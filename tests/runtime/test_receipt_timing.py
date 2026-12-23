@@ -1,161 +1,192 @@
-"""operation-receipt/1 carries start, finish, elapsed time and a per-run tool-call trace."""
+"""Engineering review 1.3: operation receipts carry their own clock and tool-call trace.
+
+Runtime 0.18.0-dev adds started_at, finished_at, elapsed_seconds and tool_calls[]
+to operation-receipt/1. Each run lists only the processes it started itself; a
+nested run lists its own in its own receipt.
+"""
 
 from datetime import datetime
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import threading
-import time
+from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'runtime'))
-import editing_runtime  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
+import editing_runtime as rt  # noqa: E402
+import process_core  # noqa: E402
 
-pytestmark = pytest.mark.skipif(
-    not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='needs local FFmpeg and ffprobe'
-)
+PY = sys.executable
 
 
-def parse_time(value):
-    assert value.endswith('Z')
-    return datetime.fromisoformat(value[:-1] + '+00:00')
+class NoTools:
+    def doctor(self):
+        return {}
 
 
-@pytest.fixture(scope='module')
-def clip(tmp_path_factory):
-    path = tmp_path_factory.mktemp('media') / 'clip.mp4'
+def stored(directory):
+    return json.loads((Path(directory) / 'receipt.json').read_text(encoding='utf-8'))
+
+
+def check_clock(receipt):
+    start = datetime.fromisoformat(receipt['started_at'])
+    end = datetime.fromisoformat(receipt['finished_at'])
+    assert start.tzinfo is not None and end.tzinfo is not None
+    assert start <= end
+    assert isinstance(receipt['elapsed_seconds'], float) and receipt['elapsed_seconds'] >= 0
+    # Wall-clock span and monotonic duration agree to within clock granularity.
+    assert abs((end - start).total_seconds() - receipt['elapsed_seconds']) < 0.05
+
+
+def test_runtime_version_is_0_18_0_dev():
+    assert rt.VERSION == '0.18.0-dev'
+
+
+def test_success_failure_and_cancel_receipts_all_carry_the_clock(tmp_path, monkeypatch):
+    def execute(request, directory, tools):
+        if request['operation'] == 'cancel':
+            raise rt.OperationCancelled('TOOL_CANCELLED: test')
+        rt.require(request['operation'] == 'ok', 'TEST_REFUSED')
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    for name, status in (('ok', 'SUCCEEDED'), ('refused', 'FAILED'), ('cancel', 'FAILED')):
+        receipt = rt.run({'operation': name}, tmp_path / name, NoTools())
+        assert receipt['status'] == status
+        check_clock(receipt)
+        assert receipt['tool_calls'] == [] and 'tool_calls_omitted' not in receipt
+        assert stored(tmp_path / name) == receipt
+
+
+def test_tool_calls_record_name_digest_duration_exit_and_reason(tmp_path, monkeypatch):
+    commands = [[PY, '-c', 'pass'], [PY, '-c', 'import sys; sys.exit(3)'], [PY, '-c', 'import time; time.sleep(5)']]
+
+    def execute(request, directory, tools):
+        rt.owned_process(commands[0])
+        rt.owned_process(commands[1])
+        rt.owned_process(commands[2], timeout=0.3)
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    receipt = rt.run({'operation': 'trace'}, tmp_path / 'run', NoTools())
+    calls = receipt['tool_calls']
+    assert [c['executable'] for c in calls] == [Path(PY).name] * 3
+    assert [c['exit_code'] for c in calls][:2] == [0, 3]
+    assert [c['termination_reason'] for c in calls] == [None, None, 'timeout']
+    assert [c['argv_sha256'] for c in calls] == [rt.fingerprint(c) for c in commands]
+    assert all(c['elapsed_seconds'] >= 0 for c in calls) and calls[2]['elapsed_seconds'] >= 0.3
+    assert set(calls[0]) == {'executable', 'argv_sha256', 'elapsed_seconds', 'exit_code', 'termination_reason'}
+    assert receipt['elapsed_seconds'] >= sum(c['elapsed_seconds'] for c in calls) - 0.01
+
+
+def test_failed_exec_tool_call_is_traced_and_diagnosed(tmp_path, monkeypatch):
+    command = [PY, '-c', 'import sys; sys.stderr.write("bad"); sys.exit(2)']
+
+    def execute(request, directory, tools):
+        rt.exec_tool(command)
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    receipt = rt.run({'operation': 'trace'}, tmp_path / 'run', NoTools())
+    assert receipt['status'] == 'FAILED' and receipt['error'].startswith('TOOL_FAILED')
+    [call] = receipt['tool_calls']
+    diagnostic = json.loads((tmp_path / 'run' / 'tool-termination-1.json').read_text(encoding='utf-8'))
+    assert call['exit_code'] == diagnostic['exit_code'] == 2
+    assert call['argv_sha256'] == rt.fingerprint(diagnostic['argv'])
+
+
+def test_nested_run_keeps_its_own_trace(tmp_path, monkeypatch):
+    def execute(request, directory, tools):
+        if request['operation'] == 'parent':
+            rt.owned_process([PY, '-c', 'pass'])
+            child = rt.run({'operation': 'child'}, Path(directory) / 'child', tools)
+            rt.owned_process([PY, '-c', 'import sys; sys.exit(1)'])
+            return {'child_elapsed': child['elapsed_seconds']}
+        rt.owned_process([PY, '-c', 'import sys; sys.exit(4)'])
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    parent = rt.run({'operation': 'parent'}, tmp_path / 'run', NoTools())
+    child = stored(tmp_path / 'run' / 'child')
+    assert [c['exit_code'] for c in parent['tool_calls']] == [0, 1]
+    assert [c['exit_code'] for c in child['tool_calls']] == [4]
+    assert parent['elapsed_seconds'] >= child['elapsed_seconds'] == parent['result']['child_elapsed']
+    assert rt.TOOL_CALLS.get() is None, 'the trace does not outlive its run'
+
+
+def test_trace_is_capped_and_counts_the_rest(tmp_path, monkeypatch):
+    def execute(request, directory, tools):
+        for _ in range(3):
+            rt.owned_process([PY, '-c', 'pass'])
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    monkeypatch.setattr(process_core, 'TOOL_CALL_LIMIT', 2)
+    receipt = rt.run({'operation': 'many'}, tmp_path / 'run', NoTools())
+    assert len(receipt['tool_calls']) == 2 and receipt['tool_calls_omitted'] == 1
+
+
+def test_cancelled_call_records_its_reason(tmp_path, monkeypatch):
+    cancel = threading.Event()
+
+    def execute(request, directory, tools):
+        rt.exec_tool([PY, '-c', 'import time; time.sleep(30)'])
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    token = rt.RUN_CANCELLATION.set(cancel)
+    timer = threading.Timer(0.3, cancel.set)
+    timer.start()
+    try:
+        receipt = rt.run({'operation': 'slow'}, tmp_path / 'run', NoTools())
+    finally:
+        timer.cancel()
+        rt.RUN_CANCELLATION.reset(token)
+    assert receipt['cancelled'] is True
+    [call] = receipt['tool_calls']
+    assert call['termination_reason'] == 'cancelled' and call['exit_code'] is not None and call['elapsed_seconds'] < 5
+
+
+def test_a_tool_that_cannot_start_is_traced(tmp_path, monkeypatch):
+    def execute(request, directory, tools):
+        rt.exec_tool([str(tmp_path / 'does-not-exist')])
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    receipt = rt.run({'operation': 'absent'}, tmp_path / 'run', NoTools())
+    assert receipt['status'] == 'FAILED'
+    [call] = receipt['tool_calls']
+    assert call['termination_reason'] == 'spawn-failed' and call['exit_code'] is None
+
+
+def test_processes_outside_a_run_are_not_traced():
+    result = rt.owned_process([PY, '-c', 'pass'])
+    assert result.returncode == 0 and rt.TOOL_CALLS.get() is None
+
+
+@pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='needs ffmpeg and ffprobe')
+def test_a_real_operation_traces_its_probe(tmp_path):
+    clip = tmp_path / 'clip.mp4'
     subprocess.run(
         [
             'ffmpeg',
             '-v',
             'error',
-            '-y',
             '-f',
             'lavfi',
             '-i',
-            'testsrc2=size=64x36:rate=10:duration=1',
-            '-f',
-            'lavfi',
-            '-i',
-            'sine=frequency=440:sample_rate=16000:duration=1',
-            '-c:v',
-            'libx264',
+            'color=c=black:s=32x32:r=10:d=1',
             '-pix_fmt',
             'yuv420p',
-            '-c:a',
-            'aac',
-            '-shortest',
-            str(path),
+            str(clip),
         ],
         check=True,
-        timeout=60,
     )
-    return path
-
-
-def test_successful_receipt_records_timing_and_tool_calls(clip, tmp_path):
-    before = time.monotonic()
-    receipt = editing_runtime.run(
-        {'operation': 'media-inspect', 'source': {'path': str(clip)}}, tmp_path / 'run', editing_runtime.Tools()
-    )
-    wall = time.monotonic() - before
-    assert receipt['status'] == 'SUCCEEDED'
-    assert receipt['runtime_version'] == '0.18.0-dev'
-    started, finished = parse_time(receipt['started_at']), parse_time(receipt['finished_at'])
-    assert started <= finished
-    assert 0 <= receipt['elapsed_seconds'] <= wall
-    calls = receipt['tool_calls']
-    assert [c['executable'] for c in calls].count('ffprobe') >= 1
-    for c in calls:
-        assert set(c) == {'executable', 'argv_sha256', 'elapsed_seconds', 'exit_code', 'termination_reason'}
-        assert len(c['argv_sha256']) == 64
-        assert c['elapsed_seconds'] >= 0
-    probe = [c for c in calls if c['executable'] == 'ffprobe' and c['exit_code'] == 0]
-    assert probe and all(c['termination_reason'] is None for c in probe)
-    # The receipt on disk is the returned one.
-    assert json.loads((tmp_path / 'run' / 'receipt.json').read_text(encoding='utf-8')) == receipt
-
-
-def test_failed_tool_call_is_in_the_trace(tmp_path):
-    broken = tmp_path / 'not-media.mp4'
-    broken.write_text('not a media file', encoding='utf-8')
-    receipt = editing_runtime.run(
-        {'operation': 'media-inspect', 'source': {'path': str(broken)}}, tmp_path / 'run', editing_runtime.Tools()
-    )
-    assert receipt['status'] == 'FAILED' and receipt['error'].startswith('TOOL_FAILED')
-    failed = [c for c in receipt['tool_calls'] if c['exit_code'] not in (0, None)]
-    assert failed and failed[-1]['executable'] == 'ffprobe'
-    assert failed[-1]['termination_reason'] is None
-    assert 'elapsed_seconds' in receipt and 'finished_at' in receipt
-
-
-def test_cancelled_tool_call_records_its_reason(tmp_path):
-    script = tmp_path / 'slow'
-    script.write_text('#!%s\nimport time\ntime.sleep(30)\n' % sys.executable, encoding='utf-8')
-    script.chmod(0o755)
-    original = editing_runtime.execute
-
-    def execute(request, directory, tools):
-        editing_runtime.exec_tool([str(script)])
-        return {}
-
-    cancel = threading.Event()
-    token = editing_runtime.RUN_CANCELLATION.set(cancel)
-    timer = threading.Timer(0.3, cancel.set)
-    editing_runtime.execute = execute
-    timer.start()
-    try:
-        receipt = editing_runtime.run({'operation': 'media-inspect'}, tmp_path / 'run', editing_runtime.Tools())
-    finally:
-        timer.cancel()
-        editing_runtime.execute = original
-        editing_runtime.RUN_CANCELLATION.reset(token)
-    assert receipt['cancelled'] is True
-    slow = [c for c in receipt['tool_calls'] if c['executable'] == 'slow']
-    assert len(slow) == 1 and slow[0]['termination_reason'] == 'cancelled'
-    assert slow[0]['exit_code'] is not None and slow[0]['elapsed_seconds'] < 5
-
-
-def test_nested_runs_keep_separate_traces(clip, tmp_path):
-    original = editing_runtime.execute
-    inner = {}
-
-    def execute(request, directory, tools):
-        if request.get('nested'):
-            inner['receipt'] = editing_runtime.run(
-                {'operation': 'media-inspect', 'source': {'path': str(clip)}}, directory / 'child', tools
-            )
-            return {}
-        return original(request, directory, tools)
-
-    editing_runtime.execute = execute
-    try:
-        outer = editing_runtime.run(
-            {'operation': 'media-inspect', 'nested': True}, tmp_path / 'run', editing_runtime.Tools()
-        )
-    finally:
-        editing_runtime.execute = original
-    child = inner['receipt']
-    assert child['tool_calls'] and outer['tool_calls'] == []
-    assert outer['elapsed_seconds'] >= child['elapsed_seconds']
-
-
-def test_spawn_failure_is_traced(tmp_path):
-    original = editing_runtime.execute
-
-    def execute(request, directory, tools):
-        editing_runtime.exec_tool([str(tmp_path / 'does-not-exist')])
-        return {}
-
-    editing_runtime.execute = execute
-    try:
-        receipt = editing_runtime.run({'operation': 'media-inspect'}, tmp_path / 'run', editing_runtime.Tools())
-    finally:
-        editing_runtime.execute = original
-    assert receipt['status'] == 'FAILED'
-    assert receipt['tool_calls'][-1]['termination_reason'] == 'spawn-failed'
-    assert receipt['tool_calls'][-1]['exit_code'] is None
+    receipt = rt.run({'operation': 'media-inspect', 'source': {'path': str(clip)}}, tmp_path / 'run', rt.Tools())
+    assert receipt['status'] == 'SUCCEEDED' and receipt['runtime_version'] == '0.18.0-dev'
+    check_clock(receipt)
+    probes = [c for c in receipt['tool_calls'] if c['executable'] == Path(rt.Tools().ffprobe).name]
+    assert probes and all(c['exit_code'] == 0 and c['termination_reason'] is None for c in probes)
