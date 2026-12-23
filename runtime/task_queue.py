@@ -123,7 +123,10 @@ class TaskQueue:
             def one(row):
                 plan = json.loads(row['plan'])
                 directory = Path(row['directory'])
-                resume = (directory / 'run-state.sqlite').is_file() and (directory / 'plan.json').is_file()
+                # a task that was RUNNING may have died before its first checkpoint: its folder is resumed too
+                started_before = row['state'] == 'RUNNING' and directory.is_dir()
+                saved = (directory / 'run-state.sqlite').is_file() and (directory / 'plan.json').is_file()
+                resume = started_before or saved
                 started = time.monotonic()
                 self._set(row['id'], state='RUNNING', started_at=_now(), sessions=row['sessions'] + 1)
                 try:

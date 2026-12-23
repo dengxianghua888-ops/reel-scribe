@@ -327,6 +327,56 @@ def test_an_older_base_is_asked_about_when_the_work_has_moved_on(turns):
     assert asked.value.code == "PLAN_BASE_NOT_CURRENT" and "恢复" in asked.value.question
 
 
+FIXED = ("第一段降3dB，第三段别动", True)
+
+
+@pytest.mark.parametrize(
+    "turns, fixed",
+    [
+        ([FIXED, ("第三段降3dB", False)], "第3段"),
+        ([FIXED, ("第二段降3dB", True), ("第三段降3dB", False)], "第3段"),
+        ([FIXED, ("第三段再小声一点", False)], "第3段"),
+        ([FIXED, ("第三段可以动吗", False), ("第三段降3dB", False)], "第3段"),
+        ([FIXED, ("第二段可以动了", False), ("第三段降3dB", False)], "第3段"),
+        ([("第一段降3dB，除了第一段都别动", True), ("第二段降3dB", False)], "第2段"),
+        ([("第一段降3dB，结尾别动", True), ("第三段降3dB", False)], "第3段"),
+        ([("第三段降3dB，前面别动", True), ("第二段降3dB", False)], "第2段"),
+        ([("第一段降3dB，原声别动", False), ("第二段降3dB", False)], "人声"),
+    ],
+)
+def test_what_an_earlier_turn_fixed_is_asked_about_with_the_words_that_free_it(turns, fixed):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        conversation(turns)
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and f"“{fixed}可以动了”" in asked.value.question
+
+
+@pytest.mark.parametrize(
+    "turns, clip",
+    [
+        ([FIXED, ("第三段降3dB", False), ("第3段可以动了", False)], "c"),  # the held-up request stands again
+        ([FIXED, ("第三段降3dB", False), ("可以动了", False)], "c"),
+        ([FIXED, ("第三段可以动了", False), ("第三段降3dB", False)], "c"),
+        ([FIXED, ("第三段可以动了，降3dB", False)], "c"),
+        ([FIXED, ("都可以动了，第三段降3dB", False)], "c"),
+        ([("第一段降3dB，结尾别动", True), ("最后一段可以动了，最后一段降3dB", False)], "c"),
+        ([("第三段降3dB，前面别动", True), ("第三段降3dB", False)], "c"),
+        ([FIXED, ("第二段降3dB", False)], "b"),
+    ],
+)
+def test_a_place_can_change_once_the_words_free_it(turns, clip):
+    assert conversation(turns) == [{"clip_id": clip, "set": {"gain_db": -3.0}}]
+
+
+def test_places_named_before_the_piece_was_made_anew_are_asked_about_again():
+    anew = [FIXED, ("口播精剪一下", True), ("第二段降3dB", False)]
+    with pytest.raises(plan_compile.CompileError) as asked:
+        conversation(anew)
+    assert asked.value.code == "PLAN_FIXED_PLACE_MOVED" and "第3段别动" in asked.value.question
+    change = [{"clip_id": "b", "set": {"gain_db": -3.0}}]
+    assert conversation([*anew, ("第一段别动，第二段降3dB", False)]) == change
+    assert conversation([*anew[:2], ("都可以动了，第二段降3dB", False)]) == change
+
+
 def test_a_muted_segment_has_no_sound_that_a_new_speed_could_change():
     w = sounding()
     w["state"]["document"]["plan"]["clips"][0]["mute"] = True

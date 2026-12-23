@@ -363,6 +363,40 @@
       "type": "number"
      }
     },
+    "fixed_places": {
+     "description": "Turns that fix or free places (\"第三段别动\", \"第三段可以动了\"), oldest first, this one included. A compiler reads them in order against the clips of the Work; moved: the piece was made anew since, so it asks.",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "said",
+       "frozen",
+       "frozen_all_except",
+       "moved"
+      ],
+      "properties": {
+       "said": {
+        "type": "string"
+       },
+       "frozen": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "frozen_all_except": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "moved": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
     "base_is_older": {
      "description": "The Work holds other edits made after the base version of this turn.",
      "type": "boolean"

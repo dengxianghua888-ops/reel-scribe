@@ -4,6 +4,7 @@ import pytest
 
 from harness import entry
 from harness.evals.materials import archetype
+from harness.intent import normalize as nz
 from harness.intent import route, session, task_spec
 
 
@@ -31,6 +32,9 @@ def say(stack, utterance, deliver=False, material=None):
         ("不是第2段,是第4段", True, "第4段", "第2段"),
         ("不对,不是访谈,是单人口播", True, "单人口播", "访谈"),
         ("我要的是加英文字幕", True, "加英文字幕", None),
+        ("no, the third clip", True, "the third clip", None),
+        ("not faster", False, "not faster", None),
+        ("now make it louder", False, "now make it louder", None),
         ("第2段调大3dB", False, "第2段调大3dB", None),
         ("不要配乐", False, "不要配乐", None),
     ],
@@ -187,3 +191,120 @@ def test_relative_without_history_still_asks(stack):
 def test_every_session_spec_validates(stack):
     for utterance in ("第二段音量调大3dB", "再大声一点", "不对", "是第三段", "再来一版"):
         task_spec.validate(say(stack, utterance, deliver=True))
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        *("Don't make it faster", "别再快一点", "不要再快了", "先别再快一点，谢谢", "再快一点就不用了", "not faster"),
+        *("不是让你再快一点", "不要再来一版了", "别剪了", "先别动", "不用了", "算了", "停一下", "never mind"),
+    ],
+)
+@pytest.mark.parametrize("first", ["第一段改成1.5倍速", "旅行素材剪个vlog"])
+def test_words_that_only_forbid_change_nothing(stack, first, said):
+    say(stack, first, deliver=True)
+    spec = say(stack, said)
+    assert spec["intents"] == [] and spec["session"]["relative"] == [] and spec["scenario"] is None
+    assert spec["ask"]["reason"] == "change" and spec["ask"]["blocking"]
+    # what was active stays so
+    after = say(stack, "再快一点")
+    assert after["session"]["relative"] and after["session"]["base_turn"] == stack.turns[0]["base_turn"]
+
+
+@pytest.mark.parametrize(
+    "said, changes",
+    [
+        ("能不能再快一点", [("speed", 1)]),
+        ("要不要再快一点", [("speed", 1)]),
+        ("不够快，再快一点", [("speed", 1)]),
+        ("再快一点，别太快", [("speed", 1)]),
+        ("不要再快一点，再慢一点", [("speed", -1)]),
+        ("再短一点，别动字幕", [("target_duration_s", -1)]),
+        ("It's not loud enough, make it louder", [("gain_db", 1)]),
+        ("别再大声一点", []),
+    ],
+)
+def test_a_negation_reaches_only_its_own_clause(said, changes):
+    text = nz.normalize(said)
+    assert session.relative_changes(text) == changes and session.calls_off(text) is (not changes)
+
+
+@pytest.mark.parametrize(
+    "said, place",
+    [
+        *[
+            (w, None)
+            for w in ("再短一点", "老板说整体还能再短一点吗", "那段再大声一点", "make it a bit faster", "声音再大一点")
+        ],
+        *[
+            (w, None)
+            for w in (
+                "音乐挺好，再短一点",
+                "再短一点，音乐挺好",
+                "再短一点，第二段加个字幕",
+                "最后再短一点",
+                "口播再短一点",
+            )
+        ],
+        ("再快一点，第二段别动", None),
+        ("第二段再快一点", (2, None)),
+        ("第二段，再快一点", (2, None)),
+        ("再快一点，第二段", (2, None)),
+        ("最后一段再快一点", (-1, None)),
+        ("开头再短一点", (1, None)),
+        ("make the second clip faster", (2, None)),
+        ("音乐太吵了，再小声一点", (None, "music")),
+        ("再小声一点，音乐太吵了", (None, "music")),
+        ("音乐，再小声一点", (None, "music")),
+        ("第二段人声再大声一点", (2, "voice")),
+        ("第三段可以动了，再小声一点", (3, None)),
+        ("第一段再快一点，第二段再慢一点", False),
+        ("那个大叔说话的地方再快一点", False),
+    ],
+)
+def test_what_a_relative_change_is_aimed_at(said, place):
+    assert session.named_place(nz.normalize(said)) == place
+
+
+@pytest.mark.parametrize(
+    "first, said",
+    [
+        ("第一段改成1.5倍速", "第二段再快一点"),
+        ("第一段改成1.5倍速", "make the second clip faster"),
+        ("第二段降3dB", "音乐再小声一点"),
+        ("第二段降3dB", "第三段也再小声一点"),
+        ("压缩到一分钟", "第二段再短一点"),
+        ("旅行素材剪个vlog", "音乐再小声一点"),
+    ],
+)
+def test_a_follow_up_on_another_place_is_a_revision_of_its_own(stack, first, said):
+    say(stack, first, deliver=True)
+    spec = say(stack, said)
+    assert spec["scenario"] == "raven-local-revision" and [i["params"] for i in spec["intents"]] == [{}]
+    assert spec["ask"] is None and spec["routing"]["decision"] == "route" and spec["query"] == said
+    assert spec["session"]["relative"] == [] and spec["session"]["base_turn"] == 0
+
+
+def test_the_same_place_named_again_keeps_its_value(stack):
+    say(stack, "第二段音乐降3dB", deliver=True)
+    for said, total in (("第二段再小声一点", -6.0), ("音乐再小声一点", -9.0), ("第二段音乐再大声一点", -6.0)):
+        params = say(stack, said, deliver=True)["intents"][0]["params"]
+        assert params == {"gain_db": total, "segment": {"index": 2, "noun": "段", "track": "music"}}
+
+
+def test_what_was_fixed_stays_so_until_it_is_freed(stack):
+    say(stack, "音乐和字幕都别动，第三段降3dB", deliver=True)
+    assert say(stack, "第一段降3dB", deliver=True)["frozen"] == ["music", "captions"]
+    assert say(stack, "音乐不能动")["frozen"] == ["music", "captions"]
+    freed = say(stack, "音乐可以动了，第一段降3dB", deliver=True)
+    assert freed["frozen"] == ["captions"] and freed["intents"][0]["params"]["segment"]["track"] is None
+    assert say(stack, "第二段降3dB", deliver=True)["frozen"] == ["captions"]
+    noted = say(stack, "都可以动了")
+    assert noted["frozen"] == [] and noted["ask"]["reason"] == "change" and noted["intents"] == []
+
+
+def test_words_that_only_fix_something_are_noted_not_carried_out(stack):
+    say(stack, "旅行素材剪个vlog", deliver=True)
+    spec = say(stack, "字幕和音乐别动")
+    assert spec["intents"] == [] and spec["ask"]["reason"] == "change" and spec["frozen"] == ["captions", "music"]
+    assert say(stack, "再来一版")["frozen"] == ["captions", "music"]

@@ -134,15 +134,100 @@ def places_left_alone(words, count):
     return fixed, only
 
 
+_MAY = r"(?:可以|能)(?:再)?(?:动|改|调|换|碰)"
+_PLACE_MAY = (
+    re.compile(r"\s*(?P<where>.*?)(?P<may>(?:现在|这次|也|都|又|就)*" + _MAY + r"(?:了|啦|吧)*)\s*"),
+    re.compile(r"\s*(?P<may>(?:现在|这次|那)*" + _MAY + r")(?P<where>.+?)(?:了|啦|吧)*\s*"),
+)
+_EVERYTHING = re.compile(r"全部|所有|全都|哪里|什么|整个|都")
+
+
+def lifts(words, count):
+    """What the words set free again: "第3段可以动了", "可以动音乐了", "都可以动了".
+
+    One row per clause: ``span``, the span of the permission itself (``may``), ``places`` (positions among
+    ``count`` segments), ``objects`` (frozen-object keys) and ``everything``. A row with none of the three
+    ("可以动了") names nothing itself. "不能动", "第3段可以动吗" and anything unread are no permission.
+    """
+    text, doc = nz.normalize(words or ""), rules.default_rules()
+    for clause in re.finditer(r"[^,，。.;；!！?？]+", text):
+        said = next((m for m in (p.fullmatch(clause.group(0)) for p in _PLACE_MAY) if m), None)
+        if not said:
+            continue
+        places, rest = _places(said.group("where"), count)
+        objects = []
+        for word, key in doc["_object_lookup"]:
+            if word in rest:
+                rest = rest.replace(word, " ")
+                objects.append(key)
+        if _left(rest, _JOIN, _EVERYTHING, re.compile(r"现在|这次|那")):
+            continue
+        everything = not places and not objects and bool(_EVERYTHING.search(clause.group(0)))
+        at = clause.start()
+        yield {
+            "span": clause.span(),
+            "may": (at + said.start("may"), at + said.end("may")),
+            "places": places,
+            "objects": sorted(set(objects)),
+            "everything": everything,
+        }
+
+
+def fixes_places(words):
+    """Whether the words fix a place in the Work ("第3段别动", "结尾别动"), not just a kind of thing."""
+    text = nz.normalize(words or "")
+    found = rules.extract_freeze(rules.default_rules(), text)
+    ranges = any(o.startswith("range:") for o in found["frozen"] + found["all_except"])
+    return ranges or any(True for _ in _place_freezes(text, 1))
+
+
+def only_fixes(words):
+    """Whether the words do nothing but fix something ("字幕和第3段都别动")."""
+    text = nz.normalize(words or "")
+    spans = rules.extract_freeze(rules.default_rules(), text)["spans"]
+    spans = spans + [span for span, _, _ in _place_freezes(text, 1)]
+    return bool(spans) and not _left(rules.REST_KEPT.sub(" ", rules._mask(text, spans)))
+
+
+def places_named(words, count):
+    """The positions the words aim at, among ``count`` segments."""
+    return _places(asked(words), count)[0]
+
+
+def named_words(words):
+    """The places and kinds of thing the words aim at, as said: ``["第3段", "音乐"]``."""
+    text, found = asked(words), []
+    for pattern, _ in PLACES:
+        found += [m.group(0) for m in pattern.finditer(text)]
+        text = pattern.sub(" ", text)
+    for word, _ in rules.default_rules()["_object_lookup"]:
+        if word in text:
+            found.append(word)
+            text = text.replace(word, " ")
+    return found
+
+
 def freeze_words(words):
     """Just the part of the words that says what stays as it is."""
     text = nz.normalize(words or "")
     return " ".join(text[a:b] for a, b in rules.extract_freeze(rules.default_rules(), text)["spans"])
 
 
-def _asked(words):
-    """The words with freezes and negations blanked out: "其他别动" and "第3段别动" name no target."""
+def without_lifts(words):
+    """The words without their permissions. "第3段可以动了" still names the place when nothing else does."""
     text = nz.normalize(words or "")
+    freed = list(lifts(text, 1))
+    rest = rules._mask(text, [r["span"] for r in freed])
+    named = _places(rest, 1)[0] or any(re.search(p, rest) for p in rules.TRACK_WORDS.values())
+    return rules._mask(text, [r["span" if named or r["everything"] else "may"] for r in freed])
+
+
+def asked(words):
+    """The words with freezes and negations blanked out: "其他别动" and "第3段别动" name no target.
+
+    "第3段可以动了" is the target only when the words name no other: "第3段可以动了，降3dB".
+    """
+    text = without_lifts(words)
     doc = rules.default_rules()
     spans = rules.extract_freeze(doc, text)["spans"] + [n["span"] for n in rules.extract_negations(doc, text)]
     spans += [span for span, _, _ in _place_freezes(text, 1)]
@@ -158,7 +243,7 @@ def _left(text, *patterns):
 
 def replaces_picture(words):
     """Whether the words ask for other footage ("第2段换成D素材", "把那个镜头换掉"), not another caption or music."""
-    part, change = _split(_asked(words))
+    part, change = _split(asked(words))
     return "换" in (change or part) and not CAPTION.search(part) and not MUSIC.search(part)
 
 
@@ -192,7 +277,7 @@ def read_targets(words, options):
 
     Every word of the part that names the target must be accounted for: "第2段前面那个镜头" is not clip 2.
     """
-    part, change = _split(_asked(words))
+    part, change = _split(asked(words))
     clips = [o for o in options if o["kind"] == "clip"]
     order = {o["id"]: o["position"] for o in clips}
     captions = sorted((o for o in options if o["kind"] == "caption"), key=lambda o: order.get(o["clip_id"], 0))
@@ -259,8 +344,8 @@ def _direction(text):
         return {"sign": sign, "amount": sign * float(relative.group(2)), "value": None}
     symptoms = {s for rx, s in ((TOO_LOUD, -1), (TOO_QUIET, 1)) if rx.search(text)}
     rest = TOO_QUIET.sub("", TOO_LOUD.sub("", text))
-    asked = {s for rx, s in ((LOWER, -1), (RAISE, 1)) if rx.search(rest)}
-    signs = asked or symptoms
+    wanted = {s for rx, s in ((LOWER, -1), (RAISE, 1)) if rx.search(rest)}
+    signs = wanted or symptoms
     return {"sign": signs.pop(), "amount": None, "value": None} if len(signs) == 1 else None
 
 
@@ -296,7 +381,7 @@ def _new_text(words):
 
 def read_change(words, targets, materials):
     """``{"kind": "gain" | "replace" | "text" | None, ...}``: the change the words ask for, if they settle it."""
-    whole = _asked(words)
+    whole = asked(words)
     part, verb = _split(whole)
 
     def unread(why):
@@ -408,7 +493,7 @@ def read_scenario(words, options, context):
     """A named place in an existing Work plus a readable change, and nothing else, is a local revision."""
     if not context.get("work_exists") or LOCAL_REVISION not in options:
         return None
-    text = _asked(words)
+    text = asked(words)
     part, change = _split(text)
     named, rest = _places(QUOTED.sub(" ", part), 0)
     if not (named or LINE_PLACE.search(rest) or MUSIC.search(part)):

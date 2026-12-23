@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 
 from harness import runtime_bridge
-from harness.intent import cards, material_brief, task_spec
+from harness.intent import cards, material_brief, rules, task_spec
 from harness.intent import normalize as nz
 from harness.plan import candidates
 
@@ -171,30 +171,62 @@ def _clip_spans(document):
     return spans
 
 
-def _clips_left_alone(spec, document):
-    """The ids of the clips the words put out of reach: "结尾别动", "第3段别动", "除了结尾以外都别动".
+def _fixed_by(row, spans, earlier):
+    """The ids of the clips one turn's words put out of reach.
 
     How far "开头" and "前半" reach is read on the careful side: a clip that is partly in the first half counts
-    when that half is to stay, and does not when it is all that may change. "前面别动" means before whatever is
-    changed, so it rules out no clip by itself. A freeze from an earlier turn comes without its words.
+    when that half is to stay, and does not when it is all that may change. "前面别动" means before whatever that
+    turn changes: in the turn itself it rules out no clip, later on the clips before that place.
     """
-    spans = _clip_spans(document)
     ids, middle = list(spans), max(end for _, end in spans.values()) / 2
-    fixed, only = candidates.places_left_alone(spec["query"], len(ids))
+    fixed, only = candidates.places_left_alone(row["said"], len(ids))
     fixed, only = {ids[i - 1] for i in fixed}, {ids[i - 1] for i in only}
-    words = candidates.freeze_words(spec["query"])
-    opening, front = "开头" in words, re.search(r"前半|前段", words)
-    known = opening or front or "前面" in words
-    if "range:end" in spec["frozen"]:
+    words = candidates.freeze_words(row["said"])
+    opening, front = "开头" in words, bool(re.search(r"前半|前段", words))
+    if "range:end" in row["frozen"]:
         fixed.add(ids[-1])
-    if "range:before-target" in spec["frozen"]:
-        fixed |= {ids[0]} if opening or not known else set()
-        fixed |= {i for i in ids if spans[i][0] < middle} if front or not known else set()
-    if "range:end" in spec["frozen_all_except"]:
+    if "range:before-target" in row["frozen"]:
+        if "前面" in words and earlier:
+            places = [i for i in candidates.places_named(row["said"], len(ids)) if 1 <= i <= len(ids)]
+            fixed |= set(ids[: min(places) - 1]) if places else set()
+            opening = front = opening or not places
+        fixed |= {ids[0]} if opening else set()
+        fixed |= {i for i in ids if spans[i][0] < middle} if front else set()
+    if "range:end" in row["frozen_all_except"]:
         only.add(ids[-1])
-    if "range:before-target" in spec["frozen_all_except"]:
+    if "range:before-target" in row["frozen_all_except"]:
         only |= {ids[0]} | ({i for i in ids if spans[i][1] <= middle} if not opening else set())
     return fixed | (set(ids) - only if only else set())
+
+
+def _freed_by(said, spans):
+    """The ids of the clips "第3段可以动了" or "都可以动了" sets free."""
+    ids, middle = list(spans), max(end for _, end in spans.values()) / 2
+    free = set()
+    for row in candidates.lifts(said, len(ids)):
+        free |= set(ids) if row["everything"] else {ids[i - 1] for i in row["places"] if 1 <= i <= len(ids)}
+        free |= {ids[-1]} if "range:end" in row["objects"] else set()
+        if "range:before-target" in row["objects"]:
+            free |= {ids[0]} | ({i for i in ids if spans[i][0] < middle} if "开头" not in said else set())
+    return free
+
+
+def _clips_left_alone(spec, document, earlier=False):
+    """The ids of the clips the words put out of reach: "结尾别动", "第3段别动", "除了结尾以外都别动".
+
+    In a conversation what earlier turns fixed still counts until the user frees it; ``earlier=True`` leaves out
+    what this turn's own words fix.
+    """
+    session, spans = spec.get("session") or {}, _clip_spans(document)
+    rows = session.get("fixed_places")
+    if rows is None:
+        rows = [{"said": nz.normalize(spec["query"]), **{k: spec[k] for k in ("frozen", "frozen_all_except")}}]
+    fixed = set()
+    for row in rows:
+        now = row["said"] == nz.normalize(spec["query"])
+        fixed |= set() if now and earlier else _fixed_by(row, spans, not now)
+        fixed -= _freed_by(row["said"], spans)
+    return fixed
 
 
 def _kept_in_clips(spec, document):
@@ -257,10 +289,37 @@ def frozen_targets(spec, document):
     return {k: sorted(set(v)) for k, v in targets.items()}, notes
 
 
-def _check_reach(frozen, writes):
+_KINDS = {"music": "音乐", "captions": "字幕", "voice": "人声", "sound": "声音", "video": "画面"}
+
+
+def _fixed_earlier(spec, *keys):
+    """The kinds of thing an earlier turn fixed and this one's words do not, by name."""
+    own = rules.extract_freeze(rules.default_rules(), nz.normalize(spec["query"]))["frozen"]
+    return [_KINDS[k] for k in keys if spec.get("session") and k in spec["frozen"] and k not in own]
+
+
+def _contradiction(question, names):
+    """``names``: what earlier turns fixed. The question then says which words free it."""
+    if names:
+        said = "和".join(names)
+        question = f"前面说过{said}别动，这次要改的地方在里面。可以动的话，回我“{said}可以动了”，我就照这次说的改。"
+    return CompileError("PLAN_CONTRADICTS_FREEZE", question)
+
+
+def _check_reach(spec, document, frozen, writes):
     """Ask when the place to change is one the words leave alone, instead of failing on it later."""
-    if any(set(writes.get(k) or []) & set(frozen[k]) for k in ("clip_ids", "caption_ids", "audio_ids")):
-        raise CompileError("PLAN_CONTRADICTS_FREEZE", "原话要改的地方，也在原话说不动的范围里。到底要改哪里？")
+    hit = {k: set(writes.get(k) or []) & set(frozen[k]) for k in ("clip_ids", "caption_ids", "audio_ids")}
+    if not any(hit.values()):
+        return
+    names, before = [], _clips_left_alone(spec, document, earlier=True)
+    for n, clip in enumerate(document["plan"]["clips"], 1):
+        captions = {i for i, row in document["captions"].items() if row["clip_id"] == clip["id"]}
+        over = captions & hit["caption_ids"] or set(_sounds_over(document, clip)) & hit["audio_ids"]
+        if clip["id"] in before and (clip["id"] in hit["clip_ids"] or over):
+            names.append(f"第{n}段")
+    names += _fixed_earlier(spec, "captions") if hit["caption_ids"] else []
+    names += _fixed_earlier(spec, "music", "voice", "sound") if hit["audio_ids"] else []
+    raise _contradiction("原话要改的地方，也在原话说不动的范围里。到底要改哪里？", names)
 
 
 # ---------------------------------------------------------------- media fast paths
@@ -727,7 +786,8 @@ def _patched_track(spec, document, position, clip, params):
     others = [t for t in heard if t not in music]
     if named == "music":
         if {"music", "sound"} & set(spec["frozen"]) or (but and not but & {"music", "sound"}):
-            raise CompileError("PLAN_CONTRADICTS_FREEZE", "原话既要改音乐，又说音乐不动。到底要改哪一条声音？")
+            question = "原话既要改音乐，又说音乐不动。到底要改哪一条声音？"
+            raise _contradiction(question, _fixed_earlier(spec, "music"))
         if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
             music = [t for t, row in document["audio_tracks"].items() if _is_music(t, row)]
             if len(music) == 1 and params["segment"]["index"] in (1, -1):
@@ -750,9 +810,10 @@ def _patched_track(spec, document, position, clip, params):
     kept = _kept_in_clips(spec, document)
     if "sound" in kept and not (clip.get("mute") and "speed" in params):  # a muted clip has no sound to retime
         question = f"原话说声音不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
-        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+        raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
     if "picture" in kept and "speed" in params:
-        raise CompileError("PLAN_CONTRADICTS_FREEZE", f"原话说画面不动，可变速会改动第 {position} 段画面。还要变速吗？")
+        question = f"原话说画面不动，可变速会改动第 {position} 段画面。还要变速吗？"
+        raise _contradiction(question, _fixed_earlier(spec, "video"))
     return None
 
 
@@ -776,7 +837,7 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     rt = b.bridge.rt
     writes = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
     writes["clip_ids" if track is None else "audio_ids"] = [clip["id"] if track is None else track]
-    _check_reach(frozen, writes)
+    _check_reach(spec, document, frozen, writes)
     before, after = _audio_backends(b, document, {clip["id"]: change["speed"]} if "speed" in change else None)
     _work_head(b, work, document, [], before)
     propose = {"document": _in("read_work.document", "work-document")}
@@ -832,11 +893,11 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
             if "picture" in kept
             else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。声音也一起换吗？"
         )
-        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+        raise _contradiction(question, _fixed_earlier(spec, "video", "voice", "sound"))
     named = candidates.read_targets(
         spec["query"], b.bridge.judgments.options({"op": "locate"}, {"document": document})
     )["ids"]
-    _check_reach(frozen, named or {})
+    _check_reach(spec, document, frozen, named or {})
     before, after = _audio_backends(b, document)
     _work_head(b, work, document, [m for m in materials if m["name"] in media], before)
     b.add(
@@ -1438,9 +1499,17 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
     document = work["state"]["document"] if work else None
     frozen, frozen_notes = frozen_targets(spec, document)
     if work is not None and template in ("local-revision", "fast-path/timeline-patch"):
-        if (spec.get("session") or {}).get("base_is_older"):
+        session = spec.get("session") or {}
+        if session.get("base_is_older"):
             question = "这次要从更早的一版改起，可作品里已经有后来的改动。先恢复到那一版，还是直接在现在这一版上改？"
             raise CompileError("PLAN_BASE_NOT_CURRENT", question)
+        moved = [row["said"] for row in session.get("fixed_places", ()) if row["moved"]]
+        if moved:
+            question = (
+                f"前面说过“{'”“'.join(moved)}”，之后片段的数量或顺序可能变过。现在是第几段别动？"
+                "请像“第2段别动”这样再说一遍，连同要做的改动；都可以动的话，说“都可以动了”。"
+            )
+            raise CompileError("PLAN_FIXED_PLACE_MOVED", question)
     b = Builder(bridge)
     materials = list(materials)
     if template == "local-revision":

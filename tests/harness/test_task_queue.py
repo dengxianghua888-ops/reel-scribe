@@ -114,3 +114,32 @@ def test_a_task_left_running_by_a_dead_runner_is_resumed(fixture, tmp_path):
     assert {n["id"]: n.get("reuse") for n in run["nodes"]}["commit"] == "recovered"
     with closing(sqlite3.connect(tmp_path / "L01" / "work" / "work.sqlite")) as db:
         assert [r[0] for r in db.execute("SELECT sequence FROM revisions")] == [1, 2]
+
+
+@pytest.mark.parametrize("left", [[], ["plan.json.tmp"], ["plan.json"]])
+def test_a_task_whose_runner_died_before_the_first_checkpoint_is_run(fixture, tmp_path, left):
+    tools, t, folder = runtime_bridge.tools(), task("L01"), tmp_path / "L01" / "run"
+    plan = compiled(t, fixture, tmp_path / "L01", tools)
+    queue = task_queue.TaskQueue(tmp_path / "queue")
+    queue.submit("L01", plan, folder)
+    queue._set("L01", state="RUNNING", sessions=1)
+    folder.mkdir()
+    for name in left:
+        whole = json.dumps(plan, ensure_ascii=False)
+        (folder / name).write_text(whole if name == "plan.json" else whole[:40], encoding="utf-8")
+    rows = queue.run(tools, lambda tid: vertical.ScriptedAgent(t["answers"]))
+    assert rows[0]["state"] == "SUCCEEDED", rows[0]["error"]
+    assert json.loads((folder / "plan.json").read_text(encoding="utf-8")) == plan
+
+
+@pytest.mark.parametrize("name, text", [("plan.json", '{"schema": "plan-graph/1"}'), ("cut.mp4", "someone's file")])
+def test_a_folder_that_holds_something_else_is_never_taken_over(fixture, tmp_path, name, text):
+    tools, t, folder = runtime_bridge.tools(), task("L01"), tmp_path / "L01" / "run"
+    queue = task_queue.TaskQueue(tmp_path / "queue")
+    queue.submit("L01", compiled(t, fixture, tmp_path / "L01", tools), folder)
+    queue._set("L01", state="RUNNING", sessions=1)
+    folder.mkdir()
+    (folder / name).write_text(text, encoding="utf-8")
+    rows = queue.run(tools, lambda tid: vertical.ScriptedAgent(t["answers"]))
+    assert rows[0]["state"] == "FAILED" and "RESUME_PLAN_MISMATCH" in rows[0]["error"]
+    assert [p.name for p in folder.iterdir()] == [name] and (folder / name).read_text(encoding="utf-8") == text

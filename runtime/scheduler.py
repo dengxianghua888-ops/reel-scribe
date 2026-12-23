@@ -202,6 +202,19 @@ def _replace_json(path, value):
     os.replace(tmp, path)
 
 
+def _check_saved_plan(directory, plan, plan_sha):
+    """Refuse to resume another plan's run; save the plan when the process died before it could.
+
+    A run folder is made in this order: the folder, ``plan.json`` (put in place whole), the checkpoint. A
+    folder that holds nothing yet therefore belongs to no run; one with other files in it is left alone.
+    """
+    saved = directory / 'plan.json'
+    if directory.is_dir() and all(p.name == 'plan.json.tmp' for p in directory.iterdir()):
+        _replace_json(saved, plan)
+    if not saved.is_file() or rt.fingerprint(json.loads(saved.read_text(encoding='utf-8'))) != plan_sha:
+        raise ValueError('RESUME_PLAN_MISMATCH')
+
+
 def _descendants(deps, roots):
     found, changed = set(roots), True
     while changed:
@@ -587,8 +600,9 @@ def execute(
 
     ``memo`` a ``memo_cache.MemoIndex`` (None: reuse only renders executed in this run); ``broker`` a
     shared ``ResourceBroker`` (None: a private one); ``priority`` fast / interactive / batch;
-    ``resume`` continue the run in ``directory`` from its checkpoint; ``interrupt(node_id, phase)`` a
-    test hook called before and after each node runs (raise ``Interrupted`` to simulate a crash).
+    ``resume`` continue the run in ``directory`` from its checkpoint, or from the start when the process
+    died before the first one; ``interrupt(node_id, phase)`` a test hook called before and after each node
+    runs (raise ``Interrupted`` to simulate a crash).
     """
     errors = plan_check.check(plan)
     if errors:
@@ -602,23 +616,21 @@ def execute(
     directory = Path(directory).resolve()
     plan_sha = rt.fingerprint(plan)
     if resume:
-        saved = directory / 'plan.json'
-        if not saved.is_file() or rt.fingerprint(json.loads(saved.read_text(encoding='utf-8'))) != plan_sha:
-            raise ValueError('RESUME_PLAN_MISMATCH')
+        _check_saved_plan(directory, plan, plan_sha)
     else:
         directory.mkdir(parents=True, exist_ok=False)
-        rt.write_json(directory / 'plan.json', plan)
+        _replace_json(directory / 'plan.json', plan)
     run = _Run(
         plan, directory, tools, judge, gates, memo, broker or ResourceBroker(), priority, interrupt, reuse_renders, task
     )
     meta = run.checkpoint.meta()
     session = meta.get('sessions', 0) + 1
     run.checkpoint.set_meta('sessions', session)
+    run.checkpoint.set_meta('plan_sha256', plan_sha)
     if resume:
         summary = run.restore()
         run.trace.emit('plan-resumed', session=session, **summary)
     else:
-        run.checkpoint.set_meta('plan_sha256', plan_sha)
         run.trace.emit('plan-started', plan_sha256=plan_sha, template=plan['template'], scheduler='parallel')
     started = time.monotonic()
     failed = run.loop()
