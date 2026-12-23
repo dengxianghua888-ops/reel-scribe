@@ -150,8 +150,8 @@ def speech_cut(node, inputs):
 def highlight_options(node, inputs):
     """Candidate moments from a ``media-signal-scan``: white frames and loud windows, merged by time.
 
-    ``peaks`` are the times the finished cut has to hold: all of them, or only the kinds in ``wanted``
-    (``loud``, ``flash``) when the request names what counts as a highlight.
+    ``peaks`` are the times that count as a highlight: all of them, or only the kinds in ``wanted``
+    (``loud``, ``flash``) when the request names what does. ``highlight-cut`` settles which the cut has to hold.
     """
     params, scan = node['params'], inputs['scan']
     flashes = [r['time'] for r in scan['video']['frames'] if r['mean_luma'] >= params['flash_luma']]
@@ -214,6 +214,10 @@ def highlight_cut(node, inputs):
     starts early enough to hold all of them, because the same stretch of a source may be used only once.
 
     A window shorter than twice the lead holds its moment in the middle instead of ending before it.
+
+    ``peaks`` in the result are the times the finished cut has to hold: those of the chosen moments, as far as
+    a window reaches when a moment goes on for longer than that, and with ``every`` (the request wants all of
+    them) also those of the moments that were not chosen.
     """
     params, chosen = node['params'], inputs['chosen']
     if not chosen:
@@ -227,10 +231,15 @@ def highlight_cut(node, inputs):
     if total < count:
         raise MaterialError('HIGHLIGHT_WINDOWS_TOO_SHORT')
     offsets = [total * n // count for n in range(count + 1)]  # where each window starts within the finished cut
-    wanted = []
+    peaks, wanted = set(inputs['peaks']), []
+    needed = peaks - {t for option in chosen for t in option['candidates']} if params.get('every') else set()
     for n, option in enumerate(chosen):
         lead = min(params['lead_seconds'] * fps, (offsets[n + 1] - offsets[n]) / 2)
-        wanted.append(round(option['first'] * fps - lead) - offsets[n])
+        # what makes it a highlight: the kinds the words name, or whatever it was chosen for without them
+        named = peaks & set(option['candidates']) or set(option['candidates'])
+        wanted.append(round(min(named) * fps - lead) - offsets[n])
+        reach = min(named) + max(0, offsets[n + 1] - offsets[n] - lead - 1) / fps
+        needed |= {t for t in named if t <= reach}
     spans = []
     for n, shift in enumerate(_in_order(wanted)):
         shift = min(max(0, shift), whole - total)
@@ -249,7 +258,7 @@ def highlight_cut(node, inputs):
             for n, (a, b) in enumerate(spans)
         ],
     }
-    return {'plan': plan, 'segments': spans}
+    return {'plan': plan, 'segments': spans, 'peaks': sorted(needed)}
 
 
 # ---------------------------------------------------------------- captions

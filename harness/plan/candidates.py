@@ -67,7 +67,10 @@ TOP_PROTECTED = re.compile(
 OTHER_PLACE = re.compile(r"中间|左|右|旁边")
 CROWD = re.compile(r"欢呼|呐喊|喝彩|掌声|叫好|尖叫")
 FLASH = re.compile(r"闪光|闪白|闪灯|闪的")
-ALL_OF = re.compile(r"都要|都得|全要|全部|(?:1|一)个(?:都)?(?:不|别)(?:能)?(?:少|漏)|每(?:1|一)?(?:处|个)")
+ALL_OF = re.compile(
+    r"都要|都得|都(?:剪|放|留|收|加)(?:进|入|下|到)?|全要|全都|全部|所有|(?:1|一)个(?:都)?(?:不|别)(?:能)?(?:少|漏)"
+    r"|每(?:1|一)?(?:处|个|次)|(?i:\b(?:all|every|each)\b)"
+)
 FILLER = re.compile(r"语气词|口头禅|嗯|呃|啊")
 RETAKE = re.compile(r"口误|重复|几遍|重说|最后(?:1|一)?(?:次|遍)|说错")
 
@@ -393,6 +396,8 @@ def read_change(words, targets, materials):
             return {"kind": "text", "text": text}
         return unread("新字幕的文字到哪里为止，原话没有说清" if text else "原话没有给出新的字幕文字")
     gain = _direction(whole)
+    if len(ABSOLUTE_GAIN.findall(whole)) + len(RELATIVE_GAIN.findall(whole)) > 1:
+        return unread("原话给了不止一个音量数值")
     if CHANGE_VERB.search(whole) is None:
         if gain is None:
             return unread("原话没有说清要改什么")
@@ -445,6 +450,12 @@ def named_moments(words):
     """The kinds of moment the words name ("loud", "flash"); empty when they name none."""
     text = nz.normalize(words or "")
     return [f for f, rx in (("loud", CROWD), ("flash", FLASH)) if rx.search(text)]
+
+
+def wants_every_moment(words):
+    """Whether the words ask for all the moments there are ("欢呼的地方都要有"), not for a choice among them."""
+    clauses = [(clause, ALL_OF.search(clause)) for clause, _ in rules.clauses(nz.normalize(words or ""))]
+    return any(m and not rules._NOT.search(clause[: m.start()]) for clause, m in clauses)  # "不用每个都要"
 
 
 def read_select(words, options):

@@ -31,6 +31,23 @@ def test_router_meets_regression_floor():
     assert rep["by"]["class:availability"]["rate"] >= 0.95
 
 
+def test_an_operation_nobody_asked_for_fails_the_case(monkeypatch):
+    cases = json.loads((ROOT / "evals/routing/cases.json").read_text(encoding="utf-8"))["cases"]
+    case = next(c for c in cases if c["id"] == "sp.gain-000")
+    assert run.score_case(case)["pass"]
+    route = run._route
+
+    def with_one_more(*args):
+        result = route(*args)
+        extra = {"atomic": "timeline-patch", "params": {"speed": 2.0, "segment": {"index": 1}}, "rule": "op.speed"}
+        result["decision"]["ops"] = [*result["decision"]["ops"], extra]
+        return result
+
+    monkeypatch.setattr(run, "_route", with_one_more)
+    scored = run.score_case(case)
+    assert scored["checks"]["ops"] is False and not scored["pass"]
+
+
 def test_session_stack_meets_regression_floor():
     cases = json.loads((ROOT / "evals/routing/sessions.json").read_text(encoding="utf-8"))["cases"]
     rep = run.session_report(cases)

@@ -1277,9 +1277,14 @@ def _highlights(b, spec, intent, materials, store, thresholds):
             "output": output,
             "source": video["ref"],
             "source_id": _source_id(video),
+            **({"every": True} if candidates.wants_every_moment(spec["query"]) else {}),
         },
-        inputs={"chosen": _in("pick.chosen", "json")},
-        outputs={"plan": _out("result.plan", "execution-plan"), "segments": _out("result.segments", "json")},
+        inputs={"chosen": _in("pick.chosen", "json"), "peaks": _in("moments.peaks", "json")},
+        outputs={
+            "plan": _out("result.plan", "execution-plan"),
+            "segments": _out("result.segments", "json"),
+            "peaks": _out("result.peaks", "json"),
+        },
     )
     b.add(
         "assemble",
@@ -1299,7 +1304,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
             {"kind": "picture-defects"},
             {"kind": "sound-defects"},
         ],
-        {"segments": _in("cut.segments", "json"), "peaks": _in("moments.peaks", "json")},
+        {"segments": _in("cut.segments", "json"), "peaks": _in("cut.peaks", "json")},
     )
     return [
         {

@@ -189,3 +189,17 @@ def test_a_highlight_that_misses_an_event_fails_on_the_named_check_and_the_reply
     assert result["a6"] == "passed"
     reply = (tmp_path / "h02" / "reply.txt").read_text(encoding="utf-8")
     assert reply.startswith("程序验收未通过") and "未通过 a5.highlight-peaks" in reply
+
+
+@needs_media
+def test_a_highlight_of_one_moment_is_accepted_when_the_words_leave_the_choice_open(fixture, tmp_path):
+    chosen = task("H01") | {"id": "H03", "utterance": "从这段比赛录像里剪一条 4 秒的高光。"}
+    chosen |= {"answers": {"select": {"ids": ["e2"]}}, "params": {"target_seconds": 4}}
+    chosen["answer"] = {
+        "events_covered": {"missing": ["e1", "e3", "e4"]},
+        "duration": {"value": 4.0, "tolerance": 0.05},
+    }
+    result = vertical.run_attempt(
+        chosen, fixture[0], tmp_path / "h03", fixture[1], trace_id="test-H03", answers=at.answers
+    )
+    assert result["status"] == "PROGRAM_ACCEPTANCE_PASSED" and result["passed"], result

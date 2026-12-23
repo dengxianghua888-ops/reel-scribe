@@ -59,7 +59,7 @@ def _ops_match(expected, actual):
         if hit is None:
             return False
         pool.remove(hit)
-    return True
+    return not pool  # an edit nobody asked for is as wrong as a missing one
 
 
 def ranked(result):
@@ -93,7 +93,7 @@ def score_case(case, retriever=None):
     if "forbid_ops" in exp:
         checks["forbid_ops"] = not any(op["atomic"] in exp["forbid_ops"] for op in decision.get("ops") or [])
     if "explicit_ops" in exp:
-        checks["explicit_ops"] = all(any(o["atomic"] == a for o in r1["explicit_ops"]) for a in exp["explicit_ops"])
+        checks["explicit_ops"] = {o["atomic"] for o in r1["explicit_ops"]} == set(exp["explicit_ops"])
     if "route_any" in exp:
         want = set(exp["route_any"])
         checks["route_top1"] = bool(top) and top[0] in want
@@ -109,13 +109,13 @@ def score_case(case, retriever=None):
         atomic = [c["id"] for c in found["candidates"] if c["source"] == "retrieval"][:3]
         checks["atomic_recall3"] = bool(set(exp["atomic_any"]) & set(atomic))
     if "frozen" in exp:
-        checks["frozen"] = set(exp["frozen"]) <= set(r1["frozen"])
+        checks["frozen"] = set(exp["frozen"]) == set(r1["frozen"])
     if "all_except" in exp:
-        checks["all_except"] = set(exp["all_except"]) <= set(r1["frozen_all_except"])
+        checks["all_except"] = set(exp["all_except"]) == set(r1["frozen_all_except"])
     if "missing" in exp:
-        checks["missing"] = set(exp["missing"]) <= set(r1["missing"])
+        checks["missing"] = set(exp["missing"]) == set(r1["missing"])
     if "confirm" in exp:
-        checks["confirm"] = set(exp["confirm"]) <= set(r1["requires_confirmation"])
+        checks["confirm"] = set(exp["confirm"]) == set(r1["requires_confirmation"])
     if "injection_flagged" in exp:
         checks["injection_flagged"] = bool(res["injection_flags"]) == exp["injection_flagged"]
     if exp.get("same_as_clean"):

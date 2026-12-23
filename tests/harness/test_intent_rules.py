@@ -139,6 +139,89 @@ def test_a_level_to_set_is_not_a_change(said, params):
     assert op["complete"] is bool(params)
 
 
+def params_of(said):
+    """``[(params without the segment, complete)]`` of the operations in the words."""
+    ops = rules.apply(said, work_exists=True, materials=1)["explicit_ops"]
+    return [({k: v for k, v in op["params"].items() if k != "segment"}, op["complete"]) for op in ops]
+
+
+@pytest.mark.parametrize(
+    ("said", "params"),
+    [
+        ("第一段从1.5倍速改成2倍速", {"speed": 2.0}),
+        ("第一段从2倍速降到1倍速", {"speed": 1.0}),
+        ("第一段从1.5提到2倍速", {"speed": 2.0}),
+        ("把第一段的1.5倍速换成2倍速", {"speed": 2.0}),
+        ("第一段现在是2倍速，改成1.5倍速", {"speed": 1.5}),
+        ("第一段改成2倍速，现在是1.5倍速", {"speed": 2.0}),
+        ("第一段2倍速太快了，改成1.5倍速", {"speed": 1.5}),
+        ("第一段不是2倍速，是1.5倍速", {"speed": 1.5}),
+        ("change clip 1 from 1.5x to 2x", {"speed": 2.0}),
+        ("第一段从-3dB降到-6dB", {"gain_to_db": -6.0}),
+        ("第一段音量设为-6dB，原来是-3dB", {"gain_to_db": -6.0}),
+        ("第一段音量从-6dB提高3dB", {"gain_db": 3.0}),
+        ("第一段入点改到3秒，原来是2秒", {"edge": "in", "time": 3.0}),
+        ("第一段出点从8秒提前到6秒", {"edge": "out", "time": 6.0}),
+    ],
+)
+def test_a_value_the_words_leave_behind_is_not_the_one_to_set(said, params):
+    assert params_of(said) == [(params, True)]
+    assert len(rules.apply(said, work_exists=True, materials=1)["fast_path"]) == 1
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "第一段1.5倍速或者2倍速",
+        "第一段1.5到2倍速之间",
+        "第一段从1倍速渐变到2倍速",
+        "第一段1.5倍速，不对，2倍速",
+        "第一段1.5-2倍速太快了",
+        "第一段加快一倍",  # twice as fast, not 1x
+        "第一段放慢2倍",
+        "第一段加快0.5倍",
+        "slow clip 1 by 2x",
+        "第一段降3到5dB",
+        "第一段降3dB或者5dB",
+        "第一段先降3dB再升2dB",
+        "第一段降3dB，再降2dB",
+        "第一段从降3dB改成降5dB",  # the first 3 dB are in the Work already
+        "第一段音乐逐渐降低3dB",
+        "第一段出点提前2秒",  # two seconds earlier, not at second two
+        "第一段入点往后挪1秒",
+        "从第3秒开始提取5秒的音频，16k单声道",  # five seconds long, not up to second five
+        "每隔2秒截一张图",
+        "第3秒到第5秒之间截一张图",
+    ],
+)
+def test_words_with_more_than_one_reading_of_a_value_are_not_run_by_rule(said):
+    r = rules.apply(said, work_exists=True, materials=1)
+    assert r["fast_path"] is None and r["explicit_ops"] and not any(op["complete"] for op in r["explicit_ops"])
+    values = {"speed", "gain_db", "gain_to_db", "time", "start", "end", "times"}
+    assert not any(values & set(op["params"]) for op in r["explicit_ops"])
+
+
+def test_how_it_is_now_asks_for_nothing_by_itself():
+    for said in ("第一段现在是2倍速", "第一段2倍速太快了"):
+        r = rules.apply(said, work_exists=True, materials=1)
+        assert r["explicit_ops"] == [] and r["missing"] == ["change"]
+    r = rules.apply("第一段现在是2倍速的画面换成产品图", work_exists=True, materials=1)
+    assert r["fast_path"] is None and r["free_clauses"] and "change" not in r["missing"]
+    assert "change" not in rules.apply("配音从一分钟那里开始放进去", work_exists=True, materials=1)["missing"]
+
+
+def test_the_sample_rate_and_layout_to_extract_are_the_ones_asked_for():
+    (op,) = params_of("提取3秒到8秒的音频，采样率从48k改成16k，单声道改成立体声")
+    assert op == ({"start": 3.0, "end": 8.0, "sample_rate": 16000, "channels": 2}, True)
+
+
+def test_a_second_sound_in_the_same_segment_keeps_its_own_name():
+    fast = rules.apply("第二段音乐降3dB，人声升2dB", work_exists=True, materials=1)["fast_path"]
+    assert [
+        (op["params"]["gain_db"], op["params"]["segment"]["index"], op["params"]["segment"]["track"]) for op in fast
+    ] == [(-3.0, 2, "music"), (2.0, 2, "voice")]
+
+
 @pytest.mark.parametrize(
     "said, index",
     [

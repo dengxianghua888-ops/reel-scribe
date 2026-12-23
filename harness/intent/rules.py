@@ -71,6 +71,45 @@ _NOT_AFTER = re.compile(r"(?:先|就|暂时|还是|也)?(?:不要|不用|不必|
 # "16k, 不要48k": a value the words rule out; a place ("别动第2段") is not a value
 _NOT_VALUE = re.compile(_NOT.pattern + r"[^,]{0,8}?\d+(?![\d.\s]*(?:段|个|句|条|镜))")
 _NEVER_WRITES = {"media-inspect", "media-qc"}
+_THE = r"(?:的|设的|用的)?(?:速度|倍速|音量|声音|采样率|声道|入点|出点)?"
+_CHANGE_TO = r"(?:改|换|变|调|降|升|提|减|加|压|放|切|恢复|还原)[^\d,]{0,3}?(?:到|成|为|至|回)"
+# "从1.5倍速", "原来是-3dB", "不是2倍速", "1.5倍速改成…", "2倍速太快了": a value as it was or must not be
+_WAS_BEFORE = re.compile(
+    r"(?i)(?:从|由|自|不是|并非|\bfrom|\bnot|(?:原来|原本|本来|原先|之前|以前)"
+    + _THE
+    + r"(?:是|为|在|有)?|(?:现在|目前|当前)(?:"
+    + _THE
+    + r"(?:是|为|在|有)|的?(?:速度|倍速|音量|采样率|声道)))\s*$"
+)
+_WAS_AFTER = re.compile(
+    r"(?i)\s*的?\s*(?:"
+    + _CHANGE_TO
+    + r"|\bto\b|(?:还是|感觉|觉得|实在|好像)*(?:太|偏|过于|有点|有些)(?:快|慢|大|小|高|低|响|轻|吵))"
+)
+_AS_IT_IS = re.compile(
+    r"(?:现在|目前|当前|原来|原本|本来|原先|之前|以前)" + _THE + r"(?:是|为|在|有)?"
+    r"|(?:还是|感觉|觉得|实在|好像)*(?:太|偏|过于|有点|有些)(?:快|慢|大|小|高|低|响|轻|吵)了?|不是|并非"
+)
+# the number before one that has its unit: "从1.5改成2倍速", "1.5或2倍速", "降3到5dB"
+_BARE = re.compile(
+    r"(?<![\d.])([-+]?\d+(?:\.\d+)?)\s*(?:到|至|~|-|或者?|还是|、|\bor\b|\bto\b|" + _CHANGE_TO + r")[^\d,]{0,2}$"
+)
+_UNIT = {"op.gain": r"[-+]?\d+(?:\.\d+)?\s*dB", "op.speed": r"\d+(?:\.\d+)?\s*(?:倍速?|[x×](?![A-Za-z]))"}
+_BY_STEPS = re.compile(r"(?i)逐渐|渐渐|慢慢|渐变|渐强|渐弱|过渡|之间|gradual|\bramp|\bfade")
+# "加快一倍" is not 1x and "放慢2倍" is not 2x: a direction and a value that point different ways
+_ABOUT = r"(?:了|个|大概|大约|约)*\s*$"
+_FASTER = re.compile(
+    r"(?:加快|加速|提速|变快|调快|快放|快进|提高|提升|增加|快)"
+    + _ABOUT
+    + r"|(?i:\b(?:speed(?:ed)? up|faster|quicker)\b(?!.*\bto\s*$).*$)"
+)
+_SLOWER = re.compile(
+    r"(?:放慢|减速|降速|变慢|调慢|慢放|降低|慢)" + _ABOUT + r"|(?i:\bslow(?:er|ed)?\b(?!.*\bto\s*$).*$)"
+)
+# "出点提前2秒" moves the edge by two seconds, not to second two
+_SHIFTED = re.compile(
+    r"(?:提前|提早|推后|推迟|延后|延长|缩短|[往向]?[前后](?:挪|移|推|拉|调|放)?|多留|少留|早|晚)动?" + _ABOUT
+)
 
 
 def load(path=None):
@@ -211,14 +250,23 @@ def delivery_mode(rules, text, *, work_exists, frozen_spans=()):
     return "PRODUCE", fired + ["dm.default"], None, forbidden
 
 
+# "3秒到8秒" names two ends; in "从第3秒开始提取5秒" the second number is a length
+_UP_TO = re.compile(r"(?i)到|至|~|-|结束|终点|\b(?:to|until|till)\b")
+# "每隔2秒", "最后3秒", "第3秒到第5秒之间": the numbers are not the times of the frames
+_NOT_TIMES = re.compile(r"每|隔|之间|均匀|平均|(?:前|后|倒数第?)\s*\d")
+
+
+def _track(text):
+    return next((key for key, words in TRACK_WORDS.items() if re.search(words, text)), None)
+
+
 def _segment(analysis, text):
     """The segment the words name and what they name in it; ``text`` has the parts to leave alone masked."""
     # "第一，…" and "最后把音乐调小" order the work; only with a noun do they name a place
     ordinal = next((o for o in analysis["ordinals"] if o["noun"] or o["index"] not in (1, -1)), None)
     if ordinal is None:
         return None
-    track = next((key for key, words in TRACK_WORDS.items() if re.search(words, text)), None)
-    return {"index": ordinal["index"], "noun": ordinal["noun"], "track": track}
+    return {"index": ordinal["index"], "noun": ordinal["noun"], "track": _track(text)}
 
 
 def clauses(text):
@@ -244,34 +292,106 @@ def _triggered(rules, clause, text):
     return out
 
 
+def _stated(spans, scope):
+    """``(asked, was)``: the numbers the words ask for and those they only describe, as spans.
+
+    ``spans`` are numbers with their unit; a number that shares the unit of the next one is added.
+    """
+    bare = [m.span(1) for start, _ in spans for m in [_BARE.search(scope[:start])] if m]
+    every = sorted({*spans, *(b for b in bare if not any(s < b[1] and b[0] < e for s, e in spans))})
+    was = [(s, e) for s, e in every if _WAS_BEFORE.search(scope[:s]) or _WAS_AFTER.match(scope, e)]
+    return [row for row in every if row not in was], was
+
+
+def _value_spans(rule_id, analysis, scope):
+    if rule_id in _UNIT:
+        return [m.span() for m in re.finditer(_UNIT[rule_id], scope)]
+    return [span for _, span in analysis["durations"]] if rule_id == "op.trim" else []
+
+
+def _of(rows, span):
+    """The parsed value the number at ``span`` belongs to."""
+    return next((value for value, (s, e) in rows if s < span[1] and span[0] < e), None)
+
+
+def _change(rule_id, analysis, scope):
+    """The one value a change of sound, speed or edge asks for; empty when the words leave more than one reading.
+
+    A value that is wrong is written into the Work without a question, so anything but one plain value is
+    left to whoever reads the whole sentence.
+    """
+    asked, was = _stated(_value_spans(rule_id, analysis, scope), scope)
+    if len(asked) != 1:
+        return {}
+    span = asked[0]
+    before = scope[: span[0]]
+    if rule_id == "op.trim":
+        value = None if _SHIFTED.search(before) else _of(analysis["durations"], span)
+        return {} if value is None else {"time": value}
+    if _BY_STEPS.search(scope):
+        return {}
+    if rule_id == "op.speed":
+        value = _of(analysis["speeds"], span)
+        if value is None:
+            return {}  # a bare number whose unit went to a value left behind ("1.5-2倍速太快了")
+        against = value <= 1 and _FASTER.search(before) or value >= 1 and _SLOWER.search(before)
+        return {} if against else {"speed": value}
+    level, change = _of(analysis["gains_to_db"], span), _of(analysis["gains_db"], span)
+    if level is not None:
+        return {"gain_to_db": level}
+    # "从降3dB改成降5dB": the first change is in the Work already, so the second is not what to add
+    return {} if change is None or _changed_before(analysis, was) else {"gain_db": change}
+
+
+def _changed_before(analysis, was):
+    return any(s < w[0] < e for _, (s, e) in analysis["gains_db"] for w in was)
+
+
+def _describes(rule_id, analysis, scope):
+    """Whether the words only say how it is now ("第一段现在是2倍速"), which asks for nothing by itself."""
+    asked, was = _stated(_value_spans(rule_id, analysis, scope), scope)
+    return bool(was) and not asked and not _changed_before(analysis, was)
+
+
+def _only_describes(rules, clause, text, ops=()):
+    """``ops`` are operations of other clauses, which this one may say the present value of ("原来是2秒")."""
+    analysis = nz.analyze(clause)
+    about = {rule["id"] for rule in _triggered(rules, clause, text)} | {op["rule"] for op in ops}
+    return any(_describes(rule_id, analysis, clause) for rule_id in about)
+
+
+def _chosen(rows, scope):
+    """The first value of ``[(value, span)]`` that is not one the words leave behind ("从48k改成16k")."""
+    asked, _ = _stated([span for _, span in rows], scope)
+    return next((value for value, span in rows if span in asked), None)
+
+
 def _params(rule, analysis, scope, attachments):
-    params = {}
-    if rule["id"] == "op.gain" and analysis["gains_to_db"]:
-        params["gain_to_db"] = analysis["gains_to_db"][0][0]
-    elif rule["id"] == "op.gain" and analysis["gains_db"]:
-        params["gain_db"] = analysis["gains_db"][0][0]
-    if rule["id"] == "op.speed" and analysis["speeds"]:
-        params["speed"] = analysis["speeds"][0][0]
+    params = _change(rule["id"], analysis, scope) if rule["id"] in ("op.gain", "op.speed", "op.trim") else {}
     if rule["id"] == "op.trim":
         edge = re.search(r"(入点|出点)", scope)
         if edge:
             params["edge"] = "in" if edge.group(1) == "入点" else "out"
-        if analysis["durations"]:
-            params["time"] = analysis["durations"][-1][0]
     if rule["id"] == "op.frame":
         times = [d for d, _ in analysis["durations"]]
-        if times:
+        if times and not _NOT_TIMES.search(scope):
             params["times"] = times
     if rule["id"] == "op.audio-extract":
-        if len(analysis["durations"]) >= 2:
-            params["start"], params["end"] = analysis["durations"][0][0], analysis["durations"][1][0]
-        rate = re.search(r"(\d+(?:\.\d+)?)\s*(?:kHz|khz|KHz|k|K)(?![A-Za-z])|(\d{4,6})\s*Hz", scope)
-        if rate:
-            params["sample_rate"] = int(float(rate.group(1)) * 1000) if rate.group(1) else int(rate.group(2))
-        if re.search(r"单声道|mono", scope):
-            params["channels"] = 1
-        elif re.search(r"双声道|立体声|stereo", scope):
-            params["channels"] = 2
+        if len(analysis["durations"]) == 2:
+            (start, (_, a)), (end, (b, _)) = analysis["durations"]
+            if _UP_TO.search(scope[a:b]) and start < end:
+                params["start"], params["end"] = start, end
+        rates = [
+            (int(float(m.group(1)) * 1000) if m.group(1) else int(m.group(2)), m.span())
+            for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(?:kHz|khz|KHz|k|K)(?![A-Za-z])|(\d{4,6})\s*Hz", scope)
+        ]
+        layouts = [
+            (1 if m.group(1) else 2, m.span()) for m in re.finditer(r"(单声道|mono)|双声道|立体声|stereo", scope)
+        ]
+        for key, rows in (("sample_rate", rates), ("channels", layouts)):
+            value = _chosen(rows, scope)
+            if value is not None:
+                params[key] = value
     if rule["id"] == "op.lut" and (
         re.search(r"\S+\.cube", scope) or any(str(a).endswith(".cube") for a in attachments)
     ):
@@ -308,12 +428,14 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
         own_segment = _segment(sub, ",".join(plain[s : s + len(c)] for c, s in parts[lead:j]))
         if own_segment:
             last_segment = own_segment
+        elif last_segment and (track := _track(clause)) not in (None, "audio"):
+            last_segment = {**last_segment, "track": track}  # "第2段音乐降3dB，人声升2dB"
         for rule in triggered[i]:
-            if (start, rule["id"]) in forbidden:
+            if (start, rule["id"]) in forbidden or _describes(rule["id"], sub, scope):
                 continue
             params = _params(rule, sub, scope, attachments)
-            if rule["id"] in ("op.gain", "op.speed", "op.trim") and (own_segment or last_segment):
-                params["segment"] = own_segment or last_segment
+            if rule["id"] in ("op.gain", "op.speed", "op.trim") and last_segment:
+                params["segment"] = last_segment
             if materials:
                 params["materials"] = True
             given = {*params, *(["gain_db"] if "gain_to_db" in params else [])}
@@ -332,7 +454,25 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
                     "clause": i,
                 }
             )
-    return found
+    return _one_value_each(found)
+
+
+def _one_value_each(ops):
+    """Two values for the same thing ("第1段2倍速，整体1.5倍速", "降3dB，再降2dB"): neither is the one to set."""
+    by_place = {}
+    for op in ops:
+        for key in {"gain_db", "gain_to_db", "speed", "time"} & set(op["params"]):
+            segment = op["params"].get("segment") or {}
+            kind = op["params"].get("edge") if key == "time" else key.replace("gain_to_", "gain_")
+            place = (kind, segment.get("index"), segment.get("track") if kind == "gain_db" else None)
+            by_place.setdefault(place, []).append((op, key))
+    for rows in by_place.values():
+        if len(rows) > 1:
+            for op, key in rows:
+                del op["params"][key]
+                op["missing"].append(key.replace("gain_to_", "gain_"))
+                op["complete"] = False
+    return ops
 
 
 def free_clauses(rules, text, ops, spans):
@@ -344,7 +484,9 @@ def free_clauses(rules, text, ops, spans):
             continue
         if any(re.search(r["regex"], clause) for r in rules["confirmation"]):
             continue
-        residue = _FILLER.sub("", _PARAM.sub("", clause))
+        # what a clause says next to how it is now still asks for something ("现在是2倍速的那段换成产品图")
+        wanted = _AS_IT_IS.sub("", clause) if _only_describes(rules, clause, text, ops) else clause
+        residue = _FILLER.sub("", _PARAM.sub("", wanted))
         for param, pattern in _SYMPTOM.items():
             if any({param, param.replace("gain_", "gain_to_")} & set(op["params"]) for op in ops):
                 residue = pattern.sub("", residue)
@@ -394,8 +536,10 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         missing.append("target")
     if re.search(rules["missing"]["relative_change"], text) and not work_exists:
         missing.append("previous-version")
-    if any(n["rule"] == "ng.no-operation" for n in negations) and not ops and not free:
-        missing.append("change")  # the words only say what not to do
+    nothing = any(n["rule"] == "ng.no-operation" for n in negations)
+    nothing = nothing or any(_only_describes(rules, clause, text) for clause, _ in clauses(text))
+    if nothing and not ops and not free:
+        missing.append("change")  # the words only say what not to do, or how it is now
     locked = ["delivery_mode"] if mode_rules and mode_rules[-1] not in ("dm.default",) else []
     if freeze["frozen"] or freeze["all_except"]:
         locked.append("frozen")

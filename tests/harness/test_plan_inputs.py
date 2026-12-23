@@ -13,6 +13,7 @@ import pytest
 from harness import entry, runtime_bridge
 from harness.evals import vertical_fixtures
 from harness.intent import material_brief, material_files, task_spec
+from harness.plan import candidates
 from harness.plan import compile as plan_compile
 
 bridge = runtime_bridge.load()
@@ -191,10 +192,14 @@ def test_a_transcript_that_fills_the_source_compiles(tmp_path):
 # ---------------------------------------------------------------- highlight windows
 
 
+def moments(firsts):
+    return {"chosen": [{"first": t, "candidates": [t]} for t in firsts], "peaks": list(firsts)}
+
+
 def windows(firsts, target, duration=30.0, fps="25"):
     params = {"target_seconds": target, "lead_seconds": 1.0, "duration": duration, "output": {"fps": fps}}
     params |= {"source": {}, "source_id": "s"}
-    return plan_material.highlight_cut({"params": params}, {"chosen": [{"first": t} for t in firsts]})["segments"]
+    return plan_material.highlight_cut({"params": params}, moments(firsts))["segments"]
 
 
 def test_a_short_window_still_holds_the_moment_it_was_cut_for():
@@ -237,6 +242,55 @@ def test_only_the_kind_of_moment_the_request_names_has_to_be_in_the_cut():
     limits = content_checks.DEFAULTS
     rows = content_checks.highlight_coverage([[2.0, 6.0]], found(wanted=["loud"])["peaks"], 4.0, limits)
     assert {r["status"] for r in rows} == {"passed"}
+
+
+def test_the_cut_has_to_hold_the_moments_that_were_chosen_and_all_of_them_only_when_asked():
+    params = {"target_seconds": 4, "lead_seconds": 1.0, "duration": 30.0, "output": {"fps": "25"}}
+    params |= {"source": {}, "source_id": "s"}
+    options = [{"id": f"e{n}", "first": t[0], "candidates": t} for n, t in enumerate(([2.0], [10.0], [18.0]), 1)]
+    peaks, limits = [2.0, 10.0, 18.0], content_checks.DEFAULTS
+
+    def covered(chosen, peaks=peaks, **more):
+        cut = plan_material.highlight_cut({"params": params | more}, {"chosen": chosen, "peaks": peaks})
+        row = content_checks.highlight_coverage(cut["segments"], cut["peaks"], 4, limits)[1]
+        return cut["segments"], cut["peaks"], row["status"]
+
+    assert covered(options[1:2]) == ([[9.0, 13.0]], [10.0], "passed")
+    assert covered(options[1:2], every=True)[1:] == (peaks, "failed")
+    # A flash comes first, the words name the cheer after it: the window is about the cheer.
+    both = {"id": "e1", "first": 10.0, "candidates": [10.0, 14.2]}
+    assert covered([both], peaks=[14.2]) == ([[13.2, 17.2]], [14.2], "passed")
+    # A cheer that goes on for longer than its window is held as far as the window reaches.
+    long = {"id": "e1", "first": 10.0, "candidates": [10.0, 10.9, 11.8, 12.7, 13.6, 14.5]}
+    assert covered([long], peaks=long["candidates"]) == ([[9.0, 13.0]], [10.0, 10.9, 11.8, 12.7], "passed")
+    rng = random.Random(11)
+    for _ in range(2000):
+        params["duration"] = rng.choice([10.0, 30.01, 10.066667])
+        times = sorted({round(rng.uniform(0, params["duration"] - 0.05), 3) for _ in range(rng.randint(1, 20))})
+        found = []
+        for t in times:
+            if found and t - found[-1]["candidates"][-1] <= 1.0:
+                found[-1]["candidates"].append(t)
+            else:
+                found.append({"first": t, "candidates": [t]})
+        chosen = [o for o in found if rng.random() < 0.6] or found[:1]
+        segments, held, status = covered(chosen, peaks=[t for t in times if rng.random() < 0.7])
+        assert held and status == "passed", (chosen, params["duration"], segments, held)
+
+
+@pytest.mark.parametrize(
+    "words, every",
+    [
+        ("把这场比赛剪成4秒高光", False),
+        ("把欢呼的地方剪成4秒高光", False),
+        ("剪一条4秒的高光，不用每个欢呼都要", False),
+        ("剪一条4秒的高光，欢呼的地方都要有", True),
+        ("所有闪光的瞬间都剪进去，4秒", True),
+        ("cut a 4s highlight with every goal", True),
+    ],
+)
+def test_all_moments_are_required_only_when_the_words_say_so(words, every):
+    assert candidates.wants_every_moment(words) is every
 
 
 # ---------------------------------------------------------------- caption times
@@ -306,8 +360,7 @@ def test_cuts_of_a_source_that_ends_inside_a_frame_are_accepted_by_the_runtime(t
     found = contract_core.source({"path": str(path)}, hash_required=False)
     params["source"] = {k: found[k] for k in ("path", "sha256")}
     for firsts, target in (([2, 4, 6], 9), ([1, 5, 9.99], 2), ([5], 10)):
-        chosen = {"chosen": [{"first": t} for t in firsts]}
-        plan = plan_material.highlight_cut({"params": params | {"target_seconds": target}}, chosen)["plan"]
+        plan = plan_material.highlight_cut({"params": params | {"target_seconds": target}}, moments(firsts))["plan"]
         assert abs(timeline_render.normalize_plan(plan, tools)["duration"] - target) <= 0.05
 
 
