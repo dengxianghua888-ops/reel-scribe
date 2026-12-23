@@ -6,6 +6,7 @@ an edit looks or sounds.
 """
 
 from contextlib import closing
+import copy
 import functools
 import importlib.util
 import json
@@ -20,6 +21,7 @@ import pytest
 
 from harness import runtime_bridge
 from harness.evals import acceptance_tasks, vertical, vertical_fixtures
+from harness.plan import deliver
 
 bridge = runtime_bridge.load()
 scheduler, memo_cache = bridge.scheduler, bridge.memo_cache
@@ -356,3 +358,26 @@ def test_reuse_policy_never_reuses_gates_observations_decisions_or_writes():
     }
     for (op, kind, effects), expected in cases.items():
         assert memo_cache.policy({"op": op, "kind": kind, "effects": effects}) == expected, op
+
+
+@needs_media
+@needs_analysis
+def test_an_editable_plan_for_a_new_work_resumes_beside_the_work_its_first_run_left(talk, tmp_path):
+    plans = []
+
+    def keep_plan(plan, directory, tools, judge):
+        plans.append(copy.deepcopy(plan))
+        return scheduler.execute(plan, directory, tools, judge=judge)
+
+    assert new_work(talk, tmp_path / "a", keep_plan)["passed"]
+    plan, first = plans[0], tmp_path / "a" / "work" / "work.sqlite"
+    judged = [n["id"] for n in plan["nodes"] if n["kind"] == "judgment"]
+    data = {"schema": deliver.EDITABLE_SCHEMA, "plan": plan}
+    data["judgments"] = [{"node": n, "status": "open", "answer": None} for n in judged]
+    path, before = tmp_path / "editable-plan.json", first.read_bytes()
+    path.write_text(json.dumps(data), encoding="utf-8")
+    answers = {n: {"ids": ["bottom"]} for n in judged}
+    again, run = deliver.resume(path, answers, tmp_path / "resumed", runtime_bridge.tools())
+    assert run["status"] == "SUCCEEDED", run["failed_node"]
+    stores = {n["params"]["store"] for n in again["nodes"] if "store" in (n.get("params") or {})}
+    assert stores == {str(first.with_name("work-2.sqlite"))} and first.read_bytes() == before

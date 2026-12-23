@@ -213,6 +213,12 @@ def test_music_named_in_a_segment_is_changed_on_its_own_track():
         ("第一段改成2倍速，除了人声以外都保持不变", {}, "PLAN_CONTRADICTS_FREEZE"),
         ("第二段音乐降低3dB，除了画面以外都别动", {"music": ("b", 0, 2)}, "PLAN_CONTRADICTS_FREEZE"),
         ("倒数第九段降低3dB", {}, "PLAN_SEGMENT_NOT_FOUND"),
+        ("第一段降低3dB，除了结尾以外都别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第一段降低3dB，开头别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("最后一段降低3dB，结尾别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段降低3dB，前半段别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段降低3dB，第二段别动", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段降低3dB，除了第一段都别动", {}, "PLAN_CONTRADICTS_FREEZE"),
     ],
 )
 def test_a_sound_that_cannot_be_changed_alone_is_asked_about(said, tracks, code):
@@ -237,6 +243,88 @@ def test_a_place_counted_from_the_end_is_found(said, tracks, writes, change):
     assert {k: v for k, v in by_id["propose"]["writes"].items() if v} == writes
     edit = by_id["patch"]["params"]["changes"][0] if "patch" in by_id else by_id["propose"]["params"]["edits"][0]
     assert edit["set"] == change
+
+
+@pytest.mark.parametrize(
+    "said, clips",
+    [
+        ("第一段降低3dB，结尾别动", ["c"]),
+        ("最后一段降低3dB，除了结尾以外都别动", ["a", "b"]),
+        ("第一段降低3dB，除了开头以外都别动", ["b", "c"]),
+        ("第三段降低3dB，前面别动", []),  # before the target: A3 compares those clips
+        ("第二段降低3dB，第三段别动", ["c"]),
+        ("第二段降低3dB，除了第二段都别动", ["a", "c"]),
+        ("第二段降低3dB，第一段和第三段都不要动", ["a", "c"]),
+        ("第二段降低3dB，第三段的字幕别动", []),
+        ("第二段降低3dB，其他别动", []),
+    ],
+)
+def test_a_place_the_words_leave_alone_is_out_of_reach_with_all_that_lies_over_it(said, clips):
+    w = sounding(early=("a", 0, 1), late=("c", 0, 1))
+    plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=w)
+    assert bridge.plan_check.check(plan) == []
+    frozen = plan["frozen_targets"]
+    captions = sorted(set(frozen["caption_ids"]) & {"cap-" + c for c in clips})
+    assert frozen["clip_ids"] == clips and captions == ["cap-" + c for c in clips]
+    assert frozen["audio_ids"] == [t for t, c in (("early", "a"), ("late", "c")) if c in clips]
+    places = [n for n in plan["frozen_notes"] if n["object"] == "clips" or n["object"].startswith("range:")]
+    if clips:
+        assert places == [{"object": "clips", "resolved": True, "ids": clips}]
+    else:
+        assert not any(n["resolved"] for n in places)
+
+
+def conversation(turns, gains=None):
+    """The plan (or the question) for the last of ``(words, delivered)`` turns on the Work as it is by then."""
+    stack = session.Session(work_exists=True)
+    for said, delivered in turns:
+        spec = stack.compile(said)
+        if delivered:
+            stack.delivered()
+    w = work()
+    for clip in w["state"]["document"]["plan"]["clips"]:
+        clip["gain_db"] = (gains or {}).get(clip["id"], 0)
+    w["state"]["document_sha256"] = bridge.rt.fingerprint(w["state"]["document"])
+    plan = plan_compile.compile_plan(spec, trace_id="t", work=w)
+    assert bridge.plan_check.check(plan) == []
+    return next(n for n in plan["nodes"] if n["id"] == "patch")["params"]["changes"]
+
+
+@pytest.mark.parametrize(
+    "turns, gains, change",
+    [
+        ([("第二段音量调大3dB", True), ("再大声一点", False)], {"b": 3}, ("b", {"gain_db": 6.0})),
+        ([("第二段音量调大3dB", False), ("再大声一点", False)], {}, ("b", {"gain_db": 6.0})),
+        (
+            [("第二段音量调大3dB", True), ("再大声一点", False), ("再大声一点", False)],
+            {"b": 3},
+            ("b", {"gain_db": 9.0}),
+        ),
+        ([("第二段音量调大3dB", True), ("再大声一点", True), ("再小声一点", False)], {"b": 6}, ("b", {"gain_db": 3.0})),
+        ([("第二段改成1.5倍速", True), ("再快一点", False)], {}, ("b", {"speed": "7/4"})),
+        (
+            [("第二段音量调大3dB", True), ("第一段降3dB", True), ("再小声一点", False)],
+            {"a": -3, "b": 3},
+            ("a", {"gain_db": -6.0}),
+        ),
+        ([("第二段音量调大3dB", False), ("不对，是第三段", False)], {}, ("c", {"gain_db": 3.0})),
+    ],
+)
+def test_a_follow_up_reaches_the_work_with_what_is_already_there_taken_off(turns, gains, change):
+    assert conversation(turns, gains) == [{"clip_id": change[0], "set": change[1]}]
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        [("第二段音量调大3dB", True), ("不对，是第三段", False)],
+        [("第二段音量调大3dB", True), ("第一段降3dB", True), ("在第1版基础上把第三段降3dB", False)],
+    ],
+)
+def test_an_older_base_is_asked_about_when_the_work_has_moved_on(turns):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        conversation(turns)
+    assert asked.value.code == "PLAN_BASE_NOT_CURRENT" and "恢复" in asked.value.question
 
 
 def test_a_muted_segment_has_no_sound_that_a_new_speed_could_change():

@@ -132,6 +132,8 @@ def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, k
         spec["complexity"] = "deep"
     elif spec["complexity"] == "fast":
         spec["complexity"] = "standard"
+    if spec["ask"] is None and (scenario or spec["complexity"] == "fast"):
+        spec["routing"]["decision"] = "fast_path" if spec["complexity"] == "fast" else "route"
     spec["production_route"] = _production_route(
         spec["delivery_mode"], scenario, spec["requires_confirmation"], materials, work_exists
     )

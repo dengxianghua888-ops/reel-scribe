@@ -355,6 +355,17 @@
       "string",
       "null"
      ]
+    },
+    "applied": {
+     "description": "The part of this turn's totals the Work already holds since the base version; a compiler adds only the rest.",
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "base_is_older": {
+     "description": "The Work holds other edits made after the base version of this turn.",
+     "type": "boolean"
     }
    }
   }

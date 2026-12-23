@@ -239,6 +239,7 @@ class Session:
         elif _REF_LAST.search(normalized):
             base_turn = self._last_delivered()
         info["base_turn"] = base_turn
+        info["applied"], info["base_is_older"] = self._already_in_the_work(spec, base_turn)
         spec = self._carry_constraints(spec, info)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
@@ -252,6 +253,29 @@ class Session:
             }
         )
         return spec
+
+    def _already_in_the_work(self, spec, base_turn):
+        """``(values, older)``: what of this turn the Work holds since its base, and whether it holds more.
+
+        Values are totals against the base version. When every version since then set the same thing on the same
+        segment, the last one's values are what is already there; after any other edit the base is out of reach.
+        "再紧凑一点" without a number is meant against the current version, so nothing has to be taken back.
+        """
+        since = 0 if base_turn is None else base_turn + 1
+        later = [t["spec"]["intents"] for t in self.turns[since:] if t["version"]]
+        if not later or any("relative" in i["params"] for i in spec["intents"]):
+            return {}, False
+
+        def place(intents):
+            if len(intents) != 1 or intents[0]["kind"] != "atomic":
+                return None
+            segment = intents[0]["params"].get("segment") or {}
+            return intents[0]["target"], sorted(intents[0]["params"]), segment.get("index"), segment.get("track")
+
+        if place(spec["intents"]) and all(place(i) == place(spec["intents"]) for i in later):
+            held = later[-1][0]["params"]
+            return ({"gain_db": held["gain_db"]} if "gain_db" in held else {}), False  # a speed is set, not added
+        return {}, True
 
     # --- the cases ------------------------------------------------------------------------------
 

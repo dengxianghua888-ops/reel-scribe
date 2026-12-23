@@ -134,6 +134,10 @@
 
 原话要求片段里的某样东西不动时，`edit-propose` 的 `keep` 写明是哪一样，改动碰到它就拒绝（`EDIT_CHANGES_KEPT`）：`sound` 是片段自带的声音和音量，`picture` 是画面和速度，`recording` 是用哪段素材（“保留原声”仍可调音量）。片段的画面和声音来自同一个素材，换素材会一起换掉，所以原话要换画面又要留住声音时，编译器先问（`PLAN_CONTRADICTS_FREEZE`）。作品有单独的旁白轨时，“人声别动”冻结的是那条音轨。“除了画面以外都别动”等于没点名的都不动，单步改动同样按这些核对：给带原声的片段变速会连声音一起变，所以先问；已静音的片段除外。
 
+原话点名位置不动时（“结尾别动”“第三段别动”“除了结尾以外都别动”），那些片段、片段上的字幕和在其间响起的音轨都进 `frozen_targets`；要改的地方正好在里面，编译器先问（`PLAN_CONTRADICTS_FREEZE`）。“开头”指第一段，“前半段”按时长算、碰到就算；“前面别动”指要改的地方之前，仍由 A3 核对目标之外的每一段。
+
+对话里的数值是相对基线版本的总量。任务单 `session.applied` 写明作品已经包含多少，单步改动只补差额；`session.base_is_older` 表示基线之后还有别的改动，这时编译器先问（`PLAN_BASE_NOT_CURRENT`），不在最新版上直接改。
+
 单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）。
 
 ## 验收

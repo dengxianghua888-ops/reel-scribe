@@ -157,9 +157,44 @@ VOICE_OVER = re.compile(r"人声|旁白|解说|配音|对白|口播")
 
 
 def _all_except(spec):
-    """The objects "除了…以外都别动" lets change; empty when the words do not say that, or name a time range."""
-    but = set(spec["frozen_all_except"])
-    return set() if any(o.startswith("range:") for o in but) else but
+    """The objects "除了…以外都别动" lets change; places ("除了结尾") are for ``_clips_left_alone``."""
+    return {o for o in spec["frozen_all_except"] if not o.startswith("range:")}
+
+
+def _clip_spans(document):
+    """``{clip id: (start, end)}`` in seconds of the finished picture."""
+    spans, at = {}, Fraction(0)
+    for c in document["plan"]["clips"]:
+        length = (Fraction(str(c["end"])) - Fraction(str(c["start"]))) / Fraction(str(c.get("speed", "1")))
+        spans[c["id"]] = (at, at + length)
+        at += length
+    return spans
+
+
+def _clips_left_alone(spec, document):
+    """The ids of the clips the words put out of reach: "结尾别动", "第3段别动", "除了结尾以外都别动".
+
+    How far "开头" and "前半" reach is read on the careful side: a clip that is partly in the first half counts
+    when that half is to stay, and does not when it is all that may change. "前面别动" means before whatever is
+    changed, so it rules out no clip by itself. A freeze from an earlier turn comes without its words.
+    """
+    spans = _clip_spans(document)
+    ids, middle = list(spans), max(end for _, end in spans.values()) / 2
+    fixed, only = candidates.places_left_alone(spec["query"], len(ids))
+    fixed, only = {ids[i - 1] for i in fixed}, {ids[i - 1] for i in only}
+    words = candidates.freeze_words(spec["query"])
+    opening, front = "开头" in words, re.search(r"前半|前段", words)
+    known = opening or front or "前面" in words
+    if "range:end" in spec["frozen"]:
+        fixed.add(ids[-1])
+    if "range:before-target" in spec["frozen"]:
+        fixed |= {ids[0]} if opening or not known else set()
+        fixed |= {i for i in ids if spans[i][0] < middle} if front or not known else set()
+    if "range:end" in spec["frozen_all_except"]:
+        only.add(ids[-1])
+    if "range:before-target" in spec["frozen_all_except"]:
+        only |= {ids[0]} | ({i for i in ids if spans[i][1] <= middle} if not opening else set())
+    return fixed | (set(ids) - only if only else set())
 
 
 def _kept_in_clips(spec, document):
@@ -186,7 +221,7 @@ def _kept_in_clips(spec, document):
 def frozen_targets(spec, document):
     """Map the spec's frozen objects onto ids in this Work; report what cannot be mapped."""
     targets = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
-    notes = []
+    clips, notes = _clips_left_alone(spec, document) if document is not None else set(), []
     for obj in spec.get("frozen", []):
         if obj == "music" and document is not None:
             ids = sorted(a for a, t in document["audio_tracks"].items() if _is_music(a, t))
@@ -202,6 +237,8 @@ def frozen_targets(spec, document):
             notes.append({"object": obj, "resolved": True, "ids": ids, "clips": _kept_in_clips(spec, document)})
         elif obj == "video" and document is not None:
             notes.append({"object": obj, "resolved": True, "ids": [], "clips": _kept_in_clips(spec, document)})
+        elif obj.startswith("range:") and clips:
+            continue  # among the clips below
         else:
             notes.append(
                 {
@@ -210,7 +247,20 @@ def frozen_targets(spec, document):
                     "reason": "no id-level mapping in this batch; A3 frozen-signature still compares every clip outside the target",
                 }
             )
+    if clips:
+        # what is laid over a clip belongs to it: its captions, and every audio track heard during it
+        over = {t for c in document["plan"]["clips"] if c["id"] in clips for t in _sounds_over(document, c)}
+        targets["clip_ids"] += clips
+        targets["caption_ids"] += [i for i, row in document["captions"].items() if row["clip_id"] in clips]
+        targets["audio_ids"] += over
+        notes.append({"object": "clips", "resolved": True, "ids": sorted(clips)})
     return {k: sorted(set(v)) for k, v in targets.items()}, notes
+
+
+def _check_reach(frozen, writes):
+    """Ask when the place to change is one the words leave alone, instead of failing on it later."""
+    if any(set(writes.get(k) or []) & set(frozen[k]) for k in ("clip_ids", "caption_ids", "audio_ids")):
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", "原话要改的地方，也在原话说不动的范围里。到底要改哪里？")
 
 
 # ---------------------------------------------------------------- media fast paths
@@ -651,11 +701,7 @@ def _segment_clip(document, segment):
 
 def _sounds_over(document, clip):
     """``{track id: whether it sounds within this clip only}`` for the audio tracks heard during the clip."""
-    spans, at = {}, Fraction(0)
-    for c in document["plan"]["clips"]:
-        length = (Fraction(str(c["end"])) - Fraction(str(c["start"]))) / Fraction(str(c.get("speed", "1")))
-        spans[c["id"]] = (at, at + length)
-        at += length
+    spans = _clip_spans(document)
     a, b = spans[clip["id"]]
     slack, found = 1 / Fraction(str(document["plan"]["fps"])), {}
     for track_id, t in document["audio_tracks"].items():
@@ -716,11 +762,13 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     position, clip = _segment_clip(document, params.get("segment"))
     track = _patched_track(spec, document, position, clip, params)
     target = clip if track is None else document["audio_tracks"][track]
+    # A conversation gives the total against its base version; what the Work already holds of it is taken off.
+    applied = (spec.get("session") or {}).get("applied", {}).get("gain_db", 0)
     change = {}
     if "gain_to_db" in params:
         change["gain_db"] = float(params["gain_to_db"])
     elif "gain_db" in params:
-        change["gain_db"] = round(float(target.get("gain_db", 0)) + float(params["gain_db"]), 6)
+        change["gain_db"] = round(float(target.get("gain_db", 0)) + float(params["gain_db"]) - float(applied), 6)
     if "speed" in params:
         change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
     if not change:
@@ -728,6 +776,7 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     rt = b.bridge.rt
     writes = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
     writes["clip_ids" if track is None else "audio_ids"] = [clip["id"] if track is None else track]
+    _check_reach(frozen, writes)
     before, after = _audio_backends(b, document, {clip["id"]: change["speed"]} if "speed" in change else None)
     _work_head(b, work, document, [], before)
     propose = {"document": _in("read_work.document", "work-document")}
@@ -762,6 +811,8 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     if "gain_db" not in change:
         return []
     relative, level = "“降/提高 N dB”按当前增益的相对变化计算", "原话给的是目标值，直接设成这个增益"
+    if applied:
+        relative += f"；共 {float(params['gain_db']):+g} dB，其中 {float(applied):+g} dB 前面已经写入"
     notes = [{"field": "gain_db", "value": change["gain_db"], "why": level if "gain_to_db" in params else relative}]
     if track:
         notes.append({"field": "audio_track", "value": track, "why": "这一段里单独的音乐轨；片段自带的声音不变"})
@@ -782,6 +833,10 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
             else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。声音也一起换吗？"
         )
         raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    named = candidates.read_targets(
+        spec["query"], b.bridge.judgments.options({"op": "locate"}, {"document": document})
+    )["ids"]
+    _check_reach(frozen, named or {})
     before, after = _audio_backends(b, document)
     _work_head(b, work, document, [m for m in materials if m["name"] in media], before)
     b.add(
@@ -1382,6 +1437,10 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
     template = template_for(spec, work)
     document = work["state"]["document"] if work else None
     frozen, frozen_notes = frozen_targets(spec, document)
+    if work is not None and template in ("local-revision", "fast-path/timeline-patch"):
+        if (spec.get("session") or {}).get("base_is_older"):
+            question = "这次要从更早的一版改起，可作品里已经有后来的改动。先恢复到那一版，还是直接在现在这一版上改？"
+            raise CompileError("PLAN_BASE_NOT_CURRENT", question)
     b = Builder(bridge)
     materials = list(materials)
     if template == "local-revision":

@@ -105,11 +105,47 @@ NONE_FITS = 0  # the number that says no offered choice is right
 AGREES, CONTRADICTS, UNKNOWN = "agrees", "contradicts", "unknown"
 
 
+_STAYS = r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变)"
+_PLACE_STAYS = (
+    re.compile(
+        r"\s*(?P<but>除了)?(?P<where>.+?)(?:以外|之外)?(?:其他|别的|其余)?的?(?:都|也|就|先)*"
+        + _STAYS
+        + r"[吧啊了]?\s*"
+    ),
+    re.compile(r"\s*(?P<but>)(?:别|不要|不许|千万别)(?:动|改|换|碰)(?P<where>.+)"),
+)
+
+
+def _place_freezes(text, count):
+    """``(span, positions, is an exception)`` for each clause like "第3段别动" or "除了第2段以外都别动"."""
+    for clause in re.finditer(r"[^,，。.;；!！?？]+", text):
+        said = next((m for m in (p.fullmatch(clause.group(0)) for p in _PLACE_STAYS) if m), None)
+        if said:
+            where, rest = _places(said.group("where"), count)
+            if where and not _left(rest, _JOIN):
+                yield clause.span(), {i for i in where if 1 <= i <= count}, bool(said.group("but"))
+
+
+def places_left_alone(words, count):
+    """``(positions named as fixed, positions named as the only ones to change)`` among ``count`` segments."""
+    fixed, only = set(), set()
+    for _, where, but in _place_freezes(nz.normalize(words or ""), count):
+        (only if but else fixed).update(where)
+    return fixed, only
+
+
+def freeze_words(words):
+    """Just the part of the words that says what stays as it is."""
+    text = nz.normalize(words or "")
+    return " ".join(text[a:b] for a, b in rules.extract_freeze(rules.default_rules(), text)["spans"])
+
+
 def _asked(words):
-    """The words with freezes and negations blanked out: "其他别动" names no target."""
+    """The words with freezes and negations blanked out: "其他别动" and "第3段别动" name no target."""
     text = nz.normalize(words or "")
     doc = rules.default_rules()
     spans = rules.extract_freeze(doc, text)["spans"] + [n["span"] for n in rules.extract_negations(doc, text)]
+    spans += [span for span, _, _ in _place_freezes(text, 1)]
     return rules.REST_KEPT.sub(lambda m: " " * len(m.group(0)), rules._mask(text, spans))
 
 

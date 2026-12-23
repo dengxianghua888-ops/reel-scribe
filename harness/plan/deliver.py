@@ -18,7 +18,9 @@ check, and every rung states its reason and how to get the finished result.
 """
 
 import copy
+import itertools
 import json
+import os
 from pathlib import Path
 
 from harness import runtime_bridge
@@ -270,9 +272,24 @@ class EditablePlanError(ValueError):
     pass
 
 
+def _fresh_store(plan):
+    """Point a plan that makes a new Work at a file that does not exist yet: ``work.sqlite``, ``work-2.sqlite``, …"""
+    nodes = [n for n in plan["nodes"] if (n.get("params") or {}).get("store")]
+    made = next((n["params"]["store"] for n in nodes if n["params"].get("action") == "init"), None)
+    if made is None:
+        return
+    old = Path(made)
+    names = (old.with_name(f"{old.stem}-{n}{old.suffix}") for n in itertools.count(2))
+    store = str(next(p for p in itertools.chain([old], names) if not os.path.lexists(p)))
+    for node in nodes:
+        if node["params"]["store"] == made:
+            node["params"]["store"] = store
+
+
 def resume(path, answers, directory, tools, *, execute=None):
     """Run an editable plan: ``answers`` fills open judgments (``{node: answer}``) and may replace settled
-    ones. The Work must still be the version the plan was made for."""
+    ones. The Work must still be the version the plan was made for. A plan that makes a new Work puts it
+    beside the one its first run left behind, which stays as it is; the returned plan names the file."""
     bridge = runtime_bridge.load()
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if data.get("schema") != EDITABLE_SCHEMA:
@@ -292,6 +309,9 @@ def resume(path, answers, directory, tools, *, execute=None):
         head = bridge.rt.run(read, Path(directory) / "head", tools)
         if head["status"] != "SUCCEEDED" or head["result"]["version"] != plan["base"]["version"]:
             raise EditablePlanError("EDITABLE_PLAN_STALE: the Work has changed since this plan was made")
+
+    else:
+        _fresh_store(plan)
 
     def judge(request):
         return copy.deepcopy(known[request["node_id"]])
