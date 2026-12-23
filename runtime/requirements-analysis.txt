@@ -7,9 +7,9 @@
 # numpy: colour profile/grade/adjust/check/reference-fit/input/log transforms, film texture,
 #   layered or strength-derived color-lut-apply, still-color-normalize, and
 #   sync-offset-measure with method audio-correlation.
-numpy==2.3.5
+numpy==2.5.5
 # Pillow: still-image-render, still-color-normalize, and layout-constrained caption checks.
-Pillow==12.3.0
+Pillow==13.0.0
 # opencolorio: color-log-transform with an OCIO processor (not needed for a vendor cube).
 opencolorio==2.6.0
 # Local speech recognition (speech-transcribe-local) has its own model/environment lock;
