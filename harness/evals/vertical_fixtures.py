@@ -35,6 +35,8 @@ FONT_LOCATIONS = (
 )
 BITEXACT = ["-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", "-map_metadata", "-1"]
 TAGS = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]
+# FFmpeg 8 drops two of these after a filter graph unless the frames carry them; on 6.1 the bytes are the same.
+FRAME_TAGS = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709"
 
 
 def find_font():
@@ -58,7 +60,10 @@ def _video(tools, path, seconds, colours, frequency, level_db):
         labels.append(f"[{i}:v]")
     n = len(colours)
     args += ["-f", "lavfi", "-i", f"sine=frequency={frequency}:sample_rate=48000:duration={seconds}"]
-    graph = "".join(labels) + f"concat=n={n}:v=1:a=0[v];[{n}:a]volume={level_db}dB,aformat=channel_layouts=mono[a]"
+    graph = (
+        "".join(labels)
+        + f"concat=n={n}:v=1:a=0,{FRAME_TAGS}[v];[{n}:a]volume={level_db}dB,aformat=channel_layouts=mono[a]"
+    )
     tools.ff(
         args
         + [
