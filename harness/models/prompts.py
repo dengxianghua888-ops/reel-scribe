@@ -262,6 +262,9 @@ def read(response, schema):
     else:
         text = str(call["raw_arguments"]) if call is not None else response["text"]
         text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
+        if response["truncated"] and not text.strip():
+            # thinking used up the allowance: the retry needs more room, not a reminder to answer
+            raise AnswerFormatError("ANSWER_CUT_OFF", "思考太长，没写到答案就到了长度上限。少想一点，直接作答。")
         if not text.strip():
             raise AnswerFormatError("ANSWER_EMPTY", "没有作答。")
         if response["truncated"] and call is not None:

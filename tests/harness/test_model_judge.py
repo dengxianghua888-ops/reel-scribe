@@ -163,6 +163,7 @@ def test_answers_are_repaired_only_where_nothing_is_guessed(content, repairs):
         (reply(""), "ANSWER_EMPTY"),
         (reply('{"pick": 2'), "ANSWER_CUT_OFF"),
         (reply(call='{"pick": ', truncated=True), "ANSWER_CUT_OFF"),
+        (reply("", truncated=True), "ANSWER_CUT_OFF"),
         (reply('{"pick" 2}'), "ANSWER_NOT_JSON"),
         (reply('{"pick": 7}'), "ANSWER_WRONG_SHAPE"),
         (reply('{"pick": "二"}'), "ANSWER_WRONG_SHAPE"),
@@ -230,6 +231,13 @@ def test_a_cut_off_answer_gets_more_room():
     j, sent = make([tool('{"clip_ids": [', finish="length"), tool({"pick": [2]})])
     j(locate())
     assert sent[1].body["max_tokens"] == 2 * sent[0].body["max_tokens"]
+
+
+def test_thinking_that_used_up_the_allowance_gets_more_room_too():
+    j, sent = make([text("", finish="length"), text("", finish="length"), tool({"pick": [2]})])
+    assert j(locate()) == B
+    assert j.summary()["steps"][0]["failures"] == ["ANSWER_CUT_OFF", "ANSWER_CUT_OFF"]
+    assert [h.body["max_tokens"] for h in sent] == [2048, 4096, 8192]
 
 
 def test_an_answer_that_contradicts_the_words_is_challenged_and_corrected():
