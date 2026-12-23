@@ -32,6 +32,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import card_index  # noqa: E402
 from caption_style import presentation_text  # noqa: E402
+from media_tools import display_size  # noqa: E402
 import editing_runtime as runtime  # noqa: E402
 import preference_log as prefs  # noqa: E402
 import review_gates  # noqa: E402
@@ -1103,6 +1104,7 @@ def media_inspect(session, args, **run):
     path = session.path(args['path'])
     media = session.tools.probe(str(path))
     video, audio = _streams(media)
+    width, height = display_size(video) if video and video.get('width') else (None, None)
     return {
         'path': session.show(path),
         'duration_s': _s(media['duration']),
@@ -1110,8 +1112,8 @@ def media_inspect(session, args, **run):
         if video is None
         else {
             'codec': video.get('codec_name'),
-            'width': video.get('width'),
-            'height': video.get('height'),
+            'width': width,
+            'height': height,
             'fps': video.get('avg_frame_rate'),
         },
         'audio': None

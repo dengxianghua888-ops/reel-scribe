@@ -72,6 +72,17 @@ def _audio_features(rms_db):
     }
 
 
+def display_size(stream):
+    """``(width, height)`` a video stream is shown at; ffprobe reports the stored picture, before any turn.
+
+    The same rule as ``runtime/media_tools.py``, which routing does not load.
+    """
+    width, height = int(stream["width"]), int(stream["height"])
+    turns = [row["rotation"] for row in stream.get("side_data_list", []) if "rotation" in row]
+    turn = float(turns[0] if turns else stream.get("tags", {}).get("rotate", 0))
+    return (height, width) if abs(turn % 180 - 90) < 1 else (width, height)
+
+
 def build_asset(name, probe=None, signals=None):
     """One asset's brief. ``probe`` is ffprobe-like; ``signals`` may hold ``audio_rms_db`` and
     ``frame_diff_hits`` (count over ``video_seconds``)."""
@@ -79,7 +90,7 @@ def build_asset(name, probe=None, signals=None):
     streams = probe.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio = [s for s in streams if s.get("codec_type") == "audio"]
-    width, height = (video or {}).get("width"), (video or {}).get("height")
+    width, height = display_size(video) if (video or {}).get("width") and video.get("height") else (None, None)
     orientation = None
     if width and height:
         orientation = "portrait" if height > width else "landscape" if width > height else "square"

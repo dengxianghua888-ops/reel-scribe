@@ -56,6 +56,16 @@ def colour_video(path, seconds, colour='red', size='64x36', rate=25, audio=None)
     return Path(path)
 
 
+def held_upright(path, out):
+    """A copy with the note a phone writes when it is held upright: show the stored picture turned by 90 degrees."""
+    data = bytearray(Path(path).read_bytes())
+    matrix = data.index(b'tkhd') + 44  # the first track is the picture
+    turn = [0, 0x10000, 0, -0x10000, 0, 0, 0, 0, 0x40000000]
+    data[matrix : matrix + 36] = b''.join(v.to_bytes(4, 'big', signed=True) for v in turn)
+    Path(out).write_bytes(data)
+    return Path(out)
+
+
 def two_colour_video(path, first, second, seconds_each, size='64x36', rate=25):
     """A hard cut from one colour to another at seconds_each, with a 440 Hz tone then silence."""
     total = 2 * seconds_each

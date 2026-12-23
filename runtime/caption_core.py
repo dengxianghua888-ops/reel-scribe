@@ -11,6 +11,7 @@ import shutil
 from fractions import Fraction
 
 from contract_core import exact_keys, fingerprint, number, require, sha256, source, span, write_json
+from media_tools import display_size
 from timeline_render import normalize_plan
 
 
@@ -172,7 +173,8 @@ def caption_burn(request, directory, tools):
     require(isinstance(family, str) and bool(re.fullmatch(r'[\w \-]+', family)), 'FONT_FAMILY_INVALID')
     size = number(request['font_size'], 'font_size', 1)
     margin = number(request['margin_v'], 'margin_v', 0)
-    require(size <= video['height'] and margin < video['height'], 'CAPTION_GEOMETRY_INVALID')
+    width, height = display_size(video)
+    require(size <= height and margin < height, 'CAPTION_GEOMETRY_INVALID')
     rgb = request['color_rgb']
     require(isinstance(rgb, str) and bool(re.fullmatch('[0-9A-Fa-f]{6}', rgb)), 'COLOR_RGB_INVALID')
     require(isinstance(request['cues'], list) and request['cues'], 'CUES_REQUIRED')
@@ -182,7 +184,7 @@ def caption_burn(request, directory, tools):
     from source_binding import execution_path
 
     shutil.copyfile(execution_path(font['path']), directory / 'fonts' / ('specified' + suffix))
-    ass = caption_ass(request, video['width'], video['height'], media['duration'])
+    ass = caption_ass(request, width, height, media['duration'])
     (directory / 'captions.ass').write_text(ass, encoding='utf-8')
     strict = any('line_breaks' in c.get('style_override', {}) for c in request['cues'])
     binding = None

@@ -12,12 +12,13 @@ import pytest
 
 from harness import entry, runtime_bridge
 from harness.evals import vertical_fixtures
-from harness.intent import material_files, task_spec
+from harness.intent import material_brief, material_files, task_spec
 from harness.plan import compile as plan_compile
 
 bridge = runtime_bridge.load()
 import content_checks  # noqa: E402 - runtime/ is on sys.path once the bridge has loaded
 import contract_core  # noqa: E402
+import media_tools  # noqa: E402
 import plan_material  # noqa: E402
 import timeline_render  # noqa: E402
 
@@ -435,3 +436,23 @@ def test_route_request_reads_the_files_it_is_given(fixture, tmp_path):
     found = entry.route_request("把这个视频降3dB", materials=[media[name]["path"]], folder=tmp_path)
     assert found["next"] in ("ask", "choose", "operations", "read")
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "note, size",
+    [
+        ({}, (1920, 1080)),
+        ({"side_data_list": [{"side_data_type": "Display Matrix", "rotation": -90}]}, (1080, 1920)),
+        ({"side_data_list": [{"rotation": 90.0}], "tags": {"rotate": "270"}}, (1080, 1920)),
+        ({"tags": {"rotate": "270"}}, (1080, 1920)),
+        ({"side_data_list": [{"rotation": 180}]}, (1920, 1080)),
+        ({"side_data_list": [{"side_data_type": "Content light level metadata"}]}, (1920, 1080)),
+    ],
+)
+def test_a_new_work_takes_the_shape_the_footage_is_shown_in(note, size):
+    stream = {"codec_type": "video", "width": 1920, "height": 1080, "avg_frame_rate": "30/1", **note}
+    assert media_tools.display_size(stream) == material_brief.display_size(stream) == size
+    probe = {"streams": [stream], "duration": 3.0}
+    output, brief = plan_compile._output_of({"probe": probe}), material_brief.build_asset("phone.mp4", probe)
+    assert (output["width"], output["height"]) == (brief["width"], brief["height"]) == size
+    assert brief["orientation"] == ("portrait" if size[1] > size[0] else "landscape")

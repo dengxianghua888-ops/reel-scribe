@@ -31,6 +31,7 @@ from pathlib import Path
 
 import content_checks as cc
 import editing_runtime as rt
+from media_tools import display_size
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE_DIR = ROOT / 'contracts' / 'acceptance-profiles'
@@ -165,7 +166,7 @@ def png_size(path):
 
 
 def _a2_frames(tools, frames, source, times):
-    src = _streams(tools.probe(source['path']), 'video')[0]
+    expected = display_size(_streams(tools.probe(source['path']), 'video')[0])
     checks = [
         _check(
             'a2.frame-count',
@@ -176,12 +177,12 @@ def _a2_frames(tools, frames, source, times):
     ]
     for ref in frames:
         size = png_size(ref['path']) if Path(ref['path']).is_file() else None
-        ok = _ref_intact(ref) and size == (src['width'], src['height'])
+        ok = _ref_intact(ref) and size == expected
         checks.append(
             _check(
                 'a2.frame:' + Path(ref['path']).name,
                 'passed' if ok else 'failed',
-                expected=[src['width'], src['height']],
+                expected=list(expected),
                 found=list(size) if size else None,
             )
         )
@@ -209,7 +210,7 @@ def _a2_same_shape(tools, output, source, thresholds):
         _check('a2.file-intact', 'passed' if _ref_intact(output) else 'failed'),
         _check(
             'a2.size',
-            'passed' if ov and (ov[0]['width'], ov[0]['height']) == (sv[0]['width'], sv[0]['height']) else 'failed',
+            'passed' if ov and display_size(ov[0]) == display_size(sv[0]) else 'failed',
         ),
         _check(
             'a2.duration',

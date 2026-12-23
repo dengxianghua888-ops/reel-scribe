@@ -29,7 +29,7 @@ from contract_core import (
     write_json,
 )
 from process_core import exec_tool, owned_process
-from media_tools import audio_intersection, require_video_coverage, windowed_mix_clock
+from media_tools import audio_intersection, canvas_filter, require_video_coverage, windowed_mix_clock
 
 _SEEK_MARGIN_SECONDS = 5  # the margin the frame scan of a clip uses as well
 
@@ -527,11 +527,7 @@ def _render_bound(plan, directory, tools, audio_backend=None):
         bridge_budgets.append(bridge_frames)
         video_clock = f'(PTS-{a}/TB)/{speed}'
         audio_tempo = '' if speed == 1 else f'atempo={speed},'
-        geometry = (
-            f'scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2'
-            if normalized['fit'] == 'contain'
-            else f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}'
-        )
+        geometry = canvas_filter(width, height, normalized['fit'])
         # Bridge only the observed source-frame presentation duration after
         # speed mapping, plus one rounding frame. It never expands source or
         # evidence coverage; exact count is checked after decoding below.

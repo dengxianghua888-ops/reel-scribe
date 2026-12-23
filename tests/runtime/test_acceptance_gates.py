@@ -7,8 +7,18 @@ from pathlib import Path
 
 import pytest
 
-from synthetic_media import colour_video, ref, tools as make_tools, work_document, write_json
+from synthetic_media import (
+    colour_video,
+    ffmpeg,
+    held_upright,
+    ref,
+    tools as make_tools,
+    two_colour_video,
+    work_document,
+    write_json,
+)
 import acceptance
+import content_checks as cc
 import editing_runtime as rt
 
 THRESHOLDS = acceptance.load_profile('local-revision')['thresholds']
@@ -307,3 +317,82 @@ def test_a_work_without_sound_passes_and_a_render_without_a_sound_track_does_not
     bare = tmp_path / 'bare.mp4'
     tools.ff(['-i', video['path'], '-map', '0:v:0', '-c', 'copy', str(bare)])
     assert failed(ref(bare)) == ['a2.audio-stream']
+
+
+def test_a_black_opening_in_the_source_explains_only_itself(tools, tmp_path):
+    opening = two_colour_video(tmp_path / 'opening.mkv', 'black', 'red', 1)
+    dark = colour_video(tmp_path / 'dark.mkv', 2, 'black')
+    one = [{'id': 'a', 'source_id': 'main', 'start': 0, 'end': 2, 'gain_db': 0}]
+    two = [{**one[0], 'end': 1}, {**one[0], 'id': 'b', 'start': 1}]
+    limits = cc.thresholds_of({})
+
+    def runs(clips, output, within=None):
+        norm = acceptance._norm(tools, work_document(opening, clips=clips))
+        (row,) = cc.black_frames(tools, output, norm, limits, within=within)
+        return row['status'], row.get('runs', [])
+
+    # One output frame of slack where the source turns black; everything after it is reported.
+    assert runs(one, dark) == ('failed', [{'start_frame': 26, 'frames': 24, 'clip': 'a'}])
+    # The same when a cut lies there, and when only the second clip is under test: the run starts before it.
+    assert runs(two, dark) == ('failed', [{'start_frame': 26, 'frames': 24, 'clip': 'b'}])
+    assert runs(two, dark, within=[(25, 50)])[0] == 'failed'
+    assert runs(two, dark, within=[(0, 25)]) == ('passed', [])
+    assert runs(two, render(work_document(opening, clips=two), tmp_path, tools)['path']) == ('passed', [])
+
+
+def test_black_in_a_fast_clip_is_held_against_the_frame_shown_there(tools, tmp_path):
+    opening = tmp_path / 'opening.mkv'  # no sound: a speed change would need the stretching helper
+    red = "drawbox=c=red:t=fill:enable='gte(t,2)',format=yuv420p"
+    ffmpeg('-f', 'lavfi', '-i', 'color=black:s=64x36:r=25:d=4', '-vf', red, opening)
+    clips = [{'id': 'a', 'source_id': 'main', 'start': 0, 'end': 4, 'gain_db': 0, 'speed': '2'}]
+    doc = work_document(opening, clips=clips)
+    norm, limits = acceptance._norm(tools, doc), cc.thresholds_of({})
+    assert cc.black_frames(tools, render(doc, tmp_path, tools)['path'], norm, limits)[0]['status'] == 'passed'
+    (row,) = cc.black_frames(tools, colour_video(tmp_path / 'dark.mkv', 2, 'black'), norm, limits)
+    assert row['status'] == 'failed' and row['runs'][0]['start_frame'] in (26, 27)
+
+
+@pytest.mark.parametrize('fit', ['contain', 'cover'])
+def test_a_source_shaped_unlike_the_canvas_is_compared_as_the_work_shows_it(tools, tmp_path, fit):
+    def patterned(name, size, more=''):
+        ffmpeg('-f', 'lavfi', '-i', f'testsrc2=s={size}:r=25:d=2', '-vf', more + 'format=yuv420p', tmp_path / name)
+        return tmp_path / name
+
+    flash = "drawbox=c=white:t=fill:enable='eq(n,20)',"  # a camera flash that is in the footage
+    clips = [{'id': c, 'source_id': s, 'start': 0, 'end': 2, 'gain_db': 0} for c, s in (('a', 'main'), ('b', 'tall'))]
+    doc = work_document(patterned('wide.mkv', '320x180'), clips=clips)
+    doc['plan'].update(width=320, height=180, fit=fit)
+    doc['plan']['sources']['tall'] = ref(patterned('tall.mkv', '180x320', flash))
+    video, norm, limits = render(doc, tmp_path, tools)['path'], acceptance._norm(tools, doc), cc.thresholds_of({})
+
+    def failed(output):
+        planned = cc.planned_frames(tools, norm, 32, 18)
+        rows = cc.flash_frames(cc.frames(tools, output, 32, 18), [50], limits, planned=planned)
+        rows += cc.black_frames(tools, output, norm, limits) + cc.colour_cast(tools, output, norm, limits)
+        return [row['id'] for row in rows if row['status'] != 'passed']
+
+    assert failed(video) == []
+    # The bars beside a tall picture do not hide a colour cast in it.
+    tinted = tmp_path / 'tinted.mkv'
+    ffmpeg('-i', video, '-vf', "hue=h=40:enable='gte(n,50)'", '-c:v', 'libx264', '-crf', '12', tinted)
+    assert failed(tinted) == ['a5.colour-cast:b']
+
+
+def test_footage_held_upright_is_judged_as_it_is_shown(tools, tmp_path):
+    flat = tmp_path / 'flat.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc=s=128x72:r=25:d=1', '-pix_fmt', 'yuv420p', flat)
+    phone = ref(held_upright(flat, tmp_path / 'phone.mp4'))
+    done = rt.run({'operation': 'frame-extract', 'source': phone, 'times': [0, 0.5]}, tmp_path / 'stills', tools)
+    assert done['status'] == 'SUCCEEDED', done.get('error')
+    stills = [ref(path) for path in sorted((tmp_path / 'stills').rglob('frame-*.png'))]
+    rows = acceptance._a2_frames(tools, stills, phone, [0, 0.5])
+    assert [row['status'] for row in rows] == ['passed'] * 3 and rows[1]['found'] == [72, 128]
+    assert [row['status'] for row in acceptance._a2_frames(tools, stills, ref(flat), [0, 0.5])][1:] == ['failed'] * 2
+
+    def same_shape(output):
+        rows = acceptance._a2_same_shape(tools, ref(output), phone, THRESHOLDS)
+        return next(row['status'] for row in rows if row['id'] == 'a2.size')
+
+    ffmpeg('-i', phone['path'], tmp_path / 'encoded.mp4')  # FFmpeg turns the picture and drops the note
+    assert same_shape(tmp_path / 'encoded.mp4') == same_shape(phone['path']) == 'passed'
+    assert same_shape(flat) == 'failed'

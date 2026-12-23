@@ -241,3 +241,22 @@ def test_distant_lines_cannot_escape_finite_padding_observation(layout_case):
     document['captions']['c']['text'] = 'CLIPPED' + '\n' * 100 + 'SAFE'
     with pytest.raises(ValueError, match='LAYOUT_EXPLICIT_SPACING_UNSUPPORTED'):
         caption_layout.check(document, constraints, folder / 'layout', tools)
+
+
+def test_captions_on_footage_held_upright_are_laid_out_on_the_upright_picture(layout_case):
+    from synthetic_media import ffmpeg, held_upright, ref
+
+    document, _, folder, tools = layout_case
+    flat = folder / 'flat.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'color=red:s=128x64:r=25:d=1', '-pix_fmt', 'yuv420p', flat)
+    style = {**document['caption_style'], 'margin_v': 90}  # higher up than the stored picture is tall
+    request = {
+        'operation': 'caption-burn',
+        'source': ref(held_upright(flat, folder / 'phone.mp4')),
+        **style,
+        'cues': [{'start': 0, 'end': 1, 'text': 'SAFE'}],
+    }
+    done = runtime.run(request, folder / 'burned', tools)
+    assert done['status'] == 'SUCCEEDED', done.get('error')
+    ass = next((folder / 'burned').rglob('captions.ass')).read_text(encoding='utf-8')
+    assert 'PlayResX: 64' in ass and 'PlayResY: 128' in ass

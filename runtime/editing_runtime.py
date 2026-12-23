@@ -57,6 +57,8 @@ from process_core import (  # noqa: F401
 from media_tools import (  # noqa: F401
     Tools,
     audio_intersection,
+    canvas_filter,
+    display_size,
     require_video_coverage,
     windowed_mix_clock,
 )

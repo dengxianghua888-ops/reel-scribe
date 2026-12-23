@@ -986,7 +986,8 @@ def _output_of(material):
     video = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
     rate = Fraction(video.get("avg_frame_rate") or video["r_frame_rate"])
     fps = str(rate.numerator) if rate.denominator == 1 else f"{rate.numerator}/{rate.denominator}"
-    return {"fps": fps, "width": int(video["width"]), "height": int(video["height"]), "fit": "contain"}
+    width, height = material_brief.display_size(video)
+    return {"fps": fps, "width": width, "height": height, "fit": "contain"}
 
 
 def _source_id(material):

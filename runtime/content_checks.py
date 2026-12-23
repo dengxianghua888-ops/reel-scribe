@@ -30,6 +30,7 @@ from pathlib import Path
 
 from color_numerics import ciede2000, lab_from_rgb01, numpy
 from contract_core import ContractError
+from media_tools import canvas_filter, display_size
 
 DEFAULTS = {
     'word_interior_margin_seconds': 0.03,
@@ -38,6 +39,7 @@ DEFAULTS = {
     'flash_max_frames': 2,
     'black_mean_max': 28.0,
     'black_p90_max': 36.0,
+    'black_source_margin': 1.0,  # encoding alone moved the mean level by up to 0.12
     'click_window_seconds': 0.005,
     'click_ratio_min': 6.0,
     'click_abs_min': 0.01,
@@ -91,13 +93,17 @@ def _remember(key, value):
     return value
 
 
-def frames(tools, path, width, height, *, fmt='yuv444p', fps=None):
-    """Decoded thumbnails, shape (n, planes, height, width) uint8; ``yuv444p`` keeps code values (no matrix)."""
+def frames(tools, path, width, height, *, fmt='yuv444p', fps=None, canvas=None):
+    """Decoded thumbnails, shape (n, planes, height, width) uint8; ``yuv444p`` keeps code values (no matrix).
+
+    ``canvas``: ``(width, height, fit)`` to put the picture on first, as the renderer does.
+    """
     np = numpy()
-    key = _cached(path, 'video', width, height, fmt, str(fps))
+    key = _cached(path, 'video', width, height, fmt, str(fps), canvas)
     if key in _CACHE:
         return _CACHE[key]
-    chain = (f'fps={fps}:start_time=0,' if fps else '') + f'scale={width}:{height}:flags=area,format={fmt}'
+    chain = (f'fps={fps}:start_time=0,' if fps else '') + (canvas_filter(*canvas) + ',' if canvas else '')
+    chain += f'scale={width}:{height}:flags=area,format={fmt}'
     raw = tools.ff_bytes(['-i', str(path), '-map', '0:v:0', '-vf', chain, '-f', 'rawvideo', '-'])
     planes = {'yuv444p': 3, 'gray': 1}[fmt]
     size = planes * width * height
@@ -157,6 +163,33 @@ def _source_frame(norm, clip, output_frame):
     """
     seconds = _planned_source_seconds(norm, clip, output_frame)
     return int(math.ceil(seconds * Fraction(norm['fps']) - Fraction(1, 1000)))
+
+
+def _source_shape(norm, clip):
+    streams = norm['sources'][clip['source_id']]['media']['streams']
+    return display_size(next(s for s in streams if s['codec_type'] == 'video'))
+
+
+def planned_pictures(tools, norm, clip, width, height, *, fmt='yuv444p'):
+    """Thumbnails of the clip's source at the plan's rate, on the canvas as the renderer puts them there."""
+    w, h = _source_shape(norm, clip)
+    # A source shaped like the canvas gets no bars and loses nothing.
+    canvas = None if w * norm['height'] == h * norm['width'] else (norm['width'], norm['height'], norm['fit'])
+    path = norm['sources'][clip['source_id']]['path']
+    return frames(tools, path, width, height, fmt=fmt, fps=str(Fraction(norm['fps'])), canvas=canvas)
+
+
+def _picture_box(norm, clip, width, height, rows):
+    """Thumbnail ``(rows, columns)`` that hold picture: ``rows`` without the bars ``contain`` adds."""
+    w, h = _source_shape(norm, clip)
+    grow = min(Fraction(norm['width'], w), Fraction(norm['height'], h)) if norm['fit'] == 'contain' else None
+    share = (1, 1) if grow is None else (w * grow / norm['width'], h * grow / norm['height'])
+    (x0, x1), (y0, y1) = (
+        (math.ceil((1 - part) / 2 * size), math.floor((1 + part) / 2 * size))
+        for part, size in zip(share, (width, height), strict=True)
+    )
+    y0, y1 = max(y0, rows[0]), min(y1, rows[1])
+    return ((y0, y1), (x0, x1)) if y0 < y1 and x0 < x1 else (rows, (0, width))
 
 
 def _speed_one(clip):
@@ -295,10 +328,9 @@ def _inside(frame, within):
 
 def planned_frames(tools, norm, width, height):
     """For each output frame, the thumbnail of the source frame the plan puts there (``None`` if none)."""
-    fps = Fraction(norm['fps'])
     mapped = [None] * int(norm['total_frames'])
     for clip in norm['clips']:
-        src = frames(tools, norm['sources'][clip['source_id']]['path'], width, height, fps=str(fps))
+        src = planned_pictures(tools, norm, clip, width, height)
         for f in range(clip['output_start_frame'], min(clip['output_end_frame'], len(mapped))):
             index = _source_frame(norm, clip, f)
             if 0 <= index < len(src):
@@ -309,7 +341,7 @@ def planned_frames(tools, norm, width, height):
 def flash_frames(thumbs, cuts, thresholds, *, within=None, planned=None):
     """Runs of 1–2 frames unlike both neighbours: inside a shot (the neighbours agree) or at a cut.
 
-    ``within``: output frame ranges ``[(start, end), ...]`` to judge; runs elsewhere are not reported.
+    ``within``: output frame ranges ``[(start, end), ...]`` to judge; runs with no frame there are not reported.
     ``planned``: the planned source thumbnail per output frame (``planned_frames``). A run inside a shot
     that shows exactly what the plan puts there is in the source (a camera flash), not made by the
     edit, and is counted apart; a run at a cut is reported either way.
@@ -354,7 +386,7 @@ def flash_frames(thumbs, cuts, thresholds, *, within=None, planned=None):
             )
             if in_source:
                 from_source += 1
-            elif _inside(i, within):
+            elif any(_inside(k, within) for k in range(i, i + hit['frames'])):
                 found.append(hit)
             i += hit['frames']
         else:
@@ -364,50 +396,55 @@ def flash_frames(thumbs, cuts, thresholds, *, within=None, planned=None):
     return [_row('a5.flash-frames', 'passed', frames=n, min_delta=t_min, source_flashes=from_source)]
 
 
-def _black(thumb, thresholds):
+def _black(thumb, thresholds, margin=0.0):
     np = numpy()
     luma = thumb[0]
     return (
-        float(luma.mean()) <= thresholds['black_mean_max']
-        and float(np.percentile(luma, 90)) <= thresholds['black_p90_max']
+        float(luma.mean()) <= thresholds['black_mean_max'] + margin
+        and float(np.percentile(luma, 90)) <= thresholds['black_p90_max'] + margin
     )
 
 
+def _planned_black(source, clip, index, thresholds):
+    """Is the planned source frame black? One output frame of slack in time, and a little in level."""
+    reach = max(1, math.ceil(Fraction(clip['speed'])))
+    near = range(max(0, index - reach), min(len(source), index + reach + 1))
+    return any(_black(source[k], thresholds, thresholds['black_source_margin']) for k in near)
+
+
 def black_frames(tools, output, norm, thresholds, *, within=None):
-    """Near-black output frames where the planned source frame is not black (``within`` as in ``flash_frames``)."""
-    out = frames(tools, output, 64, 36, fmt='yuv444p')
-    fps = Fraction(norm['fps'])
-    runs, start = [], None
-    for f in range(len(out) + 1):
-        black = f < len(out) and _black(out[f], thresholds)
-        if black and start is None:
-            start = f
-        elif not black and start is not None:
-            runs.append((start, f - start))
-            start = None
-    unplanned = []
-    for first, length in runs:
-        if not _inside(first, within):
+    """Near-black output frames where the planned source frame is not black (``within`` as in ``flash_frames``).
+
+    Every black frame is held against its own planned frame: a black opening in the source explains
+    the opening and nothing after it.
+    """
+    out = frames(tools, output, 64, 36)
+    unplanned, planned, clip, src = [], 0, None, None
+    for f in range(len(out)):
+        if not _inside(f, within) or not _black(out[f], thresholds):
             continue
-        clip = next((c for c in norm['clips'] if c['output_start_frame'] <= first < c['output_end_frame']), None)
-        planned = False
-        if clip is not None:
-            src = frames(tools, norm['sources'][clip['source_id']]['path'], 64, 36, fmt='yuv444p', fps=str(fps))
-            index = _source_frame(norm, clip, first)
-            planned = 0 <= index < len(src) and _black(src[index], thresholds)
-        if not planned:
-            unplanned.append({'start_frame': first, 'frames': length, 'clip': clip['id'] if clip else None})
+        if clip is None or not clip['output_start_frame'] <= f < clip['output_end_frame']:
+            clip = next((c for c in norm['clips'] if c['output_start_frame'] <= f < c['output_end_frame']), None)
+            src = None if clip is None else planned_pictures(tools, norm, clip, 64, 36)
+        if clip is not None and _planned_black(src, clip, _source_frame(norm, clip, f), thresholds):
+            planned += 1
+            continue
+        name, last = clip['id'] if clip else None, unplanned[-1] if unplanned else None
+        if last and last['clip'] == name and last['start_frame'] + last['frames'] == f:
+            last['frames'] += 1
+        else:
+            unplanned.append({'start_frame': f, 'frames': 1, 'clip': name})
     if unplanned:
         return [_row('a5.black-frames', 'failed', runs=unplanned[:20], count=len(unplanned))]
-    return [_row('a5.black-frames', 'passed', frames=len(out), planned_black_runs=len(runs))]
+    return [_row('a5.black-frames', 'passed', frames=len(out), planned_black_frames=planned)]
 
 
 def _lab_from_yuv(np, thumb, region):
-    """Median CIELAB of a yuv444p thumbnail region; BT.709 limited range, BT.1886 display."""
-    y0, y1 = region
-    y = (thumb[0, y0:y1].astype(float) - 16) / 219
-    u = (thumb[1, y0:y1].astype(float) - 128) / 224
-    v = (thumb[2, y0:y1].astype(float) - 128) / 224
+    """Median CIELAB of a yuv444p thumbnail region (rows, columns); BT.709 limited range, BT.1886 display."""
+    (y0, y1), (x0, x1) = region
+    y = (thumb[0, y0:y1, x0:x1].astype(float) - 16) / 219
+    u = (thumb[1, y0:y1, x0:x1].astype(float) - 128) / 224
+    v = (thumb[2, y0:y1, x0:x1].astype(float) - 128) / 224
     rgb = np.stack([y + 1.5748 * v, y - 0.1873 * u - 0.4681 * v, y + 1.8556 * u], axis=-1).reshape(-1, 3)
     lab, _ = lab_from_rgb01(np.clip(rgb, 0, 1))
     return np.median(lab, axis=0)
@@ -416,14 +453,13 @@ def _lab_from_yuv(np, thumb, region):
 def colour_cast(tools, output, norm, thresholds, *, samples=5):
     """Per clip: median CIELAB of output frames against the planned source frames (ΔE2000)."""
     np = numpy()
-    fps = Fraction(norm['fps'])
     out = frames(tools, output, 64, 36)
-    region = (4, 25)  # rows above the caption band
     rows, worst = [], 0.0
     for clip in norm['clips']:
         if clip['frames'] < 3:
             continue
-        src = frames(tools, norm['sources'][clip['source_id']]['path'], 64, 36, fps=str(fps))
+        src = planned_pictures(tools, norm, clip, 64, 36)
+        region = _picture_box(norm, clip, 64, 36, (4, 25))  # rows above the caption band
         picks = np.linspace(
             clip['output_start_frame'] + 1, clip['output_end_frame'] - 2, num=min(samples, clip['frames'] - 2)
         )
@@ -568,7 +604,7 @@ def av_offset(tools, output, norm, thresholds):
             continue
         lag_a, peak = _best_lag(np, out_env, src_env, pad)
         # Picture lag in frames over the same span.
-        src_pic = frames(tools, src_path, 32, 18, fmt='gray', fps=str(fps))
+        src_pic = planned_pictures(tools, norm, clip, 32, 18, fmt='gray')
         first, last = clip['output_start_frame'], clip['output_end_frame']
         base = _source_frame(norm, clip, first)
         search_frames = int(round(search * float(fps)))

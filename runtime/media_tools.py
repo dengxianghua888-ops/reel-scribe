@@ -346,6 +346,25 @@ class Tools:
         return result.stdout
 
 
+def display_size(stream):
+    """``(width, height)`` a video stream is shown at, which is what FFmpeg decodes to.
+
+    A phone held upright records a lying picture and a note to turn it. ffprobe reports the picture as
+    stored; every FFmpeg filter and output already gets it turned.
+    """
+    width, height = int(stream['width']), int(stream['height'])
+    turns = [row['rotation'] for row in stream.get('side_data_list', []) if 'rotation' in row]
+    turn = float(turns[0] if turns else stream.get('tags', {}).get('rotate', 0))
+    return (height, width) if abs(turn % 180 - 90) < 1 else (width, height)
+
+
+def canvas_filter(width, height, fit):
+    """The filters that put a picture of any shape on the canvas: with bars (``contain``) or cropped (``cover``)."""
+    if fit == 'contain':
+        return f'scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2'
+    return f'scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}'
+
+
 def require_video_coverage(clock, start, end, *, playback=False):
     a, b = Fraction(str(start)), Fraction(str(end))
     key = 'playback_intervals' if playback else 'observed_intervals'

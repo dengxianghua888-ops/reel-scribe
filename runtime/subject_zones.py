@@ -21,6 +21,7 @@ frames (07 chapter). Internal (visibility: internal): plain runtime functions du
 
 import json
 
+from media_tools import display_size
 from process_core import exec_tool
 
 FREE_MIN = 0.3
@@ -40,7 +41,7 @@ def probe(path, ffprobe='ffprobe'):
                 '-select_streams',
                 'v:0',
                 '-show_entries',
-                'stream=width,height:format=duration',
+                'stream=width,height:stream_tags=rotate:stream_side_data=rotation:format=duration',
                 '-of',
                 'json',
                 str(path),
@@ -50,7 +51,7 @@ def probe(path, ffprobe='ffprobe'):
             tail=300,
         ).stdout
     )
-    return out['streams'][0]['width'], out['streams'][0]['height'], float(out['format']['duration'])
+    return (*display_size(out['streams'][0]), float(out['format']['duration']))
 
 
 def frames(path, interval_s=1.0, width=640, ffmpeg='ffmpeg', ffprobe='ffprobe'):

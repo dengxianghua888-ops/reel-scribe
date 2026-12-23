@@ -193,3 +193,11 @@ def test_an_opencv_without_the_haar_detector_is_named_in_the_refusal(monkeypatch
     monkeypatch.setitem(sys.modules, 'cv2', types.SimpleNamespace(__version__='5.1.0'))
     with pytest.raises(RuntimeError, match='FACE_DETECTOR_UNAVAILABLE: OpenCV 5.1.0'):
         subject_zones.haar_detector()
+
+
+def test_faces_in_footage_held_upright_are_looked_for_in_the_upright_picture(tmp_path):
+    from synthetic_media import ffmpeg, held_upright
+
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc=s=320x180:r=25:d=2', '-pix_fmt', 'yuv420p', tmp_path / 'flat.mp4')
+    width, height, found = subject_zones.frames(held_upright(tmp_path / 'flat.mp4', tmp_path / 'phone.mp4'))
+    assert (width, height) == (180, 320) and found[0][1].shape == (320, 180)

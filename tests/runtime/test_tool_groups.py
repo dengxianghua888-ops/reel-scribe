@@ -22,6 +22,7 @@ TASKDIR = ROOT / 'evals' / 'tasks' / 'revision-baseline'
 sys.path.insert(0, str(ROOT / 'runtime'))
 import tool_groups as groups  # noqa: E402
 import write_channel as channel  # noqa: E402
+from synthetic_media import held_upright  # noqa: E402
 
 
 def _load(name, path):
@@ -459,6 +460,10 @@ def test_read_first_preview_commit_check_and_discard(workspace):
     frames = call(session, 'media_frames', path='media/c2.mp4', times=[0.5, 1.5])
     assert all((session.workspace / f['image']).is_file() for f in frames['frames'])
     assert call(session, 'media_inspect', path='media/clip_09.mp4')['duration_s'] == pytest.approx(6, abs=0.1)
+    shown = call(session, 'media_inspect', path='media/clip_09.mp4')['video']
+    held_upright(session.workspace / 'media/clip_09.mp4', session.workspace / 'media/phone.mp4')
+    turned = call(session, 'media_inspect', path='media/phone.mp4')['video']
+    assert (turned['width'], turned['height']) == (shown['height'], shown['width'])
     exported = call(session, 'invoke', tool='render_export', arguments={'output': 'exports/v4.mp4'})
     assert (session.workspace / 'exports' / 'v4.mp4').is_file() and '_video' not in exported
 
