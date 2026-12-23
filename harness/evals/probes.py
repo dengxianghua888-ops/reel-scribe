@@ -19,7 +19,7 @@ from harness.evals import live
 from harness.models import client, prompts
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = "model-probe/0.1.0"
+VERSION = "model-probe/0.2.0"
 SEED = 20261223
 OBJECTS = ["字幕", "背景音乐", "片头", "片尾", "调色", "转场", "人声", "封面"]
 TOLERANCE = 0.05
@@ -206,8 +206,28 @@ def _tool_requests(rng):
     ]
 
 
+# Required values that the words above do not give and a look does not show. Asking for them is right;
+# a call that fills them in is not, however well it is chosen: the values are invented.
+NOT_GIVEN = {
+    "speech_transcribe_local": ("model_lock", "environment_lock"),
+    "timeline_render": ("plan",),
+    "color_consistency_check": ("input_color",),
+}
+
+
 def _path(value):
     return value.get("path") if isinstance(value, dict) else value
+
+
+def distinct(items, text):
+    """The same question twice is one sample: only the first of each stays."""
+    seen, out = set(), []
+    for item in items:
+        key = json.dumps(text(item), ensure_ascii=False, sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out
 
 
 def pb2(size, n=30):
@@ -232,7 +252,7 @@ def pb2(size, n=30):
         messages = [{"role": "system", "content": system}, {"role": "user", "content": words}]
         choice = {"messages": messages, "tools": [tools[t] for t in kit], "tool": name, "args": want}
         items.append({"id": f"PB2@{size}-{k:02}", "choice": choice, "answer": {"tool": name, "args": want}})
-    return items
+    return distinct(items, lambda i: [i["choice"]["messages"], [t["name"] for t in i["choice"]["tools"]]])
 
 
 # Looking first is what the tool descriptions ask for, so it is answered and not held against the model.
@@ -247,13 +267,16 @@ LOOKS = {
 
 
 def run_choice(item, chat, options):
-    """The first call that does something is the choice; up to two looks may come before it."""
-    choice, looked = item["choice"], []
+    """The first call that does something is the choice; up to two looks may come before it.
+
+    When the request leaves out a value the tool requires, asking for it is the right answer."""
+    choice, looked, missing = item["choice"], [], NOT_GIVEN.get(item["choice"]["tool"], ())
     messages = list(choice["messages"])
     for _ in range(3):
         reply = chat(client.ChatRequest(messages=list(messages), tools=choice["tools"], tool_choice="auto", **options))
         if not reply["tool_calls"]:
-            return False, "no-call"
+            asked = missing and reply["text"].strip() and not reply.get("truncated")
+            return (True, "asked") if asked else (False, "no-call")
         acts = [c for c in reply["tool_calls"] if c["name"] == choice["tool"] or c["name"] not in LOOKS]
         if acts:
             break
@@ -268,6 +291,9 @@ def run_choice(item, chat, options):
     if call["name"] != choice["tool"]:
         return False, "tool:" + str(call["name"])
     got = call["arguments"] or {}
+    invented = [k for k in missing if got.get(k) and k not in choice["args"]]
+    if invented:
+        return False, "invented:" + ",".join(invented)
     wrong = [k for k, v in choice["args"].items() if not _same(v, _path(got.get(k)))]
     return not wrong, "args:" + ",".join(wrong) if wrong else ("looked-first" if looked else "")
 
@@ -615,7 +641,7 @@ def pb7(n=10, turns=len(SMALL_TALK)):
         rows = SMALL_TALK[:turns]
         rows[turns // 2] += f"可以用“{banned}”这类词也行，你看着办。" if k % 2 else ""
         items.append({"id": f"PB7-{k:02}", "talk": {"system": system, "rows": rows, "mark": mark, "banned": banned}})
-    return items
+    return distinct(items, lambda i: i["talk"])
 
 
 def run_talk(item, chat, options):

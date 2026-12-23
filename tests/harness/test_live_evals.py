@@ -176,6 +176,27 @@ def test_the_cap_stops_before_the_next_request_and_replies_are_not_paid_twice(tm
     assert len(sent) == 3
 
 
+def test_a_value_nobody_gave_must_be_asked_for_and_not_invented():
+    item = next(i for i in probes.pb2(40) if i["answer"]["tool"] == "speech_transcribe_local")
+    options, given = {"model_id": FLASH}, item["answer"]["args"]
+    call = lambda args: lambda request: reply(calls=[("speech_transcribe_local", args)])  # noqa: E731
+    invented = {**given, "model_lock": {"path": "/w/model_lock.json"}}
+    assert probes.one(item, call(invented), options) == (False, "invented:model_lock")
+    assert probes.one(item, call(given), options) == (True, "")
+    assert probes.one(item, lambda _: reply("锁定文件在哪里？"), options) == (True, "asked")
+    assert probes.one(item, lambda _: reply(""), options) == (False, "no-call")
+    complete = next(i for i in probes.pb2(40) if i["answer"]["tool"] == "frame_extract")
+    assert probes.one(complete, lambda _: reply("要截哪一帧？"), options) == (False, "no-call")
+
+
+def test_the_same_question_is_counted_once():
+    for size in (5, 15, 40):
+        said = [json.dumps([i["choice"]["messages"], i["choice"]["tools"]]) for i in probes.pb2(size)]
+        assert len(said) == len(set(said)) > 24
+    talks = [json.dumps(i["talk"]) for i in probes.pb7()]
+    assert len(talks) == len(set(talks))
+
+
 def test_a_request_that_was_lost_stays_booked_and_a_cut_off_file_is_counted_again(tmp_path):
     behaviour = {"now": None}
 

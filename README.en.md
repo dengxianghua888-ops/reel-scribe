@@ -297,7 +297,7 @@ flowchart TB
 | [registry/](registry/) | Capability index and task routing |
 | [scripts/](scripts/) | MCP server, setup check, packaging and checking tools |
 | [harness/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/harness) | Orchestration (experimental): understands requests, plans steps, connects models |
-| [evals/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/evals) | Evaluation tasks and preregistered plans; the quality evaluations have not run yet |
+| [evals/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/evals) | Evaluation tasks, preregistered plans and a model test report; the editing-quality evaluations have not run yet |
 | [docs/](docs/) | Setup, development status, architecture plans and records of real runs |
 
 ## 🤝 Contributing and license

@@ -44,7 +44,7 @@
 | `knob_overrides` | 在档位默认值之外的个别调整 |
 | `harness_version` | 测量时的规则表、能力卡、提示版本 |
 
-画像文件放在 `evals/model-profiles/<provider>/<model>@<日期>.json`。模型版本变化、规则表或提示大改时重测。
+画像文件放在 `evals/model-profiles/<provider>/<model>@<日期>.json`。目前只有 `deepseek-flash@2026-12-23` 一份，结果是 T2；PB2 的判法改过两次，三种判法会给出不同的档位，见[实测报告](../../evals/reports/2026-12-23-deepseek/README.md)第三节。模型版本变化、规则表或提示大改时重测。
 
 ### 3. 从探针到档位（起始阈值，实测后校准）
 

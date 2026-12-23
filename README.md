@@ -297,7 +297,7 @@ flowchart TB
 | [registry/](registry/) | 能力索引与任务路由 |
 | [scripts/](scripts/) | MCP 服务、安装诊断、打包和检查工具 |
 | [harness/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/harness) | 智能编排（实验中）：理解需求、排步骤、接模型 |
-| [evals/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/evals) | 评测任务与预先登记的评测方案，效果评测还没有运行 |
+| [evals/](https://github.com/dengxianghua888-ops/reel-scribe/tree/main/evals) | 评测任务、预先登记的方案与模型实测报告；剪辑效果的评测还没有运行 |
 | [docs/](docs/) | 接入说明、开发状态、架构方案与真实运行记录 |
 
 ## 🤝 参与与许可

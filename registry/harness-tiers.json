@@ -1,8 +1,8 @@
 {
  "schema": "harness-tiers/1",
  "version": "0.1.0",
- "as_of": "2026-12-22",
- "basis": "设计起点（docs/architecture-v3/03-model-tiers.md），没有用任何真实模型测过；第 8 批用探针与矩阵校准。",
+ "as_of": "2026-12-23",
+ "basis": "设计起点（docs/architecture-v3/03-model-tiers.md）。2026-12-23 用 DeepSeek Flash 实测过一次（evals/reports/2026-12-23-deepseek/README.md）：档位为 T2，护栏与候选都没有测出需要改的旋钮，阈值与旋钮保持原样；其余模型与 T1、T3 两档没有实测。",
  "unknown_model_tier": "T2",
  "probe_rules": [
   {

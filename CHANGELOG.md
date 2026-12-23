@@ -15,7 +15,16 @@
   - 渲染时间线不再为每个片段从素材开头解码：MP4／MOV 与 MKV／WebM 直接从片段附近开始，每个素材的声音只解码一次，成片与之前逐字节相同；
   - 逐帧扫描素材时用全部 CPU 核心，结果不变。
 
-- 档位与兜底（[路线图第 7 批](docs/architecture-v3/10-roadmap.md)，只在源码仓库使用，没有用真实模型校准）：
+- 真实模型实测（[报告](evals/reports/2026-12-23-deepseek/README.md)，合成的说法与数值，只在源码仓库使用）：
+  - DeepSeek Flash 上，瘦身入口的路由正确率 83.8%，长路由 72.6%，每次请求的 token 约为六分之一；开关默认仍关闭；
+  - Flash 的画像为 T2，旋钮不变；V4 Pro 只测了一部分，OpenAI 未测；
+  - `route_request` 新增 `single_operations`：没有明确的单步操作时，按说法给出最多 3 个候选；
+  - 新增 `scripts/run_model_matrix.py`：按上限花费、可续跑的路由、探针与护栏对照；
+  - `harness/secrets.py` 与标准库重名，改为 `harness/api_keys.py`。
+
+- 派生素材的来源校验：调色、去 HDR 与胶片质感在发布结果前再核对一次源文件，中途被改动就失败，不发布结果（#29、#39）。
+
+- 档位与兜底（[路线图第 7 批](docs/architecture-v3/10-roadmap.md)，只在源码仓库使用）：
   - 模型档位与十三个旋钮 `registry/harness-tiers.json`；数据外发按类别逐次核对并记账，有仅本地开关；
   - 由模型回答判断节点：候选化、答案与原话双重核对、带原因的重试、投票、升级、故障切换与思考强度；判断规则集中在 `runtime/judgments.py`；
   - 降级阶梯：成片 → 未采用的候选 → 可编辑计划 → 文字方案 → 分析；验收报告新增 `DOWNGRADED` 状态与 `delivery`、`model` 字段；
