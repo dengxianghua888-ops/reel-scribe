@@ -35,3 +35,9 @@ updates:
     ignore:
       # Tied to the recorded coverage baseline.
       - dependency-name: coverage
+      # 2.5 needs Python 3.12; the library supports 3.11. Lift this when 3.11 is dropped.
+      - dependency-name: numpy
+        versions: [">=2.5"]
+      # 5.x removed the Haar cascade detector that finds faces (runtime/subject_zones.py).
+      - dependency-name: opencv-python-headless
+        versions: [">=5"]
