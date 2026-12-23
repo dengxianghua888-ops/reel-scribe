@@ -308,3 +308,98 @@ def test_words_that_only_fix_something_are_noted_not_carried_out(stack):
     spec = say(stack, "字幕和音乐别动")
     assert spec["intents"] == [] and spec["ask"]["reason"] == "change" and spec["frozen"] == ["captions", "music"]
     assert say(stack, "再来一版")["frozen"] == ["captions", "music"]
+
+
+def told(spec):
+    """``(target, value, segment)`` of each intent."""
+    rows = []
+    for i in spec["intents"]:
+        values = {k: v for k, v in i["params"].items() if k != "segment"}
+        rows.append((i["target"], *values.values(), (i["params"].get("segment") or {}).get("index")))
+    return rows
+
+
+PATCH = "timeline-patch"
+
+
+@pytest.mark.parametrize(
+    ("said", "intents", "scenario"),
+    [
+        ("再快一点，第一段音量降低3dB", [(PATCH, 1.75, 1), (PATCH, -3.0, 1)], None),
+        ("第一段音量降低3dB，再快一点", [(PATCH, 1.75, 1), (PATCH, -3.0, 1)], None),
+        ("第一段再快一点，第二段改成2倍速", [(PATCH, 1.75, 1), (PATCH, 2.0, 2)], None),
+        ("再快一点，提取音频", [("audio-extract", None), (PATCH, 1.75, 1)], None),
+        (
+            "再快一点，再出一个竖版",
+            [(PATCH, 1.75, 1), ("raven-multiplatform-batch", None)],
+            "raven-multiplatform-batch",
+        ),
+        ("再快一点然后加上字幕", [(PATCH, 1.75, 1), ("raven-localization", None)], "raven-localization"),
+        ("再快一点，还是加上字幕吧", [(PATCH, 1.75, 1), ("raven-localization", None)], "raven-localization"),
+        ("再快一点，第二段换个镜头", [(PATCH, 1.75, 1), ("raven-local-revision", None)], "raven-local-revision"),
+    ],
+)
+def test_what_else_a_follow_up_asks_for_is_kept(stack, said, intents, scenario):
+    say(stack, "第一段改成1.5倍速", deliver=True)
+    spec = say(stack, said)
+    assert told(spec) == intents and spec["scenario"] == scenario and spec["ask"] is None
+    # Both halves are told from the version the Work is in now.
+    assert spec["session"]["base_turn"] == 0 and spec["session"]["base_is_older"] is False
+
+
+@pytest.mark.parametrize(
+    ("said", "noted"),
+    [
+        *((w, []) for w in ("再快一点，音乐挺好", "再快一点，剪得不错", "再快一点，谢谢", "再快一点，现在有点拖")),
+        *(
+            (w, [])
+            for w in ("再快一点，其他别动", "再快一点，然后导出成片", "再快一点，我再看看", "再快一点，不用渲染")
+        ),
+        ("再快一点，观众没耐心", ["观众没耐心"]),
+        ("再快一点，这一段要突出重点", ["这1段要突出重点"]),
+    ],
+)
+def test_a_remark_beside_a_follow_up_is_no_job(stack, said, noted):
+    say(stack, "第一段改成1.5倍速", deliver=True)
+    spec = say(stack, said)
+    assert told(spec) == [(PATCH, 1.75, 1)] and spec["ask"] is None and spec["session"]["base_turn"] is None
+    assert [a["value"] for a in spec["assumptions"] if a["field"] == "query"] == noted
+
+
+def test_an_unclear_job_is_asked_about_and_the_rest_waits_with_it(stack):
+    say(stack, "第一段改成1.5倍速", deliver=True)
+    asked = say(stack, "再快一点，配上轻快的音乐")
+    assert asked["ask"]["reason"] == "disambiguation" and told(asked)[0] == (PATCH, 1.75, 1)
+    answered = say(stack, "第一个")
+    assert answered["scenario"] == asked["ask"]["options"][0]["go_to"] and (PATCH, 1.75, 1) in told(answered)
+    assert answered["ask"] is None and len(answered["intents"]) == 2
+
+
+def test_words_nobody_can_place_are_asked_about_and_nothing_steps_twice(stack):
+    say(stack, "第一段改成1.5倍速", deliver=True)
+    asked = say(stack, "再快一点，加个贴纸")
+    assert asked["ask"]["reason"] == "change" and "加个贴纸" in asked["ask"]["question"] and asked["intents"] == []
+    assert told(say(stack, "再快一点，提取音频")) == [("audio-extract", None), (PATCH, 1.75, 1)]
+
+
+def test_gains_beside_another_job_are_told_from_the_version_the_work_is_in(stack):
+    say(stack, "第一段改成1.5倍速，第二段音量降低3dB", deliver=True)
+    assert told(say(stack, "再快一点")) == [(PATCH, 1.75, 1), (PATCH, -3.0, 2)]  # against the original
+    spec = say(stack, "再快一点，第二段音量降低6dB")  # the Work already holds -3
+    assert told(spec) == [(PATCH, 2.0, 1), (PATCH, -6.0, 2)] and spec["session"]["base_turn"] == 0
+
+
+@pytest.mark.parametrize(("deliver", "louder", "base"), [(True, 3.0, 0), (False, 6.0, None)])
+def test_a_louder_step_beside_another_job(stack, deliver, louder, base):
+    say(stack, "第二段音量调大3dB", deliver=deliver)
+    spec = say(stack, "再大声一点，第一段降3dB")
+    assert told(spec) == [(PATCH, louder, 2), (PATCH, -3.0, 1)] and spec["session"]["base_turn"] == base
+
+
+@pytest.mark.parametrize(
+    ("said", "seconds"),
+    [("再短一点，压到30秒", 30.0), ("再短一点，30秒就行", 30.0), ("再短一点，前3秒剪掉", 48.0), ("再短一点", 48.0)],
+)
+def test_a_stated_length_beats_the_default_step(stack, said, seconds):
+    say(stack, "压缩到一分钟", deliver=True)
+    assert told(say(stack, said)) == [("raven-pacing-restructure", seconds, None)]

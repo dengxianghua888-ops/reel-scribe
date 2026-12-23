@@ -1437,7 +1437,11 @@ def _other_jobs(spec, template):
             if clause and template in OWN_WORDS and OWN_WORDS[template].search(clause):
                 continue
         elif template == "local-revision" and intent["target"] == "timeline-patch":
-            continue  # changing a segment of the Work is what the revision's own judgments write
+            # Changing a segment of the Work is what the revision's own judgments write, from words that name it.
+            # "再快一点" names none: it goes on from the turn before.
+            if intent["source"] == "session:relative":
+                rows.append("接着上一次的改动再调")
+            continue
         entry = next((e for e in cards.load_index()["entries"] if e["id"] == intent["target"]), None)
         rows.append(clause or (entry or {}).get("title") or intent["target"])
     return list(dict.fromkeys(rows))

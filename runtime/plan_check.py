@@ -65,7 +65,8 @@ WORK_WRITES = {
     'work-version': {'init', 'commit', 'set-protection', 'restore', 'relink-style-resources', 'migrate'},
     'work-delivery': {'select', 'restore', 'clear'},
 }
-PAID = {'generation-task': {'submit'}, 'model-text': {'send-once'}}
+NEW_WORKS = {'work-variant-create'}  # makes a Work of its own; takes no action
+PAID = {'generation-task': {'submit'}, 'model-text': {'send-once'}, 'model-text-deepseek': {'send-once'}}
 READ_ONLY = {'media-inspect', 'diagnose'}
 READ_ACTIONS = {'work-version': {'read'}, 'work-delivery': {'read'}}
 # Executor-provided nodes that are not runtime operations (runtime/plan_executor.py).
@@ -101,7 +102,7 @@ def effect_of(op, params):
     if op in INTERNAL:
         return INTERNAL[op]
     action = (params or {}).get('action')
-    if action in WORK_WRITES.get(op, ()):
+    if op in NEW_WORKS or action in WORK_WRITES.get(op, ()):
         return 'work'
     if action in PAID.get(op, ()):
         return 'paid'
@@ -277,6 +278,18 @@ def _structure(plan, errors):
                 )
             )
             continue
+        params, bound = set(n.get('params') or ()), set(n.get('inputs') or ())
+        replaced = sorted((params | bound) & {'operation'} | bound & ({'action'} | params))
+        if op not in INTERNAL and replaced:
+            errors.append(
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_DISPATCH_REPLACED',
+                    f'{replaced} would replace what these checks read: the operation, its action or a literal param',
+                    'name the operation in op and its action in params, and bind only params the node leaves out',
+                )
+            )
         actual = effect_of(op, n.get('params'))
         if n.get('effects') != actual:
             errors.append(

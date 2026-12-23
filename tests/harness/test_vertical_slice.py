@@ -650,3 +650,26 @@ def test_scripted_agent_naming_a_frozen_target_fails_honestly(fixture, tmp_path)
     nodes = json.loads((tmp_path / "a" / "run" / "plan-run.json").read_text(encoding="utf-8"))["nodes"]
     assert {n["id"]: n["status"] for n in nodes}["commit"] == "NOT_RUN"
     assert vertical_fixtures.unchanged(fixture)["ok"]
+
+
+@pytest.mark.parametrize(
+    ("said", "others"),
+    [
+        ("再快一点，第二段换个镜头", "接着上一次的改动再调"),
+        ("第二段再快一点，再出一个竖版", "竖版"),
+        ("再快一点，第一段音量降低3dB", None),
+    ],
+)
+def test_a_follow_up_with_a_second_job_never_becomes_a_plan_for_half_of_it(said, others):
+    from harness.intent.session import Session
+
+    stack = Session(work_exists=True)
+    stack.compile("第一段改成1.5倍速")
+    stack.delivered()
+    spec = stack.compile(said)
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec, trace_id="t", work=work(), materials=[material("D.mkv")])
+    if others:
+        assert asked.value.code == "PLAN_SEVERAL_JOBS" and others in asked.value.question
+    else:
+        assert asked.value.code == "PLAN_TEMPLATE_UNAVAILABLE"

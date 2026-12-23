@@ -286,3 +286,24 @@ def test_profiles_extend_base_and_make_a5_blocking_for_revisions_and_produced_wo
     with pytest.raises(FileNotFoundError):
         acceptance.load_profile('no-such-profile')
     assert json.loads(json.dumps(local))  # plain JSON, nothing executable
+
+
+def test_a_work_without_sound_passes_and_a_render_without_a_sound_track_does_not(tools, tmp_path):
+    spoken, silent = colour_video(tmp_path / 'spoken.mkv', 2, 'red', audio='sine'), tmp_path / 'silent.mkv'
+    colour_video(silent, 2, 'green')
+    clips = [
+        {'id': 'a', 'source_id': 'main', 'start': 0, 'end': 2, 'gain_db': 0, 'mute': True},
+        {'id': 'b', 'source_id': 'silent', 'start': 0, 'end': 2, 'gain_db': 0},
+    ]
+    doc = work_document(spoken, clips=clips)
+    doc['plan']['sources']['silent'] = ref(silent)
+    video = render(doc, tmp_path, tools)
+
+    def failed(found):
+        rows = acceptance._a2_work_render(tools, found, doc, THRESHOLDS)
+        return [row['id'] for row in rows if row['status'] == 'failed']
+
+    assert failed(video) == []
+    bare = tmp_path / 'bare.mp4'
+    tools.ff(['-i', video['path'], '-map', '0:v:0', '-c', 'copy', str(bare)])
+    assert failed(ref(bare)) == ['a2.audio-stream']

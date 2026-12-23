@@ -85,6 +85,23 @@ _NEVER = re.compile(
     rules._NOT.pattern + r"|(?<!是)不是|没(?:有)?(?:让|叫|说|要)|(?i:\b(?:not|no|can'?t|cannot|stop)\b)"
 )
 _ONLY_NAMES = re.compile(r"(?:\s|[把将那这的呢吧啊]|" + "|".join(rules.TRACK_WORDS.values()) + r")*")
+# a clause that remarks on the piece and asks for nothing: "音乐挺好", "现在有点拖"; "还是加上字幕吧" asks for something
+_REMARK = re.compile(
+    _COMPLAINT.pattern
+    + r"|[好棒赞]|不错|满意|喜欢|可以|没问题|(?i:\b(?:ok|okay|good|nice|fine|great|love|like|perfect)\b)"
+)
+_JOB = re.compile(
+    r"[加换删裁拆抠]|配(?![乐音色])|剪(?!辑)|转(?![场折])|颜色调|(?<![色语强格单])调(?![子性色])|改(?!动)|去掉|提取|静音|翻译|合并"
+    rf"|[做出来](?=[一1]?[个版条张份段])|(?:[大小高低暗暖冷粗细淡浓轻响多少长短快慢]|[亮重](?!点)|柔和|明显){_BIT}"
+    r"|(?i:\b(?:add|remove|cut|extract|translate|put|change|replace|delete|crop|mute|swap)\b)"
+)
+_SMALL_TALK = re.compile(r"看看?|效果|发|给|(?i:\b(?:thanks?|thank|cheers)\b)")
+_EXPORT = re.compile(r"导出|生成|输出|(?i:\bexport\b)")  # delivering the piece is no job of its own: "然后导出成片"
+_LENGTH = re.compile(
+    r"(?:压缩|缩短|[缩压剪改变做]|控制|限制|保持|不(?:要)?超过|[成到在])*\s*(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)(?![\d:])"
+    r"\s*(?:以内|之内|内|左右)?"
+)
+_HOW = re.compile(r"[\u4e00-\u9fff]得")  # "剪得不错" says how it was cut
 # a clause that only calls the work off: "别剪了", "不要再来一版了", "不用了", "算了"
 _CALLED_OFF = re.compile(
     r"\s*(?:那|还是|就|先|暂时|我说|请|你)*(?:(?:不要|不用|不必|不想|不需要|别)(?:再|继续)*(?:给我|帮我)?"
@@ -179,13 +196,47 @@ def named_place(normalized):
                 rest = re.sub(words, " ", rest)
             if re.sub(r"[\W_]+", "", rest):
                 return False
-        elif not (_COMPLAINT.search(clause) or _ONLY_NAMES.fullmatch(rest) or (places and not at_change)):
+        elif not (
+            (_COMPLAINT.search(clause) and not _JOB.search(clause))
+            or _ONLY_NAMES.fullmatch(rest)
+            or (places and not at_change)
+        ):
             continue  # "音乐挺好，再短一点", "再短一点，第二段加个字幕": not what this change is aimed at
         index += [o["index"] for o in places]
         tracks += found
     if len(set(index)) > 1 or len(set(tracks)) > 1:
         return False
     return (index[0] if index else None, tracks[0] if tracks else None) if index or tracks else None
+
+
+def stated_length(clause):
+    """Seconds, when the clause states the length of the piece and nothing else: "压到30秒", "30秒以内就行"."""
+    m = _LENGTH.search(clause)
+    if not m or re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause[: m.start()] + "," + clause[m.end() :])):
+        return None
+    return float(m.group(1)) * (60 if m.group(2) in ("分钟", "分", "min") else 1)
+
+
+def other_clauses(normalized):
+    """What a turn says beside its relative change: ``(asks, unclear)``.
+
+    "再出一个竖版" asks for something; "观众没耐心" and "谢谢" do not, whatever a search makes of them.
+    """
+    text = candidates.asked(normalized)
+    changes = [start for _, _, (start, _), _ in _relative_words(normalized)]
+    asks, unclear = [], []
+    for clause, start in rules.clauses(text):
+        if any(start <= at < start + len(clause) for at in changes) or _CALLED_OFF.fullmatch(clause):
+            continue
+        if stated_length(clause) is not None:
+            continue
+        said = _HOW.sub(" ", clause)
+        if _JOB.search(said) or _EXPORT.search(said) or rules._triggered(rules.default_rules(), clause, normalized):
+            asks.append(clause.strip())
+        elif not _REMARK.search(said) and re.sub(r"[\W_]+", "", _NOWHERE.sub("", _SMALL_TALK.sub("", clause))):
+            if not _ONLY_NAMES.fullmatch(rules._mask(clause, [o["span"] for o in nz.parse_ordinals(clause)])):
+                unclear.append(clause.strip())
+    return asks, unclear
 
 
 def split_correction(normalized):
@@ -323,8 +374,8 @@ class Session:
             spec = task_spec.compile_spec(words, work={"exists": self.work}, retriever=self.retriever, **kw)
             spec["query"] = utterance
             changes = relative_changes(normalized)
-            own = {k for i in spec["intents"] if i["kind"] == "atomic" for k in i["params"]}
-            if changes and all(param in own for param, _ in changes):
+            stated = self._stated(spec, active, changes, normalized)
+            if changes and all(param in stated for param, _ in changes):
                 # "再大声一点，调大6dB": the stated value wins and the relative words are redundant
                 stripped = nz.normalize(words)
                 for pattern, _, _ in RELATIVE:
@@ -334,11 +385,19 @@ class Session:
                     query=utterance,
                 )
                 changes = []
-            if active and changes and self._elsewhere(active, changes, normalized):
-                spec = self._own_revision(spec, materials)
-            elif active and changes:
-                spec = self._relative(spec, active, changes, materials, info)
-                base_turn = active["base_turn"]
+            if active and changes:
+                jobs = self._other_jobs(spec, active, normalized, kw)
+                if jobs["unread"]:  # nothing is taken on, so that saying it all again does not step a value twice
+                    text = f"“{jobs['unread']}”具体要怎么改？请说得再细一点，连同这句里的其他改动一起再说一遍。"
+                    spec = self._nothing_to_do(utterance, text, kw)
+                elif self._elsewhere(active, changes, normalized):
+                    spec = self._own_revision(spec, jobs, materials)
+                else:
+                    changes = [row for row in changes if row[0] not in stated]
+                    lengths = [stated_length(clause) for clause, _ in rules.clauses(candidates.asked(normalized))]
+                    length = next((n for n in lengths if n is not None), None)
+                    spec, base_turn = self._relative(spec, active, changes, length, jobs, materials, info)
+                spec = dict(spec, assumptions=[*spec["assumptions"], *jobs["notes"]])
             elif active and self._names_nothing(spec, utterance):
                 spec = self._inherit(spec, active, materials, info)
                 base_turn = active["base_turn"]
@@ -435,19 +494,86 @@ class Session:
             named[0] not in (None, s.get("index")) or named[1] not in (None, s.get("track")) for s in segments
         )
 
-    def _own_revision(self, spec, materials):
-        """ "第二段再快一点" after an edit of the first: a revision of its own, read against the current Work."""
-        open_question = spec["ask"] and spec["ask"]["reason"] not in ("scenario", "disambiguation")
-        if not self.work or open_question or spec["scenario"] == LOCAL_REVISION:
-            return spec
+    def _stated(self, spec, active, changes, normalized):
+        """The params this turn gives a value for where its relative change is aimed: "再大声一点，调大6dB".
+
+        "再快一点，第二段改成2倍速" after an edit of the first states nothing about the first.
+        """
+        rows = [i["params"] for i in spec["intents"] if i["kind"] == "atomic"]
+        named = named_place(normalized) if active else None
+        if named is False:
+            return set()
+        if named and named[0] is not None:
+            places = {named[0]}
+        elif active:
+            touched = [i["params"] for i in active["spec"]["intents"] if any(p in i["params"] for p, _ in changes)]
+            places = {(p.get("segment") or {}).get("index") for p in touched}
+        found = [p for p in rows if not active or (p.get("segment") or {}).get("index") in places | {None}]
+        return {"gain_db" if k == "gain_to_db" else k for p in found for k in p}
+
+    def _other_jobs(self, spec, active, normalized, kw):
+        """What the turn asks beside its relative change: the intent ``rows``, the ``routing`` and ``question`` when
+        it is open which job is meant, ``notes`` for the user, and the words left ``unread``.
+
+        They are read apart from it, so that "再快一点" does not colour what "再出一个竖版" is taken for.
+        """
         atomic = [i for i in spec["intents"] if i["kind"] == "atomic"]
-        return task_spec.reshape(
+        asks, unclear = other_clauses(normalized)
+        why = "没看出这句要改什么，没有处理；要改的话请单独说"
+        notes = [{"field": "query", "value": words, "why": why} for words in unclear]
+        jobs = {"rows": atomic, "routing": None, "question": None, "notes": notes, "unread": None}
+        if not asks:
+            return jobs
+        rest = "，".join(asks)
+        own = task_spec.compile_spec(rest, work={"exists": self.work}, retriever=self.retriever, **kw)
+
+        def what(row):
+            return row["target"], sorted(k for k in row["params"] if k != "segment")
+
+        mine = [i for i in own["intents"] if i["kind"] == "atomic"]
+        jobs["rows"] = mine + [i for i in atomic if what(i) not in [what(m) for m in mine]]
+        if not any(_JOB.search(_HOW.sub(" ", clause)) for clause in asks) and self._names_nothing(own, rest):
+            return jobs
+        if not own["intents"]:
+            return dict(jobs, unread=rest)
+        same = active["spec"]["scenario"]  # "再短一点，节奏紧凑些" is one job, said twice
+        scenarios = [
+            i
+            for i in own["intents"]
+            if i["kind"] == "scenario" and (same is None or same not in (i["target"], *i["candidates"]))
+        ]
+        for row in scenarios:
+            row["source"] = row["source"] if row["source"].startswith("clause:") else "clause:" + rest
+        if len(scenarios) < sum(i["kind"] == "scenario" for i in own["intents"]):
+            notes.append({"field": "query", "value": rest, "why": "和上一轮是同一类改动，按原话一起做"})
+        jobs["rows"] += scenarios
+        if any(not i["target"] for i in scenarios):
+            jobs.update(routing=own["routing"], question=own["ask"])
+        return jobs
+
+    def _own_revision(self, spec, jobs, materials):
+        """ "第二段再快一点" after an edit of the first: a revision of its own, read against the current Work."""
+        rows = [i for i in jobs["rows"] if i["target"] != LOCAL_REVISION]
+        open_question = spec["ask"] and spec["ask"]["reason"] not in ("scenario", "disambiguation")
+        if not self.work or open_question:
+            return spec
+        spec = task_spec.reshape(
             dict(spec, provenance=dict(spec["provenance"], scenario="session")),
-            intents=[self._scenario_row(LOCAL_REVISION, "named-place"), *atomic],
+            intents=[self._scenario_row(LOCAL_REVISION, "named-place"), *rows],
             scenario=LOCAL_REVISION,
             resolved_by="session",
             work_exists=self.work,
             materials=materials,
+        )
+        return self._still_asking(spec, jobs)
+
+    @staticmethod
+    def _still_asking(spec, jobs):
+        """Which job the other words mean is still open; the answer adds it to the rest of the turn."""
+        if jobs["question"] is None:
+            return spec
+        return task_spec.validate(
+            dict(spec, scenario=None, routing=jobs["routing"], ask=copy.deepcopy(jobs["question"]))
         )
 
     def _names_nothing(self, spec, text):
@@ -570,15 +696,30 @@ class Session:
         )
         return spec, active["base_turn"]
 
-    def _relative(self, spec, active, changes, materials, info):
-        own = {k for i in spec["intents"] if i["kind"] == "atomic" for k in i["params"]}
+    def _relative(self, spec, active, changes, length, jobs, materials, info):
+        """``(spec, base turn)``: the active turn with its values stepped, and what else this turn asks for.
+
+        ``length`` is the length the turn itself states: "再短一点，压到30秒" is 30 seconds, not a default step.
+        """
+        others = jobs["rows"]
         intents = copy.deepcopy(active["spec"]["intents"])
         assumptions = list(spec["assumptions"])
-        applied = False
+        applied, base_turn = False, active["base_turn"]
+        # Another job is meant for the Work as it is now, so with one the whole turn is told from there.
+        held = self._held(intents, base_turn) if others else None
+        for row in intents if held else ():
+            if "gain_db" in row["params"]:
+                left = round(row["params"]["gain_db"] - held[self._place(row)].get("gain_db", 0), 2)
+                row["params"] = dict(row["params"], gain_db=left)
         for param, sign in changes:
-            if param in own:
-                continue  # the turn states the value itself
             step = STEPS[param]
+            if param == "target_duration_s" and length is not None:
+                rows = [r for r in intents if r["kind"] == "scenario" and r["target"]][:1]
+                for row in rows:
+                    params = {k: v for k, v in row["params"].items() if k != "relative"}
+                    row.update(params=dict(params, target_duration_s=length), source="session:relative")
+                    applied = True
+                continue
             rows = [r for r in intents if param in r["params"]]
             if rows:
                 for row in rows:
@@ -591,7 +732,9 @@ class Session:
                     {
                         "field": "intents." + param,
                         "value": after,
-                        "why": f"上一轮{LABELS[param]}是 {before:g}，按默认步长调到 {after:g}（相对同一基线）",
+                        "why": f"按默认步长，在作品现在这一版上一共调 {after:+g} dB"
+                        if held and param == "gain_db"
+                        else f"上一轮{LABELS[param]}是 {before:g}，按默认步长调到 {after:g}（相对同一基线）",
                     }
                 )
                 applied = True
@@ -610,7 +753,15 @@ class Session:
                 )
                 applied = True
         if not applied:
-            return spec
+            return spec, base_turn
+        if held:  # a speed is set, not added; what the Work already holds is not asked for again
+            as_it_is = {place: dict(params, gain_db=0) for place, params in held.items()}
+            intents = [r for r in intents if any(as_it_is[self._place(r)].get(k) != v for k, v in r["params"].items())]
+            base_turn = self._last_delivered()
+        scenario = active["spec"]["scenario"]
+        if others:
+            intents = [r for r in intents if not any(self._same_change(r, o) for o in others)] + others
+            scenario = scenario or next((r["target"] for r in others if r["kind"] == "scenario" and r["target"]), None)
         spec = dict(spec, assumptions=assumptions, provenance=dict(spec["provenance"], intents="session"))
         if not spec["scenario"] or spec["routing"]["decision"] in ("ask", "disambiguate"):
             spec["provenance"]["scenario"] = "session"
@@ -618,7 +769,7 @@ class Session:
         spec = task_spec.reshape(
             spec,
             intents=intents,
-            scenario=active["spec"]["scenario"],
+            scenario=scenario,
             resolved_by="session",
             work_exists=self.work,
             materials=materials,
@@ -626,7 +777,31 @@ class Session:
         open_question = active["spec"]["ask"]
         if active["spec"]["scenario"] is None and open_question and open_question["reason"] == "disambiguation":
             spec = task_spec.validate(dict(spec, ask=copy.deepcopy(open_question)))  # still unanswered
-        return spec
+        else:
+            spec = self._still_asking(spec, jobs)
+        return spec, base_turn
+
+    @staticmethod
+    def _place(row):
+        """What an atomic row changes and where: ``(operation, segment index, what)``."""
+        what = sorted({"gain_db" if k == "gain_to_db" else k for k in row["params"]} - {"segment"})
+        return row["target"], (row["params"].get("segment") or {}).get("index"), tuple(what)
+
+    def _same_change(self, row, other):
+        return row["kind"] == other["kind"] == "atomic" and self._place(row) == self._place(other)
+
+    def _held(self, intents, base_turn):
+        """The params the Work holds since the base, by place, when each version since then changed these places;
+        None when nothing was delivered since, or something else was."""
+        later = [
+            t["spec"]["intents"] for t in self.turns[(-1 if base_turn is None else base_turn) + 1 :] if t["version"]
+        ]
+        places = {self._place(r) for r in intents}
+        if not later or any(r["kind"] != "atomic" for rows in (intents, *later) for r in rows):
+            return None
+        if any({self._place(r) for r in rows} != places for rows in later):
+            return None
+        return {self._place(r): r["params"] for r in later[-1]}
 
     def _inherit(self, spec, active, materials, info):
         scenario = active["spec"]["scenario"]

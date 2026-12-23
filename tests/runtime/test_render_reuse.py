@@ -159,3 +159,28 @@ def test_a_donor_that_changes_while_it_is_copied_fails_the_render(case):
         receipt = render(case, 'raced', preview_candidate=case['candidates'][0])
     assert checked and receipt['status'] == 'FAILED'
     assert 'SHARED_TIMELINE_ARTIFACT_CHANGED' in receipt['error']
+
+
+def test_a_donor_file_that_is_read_again_is_checked_like_the_copied_ones(case):
+    first = render(case, 'first', preview_candidate=case['candidates'][0])
+    assert first['status'] == 'SUCCEEDED'
+    donor, good = case['root'] / 'first', receipt_ref(case, 'first')
+
+    def attempt(name):
+        reuse, _ = offering(good)
+        with reuse:
+            receipt = render(case, name, preview_candidate=case['candidates'][0])
+        assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
+        declined = case['root'] / name / 'render-reuse-declined.json'
+        return json.loads(declined.read_text(encoding='utf-8'))['declined'] if declined.is_file() else None
+
+    names = [n for n in render_reuse.READ_AGAIN if (donor / n).is_file()]
+    assert 'qc/request.json' in names and 'output-captions.json' in names
+    for n, name in enumerate(names):
+        path = donor / name
+        kept = path.read_bytes()
+        for m, change in enumerate((kept[: len(kept) // 2], kept + b' ', None)):
+            path.unlink() if change is None else path.write_bytes(change)
+            assert attempt(f'changed-{n}-{m}') == 'RENDER_REUSE_ARTIFACT_CHANGED: ' + name
+        path.write_bytes(kept)
+    assert attempt('intact') is None

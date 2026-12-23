@@ -128,10 +128,6 @@ def _a2_work_render(tools, video, document, thresholds):
     media = tools.probe(video['path'])
     v = _streams(media, 'video')
     tolerance = float(thresholds['duration_tolerance_frames'] / fps)
-    audio_expected = bool(document['audio_tracks']) or any(
-        _streams(tools.probe(norm['sources'][c['source_id']]['path']), 'audio') and not c.get('mute')
-        for c in norm['clips']
-    )
     rate = Fraction(v[0]['avg_frame_rate']) if v and v[0].get('avg_frame_rate') not in (None, '0/0') else None
     return [
         _check('a2.file-intact', 'passed' if _ref_intact(video) else 'failed'),
@@ -150,11 +146,8 @@ def _a2_work_render(tools, video, document, thresholds):
             found=media['duration'],
             tolerance=tolerance,
         ),
-        _check(
-            'a2.audio-stream',
-            'passed' if bool(_streams(media, 'audio')) == audio_expected else 'failed',
-            expected=audio_expected,
-        ),
+        # The renderer writes a sound track for every Work: silence where a clip is muted or has no sound.
+        _check('a2.audio-stream', 'passed' if _streams(media, 'audio') else 'failed', expected=True),
         _check('a2.full-decode', 'passed' if _decode_ok(tools, video['path']) else 'failed'),
     ]
 

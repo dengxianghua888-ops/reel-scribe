@@ -243,6 +243,8 @@ def test_effects_come_from_the_operation_not_from_the_plan():
     assert plan_check.effect_of('work-version', {'action': 'commit'}) == 'work'
     assert plan_check.effect_of('work-delivery', {'action': 'select'}) == 'work'
     assert plan_check.effect_of('model-text', {'action': 'send-once'}) == 'paid'
+    assert plan_check.effect_of('model-text-deepseek', {'action': 'send-once'}) == 'paid'
+    assert plan_check.effect_of('work-variant-create', {}) == 'work'
     assert plan_check.effect_of('media-inspect', {}) == 'read'
     assert plan_check.effect_of('work-render', {}) == 'run-dir'
     assert plan_check.effect_of('edit-propose', {}) == 'run-dir'
@@ -255,3 +257,26 @@ def test_effects_come_from_the_operation_not_from_the_plan():
         | set(plan_executor.INTERNAL)
     )
     assert {op: plan_check.effect_of(op, {}) for op in plan_material.NODES} == plan_material.EFFECTS
+
+
+def test_nothing_may_replace_what_the_checks_read():
+    for change in (
+        lambda n: n['params'].update(operation='work-delivery'),
+        lambda n: n['inputs'].update(operation=ref('read.version', 'work-version')),
+        lambda n: n['inputs'].update(action=ref('read.version', 'work-version')),
+        lambda n: n['inputs'].update(store=ref('read.version', 'work-version')),  # the store was given literally
+    ):
+        plan = work_plan()
+        change(find(plan, 'commit'))
+        assert codes(plan) == ['PLAN_DISPATCH_REPLACED']
+
+
+def test_every_operation_that_writes_a_store_or_costs_money_is_known_to_the_checks():
+    import operations
+
+    paid = {o.name for o in operations.OPERATIONS if 'paid-provider' in o.effects}
+    assert paid == set(plan_check.PAID)
+    # Batches and ledgers keep their own records; they never write a Work.
+    ledgers = paid | {'work-batch-render'}
+    stores = {o.name for o in operations.OPERATIONS if 'writes-store' in o.effects}
+    assert stores - ledgers == set(plan_check.WORK_WRITES) | plan_check.NEW_WORKS

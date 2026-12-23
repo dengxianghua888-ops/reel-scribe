@@ -44,6 +44,8 @@
 
 计划有任何错误都不执行。错误统一为 `{check, node, code, message, fix}`。
 
+操作和它的影响只从节点的 `op` 与 `params.action` 读出，所以 `params` 和 `inputs` 都不能再给出 `operation`，`inputs` 不能给出 `action`，也不能盖掉 `params` 里已有的字段（`PLAN_DISPATCH_REPLACED`）。执行器组好请求后再核对一次影响是否仍是声明的那种（`PLAN_EFFECT_CHANGED`）。
+
 1. 交付模式：`ANALYZE`、`PLAN` 不含提交、付费或渲染；`EDITABLE` 不含 `deliverable` 渲染。
 2. 冻结目标：字面写入范围不得碰冻结 id；提交节点必须声明 `writes`。绑定型写入在运行时绑定后再查。
 3. 类型流：每个输入指向上游已声明的同类型输出；绑定型写入也必须指向已声明输出，并计入依赖。

@@ -16,8 +16,8 @@ then exactly the file A3 and A5 checked.
 
 A donor qualifies only as an executed, successful `work-render` receipt that is
 not itself an adoption or a timeline reuse. Before anything is copied, the donor's
-receipt hash, its `qc/request.json` and the size and hash of every artifact it
-lists are checked again; any mismatch, a missing donor or a signature difference
+receipt hash and the size and hash of every artifact that is copied or read again
+(`qc/request.json`, `output-captions.json`, `output-visual-layers.json`) are checked; any mismatch, a missing donor or a signature difference
 declines adoption (`render-reuse-declined.json` records why) and the render runs
 normally. A change detected while copying is not a miss: the render fails with
 `SHARED_TIMELINE_ARTIFACT_CHANGED`.

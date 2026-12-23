@@ -43,6 +43,9 @@ REGENERATED = (
     'internal-error-traceback.txt',
 )
 QC_STEP = 'qc'
+QC_REQUEST = QC_STEP + '/request.json'
+VERSIONED = ('output-captions.json', 'output-visual-layers.json')  # they name the Work version
+READ_AGAIN = (QC_REQUEST, *VERSIONED)  # not copied, but what is written here is made from them
 
 
 @contextmanager
@@ -152,7 +155,7 @@ def _load_donor(ref, wanted):
         if relative.is_absolute() or '..' in relative.parts:
             return _decline('RENDER_REUSE_PATH_INVALID')
         source = folder / relative
-        if not _copied(item):
+        if not (_copied(item) or item['path'] in READ_AGAIN):
             continue
         if (
             source.is_symlink()
@@ -161,7 +164,7 @@ def _load_donor(ref, wanted):
             or sha256(source) != item['sha256']
         ):
             return _decline('RENDER_REUSE_ARTIFACT_CHANGED: ' + item['path'])
-    if not (folder / QC_STEP / 'request.json').is_file():
+    if QC_REQUEST not in {item['path'] for item in receipt['artifacts']}:
         return _decline('RENDER_REUSE_QC_REQUEST_MISSING')
     return receipt, None
 
@@ -196,12 +199,18 @@ def obtain(document, request, directory, tools, *, work_version):
 
 def _adopt(document, request, directory, tools, ref, receipt, wanted, work_version):
     from editing_runtime import run
-    from shared_timeline import copy_bound
+    from shared_timeline import checked_bytes, copy_bound
     from source_binding import consumption_session, document_references
 
     donor_dir = Path(ref['path']).parent
     donor = receipt['result']
     copied = [copy.deepcopy(item) for item in receipt['artifacts'] if _copied(item)]
+    recorded = {item['path']: item for item in receipt['artifacts'] if item['path'] in READ_AGAIN}
+
+    def read_again(name):
+        item = recorded[name]
+        return json.loads(checked_bytes(donor_dir / name, item['sha256'], item['bytes']))
+
     source_consumption = request.get('source_consumption')
     with consumption_session(document_references(document), source_consumption, directory, tools) as (_, bound):
         for item in copied:
@@ -215,7 +224,7 @@ def _adopt(document, request, directory, tools, ref, receipt, wanted, work_versi
             'RENDER_REUSE_VIDEO_MISSING',
         )
         # Technical QC runs again on the copy: same expectations as the donor's, this file, this run.
-        qc_request = json.loads((donor_dir / QC_STEP / 'request.json').read_text(encoding='utf-8'))
+        qc_request = read_again(QC_REQUEST)
         require(qc_request.get('operation') == 'media-qc', 'RENDER_REUSE_QC_REQUEST_INVALID')
         qc_request['source'] = copy.deepcopy(video)
         qc = run(qc_request, directory / QC_STEP, bound)
@@ -226,11 +235,9 @@ def _adopt(document, request, directory, tools, ref, receipt, wanted, work_versi
     children.append({'operation': 'media-qc', 'path': str(qc_receipt), 'sha256': sha256(qc_receipt)})
     # Files that name the Work version or this run are written again.
     write_json(directory / 'rendered-document.json', copy.deepcopy(document))
-    for name in ('output-captions.json', 'output-visual-layers.json'):
-        if (donor_dir / name).is_file():
-            data = json.loads((donor_dir / name).read_text(encoding='utf-8'))
-            data['work_version'] = work_version
-            write_json(directory / name, data)
+    versioned = [name for name in VERSIONED if name in recorded]
+    for name in versioned:
+        write_json(directory / name, {**read_again(name), 'work_version': work_version})
     lineage = {
         'schema': SCHEMA,
         'execution': EXECUTION,
@@ -238,10 +245,7 @@ def _adopt(document, request, directory, tools, ref, receipt, wanted, work_versi
         'donor_trace': copy.deepcopy(receipt.get('trace')),
         'signature': wanted,
         'artifacts': copied,
-        'regenerated': sorted(
-            ['rendered-document.json', 'source-binding.json', 'qc/']
-            + [n for n in ('output-captions.json', 'output-visual-layers.json') if (directory / n).is_file()]
-        ),
+        'regenerated': sorted(['rendered-document.json', 'source-binding.json', 'qc/', *versioned]),
         'qa_inherited': False,
         'scope': 'same document, requests, runtime files and tool identities; production steps not executed again',
     }

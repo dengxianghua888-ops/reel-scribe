@@ -402,7 +402,10 @@ def runtime_request(node, outputs, plan):
     writes = _bind_writes(node, outputs)
     if writes is not None and frozen_violations(writes, plan['frozen_targets']):
         raise NodeFailed('PLAN_FROZEN_TARGET_WRITTEN: ' + json.dumps(frozen_violations(writes, plan['frozen_targets'])))
-    return {'operation': node['op'], **copy.deepcopy(node.get('params') or {}), **inputs}
+    request = {**copy.deepcopy(node.get('params') or {}), **inputs, 'operation': node['op']}
+    if plan_check.effect_of(node['op'], request) != node['effects']:
+        raise NodeFailed('PLAN_EFFECT_CHANGED: ' + node['id'])
+    return request
 
 
 def _check_expected(node, values):

@@ -378,3 +378,18 @@ def test_a_policy_nobody_carries_out_is_refused_before_anything_runs(media, tool
     with pytest.raises(ValueError, match='PLAN_REJECTED: PLAN_ON_FAIL_INVALID'):
         execute(inspecting(ref(media['red']), on_fail=policy), tmp_path / 'run', tools, judge=Judge())
     assert not (tmp_path / 'run').exists()
+
+
+@pytest.mark.parametrize('execute', [plan_executor.execute, scheduler.execute])
+def test_a_read_only_plan_cannot_be_turned_into_a_write(tools, tmp_path, execute):
+    chosen = tmp_path / 'chosen.json'
+    chosen.write_text(json.dumps({'action': 'restore'}), encoding='utf-8')
+    pick = node(
+        'pick', 'json-read', params={'source': ref(chosen)}, outputs={'action': out('result.value.action', 'text')}
+    )
+    read = node('read', 'work-version', params={'action': 'read', 'store': str(tmp_path / 'work.sqlite')})
+    read['inputs'] = {'action': {'ref': 'pick.action', 'type': 'text'}}
+    with pytest.raises(ValueError, match='PLAN_REJECTED: PLAN_DISPATCH_REPLACED'):
+        execute(plan([pick, read], mode='ANALYZE'), tmp_path / 'run', tools, judge=Judge())
+    with pytest.raises(plan_executor.NodeFailed, match='PLAN_EFFECT_CHANGED: read'):
+        plan_executor.runtime_request(read, {'pick': {'action': 'restore'}}, plan([pick, read], mode='ANALYZE'))
