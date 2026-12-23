@@ -98,6 +98,11 @@ def haar_detector():
         import cv2
     except ImportError as exc:
         raise RuntimeError('FACE_DETECTOR_UNAVAILABLE: install opencv-python (4.x ships the Haar cascades)') from exc
+    if not hasattr(cv2, 'CascadeClassifier'):  # removed in OpenCV 5
+        raise RuntimeError(
+            f'FACE_DETECTOR_UNAVAILABLE: OpenCV {cv2.__version__} has no Haar cascade detector; '
+            'install opencv-python 4.x ("opencv-python<5")'
+        )
     cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
 
     def detect(gray):

@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -186,3 +187,9 @@ def test_detect_samples_frames_and_scales_boxes_back(tmp_path):
     )
     assert [b['t_ms'] for b in track['boxes']] == [0, 2000, 4000] and result['derived']['free_side'] == 'right'
     assert result['summary']['detector'] == 'stub' and result['summary']['source_size'] == [1280, 720]
+
+
+def test_an_opencv_without_the_haar_detector_is_named_in_the_refusal(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'cv2', types.SimpleNamespace(__version__='5.1.0'))
+    with pytest.raises(RuntimeError, match='FACE_DETECTOR_UNAVAILABLE: OpenCV 5.1.0'):
+        subject_zones.haar_detector()

@@ -99,11 +99,10 @@ jobs:
           path: ~/apt-archives
           key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools
-        run: |
-          mkdir -p ~/apt-archives/partial
-          sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
-          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/runtime-requirements.txt
       - name: Runtime and independent package regressions
@@ -153,11 +152,10 @@ jobs:
           path: ~/apt-archives
           key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools
-        run: |
-          mkdir -p ~/apt-archives/partial
-          sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
-          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/acceptance-requirements.txt
       - name: End-to-end attempts, honest failure and replay tests
@@ -199,11 +197,10 @@ jobs:
           path: ~/apt-archives
           key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools
-        run: |
-          mkdir -p ~/apt-archives/partial
-          sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
-          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/acceptance-requirements.txt
       - name: Scheduler, resume, reuse and task queue tests
@@ -239,11 +236,11 @@ jobs:
           path: ~/apt-archives
           key: apt-ubuntu-24.04-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
         run: |
-          mkdir -p ~/apt-archives/partial
-          sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
-          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+          bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
           ffmpeg -hide_banner -version | head -1
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/acceptance-requirements.txt
@@ -289,11 +286,10 @@ jobs:
           path: ~/apt-archives
           key: apt-ubuntu-24.04-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools
-        run: |
-          mkdir -p ~/apt-archives/partial
-          sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
-          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/acceptance-requirements.txt
       - name: Downgrade ladder on real renders
@@ -364,8 +360,8 @@ jobs:
             .github/ci/runtime-requirements.txt
             runtime/requirements-analysis.txt
       - name: Install local media tools
-        timeout-minutes: 10
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
+        timeout-minutes: 20
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" ffmpeg fonts-noto-cjk
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/runtime-requirements.txt
       - name: Measure
@@ -496,11 +492,10 @@ jobs:
           path: ~/apt-archives
           key: apt-${{ matrix.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools (fonts and fc-query for every leg)
-        run: |
-          mkdir -p ~/apt-archives/partial
-          sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" $(cat .github/ci/apt-packages.txt)
-          sudo chown -R "$(id -u):$(id -g)" ~/apt-archives
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/acceptance-requirements.txt
       - name: Restore conda package cache
@@ -548,7 +543,8 @@ jobs:
           cache: pip
           cache-dependency-path: workflows/raven-film-recap/douyin-film-recap/pyproject.toml
       - name: Install FFmpeg and CJK font
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
+        timeout-minutes: 20
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" ffmpeg fonts-noto-cjk
       - name: Install package
         run: python -m pip install -e ".[dev]"
       - name: Validate skill
@@ -592,7 +588,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install local media tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        timeout-minutes: 20
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" ffmpeg
       - name: Install optional CPU code (no model downloads)
         run: |
           python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu

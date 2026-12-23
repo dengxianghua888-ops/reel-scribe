@@ -50,6 +50,17 @@ def test_dependabot_covers_every_file_the_workflow_installs():
     assert {path.parent for path in installed_files()} == pip
 
 
+def test_dependabot_does_not_propose_versions_the_library_cannot_use():
+    """The first update pull request took numpy 2.5 (no Python 3.11) and OpenCV 5 (no face detector)."""
+    config = yaml.safe_load((ROOT / '.github' / 'dependabot.yml').read_text(encoding='utf-8'))
+    ignored = {
+        rule['dependency-name']: rule.get('versions') for entry in config['updates'] for rule in entry.get('ignore', [])
+    }
+    assert ignored['opencv-python-headless'] == ['>=5']
+    if "'3.11'" in WORKFLOW or '"3.11"' in WORKFLOW:
+        assert ignored['numpy'] == ['>=2.5']
+
+
 def test_the_jobs_and_the_user_list_agree_on_versions():
     users = pins(ROOT / 'runtime' / 'requirements-analysis.txt')
     runtime, macos = (pins(ROOT / '.github' / 'ci' / f'{name}-requirements.txt') for name in ('runtime', 'macos'))
