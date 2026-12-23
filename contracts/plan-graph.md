@@ -11,7 +11,7 @@
 | `task_spec_sha256` | 任务单的 `fingerprint`（与报告 `task_spec_digest` 相同） |
 | `template` | `fast-path/<操作>`、`local-revision`，或新建作品的 `speech-cleanup`、`highlights`、`captions`（第 6 批） |
 | `delivery_mode` | 来自任务单：`ANALYZE`、`PLAN`、`EDITABLE`、`PRODUCE`、`REVISION` |
-| `frozen_targets` | 冻结对象映射到本作品的 id：`clip_ids`、`caption_ids`、`audio_ids`、`tracks` |
+| `frozen_targets` | 冻结对象映射到本作品的 id：`clip_ids`、`caption_ids`、`audio_ids`、`tracks`；“除了画面以外都别动”冻结没点名的一切：全部字幕和音轨都列入，片段自带的声音由 `edit-propose` 的 `keep` 守住 |
 | `frozen_notes` | 每个冻结对象是否映射成功；未映射的写明原因，不猜 |
 | `budget`、`confirmations` | 付费节点需要预算与 `cf.paid-generation` 确认 |
 | `assumptions`、`downgrades` | 编译器补的默认值与降级（例如没有固定时伸 helper 时显式选 `ffmpeg-atempo`） |

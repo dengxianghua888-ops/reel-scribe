@@ -57,6 +57,27 @@ def test_the_sound_a_segment_change_is_about(text, track):
     assert op["params"]["segment"]["track"] == track
 
 
+@pytest.mark.parametrize(
+    ("said", "frozen", "but"),
+    [
+        ("除了画面都别动", [], ["video"]),
+        ("除了画面和声音都别动", [], ["video", "sound"]),  # not "画面和声音都别动"
+        ("除了画面、字幕以外，其他地方都不要动", [], ["video", "captions"]),
+        ("除了画面，其他都别动", [], ["video"]),
+        ("除画面外都不要改", [], ["video"]),
+        ("画面以外的都别动", [], ["video"]),
+        ("只能动画面和字幕", [], ["video", "captions"]),
+        ("画面和声音都别动", ["video", "sound"], []),
+        ("除了音乐，其他都小声点", [], []),
+        ("除了结尾，其他都别动", [], ["range:end"]),
+    ],
+)
+def test_what_an_exception_names_is_free_and_not_fixed(said, frozen, but):
+    r = rules.apply(said + "，第二段改成2倍速", work_exists=True)
+    assert (r["frozen"], r["frozen_all_except"]) == (frozen, but)
+    assert not r["free_clauses"] or "小声" in said
+
+
 def test_freeze_negation_confirmation_and_modes():
     r = rules.apply("刚才那版把结尾的拥抱换掉，音乐和前面都别动", work_exists=True)
     assert r["delivery_mode"] == "REVISION" and set(r["frozen"]) == {"music", "range:before-target"}

@@ -108,12 +108,11 @@ NONE_FITS = 0  # the number that says no offered choice is right
 AGREES, CONTRADICTS, UNKNOWN = "agrees", "contradicts", "unknown"
 
 
-_STAYS = r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变)"
+_STAYS = r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)"
 _PLACE_STAYS = (
     re.compile(
-        r"\s*(?P<but>除了)?(?P<where>.+?)(?:以外|之外)?(?:其他|别的|其余)?的?(?:都|也|就|先)*"
-        + _STAYS
-        + r"[吧啊了]?\s*"
+        r"\s*(?P<but>除了?)?(?P<where>.+?)(?P<beyond>以外|之外|外)*的?(?:其他|其它|别的|其余|剩下)?的?"
+        r"(?:地方|部分|内容)?(?:都|全|也|就|先)*" + _STAYS + r"[吧啊了]?\s*"
     ),
     re.compile(r"\s*(?P<but>)(?:别|不要|不许|千万别)(?:动|改|换|碰)(?P<where>.+)"),
 )
@@ -121,12 +120,16 @@ _PLACE_STAYS = (
 
 def _place_freezes(text, count):
     """``(span, positions, is an exception)`` for each clause like "第3段别动" or "除了第2段以外都别动"."""
-    for clause in re.finditer(r"[^,，。.;；!！?？]+", text):
+    for clause in re.finditer(r"[^,，。.;；!！?？]+", rules.joined_exception(text)):
         said = next((m for m in (p.fullmatch(clause.group(0)) for p in _PLACE_STAYS) if m), None)
         if said:
             where, rest = _places(said.group("where"), count)
             if where and not _left(rest, _JOIN):
-                yield clause.span(), {i for i in where if 1 <= i <= count}, bool(said.group("but"))
+                yield (
+                    clause.span(),
+                    {i for i in where if 1 <= i <= count},
+                    bool(said.group("but") or said.groupdict().get("beyond")),
+                )
 
 
 def places_left_alone(words, count):

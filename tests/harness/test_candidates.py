@@ -390,3 +390,17 @@ def test_choosing_sentences_by_content_is_noticed(said):
 )
 def test_what_the_cleanup_rule_removes_by_itself_is_no_choice_of_content(said):
     assert candidates.sentences_chosen(said) is None
+
+
+@pytest.mark.parametrize(
+    "said, places",
+    [
+        ("第二段以外都别动", (set(), {2})),
+        ("除了第二段，其他都别动", (set(), {2})),
+        ("除了第一段和第二段以外，剩下的地方都不要动", (set(), {1, 2})),
+        ("第二段都别动", ({2}, set())),
+        ("除了第二段，其他都小声点", (set(), set())),
+    ],
+)
+def test_the_place_an_exception_names_is_the_one_that_may_change(said, places):
+    assert candidates.places_left_alone(said, 3) == places

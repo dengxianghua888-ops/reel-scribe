@@ -229,6 +229,22 @@ def _clips_left_alone(spec, document, earlier=False):
     return fixed
 
 
+def _kept_apart(spec, document):
+    """``(caption ids, audio ids)`` that "除了…以外都别动" leaves alone: whatever it does not name."""
+    but, words = _all_except(spec), spec["normalized"]
+    if not but:
+        return [], []
+    tracks = document["audio_tracks"]
+    spoken = {t for t, row in tracks.items() if _is_spoken(t, row)}
+    free = set(tracks) if "sound" in but else set()
+    if "music" in but:  # one that is not called music is the music when nothing else is
+        free |= {t for t, row in tracks.items() if _is_music(t, row)} or set(tracks) - spoken
+    if "voice" in but and (VOICE_OVER.search(words) or "原声" not in words):  # "原声" is the clip's own sound
+        free |= spoken
+    captions = [] if "captions" in but else sorted(document["captions"])
+    return captions, sorted(set(tracks) - free)
+
+
 def _kept_in_clips(spec, document):
     """What the words leave alone inside the clips; ``edit-propose`` refuses an edit that changes it.
 
@@ -279,6 +295,12 @@ def frozen_targets(spec, document):
                     "reason": "no id-level mapping in this batch; A3 frozen-signature still compares every clip outside the target",
                 }
             )
+    if document is not None and _all_except(spec):
+        captions, audio = _kept_apart(spec, document)
+        targets["caption_ids"] += captions
+        targets["audio_ids"] += audio
+        kept = {"but": sorted(_all_except(spec)), "ids": captions + audio, "clips": _kept_in_clips(spec, document)}
+        notes.append({"object": "all-except", "resolved": True, **kept})
     if clips:
         # what is laid over a clip belongs to it: its captions, and every audio track heard during it
         over = {t for c in document["plan"]["clips"] if c["id"] in clips for t in _sounds_over(document, c)}
@@ -293,9 +315,16 @@ _KINDS = {"music": "音乐", "captions": "字幕", "voice": "人声", "sound": "
 
 
 def _fixed_earlier(spec, *keys):
-    """The kinds of thing an earlier turn fixed and this one's words do not, by name."""
-    own = rules.extract_freeze(rules.default_rules(), nz.normalize(spec["query"]))["frozen"]
-    return [_KINDS[k] for k in keys if spec.get("session") and k in spec["frozen"] and k not in own]
+    """The kinds of thing an earlier turn fixed and this one's words do not, by name.
+
+    The last of ``keys`` is the name for what "除了画面以外都别动" fixed without naming it.
+    """
+    if not spec.get("session"):
+        return []
+    own = rules.extract_freeze(rules.default_rules(), nz.normalize(spec["query"]))
+    found = [_KINDS[k] for k in keys if k in spec["frozen"] and k not in own["frozen"]]
+    unnamed = _all_except(spec) and not own["all_except"] and not set(keys) & set(spec["frozen"])
+    return [_KINDS[keys[-1]]] if unnamed else found
 
 
 def _contradiction(question, names):
@@ -318,7 +347,12 @@ def _check_reach(spec, document, frozen, writes):
         if clip["id"] in before and (clip["id"] in hit["clip_ids"] or over):
             names.append(f"第{n}段")
     names += _fixed_earlier(spec, "captions") if hit["caption_ids"] else []
-    names += _fixed_earlier(spec, "music", "voice", "sound") if hit["audio_ids"] else []
+    kinds = set()
+    for track_id in hit["audio_ids"]:
+        row = document["audio_tracks"][track_id]
+        kinds.add("music" if _is_music(track_id, row) else "voice" if _is_spoken(track_id, row) else "sound")
+    for kind in sorted(kinds):
+        names += [n for n in _fixed_earlier(spec, "sound", *({kind} - {"sound"})) if n not in names]
     raise _contradiction("原话要改的地方，也在原话说不动的范围里。到底要改哪里？", names)
 
 
@@ -893,7 +927,9 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
             if "picture" in kept
             else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。声音也一起换吗？"
         )
-        raise _contradiction(question, _fixed_earlier(spec, "video", "voice", "sound"))
+        names = _fixed_earlier(spec, "video") if "picture" in kept else []
+        names += _fixed_earlier(spec, "voice", "sound") if {"sound", "recording"} & set(kept) else []
+        raise _contradiction(question, names)
     named = candidates.read_targets(
         spec["query"], b.bridge.judgments.options({"op": "locate"}, {"document": document})
     )["ids"]

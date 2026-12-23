@@ -52,13 +52,14 @@ REST_KEPT = re.compile(
 # "第3段和第5段都别动", "除了第2段以外都不要动": a whole clause that fixes places by number
 _PLACE = r"(?:(?:倒数)?第\d+\s*|(?:最后|开头)(?:的|那)*[1一]?)(?:个?(?:片段|镜头|画面)|段|个)"
 PLACE_KEPT = re.compile(
-    r"\s*(?:除了)?"
+    r"\s*(?:除了?)?"
     + _PLACE
     + r"(?:\s*(?:和|跟|与|、|以及)\s*"
     + _PLACE
-    + r")*(?:以外|之外)?(?:其他|别的|其余)?的?(?:都|也|就|先)*"
-    r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变)[吧啊了]?\s*"
+    + r")*(?:以外|之外|外)*的?(?:其他|其它|别的|其余|剩下)?的?(?:地方|部分|内容)?(?:都|全|也|就|先)*"
+    r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)[吧啊了]?\s*"
 )
+_EXCEPT = re.compile(r"((?<![删去清移扣])除了?[^,.;!?]{1,16}),(?=\s*(?:其他|其它|别的|其余|剩下))")
 # Words that forbid what follows them. "不要太吵" complains about the sound, it does not forbid an operation.
 _NOT = re.compile(
     r"(?:不要|不用|不必|不许|不准|不得|不需要|不想|不希望|不应该?|不该|没必要|无需|无须|禁止|切勿|请勿|勿"
@@ -142,7 +143,13 @@ def _object_key(rules, word):
     return None
 
 
+def joined_exception(text):
+    """``text``, just as long, with "除了画面,其他都别动" in one clause ("除了画面外其他都别动")."""
+    return _EXCEPT.sub(r"\1外", text)
+
+
 def extract_freeze(rules, text):
+    text = joined_exception(text)
     frozen, protected, all_except, fired, spans = [], [], [], [], []
     for pattern in rules["_freeze"]:
         for m in pattern["compiled"].finditer(text):
@@ -512,7 +519,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         mode, conflict = settled_mode, None
     ops = explicit_ops(rules, analysis, materials=materials, attachments=attachments, negations=negations)
     constraint_spans = freeze["spans"] + [n["span"] for n in negations]
-    constraint_spans += [(s, s + len(c)) for c, s in clauses(text) if PLACE_KEPT.fullmatch(c)]
+    constraint_spans += [(s, s + len(c)) for c, s in clauses(joined_exception(text)) if PLACE_KEPT.fullmatch(c)]
     free = free_clauses(rules, text, ops, constraint_spans)
     mode_ok = mode in ("PRODUCE", "REVISION") or (mode == "ANALYZE" and all(op["atomic"] in READ_ONLY for op in ops))
     fast_path = None

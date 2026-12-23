@@ -50,6 +50,8 @@ def test_choose_option_by_ordinal_and_label():
     assert session.choose_option("课程或会议精华", options)["go_to"] == "b"
     assert session.choose_option("单人口播", options)["go_to"] == "a"
     assert session.choose_option("第3个", options) is None
+    places = [{"label": "整体节奏与时长", "go_to": "a"}, {"label": "只改某一处", "go_to": "b"}]
+    assert session.choose_option("只改这1处", places)["go_to"] == "b"
     assert session.choose_option("再短一点", options) is None
 
 

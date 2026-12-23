@@ -259,6 +259,9 @@ def split_correction(normalized):
     return corrected, text.strip(), mention
 
 
+_THIS = re.compile(r"[某这那此]")  # "只改这一处" picks "只改某一处"
+
+
 def choose_option(normalized, options):
     text = normalized.strip(" ,，。.!！~")
     for index, pattern in _ORDINALS:
@@ -266,8 +269,9 @@ def choose_option(normalized, options):
             rf"(?:选|要|就)?(?:{pattern})(?:吧|啊|呀|那个|那种|就行)?", text, re.IGNORECASE
         ):
             return options[index - 1]
+    text = _THIS.sub("", text)
     for option in options:
-        label = nz.normalize(option.get("label", ""))
+        label = _THIS.sub("", nz.normalize(option.get("label", "")))
         if label and (label in text or (len(text) >= 2 and text in label)):
             return option
     return None
@@ -460,11 +464,15 @@ class Session:
         """``(words, spec, base turn)`` for a turn that only frees something: "第3段可以动了", "可以动了".
 
         When the turn before was held up because it reaches what is freed now, this answers it, and that request
-        stands again. "可以动了" alone frees what that request names.
+        stands again: what it names, or a kind of thing it was not to touch (a new speed changes the picture).
+        "可以动了" alone frees what that request names.
         """
-        rows = [i["params"].get("segment") or {} for i in prev["spec"]["intents"]]
+        request, kinds = prev["spec"], rules.default_rules()["freeze"]["objects"]
+        but = {k for k in request["frozen_all_except"] if not k.startswith("range:")}
+        fixed = {k for k in kinds if not k.startswith("range:") and (k in request["frozen"] or (but and k not in but))}
+        rows = [i["params"].get("segment") or {} for i in request["intents"]]
         names = [f"第{r['index']}段" if r["index"] > 0 else "最后1段" for r in rows if "index" in r]
-        names = list(dict.fromkeys(names + candidates.named_words(prev["utterance"])))
+        names = list(dict.fromkeys(names + candidates.named_words(request["query"])))
         held = "和".join(names) + "可以动了"
         if not prev["version"] and names:
             aim = next(candidates.lifts(held, 1000), {"places": [], "objects": []})
@@ -475,7 +483,7 @@ class Session:
                 if (
                     not named
                     or row["everything"]
-                    or {*row["places"], *row["objects"]} & {*aim["places"], *aim["objects"]}
+                    or {*row["places"], *row["objects"]} & {*aim["places"], *aim["objects"], *fixed}
                 ):
                     info["inherited"].append("intents")
                     return said, copy.deepcopy(prev["spec"]), prev["base_turn"]

@@ -424,6 +424,76 @@ def test_new_footage_never_takes_away_a_sound_the_words_keep(said, tracks, kept)
     assert propose["params"].get("keep", []) == kept
 
 
+def revision(*turns, tracks=(("narration", "a", 2), ("music", "b", 2), ("rain", "c", 2))):
+    """The plan (or the question) for the last of ``turns``, each delivered but the ones after a "?"."""
+    stack = session.Session(work_exists=True)
+    for said in turns:
+        spec = stack.compile(said.rstrip("?"))
+        if (spec["ask"] or {}).get("reason") == "disambiguation":
+            spec = stack.compile(next(o["label"] for o in spec["ask"]["options"] if "只改" in o["label"]))
+        if not said.endswith("?"):
+            stack.delivered()
+    w = sounding(**{name: (clip, 0, seconds) for name, clip, seconds in tracks})
+    plan = plan_compile.compile_plan(spec, trace_id="t", work=w, materials=[D])
+    assert bridge.plan_check.check(plan) == []
+    return plan
+
+
+@pytest.mark.parametrize(
+    "said, captions, audio",
+    [
+        ("把第一句字幕改成你好，除了字幕以外都别动", False, ["music", "narration", "rain"]),
+        ("把第一句字幕改成你好，除了画面和字幕以外都别动", False, ["music", "narration", "rain"]),
+        ("音乐小声一点，除了音乐，其他都别动", True, ["narration", "rain"]),
+        ("旁白小声一点，除了人声都别动", True, ["music", "rain"]),
+        ("音乐小声一点，除了声音以外都别动", True, []),
+    ],
+)
+def test_all_that_an_exception_does_not_name_is_out_of_reach(said, captions, audio):
+    plan = revision(said + "?")
+    assert plan["template"] == "local-revision"
+    assert plan["frozen_targets"]["caption_ids"] == (["cap-a", "cap-b", "cap-c"] if captions else [])
+    assert plan["frozen_targets"]["audio_ids"] == audio
+    note = next(n for n in plan["frozen_notes"] if n["object"] == "all-except")
+    assert note["resolved"] and set(audio) <= set(note["ids"])
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "把第一句字幕改成你好，除了画面以外都别动",
+        "把第一句字幕改成你好，除了画面，其他都别动",
+        "把第一句字幕改成你好，除了画面和声音都别动",
+        "把第一句字幕改成你好，画面以外都别动",
+        "音乐小声一点，除了字幕以外都别动",
+        "音乐小声一点，除了人声以外都别动",
+        "第三段降3dB，除了第二段，其他都别动",
+        "第三段降3dB，第二段以外都别动",
+    ],
+)
+def test_a_change_outside_the_exception_is_asked_about(said):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        revision(said + "?")
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and "到底要改哪里" in asked.value.question
+
+
+@pytest.mark.parametrize(
+    "first, then, kind",
+    [
+        ("第二段降3dB，除了声音以外都别动", "把第一句字幕改成你好", "字幕"),
+        ("第二段降3dB，字幕别动", "把第一句字幕改成你好", "字幕"),
+        ("第一段降3dB，除了声音以外都别动", "第二段改成2倍速", "画面"),
+        ("把第一句字幕改成你好，除了字幕以外都别动", "第二段降3dB", "声音"),
+        ("把第一句字幕改成你好，除了字幕以外都别动", "第二段音乐降3dB", "音乐"),
+    ],
+)
+def test_what_an_earlier_exception_leaves_alone_can_be_freed_and_the_request_goes_on(first, then, kind):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        revision(first, then + "?")
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and f"“{kind}可以动了”" in asked.value.question
+    assert revision(first, then + "?", kind + "可以动了?")["template"] in ("local-revision", "fast-path/timeline-patch")
+
+
 @pytest.mark.parametrize(
     "keep, change, refused",
     [
