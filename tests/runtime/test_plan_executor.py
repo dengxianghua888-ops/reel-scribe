@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from synthetic_media import colour_video, ref, tools as make_tools, work_document
+from synthetic_media import colour_video, ffmpeg, ref, tools as make_tools, work_document
 import editing_runtime as rt
 import memo_cache
 import plan_check
@@ -393,3 +393,111 @@ def test_a_read_only_plan_cannot_be_turned_into_a_write(tools, tmp_path, execute
         execute(plan([pick, read], mode='ANALYZE'), tmp_path / 'run', tools, judge=Judge())
     with pytest.raises(plan_executor.NodeFailed, match='PLAN_EFFECT_CHANGED: read'):
         plan_executor.runtime_request(read, {'pick': {'action': 'restore'}}, plan([pick, read], mode='ANALYZE'))
+
+
+ONLY_B = {'clip_ids': ['b'], 'caption_ids': [], 'audio_ids': []}
+
+
+def laid_over(media):
+    """Clips a, b, c with sound, a badge and a banner over them, and a grade on b: anchored and in absolute time."""
+    red, green, blue = (ref(media[name]) for name in ('red', 'green', 'blue'))
+    doc = work_document(
+        media['red'], clips=[{'id': c, 'source_id': c, 'start': 0, 'end': 2, 'gain_db': 0} for c in 'abc']
+    )
+    doc['plan']['sources'] = {'a': red, 'b': green, 'c': blue}
+    track = {'source': blue, 'start': 0, 'end': 1, 'offset': 0, 'gain_db': 0}
+    doc['audio_tracks'] = {
+        'on-b': {**track, 'anchor_clip_id': 'b'},
+        'at-4s': {**track, 'anchor_clip_id': None, 'offset': 4},
+        'on-a': {**track, 'anchor_clip_id': 'a'},
+    }
+    layer = {
+        'source': blue,
+        'source_start_frame': 0,
+        'offset_frames': 0,
+        'duration_frames': 20,
+        'rect': [0, 0, 32, 18],
+        'opacity': 1,
+        'z': 1,
+        'allow_upscale': False,
+        'input_color': 'bt709-sdr-limited',
+    }
+    doc['visual_layers'] = {
+        'badge-b': {**layer, 'anchor_clip_id': 'b'},
+        'banner-4s': {**layer, 'anchor_clip_id': None, 'offset_frames': 100, 'z': 2},
+        'badge-c': {**layer, 'anchor_clip_id': 'c', 'z': 3},
+    }
+    declared = {'space': 'bt709-sdr', 'range': 'limited', 'basis': 'caller-declared'}
+    grade = {'interpretation': 'bt709-sdr-display', 'lut_size': 17, 'ops': [{'type': 'exposure', 'stops': 0.1}]}
+    doc['color'] = {
+        'schema': 'work-color/1',
+        'inputs': {'b': declared, 'c': declared},
+        'grades': {'warm-b': {**grade, 'targets': ['b']}, 'warm-c': {**grade, 'targets': ['c']}},
+        'order': ['warm-b', 'warm-c'],
+    }
+    return doc
+
+
+@pytest.mark.parametrize(
+    'change, review',
+    [
+        (
+            {'speed': '3/2'},  # everything after b moves: what is fixed in the time of the piece meets other footage
+            {
+                'audio_ids': ['at-4s', 'on-b'],
+                'visual_ids': ['badge-b', 'banner-4s'],
+                'grade_ids': ['warm-b'],
+            },
+        ),
+        (
+            {'source': 'tagged.mkv', 'start': 0, 'end': 2},
+            {'audio_ids': ['on-b'], 'visual_ids': ['badge-b'], 'grade_ids': ['warm-b']},
+        ),
+        ({'gain_db': -3}, {'audio_ids': [], 'visual_ids': [], 'grade_ids': []}),
+    ],
+)
+def test_the_proposal_lists_all_that_the_revision_wants_reviewed(media, tools, change, review):
+    """Captions, tracks, layers and grades over what changed are in the scope, and stay as they are."""
+    import work_ops
+
+    doc = laid_over(media)
+    step = {'params': {'freeze': None, 'materials': {'tagged.mkv': ref(tagged(media))}}}
+    edits = {'document': doc, 'edits': {'edits': [{'clip_id': 'b', 'set': change}]}}
+    got = plan_executor._edit_propose(step, edits, ONLY_B, tools)
+    scope, candidate = got['scope'], got['candidate']
+    assert {key: scope[key] for key in review} == review
+    diff = work_ops.revision_diff(doc, candidate, scope, tools)
+    assert diff['changed_clip_ids'] == ['b']
+    assert not (diff['audio_tracks'] or diff['visual_layers'] or diff['color_grades'])
+    for key, code in (('visual_ids', 'VISUAL'), ('audio_ids', 'AUDIO'), ('grade_ids', 'COLOR')):
+        if review[key]:  # the gate itself is as strict as before
+            with pytest.raises(rt.ContractError, match=code + '_REVIEW_SCOPE_REQUIRED'):
+                work_ops.revision_diff(doc, candidate, {**scope, key: review[key][1:]}, tools)
+
+
+def tagged(media):
+    """Footage whose file says which colours it holds."""
+    path = media['root'] / 'tagged.mkv'
+    if not path.exists():
+        tags = '-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv'.split()
+        source = ['-f', 'lavfi', '-i', 'color=c=yellow:s=64x36:r=25:d=2']
+        ffmpeg(*source, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', *tags, path)
+    return path
+
+
+def test_new_footage_under_a_grade_is_declared_only_when_its_own_tags_prove_it(media, tools):
+    doc = laid_over(media)
+    blank = colour_video(media['root'] / 'blank.mkv', 2, 'purple')
+    offered = {'tagged.mkv': ref(tagged(media)), 'blank.mkv': ref(blank)}
+
+    def propose(name):
+        edit = {'clip_id': 'b', 'set': {'source': name, 'start': 0, 'end': 2}}
+        step = {'params': {'freeze': None, 'materials': offered}}
+        return plan_executor._edit_propose(step, {'document': doc, 'edits': {'edits': [edit]}}, ONLY_B, tools)
+
+    got = propose('tagged.mkv')
+    (sid,) = set(got['candidate']['color']['inputs']) - {'b', 'c'}
+    assert got['candidate']['color']['inputs'][sid]['basis'] == 'verified-metadata'
+    assert got['scope']['color_inputs'] is True
+    with pytest.raises(rt.ContractError, match='WORK_COLOR_INPUT_DECLARATION_REQUIRED'):
+        propose('blank.mkv')

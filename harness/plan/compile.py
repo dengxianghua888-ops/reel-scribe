@@ -851,6 +851,61 @@ def _patched_track(spec, document, position, clip, params):
     return None
 
 
+def _placed(document):
+    """``({clip id: start}, {(kind, id): (start, end)}, end of the piece)``: seconds, on whole frames like a render."""
+    fps, starts, at = Fraction(str(document["plan"]["fps"])), {None: Fraction(0)}, 0
+    for c in document["plan"]["clips"]:
+        starts[c["id"]] = at / fps
+        length = Fraction(str(c["end"])) - Fraction(str(c["start"]))
+        at += round(length * fps / Fraction(str(c.get("speed", "1"))))
+    laid = {}
+    for t, row in document["captions"].items():
+        a = starts[row["clip_id"]]
+        laid["字幕", t] = (a + Fraction(str(row["start"])), a + Fraction(str(row["end"])))
+    for t, row in document["audio_tracks"].items():
+        a = starts[row["anchor_clip_id"]] + Fraction(str(row["offset"]))
+        laid["音轨", t] = (a, a + Fraction(str(row["end"])) - Fraction(str(row["start"])))
+    for t, row in document.get("visual_layers", {}).items():
+        a = starts[row["anchor_clip_id"]] + row["offset_frames"] / fps
+        laid["叠加画面", t] = (a, a + row["duration_frames"] / fps)
+    return {k: v for k, v in starts.items() if k is not None}, laid, at / fps
+
+
+def _retimed(document, position, clip, speed):
+    """The note on what keeps its own time while the picture and speech under it change, or ``None``.
+
+    A caption, a track or a badge keeps its seconds when a clip gets another speed, and the clips after it move.
+    One that would then run past the end, or two captions that would meet, cannot be rendered; cutting them is
+    not what the words ask for, so that is a question.
+    """
+    after = dict(document, plan=dict(document["plan"]))
+    after["plan"]["clips"] = [dict(c, speed=speed) if c["id"] == clip["id"] else c for c in document["plan"]["clips"]]
+    (was, laid, _), (now, placed, end) = _placed(document), _placed(after)
+    cues = sorted((span, t) for (kind, t), span in placed.items() if kind == "字幕")
+    met = [f"字幕 {t} 和 {u}" for ((_, stop), t), ((start, _), u) in zip(cues, cues[1:], strict=False) if stop > start]
+    over = [f"{kind} {t}" for (kind, t), (_, stop) in placed.items() if stop > end + Fraction(1, 10**8)]
+    if met or over:
+        trouble = [f"{'、'.join(rows)} {what}" for rows, what in ((met, "会叠在一起"), (over, "会超出片尾")) if rows]
+        question = (
+            f"第 {position} 段变速后会变短，{'，'.join(trouble)}，现在还不能连它们一起调整。"
+            "要先改好它们的时间，还是换一种改法？"
+        )
+        raise CompileError("PLAN_RUNS_PAST_THE_END", question)
+    ends = dict(zip(now, [*list(now.values())[1:], end], strict=True))
+    loose = [
+        f"{kind} {t}"
+        for (kind, t), (start, stop) in placed.items()
+        if any(
+            start < ends[c] and stop > now[c] and (c == clip["id"] or start - now[c] != laid[kind, t][0] - was[c])
+            for c in now
+        )
+    ]
+    if not loose:
+        return None
+    why = "时间没有跟着变速调整，和画面、说话的对应位置可能会错开；要对齐的话需要单独改"
+    return {"field": "timing", "value": "、".join(loose), "why": why}
+
+
 def _fast_patch(b, spec, intent, work, frozen, thresholds):
     document, store = work["state"]["document"], work["store"]
     params = intent["params"]
@@ -868,6 +923,10 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
         change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
     if not change:
         raise CompileError("PLAN_PARAMS_UNSUPPORTED: " + ",".join(sorted(params)))
+    if "speed" in change and document.get("evidence_protection"):
+        question = "这个作品的画面和解说依据是逐条绑定的，变速后要重新核对依据，现在还不能自动做。要改成别的调整吗？"
+        raise CompileError("PLAN_EVIDENCE_REVIEW_REQUIRED", question)
+    timing = _retimed(document, position, clip, change["speed"]) if "speed" in change else None
     rt = b.bridge.rt
     writes = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
     writes["clip_ids" if track is None else "audio_ids"] = [clip["id"] if track is None else track]
@@ -904,14 +963,14 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     changed = ["patch"] if track is None else []
     _work_tail(b, store, spec, writes, frozen, thresholds, changed, intent["id"], audio_backend=after)
     if "gain_db" not in change:
-        return []
+        return [timing] if timing else []
     relative, level = "“降/提高 N dB”按当前增益的相对变化计算", "原话给的是目标值，直接设成这个增益"
     if applied:
         relative += f"；共 {float(params['gain_db']):+g} dB，其中 {float(applied):+g} dB 前面已经写入"
     notes = [{"field": "gain_db", "value": change["gain_db"], "why": level if "gain_to_db" in params else relative}]
     if track:
         notes.append({"field": "audio_track", "value": track, "why": "这一段里单独的音乐轨；片段自带的声音不变"})
-    return notes
+    return notes + ([timing] if timing else [])
 
 
 def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):

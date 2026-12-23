@@ -119,6 +119,70 @@ def test_authorized_audio_track_excludes_sound_but_still_compares_picture(two_cl
     assert check['sound'].startswith('not compared')
 
 
+def moved(case, name, *, gain=0, source='green'):
+    """Clip a is made shorter, so clip b comes a second earlier under a bed and a banner that keep their time."""
+    layer = {
+        'source': case['doc']['plan']['sources']['blue'],
+        'source_start_frame': 0,
+        'anchor_clip_id': None,
+        'offset_frames': 5,
+        'duration_frames': 30,
+        'rect': [0, 0, 32, 18],
+        'opacity': 1,
+        'z': 1,
+        'allow_upscale': False,
+        'input_color': 'bt709-sdr-limited',
+    }
+    bed = {'source': layer['source'], 'start': 0, 'end': 1.5, 'anchor_clip_id': None, 'offset': 0.5, 'gain_db': -6}
+    base = copy.deepcopy(case['doc'])
+    base.update(audio_tracks={'bed': bed}, visual_layers={'banner': layer})
+    candidate = copy.deepcopy(base)
+    candidate['plan']['clips'][0]['end'] = 1
+    candidate['plan']['clips'][1].update(gain_db=gain, source_id=source)
+    videos = []
+    for part, doc in (('base', base), ('candidate', candidate)):
+        (case['root'] / f'{name}-{part}').mkdir()
+        videos.append(render(doc, case['root'] / f'{name}-{part}', case['tools']))
+    inputs = {'base_document': base, 'candidate_document': candidate}
+    inputs.update(base_video=videos[0], candidate_video=videos[1])
+    folder = case['root'] / f'{name}-scans'
+    folder.mkdir()
+    rows = acceptance._a3_signatures(case['tools'], folder, inputs, {'clip_ids': ['a']}, THRESHOLDS)
+    return {c['id']: c for c in rows}['a3.frozen-signature:b']
+
+
+def test_a_bed_that_stays_in_place_over_a_clip_that_moved_is_no_change_of_the_clip(two_clip):
+    check = moved(two_clip, 'moved-same')
+    assert check['status'] == 'passed' and check['moved_over'] == ['banner', 'bed']
+    assert check['windows'] == 1 and check['sound_windows'] == 1  # what nothing moved over is still compared
+
+
+@pytest.mark.parametrize(
+    'change, seen',
+    [({'gain': 6}, 'max_rms_delta_db'), ({'source': 'blue'}, 'max_luma_delta')],
+)
+def test_a_change_of_the_clip_is_still_seen_where_nothing_moved_over_it(two_clip, change, seen):
+    check = moved(two_clip, 'moved-' + next(iter(change)), **change)
+    assert check['status'] == 'failed' and check[seen] > 3
+
+
+def test_a_frozen_clip_of_another_length_fails(two_clip):
+    candidate = copy.deepcopy(two_clip['doc'])
+    candidate['plan']['clips'][1]['end'] = 1
+    check = signature(two_clip, candidate, 'shorter', {'clip_ids': ['a']})['a3.frozen-signature:b']
+    assert check['status'] == 'failed' and check['reason'] == 'frozen clip changed length'
+
+
+def test_a_layer_or_grade_listed_for_review_may_still_not_change():
+    diff = {'changed_clip_ids': ['b'], 'captions': [], 'audio_tracks': []}
+    within, _ = acceptance._a3_diff({**diff, 'visual_layers': [], 'color_grades': []}, {'clip_ids': ['b']}, None)
+    assert within['status'] == 'passed'
+    within, _ = acceptance._a3_diff(
+        {**diff, 'visual_layers': ['badge'], 'color_grades': ['warm']}, {'clip_ids': ['b']}, None
+    )
+    assert within['status'] == 'failed' and within['outside'] == {'visual_ids': ['badge'], 'grade_ids': ['warm']}
+
+
 def test_sources_and_diff_checks(tmp_path):
     source = tmp_path / 'source.bin'
     source.write_bytes(b'original')

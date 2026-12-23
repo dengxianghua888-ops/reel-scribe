@@ -198,6 +198,79 @@ def validate_document(doc, tools):
     return norm, cues, tracks
 
 
+def review_needed(base, candidate, before, after, tools):
+    """``{scope field: ids}`` of what lies over source material that a change replaces, moves or retimes.
+
+    ``before`` and ``after`` are the ``validate_document`` results of the two documents. A revision has to
+    declare these captions, tracks, layers and grades for review even when they stay as they are; whoever
+    writes a scope asks here, so that it holds what ``revision_diff`` requires.
+    """
+    from overlay_ops import work_layers
+    from work_color import affected_grades
+
+    (old, old_cues, old_tracks), (new, new_cues, new_tracks) = before, after
+
+    # Check the whole covered source interval, including captions/VO spanning multiple clips.
+    # An unchanged anchor cannot prove that the later part of a sentence still matches picture.
+    def coverage(norm, a, b):
+        parts = []
+        for c in norm['clips']:
+            left = max(a, c['output_start'])
+            right = min(b, c['output_end'])
+            if left >= right:
+                continue
+            speed = float(Fraction(c['speed']))
+            parts.append(
+                (
+                    c['source_id'],
+                    norm['sources'][c['source_id']]['sha256'],
+                    round(c['start'] + (left - c['output_start']) * speed, 8),
+                    round(min(c['effective_source_end'], c['start'] + (right - c['output_start']) * speed), 8),
+                )
+            )
+        return parts
+
+    old_cue_map = {c['id']: c for c in old_cues}
+    new_cue_map = {c['id']: c for c in new_cues}
+    affected_captions = [
+        cid
+        for cid, c in new_cue_map.items()
+        if cid in old_cue_map
+        and coverage(old, old_cue_map[cid]['start'], old_cue_map[cid]['end']) != coverage(new, c['start'], c['end'])
+    ]
+    old_audio_map = dict(zip(base['audio_tracks'], old_tracks, strict=True))
+    new_audio_map = dict(zip(candidate['audio_tracks'], new_tracks, strict=True))
+    affected_audio = [
+        aid
+        for aid, a in new_audio_map.items()
+        if aid in old_audio_map
+        and coverage(
+            old,
+            old_audio_map[aid]['output_start'],
+            old_audio_map[aid]['output_start'] + old_audio_map[aid]['end'] - old_audio_map[aid]['start'],
+        )
+        != coverage(new, a['output_start'], a['output_start'] + a['end'] - a['start'])
+    ]
+    old_visual = {x['id']: x for x in work_layers(base, old, tools)}
+    new_visual = {x['id']: x for x in work_layers(candidate, new, tools)}
+
+    def visual_coverage(norm, layer):
+        fps = float(Fraction(norm['fps']))
+        return coverage(norm, layer['start_frame'] / fps, layer['end_frame'] / fps)
+
+    affected_visual = [
+        lid
+        for lid in old_visual.keys() & new_visual.keys()
+        if visual_coverage(old, old_visual[lid]) != visual_coverage(new, new_visual[lid])
+    ]
+    return {
+        'caption_ids': affected_captions,
+        'audio_ids': affected_audio,
+        'visual_ids': sorted(affected_visual),
+        'grade_ids': affected_grades(base, candidate, old, new),
+    }
+
+
 def revision_diff(base, candidate, scope, tools):
     fields = [
         'clip_ids',
@@ -307,64 +380,14 @@ def revision_diff(base, candidate, scope, tools):
         'FROZEN_CLIP_SOURCE_CHANGED',
     )
 
-    # Check the whole covered source interval, including captions/VO spanning multiple clips.
-    # An unchanged anchor cannot prove that the later part of a sentence still matches picture.
-    def coverage(norm, a, b):
-        parts = []
-        for c in norm['clips']:
-            left = max(a, c['output_start'])
-            right = min(b, c['output_end'])
-            if left >= right:
-                continue
-            speed = float(Fraction(c['speed']))
-            parts.append(
-                (
-                    c['source_id'],
-                    norm['sources'][c['source_id']]['sha256'],
-                    round(c['start'] + (left - c['output_start']) * speed, 8),
-                    round(min(c['effective_source_end'], c['start'] + (right - c['output_start']) * speed), 8),
-                )
-            )
-        return parts
-
-    old_cue_map = {c['id']: c for c in old_cues}
-    new_cue_map = {c['id']: c for c in new_cues}
-    affected_captions = [
-        cid
-        for cid, c in new_cue_map.items()
-        if cid in old_cue_map
-        and coverage(old, old_cue_map[cid]['start'], old_cue_map[cid]['end']) != coverage(new, c['start'], c['end'])
-    ]
-    old_audio_map = dict(zip(base['audio_tracks'], old_tracks, strict=True))
-    new_audio_map = dict(zip(candidate['audio_tracks'], new_tracks, strict=True))
-    affected_audio = [
-        aid
-        for aid, a in new_audio_map.items()
-        if aid in old_audio_map
-        and coverage(
-            old,
-            old_audio_map[aid]['output_start'],
-            old_audio_map[aid]['output_start'] + old_audio_map[aid]['end'] - old_audio_map[aid]['start'],
-        )
-        != coverage(new, a['output_start'], a['output_start'] + a['end'] - a['start'])
-    ]
-    require(set(affected_captions) <= set(scope['caption_ids']), 'CAPTION_REVIEW_SCOPE_REQUIRED')
-    require(set(affected_audio) <= set(scope['audio_ids']), 'AUDIO_REVIEW_SCOPE_REQUIRED')
+    needed = review_needed(base, candidate, (old, old_cues, old_tracks), (new, new_cues, new_tracks), tools)
+    require(set(needed['caption_ids']) <= set(scope['caption_ids']), 'CAPTION_REVIEW_SCOPE_REQUIRED')
+    require(set(needed['audio_ids']) <= set(scope['audio_ids']), 'AUDIO_REVIEW_SCOPE_REQUIRED')
     from overlay_ops import work_layers
 
     old_visual = {x['id']: x for x in work_layers(base, old, tools)}
     new_visual = {x['id']: x for x in work_layers(candidate, new, tools)}
-
-    def visual_coverage(norm, layer):
-        fps = float(Fraction(norm['fps']))
-        return coverage(norm, layer['start_frame'] / fps, layer['end_frame'] / fps)
-
-    affected_visual = [
-        lid
-        for lid in old_visual.keys() & new_visual.keys()
-        if visual_coverage(old, old_visual[lid]) != visual_coverage(new, new_visual[lid])
-    ]
-    require(set(affected_visual) <= set(scope['visual_ids']), 'VISUAL_REVIEW_SCOPE_REQUIRED')
+    require(set(needed['visual_ids']) <= set(scope['visual_ids']), 'VISUAL_REVIEW_SCOPE_REQUIRED')
     geometry = [
         k
         for k in ['fps', 'width', 'height', 'fit', 'allow_source_reuse']
@@ -418,10 +441,10 @@ def revision_diff(base, candidate, scope, tools):
         document_sha256=fingerprint(candidate),
         caption_mapping_changed=old_cues != new_cues,
         audio_mapping_changed=old_tracks != new_tracks,
-        caption_revalidation_declared=affected_captions,
-        audio_revalidation_declared=affected_audio,
+        caption_revalidation_declared=needed['caption_ids'],
+        audio_revalidation_declared=needed['audio_ids'],
         visual_mapping_changed=old_visual != new_visual,
-        visual_revalidation_declared=sorted(affected_visual),
+        visual_revalidation_declared=needed['visual_ids'],
         speed_changed_clip_ids=speed_changed,
         evidence_mapping_changed=mapping_changed or bool(speed_changed and old_protection is not None),
         evidence_mapping_revalidation_declared=scope['evidence_mapping'],

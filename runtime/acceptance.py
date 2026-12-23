@@ -243,6 +243,10 @@ def _a3_diff(diff, writes, frozen):
         'caption_ids': set(diff['captions']),
         'audio_ids': set(diff['audio_tracks']),
     }
+    # The scope lists layers and grades over a changed clip for review; no plan step is allowed to edit them.
+    for key, rows in (('visual_ids', diff.get('visual_layers')), ('grade_ids', diff.get('color_grades'))):
+        if rows:
+            changed[key] = set(rows)
     outside = {k: sorted(v - set(writes.get(k, ()))) for k, v in changed.items() if v - set(writes.get(k, ()))}
     hit = {
         k: sorted(v & set((frozen or {}).get(k, ()))) for k, v in changed.items() if v & set((frozen or {}).get(k, ()))
@@ -258,7 +262,43 @@ def _a3_diff(diff, writes, frozen):
     ]
 
 
-def _windows(norm, clip_id, document, excluded_captions, margin):
+def _laid_over(norm, clip_id, document, field):
+    """``{id: (start, end)}`` in seconds from the start of a clip, of the captions, tracks or layers over it."""
+    fps, clips = Fraction(norm['fps']), {c['id']: c for c in norm['clips']}
+    first, last = (Fraction(clips[clip_id][k]) / fps for k in ('output_start_frame', 'output_end_frame'))
+    found = {}
+    for key, row in (document.get(field) or {}).items():
+        anchor = row['clip_id'] if field == 'captions' else row['anchor_clip_id']
+        a = Fraction(clips[anchor]['output_start_frame'] if anchor is not None else 0)
+        if field == 'visual_layers':
+            a, length = (a + row['offset_frames']) / fps, row['duration_frames'] / fps
+        elif field == 'captions':
+            a, length = a / fps + Fraction(str(row['start'])), Fraction(str(row['end'])) - Fraction(str(row['start']))
+        else:
+            a, length = a / fps + Fraction(str(row['offset'])), Fraction(str(row['end'])) - Fraction(str(row['start']))
+        if a < last and a + length > first:
+            found[key] = (a - first, a - first + length)
+    return found
+
+
+def _moved_over(before, after, clip_id, fields):
+    """What lies over another part of a frozen clip than before, because an authorized change moved the clip.
+
+    A music bed or a badge can be fixed in the time of the whole piece, and a caption can reach over the next
+    clip; then the clip is the same and the mix or the composite is not. ``before`` and ``after`` are
+    ``(normalized plan, document)``. Returns ``(ids, [(start, end)])``, the times from the start of the clip.
+    """
+    ids, spans = [], []
+    for field in fields:
+        left, right = (_laid_over(norm, clip_id, document, field) for norm, document in (before, after))
+        for key in sorted(left.keys() | right.keys()):
+            if left.get(key) != right.get(key):
+                ids.append(key)
+                spans += [side[key] for side in (left, right) if key in side]
+    return ids, spans
+
+
+def _windows(norm, clip_id, document, excluded_captions, margin, excluded=()):
     clip = next(c for c in norm['clips'] if c['id'] == clip_id)
     fps = Fraction(norm['fps'])
     start, end = Fraction(clip['output_start_frame']) / fps + margin, Fraction(clip['output_end_frame']) / fps - margin
@@ -271,6 +311,8 @@ def _windows(norm, clip_id, document, excluded_captions, margin):
         a = Fraction(anchor['output_start_frame']) / fps + Fraction(str(cue['start']))
         b = Fraction(anchor['output_start_frame']) / fps + Fraction(str(cue['end']))
         cut.append((a - margin, b + margin))
+    first = Fraction(clip['output_start_frame']) / fps
+    cut += [(first + a - margin, first + b + margin) for a, b in excluded]
     pieces = [(start, end)]
     for a, b in cut:
         pieces = [p for x, y in pieces for p in ((x, min(y, a)), (max(x, b), y)) if p[1] - p[0] > 0]
@@ -293,6 +335,26 @@ def _scan(tools, folder, name, video, start, end):
     return receipt['result']
 
 
+def _picture_change(x, y):
+    """The largest difference of mean luma between matching frames of two scans."""
+    fx, fy = x['video']['frames'], y['video']['frames']
+    if abs(len(fx) - len(fy)) > 1:
+        return float('inf')
+    return max((abs(p['mean_luma'] - q['mean_luma']) for p, q in zip(fx, fy, strict=False)), default=0.0)
+
+
+def _sound_change(x, y, floor):
+    """The largest difference of level between matching 0.1 second windows of two scans."""
+    worst = 0.0
+    if not (x.get('audio') and y.get('audio')):
+        return worst
+    for p, q in zip(x['audio']['windows'], y['audio']['windows'], strict=False):
+        if p['samples'] == q['samples']:
+            a, b = (max(floor, row['rms_dbfs'] if row['rms_dbfs'] is not None else floor) for row in (p, q))
+            worst = max(worst, abs(a - b))
+    return worst
+
+
 def _a3_signatures(tools, folder, inputs, writes, thresholds):
     base_doc, cand_doc = inputs['base_document'], inputs['candidate_document']
     base = rt.normalize_plan(copy.deepcopy(base_doc['plan']), tools)
@@ -308,46 +370,56 @@ def _a3_signatures(tools, folder, inputs, writes, thresholds):
     margin = Fraction(str(thresholds['edge_margin_seconds']))
     checks, n = [], 0
     for clip_id in frozen:
-        left = _windows(base, clip_id, base_doc, edited, margin)
-        right = _windows(cand, clip_id, cand_doc, edited, margin)
-        if len(left) != len(right) or any(
-            abs((b - a) - (d - c)) > Fraction(1, 1000) for (a, b), (c, d) in zip(left, right, strict=True)
-        ):
+        before, after = (base, base_doc), (cand, cand_doc)
+        a, b = (next(c['frames'] for c in norm['clips'] if c['id'] == clip_id) for norm in (base, cand))
+        if a != b:
             checks.append(_check('a3.frozen-signature:' + clip_id, 'failed', reason='frozen clip changed length'))
             continue
+        seen, unseen = _moved_over(before, after, clip_id, ('visual_layers', 'captions'))
+        heard, unheard = _moved_over(before, after, clip_id, ('audio_tracks',))
+        # one pass while picture and sound are compared over the same time, one for each when something moved
+        passes = [('picture', unseen), ('sound', unheard)] if seen or heard else [('picture and sound', ())]
         worst_luma = worst_rms = 0.0
-        compared = 0
-        for (a, b), (c, d) in zip(left, right, strict=True):
-            n += 1
-            x = _scan(tools, folder, f'scan-{n:02d}-base', inputs['base_video'], a, b)
-            y = _scan(tools, folder, f'scan-{n:02d}-candidate', inputs['candidate_video'], c, d)
-            fx, fy = x['video']['frames'], y['video']['frames']
-            if abs(len(fx) - len(fy)) > 1:
-                worst_luma = float('inf')
-            for p, q in zip(fx, fy, strict=False):
-                worst_luma = max(worst_luma, abs(p['mean_luma'] - q['mean_luma']))
-            wx, wy = (
-                (x['audio']['windows'], y['audio']['windows'])
-                if compare_audio and x.get('audio') and y.get('audio')
-                else ([], [])
-            )
-            for p, q in zip(wx, wy, strict=False):
-                if p['samples'] != q['samples']:
-                    continue
-                lo = thresholds['rms_floor_db']
-                a_db = max(lo, p['rms_dbfs'] if p['rms_dbfs'] is not None else lo)
-                b_db = max(lo, q['rms_dbfs'] if q['rms_dbfs'] is not None else lo)
-                worst_rms = max(worst_rms, abs(a_db - b_db))
-            compared += 1
+        compared = {'picture': 0, 'sound': 0}
+        for what, excluded in passes:
+            if what == 'sound' and not compare_audio:
+                continue
+            left = _windows(base, clip_id, base_doc, edited, margin, excluded)
+            right = _windows(cand, clip_id, cand_doc, edited, margin, excluded)
+            if len(left) != len(right) or any(
+                abs((b - a) - (d - c)) > Fraction(1, 1000) for (a, b), (c, d) in zip(left, right, strict=True)
+            ):
+                compared = None
+                break
+            for (a, b), (c, d) in zip(left, right, strict=True):
+                n += 1
+                x = _scan(tools, folder, f'scan-{n:02d}-base', inputs['base_video'], a, b)
+                y = _scan(tools, folder, f'scan-{n:02d}-candidate', inputs['candidate_video'], c, d)
+                if 'picture' in what:
+                    worst_luma = max(worst_luma, _picture_change(x, y))
+                    compared['picture'] += 1
+                if 'sound' in what and compare_audio:
+                    worst_rms = max(worst_rms, _sound_change(x, y, thresholds['rms_floor_db']))
+                    compared['sound'] += 1
+        if compared is None:
+            checks.append(_check('a3.frozen-signature:' + clip_id, 'failed', reason='frozen clip changed length'))
+            continue
         ok = worst_luma <= thresholds['frozen_luma_tolerance'] and worst_rms <= thresholds['frozen_rms_tolerance_db']
+        sound = 'compared' if compare_audio else 'not compared: an authorized audio track spans this clip'
+        moved = {}
+        if seen or heard:
+            moved = {'moved_over': seen + heard, 'sound_windows': compared['sound']}
+            if compare_audio and heard:
+                sound = 'compared only where no track plays over another part of this clip than before'
         checks.append(
             _check(
                 'a3.frozen-signature:' + clip_id,
-                'passed' if ok else 'failed',
-                windows=compared,
+                'failed' if not ok else 'passed' if any(compared.values()) or not moved else 'not_applicable',
+                windows=compared['picture'],
                 max_luma_delta=round(worst_luma, 4),
                 max_rms_delta_db=round(worst_rms, 4) if compare_audio else None,
-                sound='compared' if compare_audio else 'not compared: an authorized audio track spans this clip',
+                sound=sound,
+                **moved,
             )
         )
     if not frozen:

@@ -173,35 +173,35 @@ def _source_snapshot(node, inputs):
 
 
 def _review_scope(base, candidate, touched_clips, tools):
-    """Captions and tracks that play over a touched clip, in the base or the candidate.
+    """``{scope field: ids}`` of the captions, tracks, layers and grades over what a change to clips affects.
 
-    The runtime requires every caption and track whose source coverage a change affects to be in the
-    revision scope for review (CAPTION/AUDIO_REVIEW_SCOPE_REQUIRED). Overlap with a touched clip is a
-    superset of that; scope only allows review, and A3 still checks what actually changed.
+    The runtime refuses a revision whose scope leaves one of them out (``*_REVIEW_SCOPE_REQUIRED``). The scope
+    only allows review: they stay as they are, and A3 checks what actually changed.
     """
     import work_ops
 
-    cues_hit, tracks_hit = set(), set()
     if not touched_clips:
-        return cues_hit, tracks_hit
-    for doc in (base, candidate):
-        norm, cues, tracks = work_ops.validate_document(copy.deepcopy(doc), tools)
-        spans = [
-            (c['output_start'], c['output_start'] + c['frames'] / float(Fraction(norm['fps'])))
-            for c in norm['clips']
-            if c['id'] in touched_clips
-        ]
+        return {}
+    before, after = (work_ops.validate_document(copy.deepcopy(doc), tools) for doc in (base, candidate))
+    return work_ops.review_needed(base, candidate, before, after, tools)
 
-        def over(a, b, spans=spans):
-            return any(a < y - 1e-9 and x < b - 1e-9 for x, y in spans)
 
-        cues_hit |= {c['id'] for c in cues if over(c['start'], c['end'])}
-        tracks_hit |= {
-            aid
-            for aid, t in zip(doc['audio_tracks'], tracks, strict=True)
-            if over(t['output_start'], t['output_start'] + t['end'] - t['start'])
-        }
-    return cues_hit, tracks_hit
+def _declare_colour(doc, touched_clips, tools):
+    """Declare the colour space of new footage under a grade when its own tags prove it; whether any was.
+
+    Footage without complete tags stays undeclared, and the runtime then says that a declaration is needed.
+    """
+    import work_color
+
+    inputs = (doc.get('color') or {}).get('inputs')
+    new = {c['source_id'] for c in doc['plan']['clips'] if c['id'] in touched_clips} if inputs else set()
+    found = {}
+    for sid in sorted(new - set(inputs or ())):
+        found[sid] = work_color.verified_input(sid, tools.probe(doc['plan']['sources'][sid]['path']))
+    proved = {sid: row for sid, row in found.items() if row}
+    if proved:
+        inputs.update(proved)
+    return bool(proved)
 
 
 def _material_source_id(name, source, sources):
@@ -292,15 +292,18 @@ def _edit_propose(node, inputs, writes, tools):
         outside = sorted(ids - set(writes.get(key, [])))
         if outside:
             raise NodeFailed(f'EDIT_OUTSIDE_AUTHORIZED_TARGETS: {key} {outside}')
-    # Captions and tracks over a changed clip need review scope; they stay unchanged unless edited.
-    anchored_captions, anchored_audio = _review_scope(inputs['document'], doc, touched['clip_ids'], tools)
+    declared = _declare_colour(doc, touched['clip_ids'], tools)
+    review = _review_scope(inputs['document'], doc, touched['clip_ids'], tools)
     others = [c['id'] for c in doc['plan']['clips'] if c['id'] not in writes['clip_ids']]
     fixed = params.get('freeze') == 'others'
     scope = {
         'clip_ids': list(writes['clip_ids']),
         'source_ids': sorted(new_sources),
-        'caption_ids': sorted(set(writes['caption_ids']) | anchored_captions),
-        'audio_ids': sorted(set(writes['audio_ids']) | anchored_audio),
+        'caption_ids': sorted({*writes['caption_ids'], *review.get('caption_ids', ())}),
+        'audio_ids': sorted({*writes['audio_ids'], *review.get('audio_ids', ())}),
+        'visual_ids': review.get('visual_ids', []),
+        'grade_ids': review.get('grade_ids', []),
+        'color_inputs': declared,
         'style_keys': [],
         'note_keys': [],
         'output_fields': [],

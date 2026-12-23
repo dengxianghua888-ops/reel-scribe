@@ -11,7 +11,7 @@ after that gate, still before audio mix, visual layers and captions.
 """
 
 from fractions import Fraction
-from contract_core import exact_keys, require
+from contract_core import ContractError, exact_keys, require
 
 SCHEMA = 'work-color/1'
 SPACES = ('bt709-sdr', 'srgb-sdr')
@@ -58,6 +58,19 @@ def _check_input(sid, declared, media):
         require(observed in unknown or observed == value, 'WORK_COLOR_METADATA_CONFLICT: %s.%s' % (sid, key))
         if declared['basis'] == 'verified-metadata':
             require(observed == value, 'WORK_COLOR_METADATA_REQUIRED: %s.%s' % (sid, key))
+
+
+def verified_input(sid, media):
+    """The declaration the file's own colour tags prove, or ``None``: nothing is declared on a guess."""
+    for space in SPACES:
+        for name in ('limited', 'full'):
+            declared = {'space': space, 'range': name, 'basis': 'verified-metadata'}
+            try:
+                _check_input(sid, declared, media)
+            except ContractError:
+                continue
+            return declared
+    return None
 
 
 def frame_ranges(norm, clip_ids):
@@ -284,6 +297,18 @@ def check_request(doc, norm, reference, candidate, space):
     return request
 
 
+def affected_grades(base, candidate, old_norm, new_norm):
+    """Grades that stay as they are over a picture that does not: new material under them needs review."""
+    old, new = ((d.get('color') or {}).get('grades', {}) for d in (base, candidate))
+    return sorted(
+        g
+        for g in set(old) & set(new)
+        if old[g] == new[g]
+        and coverage(old_norm, set(target_clips(old[g], old_norm)))
+        != coverage(new_norm, set(target_clips(new[g], new_norm)))
+    )
+
+
 def revision_changes(base, candidate, scope, old_norm, new_norm):
     """Scope checks for color edits and for picture changes under existing grades."""
     old, new = base.get('color'), candidate.get('color')
@@ -302,14 +327,7 @@ def revision_changes(base, candidate, scope, old_norm, new_norm):
     kept_new = [g for g in new_order if g in old_order]
     reordered = sorted(g for i, g in enumerate(kept_new) if kept_old[i] != g)
     require(set(reordered) <= set(scope['grade_ids']), 'OUTSIDE_SCOPE: color.order')
-    # A grade that did not change still needs review when the picture it covers is new material.
-    affected = sorted(
-        g
-        for g in set(old_grades) & set(new_grades)
-        if g not in changed
-        and coverage(old_norm, set(target_clips(old_grades[g], old_norm)))
-        != coverage(new_norm, set(target_clips(new_grades[g], new_norm)))
-    )
+    affected = affected_grades(base, candidate, old_norm, new_norm)
     require(set(affected) <= set(scope['grade_ids']), 'COLOR_REVIEW_SCOPE_REQUIRED')
     checks = [{k: (c or {}).get(k) for k in ('protections', 'limits')} for c in (old, new)]
     checks_changed = checks[0] != checks[1]

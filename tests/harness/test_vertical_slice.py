@@ -512,12 +512,60 @@ def test_an_edit_that_changes_what_is_kept_is_refused(keep, change, refused):
     inputs = {"document": document(), "edits": {"edits": [{"clip_id": "b", "set": change}]}}
     writes = {"clip_ids": ["b"], "caption_ids": ["cap-b"], "audio_ids": ["music"]}
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(plan_executor, "_review_scope", lambda *_: (set(), set()))
+        patch.setattr(plan_executor, "_review_scope", lambda *_: {})
         if refused:
             with pytest.raises(plan_executor.NodeFailed, match="EDIT_CHANGES_KEPT"):
                 plan_executor._edit_propose(node, inputs, writes, None)
         else:
             assert plan_executor._edit_propose(node, inputs, writes, None)["touched"]["clip_ids"] == ["b"]
+
+
+def compiled(said, w):
+    w["state"]["document_sha256"] = bridge.rt.fingerprint(w["state"]["document"])
+    return plan_compile.compile_plan(spec_for(said), trace_id="t", work=w)
+
+
+def timing(plan):
+    return [note["value"] for note in plan["assumptions"] if note["field"] == "timing"]
+
+
+def test_a_new_speed_says_what_keeps_its_own_time():
+    w = sounding(bed=("a", 0, 5), voice_c=("c", 0, 1))
+    assert timing(compiled("第一段改成0.8倍速", w)) == ["字幕 cap-a、音轨 bed"]  # what is fixed to c moves with c
+    assert timing(compiled("第三段改成0.8倍速", w)) == ["字幕 cap-c、音轨 bed、音轨 voice-c"]
+    assert timing(compiled("第一段降3dB", w)) == []
+    w = sounding()
+    w["state"]["document"]["captions"] = {}
+    assert timing(compiled("第一段改成1.5倍速", w)) == []
+
+
+@pytest.mark.parametrize(
+    "said, captions, tracks, trouble",
+    [
+        ("第一段改成1.5倍速", {}, {"bed": (None, 0, 6)}, "音轨 bed 会超出片尾"),
+        ("第三段改成2倍速", {"cap-c": ("c", 0.3, 1.6)}, {}, "字幕 cap-c 会超出片尾"),
+        ("第二段改成2倍速", {"cap-b": ("b", 0.3, 1.6), "cap-c": ("c", 0.3, 1)}, {}, "字幕 cap-b 和 cap-c 会叠在一起"),
+    ],
+)
+def test_a_speed_that_leaves_no_room_for_what_lies_over_it_is_asked_about(said, captions, tracks, trouble):
+    w = sounding(**tracks)
+    w["state"]["document"]["captions"] = {
+        k: {"clip_id": clip, "start": a, "end": b, "text": "x"} for k, (clip, a, b) in captions.items()
+    }
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled(said, w)
+    assert asked.value.code == "PLAN_RUNS_PAST_THE_END" and trouble in asked.value.question
+    slower = said.replace("1.5倍速", "0.8倍速").replace("2倍速", "0.8倍速")
+    assert compiled(slower, w)["nodes"]  # with room for all of it the change is made
+
+
+def test_a_speed_under_protected_evidence_is_asked_about():
+    w = work()
+    w["state"]["document"]["evidence_protection"] = {"schema": "work-evidence-protection/1"}
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled("第一段改成1.5倍速", w)
+    assert asked.value.code == "PLAN_EVIDENCE_REVIEW_REQUIRED"
+    assert compiled("第一段降3dB", w)["nodes"]
 
 
 def test_the_recorded_sound_of_a_segment_is_the_clip_itself():
@@ -702,6 +750,55 @@ def test_local_revision_attempts_replay_identically(fixture, tmp_path):
         tools, first["pictures"]["render_base.video"], first["pictures"]["render_head.video"]
     )
     assert not edited["identical"] and not edited["within_tolerance"]  # clip b really changed picture
+
+
+@pytest.fixture(scope="module")
+def layered(fixture, tmp_path_factory):
+    """The fixture's Work with a badge on clip b, a banner in the time of the whole piece and a grade on b."""
+    folder, tools, rt = tmp_path_factory.mktemp("layered"), runtime_bridge.tools(), bridge.rt
+    read = {"operation": "work-version", "action": "read", "store": fixture["work"]["template"]}
+    doc = rt.run(read, folder / "read", tools)["result"]["document"]
+    layer = {
+        "source": fixture["media"]["clip.mkv"],
+        "source_start_frame": 0,
+        "anchor_clip_id": "b",
+        "offset_frames": 5,
+        "duration_frames": 20,
+        "rect": [0, 0, 32, 18],
+        "opacity": 1,
+        "z": 1,
+        "allow_upscale": False,
+        "input_color": "bt709-sdr-limited",
+    }
+    banner = {"anchor_clip_id": None, "offset_frames": 70, "duration_frames": 40, "rect": [64, 0, 32, 18], "z": 2}
+    doc["visual_layers"] = {"badge": layer, "banner": {**layer, **banner}}
+    grade = {"interpretation": "bt709-sdr-display", "lut_size": 17, "ops": [{"type": "exposure", "stops": 0.1}]}
+    doc["color"] = {
+        "schema": "work-color/1",
+        "inputs": {"b": {"space": "bt709-sdr", "range": "limited", "basis": "caller-declared"}},
+        "grades": {"warm": {**grade, "targets": ["b"]}},
+        "order": ["warm"],
+    }
+    init = {"operation": "work-version", "action": "init", "store": str(folder / "work.sqlite"), "work_id": "layered"}
+    made = rt.run({**init, "document": doc, "message": "m", "author": "agent"}, folder / "init", tools)
+    assert made["status"] == "SUCCEEDED", made.get("error")
+    state = {k: made["result"][k] for k in ("version", "document_sha256")}
+    return {**fixture, "work": {"template": init["store"], **state}}
+
+
+@needs_media
+@needs_analysis
+@pytest.mark.parametrize("task_id", ["F09", "L01"])
+def test_a_work_with_layers_and_a_grade_can_be_revised_under_them(layered, tmp_path, task_id):
+    """A new speed and new footage under a badge, a banner and a grade: made, checked and committed."""
+    attempt = vertical.run_attempt(task(task_id), layered, tmp_path / "a", runtime_bridge.tools(), trace_id="t-over")
+    assert attempt["passed"] and attempt["status"] == "PROGRAM_ACCEPTANCE_PASSED", attempt
+    gates = json.loads((tmp_path / "a" / "acceptance-report.json").read_text(encoding="utf-8"))["gates"]
+    rows = {c["id"]: c for c in gates["A3"]["checks"]}
+    compared = [r for k, r in rows.items() if k.startswith("a3.frozen-signature:")]
+    assert len(compared) == 2 and all(r["status"] == "passed" and r["windows"] for r in compared)
+    if task_id == "F09":  # the banner and the music keep their time, so they meet other footage
+        assert set(rows["a3.frozen-signature:b"]["moved_over"]) == {"banner", "music"}
 
 
 @needs_media
