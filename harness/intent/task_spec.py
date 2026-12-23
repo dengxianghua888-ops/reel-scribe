@@ -37,7 +37,14 @@ QUESTIONS = {
     ),
     "materials": ("请提供要处理的素材（视频、音频、图片或文稿）。", []),
     "target": ("你说的是哪一段？可以说“第几段”，或者给出时间点。", []),
-    "previous-version": ("要在哪一版的基础上改？", [{"label": "最新一版"}, {"label": "指定版本"}]),
+    # there is no Work to look a version up in yet, so either answer leads to asking for it ("then")
+    "previous-version": (
+        "要在哪一版的基础上改？",
+        [
+            {"label": "最新一版", "then": "请打开或提供那一版作品，我在它上面接着改。"},
+            {"label": "指定版本", "then": "是第几版？请打开或提供那一版作品。"},
+        ],
+    ),
     "change": ("这一步按你说的不做。那要做什么改动？", []),
     "scenario": ("想做成哪一类视频？", []),
 }

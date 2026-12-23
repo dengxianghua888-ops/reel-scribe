@@ -16,7 +16,7 @@ import pytest
 
 from harness import runtime_bridge
 from harness.evals import vertical, vertical_fixtures
-from harness.intent import material_files, task_spec
+from harness.intent import material_files, session, task_spec
 from harness.plan import compile as plan_compile
 
 bridge = runtime_bridge.load()
@@ -214,6 +214,71 @@ def test_a_sound_that_cannot_be_changed_alone_is_asked_about(said, tracks, code)
     with pytest.raises(plan_compile.CompileError) as info:
         plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding(**tracks))
     assert info.value.code == code and info.value.question
+
+
+D = dict(material("D.mkv"), signals={})
+
+
+@pytest.mark.parametrize(
+    "said, tracks, kept",
+    [
+        ("第二段换成D素材的开头，原声别动", {"music": ("a", 0, 5)}, ["sound"]),
+        ("第二段换成D素材的开头，声音别动", {}, ["sound"]),
+        ("第二段换成D素材的开头，人声别动", {}, ["sound"]),
+        ("第二段换成D素材的开头，除了画面以外都别动", {}, ["sound"]),
+        ("第二段换成D素材的开头，原声别动", {"narration": ("a", 0, 6)}, ["sound"]),
+        ("第二段换成D素材的开头，人声别动", {"narration": ("a", 0, 6)}, []),  # the voice is a track of its own
+        ("第二段换成D素材的开头，音乐别动", {"music": ("a", 0, 5)}, []),
+    ],
+)
+def test_new_footage_never_takes_away_a_sound_the_words_keep(said, tracks, kept):
+    spec = spec_for(said)
+    spec = task_spec.reshape(
+        spec,
+        intents=[session.Session._scenario_row("raven-local-revision", "test")],
+        scenario="raven-local-revision",
+        resolved_by="session",
+        work_exists=True,
+    )
+    w = sounding(**tracks)
+    if kept:
+        with pytest.raises(plan_compile.CompileError) as info:
+            plan_compile.compile_plan(spec, trace_id="t", work=w, materials=[D])
+        assert info.value.code == "PLAN_CONTRADICTS_FREEZE" and "声音" in info.value.question
+    else:
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=w, materials=[D])
+        assert bridge.plan_check.check(plan) == []
+        assert plan["frozen_targets"]["audio_ids"] == sorted(tracks)
+    # words the compiler cannot read as a replacement still reach the check on the edit itself
+    vague = plan_compile.compile_plan(dict(spec, query="第二段处理一下"), trace_id="t", work=w, materials=[D])
+    propose = next(n for n in vague["nodes"] if n["id"] == "propose")
+    assert propose["params"].get("keep", []) == kept
+
+
+@pytest.mark.parametrize(
+    "keep, change, refused",
+    [
+        ("sound", {"source": "D.mkv", "start": 0, "end": 2}, True),
+        ("sound", {"gain_db": -3}, True),
+        ("picture", {"source": "D.mkv", "start": 0, "end": 2}, True),
+        ("picture", {"gain_db": -3}, False),
+        ("recording", {"start": 0.0, "end": 1}, True),
+        ("recording", {"gain_db": -3}, False),
+    ],
+)
+def test_an_edit_that_changes_what_is_kept_is_refused(keep, change, refused):
+    import plan_executor
+
+    node = {"params": {"freeze": None, "keep": [keep], "materials": {"D.mkv": D["ref"]}}}
+    inputs = {"document": document(), "edits": {"edits": [{"clip_id": "b", "set": change}]}}
+    writes = {"clip_ids": ["b"], "caption_ids": ["cap-b"], "audio_ids": ["music"]}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(plan_executor, "_review_scope", lambda *_: (set(), set()))
+        if refused:
+            with pytest.raises(plan_executor.NodeFailed, match="EDIT_CHANGES_KEPT"):
+                plan_executor._edit_propose(node, inputs, writes, None)
+        else:
+            assert plan_executor._edit_propose(node, inputs, writes, None)["touched"]["clip_ids"] == ["b"]
 
 
 def test_the_recorded_sound_of_a_segment_is_the_clip_itself():

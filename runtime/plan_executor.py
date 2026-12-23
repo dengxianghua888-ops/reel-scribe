@@ -218,6 +218,22 @@ def _material_source_id(name, source, sources):
     raise NodeFailed('EDIT_MATERIAL_ID_TAKEN: ' + name)
 
 
+# What an edit may not touch in a clip when the request says to leave it alone (``keep``).
+KEPT = {
+    'sound': ('source_id', 'start', 'end', 'speed', 'gain_db', 'mute'),
+    'picture': ('source_id', 'start', 'end', 'speed'),
+    'recording': ('source_id', 'start', 'end'),
+}
+
+
+def _check_kept(keep, before, after):
+    old = {c['id']: c for c in before['plan']['clips']}
+    for clip in after['plan']['clips']:
+        for what in keep:
+            if clip['id'] in old and any(clip.get(k) != old[clip['id']].get(k) for k in KEPT[what]):
+                raise NodeFailed(f'EDIT_CHANGES_KEPT: {what} of {clip["id"]}')
+
+
 def _edit_propose(node, inputs, writes, tools):
     """Apply explicit edits (from a judgment, or fixed in the plan) or a patched plan; never decide anything."""
     doc = copy.deepcopy(inputs['document'])
@@ -271,6 +287,7 @@ def _edit_propose(node, inputs, writes, tools):
             touched['audio_ids'].add(edit['audio_id'])
         else:
             raise NodeFailed('EDIT_KIND_UNSUPPORTED')
+    _check_kept(params.get('keep', []), inputs['document'], doc)
     for key, ids in touched.items():
         outside = sorted(ids - set(writes.get(key, [])))
         if outside:

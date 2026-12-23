@@ -123,7 +123,7 @@ def choose_option(normalized, options):
         ):
             return options[index - 1]
     for option in options:
-        label = option.get("label", "")
+        label = nz.normalize(option.get("label", ""))
         if label and (label in text or (len(text) >= 2 and text in label)):
             return option
     return None
@@ -271,6 +271,9 @@ class Session:
         """The earlier request with its question settled; ``query`` stays the request, not "第二个"."""
         spec = copy.deepcopy(prev["spec"])
         info["answered"] = option.get("label")
+        if option.get("then"):
+            spec["ask"] = {**spec["ask"], "question": option["then"], "options": []}
+            return task_spec.validate(spec)
         if option.get("mode"):
             # The conflict stopped the compiler before it chose a scenario, so compile the same words again.
             again = task_spec.compile_spec(

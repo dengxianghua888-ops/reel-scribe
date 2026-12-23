@@ -132,6 +132,8 @@
 
 `edit-propose` 只应用代理给出的明确改动，不做决定：改动必须落在定位结果内（`EDIT_OUTSIDE_AUTHORIZED_TARGETS`），`same-length` 策略下片段时长不变（`EDIT_LENGTH_CHANGED`），素材只能取任务给出的（`EDIT_MATERIAL_UNKNOWN`）。与改动片段重叠的字幕和音轨进入复核范围（运行时 `*_REVIEW_SCOPE_REQUIRED` 的要求）；复核范围不等于允许改动，A3 仍按实际差异核对。
 
+原话要求片段里的某样东西不动时，`edit-propose` 的 `keep` 写明是哪一样，改动碰到它就拒绝（`EDIT_CHANGES_KEPT`）：`sound` 是片段自带的声音和音量，`picture` 是画面和速度，`recording` 是用哪段素材（“保留原声”仍可调音量）。片段的画面和声音来自同一个素材，换素材会一起换掉，所以原话要换画面又要留住声音时，编译器先问（`PLAN_CONTRADICTS_FREEZE`）。作品有单独的旁白轨时，“人声别动”冻结的是那条音轨。
+
 单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）。
 
 ## 验收

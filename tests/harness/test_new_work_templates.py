@@ -128,6 +128,24 @@ def test_talk_cleanup_hands_a5_the_rule_from_the_phrase_node(tmp_path):
     assert by_id["cut"]["params"]["fps"] == "25"
 
 
+@pytest.mark.parametrize(
+    "utterance, seconds",
+    [
+        ("把这段比赛录像剪成十二秒高光，欢呼的地方都要", 12.0),
+        ("把20秒的比赛剪成12秒高光", 12.0),  # the length of the material is no target
+        ("剪个0.2分钟的高光", 12.0),
+        ("20秒的比赛，要12秒高光", None),
+    ],
+)
+def test_the_length_of_a_highlight_is_read_however_it_is_written(tmp_path, utterance, seconds):
+    if seconds is None:
+        with pytest.raises(plan_compile.CompileError, match="PLAN_DURATION_REQUIRED"):
+            compiled(utterance, "raven-event-highlights", TALK[:1], tmp_path)
+    else:
+        by_id = nodes(compiled(utterance, "raven-event-highlights", TALK[:1], tmp_path))
+        assert by_id["cut"]["params"]["target_seconds"] == seconds
+
+
 def test_highlights_take_the_target_from_the_request_and_captions_protect_a_named_title(tmp_path):
     by_id = nodes(compiled(HIGHLIGHT, "raven-event-highlights", TALK[:1], tmp_path))
     assert by_id["cut"]["params"]["target_seconds"] == 12.0

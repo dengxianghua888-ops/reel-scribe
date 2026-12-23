@@ -128,6 +128,17 @@ def test_answering_the_delivery_question_settles_it_and_moves_on(retriever, answ
     assert spec["ask"] is None and spec["scenario"] and entry.next_step(spec) == "read"
 
 
+@pytest.mark.parametrize("answer", ["第一个", "第二个", "最新一版", "指定版本"])
+def test_answering_which_version_asks_for_that_version(retriever, answer):
+    stack = session.Session(retriever=retriever)
+    asked = say(stack, "再短一点", material="generic-video")
+    assert asked["ask"]["reason"] == "previous-version" and len(asked["ask"]["options"]) == 2
+    spec = say(stack, answer)
+    assert spec["ask"]["reason"] == "previous-version" and spec["ask"]["blocking"]
+    assert "作品" in spec["ask"]["question"] and not spec["ask"]["options"]
+    assert spec["query"] == "再短一点" and spec["session"]["answered"] in ("最新一版", "指定版本")
+
+
 def test_what_the_conflict_hid_is_still_asked_for(retriever):
     stack = session.Session(retriever=retriever)
     assert say(stack, "只要分析这段口播，直接出成片")["ask"]["reason"] == "delivery-conflict"

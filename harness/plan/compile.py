@@ -19,7 +19,8 @@ import re
 from pathlib import Path
 
 from harness import runtime_bridge
-from harness.intent import cards, material_brief
+from harness.intent import cards, material_brief, task_spec
+from harness.intent import normalize as nz
 from harness.plan import candidates
 
 LOCAL_REVISION = "raven-local-revision"
@@ -144,6 +145,38 @@ def _work_sources(document):
 MUSIC_WORDS = ("music", "bgm", "音乐", "配乐")
 
 
+def _is_music(track_id, track):
+    return any(w in (track_id + " " + track["source"]["path"]).lower() for w in MUSIC_WORDS)
+
+
+def _is_spoken(track_id, track):
+    return bool(candidates.SPOKEN_IDS.search(track_id + " " + Path(track["source"]["path"]).name))
+
+
+VOICE_OVER = re.compile(r"人声|旁白|解说|配音|对白|口播")
+
+
+def _kept_in_clips(spec, document, others=True):
+    """What the words leave alone inside the clips; ``edit-propose`` refuses an edit that changes it.
+
+    ``sound``: the recorded sound and its level; ``picture``: the footage and its speed; ``recording``: the
+    footage only ("保留原声" may still be turned down). A clip has one source for picture and sound, so new
+    footage changes both. "人声" means the voice-over when the Work has one, "原声" always the clip's own sound.
+    ``others`` also reads "除了…以外都别动".
+    """
+    frozen, words, but = set(spec["frozen"]), spec["normalized"], set(spec["frozen_all_except"])
+    if others and but and not any(o.startswith("range:") for o in but):
+        frozen |= {"video"} - but | (set() if but & {"voice", "sound"} else {"sound"})
+    spoken = any(_is_spoken(t, row) for t, row in document["audio_tracks"].items())
+    voice = set() if spoken and VOICE_OVER.search(words) and "原声" not in words else {"voice"}
+    kept = {
+        "sound": frozen & (voice | {"sound"}),
+        "picture": frozen & {"video"},
+        "recording": set(spec["protected"]) & (voice | {"sound", "video"}),
+    }
+    return [k for k, found in kept.items() if found]
+
+
 def frozen_targets(spec, document):
     """Map the spec's frozen objects onto ids in this Work; report what cannot be mapped."""
     targets = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
@@ -157,6 +190,12 @@ def frozen_targets(spec, document):
             ids = sorted(document["captions"])
             targets["caption_ids"] += ids
             notes.append({"object": obj, "resolved": True, "ids": ids})
+        elif obj in ("voice", "sound") and document is not None:
+            ids = sorted(t for t, row in document["audio_tracks"].items() if obj == "sound" or _is_spoken(t, row))
+            targets["audio_ids"] += ids
+            notes.append({"object": obj, "resolved": True, "ids": ids, "clips": _kept_in_clips(spec, document)})
+        elif obj == "video" and document is not None:
+            notes.append({"object": obj, "resolved": True, "ids": [], "clips": _kept_in_clips(spec, document)})
         else:
             notes.append(
                 {
@@ -602,10 +641,6 @@ def _segment_clip(document, segment):
     return clips[index - 1]
 
 
-def _is_music(track_id, track):
-    return any(w in (track_id + " " + track["source"]["path"]).lower() for w in MUSIC_WORDS)
-
-
 def _sounds_over(document, clip):
     """``{track id: whether it sounds within this clip only}`` for the audio tracks heard during the clip."""
     spans, at = {}, Fraction(0)
@@ -637,7 +672,7 @@ def _patched_track(spec, document, clip, params):
     music = [t for t in heard if _is_music(t, document["audio_tracks"][t])]
     others = [t for t in heard if t not in music]
     if named == "music":
-        if "music" in spec["frozen"]:
+        if {"music", "sound"} & set(spec["frozen"]):
             raise CompileError("PLAN_CONTRADICTS_FREEZE", "原话既要改音乐，又说音乐不动。到底要改哪一条声音？")
         if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
             music = [t for t, row in document["audio_tracks"].items() if _is_music(t, row)]
@@ -658,10 +693,11 @@ def _patched_track(spec, document, clip, params):
     if named == "voice" and others and "原声" not in spec["normalized"]:
         question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(others)}。要改原声还是音轨？"
         raise CompileError("PLAN_VOICE_AMBIGUOUS", question)
-    if "voice" in spec["frozen"]:
-        question = f"原话说人声不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
+    kept = _kept_in_clips(spec, document, others=False)
+    if "sound" in kept:
+        question = f"原话说声音不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
         raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
-    if "video" in spec["frozen"] and "speed" in params:
+    if "picture" in kept and "speed" in params:
         raise CompileError("PLAN_CONTRADICTS_FREEZE", f"原话说画面不动，可变速会改动第 {position} 段画面。还要变速吗？")
     return None
 
@@ -730,6 +766,14 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
     for m in _media(materials):
         if media.setdefault(m["name"], m["ref"])["sha256"] != m["ref"]["sha256"]:
             raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有两个不同的素材都叫“{m['name']}”，请改名后再给我。")
+    kept = _kept_in_clips(spec, document)
+    if kept and candidates.replaces_picture(spec["query"]):
+        question = (
+            "原话说画面不动，又要换画面。到底要改什么？"
+            if "picture" in kept
+            else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。声音也一起换吗？"
+        )
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
     before, after = _audio_backends(b, document)
     _work_head(b, work, document, [m for m in materials if m["name"] in media], before)
     b.add(
@@ -775,7 +819,7 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
         "edit-propose",
         "mechanical",
         writes=writes,
-        params={"freeze": "others", "policy": "same-length", "materials": media},
+        params={"freeze": "others", "policy": "same-length", "materials": media, **({"keep": kept} if kept else {})},
         inputs={"document": _in("read_work.document", "work-document"), "edits": _in("choose.edits", "choice")},
         outputs={"candidate": _out("result.candidate", "work-document"), "scope": _out("result.scope", "json")},
     )
@@ -803,7 +847,6 @@ FONT_SUFFIXES = (".ttf", ".otf", ".ttc", ".otc")
 CAPTION_WORDS = re.compile(r"字幕|caption|subtitle", re.I)
 CLEANUP_WORDS = re.compile(r"精剪|口误|语气词|停顿|说了几遍|重复")
 TOP_TITLE = re.compile(r"(顶部|上方|顶上|上面|顶端).{0,4}标题|标题.{0,4}(顶部|上方|顶上|上面)")
-DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(?:秒|s\b|sec)", re.I)
 # Stated policies; each lands in the plan's assumptions. They pick nothing: the judgment node does.
 SPEECH_POLICY = {"phrase_gap": 0.18, "fillers": ["嗯", "啊", "呃", "那个", "就是"], "pad": 0.12, "margin": 0.08}
 HIGHLIGHT_POLICY = {"flash_luma": 180, "loud_dbfs": -26, "merge_seconds": 1.0, "lead_seconds": 1.0}
@@ -1038,10 +1081,14 @@ def _assembled():
 
 def _highlights(b, spec, intent, materials, store, thresholds):
     video = _one_material(materials)
-    found = DURATION.search(spec["query"])
-    if not found:
-        raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
-    target = float(found.group(1))
+    # a scenario settled after compiling (an answer, a model) comes without the parameters of the words
+    target = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
+    if not target:
+        named = {seconds for seconds, _ in nz.parse_durations(spec["normalized"])}
+        if len(named) != 1:  # none, or the length of the material as well
+            raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
+        target = named.pop()
+    target = float(target)
     duration = float(video["probe"]["duration"])
     if target > duration:
         raise CompileError("PLAN_DURATION_TOO_LONG", f"素材只有 {duration:.1f} 秒，高光要剪多长？")

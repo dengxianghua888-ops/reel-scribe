@@ -110,6 +110,12 @@ def _left(text, *patterns):
     return re.sub(r"[\s,.:;!?\"'()~|“”]+", "", text)
 
 
+def replaces_picture(words):
+    """Whether the words ask for other footage ("第2段换成D素材", "把那个镜头换掉"), not another caption or music."""
+    part, change = _split(_asked(words))
+    return "换" in (change or part) and not CAPTION.search(part) and not MUSIC.search(part)
+
+
 def _split(text):
     """The part naming the target and the part saying what it becomes ("把第2段" / "换成D素材")."""
     found = CHANGE_VERB.search(text)
