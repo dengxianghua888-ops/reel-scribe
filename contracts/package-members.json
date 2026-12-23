@@ -330,6 +330,7 @@
     "runtime/caption_layout.py",
     "runtime/caption_ops.py",
     "runtime/caption_style.py",
+    "runtime/change_preview.py",
     "runtime/color_adjust_ops.py",
     "runtime/color_check_ops.py",
     "runtime/color_fit_ops.py",

@@ -102,6 +102,7 @@ def donor_signature(receipt):
         or receipt.get('status') != 'SUCCEEDED'
         or result.get('render_reuse')
         or result.get('timeline_reuse')
+        or 'changed_range' in result  # an excerpt of a candidate, never a whole render
         or not isinstance(receipt.get('runtime_files'), dict)
     ):
         return None

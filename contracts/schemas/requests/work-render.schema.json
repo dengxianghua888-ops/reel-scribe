@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:editing-skill-library:request:work-render",
   "title": "work-render request",
-  "description": "Request for the work-render runtime operation, defined by contracts/work-contract.md. Checks field names, required fields and JSON types of nested objects. The runtime alone checks: expected_version is the store head; a preview candidate is based on it.",
+  "description": "Request for the work-render runtime operation, defined by contracts/work-contract.md. Checks field names, required fields and JSON types of nested objects. The runtime alone checks: expected_version is the store head; a preview candidate is based on it, and preview_range comes with one.",
   "type": "object",
   "properties": {
     "operation": {
@@ -22,12 +22,48 @@
     },
     "preview_candidate": {
       "$ref": "#/$defs/file_ref"
+    },
+    "preview_range": {
+      "type": "object",
+      "description": "Render only the frames of preview_candidate that differ from the stored Work, with a margin on both sides. Only allowed together with preview_candidate.",
+      "properties": {
+        "margin_frames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600,
+          "description": "Unchanged output frames to show before and after every change."
+        },
+        "include_sound": {
+          "type": "boolean",
+          "description": "Whether clip gain and audio track edits count as changes too."
+        }
+      },
+      "required": [
+        "margin_frames",
+        "include_sound"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
     "operation",
     "store",
     "expected_version"
+  ],
+  "oneOf": [
+    {
+      "not": {
+        "required": [
+          "preview_range"
+        ]
+      }
+    },
+    {
+      "required": [
+        "preview_candidate",
+        "preview_range"
+      ]
+    }
   ],
   "additionalProperties": false,
   "$defs": {

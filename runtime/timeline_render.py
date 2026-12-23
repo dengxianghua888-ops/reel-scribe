@@ -31,6 +31,8 @@ from contract_core import (
 from process_core import exec_tool, owned_process
 from media_tools import audio_intersection, require_video_coverage, windowed_mix_clock
 
+_SEEK_MARGIN_SECONDS = 5  # the margin the frame scan of a clip uses as well
+
 
 def normalize_plan(plan, tools):
     exact_keys(
@@ -477,6 +479,20 @@ def timeline_render(request, directory, tools):
     return render(request['plan'], directory, tools, request.get('audio_backend'), request.get('source_consumption'))
 
 
+def _video_seek(media, start):
+    """Input options that start decoding a clip's picture shortly before it instead of at the file's start.
+
+    The demuxer goes to the keyframe before the seek point and ``trim`` still selects by the source's own
+    timestamps, so the frames are the same. Only containers with an index are sought in: MPEG-TS and others
+    can land after the point and lose frames.
+    """
+    names = str(media['media'].get('format', {}).get('format_name', '')).split(',')
+    point = start - _SEEK_MARGIN_SECONDS
+    if point <= 0 or not {'mp4', 'matroska'} & set(names):
+        return []
+    return ['-seek_timestamp', '1', '-noaccurate_seek', '-ss', f'{point:.6f}']
+
+
 def _render_bound(plan, directory, tools, audio_backend=None):
     normalized = normalize_plan(plan, tools)
     need_dsp = any(
@@ -497,10 +513,11 @@ def _render_bound(plan, directory, tools, audio_backend=None):
     args, filters, labels, bridge_budgets, backend_receipts = ['-copyts'], [], [], [], []
     width, height, fps = normalized['width'], normalized['height'], normalized['fps']
     next_input_index = 0
+    audio_branches = {}  # source ID -> labels of the clips that use its sound
     for i, clip in enumerate(normalized['clips']):
         media = normalized['sources'][clip['source_id']]
         source_input_index = next_input_index
-        args += ['-i', media['path']]
+        args += [*_video_seek(media, clip['start']), '-i', media['path']]
         next_input_index += 1
         a, b, length = clip['start'], clip['end'], clip['frames'] / float(Fraction(fps))
         speed = float(Fraction(clip['speed']))
@@ -547,8 +564,10 @@ def _render_bound(plan, directory, tools, audio_backend=None):
                     f'asetpts=PTS-STARTPTS[a{i}]'
                 )
             else:
+                branch = f'[s{i}]'
+                audio_branches.setdefault(clip['source_id'], []).append(branch)
                 filters.append(
-                    f'[{source_input_index}:a:0]atrim=start={a}:end={b},asetpts=(PTS-{a}/TB)/{speed},'
+                    f'{branch}atrim=start={a}:end={b},asetpts=(PTS-{a}/TB)/{speed},'
                     f'{audio_tempo}aresample=48000:async=1:first_pts=0,'
                     f'aformat=sample_fmts=fltp:channel_layouts=stereo,volume={"0" if clip.get("mute") else str(clip["gain_db"]) + "dB"},'
                     f'apad,atrim=duration={length}[a{i}]'
@@ -556,6 +575,12 @@ def _render_bound(plan, directory, tools, audio_backend=None):
         else:
             filters.append(f'anullsrc=r=48000:cl=stereo,atrim=duration={length}[a{i}]')
         labels.append(f'[v{i}][a{i}]')
+    for source_id, branches in audio_branches.items():
+        # Sound is decoded once per source and from its beginning: after a seek most decoders and
+        # millisecond containers give slightly different samples.
+        args += ['-vn', '-i', normalized['sources'][source_id]['path']]
+        filters.append(f'[{next_input_index}:a:0]asplit={len(branches)}' + ''.join(branches))
+        next_input_index += 1
     filters.append(''.join(labels) + f'concat=n={len(labels)}:v=1:a=1[outv][outa]')
     output = directory / 'preview.mp4'
     for evidence in backend_receipts:
@@ -622,6 +647,8 @@ def _render_bound(plan, directory, tools, audio_backend=None):
                 tools.binary('ffprobe'),
                 '-v',
                 'error',
+                '-threads',
+                '0',
                 '-select_streams',
                 'v:0',
                 '-count_frames',

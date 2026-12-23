@@ -111,6 +111,8 @@ class Tools:
                 binary,
                 '-v',
                 'error',
+                '-threads',
+                '0',  # ffprobe decodes on one thread by default; every frame and timestamp stays the same
                 '-select_streams',
                 'v:0',
                 '-read_intervals',

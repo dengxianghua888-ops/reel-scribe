@@ -10,6 +10,11 @@
   - 回执默认不再写 `runtime_source_snapshot` 与 `loaded_runtime_modules`，设 `EDITING_RECEIPT_FULL=1` 可保留到运行时 0.19；
   - 原生 Windows 上执行操作会以 `PLATFORM_UNSUPPORTED` 明确拒绝。
 
+- 改动区间预览与更快的渲染（[路线图第 8 批](docs/architecture-v3/10-roadmap.md#第-8-批进度)）：
+  - `work-render` 预览候选时可带 `preview_range`，只渲染与当前作品不同的那几段、新的剪接点和指定的余量，并给出摘录帧与候选帧的对应表；它不能代替完整候选做验收、采用或交付（[规则](contracts/work-contract.md#改动区间预览)）；
+  - 渲染时间线不再为每个片段从素材开头解码：MP4／MOV 与 MKV／WebM 直接从片段附近开始，每个素材的声音只解码一次，成片与之前逐字节相同；
+  - 逐帧扫描素材时用全部 CPU 核心，结果不变。
+
 - 档位与兜底（[路线图第 7 批](docs/architecture-v3/10-roadmap.md)，只在源码仓库使用，没有用真实模型校准）：
   - 模型档位与十三个旋钮 `registry/harness-tiers.json`；数据外发按类别逐次核对并记账，有仅本地开关；
   - 由模型回答判断节点：候选化、答案与原话双重核对、带原因的重试、投票、升级、故障切换与思考强度；判断规则集中在 `runtime/judgments.py`；

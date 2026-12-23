@@ -1331,7 +1331,8 @@ def _render_document_bound(document, directory, tools, *, work_version, audio_ba
 def work_render(request, directory, tools):
     preview = 'preview_candidate' in request
     fields = ['operation', 'store', 'expected_version'] + (['preview_candidate'] if preview else [])
-    exact_keys(request, fields + ['audio_backend', 'source_consumption'], fields)
+    require(preview or 'preview_range' not in request, 'PREVIEW_RANGE_REQUIRES_CANDIDATE')
+    exact_keys(request, fields + ['audio_backend', 'source_consumption'] + ['preview_range'] * preview, fields)
     db = connect(request['store'])
     try:
         db.execute('BEGIN')
@@ -1369,7 +1370,16 @@ def work_render(request, directory, tools):
     # A verified donor render of the same document is copied instead of rendered again (render_reuse.py).
     from render_reuse import obtain as reuse_render
 
-    rendered = reuse_render(document, request, directory, tools, work_version=state['version'])
+    excerpt = None
+    if 'preview_range' in request:
+        # Only the changed frames: an excerpt document stands in for the candidate and never adopts a donor.
+        from change_preview import prepare
+
+        document, excerpt = prepare(state['document'], document, diff, request['preview_range'], tools)
+        write_json(directory / 'changed-range-preview.json', excerpt)
+        rendered = None
+    else:
+        rendered = reuse_render(document, request, directory, tools, work_version=state['version'])
     if rendered is None:
         rendered = render_document(
             document,
@@ -1424,6 +1434,13 @@ def work_render(request, directory, tools):
             adoption_requires_fresh_head=True,
             adoption_authorized_by_preview=False,
             preview_current_at_finish=latest['version'] == state['version'],
+        )
+    if excerpt is not None:
+        report = directory / 'changed-range-preview.json'
+        result.update(
+            preview_status='CHANGED_RANGE_PREVIEW_NOT_COMMITTED',
+            candidate_document_sha256=diff['document_sha256'],
+            changed_range={**excerpt, 'report': {'path': str(report), 'sha256': sha256(report)}},
         )
     write_json(directory / 'render-binding.json', result)
     return result
