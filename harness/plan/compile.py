@@ -59,6 +59,7 @@ class Builder:
         role=None,
         after=None,
         intent=None,
+        expect=None,
         on_fail="stop",
     ):
         node = {
@@ -78,6 +79,7 @@ class Builder:
             ("role", role),
             ("after", after),
             ("intent", intent),
+            ("expect", expect),
         ):
             if value is not None:
                 node[key] = value
@@ -337,7 +339,8 @@ def _fast_media(b, spec, intent, materials, thresholds):
 # ---------------------------------------------------------------- Work spine
 
 
-def _work_head(b, store, document, materials):
+def _work_head(b, work, document, materials):
+    store = work["store"]
     b.add(
         "snapshot",
         "source-snapshot",
@@ -357,6 +360,8 @@ def _work_head(b, store, document, materials):
             "document_sha256": _out("result.document_sha256", "text"),
             "plan": _out("result.document.plan", "execution-plan"),
         },
+        # Clip positions and frozen ids were resolved on this version: a Work that moved on needs a new plan.
+        expect={"version": work["state"]["version"], "document_sha256": work["state"]["document_sha256"]},
     )
     b.add(
         "render_base",
@@ -591,7 +596,7 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
         raise CompileError("PLAN_PARAMS_UNSUPPORTED: " + ",".join(sorted(params)))
     rt = b.bridge.rt
     writes = {"clip_ids": [clip["id"]], "caption_ids": [], "audio_ids": [], "tracks": []}
-    _work_head(b, store, document, [])
+    _work_head(b, work, document, [])
     b.add(
         "patch",
         "timeline-patch",
@@ -627,8 +632,11 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
 
 def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):
     document, store = work["state"]["document"], work["store"]
-    media = {m["name"]: m["ref"] for m in _media(materials)}
-    _work_head(b, store, document, [m for m in materials if m["name"] in media])
+    media = {}
+    for m in _media(materials):
+        if media.setdefault(m["name"], m["ref"])["sha256"] != m["ref"]["sha256"]:
+            raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有两个不同的素材都叫“{m['name']}”，请改名后再给我。")
+    _work_head(b, work, document, [m for m in materials if m["name"] in media])
     b.add(
         "locate",
         "locate",
@@ -729,12 +737,12 @@ def _one_file(materials, test, code, question):
     return found[0]
 
 
-def _transcript_nodes(b, transcript):
+def _transcript_nodes(b, transcript, video):
     b.add(
         "read_transcript",
         "json-read",
         "mechanical",
-        params={"file": transcript["ref"]},
+        params={"file": transcript["ref"], "about": video["ref"]},
         outputs={"transcript": _out("result.data", "json")},
     )
     b.add(
@@ -828,7 +836,7 @@ def _speech_cleanup(b, spec, intent, materials, store, thresholds):
         params={"sources": [video["ref"], transcript["ref"]]},
         outputs={"snapshot": _out("result", "json")},
     )
-    _transcript_nodes(b, transcript)
+    _transcript_nodes(b, transcript, video)
     b.add(
         "phrases",
         "speech-options",
@@ -1045,7 +1053,7 @@ def _captions(b, spec, intent, materials, store, thresholds):
         params={"sources": [video["ref"], transcript["ref"], font["ref"]]},
         outputs={"snapshot": _out("result", "json")},
     )
-    _transcript_nodes(b, transcript)
+    _transcript_nodes(b, transcript, video)
     b.add(
         "cues",
         "caption-options",

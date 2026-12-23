@@ -62,7 +62,7 @@ def route_request(utterance, *, work_exists=False, materials=(), material_text="
         raise ValueError("UTTERANCE_REQUIRED")
     if materials:
         with tempfile.TemporaryDirectory(dir=folder, prefix="route-") as scratch:
-            brief = material_files.from_files(list(materials), Path(scratch) / "brief")
+            brief, _ = material_files.from_files(list(materials), Path(scratch) / "brief")
     else:
         brief = material_brief.build([])
     spec = task_spec.compile_spec(utterance, work={"exists": work_exists}, brief=brief, material_text=material_text)

@@ -312,6 +312,19 @@ def _structure(plan, errors):
                     'set op and gate',
                 )
             )
+        expected = n.get('expect')
+        if expected is not None and (
+            op in INTERNAL or not isinstance(expected, dict) or set(expected) - set(n.get('outputs') or {})
+        ):
+            errors.append(
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_EXPECT_INVALID',
+                    'expect names declared outputs of a runtime operation',
+                    'list only declared outputs in expect',
+                )
+            )
         for key, spec in (n.get('outputs') or {}).items():
             if not isinstance(spec, dict) or spec.get('type') not in TYPES:
                 errors.append(

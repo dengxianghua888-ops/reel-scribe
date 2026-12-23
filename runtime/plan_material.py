@@ -33,9 +33,22 @@ def _ref(value, what):
 
 
 def json_read(node, inputs):
-    """A JSON material file, read only if it still has the hash the plan named."""
+    """A JSON material file, read only if it still has the hash the plan named.
+
+    ``about`` names the media file the JSON must describe: a transcript carries its own ``source``, and
+    the document is built from that, so a transcript of another video would put that video in the cut.
+    """
     path = _ref(node['params']['file'], 'MATERIAL')
-    return {'data': json.loads(path.read_text(encoding='utf-8')), 'sha256': node['params']['file']['sha256']}
+    data = json.loads(path.read_text(encoding='utf-8'))
+    about = node['params'].get('about')
+    if about is not None:
+        found = data.get('source') if isinstance(data, dict) else None
+        found = found if isinstance(found, dict) else {}
+        if found.get('sha256') != about['sha256']:
+            raise MaterialError(
+                f'TRANSCRIPT_OF_ANOTHER_SOURCE: {path.name} describes {found.get("path")}, not {about["path"]}'
+            )
+    return {'data': data, 'sha256': node['params']['file']['sha256']}
 
 
 # ---------------------------------------------------------------- speech
@@ -87,6 +100,26 @@ def speech_options(node, inputs):
     }
 
 
+def _speech_span(words, first, last, duration, fps, pad, margin):
+    """``(start, end)`` around ``words[first..last]``: whole frames, no neighbouring word, every chosen word whole.
+
+    Padding keeps clear of a neighbouring word; the ends of the source are no neighbours, so padding may reach them.
+    """
+    head, tail = words[first]['start'], words[last]['end']
+    floor = words[first - 1]['end'] if first else 0.0
+    ceiling = words[last + 1]['start'] if last + 1 < len(words) else duration
+    a = max(head - pad, floor + 0.03 if first else 0.0)
+    a = min(max(round(a, 3), floor), head)
+    b = max(min(tail + pad, ceiling - margin if last + 1 < len(words) else duration), tail)
+    frames = math.ceil((b - a) * fps - 1e-6)
+    if a + frames / fps > ceiling:
+        # The last frame does not fit: use one fewer, or start up to a frame earlier when that would cut the word.
+        frames = math.ceil((tail - a) * fps - 1e-6)
+        if a + frames / fps > ceiling:
+            a = max(floor, ceiling - frames / fps)
+    return a, min(max(round(a + frames / fps, 4), tail), ceiling)
+
+
 def speech_cut(node, inputs):
     """Frame-aligned segments around each chosen phrase that never reach a neighbouring word."""
     params, words, duration = node['params'], inputs['transcript']['words'], float(inputs['duration'])
@@ -95,17 +128,13 @@ def speech_cut(node, inputs):
     segments = []
     for n, option in enumerate(inputs['chosen']):
         first, last = index[option['word_ids'][0]], index[option['word_ids'][-1]]
-        head, tail = words[first], words[last]
-        before = words[first - 1]['end'] if first else 0.0
-        after = words[last + 1]['start'] if last + 1 < len(words) else duration
-        a = round(max(before + 0.03, head['start'] - min(pad, head['start'] - before - 0.03)), 3)
-        frames = math.ceil((tail['end'] + min(pad, after - tail['end'] - margin) - a) * fps)
+        start, end = _speech_span(words, first, last, duration, fps, pad, margin)
         segments.append(
             {
                 'id': f'k{n + 1}',
                 'word_ids': list(option['word_ids']),
-                'start': a,
-                'end': round(a + frames / fps, 4),
+                'start': start,
+                'end': end,
                 'gain_db': 0,
                 'boundary_evidence': {'method': 'alignment-review', 'artifact': params['evidence']},
             }

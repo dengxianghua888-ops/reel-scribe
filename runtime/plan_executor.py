@@ -204,6 +204,20 @@ def _review_scope(base, candidate, touched_clips, tools):
     return cues_hit, tracks_hit
 
 
+def _material_source_id(name, source, sources):
+    """The document's id for a replacement file: named after the file, one id per content.
+
+    A readable id is reused only for the same bytes; two files whose names reduce to the same letters
+    (or to none, as a Chinese name does) are told apart by their hash.
+    """
+    stem = re.sub(r'[^A-Za-z0-9]+', '-', Path(name).stem).strip('-').lower()
+    digest = source['sha256']
+    for sid in (['m-' + stem] if stem else []) + ['-'.join(filter(None, ('m', stem, digest[:12]))), 'm-' + digest]:
+        if sid not in sources or sources[sid].get('sha256') == digest:
+            return sid
+    raise NodeFailed('EDIT_MATERIAL_ID_TAKEN: ' + name)
+
+
 def _edit_propose(node, inputs, writes, tools):
     """Apply explicit edits (from a judgment) or a patched plan to the document; never decide anything."""
     doc = copy.deepcopy(inputs['document'])
@@ -226,7 +240,7 @@ def _edit_propose(node, inputs, writes, tools):
                 name = change.pop('source')
                 if name not in materials:
                     raise NodeFailed('EDIT_MATERIAL_UNKNOWN: ' + str(name))
-                sid = 'm-' + re.sub(r'[^A-Za-z0-9]+', '-', Path(name).stem).strip('-').lower()
+                sid = _material_source_id(name, materials[name], doc['plan']['sources'])
                 if sid not in doc['plan']['sources']:
                     doc['plan']['sources'][sid] = copy.deepcopy(materials[name])
                     new_sources.append(sid)
@@ -374,6 +388,15 @@ def runtime_request(node, outputs, plan):
     return {'operation': node['op'], **copy.deepcopy(node.get('params') or {}), **inputs}
 
 
+def _check_expected(node, values):
+    """A node's ``expect``: outputs that must equal what the plan was compiled from."""
+    changed = [k for k, v in (node.get('expect') or {}).items() if values[k] != v]
+    if changed:
+        raise NodeFailed(
+            f'PLAN_BASE_CHANGED: {node["id"]}.{", ".join(changed)} is not what the plan was made for; compile a new plan'
+        )
+
+
 def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgments):
     started = time.monotonic()
     started_at = rt._utc_now()
@@ -408,6 +431,7 @@ def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgmen
             }
             for k, spec in (node.get('outputs') or {}).items():
                 _check_type(outputs[node['id']][k], spec['type'], f'{node["id"]}.{k}')
+            _check_expected(node, outputs[node['id']])
         except (NodeFailed, KeyError, IndexError, ValueError) as exc:
             return {**record, 'status': 'FAILED', 'error': str(exc)}
         return {**record, 'status': 'SUCCEEDED'}

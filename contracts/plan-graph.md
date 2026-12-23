@@ -31,6 +31,7 @@
 | `inputs` | `{"名字": {"ref": "节点.输出", "type": 类型}}`，运行时绑定上游输出 |
 | `outputs` | `{"名字": {"from": 来源, "type": 类型}}` |
 | `writes` | 写入范围：每个键是 id 列表，或 `{"ref": "节点.输出"}`（绑定定位结果） |
+| `expect` | 只用于运行时操作：`{"输出名": 值}`。节点跑完后这些输出必须等于编译时的值，否则报 `PLAN_BASE_CHANGED`，后面的节点都不跑 |
 | `after` | 只有顺序、没有数据的依赖（例如提交在 A3 门之后） |
 | `role` | 渲染节点的 `preview` 或 `deliverable` |
 | `gate`、`covers` | 门节点的门号与它覆盖的上游节点 |
@@ -54,6 +55,9 @@
 
 - 运行时操作经 `editing_runtime.run` 执行，回执带 `trace: {trace_id, node_id}`（嵌套运行同样带上）。
 - 执行器节点写 `executor-node-receipt/1`，字段与运行时回执相同：开始、结束、耗时、工具调用、状态、结果、追踪。
+- 改现有作品的计划在第一次读作品时核对版本与文档摘要（`read_work` 的 `expect` 等于计划的 `base`）。计划生成后作品又被改过，就停在这里：不提问、不渲染、不写入，要重新编译。片段位置和冻结目标都是按旧版本算出来的，不能套到新版本上。
+- `json-read` 的 `about` 是这份 JSON 必须描述的媒体；逐字稿的 `source` 与它的内容哈希不一致时报 `TRANSCRIPT_OF_ANOTHER_SOURCE`。
+- 换素材时按文件名起素材 id（`m-<名字>`）；同一个 id 只给同一份内容，文件名撞上或全是中文时带上内容哈希。
 - 判断节点只把程序列出的选项交给代理；回答不在选项内即失败。判断记录写入 `plan-run.json` 与 `trace.jsonl`。
 - 目录：`plan.json`、`trace.jsonl`、`plan-run.json`（`plan-run/1`：状态、失败节点、每节点记录、输出、判断、计数、墙钟时间）、`nodes/<id>/receipt.json`。
 

@@ -225,6 +225,9 @@ def test_structure_errors_unknown_operation_effects_kind_and_cycle():
     assert 'PLAN_CYCLE' in codes(plan)
     with pytest.raises(ValueError):
         plan_check.order(plan)
+    plan = work_plan()
+    find(plan, 'read')['expect'] = {'nothing': 1}
+    assert codes(plan) == ['PLAN_EXPECT_INVALID']
     assert codes({'schema': 'plan-graph/0'}) == ['PLAN_SCHEMA_UNSUPPORTED']
     plan = work_plan()
     del plan['budget']
