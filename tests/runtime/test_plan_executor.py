@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+import color_media as cm
 from synthetic_media import colour_video, ffmpeg, ref, tools as make_tools, work_document
 import editing_runtime as rt
 import memo_cache
@@ -479,9 +480,9 @@ def tagged(media):
     """Footage whose file says which colours it holds."""
     path = media['root'] / 'tagged.mkv'
     if not path.exists():
-        tags = '-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv'.split()
-        source = ['-f', 'lavfi', '-i', 'color=c=yellow:s=64x36:r=25:d=2']
-        ffmpeg(*source, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', *tags, path)
+        tags = cm.frame_tags(colorspace='bt709', color_primaries='bt709', color_trc='bt709', color_range='tv')
+        source = ['-f', 'lavfi', '-i', 'color=c=yellow:s=64x36:r=25:d=2', '-vf', 'format=yuv420p,' + tags]
+        ffmpeg(*source, '-c:v', 'libx264', path)
     return path
 
 
