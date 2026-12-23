@@ -184,7 +184,7 @@ M0 之后分两条轨并行：**路由轨** M1 → M2 → M3，**执行轨** M4 
 | 7 首批硬规则 | 完成，并超出原定范围：显式参数分句取参、授权确认、缺项 | `registry/intent-rules.json`、`harness/intent/rules.py` | 单测 + 评测 |
 | 8 素材简报 v0 | 完成：接口按三个原子的输出设计；只用合成测量值测过 | `harness/intent/material_brief.py` | 单测；未跑真实文件 |
 | 9 能力卡 | 超出试点：17 张，覆盖全部 17 个复杂入口与 `timeline-patch`；索引由脚本生成，CI 查新鲜度 | `registry/cards/`、`registry/capability-index.json` | `build_capability_index.py --check` |
-| 10 长路由基线与探针 | 部分完成：DeepSeek Flash 测完，V4 Pro 只测了一部分 | `harness/evals/routing_live.py`、`probes.py`、`scripts/run_model_matrix.py` | [实测报告](../../evals/reports/2026-12-23-deepseek/README.md) |
+| 10 长路由基线与探针 | 部分完成：DeepSeek Flash 与 V4 Pro 测完，其他厂商未测 | `harness/evals/routing_live.py`、`probes.py`、`scripts/run_model_matrix.py` | [实测报告](../../evals/reports/2026-12-23-deepseek/README.md) |
 
 之后的推进顺序见 [10 总路线图](10-roadmap.md)：先把所有免密钥部分建完，需要密钥的测试集中在第 8 批。路线图第 1 批的逐步进度记在 10 的末尾。
 

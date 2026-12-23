@@ -52,7 +52,7 @@ python3 -m pip install -e ".[color,still,dev]"   # 再加测试、格式化与�
 
 ### 瘦身入口（可选，默认关闭，只在源码仓库可用）
 
-默认入口是总技能说明与路由表，Agent 要常驻约 1.9 万 token。瘦身入口只留硬性规则（约 1 千 token），由程序做第一步路由：在 `EDITING_HARNESS_CONFIG` 指向的 JSON 里写 `{"schema": "harness-config/1", "slim_entry": true}`，服务就会在初始化时给出 `registry/entry-slim.md`，并多一个 `route_request` 工具，把用户原话变成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。在 DeepSeek Flash 上它比长入口更准（83.8% 对 72.6%，合成的说法，见[实测报告](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-23-deepseek/README.md)），用这个模型时建议打开；其他模型还没有测完，所以默认关闭。
+默认入口是总技能说明与路由表，Agent 要常驻约 1.9 万 token。瘦身入口只留硬性规则（约 1 千 token），由程序做第一步路由：在 `EDITING_HARNESS_CONFIG` 指向的 JSON 里写 `{"schema": "harness-config/1", "slim_entry": true}`，服务就会在初始化时给出 `registry/entry-slim.md`，并多一个 `route_request` 工具，把用户原话变成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。在 DeepSeek 的两个模型上它都比长入口更准（Flash 83.8% 对 72.6%，V4 Pro 88.9% 对 80.8%，合成的说法，见[实测报告](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-23-deepseek/README.md)），用这两个模型时建议打开；其他厂商的模型还没有测，所以默认关闭。
 
 三个基础工具通过 `tools/list` 显式声明四个布尔注解，按 [MCP ToolAnnotations 规范](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) 描述实际处理器：
 

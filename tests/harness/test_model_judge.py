@@ -244,7 +244,7 @@ def test_thinking_that_used_up_the_allowance_gets_more_room_too():
     j, sent = make([text("", finish="length"), text("", finish="length"), tool({"pick": [2]})])
     assert j(locate()) == B
     assert j.summary()["steps"][0]["failures"] == ["ANSWER_CUT_OFF", "ANSWER_CUT_OFF"]
-    assert [h.body["max_tokens"] for h in sent] == [2048, 4096, 8192]
+    assert [h.body["max_tokens"] for h in sent] == [4096, 8192, 16384]
 
 
 def test_an_answer_that_contradicts_the_words_is_challenged_and_corrected():

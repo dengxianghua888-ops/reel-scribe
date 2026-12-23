@@ -2,7 +2,7 @@
  "schema": "harness-tiers/1",
  "version": "0.1.0",
  "as_of": "2026-12-23",
- "basis": "设计起点（docs/architecture-v3/03-model-tiers.md）。2026-12-23 用 DeepSeek Flash 实测过一次（evals/reports/2026-12-23-deepseek/README.md）：档位为 T2，护栏与候选都没有测出需要改的旋钮，阈值与旋钮保持原样；其余模型与 T1、T3 两档没有实测。",
+ "basis": "设计起点（docs/architecture-v3/03-model-tiers.md）。2026-12-23 用 DeepSeek Flash 与 V4 Pro 实测（evals/reports/2026-12-23-deepseek/README.md）：两个都是 T2。按结果只改了一处：K12 的 T2 单次输出上限 2048 → 4096，因为 Pro 的思考会用完 2048；其余阈值与旋钮保持原样。T1、T3 两档和其他厂商的模型没有实测。",
  "unknown_model_tier": "T2",
  "probe_rules": [
   {
@@ -223,7 +223,7 @@
    },
    "T2": {
     "calls_per_task": 16,
-    "max_tokens": 2048,
+    "max_tokens": 4096,
     "escalations_per_task": 2
    },
    "T3": {
