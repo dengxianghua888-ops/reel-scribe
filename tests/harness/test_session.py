@@ -55,6 +55,93 @@ def test_choose_option_by_ordinal_and_label():
     assert session.choose_option("再短一点", options) is None
 
 
+THREE = [
+    {"label": "音乐混剪", "go_to": "a"},
+    {"label": "Vlog 叙事", "go_to": "b"},
+    {"label": "字幕本地化", "go_to": "c"},
+]
+
+
+@pytest.mark.parametrize(
+    ("said", "left", "settled"),
+    [
+        ("不要音乐混剪和字幕本地化", "b", True),
+        ("音乐混剪和字幕本地化都不要", "b", True),
+        ("不是vlog叙事，不是音乐混剪", "c", True),
+        ("字幕本地化而不是音乐混剪", "c", True),
+        ("不要第一个和第二个", "c", True),
+        ("要不第二个吧", "b", True),
+        ("不要第一个", "bc", False),
+        ("除了字幕本地化", "ab", False),
+        ("音乐混剪和字幕本地化都要", "ac", False),
+        ("第一个或者第三个", "ac", False),
+        ("都不要", "", False),
+    ],
+)
+def test_an_answer_turns_options_down_as_well_as_naming_them(said, left, settled):
+    answer = session.read_answer(session.nz.normalize(said), THREE)
+    assert ("".join(o["go_to"] for o in answer["open"]), answer["settled"], answer["more"]) == (left, settled, [])
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "把片尾字幕换掉，不要动音乐",  # a limit, not a word on "音乐混剪"
+        "音乐别动",
+        "第一，把音乐调小，第二，加字幕",
+        "是不是第一个",
+        "第二段降3dB",
+    ],
+)
+def test_a_new_request_is_no_answer(said):
+    assert session.read_answer(session.nz.normalize(said), THREE) is None
+
+
+WHOLE, PLACE = "raven-pacing-restructure", "raven-local-revision"
+
+
+@pytest.mark.parametrize(
+    ("said", "scenario", "more"),
+    [
+        ("不要整体节奏与时长，只改这一处", PLACE, ""),
+        ("只改某一处，不要整体节奏与时长", PLACE, ""),
+        ("不是整体节奏与时长", PLACE, ""),
+        ("别动整体，只改某一处", PLACE, ""),
+        ("第一个不要", PLACE, ""),
+        ("不对，第二个", PLACE, ""),
+        ("不是只改某一处，整体节奏都要", WHOLE, ""),
+        ("不要第二个", WHOLE, ""),
+        ("只改第一句", PLACE, "，只改第1句"),
+        ("只改某一处，第三段降3dB", PLACE, "，第3段降3dB"),
+        ("不要整体节奏与时长，就改第一句那里", PLACE, "，就改第1句那里"),
+    ],
+)
+def test_the_option_turned_down_is_never_the_one_taken(said, scenario, more):
+    stack, words = session.Session(work_exists=True), "把第一句字幕改成你好"
+    assert [o["go_to"] for o in say(stack, words)["ask"]["options"]] == [WHOLE, PLACE]
+    spec = say(stack, said)
+    assert (spec["scenario"], spec["ask"], spec["query"]) == (scenario, None, words + more)
+
+
+def test_answers_that_leave_the_question_open():
+    stack = session.Session(work_exists=True)
+    asked = say(stack, "把第一句字幕改成你好")
+    for _ in range(2):
+        both = say(stack, "两个都要")
+        assert both["ask"]["options"] == asked["ask"]["options"] and both["scenario"] is None
+        assert both["ask"]["question"] == session.ONE_FIRST + asked["ask"]["question"]
+    kept = say(stack, "第二个，音乐别动")
+    assert kept["scenario"] == PLACE and kept["frozen"] == ["music"] and kept["query"] == asked["query"]
+    stack = session.Session(work_exists=True)
+    say(stack, "把第一句字幕改成你好")
+    neither = say(stack, "都不要")
+    assert neither["ask"]["blocking"] and neither["intents"] == []
+    for said in ("都不要，做成旅行 vlog", "不要第一个，做成旅行 vlog"):  # neither: something else
+        stack = session.Session(work_exists=True)
+        say(stack, "把第一句字幕改成你好")
+        assert say(stack, said)["scenario"] == "raven-vlog-journey"
+
+
 def test_relative_change_is_absolute_against_the_same_base(stack):
     say(stack, "第二段音量调大3dB", deliver=True)
     spec = say(stack, "再大声一点", deliver=True)
@@ -294,6 +381,24 @@ def test_going_back_is_a_turn_of_its_own_and_the_change_waits(answer):
     spec = say(stack, answer)
     assert [(i["target"], i["params"]) for i in spec["intents"]] == [("work-version", {"version": 1})]
     assert FROM_1 in [a["value"] for a in spec["assumptions"]] and spec["ask"] is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "changes"),
+    [
+        ("不要恢复", [1]),
+        ("不恢复，直接改", [1]),
+        ("直接在现在这一版上改，不要恢复", [1]),
+        ("直接在现在这一版上改，第三段降3dB", [1, 3]),  # and the change that waited
+        ("都不要", []),
+    ],
+)
+def test_the_answer_not_to_go_back(answer, changes):
+    stack = session.Session(work_exists=True)
+    say(stack, FROM_1)
+    spec = say(stack, answer)
+    assert [i["params"]["segment"]["index"] for i in spec["intents"]] == changes
+    assert "base_version" not in spec["session"] and bool(spec["ask"]) == (not changes)
 
 
 def test_going_back_needs_no_question_before_it():

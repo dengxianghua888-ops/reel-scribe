@@ -3,7 +3,7 @@
 Keyless and deterministic. Each turn is compiled by ``task_spec.compile_spec`` and then settled
 against the conversation so far:
 
-- an answer to the previous question (``第一个``, or an option's label) takes that option;
+- an answer to the previous question (``第一个``, or an option's label) takes that option, never one it turns down;
 - a correction (``不对，是第三段``, ``不是访谈，是单人口播``, ``我要的是…``) records the old understanding
   as rejected: a bare segment swaps the segment in the previous intents, anything else is routed
   again with the rejected scenario left out, and a remainder that names no scenario only changes
@@ -139,7 +139,7 @@ _RESTORE_IT = re.compile(
     r"(?:第(?P<n>\d+)个?版本?|那1?个?版本?)?(?:吧|1下)?"
 )
 _CHANGE_THIS_ONE = re.compile(
-    r"(?:不用恢复了?,?)?(?:那就|就|还是|请)*(?:直接改|(?:直接)?(?:在|用|按|改)?(?:现在|当前|目前|最新)(?:的|这)*1?个?版本?"
+    r"(?:(?:不用|不要|不必|先不|别|不)恢复了?,?)?(?:那就|就|还是|请)*(?:直接改|(?:直接)?(?:在|用|按|改)?(?:现在|当前|目前|最新)(?:的|这)*1?个?版本?"
     r"的?(?:基础)?上?(?:直接|继续)?(?:改|来|做)?)(?:就行|就好|就可以|吧|了)*"
 )
 _ORDINALS = (
@@ -300,22 +300,111 @@ def split_correction(normalized):
     return corrected, text.strip(), mention
 
 
-_THIS = re.compile(r"[某这那此]")  # "只改这一处" picks "只改某一处"
+# --- the answer to a question with options ---------------------------------------------------------
+
+_LOOSE = re.compile(r"[某这那此的]|都(?=要)")  # "只改这一处" picks "只改某一处"
+_AND = re.compile(r"以及|[和跟及]")
+_OR = re.compile(r"与|或者?|还有|还是")
+_NO = (  # "不要", "不是", "先别"; "要不…" and "是不是…" turn nothing down
+    r"(?:(?<![要是])不(?:想|需|必|是|说|要|用|选|做)*|(?<![特区级分个])别|无需|除了"
+    r"|\b(?:not|no|without|don'?t(?: want)?)\b)"
+)
+_VERBS = r"(?:再|去|是|想|要|动|改|做|选|用|搞|the\b|\s)*"
+_NO_BEFORE = re.compile(_NO + _VERBS + "$", re.IGNORECASE)
+_NO_AFTER = r"(?:就|都|先|也|我|\s)*(?:不(?:想|需|用|要|选|做|行|对|是|动|改|考虑)+|别(?:动|改|做|选|要)?|算了|免了)(?:了|吧|啊)*"
+_BARE = re.compile(  # an option and nothing else: "不要第1个", "整体节奏先不动", "就后者吧"
+    rf"(?:我|那|就|还是|但是?|而|先|要不|不如|\s)*(?P<no>{_NO})?{_VERBS}(?P<core>.*?)"
+    rf"(?:(?P<down>{_NO_AFTER})|(?:[就都]?(?:行|好|可以)|要|吧|啊|呀|了|种|\s)*)",
+    re.IGNORECASE,
+)
+_ALL_OR_NONE = re.compile(
+    r"(?:[23两几]|所有)?[个种样]?都(?:(?P<no>不)(?:想|需|用|要|选|行|对|是|合适)+|想?要|选|做)(?:了|吧|啊)*"
+    r"|(?P<neither>(?:neither|none)(?: of (?:them|these))?)|both(?: of them)?",
+    re.IGNORECASE,
+)
+ONE_FIRST = "一次先做一件。"
+_NOTHING_MORE = re.compile(
+    r"(?:好|行|可以|没问题|嗯|对|是|不对?|不是|错了|ok|yes|no|谢谢你?|thanks?)(?:的|吧|啊|呀|了)*", re.I
+)
+
+
+def _plain(text):
+    text = re.sub(r"(?<=[\u4e00-\u9fff])\s+|\s+(?=[\u4e00-\u9fff])", "", text).lower()
+    return _AND.sub("与", _LOOSE.sub("", text)).strip(" .!！。~")
+
+
+def _options_in(clause, labels):
+    """``[(indexes, wanted, sure)]``: the options one clause names, each as wanted or as turned down.
+
+    ``sure``: by its whole label, or "不要第1个"; "不要音乐" for "音乐混剪" and "第1" may belong to a new request.
+    """
+    every = _ALL_OR_NONE.fullmatch(clause)
+    if every:
+        no = bool(every["no"] or every["neither"])
+        return [({n}, not no, no) for n in range(len(labels))]
+    clause, spans, end = _plain(clause), [], 0
+    for at, size, n in sorted((clause.find(label), -len(label), n) for n, label in enumerate(labels) if label):
+        if at >= end or (at >= 0 and not spans):  # not inside a longer one
+            spans, end = [*spans, (at, at - size, n)], at - size
+    edges = [0, *(end for _, end, _ in spans)], [*(at for at, _, _ in spans[1:]), None]
+    found = []
+    for (at, end, n), start, stop in zip(spans, *edges, strict=False):
+        before, after = clause[start:at], clause[end:stop]
+        yes = not (_NO_BEFORE.search(before) or re.fullmatch(_NO_AFTER, after))
+        if found and _OR.fullmatch(before):  # "不要A和B", "A和B都不要"
+            yes = yes and found[-1][1]
+            found = [(named, yes, True) for named, *_ in found]
+        found.append(({n}, yes, True))
+    if found:
+        return found
+    said = _BARE.fullmatch(clause)
+    no = said["no"] or said["down"]
+    if (said["no"] and said["down"]) or (no and candidates.only_fixes(clause)):  # "音乐别动" is a limit
+        return []
+    for core in _OR.split(said["core"].strip()):
+        named = {i - 1 for i, p in _ORDINALS if i <= len(labels) and re.fullmatch(p, core, re.IGNORECASE)}
+        sure = bool(named and no)
+        named = named or {n for n, label in enumerate(labels) if len(core) >= 2 and core in label}
+        if not named:
+            return []
+        found.append((named, not no, sure))
+    return found
+
+
+def read_answer(normalized, options):
+    """What the words make of the options they were asked to choose from, or ``None`` when they are no answer.
+
+    ``open``: the options that are left, the one to take first when they say which. ``settled``: whether they do, by
+    naming it (``named``) or by turning down all the others. ``more``: what else they ask for; ``said``: all of it but the refusals.
+    """
+    labels = [_plain(nz.normalize(o.get("label", ""))) for o in options]
+    wanted, refused, sure, more, said = [], set(), False, [], []
+    for clause in (clause.strip() for clause, _ in rules.clauses(normalized)):
+        found = _options_in(clause, labels)
+        if not found and re.match(r"只(?:要|用)?[改动]", clause):  # "只改第1句" fills in "只改某一处"
+            found = [({n}, True, True) for n, label in enumerate(labels) if label.startswith("只改")]
+            more.append(clause)
+        elif not found and not _NOTHING_MORE.fullmatch(clause) and not candidates.only_fixes(clause):
+            more.append(clause)
+        wanted += [named for named, yes, _ in found if yes]
+        refused |= {n for named, yes, _ in found if not yes for n in named}
+        sure = sure or any(row[2] for row in found)
+        said += [clause] if not found or any(yes for _, yes, _ in found) else []
+    if not (wanted or refused) or (more and not sure):
+        return None  # "第一，把音乐调小": a new request
+    every = set(range(len(options)))
+    left = (set.intersection(*wanted) if wanted else every) - refused
+    settled = bool(left) and (bool(wanted) or len(left) == 1)
+    if wanted and not left:  # two of them, or one both wanted and turned down
+        left = set.union(*wanted) - refused or every
+    left = [options[n] for n in sorted(left)]
+    return {"open": left, "settled": settled, "named": bool(wanted), "more": more, "said": said}
 
 
 def choose_option(normalized, options):
-    text = normalized.strip(" ,，。.!！~")
-    for index, pattern in _ORDINALS:
-        if index <= len(options) and re.fullmatch(
-            rf"(?:选|要|就)?(?:{pattern})(?:吧|啊|呀|那个|那种|就行)?", text, re.IGNORECASE
-        ):
-            return options[index - 1]
-    text = _THIS.sub("", text)
-    for option in options:
-        label = _THIS.sub("", nz.normalize(option.get("label", "")))
-        if label and (label in text or (len(text) >= 2 and text in label)):
-            return option
-    return None
+    """The option the words settle on when they say nothing else."""
+    answer = read_answer(normalized, options)
+    return answer["open"][0] if answer and answer["settled"] and not answer["more"] else None
 
 
 def _segment_only(text):
@@ -391,11 +480,13 @@ class Session:
     # --- one turn --------------------------------------------------------------------------------
 
     def compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
-        n, heard, which = len(self.turns), utterance, self._version_answer(utterance)
-        if which == "change" and self.turns[-1]["spec"]["session"]["relative"]:
+        n, heard = len(self.turns), utterance
+        which, more = self._version_answer(utterance)
+        if which == "change" and (more or self.turns[-1]["spec"]["session"]["relative"]):
             # said again without its version: "再小声一点" goes on from what the current version holds
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
-            utterance = _VERSION_PHRASE.sub("", nz.normalize(self.turns[-1]["utterance"])).strip(" ,")
+            before = _VERSION_PHRASE.sub("", nz.normalize(self.turns[-1]["utterance"])).strip(" ,")
+            utterance = ",".join([before, *more])
         normalized = nz.normalize(utterance)
         materials = len(brief["assets"]) + len(brief.get("attachments", [])) if brief else 0
         kw = {"brief": brief, "material_text": material_text, "unavailable": unavailable, "availability": availability}
@@ -412,24 +503,31 @@ class Session:
         if not self.work or making:  # "做两版，第1版短一点": versions still to be made
             versions = []
 
-        said, option = normalized, None
-        if prev and prev["spec"]["ask"] and prev["spec"]["ask"]["options"]:
-            option = choose_option(normalized, prev["spec"]["ask"]["options"])
+        said, answer = normalized, None
+        if prev and prev["spec"]["ask"] and prev["spec"]["ask"]["options"] and which is None:
+            answer = read_answer(normalized, prev["spec"]["ask"]["options"])
+        if (
+            answer and answer["more"] and self._asks_for_another(answer, prev["spec"]["ask"]["options"])
+        ):  # "都不要，做成 vlog"
+            answer, utterance = None, "，".join(answer["said"])
+            said = normalized = nz.normalize(utterance)
         corrected, rest, mention = split_correction(normalized) if active else (False, normalized, None)
         if active and not corrected and prev["spec"]["ask"] and prev["spec"]["ask"]["reason"] == "correction":
             corrected, rest = True, _LEAD.sub("", normalized).strip()  # the answer to "哪里不对？"
 
         if which == "restore":
-            spec = self._go_back(utterance, normalized, prev, materials, kw)
+            spec = self._go_back(utterance, normalized, prev, more, materials, kw)
+        elif which == "neither":
+            spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
         elif which == "change" and utterance == heard:
             spec = copy.deepcopy(prev["spec"])
             info["inherited"].append("intents")
-        elif option is not None:
+        elif answer:
             if brief is None:  # an answer rarely repeats the materials
                 kw = prev["given"]
                 given = kw["brief"] or {"assets": []}
                 materials = len(given["assets"]) + len(given.get("attachments", []))
-            spec = self._answer(prev, option, materials, info, kw)
+            said, spec = ",".join(answer["said"]), self._answered(answer, prev, materials, info, kw)
             base_turn = prev["base_turn"]
         elif corrected:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
@@ -480,7 +578,7 @@ class Session:
                 spec = self._inherit(spec, active, materials, info)
                 base_turn = active["base_turn"]
 
-        if not versions and (option is not None or corrected or info["inherited"] or info["relative"]):
+        if not versions and (answer or corrected or info["inherited"] or info["relative"]):
             # what goes on from a request nobody has done yet starts from the version that one named
             before = active if corrected or info["relative"] else prev
             versions = [] if before["version"] or which else self._version_of(before)
@@ -534,23 +632,25 @@ class Session:
     # --- the cases ------------------------------------------------------------------------------
 
     def _version_answer(self, utterance):
-        """``"restore"`` or ``"change"`` when this answers the compiler's question which version to change, else ``None``.
+        """``(answer, more)`` to the compiler's question which version to change; ``(None, [])`` when it is none.
 
-        "恢复到第1版" says it whether or not that was asked.
+        ``answer`` is ``"restore"``, ``"change"`` or ``"neither"``, ``more`` what else the words ask for. "恢复到第1版"
+        says it whether or not that was asked.
         """
         said, prev = nz.normalize(utterance).strip(" ,，。.!！~"), self.turns[-1] if self.turns else None
         back = _RESTORE_IT.fullmatch(said)
         if self.work and back and back.group("n"):
-            return "restore"
+            return "restore", []
         if not prev or prev["version"] or (prev["spec"]["ask"] and prev["spec"]["ask"]["blocking"]):
-            return None
+            return None, []
         if not self._version_of(prev) and not prev["spec"]["session"]["base_is_older"]:
-            return None
-        restore, change = _WHICH_VERSION
-        option = choose_option(said, [restore, change])
-        if option is restore or back:
-            return "restore"
-        return "change" if option is change or _CHANGE_THIS_ONE.fullmatch(said) else None
+            return None, []
+        if back or _CHANGE_THIS_ONE.fullmatch(said):
+            return "restore" if back else "change", []
+        answer = read_answer(said, _WHICH_VERSION)
+        if answer and answer["settled"]:
+            return "restore" if answer["open"][0] is _WHICH_VERSION[0] else "change", answer["more"]
+        return ("neither" if answer and not answer["open"] and not answer["more"] else None), []
 
     @staticmethod
     def _version_of(turn):
@@ -558,7 +658,7 @@ class Session:
         named = turn["spec"]["session"].get("base_version")
         return [named["number"]] if named else []
 
-    def _go_back(self, utterance, normalized, prev, materials, kw):
+    def _go_back(self, utterance, normalized, prev, more, materials, kw):
         """The turn that only restores a version; a change that waited for it is said again once it is there."""
         said = _RESTORE_IT.fullmatch(normalized.strip(" ,，。.!！~"))
         number = int(said.group("n")) if said and said.group("n") else None
@@ -582,7 +682,8 @@ class Session:
         if waiting:
             prev["rejected"] = True  # it was never done, so nothing goes on from it
             why = "这次只恢复版本；恢复好以后，请再说一遍要做的改动"
-            spec["assumptions"] = [*spec["assumptions"], {"field": "query", "value": prev["utterance"], "why": why}]
+            waits = "，".join([prev["utterance"], *more])
+            spec["assumptions"] = [*spec["assumptions"], {"field": "query", "value": waits, "why": why}]
         return spec
 
     def _nothing_to_do(self, utterance, question, kw):
@@ -753,6 +854,32 @@ class Session:
         found = self.retriever.search(nz.normalize(text), k=1, layers=route.SCENARIO_LAYERS)["candidates"]
         lexical = [c for c in found if c["source"] == "retrieval"]
         return not lexical or lexical[0]["score"] < NAMED_MIN_SCORE
+
+    def _asks_for_another(self, answer, options):
+        """Whether the words turn options down to ask for something that is none of them."""
+        if answer["named"]:
+            return False
+        own = task_spec.compile_spec("，".join(answer["more"]), work={"exists": self.work}, retriever=self.retriever)
+        jobs = {c for i in own["intents"] if i["kind"] == "scenario" for c in (i["target"], *i["candidates"]) if c}
+        return not answer["open"] or bool(jobs and not jobs & {o.get("go_to") for o in options})
+
+    def _answered(self, answer, prev, materials, info, kw):
+        """The earlier request once its question is answered, or with the question still open."""
+        if not answer["open"]:
+            question = task_spec.QUESTIONS["change" if self.work else "scenario"][0]
+            return self._nothing_to_do(prev["utterance"], question, kw)
+        if answer["settled"]:
+            spec = self._answer(prev, answer["open"][0], materials, info, kw)
+        else:
+            spec = copy.deepcopy(prev["spec"])
+            gone = {o.get("go_to") for o in spec["ask"]["options"] if o not in answer["open"]}
+            for row in spec["intents"]:
+                row["candidates"] = [c for c in row["candidates"] if c not in gone]
+            first = ONE_FIRST if answer["named"] else ""
+            spec["ask"].update(question=first + spec["ask"]["question"].removeprefix(ONE_FIRST), options=answer["open"])
+        if answer["more"]:
+            spec["query"] = "，".join([spec["query"], *answer["more"]])
+        return task_spec.validate(spec)
 
     def _answer(self, prev, option, materials, info, kw):
         """The earlier request with its question settled; ``query`` stays the request, not "第二个"."""
