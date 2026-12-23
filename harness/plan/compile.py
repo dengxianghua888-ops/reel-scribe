@@ -1538,6 +1538,11 @@ OWN_WORDS = {
 }
 
 
+# ``Session._version_answer`` reads the answers to this one
+RESTORE_OR_CHANGE = "先恢复到那一版（恢复好再说一遍要做的改动），还是直接在现在这一版上改？"
+WHICH_VERSION = "请说清是第几版，连同要做的改动；就在现在这一版上改的话，说“直接在现在这一版上改”。"
+
+
 def _other_jobs(spec, template):
     """The jobs the request holds beyond the one this template does, in the user's terms."""
     rows = []
@@ -1588,6 +1593,33 @@ def _template_named(spec, work):
     raise CompileError("PLAN_TEMPLATE_UNAVAILABLE", None)
 
 
+def _from_this_version(session, state):
+    """Raises the question when the words start from another version than the one the Work is at.
+
+    A number this conversation did not deliver is looked up in the Work's own history; one restored since is
+    the current version again, whatever its new number.
+    """
+    named, now = session.get("base_version"), state.get("sequence")
+    if named and now is not None:
+        n = named["number"]
+        past = {row["sequence"]: row["digest"] for row in state.get("history", ())}
+        if n == now or past.get(n) == state["document_sha256"]:
+            if not (session["base_is_older"] and session["relative"]):
+                return
+        elif n not in past:
+            raise CompileError("PLAN_BASE_UNKNOWN", f"这个作品现在一共 {now} 版，没有第 {n} 版。{WHICH_VERSION}")
+        else:
+            raise CompileError(
+                "PLAN_BASE_NOT_CURRENT", f"作品现在是第 {now} 版，第 {n} 版是更早的一版。{RESTORE_OR_CHANGE}"
+            )
+    elif named and not named["known"]:
+        raise CompileError("PLAN_BASE_UNKNOWN", f"对不上第 {named['number']} 版是哪一版。{WHICH_VERSION}")
+    if session.get("base_is_older"):
+        raise CompileError(
+            "PLAN_BASE_NOT_CURRENT", f"这次要从更早的一版改起，可作品里已经有后来的改动。{RESTORE_OR_CHANGE}"
+        )
+
+
 def profile_for(template):
     """The acceptance profile a template's plan is judged by."""
     if template == "local-revision":
@@ -1616,9 +1648,7 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
     frozen, frozen_notes = frozen_targets(spec, document)
     if work is not None and template in ("local-revision", "fast-path/timeline-patch"):
         session = spec.get("session") or {}
-        if session.get("base_is_older"):
-            question = "这次要从更早的一版改起，可作品里已经有后来的改动。先恢复到那一版，还是直接在现在这一版上改？"
-            raise CompileError("PLAN_BASE_NOT_CURRENT", question)
+        _from_this_version(session, work["state"])
         moved = [row["said"] for row in session.get("fixed_places", ()) if row["moved"]]
         if moved:
             question = (

@@ -400,6 +400,24 @@
     "base_is_older": {
      "description": "The Work holds other edits made after the base version of this turn.",
      "type": "boolean"
+    },
+    "base_version": {
+     "description": "The version the words start from (\"在第1版基础上\"). known: this conversation delivered it; else a compiler looks it up in the history of the Work, and asks when it is not the current version.",
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "number",
+      "known"
+     ],
+     "properties": {
+      "number": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "known": {
+       "type": "boolean"
+      }
+     }
     }
    }
   }

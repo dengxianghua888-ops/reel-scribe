@@ -259,6 +259,51 @@ def test_version_references(stack):
     }
 
 
+FROM_1 = "在第1版基础上把第一段降3dB"
+
+
+@pytest.mark.parametrize(
+    ("said", "number"),
+    [
+        (FROM_1, 1),
+        ("在第一个版本的基础上把第一段降3dB", 1),
+        ("version 2, 第一段降3dB", 2),
+        ("第2版比第1版好，在第2版的基础上把第一段降3dB", 2),
+        ("用v2.mp4换掉第二段", None),  # a file
+        ("第2版式的字幕，第一段降3dB", None),
+        ("做两版，第1版短一点", None),  # still to be made
+        ("出第4版，第一段降3dB", None),
+        ("第一段降3dB", None),
+    ],
+)
+def test_the_version_the_words_start_from(said, number):
+    named = say(session.Session(work_exists=True), said)["session"].get("base_version")
+    assert named == (None if number is None else {"number": number, "known": False})
+    assert "base_version" not in say(session.Session(), said)["session"]  # no work: no version of it
+
+
+def test_two_versions_are_asked_about():
+    spec = say(session.Session(work_exists=True), "第2版比第1版好，把第一段降3dB")
+    assert spec["ask"]["blocking"] and "第 2 版和第 1 版" in spec["ask"]["question"] and spec["intents"] == []
+
+
+@pytest.mark.parametrize("answer", ["先恢复到那一版", "恢复吧", "第一个", "恢复到第1版", "把作品恢复到第一个版本"])
+def test_going_back_is_a_turn_of_its_own_and_the_change_waits(answer):
+    stack = session.Session(work_exists=True)
+    say(stack, FROM_1)
+    spec = say(stack, answer)
+    assert [(i["target"], i["params"]) for i in spec["intents"]] == [("work-version", {"version": 1})]
+    assert FROM_1 in [a["value"] for a in spec["assumptions"]] and spec["ask"] is None
+
+
+def test_going_back_needs_no_question_before_it():
+    spec = say(session.Session(work_exists=True), "恢复到第2版")
+    assert [(i["target"], i["params"]) for i in spec["intents"]] == [("work-version", {"version": 2})]
+    assert "query" not in [a["field"] for a in spec["assumptions"]]
+    spec = say(session.Session(work_exists=True), "第一段恢复到第2版的音量")  # one clip, not the whole piece
+    assert "work-version" not in [i["target"] for i in spec["intents"]]
+
+
 def test_relative_without_history_still_asks(stack):
     spec = say(stack, "再短一点")
     assert spec["ask"]["reason"] == "scenario" and spec["session"]["relative"] == []

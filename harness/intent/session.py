@@ -125,7 +125,23 @@ _REF_LAST = re.compile(
     r"\b(?:last|previous) version\b",
     re.IGNORECASE,
 )
-_REF_N = re.compile(r"第(\d+)版|\bv(\d+)\b", re.IGNORECASE)
+# not a file ("v2.mp4") and not "第2版式"
+_REF_N = re.compile(r"第(\d+)个?版(?![式面块])|\b(?:v|version )(\d+)\b(?![.\-]\w)", re.IGNORECASE)
+_START_FROM = re.compile(r"(?:版本?|\d)\s*的?基础")
+_MAKES_VERSIONS = re.compile(r"(?:出|做|剪|来|生成)[^\d,;。第]{0,2}第?\d+个?版")  # "做2版，第1版短一点", "出第2版"
+_VERSION_PHRASE = re.compile(
+    rf"(?:就|请)?(?:在|用|按|以|从|基于|把)?(?:{_REF_N.pattern})本?的?(?:基础)?上?的?(?:来改?)?", re.IGNORECASE
+)
+# what "先恢复到那一版，还是直接在现在这一版上改？" is answered with
+_WHICH_VERSION = ({"label": "先恢复到那一版"}, {"label": "直接在现在这一版上改"})
+_RESTORE_IT = re.compile(
+    r"(?:那就|就|先|还是|请|帮我)*(?:把?(?:作品|成片)?)?(?:恢复|回到|退回|回退|还原|撤回)(?:到|成|至)?"
+    r"(?:第(?P<n>\d+)个?版本?|那1?个?版本?)?(?:吧|1下)?"
+)
+_CHANGE_THIS_ONE = re.compile(
+    r"(?:不用恢复了?,?)?(?:那就|就|还是|请)*(?:直接改|(?:直接)?(?:在|用|按|改)?(?:现在|当前|目前|最新)(?:的|这)*1?个?版本?"
+    r"的?(?:基础)?上?(?:直接|继续)?(?:改|来|做)?)(?:就行|就好|就可以|吧|了)*"
+)
 _ORDINALS = (
     (1, r"第1(?:个|种|项)?|1|前者|头1个|first"),
     (2, r"第2(?:个|种|项)?|2|后者|second"),
@@ -174,6 +190,13 @@ def calls_off(normalized):
         elif re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause)):
             more = True
     return off and not more
+
+
+def versions_named(normalized):
+    """The numbers of the versions the words start from: "在第1版基础上", else every "第N版" in them."""
+    refs = [(int(next(filter(None, m.groups()))), m.end()) for m in _REF_N.finditer(normalized)]
+    starts = [n for n, end in refs if _START_FROM.match(normalized, end - 1)]
+    return list(dict.fromkeys(starts or [n for n, _ in refs]))
 
 
 def _spot(params):
@@ -368,13 +391,26 @@ class Session:
     # --- one turn --------------------------------------------------------------------------------
 
     def compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
-        n = len(self.turns)
+        n, heard, which = len(self.turns), utterance, self._version_answer(utterance)
+        if which == "change" and self.turns[-1]["spec"]["session"]["relative"]:
+            # said again without its version: "再小声一点" goes on from what the current version holds
+            self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
+            utterance = _VERSION_PHRASE.sub("", nz.normalize(self.turns[-1]["utterance"])).strip(" ,")
         normalized = nz.normalize(utterance)
         materials = len(brief["assets"]) + len(brief.get("attachments", [])) if brief else 0
         kw = {"brief": brief, "material_text": material_text, "unavailable": unavailable, "availability": availability}
         prev, active = (self.turns[-1] if self.turns else None), self.active()
-        info = {"turn": n, "base_turn": None, "inherited": [], "relative": [], "correction": None, "answered": None}
+        info = {"turn": n, "base_turn": None, "inherited": [], "relative": [], "correction": None}
+        info["answered"] = {"restore": "先恢复到那一版", "change": "直接在现在这一版上改"}.get(which)
         base_turn = self._last_delivered()
+        if which and prev and brief is None:  # an answer rarely repeats the materials
+            kw = prev["given"]
+            given = kw["brief"] or {"assets": []}
+            materials = len(given["assets"]) + len(given.get("attachments", []))
+        versions = versions_named(normalized)
+        making = versions and self._turn_of_version(versions[0]) is None and _MAKES_VERSIONS.search(normalized)
+        if not self.work or making:  # "做两版，第1版短一点": versions still to be made
+            versions = []
 
         said, option = normalized, None
         if prev and prev["spec"]["ask"] and prev["spec"]["ask"]["options"]:
@@ -383,7 +419,12 @@ class Session:
         if active and not corrected and prev["spec"]["ask"] and prev["spec"]["ask"]["reason"] == "correction":
             corrected, rest = True, _LEAD.sub("", normalized).strip()  # the answer to "哪里不对？"
 
-        if option is not None:
+        if which == "restore":
+            spec = self._go_back(utterance, normalized, prev, materials, kw)
+        elif which == "change" and utterance == heard:
+            spec = copy.deepcopy(prev["spec"])
+            info["inherited"].append("intents")
+        elif option is not None:
             if brief is None:  # an answer rarely repeats the materials
                 kw = prev["given"]
                 given = kw["brief"] or {"assets": []}
@@ -398,7 +439,12 @@ class Session:
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
         elif active and active["version"] and candidates.only_fixes(normalized):
             spec = self._nothing_to_do(utterance, NOTED_QUESTION, kw)
+        elif self.work and len(versions) > 1:
+            text = f"原话提到了{'和'.join(f'第 {v} 版' for v in versions)}。要在哪一版的基础上改？请连同要做的改动再说一遍。"
+            spec, versions = self._nothing_to_do(utterance, text, kw), []
         else:
+            if versions and self._turn_of_version(versions[0]) is not None:
+                active = self.turns[self._turn_of_version(versions[0])]  # its values are the ones to go on from
             words = candidates.without_lifts(utterance) if any(candidates.lifts(normalized, 1)) else utterance
             spec = task_spec.compile_spec(words, work={"exists": self.work}, retriever=self.retriever, **kw)
             spec["query"] = utterance
@@ -434,18 +480,25 @@ class Session:
                 spec = self._inherit(spec, active, materials, info)
                 base_turn = active["base_turn"]
 
-        ref = _REF_N.search(normalized)
-        if ref:
-            base_turn = self._turn_of_version(int(ref.group(1) or ref.group(2)))
-        elif _REF_LAST.search(normalized):
-            base_turn = self._last_delivered()
+        if not versions and (option is not None or corrected or info["inherited"] or info["relative"]):
+            # what goes on from a request nobody has done yet starts from the version that one named
+            before = active if corrected or info["relative"] else prev
+            versions = [] if before["version"] or which else self._version_of(before)
+        named = self._turn_of_version(versions[0]) if versions else None
+        # A relative change keeps its base: its values are totals against the one they were first given for.
+        if not info["relative"] and (named is not None or _REF_LAST.search(normalized)):
+            base_turn = self._last_delivered() if named is None else named
         info["base_turn"] = base_turn
         info["applied"], info["base_is_older"] = self._already_in_the_work(spec, base_turn)
+        if versions:
+            info["base_version"] = {"number": versions[0], "known": named is not None}
+            if named not in (None, self._last_delivered()):
+                info["base_turn"], info["applied"], info["base_is_older"] = named, {}, True
         spec = self._carry_constraints(spec, said, info)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
             {
-                "utterance": utterance,
+                "utterance": heard,
                 "spec": spec,
                 "given": kw,
                 "base_turn": base_turn,
@@ -479,6 +532,58 @@ class Session:
         return {}, True
 
     # --- the cases ------------------------------------------------------------------------------
+
+    def _version_answer(self, utterance):
+        """``"restore"`` or ``"change"`` when this answers the compiler's question which version to change, else ``None``.
+
+        "恢复到第1版" says it whether or not that was asked.
+        """
+        said, prev = nz.normalize(utterance).strip(" ,，。.!！~"), self.turns[-1] if self.turns else None
+        back = _RESTORE_IT.fullmatch(said)
+        if self.work and back and back.group("n"):
+            return "restore"
+        if not prev or prev["version"] or (prev["spec"]["ask"] and prev["spec"]["ask"]["blocking"]):
+            return None
+        if not self._version_of(prev) and not prev["spec"]["session"]["base_is_older"]:
+            return None
+        restore, change = _WHICH_VERSION
+        option = choose_option(said, [restore, change])
+        if option is restore or back:
+            return "restore"
+        return "change" if option is change or _CHANGE_THIS_ONE.fullmatch(said) else None
+
+    @staticmethod
+    def _version_of(turn):
+        """The number of the version the turn's words start from, as a list of one or none."""
+        named = turn["spec"]["session"].get("base_version")
+        return [named["number"]] if named else []
+
+    def _go_back(self, utterance, normalized, prev, materials, kw):
+        """The turn that only restores a version; a change that waited for it is said again once it is there."""
+        said = _RESTORE_IT.fullmatch(normalized.strip(" ,，。.!！~"))
+        number = int(said.group("n")) if said and said.group("n") else None
+        waiting = number is None or (prev and number in self._version_of(prev) and not prev["version"])
+        if number is None:
+            base = prev["spec"]["session"]["base_turn"]
+            number = next(iter(self._version_of(prev)), None if base is None else self.turns[base]["version"])
+        spec = task_spec.compile_spec(utterance, work={"exists": self.work}, retriever=self.retriever, **kw)
+        row = dict(self._scenario_row("work-version", "restore"), kind="atomic", anchor="base_version")
+        row.update(
+            {"params": {"version": number}} if number is not None else {"complete": False, "missing": ["version"]}
+        )
+        spec = task_spec.reshape(
+            dict(spec, provenance=dict(spec["provenance"], intents="session")),
+            intents=[row],
+            scenario=None,
+            resolved_by="session",
+            work_exists=self.work,
+            materials=materials,
+        )
+        if waiting:
+            prev["rejected"] = True  # it was never done, so nothing goes on from it
+            why = "这次只恢复版本；恢复好以后，请再说一遍要做的改动"
+            spec["assumptions"] = [*spec["assumptions"], {"field": "query", "value": prev["utterance"], "why": why}]
+        return spec
 
     def _nothing_to_do(self, utterance, question, kw):
         """A turn that asks for no change: nothing is inherited, the next step is the user's to name."""

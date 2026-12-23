@@ -144,6 +144,8 @@
 
 对话里的数值是相对基线版本的总量。任务单 `session.applied` 写明作品已经包含多少，单步改动只补差额；`session.base_is_older` 表示基线之后还有别的改动，这时编译器先问（`PLAN_BASE_NOT_CURRENT`），不在最新版上直接改。
 
+原话点名从第几版改起时（“在第 1 版基础上”），任务单 `session.base_version` 记下这个编号，以及这次对话有没有交付过它（`known`）。编译器拿编号对作品自己的历史：就是当前版本，或后来已经恢复到那一版的，照常编译；是更早的一版就问（`PLAN_BASE_NOT_CURRENT`）；历史里没有这一版，或作品没给出历史、对话也没交付过它，也先问（`PLAN_BASE_UNKNOWN`），不当成没说过。回答“直接在现在这一版上改”，沿用刚才那句的改动；回答“先恢复到那一版”，这一轮只恢复版本，改动恢复好再说一遍。
+
 单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）。速度超出 0.5–2 倍、增益超出 -120–24 dB 时也先问（`PLAN_VALUE_OUT_OF_RANGE`）；“再快一点”最多走到 2 倍速，已经到头就直接问要改成多少。
 
 ## 验收

@@ -274,8 +274,11 @@ def test_a_place_the_words_leave_alone_is_out_of_reach_with_all_that_lies_over_i
         assert not any(n["resolved"] for n in places)
 
 
-def conversation(turns, gains=None):
-    """The plan (or the question) for the last of ``(words, delivered)`` turns on the Work as it is by then."""
+def conversation(turns, gains=None, *, versions=0, same_as_now=()):
+    """The plan (or the question) for the last of ``(words, delivered)`` turns on the Work as it is by then.
+
+    ``versions`` gives the Work a history of that many; those in ``same_as_now`` hold what the last one holds.
+    """
     stack = session.Session(work_exists=True)
     for said, delivered in turns:
         spec = stack.compile(said)
@@ -284,7 +287,10 @@ def conversation(turns, gains=None):
     w = work()
     for clip in w["state"]["document"]["plan"]["clips"]:
         clip["gain_db"] = (gains or {}).get(clip["id"], 0)
-    w["state"]["document_sha256"] = bridge.rt.fingerprint(w["state"]["document"])
+    now = w["state"]["document_sha256"] = bridge.rt.fingerprint(w["state"]["document"])
+    if versions:
+        past = [(n, now if n == versions or n in same_as_now else f"{n:064d}") for n in range(1, versions + 1)]
+        w["state"].update(sequence=versions, history=[{"sequence": n, "digest": digest} for n, digest in past])
     plan = plan_compile.compile_plan(spec, trace_id="t", work=w)
     assert bridge.plan_check.check(plan) == []
     return next(n for n in plan["nodes"] if n["id"] == "patch")["params"]["changes"]
@@ -325,6 +331,56 @@ def test_an_older_base_is_asked_about_when_the_work_has_moved_on(turns):
     with pytest.raises(plan_compile.CompileError) as asked:
         conversation(turns)
     assert asked.value.code == "PLAN_BASE_NOT_CURRENT" and "恢复" in asked.value.question
+
+
+FROM_1, QUIETER, HERE = ("在第1版基础上把第一段降3dB", False), ("再小声一点", False), ("直接在现在这一版上改", False)
+A_QUIETER = ("第一段降3dB", True)
+
+
+@pytest.mark.parametrize(
+    "turns, versions, code, told",
+    [
+        ([FROM_1], 0, "PLAN_BASE_UNKNOWN", "第 1 版"),  # nothing says which version the Work is at
+        ([("第99版的基础上把第一段降3dB", False)], 3, "PLAN_BASE_UNKNOWN", "一共 3 版，没有第 99 版"),
+        ([A_QUIETER, ("在第5版基础上把第一段降3dB", False)], 2, "PLAN_BASE_UNKNOWN", "没有第 5 版"),
+        ([("第1版第二段换个镜头", False)], 3, "PLAN_BASE_NOT_CURRENT", "第 1 版是更早的一版"),
+        ([FROM_1], 3, "PLAN_BASE_NOT_CURRENT", "现在是第 3 版，第 1 版是更早的一版"),
+        ([FROM_1, QUIETER], 3, "PLAN_BASE_NOT_CURRENT", "第 1 版"),  # still the request nobody has done
+        ([FROM_1, ("不对，是第三段", False)], 3, "PLAN_BASE_NOT_CURRENT", "第 1 版"),
+        ([A_QUIETER, ("第二段降3dB", True), FROM_1], 3, "PLAN_BASE_NOT_CURRENT", "第 1 版"),
+    ],
+)
+def test_a_version_that_is_not_the_current_one_is_asked_about(turns, versions, code, told):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        conversation(turns, versions=versions)
+    assert asked.value.code == code and told in asked.value.question
+
+
+@pytest.mark.parametrize(
+    "turns, work_is, clip, gain",
+    [
+        ([FROM_1], {"versions": 1}, "a", -3.0),
+        ([FROM_1], {"versions": 4, "same_as_now": [1]}, "a", -3.0),  # restored since
+        ([FROM_1, HERE], {"versions": 3}, "a", -3.0),
+        ([FROM_1, ("就在现在这版上改吧", False)], {}, "a", -3.0),
+        ([FROM_1, ("第二个", False)], {"versions": 3}, "a", -3.0),
+        ([FROM_1, QUIETER, HERE], {"versions": 3}, "a", -6.0),
+        ([FROM_1, ("不对，是第三段", False), HERE], {"versions": 3}, "c", -3.0),
+        ([("第二段降3dB", True), ("不对，是第三段", False), HERE], {"gains": {"b": -3}}, "c", -3.0),
+        # what the clip holds is counted once, whatever the version is called
+        ([A_QUIETER, ("刚才那版再小声一点", False)], {"gains": {"a": -3}}, "a", -6.0),
+        ([A_QUIETER, ("在第1版基础上再小声一点", False)], {"gains": {"a": -3}}, "a", -6.0),
+        ([A_QUIETER, ("在第3版基础上再小声一点", False)], {"gains": {"a": -3}, "versions": 3}, "a", -6.0),
+        (
+            [A_QUIETER, ("再小声一点", True), ("在第1版基础上再小声一点", False), HERE],
+            {"gains": {"a": -6}},
+            "a",
+            -9.0,
+        ),
+    ],
+)
+def test_a_named_version_that_is_current_and_the_answer_to_change_this_one(turns, work_is, clip, gain):
+    assert conversation(turns, **work_is) == [{"clip_id": clip, "set": {"gain_db": gain}}]
 
 
 FIXED = ("第一段降3dB，第三段别动", True)
@@ -777,6 +833,47 @@ def test_local_revision_attempts_replay_identically(fixture, tmp_path):
         tools, first["pictures"]["render_base.video"], first["pictures"]["render_head.video"]
     )
     assert not edited["identical"] and not edited["within_tolerance"]  # clip b really changed picture
+
+
+@needs_media
+def test_a_named_version_is_looked_up_in_a_real_history(fixture, tmp_path):
+    """Version 2 is a quieter first clip; version 3 is version 1 again."""
+    tools, rt, store = runtime_bridge.tools(), bridge.rt, tmp_path / "work.sqlite"
+    shutil.copyfile(fixture["work"]["template"], store)
+
+    def call(action, **fields):
+        request = {"operation": "work-version", "action": action, "store": str(store), **fields}
+        made = rt.run(request, tmp_path / f"{action}-{len(list(tmp_path.iterdir()))}", tools)
+        assert made["status"] == "SUCCEEDED", made.get("error")
+        return made["result"]
+
+    def asked(number):
+        stack = session.Session(work_exists=True)
+        spec = stack.compile(f"在第{number}版基础上把第二段降3dB")
+        try:
+            plan_compile.compile_plan(spec, trace_id="t", work={"store": str(store), "state": call("read")})
+        except plan_compile.CompileError as error:
+            return error.code
+        return None
+
+    first = call("read")
+    ids = ("source_ids", "caption_ids", "audio_ids", "style_keys", "note_keys", "output_fields", "freeze_positions")
+    candidate = {
+        "schema": "work-candidate/1",
+        "base_version": first["version"],
+        "base_document_sha256": first["document_sha256"],
+        "document": json.loads(json.dumps(first["document"])),
+        "scope": {**dict.fromkeys(ids, []), "clip_ids": ["a"], "caption_style": False, "freeze_duration": False},
+    }
+    candidate["document"]["plan"]["clips"][0]["gain_db"] = -3
+    bundle = tmp_path / "candidate.json"
+    bundle.write_text(json.dumps(candidate), encoding="utf-8")
+    ref = {"path": str(bundle), "sha256": rt.sha256(bundle)}
+    said = {"message": "m", "author": "agent"}
+    second = call("commit", expected_version=first["version"], candidate=ref, **said)
+    assert [asked(n) for n in (1, 2, 3)] == ["PLAN_BASE_NOT_CURRENT", None, "PLAN_BASE_UNKNOWN"]
+    call("restore", expected_version=second["version"], target_sequence=1, **said)
+    assert [asked(n) for n in (1, 2, 3, 4)] == [None, "PLAN_BASE_NOT_CURRENT", None, "PLAN_BASE_UNKNOWN"]
 
 
 @pytest.fixture(scope="module")
