@@ -151,7 +151,7 @@ class Session:
     def __init__(self, *, work_exists=False, retriever=None):
         self.retriever = retriever or route.default_retriever()
         self.work = bool(work_exists)
-        self.turns = []  # {"utterance", "spec", "base_turn", "version", "rejected"}
+        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected"}
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
 
     # --- conversation state ---------------------------------------------------------------------
@@ -204,7 +204,11 @@ class Session:
             corrected, rest = True, _LEAD.sub("", normalized).strip()  # the answer to "哪里不对？"
 
         if option is not None:
-            spec = self._answer(prev, option, utterance, materials, info)
+            if brief is None:  # an answer rarely repeats the materials
+                kw = prev["given"]
+                given = kw["brief"] or {"assets": []}
+                materials = len(given["assets"]) + len(given.get("attachments", []))
+            spec = self._answer(prev, option, materials, info, kw)
             base_turn = prev["base_turn"]
         elif corrected:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
@@ -238,7 +242,14 @@ class Session:
         spec = self._carry_constraints(spec, info)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
-            {"utterance": utterance, "spec": spec, "base_turn": base_turn, "version": None, "rejected": False}
+            {
+                "utterance": utterance,
+                "spec": spec,
+                "given": kw,
+                "base_turn": base_turn,
+                "version": None,
+                "rejected": False,
+            }
         )
         return spec
 
@@ -256,20 +267,29 @@ class Session:
         lexical = [c for c in found if c["source"] == "retrieval"]
         return not lexical or lexical[0]["score"] < NAMED_MIN_SCORE
 
-    def _answer(self, prev, option, utterance, materials, info):
+    def _answer(self, prev, option, materials, info, kw):
+        """The earlier request with its question settled; ``query`` stays the request, not "第二个"."""
         spec = copy.deepcopy(prev["spec"])
-        spec["query"] = utterance
         info["answered"] = option.get("label")
         if option.get("mode"):
-            mode = option["mode"]
-            spec.update(delivery_mode=mode, degrade_policy=task_spec.DEGRADE[mode])
-            spec["missing"] = [m for m in spec["missing"] if m != "delivery-conflict"]
-            spec["provenance"] = dict(spec["provenance"], delivery_mode="session")
+            # The conflict stopped the compiler before it chose a scenario, so compile the same words again.
+            again = task_spec.compile_spec(
+                spec["normalized"],
+                work={"exists": self.work},
+                retriever=self.retriever,
+                settled_mode=option["mode"],
+                **kw,
+            )
+            again["query"] = spec["query"]
+            again["provenance"] = dict(again["provenance"], delivery_mode="session")
+            if spec["routing"]["resolved_by"] != "session":
+                return task_spec.validate(again)
+            again["assumptions"] = spec["assumptions"]
             return task_spec.reshape(
-                spec,
+                again,
                 intents=spec["intents"],
                 scenario=spec["scenario"],
-                resolved_by="user",
+                resolved_by="session",
                 work_exists=self.work,
                 materials=materials,
             )

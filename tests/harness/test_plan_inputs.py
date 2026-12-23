@@ -12,13 +12,14 @@ import pytest
 
 from harness import entry, runtime_bridge
 from harness.evals import vertical_fixtures
-from harness.intent import task_spec
+from harness.intent import material_files, task_spec
 from harness.plan import compile as plan_compile
 
 bridge = runtime_bridge.load()
 import content_checks  # noqa: E402 - runtime/ is on sys.path once the bridge has loaded
 import contract_core  # noqa: E402
 import plan_material  # noqa: E402
+import timeline_render  # noqa: E402
 
 FFMPEG = os.environ.get("EDITING_FFMPEG") or shutil.which("ffmpeg")
 MISSING = [m for m in ("numpy", "PIL") if importlib.util.find_spec(m) is None]
@@ -200,13 +201,26 @@ def test_a_short_window_still_holds_the_moment_it_was_cut_for():
     rng = random.Random(7)
     for _ in range(2000):
         fps, count = rng.choice(["24", "25", "60", "30000/1001"]), rng.randint(1, 8)
-        firsts = sorted(round(rng.uniform(0, 29.9), 3) for _ in range(count))
-        target = rng.choice([0.5, 1, 2, 3, 12, 20])
-        for first, (a, b) in zip(firsts, windows(firsts, target, fps=fps), strict=True):
-            assert a <= first <= b + 0.1 * (first > 29.8) and 0 <= a < b <= 30.02, (firsts, target, fps, a, b)
+        duration = rng.choice([30.0, 30.01, 10.066667])
+        firsts = sorted(round(rng.uniform(0, duration - 0.05), 3) for _ in range(count))
+        target = rng.choice([0.5, 1, 2, 3, 9, 10])
+        cut = windows(firsts, target, duration, fps)
+        assert all(any(a <= t <= b for a, b in cut) for t in firsts), (firsts, target, duration, fps, cut)
+        assert all(b < c for (_, b), (c, _) in zip(cut, cut[1:], strict=False)), (firsts, target, duration, fps, cut)
+        assert 0 <= cut[0][0] and cut[-1][1] <= duration, (firsts, target, duration, fps, cut)
+        assert abs(sum(b - a for a, b in cut) - target) <= 0.05, (firsts, target, duration, fps, cut)
     assert [a < t < b for t, (a, b) in zip([3, 6, 9, 12], windows([3, 6, 9, 12], 2), strict=True)] == [True] * 4
     with pytest.raises(plan_material.MaterialError, match="HIGHLIGHT_WINDOWS_TOO_SHORT"):
         windows(range(1, 29), 0.4)
+
+
+def test_moments_closer_together_than_a_window_share_one_segment():
+    assert windows([2, 4, 6], 9) == [[0.0, 9.0]]
+    assert windows([2, 4, 20], 9) == [[0.48, 6.48], [19.0, 22.0]]
+    assert windows([1, 5, 9.9], 2, 10.0) == [[0.68, 1.32], [4.64, 5.32], [9.32, 10.0]]  # up to the end, not past it
+    assert windows([9.5], 10, 10.066667, "30")[0][1] <= 10.066667
+    with pytest.raises(plan_material.MaterialError, match="HIGHLIGHT_TARGET_LONGER_THAN_SOURCE"):
+        windows([2, 4, 6], 12, 10.0)
 
 
 def test_only_the_kind_of_moment_the_request_names_has_to_be_in_the_cut():
@@ -227,12 +241,16 @@ def test_only_the_kind_of_moment_the_request_names_has_to_be_in_the_cut():
 # ---------------------------------------------------------------- caption times
 
 
-def cues(*spans, max_chars=16, max_cps=9):
+def caption_material(*spans, max_chars=16, max_cps=9, duration=10.0, fps="25"):
     params = {"phrase_gap": 0.18, "max_chars": max_chars, "max_cps": max_cps, "hold_seconds": 0.25}
-    params |= {"gap_seconds": 0.04, "output": {"fps": "25"}, "source_id": "s", "font": {"path": "f"}, "font_size": 20}
+    params |= {"gap_seconds": 0.04, "output": {"fps": fps}, "source_id": "s", "font": {"path": "f"}, "font_size": 20}
     params |= {"placements": [{"id": "bottom", "margin_v": 10}], "color_rgb": "FFFFFF"}
-    inputs = {"transcript": {"words": words_of(*spans), "source": {}}, "duration": 10.0}
-    return list(plan_material.caption_options({"params": params}, inputs)["captions"].values())
+    inputs = {"transcript": {"words": words_of(*spans), "source": {}}, "duration": duration}
+    return plan_material.caption_options({"params": params}, inputs)
+
+
+def cues(*spans, **options):
+    return list(caption_material(*spans, **options)["captions"].values())
 
 
 def test_every_caption_lasts_until_its_words_end(monkeypatch):
@@ -252,6 +270,81 @@ def test_every_caption_lasts_until_its_words_end(monkeypatch):
         rows = cues(*spans, max_chars=rng.choice([1, 2, 16]))
         assert all(r["start"] < r["end"] for r in rows), (spans, rows)
         assert all(a["end"] <= b["start"] for a, b in zip(rows, rows[1:], strict=False)), (spans, rows)
+
+
+def test_captions_end_with_the_picture_when_the_source_ends_inside_a_frame(monkeypatch):
+    monkeypatch.setattr(plan_material, "_ref", lambda *_: None)
+    monkeypatch.setattr(plan_material, "font_family", lambda _: "Test")
+    found = caption_material((0.9, 1.01), duration=1.01)
+    assert found["plan"]["clips"][0]["end"] == 1.0 and found["captions"]["cue-01"]["end"] == 1.0
+    assert cues((0.2, 0.5), (1.004, 1.01), duration=1.01)[-1] | {"text": ""} == {
+        "clip_id": "all",
+        "start": 0.96,
+        "end": 1.0,
+        "text": "",
+    }  # a word inside the lost part of a frame is shown on the last frame
+    rng = random.Random(5)
+    for _ in range(2000):
+        fps, duration = rng.choice(["24", "25", "30", "60", "30000/1001"]), round(rng.uniform(0.5, 3), 6)
+        start = rng.uniform(0, duration - 0.004)
+        spans = [(0.0, start), (start, duration)] if rng.random() < 0.5 else [(start, duration)]
+        found = caption_material(*spans, duration=duration, fps=fps, max_chars=1)
+        end, rows = found["plan"]["clips"][0]["end"], list(found["captions"].values())
+        assert end <= duration and all(r["start"] < r["end"] <= end for r in rows), (fps, duration, end, rows)
+        assert all(a["end"] <= b["start"] for a, b in zip(rows, rows[1:], strict=False)), (fps, duration, rows)
+
+
+@needs_media
+def test_cuts_of_a_source_that_ends_inside_a_frame_are_accepted_by_the_runtime(tmp_path):
+    tools, path = runtime_bridge.tools(), tmp_path / "odd.mkv"
+    picture = "testsrc2=size=64x64:rate=30:duration=10.066667"
+    tools.ff(["-f", "lavfi", "-i", picture, "-c:v", "ffv1", str(path)])
+    duration = float(tools.probe(str(path))["duration"])
+    frame = {"fps": "30", "width": 64, "height": 64, "fit": "contain"}
+    params = {"lead_seconds": 1.0, "duration": duration, "output": frame, "source_id": "s"}
+    found = contract_core.source({"path": str(path)}, hash_required=False)
+    params["source"] = {k: found[k] for k in ("path", "sha256")}
+    for firsts, target in (([2, 4, 6], 9), ([1, 5, 9.99], 2), ([5], 10)):
+        chosen = {"chosen": [{"first": t} for t in firsts]}
+        plan = plan_material.highlight_cut({"params": params | {"target_seconds": target}}, chosen)["plan"]
+        assert abs(timeline_render.normalize_plan(plan, tools)["duration"] - target) <= 0.05
+
+
+# ---------------------------------------------------------------- sound files
+
+
+@needs_media
+def test_sound_is_extracted_from_a_sound_file(fixture, tmp_path):
+    files = [fixture["media"]["music.wav"]["path"]]
+    brief, materials = material_files.from_files(files, tmp_path / "brief")
+    spec = task_spec.compile_spec("把0秒到2秒音频提取成16k单声道", brief=brief)
+    plan = plan_compile.compile_plan(spec, trace_id="t", materials=materials)
+    assert bridge.plan_check.check(plan) == []
+    done = bridge.executor.execute(plan, tmp_path / "run", runtime_bridge.tools(), judge=None)
+    assert done["status"] == "SUCCEEDED", done["failed_node"]
+
+
+def test_each_operation_gets_a_material_it_can_read():
+    def supplied(name, *kinds):
+        ref = {"path": f"/fixture/{name}", "sha256": "2" * 64}
+        return {"name": name, "ref": ref, "probe": {"streams": [{"codec_type": k} for k in kinds]}, "receipts": []}
+
+    def pick(op, *materials):
+        return plan_compile._one_material(materials, plan_compile.READS.get(op, ("video",)))["name"]
+
+    voice, silent = supplied("voice.wav", "audio"), supplied("silent.mp4", "video")
+    film, other = supplied("film.mp4", "video", "audio"), supplied("other.wav", "audio")
+    assert pick("audio-extract", voice) == pick("audio-extract", silent, voice) == "voice.wav"
+    assert pick("audio-extract", film, voice) == pick("media-inspect", voice, film) == "film.mp4"
+    assert pick("media-inspect", voice) == "voice.wav"
+    for op, materials, code in (
+        ("audio-extract", [silent], "PLAN_MATERIAL_REQUIRED"),
+        ("audio-extract", [voice, other], "PLAN_MATERIAL_AMBIGUOUS"),
+        ("frame-extract", [voice], "PLAN_MATERIAL_REQUIRED"),
+    ):
+        with pytest.raises(plan_compile.CompileError) as info:
+            pick(op, *materials)
+        assert info.value.code == code
 
 
 # ---------------------------------------------------------------- replacement files

@@ -2,6 +2,7 @@
 
 import pytest
 
+from harness import entry
 from harness.evals.materials import archetype
 from harness.intent import route, session, task_spec
 
@@ -112,6 +113,33 @@ def test_answer_picks_the_option_and_clears_the_question(stack):
     spec = say(stack, "第二个")
     assert spec["scenario"] == options[1]["go_to"] and spec["routing"]["resolved_by"] == "user"
     assert spec["ask"] is None and spec["session"]["answered"] == options[1]["label"]
+
+
+@pytest.mark.parametrize("answer, mode", [("第一个", "ANALYZE"), ("第二个", "PRODUCE"), ("直接出成片", "PRODUCE")])
+def test_answering_the_delivery_question_settles_it_and_moves_on(retriever, answer, mode):
+    stack = session.Session(retriever=retriever)
+    words = "只要分析这段口播，直接出成片"
+    asked = say(stack, words, material="talking")
+    assert asked["ask"]["reason"] == "delivery-conflict"
+    spec = say(stack, answer)  # the materials are not supplied again
+    assert (spec["delivery_mode"], spec["query"]) == (mode, words)
+    assert "delivery-conflict" not in spec["missing"] and "materials" not in spec["missing"]
+    assert spec["provenance"]["delivery_mode"] == "session"
+    assert spec["ask"] is None and spec["scenario"] and entry.next_step(spec) == "read"
+
+
+def test_what_the_conflict_hid_is_still_asked_for(retriever):
+    stack = session.Session(retriever=retriever)
+    assert say(stack, "只要分析这段口播，直接出成片")["ask"]["reason"] == "delivery-conflict"
+    assert say(stack, "第二个")["ask"]["reason"] == "materials"
+    stack = session.Session(retriever=retriever)
+    words = "只要分析这段口播，直接出成片"
+    assert say(stack, words, material="generic-video")["ask"]["reason"] == "delivery-conflict"
+    spec = say(stack, "第二个")
+    assert spec["ask"]["reason"] == "disambiguation" and entry.next_step(spec) == "ask"
+    done = say(stack, "第一个")
+    assert done["ask"] is None and done["scenario"] and done["query"] == words
+    assert entry.next_step(done) == "read" and done["production_route"] == "EDIT"
 
 
 def test_follow_up_without_scenario_inherits(retriever):

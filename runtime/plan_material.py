@@ -186,8 +186,32 @@ def highlight_options(node, inputs):
     return {'options': options, 'peaks': [t for o in options for t in o['candidates'] if t in needed]}
 
 
+def _whole_frames(duration, fps):
+    return math.floor(duration * fps + 1e-6)
+
+
+def _at(frame, fps, duration):
+    """The time of a frame boundary; rounding never carries it past the end of the source."""
+    return min(round(frame / fps, 4), duration)
+
+
+def _in_order(values):
+    """The nearest whole numbers that never decrease: neighbours out of order take their average."""
+    pools = []
+    for value in values:
+        pools.append([value, 1])
+        while len(pools) > 1 and pools[-2][0] * pools[-1][1] > pools[-1][0] * pools[-2][1]:
+            total, count = pools.pop()
+            pools[-1][0] += total
+            pools[-1][1] += count
+    return [round(total / count) for total, count in pools for _ in range(count)]
+
+
 def highlight_cut(node, inputs):
-    """Equal windows starting ``lead_seconds`` before each chosen moment, summing to the target.
+    """One window per chosen moment, starting ``lead_seconds`` before it; together they are the target long.
+
+    Windows are equal to within a frame. Moments closer together than a window share one longer segment that
+    starts early enough to hold all of them, because the same stretch of a source may be used only once.
 
     A window shorter than twice the lead holds its moment in the middle instead of ending before it.
     """
@@ -196,16 +220,26 @@ def highlight_cut(node, inputs):
         raise MaterialError('HIGHLIGHT_NOTHING_CHOSEN')
     fps = float(Fraction(str(params['output']['fps'])))
     duration, target = float(params['duration']), float(params['target_seconds'])
-    each = target / len(chosen)
-    if each > duration:
+    if target > duration:
         raise MaterialError('HIGHLIGHT_TARGET_LONGER_THAN_SOURCE')
-    length, spans = round(each * fps) / fps, []
-    if not length:
+    whole = _whole_frames(duration, fps)
+    total, count = min(round(target * fps), whole), len(chosen)
+    if total < count:
         raise MaterialError('HIGHLIGHT_WINDOWS_TOO_SHORT')
-    lead = min(params['lead_seconds'], length / 2)
-    for option in chosen:
-        a = min(max(0.0, round((option['first'] - lead) * fps) / fps), duration - each)
-        spans.append([round(a, 4), round(a + length, 4)])
+    offsets = [total * n // count for n in range(count + 1)]  # where each window starts within the finished cut
+    wanted = []
+    for n, option in enumerate(chosen):
+        lead = min(params['lead_seconds'] * fps, (offsets[n + 1] - offsets[n]) / 2)
+        wanted.append(round(option['first'] * fps - lead) - offsets[n])
+    spans = []
+    for n, shift in enumerate(_in_order(wanted)):
+        shift = min(max(0, shift), whole - total)
+        a, b = shift + offsets[n], shift + offsets[n + 1]
+        if spans and spans[-1][1] == a:
+            spans[-1][1] = b
+        else:
+            spans.append([a, b])
+    spans = [[_at(a, fps, duration), _at(b, fps, duration)] for a, b in spans]
     plan = {
         'schema': 'execution-plan/1',
         **params['output'],
@@ -255,10 +289,14 @@ def caption_options(node, inputs):
     """Cues from the transcript's words, a whole-source clip, and the placements to choose from."""
     params, transcript = node['params'], inputs['transcript']
     duration, fps = float(inputs['duration']), float(Fraction(str(params['output']['fps'])))
-    groups = caption_cues(transcript['words'], float(params['phrase_gap']), params['max_chars'], params['max_cps'])
+    whole = _whole_frames(duration, fps)
+    # The picture holds whole frames only, so speech in the last part of a frame belongs to the last frame.
+    shown, last = math.floor(whole / fps * 1000) / 1000, max(0, whole - 1) / fps
+    words = [{**w, 'start': min(w['start'], last), 'end': min(w['end'], shown)} for w in transcript['words']]
+    groups = caption_cues(words, float(params['phrase_gap']), params['max_chars'], params['max_cps'])
     captions = {}
     for n, group in enumerate(groups):
-        following = groups[n + 1][0]['start'] if n + 1 < len(groups) else duration
+        following = groups[n + 1][0]['start'] if n + 1 < len(groups) else shown
         spoken = min(group[-1]['end'], following)  # the gap comes out of the hold, never out of the words
         captions[f'cue-{n + 1:02d}'] = {
             'clip_id': 'all',
@@ -277,7 +315,7 @@ def caption_options(node, inputs):
                 'id': 'all',
                 'source_id': params['source_id'],
                 'start': 0,
-                'end': round(math.floor(duration * fps) / fps, 4),
+                'end': _at(whole, fps, duration),
                 'gain_db': 0,
             }
         ],

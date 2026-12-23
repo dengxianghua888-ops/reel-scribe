@@ -184,12 +184,21 @@ def _production_route(mode, scenario, confirmations, materials, work_exists):
 
 
 def compile_spec(
-    utterance, *, work=None, brief=None, material_text="", unavailable=(), availability=None, retriever=None
+    utterance,
+    *,
+    work=None,
+    brief=None,
+    material_text="",
+    unavailable=(),
+    availability=None,
+    retriever=None,
+    settled_mode=None,
 ):
     """``work`` is ``None`` or ``{"exists": True, "host": optional, "scenario": optional}``.
 
     ``availability`` comes from ``harness.intent.availability`` (the runtime's dependency inventory);
-    ``unavailable`` is a plain list of ids for callers without one.
+    ``unavailable`` is a plain list of ids for callers without one. ``settled_mode`` is the delivery mode
+    the user chose after being asked which of two they meant.
     """
     work = work or {}
     if unavailable:
@@ -206,6 +215,7 @@ def compile_spec(
         material_text=material_text,
         unavailable=unavailable,
         retriever=retriever,
+        settled_mode=settled_mode,
     )
     r1, decision = res["rules"], dict(res["decision"])
     brief = brief or {"assets": [], "relations": {"multicam_groups": []}, "attachments": []}

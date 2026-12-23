@@ -104,20 +104,27 @@ class Builder:
 # ---------------------------------------------------------------- inputs
 
 
-def _media(materials):
+def _media(materials, streams=("video",)):
     return [
         m
         for m in materials
         if not m.get("attachment")
         and m.get("probe")
-        and any(s.get("codec_type") == "video" for s in m["probe"]["streams"])
+        and any(s.get("codec_type") in streams for s in m["probe"]["streams"])
     ]
 
 
-def _one_video(materials):
-    found = _media(materials)
+# The streams an operation can work from, when that is not the picture.
+READS = {"audio-extract": ("audio",), "media-inspect": ("video", "audio")}
+
+
+def _one_material(materials, streams=("video",)):
+    """The one material with a stream the operation reads; a video comes before a sound file supplied with it."""
+    readable = _media(materials, streams)
+    found = _media(readable) or readable
     if not found:
-        raise CompileError("PLAN_MATERIAL_REQUIRED", "请提供要处理的视频素材。")
+        wanted = "视频" if streams == ("video",) else "有声音的视频或音频" if streams == ("audio",) else "视频或音频"
+        raise CompileError("PLAN_MATERIAL_REQUIRED", f"请提供要处理的{wanted}素材。")
     if len(found) > 1:
         raise CompileError("PLAN_MATERIAL_AMBIGUOUS", "要处理哪一个素材？" + "、".join(m["name"] for m in found))
     return found[0]
@@ -176,8 +183,8 @@ def _fast_media(b, spec, intent, materials, thresholds):
         if len(lut) != 1:
             raise CompileError("PLAN_LUT_FILE_REQUIRED", "请提供一个 .cube LUT 文件。")
         lut = lut[0]
-    video = _one_video(materials)
-    source = video["ref"]
+    material = _one_material(materials, READS.get(op, ("video",)))
+    source = material["ref"]
     sources = [source] + ([lut["ref"]] if op == "color-lut-apply" else [])
     b.add(
         "snapshot",
@@ -281,7 +288,7 @@ def _fast_media(b, spec, intent, materials, thresholds):
         )
         return assumptions
     if op == "color-lut-apply":
-        stream = next(s for s in video["probe"]["streams"] if s.get("codec_type") == "video")
+        stream = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
         tagged = all(stream.get(k) == "bt709" for k in ("color_primaries", "color_transfer", "color_space"))
         known_range = stream.get("color_range") in ("tv", "pc")
         if tagged and known_range:
@@ -842,7 +849,7 @@ def _new_work_tail(b, store, template, intent_id, thresholds, content, content_i
 
 
 def _speech_cleanup(b, spec, intent, materials, store, thresholds):
-    video = _one_video(materials)
+    video = _one_material(materials)
     transcript = _one_file(
         materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
     )
@@ -959,7 +966,7 @@ def _assembled():
 
 
 def _highlights(b, spec, intent, materials, store, thresholds):
-    video = _one_video(materials)
+    video = _one_material(materials)
     found = DURATION.search(spec["query"])
     if not found:
         raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
@@ -1050,14 +1057,14 @@ def _highlights(b, spec, intent, materials, store, thresholds):
         },
         {
             "field": "window",
-            "value": "时刻前 1 秒起（每段不到 2 秒时，时刻放在正中），每段等长，总长按原话",
+            "value": "时刻前 1 秒起（每段不到 2 秒时，时刻放在正中），每段等长，总长按原话；挨得太近的时刻接成一段",
             "why": "原话只给了总时长",
         },
     ]
 
 
 def _captions(b, spec, intent, materials, store, thresholds):
-    video = _one_video(materials)
+    video = _one_material(materials)
     transcript = _one_file(
         materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
     )

@@ -343,8 +343,11 @@ def free_clauses(rules, text, ops, spans):
     return out
 
 
-def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=None):
-    """Return the partial task spec fields R1 can decide, with fired rule IDs and locked fields."""
+def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=None, settled_mode=None):
+    """Return the partial task spec fields R1 can decide, with fired rule IDs and locked fields.
+
+    ``settled_mode`` is the delivery mode the user chose when the words ask for two at once.
+    """
     rules = rules or default_rules()
     analysis = nz.analyze(utterance)
     text = analysis["text"]
@@ -353,6 +356,8 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
     mode, mode_rules, conflict, forbidden = delivery_mode(
         rules, text, work_exists=work_exists, frozen_spans=freeze["spans"]
     )
+    if settled_mode:
+        mode, conflict = settled_mode, None
     ops = explicit_ops(rules, analysis, materials=materials, attachments=attachments, negations=negations)
     constraint_spans = freeze["spans"] + [n["span"] for n in negations]
     free = free_clauses(rules, text, ops, constraint_spans)

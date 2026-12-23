@@ -36,12 +36,23 @@ def default_retriever():
 
 
 def route(
-    utterance, *, work_exists=False, brief=None, attachments=(), material_text="", unavailable=(), retriever=None, k=5
+    utterance,
+    *,
+    work_exists=False,
+    brief=None,
+    attachments=(),
+    material_text="",
+    unavailable=(),
+    retriever=None,
+    k=5,
+    settled_mode=None,
 ):
     retriever = retriever or default_retriever()
     brief = brief or material_brief.build([])
     materials = len(brief["assets"]) + len(brief.get("attachments", []))
-    r1 = rules.apply(utterance, work_exists=work_exists, materials=materials, attachments=attachments)
+    r1 = rules.apply(
+        utterance, work_exists=work_exists, materials=materials, attachments=attachments, settled_mode=settled_mode
+    )
     if work_exists and not materials:
         prior = {"scores": {}, "fired": [], "version": None}  # the work itself is the material
     else:
