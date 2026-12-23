@@ -148,6 +148,11 @@ def joined_exception(text):
     return _EXCEPT.sub(r"\1外", text)
 
 
+def reached(kinds):
+    """The kinds of thing these name; "声音" takes in the music and the voice."""
+    return set(kinds) | ({"music", "voice"} if "sound" in kinds else set())
+
+
 def extract_freeze(rules, text):
     text = joined_exception(text)
     frozen, protected, all_except, fired, spans = [], [], [], [], []

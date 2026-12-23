@@ -323,7 +323,11 @@ def _fixed_earlier(spec, *keys):
         return []
     own = rules.extract_freeze(rules.default_rules(), nz.normalize(spec["query"]))
     found = [_KINDS[k] for k in keys if k in spec["frozen"] and k not in own["frozen"]]
-    unnamed = _all_except(spec) and not own["all_except"] and not set(keys) & set(spec["frozen"])
+    but, said = (
+        rules.reached(k for k in found if not k.startswith("range:"))
+        for found in (spec["frozen_all_except"], own["all_except"])
+    )
+    unnamed = but and not but & set(keys) and (not said or said & set(keys)) and not set(keys) & set(spec["frozen"])
     return [_KINDS[keys[-1]]] if unnamed else found
 
 
@@ -923,6 +927,13 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
         change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
     if not change:
         raise CompileError("PLAN_PARAMS_UNSUPPORTED: " + ",".join(sorted(params)))
+    for param, (low, high), asked in (
+        ("speed", b.bridge.judgments.SPEED_RANGE, "速度只能在 {:g} 到 {:g} 倍之间，这次要的是 {:g} 倍速。"),
+        ("gain_db", b.bridge.judgments.GAIN_RANGE, "音量增益只能在 {:g} 到 {:g} dB 之间，这次会到 {:g} dB。"),
+    ):
+        if param in change and not low <= Fraction(str(change[param])) <= high:
+            values = (float(low), float(high), float(Fraction(str(change[param]))))
+            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", asked.format(*values) + "要改成多少？请连位置一起说。")
     if "speed" in change and document.get("evidence_protection"):
         question = "这个作品的画面和解说依据是逐条绑定的，变速后要重新核对依据，现在还不能自动做。要改成别的调整吗？"
         raise CompileError("PLAN_EVIDENCE_REVIEW_REQUIRED", question)

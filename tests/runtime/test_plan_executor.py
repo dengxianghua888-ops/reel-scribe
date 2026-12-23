@@ -501,3 +501,24 @@ def test_new_footage_under_a_grade_is_declared_only_when_its_own_tags_prove_it(m
     assert got['scope']['color_inputs'] is True
     with pytest.raises(rt.ContractError, match='WORK_COLOR_INPUT_DECLARATION_REQUIRED'):
         propose('blank.mkv')
+
+
+def test_a_large_artifact_is_searched_for_its_folder_name_a_piece_at_a_time(tmp_path):
+    import tracemalloc
+
+    folder = tmp_path / 'node'
+    folder.mkdir()
+    marker, piece = str(folder).encode(), 1 << 20
+    media = folder / 'output.wav'
+    with open(media, 'wb') as f:
+        for _ in range(24):
+            f.write(bytes(piece))
+    tracemalloc.start()
+    try:
+        assert memo_cache.unsuitable(folder, {}) is None
+        assert tracemalloc.get_traced_memory()[1] < 6 * piece
+    finally:
+        tracemalloc.stop()
+    for at in (0, piece - 5, 2 * piece - len(marker), 24 * piece - len(marker)):  # across two reads, and at both ends
+        media.write_bytes(bytes(at) + marker + bytes(24 * piece - len(marker) - at))
+        assert memo_cache.unsuitable(folder, {}) == 'ARTIFACT_NAMES_ITS_FOLDER: output.wav'

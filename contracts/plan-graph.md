@@ -140,11 +140,11 @@
 
 原话点名位置不动时（“结尾别动”“第三段别动”“除了结尾以外都别动”），那些片段、片段上的字幕和在其间响起的音轨都进 `frozen_targets`；要改的地方正好在里面，编译器先问（`PLAN_CONTRADICTS_FREEZE`）。“开头”指第一段，“前半段”按时长算、碰到就算；“前面别动”指要改的地方之前：这一轮由 A3 核对目标之外的每一段，之后的轮次里那几段算不动的片段。
 
-对话里前面说过的位置一直有效。任务单 `session.fixed_places` 按先后列出每次的原话，编译器照这个顺序对着作品的片段读；说“第三段可以动了”“都可以动了”就放开。要改的地方是前面说过别动的，问题里会写明说哪句话可以放开。中间整条重做过，编号可能对不上，编译器先问现在是第几段（`PLAN_FIXED_PLACE_MOVED`）。
+对话里前面说过的位置一直有效。任务单 `session.fixed_places` 按先后列出每次的原话，编译器照这个顺序对着作品的片段读；说“第三段可以动了”“都可以动了”就放开。要改的地方是前面说过别动的，问题里会写明说哪句话可以放开。中间整条重做过，编号可能对不上，编译器先问现在是第几段（`PLAN_FIXED_PLACE_MOVED`）。几轮都说过“除了…以外都别动”时，只有每一轮都放行的才能改；这一轮放行、前面没放行的，按前面说过别动处理，先问再改。
 
 对话里的数值是相对基线版本的总量。任务单 `session.applied` 写明作品已经包含多少，单步改动只补差额；`session.base_is_older` 表示基线之后还有别的改动，这时编译器先问（`PLAN_BASE_NOT_CURRENT`），不在最新版上直接改。
 
-单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）。
+单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）。速度超出 0.5–2 倍、增益超出 -120–24 dB 时也先问（`PLAN_VALUE_OUT_OF_RANGE`）；“再快一点”最多走到 2 倍速，已经到头就直接问要改成多少。
 
 ## 验收
 

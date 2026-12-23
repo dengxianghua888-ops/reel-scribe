@@ -485,6 +485,8 @@ def test_a_change_outside_the_exception_is_asked_about(said):
         ("第一段降3dB，除了声音以外都别动", "第二段改成2倍速", "画面"),
         ("把第一句字幕改成你好，除了字幕以外都别动", "第二段降3dB", "声音"),
         ("把第一句字幕改成你好，除了字幕以外都别动", "第二段音乐降3dB", "音乐"),
+        ("第二段音乐降3dB，除了音乐以外都别动", "把第一句字幕改成你好，除了字幕以外都别动", "字幕"),
+        ("第二段音乐降3dB，除了音乐以外都别动", "第二段降3dB，除了声音以外都别动", "声音"),
     ],
 )
 def test_what_an_earlier_exception_leaves_alone_can_be_freed_and_the_request_goes_on(first, then, kind):
@@ -518,6 +520,31 @@ def test_an_edit_that_changes_what_is_kept_is_refused(keep, change, refused):
                 plan_executor._edit_propose(node, inputs, writes, None)
         else:
             assert plan_executor._edit_propose(node, inputs, writes, None)["touched"]["clip_ids"] == ["b"]
+
+
+def test_a_second_exception_does_not_let_the_first_one_through():
+    stack = session.Session(work_exists=True)
+    stack.compile("除了音乐以外都别动")
+    spec = stack.compile("第二段音乐降低3dB，除了画面以外都别动")
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec, trace_id="t", work=sounding(music=("b", 0, 2)))
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and "音乐不动" in asked.value.question
+
+
+@pytest.mark.parametrize(
+    "said, limit",
+    [
+        ("第一段改成3倍速", "0.5 到 2 倍"),
+        ("第一段改成0.1倍速", "0.5 到 2 倍"),
+        ("第一段降200dB", "-120 到 24 dB"),
+        ("第一段音量设为 -200dB", "-120 到 24 dB"),
+        ("第二段音乐提高30dB", "-120 到 24 dB"),
+    ],
+)
+def test_a_value_the_runtime_cannot_render_is_asked_about(said, limit):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled(said, sounding(music=("b", 0, 2)))
+    assert asked.value.code == "PLAN_VALUE_OUT_OF_RANGE" and limit in asked.value.question
 
 
 def compiled(said, w):

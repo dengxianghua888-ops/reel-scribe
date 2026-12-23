@@ -2,7 +2,7 @@
 
 import pytest
 
-from harness import entry
+from harness import entry, runtime_bridge
 from harness.evals.materials import archetype
 from harness.intent import normalize as nz
 from harness.intent import route, session, task_spec
@@ -70,7 +70,47 @@ def test_duration_steps_and_floor(stack):
     assert say(stack, "再短一点", deliver=True)["intents"][0]["params"]["target_duration_s"] == 48.0
     assert say(stack, "还是太长")["intents"][0]["params"]["target_duration_s"] == 38.0
     assert session.Session._step("target_duration_s", 1.0, -1) == 1.0
-    assert session.Session._step("speed", 0.25, -1) == 0.25
+    assert session.Session._step("speed", 0.75, -1) == 0.5 == session.Session._step("speed", 0.5, -1)
+
+
+def test_a_speed_steps_no_further_than_the_runtime_can_render(stack):
+    assert session.SPEEDS == tuple(float(v) for v in runtime_bridge.load().judgments.SPEED_RANGE)
+    say(stack, "第一段改成1.9倍速", deliver=True)
+    assert say(stack, "再快一点", deliver=True)["intents"][0]["params"]["speed"] == 2.0
+    spec = say(stack, "再快一点，第二段降3dB")
+    assert not spec["intents"] and spec["ask"]["blocking"] and spec["session"]["relative"] == []
+    assert "已经是 2 倍速" in spec["ask"]["question"] and "“第1段改成1.5倍速”" in spec["ask"]["question"]
+    assert say(stack, "第1段改成1.5倍速")["intents"][0]["params"]["speed"] == 1.5  # the answer it suggests
+    say(stack, "第一段降3dB，再改成2倍速", deliver=True)
+    spec = say(stack, "再大声一点，再快一点")
+    assert not spec["intents"] and spec["session"]["relative"] == []
+    say(stack, "最后一段改成0.5倍速", deliver=True)
+    assert "“最后一段改成1.5倍速”" in say(stack, "再慢一点")["ask"]["question"]
+    assert say(stack, "再快一点")["intents"][0]["params"]["speed"] == 0.75  # nothing was taken on in between
+
+
+@pytest.mark.parametrize(
+    "first, then, allowed, fixed",
+    [
+        ("音乐", "画面", ["video"], ["video"]),  # nothing is left that both let change
+        ("音乐和字幕", "画面和字幕", ["captions"], []),
+        ("声音", "音乐", ["music"], []),
+        ("音乐", "声音", ["music"], []),
+        ("声音", "声音", ["sound"], []),
+    ],
+)
+def test_exceptions_of_two_turns_never_add_up(stack, first, then, allowed, fixed):
+    say(stack, f"第一段降3dB，除了{first}以外都别动")
+    spec = say(stack, f"第一段降3dB，除了{then}以外都别动")
+    assert (spec["frozen_all_except"], spec["frozen"]) == (allowed, fixed)
+    spec = say(stack, f"都可以动了，第一段降3dB，除了{then}以外都别动")
+    assert spec["frozen"] == [] and len(spec["frozen_all_except"]) == then.count("和") + 1
+
+
+def test_freeing_a_kind_adds_no_limit_to_words_about_a_place(stack):
+    say(stack, "最后一段降3dB，除了结尾以外都别动", deliver=True)
+    say(stack, "音乐可以动了")
+    assert say(stack, "最后一段降3dB")["frozen_all_except"] == ["range:end"]
 
 
 def test_stated_value_beats_relative_words(stack):

@@ -146,6 +146,17 @@ def _artifacts(folder):
     return rows
 
 
+def _holds(path, marker, chunk=1 << 20):
+    """Whether a file holds these bytes, read a piece at a time: an artifact can be hours of sound or picture."""
+    with open(path, 'rb') as f:
+        tail = b''
+        while piece := f.read(chunk):
+            if marker in tail + piece:
+                return True
+            tail = (tail + piece)[-(len(marker) - 1) :] if len(marker) > 1 else b''
+    return False
+
+
 def unsuitable(node_dir, result):
     """Why a finished node cannot be an entry, or None."""
     folder = Path(node_dir)
@@ -154,7 +165,7 @@ def unsuitable(node_dir, result):
         return 'NESTED_RECEIPTS'
     marker = str(folder).encode('utf-8')
     for p in folder.rglob('*'):
-        if p.is_file() and p.name not in ('receipt.json', 'request.json') and marker in p.read_bytes():
+        if p.is_file() and p.name not in ('receipt.json', 'request.json') and _holds(p, marker):
             return 'ARTIFACT_NAMES_ITS_FOLDER: ' + str(p.relative_to(folder))
     for ref in file_refs(result):
         if Path(ref['path']).is_relative_to(folder) and not Path(ref['path']).is_file():

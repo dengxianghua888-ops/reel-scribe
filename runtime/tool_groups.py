@@ -21,6 +21,7 @@ import copy
 import json
 import os
 import secrets
+import shutil
 import sqlite3
 import sys
 import time
@@ -934,7 +935,7 @@ def render_export(session, args, **run):
         raise ToolError('OUTPUT_INVALID', args['output'], 'choose a new .mp4 path')
     rendered = _render(session, store, **run)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(Path(rendered['_video']).read_bytes())
+    shutil.copyfile(rendered['_video'], output)
     session.render_bindings[str(output.resolve())] = session.render_bindings[str(Path(rendered['_video']).resolve())]
     return {**rendered, 'exported': session.show(output)}
 

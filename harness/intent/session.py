@@ -37,6 +37,7 @@ NAMED_MIN_SCORE = 0.3  # below this the turn is treated as naming no scenario of
 CORRECTION_QUESTION = "哪里不对？可以直接说要改成什么，比如“是第三段”或“我要的是竖版”。"
 NOTED_QUESTION = "好，记下了。要做什么改动？"
 STEPS = {"target_duration_s": 0.2, "speed": 0.25, "gain_db": 3.0}  # the duration step is a ratio
+SPEEDS = (0.5, 2.0)  # what the runtime can render (``judgments.SPEED_RANGE``)
 LABELS = {"target_duration_s": "目标时长（秒）", "speed": "倍速", "gain_db": "增益（dB）"}
 WORDS = {
     ("target_duration_s", -1): "shorter",
@@ -400,7 +401,7 @@ class Session:
                     changes = [row for row in changes if row[0] not in stated]
                     lengths = [stated_length(clause) for clause, _ in rules.clauses(candidates.asked(normalized))]
                     length = next((n for n in lengths if n is not None), None)
-                    spec, base_turn = self._relative(spec, active, changes, length, jobs, materials, info)
+                    spec, base_turn = self._relative(spec, active, changes, length, jobs, materials, info, kw)
                 spec = dict(spec, assumptions=[*spec["assumptions"], *jobs["notes"]])
             elif active and self._names_nothing(spec, utterance):
                 spec = self._inherit(spec, active, materials, info)
@@ -704,7 +705,7 @@ class Session:
         )
         return spec, active["base_turn"]
 
-    def _relative(self, spec, active, changes, length, jobs, materials, info):
+    def _relative(self, spec, active, changes, length, jobs, materials, info, kw):
         """``(spec, base turn)``: the active turn with its values stepped, and what else this turn asks for.
 
         ``length`` is the length the turn itself states: "再短一点，压到30秒" is 30 seconds, not a default step.
@@ -733,6 +734,16 @@ class Session:
                 for row in rows:
                     before = row["params"][param]
                     after = self._step(param, before, sign)
+                    if (after - before) * sign <= 0:  # at the end of the range already: nothing is taken on
+                        n = (row["params"].get("segment") or {}).get("index", 1)
+                        place = f"第{n}段" if n > 0 else "最后一段" if n == -1 else f"倒数第{-n}段"
+                        again = "，这句里的其他改动也请一起再说一遍" if others or len(changes) > 1 else ""
+                        text = (
+                            f"速度只能在 0.5 到 2 倍之间，上一轮说的已经是 {before:g} 倍速。要改成多少？"
+                            f"请连位置一起说，比如“{place}改成1.5倍速”{again}。"
+                        )
+                        info["relative"] = []
+                        return self._nothing_to_do(spec["query"], text, kw), self._last_delivered()
                     row["params"] = dict(row["params"], **{param: after})
                     row["source"] = "session:relative"
                 info["relative"].append({"param": param, "from": before, "to": after, "step": step})
@@ -840,19 +851,41 @@ class Session:
         last, out = self.turns[-1]["spec"], dict(spec)
         everything, keys = any(r["everything"] for r in freed), {k for r in freed for k in r["objects"]}
         stated = {"frozen": own["frozen"], "protected": own["protected"], "frozen_all_except": own["all_except"]}
+        allowed, fixed = self._still_allowed([] if everything else last["frozen_all_except"], own["all_except"], keys)
         for field in ("frozen", "protected", "frozen_all_except", "negations"):
             mine = stated.get(field, spec["negations"])
             merged = _merge_unique([] if everything and field in stated else last[field], mine)
             if field == "frozen_all_except":
-                merged += sorted(keys - set(merged)) if merged else []
+                merged = allowed
             elif field in stated:
                 merged = [k for k in merged if k not in keys]
+            if field == "frozen":
+                merged = _merge_unique(merged, fixed)
             if merged != spec[field]:
                 out[field] = merged
                 out["provenance"] = dict(out["provenance"], **{field: "session"})
             if len(merged) > len(mine):
                 info["inherited"].append(field)
         return out
+
+    @staticmethod
+    def _still_allowed(before, mine, freed):
+        """``(exceptions, kinds)`` once "除了音乐以外都别动" is followed by "除了画面以外都别动".
+
+        Both hold, so only what both let change may change. When that is nothing, this turn's exceptions stand
+        and their kinds come back as fixed, by the earlier words: the compiler asks before it touches them.
+        """
+        places = _merge_unique(*([k for k in row if k.startswith("range:")] for row in (before, mine)))
+        before, mine = ([k for k in row if not k.startswith("range:")] for row in (before, mine))
+        before += sorted(freed - set(before)) if before else []
+        kinds, fixed = before or mine, []
+        if before and mine:
+            both = rules.reached(before) & rules.reached(mine)
+            both -= {"music", "voice"} if "sound" in both else set()
+            kinds, fixed = (sorted(both), []) if both else (mine, sorted(set(mine) - freed))
+        if kinds:
+            kinds = [*kinds, *sorted(k for k in freed - rules.reached(kinds) if not k.startswith("range:"))]
+        return [*places, *kinds], fixed
 
     def _keep_places(self, said, own, freed):
         """Remember the words that fix or free places; the compiler reads them against the clips of the Work."""
@@ -875,7 +908,7 @@ class Session:
         if param == "target_duration_s":
             return float(max(1, round(value * (1 + sign * STEPS[param]))))
         if param == "speed":
-            return round(max(0.25, value + sign * STEPS[param]), 2)
+            return round(min(max(value + sign * STEPS[param], SPEEDS[0]), SPEEDS[1]), 2)
         return round(value + sign * STEPS[param], 2)
 
     @staticmethod
