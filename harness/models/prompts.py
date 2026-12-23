@@ -85,6 +85,9 @@ SYSTEM = (
 )
 BY_TOOL = "3. 调用 answer 工具作答，不写别的内容。"
 BY_TEXT = "3. 只输出一个 JSON 对象，不写解释，不加代码块。结构：\n"
+# Without it models refuse every choice when the words leave a detail open (measured, batch 8). Worded by
+# size, not by position: votes see the choices in different orders.
+OPEN_DETAIL = "原话没说的细节（改几分贝、取素材的哪几秒）不算不对：几项都符合时，选改动最小、取素材最靠前的那一项。"
 CHECKLIST = {
     "locate": "作答前核对：原话点名的是第几段、哪句字幕还是哪条音轨？“别动”的部分不要选。",
     "choose": "作答前核对：gain_db 写改动后的绝对值；换画面时 end 减 start 等于原来的长度；没被要求改的字段不要写。",
@@ -135,6 +138,8 @@ def build(request, knobs, *, offered=None, mode="tool", feedback=None):
         rows = "\n".join(f"{c['n']}. {c['label']}" for c in offered)
         more = "，可以选多个" if request["op"] in MULTI else ""
         lines.append(f"从下面选编号{more}；都不对就选 {candidates.NONE_FITS}。")
+        if request["op"] == "choose":
+            lines.append(OPEN_DETAIL)
         lines.append(guard.fence(rows, "options"))
     else:
         if request.get("context") and knobs["K7"]["context"] == "full":

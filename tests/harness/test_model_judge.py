@@ -204,6 +204,13 @@ def test_a_broken_answer_tightens_the_next_attempt_and_says_what_was_wrong():
     assert j.summary()["knobs"]["K5"] == {"edits": "free"}, "tightening is for the step, not for the run"
 
 
+def test_numbered_edits_say_what_to_do_when_the_words_leave_a_detail_open():
+    j, sent = make([text('{"pick": [2]}'), text('{"pick": 1}')], primary=WEAK)
+    j(locate()), j(choose())
+    # an unclear target must still be refusable; an unstated amount must not be a reason to refuse
+    assert prompts.OPEN_DETAIL not in user_text(sent[0]) and prompts.OPEN_DETAIL in user_text(sent[1])
+
+
 def test_broken_form_and_wrong_answers_have_retries_of_their_own():
     wrong, broken = text('{"pick": [3]}'), text("嗯")
     j, _ = make([broken, wrong, broken, wrong, text('{"pick": [2]}')], primary=WEAK)
