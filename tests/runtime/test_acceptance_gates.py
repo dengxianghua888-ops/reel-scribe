@@ -5,6 +5,7 @@ import copy
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from synthetic_media import (
@@ -414,6 +415,48 @@ def test_black_in_a_fast_clip_is_held_against_the_frame_shown_there(tools, tmp_p
     assert cc.black_frames(tools, render(doc, tmp_path, tools)['path'], norm, limits)[0]['status'] == 'passed'
     (row,) = cc.black_frames(tools, colour_video(tmp_path / 'dark.mkv', 2, 'black'), norm, limits)
     assert row['status'] == 'failed' and row['runs'][0]['start_frame'] in (26, 27)
+
+
+def long_recording(path, *, late=0, picture='null'):
+    """A minute of moving picture under a wavering tone, whose sound starts ``late``."""
+    ffmpeg(
+        *('-f', 'lavfi', '-i', 'testsrc2=s=64x36:r=25:d=60', '-itsoffset', late),
+        *('-f', 'lavfi', '-i', f"aevalsrc='0.5*sin(1500*t)*(0.5+0.5*sin(9*t+3*sin(0.7*t)))':s=48000:d={60 - late}"),
+        *('-vf', picture, '-fps_mode', 'passthrough', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '10'),
+        *('-c:a', 'pcm_s16le', path),
+    )
+    return path
+
+
+def test_parts_of_a_source_are_the_same_as_in_the_whole_of_it(tools, tmp_path):
+    source = long_recording(tmp_path / 'gaps.mkv', late=0.7, picture="select='not(eq(mod(n,7),3))'")
+    whole, samples = cc.frames(tools, source, 32, 18, fps='25'), cc.sound(tools, source, 16000)
+    spans = cc._joined([(-3, 5), (700, 730), (735, 740), (len(whole) - 4, len(whole) + 9), (9000, 9001)], 25)
+    assert spans[:2] == ((0, 5), (700, 740)) and len(spans) == 4
+    for (first, part), (a, b) in zip(cc.frames(tools, source, 32, 18, fps='25', spans=spans), spans, strict=True):
+        assert first == a and np.array_equal(part, whole[a:b])
+    for wanted in ([(0, 90)], [(7, 20)], [(0, 90), (48007, 48100), (len(samples) - 50, len(samples) + 50)]):
+        parts = cc.sound(tools, source, 16000, spans=wanted)
+        assert sum(len(part) for _, part in parts) <= sum(b - a for a, b in wanted)
+        for a, b in wanted:
+            first, part = cc._part_with(parts, a)
+            assert np.array_equal(part[a - first : b - first], samples[a:b])
+
+
+def test_what_the_checks_hold_of_a_source_follows_the_clips(tools, tmp_path, monkeypatch):
+    source = long_recording(tmp_path / 'long.mkv')
+    clips = [{'id': c, 'source_id': 'main', 'start': a, 'end': a + 1, 'gain_db': 0} for c, a in (('a', 5), ('b', 50))]
+    doc = work_document(source, clips=clips)
+    video, norm, limits = render(doc, tmp_path, tools)['path'], acceptance._norm(tools, doc), cc.thresholds_of({})
+    decoded, decode = [], type(tools).ff_bytes
+    monkeypatch.setattr(cc, '_CACHE', {})
+    monkeypatch.setattr(type(tools), 'ff_bytes', lambda *a, **k: decoded.append(decode(*a, **k)) or decoded[-1])
+    cc.planned_frames(tools, norm, 32, 18)
+    rows = cc.black_frames(tools, video, norm, limits) + cc.colour_cast(tools, video, norm, limits)
+    rows += cc.av_offset(tools, video, norm, limits)
+    assert [row['status'] for row in rows] == ['passed'] * 3 and len(rows[-1]['clips']) == 2
+    # Two seconds of a minute: the whole minute would be 1500 thumbnails and 960,000 samples.
+    assert len(decoded) == 7 and max(map(len, decoded)) < 100 * 3 * 64 * 36
 
 
 @pytest.mark.parametrize('fit', ['contain', 'cover'])

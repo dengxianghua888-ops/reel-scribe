@@ -439,6 +439,9 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
         lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k]), 0)
         own_segment = _segment(sub, ",".join(plain[s : s + len(c)] for c, s in parts[lead:j]))
         if own_segment:
+            itself = _track(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
+            if itself not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
+                own_segment["track"] = itself
             last_segment = own_segment
         elif last_segment and (track := _track(clause)) not in (None, "audio"):
             last_segment = {**last_segment, "track": track}  # "第2段音乐降3dB，人声升2dB"

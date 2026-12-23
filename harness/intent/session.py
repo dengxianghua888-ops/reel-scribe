@@ -176,6 +176,23 @@ def calls_off(normalized):
     return off and not more
 
 
+def _spot(params):
+    """``(segment index, track)`` an atomic change is about; "第一段音量" names no track of its own."""
+    segment = params.get("segment") or {}
+    track = segment.get("track")
+    return segment.get("index"), None if track == "audio" else track
+
+
+def valued_track(normalized):
+    """The track a clause that gives a number is about ("再小声一点，人声升2dB"), or ``None``."""
+    changes = [span for _, _, span, ok in _relative_words(normalized) if ok]
+    for clause, start in rules.clauses(candidates.asked(normalized)):
+        found = [k for k, words in rules.TRACK_WORDS.items() if k != "audio" and re.search(words, clause)]
+        if found and re.search(r"\d", clause) and not any(start <= a < start + len(clause) for a, _ in changes):
+            return found[0]
+    return None
+
+
 def named_place(normalized):
     """What a relative change is aimed at: ``None`` (nothing named), ``(segment index, track)``, or ``False``
     when the words name something the program cannot place ("那个大叔说话的地方再快一点")."""
@@ -285,6 +302,13 @@ def _segment_only(text):
     return int(m.group(1))
 
 
+def _place_words(segment):
+    """A segment as words the next turn understands: "第1段音乐"."""
+    n = (segment or {}).get("index", 1)
+    track = {"music": "音乐", "voice": "人声"}.get((segment or {}).get("track"), "")
+    return (f"第{n}段" if n > 0 else "最后一段" if n == -1 else f"倒数第{-n}段") + track
+
+
 def _merge_unique(*lists):
     out, seen = [], set()
     for items in lists:
@@ -380,7 +404,10 @@ class Session:
             spec["query"] = utterance
             changes = relative_changes(normalized)
             stated = self._stated(spec, active, changes, normalized)
-            if changes and all(param in stated for param, _ in changes):
+            against = self._against(changes, stated) if active else None
+            if against:
+                spec, changes = self._nothing_to_do(utterance, against, kw), []
+            elif changes and all(param in stated for param, _ in changes):
                 # "再大声一点，调大6dB": the stated value wins and the relative words are redundant
                 stripped = nz.normalize(words)
                 for pattern, _, _ in RELATIVE:
@@ -504,21 +531,46 @@ class Session:
         )
 
     def _stated(self, spec, active, changes, normalized):
-        """The params this turn gives a value for where its relative change is aimed: "再大声一点，调大6dB".
+        """``{param: rows}`` this turn gives a value for where its relative change is aimed: "再大声一点，调大6dB".
 
-        "再快一点，第二段改成2倍速" after an edit of the first states nothing about the first.
+        "再快一点，第二段改成2倍速" after an edit of the first states nothing about the first, and "再小声一点，
+        第一段人声升2dB" after one of its music nothing about the music.
         """
         rows = [i["params"] for i in spec["intents"] if i["kind"] == "atomic"]
         named = named_place(normalized) if active else None
         if named is False:
-            return set()
-        if named and named[0] is not None:
-            places = {named[0]}
-        elif active:
-            touched = [i["params"] for i in active["spec"]["intents"] if any(p in i["params"] for p, _ in changes)]
-            places = {(p.get("segment") or {}).get("index") for p in touched}
-        found = [p for p in rows if not active or (p.get("segment") or {}).get("index") in places | {None}]
-        return {"gain_db" if k == "gain_to_db" else k for p in found for k in p}
+            return {}
+        stated = {}
+        for param in {p for p, _ in changes}:
+            sound = param == "gain_db"
+            values = [row for row in rows if param in row or (sound and "gain_to_db" in row)]
+
+            def sets(row, aim, sound=sound):  # one that names no place and no track means the same as before
+                index, track = _spot(row)
+                track = track if "segment" in row else valued_track(normalized)
+                return index in (None, aim[0]) and (not sound or track == aim[1] or (index, track) == (None, None))
+
+            if active:
+                aims = [_spot(i["params"]) for i in active["spec"]["intents"] if param in i["params"]]
+                if named:
+                    aims = [a for a in aims if named[0] in (None, a[0]) and named[1] in (None, a[1])] or [named]
+                found = [[row for row in values if sets(row, aim)] for aim in aims or [(None, None)]]
+                values = [row for rows_there in found for row in rows_there] if all(found) else []
+            if values:
+                stated[param] = values
+        return stated
+
+    @staticmethod
+    def _against(changes, stated):
+        """The question when a value goes the other way than the words about the same sound, or ``None``."""
+        for sign in (sign for param, sign in changes if param == "gain_db"):
+            row = next((r for r in stated.get("gain_db", ()) if r.get("gain_db", 0) * sign < 0), None)
+            if row:
+                return (
+                    f"这句里既说要{'大' if sign > 0 else '小'}声一点，又说 {row['gain_db']:+g} dB，方向相反。到底要调多少？"
+                    f"请连位置一起说，比如“{_place_words(row.get('segment'))}降3dB”。"
+                )
+        return None
 
     def _other_jobs(self, spec, active, normalized, kw):
         """What the turn asks beside its relative change: the intent ``rows``, the ``routing`` and ``question`` when
@@ -735,8 +787,7 @@ class Session:
                     before = row["params"][param]
                     after = self._step(param, before, sign)
                     if (after - before) * sign <= 0:  # at the end of the range already: nothing is taken on
-                        n = (row["params"].get("segment") or {}).get("index", 1)
-                        place = f"第{n}段" if n > 0 else "最后一段" if n == -1 else f"倒数第{-n}段"
+                        place = _place_words(row["params"].get("segment"))
                         again = "，这句里的其他改动也请一起再说一遍" if others or len(changes) > 1 else ""
                         text = (
                             f"速度只能在 0.5 到 2 倍之间，上一轮说的已经是 {before:g} 倍速。要改成多少？"
@@ -802,9 +853,10 @@ class Session:
 
     @staticmethod
     def _place(row):
-        """What an atomic row changes and where: ``(operation, segment index, what)``."""
+        """What an atomic row changes and where: ``(operation, segment index, what)``, and whose gain it is."""
         what = sorted({"gain_db" if k == "gain_to_db" else k for k in row["params"]} - {"segment"})
-        return row["target"], (row["params"].get("segment") or {}).get("index"), tuple(what)
+        index, track = _spot(row["params"])
+        return row["target"], index, tuple(what), track if "gain_db" in what else None
 
     def _same_change(self, row, other):
         return row["kind"] == other["kind"] == "atomic" and self._place(row) == self._place(other)

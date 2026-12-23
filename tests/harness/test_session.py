@@ -120,6 +120,40 @@ def test_stated_value_beats_relative_words(stack):
     assert spec["routing"]["decision"] == "fast_path"
 
 
+@pytest.mark.parametrize(
+    "first, said, rows",
+    [
+        ("第一段音乐降3dB", "再小声一点，第一段人声升2dB", [(-6.0, "music"), (2.0, "voice")]),
+        ("第一段音乐降3dB", "再小声一点，第一段升2dB", [(-6.0, "music"), (2.0, None)]),
+        ("第一段音乐降3dB", "音乐再小声一点，第一段人声升2dB", [(-6.0, "music"), (2.0, "voice")]),
+        ("第一段降3dB", "再小声一点，第一段音乐升2dB", [(-6.0, None), (2.0, "music")]),
+        ("第一段音乐降3dB，人声升2dB", "再小声一点，第一段人声降4dB", [(-6.0, "music"), (-4.0, "voice")]),
+        ("第一段音乐降3dB", "再小声一点，第一段音乐降8dB", [(-8.0, "music")]),
+        ("第一段音量降3dB", "再小声一点，第一段降8dB", [(-8.0, None)]),
+    ],
+)
+def test_a_value_for_one_sound_does_not_replace_a_change_to_another(stack, first, said, rows):
+    say(stack, first)
+    params = [i["params"] for i in say(stack, said)["intents"]]
+    assert [(p["gain_db"], p["segment"]["track"]) for p in params] == rows
+
+
+def test_a_value_without_a_place_still_names_its_sound(stack):
+    say(stack, "第一段音乐降3dB")
+    spec = say(stack, "再小声一点，人声升2dB")
+    assert [i["params"].get("gain_db") for i in spec["intents"] if i["kind"] == "atomic"] == [-6.0, 2.0]
+
+
+@pytest.mark.parametrize("said", ["第一段人声升2dB，再小声一点", "再小声一点，第一段音乐升2dB"])
+def test_a_value_against_the_words_is_asked_about(stack, said):
+    say(stack, "第一段音乐降3dB", deliver=True)
+    spec = say(stack, said)
+    assert not spec["intents"] and spec["ask"]["blocking"] and "+2 dB" in spec["ask"]["question"]
+    example = spec["ask"]["question"].split("“")[-1].split("”")[0]
+    (row,) = say(stack, example)["intents"]
+    assert row["params"]["gain_db"] == -3.0 and row["params"]["segment"]["index"] == 1
+
+
 def test_segment_correction_keeps_the_operation_and_base(stack):
     say(stack, "第二段音量调大3dB", deliver=True)
     spec = say(stack, "不对，是第三段")

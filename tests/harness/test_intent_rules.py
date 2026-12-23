@@ -48,6 +48,8 @@ def test_no_fast_path_when_judgment_or_incomplete(text):
         ("第一段降3dB，原声别动", None),
         ("第一段里面那个特别吵特别吵的音乐降3dB", "music"),
         ("音乐太大了，第一段降3dB", "music"),
+        ("音乐太大了，第一段音量降3dB", "music"),
+        ("音乐太吵了，第一段人声升2dB", "voice"),
         ("第二段字幕加速到1.5倍", "captions"),
         ("第二段降3dB", None),
     ],

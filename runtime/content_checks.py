@@ -93,46 +93,90 @@ def _remember(key, value):
     return value
 
 
-def frames(tools, path, width, height, *, fmt='yuv444p', fps=None, canvas=None):
+def _joined(spans, gap):
+    """``[start, end)`` spans in order, those closer than ``gap`` made one: a tuple of pairs."""
+    out = []
+    for a, b in sorted((max(0, a), b) for a, b in spans):
+        if out and a <= out[-1][1] + gap:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return tuple((a, b) for a, b in out if a < b)
+
+
+def _only_samples(spans):
+    """The filters that let only these sample ranges through, end to end.
+
+    ``aselect`` would say it in one filter, but the one in FFmpeg 8.0.1 lets everything through.
+    """
+    splits, outputs, end = [], [], spans[-1][1]
+    for i, (a, b) in enumerate(spans):
+        outputs += [f'[x{i}]', f'[k{i}]'] if a else [f'[k{i}]']  # what lies before a range, and the range
+        splits += [a, b] if a else [b]
+    if len(outputs) == 1:  # one range from the very start
+        return f',atrim=end_sample={end}'
+    points, unused = '|'.join(map(str, splits[:-1])), [o for o in outputs if o[1] == 'x']
+    used = [o for o in outputs if o[1] == 'k']
+    return (
+        f",atrim=end_sample={end},asegment=samples='{points}'{''.join(outputs)}"
+        + ''.join(f';{o}anullsink' for o in unused)
+        + f';{"".join(used)}concat=n={len(used)}:v=0:a=1'
+    )
+
+
+def _dealt(data, spans):
+    """``[(start, part of data)]``: what was decoded for each span; a source that ends early leaves the rest short."""
+    parts, at = [], 0
+    for a, b in spans:
+        parts.append((a, data[at : at + b - a]))
+        at += b - a
+    return parts
+
+
+def _part_with(parts, first):
+    """The ``(start, data)`` that holds ``first``."""
+    return next(part for part in reversed(parts) if part[0] <= first)
+
+
+def frames(tools, path, width, height, *, fmt='yuv444p', fps=None, canvas=None, spans=None):
     """Decoded thumbnails, shape (n, planes, height, width) uint8; ``yuv444p`` keeps code values (no matrix).
 
     ``canvas``: ``(width, height, fit)`` to put the picture on first, as the renderer does.
+    ``spans``: frame ranges (from ``_joined``) to keep, as ``[(first frame, thumbnails)]``. The file is still
+    read once from its start, so they are the same pictures; what the caller has no use for is never held.
     """
     np = numpy()
-    key = _cached(path, 'video', width, height, fmt, str(fps), canvas)
+    key = _cached(path, 'video', width, height, fmt, str(fps), canvas, spans)
     if key in _CACHE:
         return _CACHE[key]
-    chain = (f'fps={fps}:start_time=0,' if fps else '') + (canvas_filter(*canvas) + ',' if canvas else '')
-    chain += f'scale={width}:{height}:flags=area,format={fmt}'
-    raw = tools.ff_bytes(['-i', str(path), '-map', '0:v:0', '-vf', chain, '-f', 'rawvideo', '-'])
+    chain = f'fps={fps}:start_time=0,' if fps else ''
+    if spans is not None:
+        picks = '+'.join(f'between(n,{a},{b - 1})' for a, b in spans)
+        chain += f"trim=end_frame={spans[-1][1]},select='{picks}',"
+    chain += (canvas_filter(*canvas) + ',' if canvas else '') + f'scale={width}:{height}:flags=area,format={fmt}'
+    pace = [] if spans is None else ['-fps_mode', 'passthrough']  # no copies to fill the gaps between spans
+    raw = tools.ff_bytes(['-i', str(path), '-map', '0:v:0', '-vf', chain, *pace, '-f', 'rawvideo', '-'])
     planes = {'yuv444p': 3, 'gray': 1}[fmt]
     size = planes * width * height
     data = np.frombuffer(raw, np.uint8)[: len(raw) // size * size].reshape(-1, planes, height, width)
-    return _remember(key, data)
+    return _remember(key, data if spans is None else _dealt(data, spans))
 
 
-def sound(tools, path, rate=48000):
-    """Mono float32 samples on the file's own clock: a stream that starts late is padded with silence."""
+def sound(tools, path, rate=48000, *, spans=None):
+    """Mono float32 samples on the file's own clock: a stream that starts late is padded with silence.
+
+    ``spans``: sample ranges to keep, as ``[(first sample, samples)]``; they may start earlier and end later.
+    """
     np = numpy()
-    key = _cached(path, 'audio', rate)
+    spans = None if spans is None else _joined(spans, rate)
+    key = _cached(path, 'audio', rate, spans)
     if key in _CACHE:
         return _CACHE[key]
-    raw = tools.ff_bytes(
-        [
-            '-i',
-            str(path),
-            '-map',
-            '0:a:0',
-            '-af',
-            f'aresample={rate}:async=1:min_hard_comp=0.001:first_pts=0',
-            '-ac',
-            '1',
-            '-f',
-            'f32le',
-            '-',
-        ]
-    )
-    return _remember(key, np.frombuffer(raw, '<f4').astype(np.float64))
+    chain = f'aresample={rate}:async=1:min_hard_comp=0.001:first_pts=0'
+    chain += '' if spans is None else _only_samples(spans)
+    raw = tools.ff_bytes(['-i', str(path), '-map', '0:a:0', '-af', chain, '-ac', '1', '-f', 'f32le', '-'])
+    data = np.frombuffer(raw, '<f4').astype(np.float64)
+    return _remember(key, data if spans is None else _dealt(data, spans))
 
 
 def has_audio(tools, path):
@@ -170,13 +214,25 @@ def _source_shape(norm, clip):
     return display_size(next(s for s in streams if s['codec_type'] == 'video'))
 
 
-def planned_pictures(tools, norm, clip, width, height, *, fmt='yuv444p'):
-    """Thumbnails of the clip's source at the plan's rate, on the canvas as the renderer puts them there."""
+def planned_pictures(tools, norm, clip, width, height, *, fmt='yuv444p', margin=0):
+    """``(first, thumbnails)`` of the clip's source at the plan's rate, on the canvas as the renderer puts them there.
+
+    ``first`` is the source frame the thumbnails start at: they hold what the plan shows of this source with
+    ``margin`` frames and a little more on either side, not all of a long recording.
+    """
+    spans = []
+    for c in norm['clips']:
+        if c['source_id'] == clip['source_id']:
+            reach = margin + math.ceil(Fraction(c['speed'])) + 1
+            a, b = (_source_frame(norm, c, f) for f in (c['output_start_frame'], c['output_end_frame'] - 1))
+            spans.append((a - reach, b + reach + 1))
+    spans = _joined(spans, math.ceil(Fraction(norm['fps'])))
     w, h = _source_shape(norm, clip)
     # A source shaped like the canvas gets no bars and loses nothing.
     canvas = None if w * norm['height'] == h * norm['width'] else (norm['width'], norm['height'], norm['fit'])
     path = norm['sources'][clip['source_id']]['path']
-    return frames(tools, path, width, height, fmt=fmt, fps=str(Fraction(norm['fps'])), canvas=canvas)
+    parts = frames(tools, path, width, height, fmt=fmt, fps=str(Fraction(norm['fps'])), canvas=canvas, spans=spans)
+    return _part_with(parts, max(0, _source_frame(norm, clip, clip['output_start_frame'])))
 
 
 def _picture_box(norm, clip, width, height, rows):
@@ -330,9 +386,9 @@ def planned_frames(tools, norm, width, height):
     """For each output frame, the thumbnail of the source frame the plan puts there (``None`` if none)."""
     mapped = [None] * int(norm['total_frames'])
     for clip in norm['clips']:
-        src = planned_pictures(tools, norm, clip, width, height)
+        first, src = planned_pictures(tools, norm, clip, width, height)
         for f in range(clip['output_start_frame'], min(clip['output_end_frame'], len(mapped))):
-            index = _source_frame(norm, clip, f)
+            index = _source_frame(norm, clip, f) - first
             if 0 <= index < len(src):
                 mapped[f] = src[index]
     return mapped
@@ -406,7 +462,7 @@ def _black(thumb, thresholds, margin=0.0):
 
 
 def _planned_black(source, clip, index, thresholds):
-    """Is the planned source frame black? One output frame of slack in time, and a little in level."""
+    """Is the planned frame ``source[index]`` black? One output frame of slack in time, and a little in level."""
     reach = max(1, math.ceil(Fraction(clip['speed'])))
     near = range(max(0, index - reach), min(len(source), index + reach + 1))
     return any(_black(source[k], thresholds, thresholds['black_source_margin']) for k in near)
@@ -419,14 +475,14 @@ def black_frames(tools, output, norm, thresholds, *, within=None):
     the opening and nothing after it.
     """
     out = frames(tools, output, 64, 36)
-    unplanned, planned, clip, src = [], 0, None, None
+    unplanned, planned, clip, first, src = [], 0, None, 0, None
     for f in range(len(out)):
         if not _inside(f, within) or not _black(out[f], thresholds):
             continue
         if clip is None or not clip['output_start_frame'] <= f < clip['output_end_frame']:
             clip = next((c for c in norm['clips'] if c['output_start_frame'] <= f < c['output_end_frame']), None)
-            src = None if clip is None else planned_pictures(tools, norm, clip, 64, 36)
-        if clip is not None and _planned_black(src, clip, _source_frame(norm, clip, f), thresholds):
+            first, src = (0, None) if clip is None else planned_pictures(tools, norm, clip, 64, 36)
+        if clip is not None and _planned_black(src, clip, _source_frame(norm, clip, f) - first, thresholds):
             planned += 1
             continue
         name, last = clip['id'] if clip else None, unplanned[-1] if unplanned else None
@@ -458,14 +514,14 @@ def colour_cast(tools, output, norm, thresholds, *, samples=5):
     for clip in norm['clips']:
         if clip['frames'] < 3:
             continue
-        src = planned_pictures(tools, norm, clip, 64, 36)
+        first, src = planned_pictures(tools, norm, clip, 64, 36)
         region = _picture_box(norm, clip, 64, 36, (4, 25))  # rows above the caption band
         picks = np.linspace(
             clip['output_start_frame'] + 1, clip['output_end_frame'] - 2, num=min(samples, clip['frames'] - 2)
         )
         deltas = []
         for f in sorted({int(round(x)) for x in picks}):
-            s = _source_frame(norm, clip, f)
+            s = _source_frame(norm, clip, f) - first
             if f < len(out) and 0 <= s < len(src):
                 deltas.append(float(ciede2000(_lab_from_yuv(np, out[f], region), _lab_from_yuv(np, src[s], region))[0]))
         if not deltas:
@@ -576,50 +632,53 @@ def av_offset(tools, output, norm, thresholds):
     search = thresholds['av_search_seconds']
     out_audio = sound(tools, output, rate)
     out_pic = frames(tools, output, 32, 18, fmt='gray')
-    measured, skipped = [], []
+    measured, skipped, heard = [], [], {}  # {source: {clip: (first sample, samples to compare, end)}}
     for clip in norm['clips']:
-        src_path = norm['sources'][clip['source_id']]['path']
         length = (clip['output_end_frame'] - clip['output_start_frame']) / float(fps)
         if (
-            not _speed_one(clip)
-            or clip.get('mute')
-            or length < thresholds['av_min_clip_seconds']
-            or not has_audio(tools, src_path)
+            _speed_one(clip)
+            and not clip.get('mute')
+            and length >= thresholds['av_min_clip_seconds']
+            and has_audio(tools, norm['sources'][clip['source_id']]['path'])
         ):
+            o0, o1, s0 = (
+                float(clip['source_to_output_map'][k]) for k in ('output_start', 'output_end', 'source_start')
+            )
+            lo, size = int((s0 - search) * rate), int((o1 - o0 + 2 * search) * rate)
+            if lo >= 0:
+                end = max(lo + size, int((s0 + (o1 - o0) + search) * rate))
+                heard.setdefault(clip['source_id'], {})[clip['id']] = (lo, size, end)
+    for clip in norm['clips']:
+        wanted = heard.get(clip['source_id'], {})
+        if clip['id'] not in wanted:
             skipped.append(clip['id'])
             continue
-        mapping = clip['source_to_output_map']
-        src_audio = sound(tools, src_path, rate)
-        o0, o1 = float(mapping['output_start']), float(mapping['output_end'])
-        s0 = float(mapping['source_start'])
+        lo, size, end = wanted[clip['id']]
+        spans = [(a, b) for a, _, b in wanted.values()]
+        start, src_audio = _part_with(sound(tools, norm['sources'][clip['source_id']]['path'], rate, spans=spans), lo)
+        if end > start + len(src_audio):  # the source ends before the search does
+            skipped.append(clip['id'])
+            continue
+        o0, o1 = (float(clip['source_to_output_map'][k]) for k in ('output_start', 'output_end'))
         pad = int(search / step)
         out_env = _envelope(np, out_audio[int(o0 * rate) : int(o1 * rate)], rate, step)
-        lo = int((s0 - search) * rate)
-        if lo < 0 or int((s0 + (o1 - o0) + search) * rate) > len(src_audio):
-            skipped.append(clip['id'])
-            continue
-        src_env = _envelope(np, src_audio[lo : lo + int((o1 - o0 + 2 * search) * rate)], rate, step)
+        src_env = _envelope(np, src_audio[lo - start : lo - start + size], rate, step)
         if len(src_env) < len(out_env) + 1 or float(out_env.std()) == 0:
             skipped.append(clip['id'])
             continue
         lag_a, peak = _best_lag(np, out_env, src_env, pad)
         # Picture lag in frames over the same span.
-        src_pic = planned_pictures(tools, norm, clip, 32, 18, fmt='gray')
+        search_frames = int(round(search * float(fps)))
+        shift, src_pic = planned_pictures(tools, norm, clip, 32, 18, fmt='gray', margin=search_frames)
         first, last = clip['output_start_frame'], clip['output_end_frame']
         base = _source_frame(norm, clip, first)
-        search_frames = int(round(search * float(fps)))
         costs = {}
         for lag in range(-search_frames, search_frames + 1):
-            if base + lag < 0 or base + lag + (last - first) > len(src_pic) or last > len(out_pic):
+            if base + lag < 0 or base + lag + (last - first) > shift + len(src_pic) or last > len(out_pic):
                 continue
-            costs[lag] = float(
-                np.mean(
-                    np.abs(
-                        out_pic[first:last].astype(np.int16)
-                        - src_pic[base + lag : base + lag + (last - first)].astype(np.int16)
-                    )
-                )
-            )
+            at = base + lag - shift
+            shown = src_pic[at : at + (last - first)]
+            costs[lag] = float(np.mean(np.abs(out_pic[first:last].astype(np.int16) - shown.astype(np.int16))))
         picture_lag, picture_known = 0, False
         if costs:
             best = min(costs, key=costs.get)
