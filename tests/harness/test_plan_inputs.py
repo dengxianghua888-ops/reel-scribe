@@ -693,6 +693,37 @@ def test_a_named_lut_is_the_one_that_is_put_on():
     assert info.value.code == "PLAN_MATERIAL_NOT_SUPPLIED" and "Hei.otf" in info.value.question
 
 
+@pytest.mark.parametrize(
+    ("limit", "says"),
+    [
+        ("画面别动", "回我“画面可以动了”"),
+        ("调色别动", "回我“调色可以动了”"),
+        ("除了声音以外都别动", "回我“调色可以动了”"),
+        ("开头别动", "还不能留着某一处不动"),
+        ("第二段别动", "还不能留着某一处不动"),
+        ("声音别动", None),
+        ("除了调色以外都别动", None),
+    ],
+)
+def test_a_lut_never_changes_a_picture_the_words_hold(limit, says):
+    film, lut = supplied("film.mp4", "video", "audio"), dict(supplied("a.cube"), probe=None, attachment=True)
+    film["probe"]["duration"] = 4.0
+    film["probe"]["streams"][0].update(
+        dict.fromkeys(("color_primaries", "color_transfer", "color_space"), "bt709"),
+        **{"width": 320, "height": 180, "avg_frame_rate": "25/1", "r_frame_rate": "25/1"},
+        **{"pix_fmt": "yuv420p", "color_range": "tv"},
+    )
+    brief = material_brief.build([{"name": "film.mp4", "probe": film["probe"]}], attachments=["a.cube"])
+    spec = task_spec.compile_spec(f"给素材套上a.cube，{limit}", brief=brief)
+    if says is None:
+        plan = plan_compile.compile_plan(spec, trace_id="t", materials=[film, lut])
+        assert plan["template"] == "fast-path/color-lut-apply"
+        return
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec, trace_id="t", materials=[film, lut])
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and says in asked.value.question
+
+
 @pytest.mark.parametrize("rate", ["8k", "96k", "22050Hz"])
 def test_a_sample_rate_the_operation_refuses_is_asked_about(rate):
     film = supplied("film.mp4", "video", "audio")

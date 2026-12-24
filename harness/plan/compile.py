@@ -391,7 +391,11 @@ def frozen_targets(spec, document):
                 {
                     "object": obj,
                     "resolved": False,
-                    "reason": "no id-level mapping in this batch; A3 frozen-signature still compares every clip outside the target",
+                    "reason": (
+                        "no id-level mapping in this batch; A3 frozen-signature still compares every clip outside the target"
+                        if document is not None
+                        else "a new Work: A3 compares its source files; what the template itself changes is asked about first"
+                    ),
                 }
             )
     if document is not None and _all_except(spec):
@@ -410,7 +414,7 @@ def frozen_targets(spec, document):
     return {k: sorted(set(v)) for k, v in targets.items()}, notes
 
 
-_KINDS = {"music": "音乐", "captions": "字幕", "voice": "人声", "sound": "声音", "video": "画面"}
+_KINDS = {"music": "音乐", "captions": "字幕", "voice": "人声", "sound": "声音", "video": "画面", "color": "调色"}
 
 
 def _fixed_earlier(spec, *keys):
@@ -476,9 +480,27 @@ def _check_reach(spec, document, frozen, writes):
 # ---------------------------------------------------------------- media fast paths
 
 
+def _whole_source(spec, job):
+    """Ask when a place is to stay as it is, since the job goes over the whole source."""
+    if candidates.fixes_places(spec["query"]):
+        question = f"{job}是对整条素材做的，还不能留着某一处不动。整条都可以动的话，请去掉这个限制再说一遍。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+
+
+def _within_a_lut(spec):
+    """Ask when the words hold the colours a LUT changes."""
+    _whole_source(spec, "套 LUT ")
+    frozen, but = [k for k in ("video", "color") if k in spec["frozen"]], _all_except(spec)
+    if frozen or (but and not but & {"video", "color"}):
+        names = "和".join(_KINDS[k] for k in frozen or ["color"])
+        question = f"套 LUT 会改整条画面的颜色，原话说{names}别动。要套的话，回我“{names}可以动了”。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+
+
 def _fast_media(b, spec, intent, materials, thresholds):
     op, params = intent["target"], intent["params"]
     if op == "color-lut-apply":
+        _within_a_lut(spec)
         lut = _one_file(
             spec,
             materials,
@@ -1976,6 +1998,46 @@ def _captions(b, spec, intent, materials, store, thresholds):
 NEW_WORK = {"speech-cleanup": _speech_cleanup, "highlights": _highlights, "captions": _captions}
 
 
+# Said of a cleanup: "画面不要剪", "只剪声音"; "只去掉人声里的停顿" says where the pauses are
+_SOUND_CUT_ALONE = re.compile(
+    r"画面(?:都|也|就|先|可|千万)*(?:不要|别|不能|不许|不用|不)(?:剪|删|切|裁)"
+    r"|(?:不要|别|不能|不许|不用)(?:剪|删|切|裁)(?:掉|到|短)?画面(?![里中上])"
+    r"|(?<!不)[只仅](?:动|剪|改|处理|裁|删|去)(?:掉|短)?(?:声音|音频|音轨|人声)(?![里中])"
+)
+
+
+def _within_new_work(spec, template):
+    """Ask when the words hold what a template changes, and note what it does with the rest they hold.
+
+    Nothing later would notice: A3 compares only the source files of a new Work, and those never change.
+    """
+    job = {"speech-cleanup": "口播精剪", "highlights": "剪高光", "captions": "加字幕"}[template]
+    _whole_source(spec, job)
+    frozen, but = set(spec["frozen"]), rules.reached(_all_except(spec))
+    if template == "captions":
+        if "captions" in frozen or (but and "captions" not in but):
+            question = "原话说字幕别动，又要按逐字稿加字幕。要加的话，回我“字幕可以动了”。"
+            raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+        return []
+    held = [k for k in ("video", "sound", "voice") if k in frozen]
+    said = candidates.freeze_words(spec["query"])
+    if "音量" in said and "声音" not in said:
+        held = [k for k in held if k != "sound"]  # the level stays as it is in every cut
+    apart = [] if not but or "video" in but else ["video"]
+    apart += [] if not but or but & {"sound", "voice"} else ["sound"]
+    asked = list(dict.fromkeys([*apart, *(held if template == "speech-cleanup" else [])]))
+    if asked:
+        names = "和".join(_KINDS[k] for k in asked)
+        question = f"{job}会把画面和声音一起剪短，原话说{names}别动。可以一起剪的话，回我“{names}可以动了”。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    if _SOUND_CUT_ALONE.search(spec["normalized"]):
+        question = f"{job}会把画面和声音一起剪短，还不能只剪声音。可以一起剪的话，请去掉这个限制再说一遍。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    notes = [("music", "素材里混着的音乐分不开，会跟着画面和人声一起剪")] if "music" in frozen else []
+    notes += [(k, "只挑选片段，选中的部分不做别的改动") for k in held]
+    return [{"field": "frozen", "value": _KINDS[k], "why": why} for k, why in notes]
+
+
 # ---------------------------------------------------------------- entry point
 
 
@@ -2133,7 +2195,8 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
         if store is None:
             raise CompileError("PLAN_WORK_LOCATION_REQUIRED", "新作品保存在哪里？")
         intent = next(i for i in spec["intents"] if i["kind"] == "scenario" and i["target"] == spec["scenario"])
-        assumptions = NEW_WORK[template](b, spec, intent, materials, str(store), thresholds)
+        kept = _within_new_work(spec, template)
+        assumptions = [*NEW_WORK[template](b, spec, intent, materials, str(store), thresholds), *kept]
     elif template == "fast-path/timeline-patch":
         if work is None:
             raise CompileError("PLAN_WORK_REQUIRED", "要改哪个作品？请先打开或创建作品。")

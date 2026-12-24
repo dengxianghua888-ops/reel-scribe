@@ -171,6 +171,38 @@ def test_part_of_a_list_of_times_is_never_carried_out(words):
     assert times_of(words) is None
 
 
+@pytest.mark.parametrize(
+    ("said", "rate", "channels"),
+    [
+        ("48k不要单声道要立体声", 48000, 2),
+        ("48k，不要单声道，要立体声", 48000, 2),
+        ("48k立体声不要单声道", 48000, 2),
+        ("48k不用单声道，用立体声", 48000, 2),
+        ("48k单声道不要，要立体声", 48000, 2),
+        ("48k单声道不要立体声", 48000, 1),
+        ("不要48k要16k，单声道", 16000, 1),
+        ("从48k改成16k，单声道", 16000, 1),
+        ("48k not mono but stereo", 48000, 2),
+        ("48k，单声道，mono", 48000, 1),
+        ("48k非单声道", 48000, None),
+        ("48k，别用单声道", 48000, None),
+        ("48k，单声道不行", 48000, None),
+        ("不要48k，单声道", None, 1),
+        ("16k或48k，单声道", None, 1),
+        ("48k，单声道和立体声各一份", 48000, None),
+        ("48k，单声道，不对，立体声", 48000, None),
+    ],
+)
+def test_sound_is_never_extracted_with_a_setting_the_words_turn_down(said, rate, channels):
+    op = next(
+        o
+        for o in rules.apply(f"提取0秒到1秒的音频，{said}", materials=1)["explicit_ops"]
+        if o["rule"] == "op.audio-extract"
+    )
+    assert (op["params"].get("sample_rate"), op["params"].get("channels")) == (rate, channels)
+    assert not op["complete"] or None not in (rate, channels)
+
+
 def test_no_number_in_the_name_of_a_file_is_a_value():
     names = ["CLIP5S.mov", "7秒.mp4"]
     for said, read in (

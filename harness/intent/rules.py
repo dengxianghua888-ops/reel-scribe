@@ -100,6 +100,14 @@ _NOT = re.compile(
 _NOT_AFTER = re.compile(r"(?:先|就|暂时|还是|也)?(?:不要|不用|不必|别)(?:了|做|弄|处理|执行)*\s*$")
 # "16k, 不要48k": a value the words rule out; a place ("别动第2段") is not a value
 _NOT_VALUE = re.compile(_NOT.pattern + r"[^,]{0,8}?\d+(?![\d.\s]*(?:段|个|句|条|镜))")
+# "不要单声道", "非48k", "单声道不行"; in "48k不要单声道" it is what follows that is ruled out
+_OUT_BEFORE = re.compile(
+    r"(?i)(?:不(?:要|用|是|能|可以?|许|准|想要?|需要|必)|(?<![特区分级类])别|勿|非|除了|\b(?:not|no|never|without|instead\s+of|rather\s+than))"
+    r"(?:\s|再|给我|使用|用|要|成|存|导出?|转|做|弄|选|是|的|in|as)*$"
+)
+_OUT_AFTER = re.compile(
+    r"\s*(?:的|就|可|都|也)*(?:不(?:要|用|行|可以?|对|好)|别要?|免了|除外|以外|之外)了?(?=\s*(?:$|[,;.!?]|要|改|换|用))"
+)
 _NEVER_WRITES = {"media-inspect", "media-qc"}
 _THE = r"(?:的|设的|用的)?(?:速度|倍速|音量|声音|采样率|声道|入点|出点)?"
 _CHANGE_TO = r"(?:改|换|变|调|降|升|提|减|加|压|放|切|恢复|还原)[^\d,]{0,3}?(?:到|成|为|至|回)"
@@ -444,9 +452,17 @@ def _only_describes(rules, clause, text, ops=()):
 
 
 def _chosen(rows, scope):
-    """The first value of ``[(value, span)]`` that is not one the words leave behind ("从48k改成16k")."""
+    """The one value of ``[(value, span)]`` the words ask for, or None when they leave more than one or none.
+
+    One they leave behind ("从48k改成16k") or rule out ("不要单声道要立体声") is not asked for.
+    """
     asked, _ = _stated([span for _, span in rows], scope)
-    return next((value for value, span in rows if span in asked), None)
+    left = {
+        value
+        for value, (start, end) in rows
+        if (start, end) in asked and not _OUT_BEFORE.search(scope[:start]) and not _OUT_AFTER.match(scope, end)
+    }
+    return left.pop() if len(left) == 1 else None
 
 
 def _params(rule, analysis, scope, attachments):

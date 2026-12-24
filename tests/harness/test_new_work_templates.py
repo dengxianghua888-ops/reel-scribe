@@ -10,7 +10,7 @@ import copy
 import pytest
 
 from harness import runtime_bridge
-from harness.intent import task_spec
+from harness.intent import material_brief, session, task_spec
 from harness.plan import compile as plan_compile
 
 bridge = runtime_bridge.load()
@@ -220,6 +220,74 @@ def test_captions_get_a_size_a_work_accepts_and_the_picture_has_room_for(tmp_pat
     talk[0]["probe"]["streams"][0].update(width=size[0], height=size[1])
     by_id = nodes(compiled(CAPTIONS, "raven-speech-edit", [*talk, FONT], tmp_path))
     assert by_id["cues"]["params"]["font_size"] == font_size
+
+
+CUT, SHORT = ("raven-speech-edit", "口播去掉长停顿"), ("raven-event-highlights", "剪一条12秒的高光")
+TITLED = ("raven-speech-edit", "给这个视频按逐字稿加字幕")
+
+
+@pytest.mark.parametrize(
+    ("job", "limit", "says"),
+    [
+        (CUT, "但画面别动", "回我“画面可以动了”"),
+        (CUT, "画面保持不变", "回我“画面可以动了”"),
+        (CUT, "画面和人声别动", "回我“画面和人声可以动了”"),
+        (CUT, "声音别动", "回我“声音可以动了”"),
+        (CUT, "除了声音以外都别动", "回我“画面可以动了”"),
+        (CUT, "除了音乐以外都别动", "回我“画面和声音可以动了”"),
+        (CUT, "画面不要剪", "还不能只剪声音"),
+        (CUT, "只剪声音", "还不能只剪声音"),
+        (CUT, "结尾别动", "还不能留着某一处不动"),
+        (CUT, "第二段别动", "还不能留着某一处不动"),
+        (CUT, "除了开头以外都别动", "还不能留着某一处不动"),
+        (SHORT, "除了声音以外都别动", "回我“画面可以动了”"),
+        (SHORT, "前半段别动", "还不能留着某一处不动"),
+        (TITLED, "字幕别动", "回我“字幕可以动了”"),
+        (TITLED, "除了声音以外都别动", "回我“字幕可以动了”"),
+        (TITLED, "开头别动", "还不能留着某一处不动"),
+    ],
+)
+def test_a_new_work_never_changes_what_the_words_hold(tmp_path, job, limit, says):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled(f"{job[1]}，{limit}", job[0], TALK[: 1 if job is SHORT else 2] + [FONT] * (job is TITLED), tmp_path)
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and says in asked.value.question
+
+
+@pytest.mark.parametrize(
+    ("job", "limit", "noted"),
+    [
+        (CUT, "音量别动", []),
+        (CUT, "保留原声", []),
+        (CUT, "其他别动", []),
+        (CUT, "音乐别动", ["音乐"]),
+        (SHORT, "画面和声音别动", ["画面", "声音"]),
+        (SHORT, "除了画面和声音以外都别动", []),
+        (TITLED, "画面别动", []),
+        (TITLED, "除了字幕以外都别动", []),
+    ],
+)
+def test_limits_a_new_work_keeps_ask_nothing(tmp_path, job, limit, noted):
+    files = TALK[: 1 if job is SHORT else 2] + [FONT] * (job is TITLED)
+    plan = compiled(f"{job[1]}，{limit}", job[0], files, tmp_path)
+    assert [row["value"] for row in plan["assumptions"] if row["field"] == "frozen"] == noted
+
+
+def test_a_limit_that_held_up_a_new_work_can_be_lifted_in_the_next_turn(tmp_path):
+    brief = material_brief.build([{"name": f["name"], "probe": f["probe"]} for f in TALK])
+    for limit, answers in (
+        ("画面别动", ["画面可以动了"]),
+        ("画面别动", ["可以动了"]),
+        ("画面和人声别动", ["画面可以动了", "人声可以动了"]),
+        ("除了声音以外都别动", ["画面可以动了"]),
+    ):
+        stack = session.Session()
+        spec = stack.compile(f"口播去掉长停顿，{limit}", brief=brief)
+        for said in answers:
+            with pytest.raises(plan_compile.CompileError, match="PLAN_CONTRADICTS_FREEZE"):
+                plan_compile.compile_plan(spec, trace_id="t", materials=TALK, store=tmp_path / "w.sqlite")
+            spec = stack.compile(said)
+        plan = plan_compile.compile_plan(spec, trace_id="t", materials=TALK, store=tmp_path / "w.sqlite")
+        assert plan["template"] == "speech-cleanup"
 
 
 def test_select_answers_are_checked_against_what_was_offered():

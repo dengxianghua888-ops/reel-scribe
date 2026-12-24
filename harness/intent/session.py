@@ -757,6 +757,8 @@ class Session:
         rows = [i["params"].get("segment") or {} for i in request["intents"]]
         names = [f"第{r['index']}段" if r["index"] > 0 else "最后1段" for r in rows if "index" in r]
         names = list(dict.fromkeys(names + candidates.named_words(request["query"])))
+        if not names and self._still_to_do(prev):  # "口播去掉停顿，画面别动" aims at the whole piece
+            names = [kinds[k].split("|")[0] for k in sorted(fixed)]
         held = "和".join(names) + "可以动了"
         if not prev["version"] and names:
             aim = next(candidates.lifts(held, 1000), {"places": [], "objects": []})
