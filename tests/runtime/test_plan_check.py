@@ -280,3 +280,33 @@ def test_every_operation_that_writes_a_store_or_costs_money_is_known_to_the_chec
     ledgers = paid | {'work-batch-render'}
     stores = {o.name for o in operations.OPERATIONS if 'writes-store' in o.effects}
     assert stores - ledgers == set(plan_check.WORK_WRITES) | plan_check.NEW_WORKS
+
+@pytest.mark.parametrize('mode', ['ANALYZE', 'PLAN', 'PRODUCE'])
+@pytest.mark.parametrize(
+    'op,action',
+    [
+        ('generation-task', action)
+        for action in (
+            'budget-create', 'task-create', 'task-read', 'task-events', 'billing-events', 'billing-record',
+            'output-attempts', 'output-attempt-begin', 'output-attempt-fail', 'poll', 'cancel',
+            'result-record', 'review-record', 'adoption-gate',
+        )
+    ] + [
+        (op, action)
+        for op in ('model-text', 'model-text-deepseek')
+        for action in ('budget-create', 'prepare', 'read', 'result', 'settle-cost')
+    ],
+)
+def test_plan_rejects_nonpaid_ledger_actions(op, action, mode):
+    plan = work_plan()
+    plan['delivery_mode'] = mode
+    plan['frozen_targets'] = {'clip_ids': [], 'caption_ids': [], 'audio_ids': [], 'tracks': []}
+    plan['nodes'] = [node('ledger', op, params={'action': action, 'store': STORE})]
+    assert codes(plan) == ['PLAN_LEDGER_ACTION_UNSUPPORTED']
+
+
+def test_plan_allows_model_profile_listing_without_ledger():
+    plan = work_plan()
+    plan['delivery_mode'] = 'ANALYZE'
+    plan['nodes'] = [node('profiles', 'model-text', params={'action': 'profile-list'})]
+    assert codes(plan) == []

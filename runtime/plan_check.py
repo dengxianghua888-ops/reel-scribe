@@ -278,6 +278,21 @@ def _structure(plan, errors):
                 )
             )
             continue
+        # The plan graph has no persistent ledger effect. Non-paid ledger actions
+        # can create or mutate a database outside the run directory even when
+        # their names sound read-only. Keep them off this surface.
+        action = (n.get('params') or {}).get('action')
+        if op in PAID and action not in PAID[op] and (op, action) != ('model-text', 'profile-list'):
+            errors.append(
+                _error(
+                    'structure',
+                    node_id,
+                    'PLAN_LEDGER_ACTION_UNSUPPORTED',
+                    'this ledger action may access persistent state outside the run directory',
+                    'use the explicitly authorized runtime operation outside the plan',
+                )
+            )
+            continue
         params, bound = set(n.get('params') or ()), set(n.get('inputs') or ())
         replaced = sorted((params | bound) & {'operation'} | bound & ({'action'} | params))
         if op not in INTERNAL and replaced:
