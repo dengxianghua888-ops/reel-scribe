@@ -85,13 +85,15 @@
 | --- | --- | --- |
 | 合并 | 3 个文件冲突：E2、E5 的 `judge.py` 和 `test_eval_harness.py`。都是 #54 重排格式与本分支改内容撞在一起 | 取本分支的内容 |
 | 代码格式 | #54 起 CI 检查 `ruff format --check .`；本分支有 10 个文件不合格式 | 合并时跑一次 `ruff format .`（ruff 0.16.8） |
-| 启用后的能力索引 | `build_capability_index.py --check` 失败：场景卡换了，索引过期 | 启用后重建索引，并写进 `activate_v2.py` |
+| 启用后的能力索引 | `build_capability_index.py --check` 失败：场景卡换了，索引过期（2 个测试失败） | 启用后重建索引，并写进 `activate_v2.py` |
+| 会被盖掉的新规则 | #54 给两张场景卡的旧版各加了一句：口播卡“也负责按逐字稿给视频加原语言字幕”，修订卡“长片只改几处时可以只预览改动区间”。启用会用 v2 的文本整份替换，这两句就没了（1 个测试失败） | 合并后先把两句补进 v2 的卡。`activate_v2.py` 已改为：被替换的文件在 v2 写成之后变过，就拒绝启用 |
 | 其余静态检查 | 启用前 12 项、启用后除上一行外的 10 项都通过 | — |
-| 全部测试（4,679 个，启用 v2 后） | 正在运行，结果另行补上 | — |
-| 工具分组 | #54 用 `EDITING_MCP_GROUPS` 打开另一套工具组。启用 v2 后默认是 `drilldown` 档，设了这个变量的服务启动即报 `TOOL_SURFACES_EXCLUSIVE` | 选定一套，见下 |
-| 精简入口 | #54 的 `slim_entry` 在 `drilldown` 档下会点名 5 个不存在的工具：`run_operation`、`describe_tool`、`work_version_read`、`timeline_revise`、`work_version_commit` | 选定一套，见下 |
+| 全部测试（启用 v2 后，4,681 个） | 4,654 个通过，14 个跳过（多数因为本机没装 HTML 渲染器），13 个失败。这 13 个在启用前全部通过，所以都是启用引起的，合并本身没有问题 | 见本表上下各行；另有 5 个测试写死“默认 3 个工具”，启用时一起改 |
+| R0.7 的运行清单 | 清单没写工具档位，启用后取到 `drilldown`，`run_operation` 不可用（1 个测试失败） | R0.7 跑完后，在清单里写明 `atomic` |
+| 工具分组 | #54 用 `EDITING_MCP_GROUPS` 打开另一套工具组。启用 v2 后默认是 `drilldown` 档，设了这个变量的服务启动即报 `TOOL_SURFACES_EXCLUSIVE`（4 个测试失败） | 只设工具组、没设档位时按 `atomic` 处理。副本里改了两行，这 4 个测试通过 |
+| 精简入口 | #54 的 `slim_entry` 单独打开时，在 `drilldown` 档下会点名 5 个不存在的工具：`run_operation`、`describe_tool`、`work_version_read`、`timeline_revise`、`work_version_commit` | 选定一套，见下 |
 
-**待定：M1 启用哪一套入口。** 合并后仓库里有两套精简入口和两套工具组，各自能用，混用会出错。
+**待定：M1 启用哪一套入口。** 合并后仓库里有两套精简入口和两套工具组，各自能用，不能混用。
 
 - **证据不对等：** #54 的精简入口在两个 DeepSeek 模型上都胜过长路由（Flash 83.8% 对 72.6%，V4 Pro 88.9% 对 80.8%；题目为合成，部分题与路由程序同出一套模板）。v2 入口没有任何真实模型的数据。
 - **前文自相矛盾：** 上面第 2 步写 M1 当天启用 v2 入口；[09 章](../09-iteration-plan.md) §五 写入口替换等 E1、E3 出结果。

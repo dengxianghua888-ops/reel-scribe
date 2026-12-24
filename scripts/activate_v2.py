@@ -9,14 +9,16 @@ Driven by skills-v2/activation.json:
   4. replace the plugin's long description with the v2 one.
 
 --check (the default) builds every file in memory and validates it: links resolve from the new
-location, the entry stays within its resident budget, and the plugin description agrees with the
-registry and the new default tool surface. Nothing is written. --apply writes only when the
+location, the entry stays within its resident budget, the plugin description agrees with the
+registry and the new default tool surface, and the files to be replaced are still the ones the v2
+texts were written from. Nothing is written. --apply writes only when the
 check passes, and refuses a second activation.
 
   python3 scripts/activate_v2.py            # check
   python3 scripts/activate_v2.py --apply    # at M1
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -95,7 +97,17 @@ def validate(writes, root=ROOT):
     plugin = json.loads(writes['.codex-plugin/plugin.json'])
     tier = json.loads(writes['contracts/tool-surface.json'])['default_exposure']
     problems += ['plugin: ' + p for p in check_plugin_surface.check(root, plugin=plugin, tier=tier)]
+    problems += [f'{rel}: changed since its v2 text was written; carry the change over, then update written_against'
+                 for rel in changed_since_v2(root)]
     return problems
+
+
+def changed_since_v2(root=ROOT):
+    """Files activation replaces whose text is no longer the one the v2 version was written from."""
+    root = Path(root)
+    manifest = json.loads((root / 'skills-v2' / 'activation.json').read_text(encoding='utf-8'))
+    return [rel for rel, digest in manifest['written_against'].items()
+            if hashlib.sha256((root / rel).read_bytes()).hexdigest() != digest]
 
 
 def apply(writes, root=ROOT):

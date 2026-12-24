@@ -102,6 +102,21 @@ def test_activation_plan_is_valid_and_touches_only_the_listed_files():
     assert '](../../contracts/work-contract.md)' in writes['workflows/raven-speech-edit/SKILL.md']
 
 
+def test_a_file_changed_after_its_v2_text_was_written_is_not_silently_replaced(tmp_path):
+    manifest = json.loads((ROOT / 'skills-v2/activation.json').read_text(encoding='utf-8'))
+    replaced = [item['from'] for item in manifest['archive']]
+    assert sorted(manifest['written_against']) == sorted(replaced)
+    source = {item['from']: item['to'] if _activated() else item['from'] for item in manifest['archive']}
+    for rel in ['skills-v2/activation.json', *replaced]:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / source.get(rel, rel), tmp_path / rel)
+    if not _activated():
+        assert activate_v2.changed_since_v2(tmp_path) == []
+    with (tmp_path / replaced[1]).open('a', encoding='utf-8') as handle:
+        handle.write('一条新规则。\n')
+    assert replaced[1] in activate_v2.changed_since_v2(tmp_path)
+
+
 def test_rewrite_links_keeps_urls_and_anchors():
     text = '[a](../x.md#part) [b](https://example.org/y) [c](#local)'
     moved = activate_v2.rewrite_links(text, 'skills-v2/cards/w/SKILL.md', 'workflows/w/SKILL.md')
