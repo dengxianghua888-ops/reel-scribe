@@ -234,6 +234,27 @@ def _plain_steps(r1, decision, retriever, work_exists):
     ]
 
 
+def redeliver(spec, said, *, work_exists, materials=0):
+    """``spec`` delivered as words said after it ask (``rules.delivery_said``); ``None`` changes nothing."""
+    mode, writes = spec["delivery_mode"], ("PRODUCE", "REVISION")
+    if said == "NO_RENDER":
+        said = "PLAN" if mode in writes else None
+    elif said == "PRODUCE":
+        said = None if mode in writes else "REVISION" if work_exists else "PRODUCE"
+    route = _production_route(said or mode, spec["scenario"], spec["requires_confirmation"], materials, work_exists)
+    spec = dict(spec, production_route=route)
+    if said in (None, mode):
+        return spec
+    return dict(
+        spec,
+        delivery_mode=said,
+        degrade_policy=DEGRADE[said],
+        assumptions=[a for a in spec["assumptions"] if a["field"] != "delivery_mode"],
+        locked_fields=sorted({*spec["locked_fields"], "delivery_mode"}),
+        provenance=dict(spec["provenance"], delivery_mode="session"),
+    )
+
+
 def _complexity(decision, intents, brief):
     if decision["kind"] == "fast_path":
         return "fast"

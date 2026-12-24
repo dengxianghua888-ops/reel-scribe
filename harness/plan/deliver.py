@@ -55,12 +55,14 @@ WHY = {
     "MODEL_UNAVAILABLE": "配置的模型都联系不上",
     "EGRESS_DENIED": "数据外发规则不允许把这一步需要的内容发给配置的模型",
     "CALL_BUDGET_SPENT": "这个任务的模型调用次数用完了",
+    "PLAN_NOTHING_TO_RENDER": "原话没有要成片，所以没有改动作品，也没有渲染",
     "TEMPLATE_NOT_SAFE_FOR_TIER": "首选模型联系不上，作答的备用模型档位较低，不能直接交付这类成片",
 }
 RECOVER = {
     "MODEL_UNAVAILABLE": "模型恢复后重试，或在配置里加一个备用模型",
     "EGRESS_DENIED": "换一个允许接收这类内容的模型，或改用本地模型",
     "CALL_BUDGET_SPENT": "重新执行一次，或改用更强的模型",
+    "PLAN_NOTHING_TO_RENDER": "要成片的话，说一声“出片”",
 }
 
 

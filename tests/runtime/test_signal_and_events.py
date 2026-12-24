@@ -11,6 +11,7 @@ import copy
 import pytest
 
 import synthetic_media as sm
+import highlight_ops
 from editing_runtime import fingerprint
 
 
@@ -52,6 +53,35 @@ def test_signal_scan_finds_the_cut_and_the_loudness_drop(media, run):
     loud = audio['threshold_crossings']
     assert loud and max(loud) < 1.0 and min(loud) == pytest.approx(0.0, abs=0.001)
     assert report['editorial_selection'] == 'NOT_RUN' and report['event_recall'] == 'NOT_MEASURED'
+
+
+def test_signal_scan_waits_longer_for_a_longer_recording(tmp_path):
+    waited = []
+
+    class Tools:
+        def probe(self, path):
+            return {'duration': 7200.0, 'streams': [{'codec_type': 'video'}, {'codec_type': 'audio'}]}
+
+        def ff(self, args, cwd=None, timeout=300):
+            waited.append(timeout)
+            (cwd / 'video-metadata.txt').write_text(
+                'frame:0 pts:0 pts_time:0\nlavfi.signalstats.YAVG=16\nlavfi.signalstats.YDIF=0\nlavfi.other=1\n'
+            )
+            (cwd / 'audio-metadata.txt').write_text(
+                'frame:0 pts:0 pts_time:0\nlavfi.astats.Overall.RMS_level=-inf\n'
+                'lavfi.astats.Overall.Peak_level=-inf\nlavfi.astats.Overall.Number_of_samples=1600\n'
+            )
+
+    recording = tmp_path / 'match.mkv'
+    recording.write_bytes(b'stands in for two hours')
+    request = scan(recording)
+    for end, seconds in ((60, 300), (7200, 14400)):
+        folder = tmp_path / str(end)
+        folder.mkdir()
+        report = highlight_ops.signal_scan({**request, 'end': end}, folder, Tools())
+        assert waited == [seconds, seconds]
+        assert report['video']['frame_count'] == 1 and report['audio']['windows'][0]['rms_dbfs'] is None
+        waited.clear()
 
 
 def test_signal_scan_reports_missing_audio_without_failing(media, run):

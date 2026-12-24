@@ -478,7 +478,8 @@ def run_attempt(
         plan_errors = bridge.plan_check.check(plan)
     done = {"delivery": None, "plan": plan, "run": None, "run_dir": None, "others": []}
     if agent.ladder and blocked is not None and blocked["question"] is None:
-        reason = deliver.reason(blocked["code"].split(":")[0], "还没有能把这个请求编成计划的模板")
+        code = blocked["code"].split(":")[0]
+        reason = deliver.reason(code, deliver.WHY.get(code, "还没有能把这个请求编成计划的模板"))
     if not plan_errors and not spec_errors and (plan is not None or reason is not None):
         context = {
             "spec": spec,

@@ -95,7 +95,7 @@
 
 ## 新建作品的模板（第 6 批）
 
-`speech-cleanup`、`highlights`、`captions` 在一个 `select` 判断两侧各放一个机械步骤：`speech-options`／`highlight-options`／`caption-options` 列出素材提供的选项（句子、信号事件、字幕位置），代理按 id 挑选（回答必须是不重复、在选项内、数量在 `min`–`max` 之间的 id，结果按选项顺序排列，不改变素材顺序），`speech-cut`（再经 `speech-plan-compile`）／`highlight-cut`／`document-assemble` 用选中的项生成文档。规则推出的“建议保留”与 A5 用的 `must_keep`、`expected_text` 来自选项节点，不来自判断；判断漏选，A5 就失败。高光的 A5 要求选中的时刻都在成片里；原话说“都要”“每个”时，它说的那一类里没选的也算漏（选项节点的 `required`）。原话说“不要”的那一类（`unwanted`）不算高光，只有这一类的时刻不列为选项；“不要”说的是什么读不准时，编译器报 `PLAN_MOMENTS_UNCLEAR` 并提问。原话点名了哪类时刻（欢呼或闪光），只算那一类，取段也从那一类的峰值算起；一处高光比自己那一段还长时，只要求装得下的部分。口播精剪的 A5 按固定规则核对：语气词、停顿和重说的前几遍以外都要留下，所以原话要按内容挑句子（“只保留最后一句”）、限定时长、保留停顿或只留一部分语气词时，编译器先问（`PLAN_SPEECH_RULE_ONLY`），不去渲染一个必然不通过的结果；原话说语气词或重说的前几遍要留（“语气词都保留”）时照样能做，选句不能再删它们。高光每个时刻一段、总长等于目标；时刻挨得比一段还近时接成一段，同一段素材不用两次，也不越过素材结尾。加字幕时画面只含整帧，字幕不晚于画面结束。新作品只在本次运行的目录里初始化（`init` 写入范围绑定到 `assemble` 的 id），随后渲染、读回，A2、A3、A5、A4 都在写入之后核对。编译器只从原话、素材与探测取参数（目标时长、字幕字体、顶部标题区），缺了就追问（`PLAN_DURATION_REQUIRED`、`PLAN_FONT_REQUIRED`、`PLAN_TRANSCRIPT_REQUIRED`、`PLAN_TEMPLATE_AMBIGUOUS`），并把每条默认写进 `assumptions`。
+`speech-cleanup`、`highlights`、`captions` 在一个 `select` 判断两侧各放一个机械步骤：`speech-options`／`highlight-options`／`caption-options` 列出素材提供的选项（句子、信号事件、字幕位置），代理按 id 挑选（回答必须是不重复、在选项内、数量在 `min`–`max` 之间的 id，结果按选项顺序排列，不改变素材顺序），`speech-cut`（再经 `speech-plan-compile`）／`highlight-cut`／`document-assemble` 用选中的项生成文档。规则推出的“建议保留”与 A5 用的 `must_keep`、`expected_text` 来自选项节点，不来自判断；判断漏选，A5 就失败。高光逐帧扫描整段素材，`max_rows` 按素材的帧数给；超过 50 万帧时先问（`PLAN_MATERIAL_TOO_LONG`）。高光的 A5 要求选中的时刻都在成片里；原话说“都要”“每个”时，它说的那一类里没选的也算漏（选项节点的 `required`）。原话说“不要”的那一类（`unwanted`）不算高光，只有这一类的时刻不列为选项；“不要”说的是什么读不准时，编译器报 `PLAN_MOMENTS_UNCLEAR` 并提问。原话点名了哪类时刻（欢呼或闪光），只算那一类，取段也从那一类的峰值算起；一处高光比自己那一段还长时，只要求装得下的部分。口播精剪的 A5 按固定规则核对：语气词、停顿和重说的前几遍以外都要留下，所以原话要按内容挑句子（“只保留最后一句”）、限定时长、保留停顿或只留一部分语气词时，编译器先问（`PLAN_SPEECH_RULE_ONLY`），不去渲染一个必然不通过的结果；原话说语气词或重说的前几遍要留（“语气词都保留”）时照样能做，选句不能再删它们。高光每个时刻一段、总长等于目标；时刻挨得比一段还近时接成一段，同一段素材不用两次，也不越过素材结尾。加字幕时画面只含整帧，字幕不晚于画面结束。新作品只在本次运行的目录里初始化（`init` 写入范围绑定到 `assemble` 的 id），随后渲染、读回，A2、A3、A5、A4 都在写入之后核对。编译器只从原话、素材与探测取参数（目标时长、字幕字体、顶部标题区），缺了就追问（`PLAN_DURATION_REQUIRED`、`PLAN_FONT_REQUIRED`、`PLAN_TRANSCRIPT_REQUIRED`、`PLAN_TEMPLATE_AMBIGUOUS`），并把每条默认写进 `assumptions`。
 
 ## 全局任务队列（第 6 批）
 
@@ -153,7 +153,9 @@
 
 单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）、只要人声或声音变速而画面不变（`PLAN_SOUND_SPEED_NOT_SEPARATE`）。速度超出 0.5–2 倍、增益超出 -120–24 dB 时也先问（`PLAN_VALUE_OUT_OF_RANGE`）；“再快一点”最多走到 2 倍速，已经到头就直接问要改成多少。
 
-套 LUT（`fast-path/color-lut-apply`）的 `input_color` 照素材自己的标记填写：`iec61966-2-1` 是 `srgb-sdr`，`pc` 是全范围。素材没标的几项按 BT.709 有限范围补上，写进 `assumptions` 并注明缺了哪几项；标的是别的色域、矩阵或传递特性（BT.2020、PQ、HLG、BT.601），编译器报 `PLAN_COLOR_UNSUPPORTED` 并提问，不编出执行时必被拒绝的计划。
+套 LUT（`fast-path/color-lut-apply`）的 `input_color` 照素材自己的标记填写：`iec61966-2-1` 是 `srgb-sdr`，`pc` 是全范围。素材没标的几项按 BT.709 有限范围补上，写进 `assumptions` 并注明缺了哪几项；标的是别的色域、矩阵或传递特性（BT.2020、PQ、HLG、BT.601），编译器报 `PLAN_COLOR_UNSUPPORTED` 并提问，不编出执行时必被拒绝的计划。画面本身套不了 LUT 时（像素格式、奇数尺寸、旋转标记、帧率不固定或超过 120），报 `PLAN_LUT_SOURCE_UNSUPPORTED`；判断用的是 `runtime/color_ops.py` 执行时的同一组函数。抽帧和提取音频的时间超出素材长度，报 `PLAN_TIME_OUT_OF_RANGE`。要解码才知道的（声音实际从哪里开始、到哪里结束，画面时钟是否从 0 开始）仍由执行步骤检查。
+
+任务单的 `delivery_mode` 不是 `PRODUCE` 或 `REVISION` 时，只有抽帧、提取音频、查看参数有计划可编；会改作品或渲染的请求报 `PLAN_NOTHING_TO_RENDER`（只要方案、分析，或原话说先不要渲染），要可编辑工程的报 `PLAN_TEMPLATE_UNAVAILABLE`。两者都不带问题，由调用者改为交出文字方案。用户说“出片”以后，同一个请求再按成片编译。
 
 ## 验收
 

@@ -415,20 +415,22 @@ def read_answer(words, options):
     Both are the words as said, not as normalized: they may hold the new text of a caption.
     """
     labels = [_plain(nz.normalize(o.get("label", ""))) for o in options]
-    wanted, refused, sure, more, said = [], set(), False, [], []
+    wanted, refused, sure, asks, more, said = [], set(), False, False, [], []
     clauses = _clauses_as_said(words)
     for at, (clause, _) in enumerate(clauses):
         found = _options_in(clause, labels)
         if not found and re.match(r"只(?:要|用)?[改动]", clause):  # "只改第1句" fills in "只改某一处"
             found = [({n}, True, True) for n, label in enumerate(labels) if label.startswith("只改")]
             more.append(at)
+            asks = True
         elif not found and not _NOTHING_MORE.fullmatch(clause) and not candidates.only_fixes(clause):
             more.append(at)
+            asks = asks or not rules.only_delivery(clause)
         wanted += [named for named, yes, _ in found if yes]
         refused |= {n for named, yes, _ in found if not yes for n in named}
         sure = sure or any(row[2] for row in found)
         said += [at] if not found or any(yes for _, yes, _ in found) else []
-    if not (wanted or refused) or (more and not sure):
+    if not (wanted or refused) or (asks and not sure):
         return None  # "第一，把音乐调小": a new request
     every = set(range(len(options)))
     left = (set.intersection(*wanted) if wanted else every) - refused
@@ -533,10 +535,8 @@ class Session:
         info = {"turn": n, "base_turn": None, "inherited": [], "relative": [], "correction": None}
         info["answered"] = {"restore": "先恢复到那一版", "change": "直接在现在这一版上改"}.get(which)
         base_turn = self._last_delivered()
-        if which and prev and brief is None:  # an answer rarely repeats the materials
-            kw = prev["given"]
-            given = kw["brief"] or {"assets": []}
-            materials = len(given["assets"]) + len(given.get("attachments", []))
+        if which and prev and brief is None:
+            kw, materials = self._given(prev)
         versions = versions_named(normalized)
         making = versions and self._turn_of_version(versions[0]) is None and _MAKES_VERSIONS.search(normalized)
         if not self.work or making:  # "做两版，第1版短一点": versions still to be made
@@ -566,16 +566,21 @@ class Session:
             spec = copy.deepcopy(prev["spec"])
             info["inherited"].append("intents")
         elif answer:
-            if brief is None:  # an answer rarely repeats the materials
-                kw = prev["given"]
-                given = kw["brief"] or {"assets": []}
-                materials = len(given["assets"]) + len(given.get("attachments", []))
+            if brief is None:
+                kw, materials = self._given(prev)
             said, spec = ",".join(answer["said"]), self._answered(answer, prev, materials, info, kw)
             base_turn = prev["base_turn"]
         elif corrected:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
         elif prev and len(list(candidates.lifts(normalized, 1))) == len(rules.clauses(normalized)):
             said, spec, base_turn = self._free(prev, normalized, utterance, info, kw)
+        elif prev and self._still_to_do(prev) and rules.only_delivery(normalized):
+            # "先不要渲染" about a request nobody has done yet: the same request, delivered another way
+            info["inherited"].append("intents")
+            if brief is None:
+                kw, materials = self._given(prev)
+            base_turn = prev["base_turn"]
+            spec = self._also_said(copy.deepcopy(prev["spec"]), utterance, materials)
         elif active and calls_off(normalized):
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
         elif active and active["version"] and candidates.only_fixes(normalized):
@@ -616,6 +621,10 @@ class Session:
                     lengths = [stated_length(clause) for clause, _ in rules.clauses(candidates.asked(normalized))]
                     length = next((n for n in lengths if n is not None), None)
                     spec, base_turn = self._relative(spec, active, changes, length, jobs, materials, info, kw)
+                    planned = active["spec"]["delivery_mode"] == "PLAN" and not active["version"]
+                    if info["relative"] and planned and rules.delivery_said(normalized) is None:
+                        # "只给方案", then "再小声一点": still a plan, until they ask for more than that
+                        spec = task_spec.redeliver(spec, "PLAN", work_exists=self.work, materials=materials)
                 spec = dict(spec, assumptions=[*spec["assumptions"], *jobs["notes"]])
             elif active and self._names_nothing(spec, utterance):
                 spec = self._inherit(spec, active, materials, info)
@@ -918,8 +927,30 @@ class Session:
             first = ONE_FIRST if answer["named"] else ""
             spec["ask"].update(question=first + spec["ask"]["question"].removeprefix(ONE_FIRST), options=answer["open"])
         if answer["more"]:
-            spec["query"] = "，".join([spec["query"], *answer["more"]])
+            spec = self._also_said(spec, "，".join(answer["more"]), materials)
         return task_spec.validate(spec)
+
+    @staticmethod
+    def _given(turn):
+        """What came with a turn, and how many materials: an answer rarely repeats them."""
+        given = turn["given"]["brief"] or {"assets": []}
+        return turn["given"], len(given["assets"]) + len(given.get("attachments", []))
+
+    @staticmethod
+    def _still_to_do(turn):
+        named = turn["spec"]["scenario"] or any(i["target"] or i["candidates"] for i in turn["spec"]["intents"])
+        return bool(named) and not turn["version"] and not turn["rejected"]
+
+    def _also_said(self, spec, more, materials):
+        """``spec`` with what else an answer says, read by the same rules as a request."""
+        own = rules.apply(more, work_exists=self.work)
+        spec = dict(spec, query=f"{spec['query']}，{more}", normalized=f"{spec['normalized']}，{own['normalized']}")
+        for field in ("negations", "requires_confirmation"):
+            spec[field] = _merge_unique(spec[field], own[field])
+        if spec["requires_confirmation"]:
+            spec["locked_fields"] = sorted({*spec["locked_fields"], "requires_confirmation"})
+        said = rules.delivery_said(own["normalized"])
+        return task_spec.redeliver(spec, said, work_exists=self.work, materials=materials)
 
     def _answer(self, prev, option, materials, info, kw):
         """The earlier request with its question settled; ``query`` stays the request, not "第二个"."""

@@ -300,6 +300,52 @@ def test_what_an_exception_names_is_free_and_not_fixed(said, frozen, but):
     assert not r["free_clauses"] or "小声" in said
 
 
+@pytest.mark.parametrize(
+    "words, mode",
+    [
+        ("第二段降3dB，先不要渲染", "PLAN"),
+        ("第二段降3dB，不要导出", "PLAN"),
+        ("第二段降3dB，先别出片", "PLAN"),
+        ("第二段降3dB，先别急着出片", "PLAN"),
+        ("第二段降3dB，暂时不渲染", "PLAN"),
+        ("第二段降3dB，先别动手", "PLAN"),
+        ("第二段降3dB，不要渲染，给我剪映草稿", "EDITABLE"),
+        ("第二段降3dB，不要重新渲染整片", "REVISION"),
+        ("第二段降3dB，不要导出字幕", "REVISION"),
+        ("第二段降3dB，不要导出4K", "REVISION"),
+        ("把三段分别渲染，第二段降3dB", "REVISION"),
+        ("第二段降3dB，直接导出", "REVISION"),
+    ],
+)
+def test_a_revision_that_must_not_be_rendered_is_only_planned(words, mode):
+    assert rules.apply(words, work_exists=True)["delivery_mode"] == mode
+
+
+@pytest.mark.parametrize(
+    "words, said, only",
+    [
+        ("只给方案", "PLAN", True),
+        ("先给方案看看", "PLAN", True),
+        ("不要导出成片，只要方案", "PLAN", True),
+        ("先分析一下", "ANALYZE", True),
+        ("给我剪映草稿", "EDITABLE", True),
+        ("可以，出片吧", "PRODUCE", True),
+        ("先别渲染", "NO_RENDER", True),
+        ("先别渲染，再小声一点", "NO_RENDER", False),
+        ("把方案改短", "PLAN", False),
+        ("写个搞笑的口播稿", "PLAN", False),
+        ("做成15秒短视频", "PRODUCE", False),
+        ("剪成竖屏短片", "PRODUCE", False),
+        ("导出1080p", "PRODUCE", False),
+        ("只分析第三段", "ANALYZE", False),
+        ("不要导出字幕", None, False),
+        ("再小声一点", None, False),
+    ],
+)
+def test_what_words_say_about_the_delivery(words, said, only):
+    assert (rules.delivery_said(words), rules.only_delivery(words)) == (said, only)
+
+
 def test_freeze_negation_confirmation_and_modes():
     r = rules.apply("刚才那版把结尾的拥抱换掉，音乐和前面都别动", work_exists=True)
     assert r["delivery_mode"] == "REVISION" and set(r["frozen"]) == {"music", "range:before-target"}

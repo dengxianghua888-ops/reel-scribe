@@ -7,7 +7,7 @@
 | 层 | 文件 | 说明 |
 | --- | --- | --- |
 | R0 规范化 | `harness/intent/normalize.py` | 全半角、同音误写、中文数字、`个分贝`/`db`→`dB`、时长与 `mm:ss`、增益、倍速（含 `1.5x`）、画幅、序数（含 `clip 2`、`the second clip`）、平台 |
-| R1 硬规则 | `registry/intent-rules.json` 0.5.0、`harness/intent/rules.py` | 交付形式（含文本交付→PLAN、与成片词冲突时不抢）、冻结与否定、显式参数操作按分句取参、授权确认、缺项 |
+| R1 硬规则 | `registry/intent-rules.json` 0.5.1、`harness/intent/rules.py` | 交付形式（含文本交付→PLAN、与成片词冲突时不抢）、冻结与否定、显式参数操作按分句取参、授权确认、缺项 |
 | R2 素材先验 | `registry/material-priors.json`、`harness/intent/material_brief.py` | 12 条先验；已有作品且未附素材时不触发“无素材”先验 |
 | R3 检索 | `registry/cards/*.json`（17 张，覆盖全部复杂入口与 `timeline-patch`）、`registry/capability-index.json`、`harness/intent/retrieve.py` | 字二元组 BM25 + 可选向量；绝对证据凸组合；先验相乘；邻接同召回；不可用能力降权 |
 | R5 决策 | `harness/intent/route.py`、`scripts/route.py` | `fast_path` / `route` / `disambiguate` / `ask`，追问时仍给出最可能的场景 |

@@ -320,6 +320,72 @@ def test_answer_picks_the_option_and_clears_the_question(stack):
     assert spec["ask"] is None and spec["session"]["answered"] == options[1]["label"]
 
 
+CAPTION = "把第一句字幕改成“你好”"
+
+
+@pytest.mark.parametrize(
+    "answer, mode",
+    [
+        ("只改某一处，只给方案，不要渲染", "PLAN"),
+        ("第二个，只给方案", "PLAN"),  # once a new request without anything to do
+        ("第二个，先不要渲染", "PLAN"),
+        ("第二个，给我剪映草稿", "EDITABLE"),
+        ("只改某一处，先分析一下", "ANALYZE"),
+        ("第二个，直接出片", "REVISION"),
+        ("第二个", "REVISION"),
+    ],
+)
+def test_an_answer_may_also_say_how_to_deliver(stack, answer, mode):
+    say(stack, CAPTION)
+    spec = say(stack, answer)
+    assert spec["delivery_mode"] == mode and spec["degrade_policy"][0] == mode
+    assert spec["query"].startswith(CAPTION) and spec["scenario"] == session.LOCAL_REVISION and spec["ask"] is None
+    assert (spec["production_route"] == "PLAN") == (mode in ("PLAN", "ANALYZE"))
+    if mode != "REVISION":
+        assert spec["provenance"]["delivery_mode"] == "session" and "delivery_mode" in spec["locked_fields"]
+
+
+def test_an_answer_may_also_rule_things_out_or_need_a_go_ahead(stack):
+    say(stack, CAPTION)
+    assert [n["object"] for n in say(stack, "只改某一处，不要加音效")["negations"]] == ["音效"]
+    say(stack, CAPTION)
+    spec = say(stack, "只改某一处，用AI生成一段配音")
+    assert spec["requires_confirmation"] == ["cf.paid-generation"] and spec["production_route"] == "HYBRID"
+    assert "requires_confirmation" in spec["locked_fields"]
+
+
+def test_how_to_deliver_said_afterwards_is_about_the_request_that_waits(stack):
+    say(stack, "第二段降3dB")
+    spec = say(stack, "先不要渲染")
+    assert (spec["delivery_mode"], told(spec), spec["ask"]) == ("PLAN", [(PATCH, -3.0, 2)], None)
+    spec = say(stack, "再小声一点")  # still a plan, until they ask for more than that
+    assert (spec["delivery_mode"], told(spec)) == ("PLAN", [(PATCH, -6.0, 2)])
+    spec = say(stack, "可以，出片吧", deliver=True)
+    assert (spec["delivery_mode"], told(spec)) == ("REVISION", [(PATCH, -6.0, 2)])
+    assert say(stack, "再小声一点")["delivery_mode"] == "REVISION"
+
+
+def test_the_delivery_said_afterwards_keeps_the_materials_in_mind(retriever):
+    talk = session.Session(retriever=retriever)
+    say(talk, "用AI生成三个空镜补进这段口播，只给方案", material="talking")
+    spec = say(talk, "可以，出片吧")
+    assert (spec["delivery_mode"], spec["production_route"]) == ("PRODUCE", "HYBRID")
+
+
+def test_a_delivery_that_names_what_to_make_is_a_request_of_its_own(retriever):
+    talk = session.Session(retriever=retriever)
+    say(talk, "剪个旅行vlog")
+    spec = say(talk, "写个搞笑的口播稿")
+    assert (spec["query"], spec["delivery_mode"]) == ("写个搞笑的口播稿", "PLAN")
+
+
+def test_a_question_stays_open_when_only_the_delivery_is_settled(stack):
+    options = say(stack, CAPTION)["ask"]["options"]
+    spec = say(stack, "只给方案")
+    assert spec["delivery_mode"] == "PLAN" and spec["ask"]["options"] == options
+    assert say(stack, "第二个")["delivery_mode"] == "PLAN"
+
+
 @pytest.mark.parametrize("answer, mode", [("第一个", "ANALYZE"), ("第二个", "PRODUCE"), ("直接出成片", "PRODUCE")])
 def test_answering_the_delivery_question_settles_it_and_moves_on(retriever, answer, mode):
     stack = session.Session(retriever=retriever)

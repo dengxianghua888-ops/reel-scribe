@@ -186,6 +186,18 @@ def test_without_a_scenario_the_material_is_analysed_and_the_question_is_asked(f
 
 
 @needs_media
+def test_a_change_that_must_not_be_rendered_is_told_and_leaves_the_work_as_it_was(fixture, tmp_path):
+    task = {"id": "P1", "suite": "fast-path", "utterance": "第二段降3dB，先不要渲染", "work": True, "expect": {}}
+    row, report, _ = attempt(fixture, tmp_path / "a", task)
+    assert (row["status"], row["rung"]) == ("DOWNGRADED", "text-plan"), row
+    assert report["delivery"]["reason"]["code"] == "PLAN_NOTHING_TO_RENDER"
+    assert report["delivery"]["work"]["unchanged"] and not (tmp_path / "a" / "run").exists()
+    text = (tmp_path / "a" / "text-plan.md").read_text(encoding="utf-8")
+    assert "先不要渲染" in text and "没有改动作品，也没有渲染" in text
+    assert "出片" in (tmp_path / "a" / "reply.txt").read_text(encoding="utf-8")
+
+
+@needs_media
 def test_a_scenario_no_template_covers_ends_in_a_text_plan(fixture, tmp_path):
     task = copy.deepcopy(TASKS["F01"])
     task.update(

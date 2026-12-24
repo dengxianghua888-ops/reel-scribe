@@ -15,6 +15,7 @@ fills what the request, the Work and the probes already state, and records each 
 """
 
 from fractions import Fraction
+import math
 import re
 from pathlib import Path
 
@@ -451,6 +452,9 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "frame-extract":
         times = params["times"]
+        _inside(
+            material, [t for t in times if t >= material["probe"]["duration"]], "第 {times} 秒处没有画面。要截哪几秒？"
+        )
         b.add(
             "frames",
             "frame-extract",
@@ -485,6 +489,9 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "audio-extract":
         request = {k: params[k] for k in ("start", "end", "sample_rate", "channels")}
+        # Whether the sound itself reaches that far shows only when it is decoded: the step checks it.
+        late = [t for t in (params["end"],) if t > material["probe"]["duration"] + 1e-6]
+        _inside(material, late, "到不了第 {times} 秒。要提取哪一段声音？")
         b.add(
             "extract",
             "audio-extract",
@@ -518,7 +525,7 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "color-lut-apply":
         stream = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
-        color, missing = _input_color(stream)
+        color, missing = _lut_source(b.bridge, stream)
         if missing:
             assumed = f"{COLOR_SPACES[color['space']]} {COLOR_RANGES[color['range']]}"
             why = f"素材没有标明{'、'.join(missing)}，按 {assumed}处理"
@@ -569,6 +576,40 @@ _COLOR_TAGS = {
     "color_primaries": ("色域", {"bt709": "bt709"}),
     "color_space": ("色彩矩阵", {"bt709": "bt709"}),
 }
+
+
+def _inside(material, beyond, question):
+    """Ask ``question`` ("…{times}…") when the request names seconds the material does not have."""
+    if beyond:
+        length = f"{material['probe']['duration']:.2f}".rstrip("0").rstrip(".")
+        said = question.format(times="、".join(f"{t:g}" for t in beyond))
+        raise CompileError("PLAN_TIME_OUT_OF_RANGE", f"{material['name']} 只有 {length} 秒，{said}")
+
+
+# Why runtime/color_ops.py refuses a picture, in words for the user.
+_NO_LUT = {
+    "COLOR_PIXEL_FORMAT_UNSUPPORTED": "像素格式是 {pix_fmt}",
+    "EVEN_DIMENSION_REQUIRED": "画面尺寸 {width}×{height} 不是偶数",
+    "ROTATED_COLOR_SOURCE_UNSUPPORTED": "带有旋转标记（手机竖拍常见）",
+    "COLOR_FRAME_RATE_UNSUPPORTED": "帧率不在 120 以内",
+    "COLOR_CFR_REQUIRED": "帧率不固定（手机录像常见）",
+}
+
+
+def _lut_source(bridge, stream):
+    """``_input_color`` of a picture that the LUT step accepts by the same checks it makes when it runs."""
+    try:
+        bridge.color_ops.lut_picture(stream)
+        color = _input_color(stream)
+        bridge.color_ops.lut_rate(stream)
+    except ValueError as exc:
+        why = _NO_LUT.get(str(exc).split(":")[0], "画面参数读不出来").format(
+            **{**stream, "pix_fmt": stream.get("pix_fmt") or "未知"}
+        )
+        raise CompileError(
+            "PLAN_LUT_SOURCE_UNSUPPORTED", f"这段素材{why}，还不能直接套 LUT。要先转换素材再套，还是换一段素材？"
+        ) from exc
+    return color
 
 
 def _input_color(stream):
@@ -1213,6 +1254,7 @@ HIGHLIGHT_SCAN = {
     "video": {"width": 32, "height": 18, "delta_threshold": 40},
     "audio": {"sample_rate": 16000, "window_samples": 1600, "rms_threshold_db": -26},
 }
+SCAN_ROWS = (200_000, 500_000)  # the row limit of an ordinary scan, and the most that one scan is planned for
 CAPTION_POLICY = {"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_seconds": 0.25, "gap_seconds": 0.04}
 TITLE_BAND = 0.22
 
@@ -1465,12 +1507,27 @@ def _assembled():
     }
 
 
+def _scan_rows(material, fps):
+    """The row limit for scanning a whole recording: its frames or sound windows, whichever are more, and a tenth."""
+    duration, audio = float(material["probe"]["duration"]), HIGHLIGHT_SCAN["audio"]
+    per_second = max(Fraction(fps), Fraction(audio["sample_rate"], audio["window_samples"]))
+    usual, most = SCAN_ROWS
+    if duration * per_second > most:
+        whole, piece = f"{duration / 3600:.1f}", math.floor(most / per_second / 360) / 10
+        raise CompileError(
+            "PLAN_MATERIAL_TOO_LONG",
+            f"{material['name']} 有 {whole} 小时，一次最多能找 {piece:g} 小时里的高光时刻。"
+            "请先截成几段，要先剪哪一段？",
+        )
+    return max(usual, math.ceil(duration * per_second * 1.1))
+
+
 def _highlights(b, spec, intent, materials, store, thresholds):
     video = _one_material(materials)
     # a scenario settled after compiling (an answer, a model) comes without the parameters of the words
     target = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
     if not target:
-        named = {seconds for seconds, _ in nz.parse_durations(spec["normalized"])}
+        named = {seconds for seconds, _ in nz.parse_durations(spec["normalized"]) if seconds > 0}
         if len(named) != 1:  # none, or the length of the material as well
             raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
         target = named.pop()
@@ -1482,6 +1539,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
     if wish["unclear"]:
         asked = f"“{wish['unclear']}”没有看明白：欢呼和闪光的地方，哪些要放进高光，哪些不要？"
         raise CompileError("PLAN_MOMENTS_UNCLEAR", asked)
+    rows = _scan_rows(video, output["fps"])
     b.add(
         "snapshot",
         "source-snapshot",
@@ -1493,7 +1551,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
         "scan",
         "media-signal-scan",
         "mechanical",
-        params={"source": video["ref"], "start": 0, "end": duration, "max_rows": 200000, **HIGHLIGHT_SCAN},
+        params={"source": video["ref"], "start": 0, "end": duration, "max_rows": rows, **HIGHLIGHT_SCAN},
         outputs={"scan": _out("result", "json")},
     )
     b.add(
@@ -1717,10 +1775,17 @@ def _other_jobs(spec, template):
     return list(dict.fromkeys(rows))
 
 
+READ_ONLY_TEMPLATES = ("fast-path/media-inspect", "fast-path/frame-extract", "fast-path/audio-extract")
+
+
 def template_for(spec, work):
     """The template that covers the request. One plan does one job: a request with another job in it is
-    asked about, never compiled into a plan that leaves that job out."""
+    asked about, never compiled into a plan that leaves that job out. Every template that changes a Work or
+    makes a video renders it, so a request for a plan, an analysis or an editable project alone has none."""
     template = _template_named(spec, work)
+    if spec["delivery_mode"] not in ("PRODUCE", "REVISION") and template not in READ_ONLY_TEMPLATES:
+        editable = spec["delivery_mode"] == "EDITABLE"  # asked for, but no template makes one
+        raise CompileError("PLAN_TEMPLATE_UNAVAILABLE" if editable else "PLAN_NOTHING_TO_RENDER", None)
     others = [] if template.startswith("fast-path/") else _other_jobs(spec, template)
     if others:
         raise CompileError(

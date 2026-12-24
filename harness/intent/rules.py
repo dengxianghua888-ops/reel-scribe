@@ -312,7 +312,7 @@ def delivery_mode(rules, text, *, work_exists, frozen_spans=()):
     produce_words = bool(re.search(rules["produce_words"], text)) and "PRODUCE" not in forbidden
     conflict = None
     for _, mode, rule_id in candidates:
-        if mode in forbidden:
+        if mode in forbidden or (mode == "REVISION" and "PRODUCE" in forbidden):  # a revision is rendered too
             continue
         if mode == "ANALYZE" and produce_words:
             conflict = "ANALYZE_WITH_PRODUCE_REQUEST"
@@ -598,6 +598,41 @@ def _more_asked(rules, clause, ops):
             at = min(m.start() for m in known) if beside else 0
             out.append(re.match(r"[^\d]*", part[at:]).group(0).strip() if beside else part.strip())
     return out
+
+
+_NOT_PRODUCED = re.compile(
+    r"(?:不用|不要|不需要|不必|无需|(?<![分特区个])别|先不|暂不|暂时不)[^,;。!?]{0,4}?(?:出片|导出|渲染)"
+)
+
+
+def delivery_said(text):
+    """The delivery mode the words themselves name, ``"NO_RENDER"`` when they only rule out rendering, or ``None``."""
+    rules = default_rules()
+    mode, fired, _, forbidden = delivery_mode(rules, text, work_exists=False)
+    if fired[-1] == "dm.default-when-produce-forbidden":
+        return "NO_RENDER"
+    if fired[-1] != "dm.default":
+        return mode
+    asked = _NOT_PRODUCED.sub("", text)  # "不要导出字幕" says nothing about the video
+    return "PRODUCE" if re.search(rules["produce_words"], asked) and "PRODUCE" not in forbidden else None
+
+
+_DELIVERY_WORDS = re.compile(
+    r"(?:剪辑|拍摄|修改|改版)?方案|思路|建议|分析|诊断|评估|评价|点评|出片|成片|导出|渲染|动手"
+    r"|可编辑|工程(?:文件)?|剪映|草稿|时间线(?:文件)?|EDL|XML|FCPXML"
+)
+_DELIVERY_FILLER = re.compile(
+    r"只|先|就|再|请|给我|帮我|给|要|用|需要|出|做|看看?|直接|暂时|这次|现在|不|别|急着|着急|一下|[一这]?个|一份"
+    r"|吧|行|了|即可|就好|好|的|可以|没问题|嗯|就这样|[按照]这个|\W|_"
+)
+
+
+def only_delivery(text):
+    """Whether the words say how to deliver and nothing else: "只给方案", "先不要渲染", "直接出片".
+
+    "做成15秒短视频" and "写个口播稿" name a delivery too, but also what to make: those are requests.
+    """
+    return delivery_said(text) is not None and not _DELIVERY_FILLER.sub("", _DELIVERY_WORDS.sub("", text))
 
 
 def free_clauses(rules, text, ops, spans):

@@ -83,6 +83,9 @@ def material(name, kind="video"):
                 "color_transfer": "bt709",
                 "color_space": "bt709",
                 "color_range": "tv",
+                "pix_fmt": "yuv420p",
+                "avg_frame_rate": "25/1",
+                "r_frame_rate": "25/1",
             },
             {"codec_type": "audio"},
         ]
@@ -879,6 +882,75 @@ def test_colors_that_no_lut_step_takes_are_asked_about(tags, said):
     with pytest.raises(plan_compile.CompileError) as info:
         lut_plan(tags)
     assert info.value.code == "PLAN_COLOR_UNSUPPORTED" and said in info.value.question
+
+
+@pytest.mark.parametrize(
+    "turns, code",
+    [
+        (["第二段降3dB，先不要渲染"], "PLAN_NOTHING_TO_RENDER"),
+        (["第二段降3dB，只给方案"], "PLAN_NOTHING_TO_RENDER"),
+        (["第二段降3dB", "先不要渲染"], "PLAN_NOTHING_TO_RENDER"),
+        (["把第一句字幕改成“你好”", "只改某一处，只给方案，不要渲染"], "PLAN_NOTHING_TO_RENDER"),
+        (["第二段降3dB，给我剪映草稿"], "PLAN_TEMPLATE_UNAVAILABLE"),
+        (["第二段降3dB", "先不要渲染", "可以，出片吧"], None),
+    ],
+)
+def test_a_request_not_to_be_rendered_gets_no_plan_that_does(turns, code):
+    talk = session.Session(work_exists=True)
+    for words in turns:
+        spec = talk.compile(words)
+    if code is None:
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=work())
+        assert plan["delivery_mode"] == "REVISION" and bridge.plan_check.check(plan) == []
+        return
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(spec, trace_id="t", work=work())
+    assert (info.value.code, info.value.question) == (code, None)
+
+
+def test_looking_at_a_video_is_no_change_and_still_has_a_plan():
+    spec = spec_for("看一下这个视频的时长和分辨率", with_work=False, brief=VIDEO_BRIEF)
+    assert plan_compile.compile_plan(spec, trace_id="t", materials=[material("clip.mkv")])["nodes"]
+
+
+@pytest.mark.parametrize(
+    "stream, said",
+    [
+        ({"side_data_list": [{"rotation": -90}]}, "旋转标记"),
+        ({"tags": {"rotate": "90"}}, "旋转标记"),
+        ({"avg_frame_rate": "2997/100", "r_frame_rate": "30/1"}, "帧率不固定"),
+        ({"avg_frame_rate": "240/1", "r_frame_rate": "240/1"}, "120"),
+        ({"avg_frame_rate": "0/0"}, "120"),
+        ({"pix_fmt": "yuv422p12le"}, "yuv422p12le"),
+        ({"pix_fmt": None}, "像素格式是 未知"),
+        ({"width": 161}, "161×90"),
+    ],
+)
+def test_a_picture_the_lut_step_would_refuse_is_asked_about_before_it_runs(stream, said):
+    with pytest.raises(plan_compile.CompileError) as info:
+        lut_plan(BT709 | stream)
+    assert info.value.code == "PLAN_LUT_SOURCE_UNSUPPORTED" and said in info.value.question
+
+
+@pytest.mark.parametrize(
+    "utterance, said",
+    [
+        ("在1秒处截一帧", None),
+        ("在2秒处截一帧", "第 2 秒"),  # the last frame of a two-second clip begins before its end
+        ("截取0.5秒和3.5秒的画面", "第 3.5 秒"),
+        ("提取0秒到2秒的音频，16k单声道", None),
+        ("提取1秒到3秒的音频，16k单声道", "第 3 秒"),
+    ],
+)
+def test_a_time_past_the_end_of_the_material_is_asked_about(utterance, said):
+    spec = spec_for(utterance, with_work=False, brief=VIDEO_BRIEF)
+    if said is None:
+        assert plan_compile.compile_plan(spec, trace_id="t", materials=[material("clip.mkv")])
+        return
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(spec, trace_id="t", materials=[material("clip.mkv")])
+    assert info.value.code == "PLAN_TIME_OUT_OF_RANGE"
+    assert said in info.value.question and "clip.mkv 只有 2 秒" in info.value.question
 
 
 @pytest.mark.parametrize(
