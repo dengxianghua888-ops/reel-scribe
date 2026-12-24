@@ -113,8 +113,9 @@
  "budget": {
   "e0_max_tokens": 1000000,
   "timeout_s": 900,
-  "budget_tokens": null,
-  "stop_above_tokens": null,
-  "credits": 0
+  "budget_tokens": 8610450,
+  "stop_above_tokens": 12915675,
+  "credits": 0,
+  "e0_tokens": 287015
  }
 }
