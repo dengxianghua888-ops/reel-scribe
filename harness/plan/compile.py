@@ -518,23 +518,11 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "color-lut-apply":
         stream = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
-        tagged = all(stream.get(k) == "bt709" for k in ("color_primaries", "color_transfer", "color_space"))
-        known_range = stream.get("color_range") in ("tv", "pc")
-        if tagged and known_range:
-            color = {
-                "space": "bt709-sdr",
-                "range": "limited" if stream["color_range"] == "tv" else "full",
-                "basis": "verified-metadata",
-            }
-        else:
-            color = {"space": "bt709-sdr", "range": "limited", "basis": "caller-declared"}
-            assumptions.append(
-                {
-                    "field": "input_color",
-                    "value": color,
-                    "why": "素材没有完整的 BT.709 标记，按 SDR BT.709 有限范围处理",
-                }
-            )
+        color, missing = _input_color(stream)
+        if missing:
+            assumed = f"{COLOR_SPACES[color['space']]} {COLOR_RANGES[color['range']]}"
+            why = f"素材没有标明{'、'.join(missing)}，按 {assumed}处理"
+            assumptions.append({"field": "input_color", "value": color, "why": why})
         assumptions.append({"field": "interpolation", "value": "tetrahedral", "why": "原话没有指定插值方式"})
         b.add(
             "grade",
@@ -571,6 +559,49 @@ def _fast_media(b, spec, intent, materials, thresholds):
         )
         return assumptions
     raise CompileError("PLAN_TEMPLATE_UNAVAILABLE: fast-path/" + str(op))
+
+
+COLOR_SPACES = {"bt709-sdr": "BT.709 SDR", "srgb-sdr": "sRGB SDR"}  # those a LUT can be put on
+COLOR_RANGES = {"limited": "有限范围", "full": "全范围"}
+_COLOR_TAGS = {
+    "color_transfer": ("传递特性", {"bt709": "bt709-sdr", "iec61966-2-1": "srgb-sdr"}),
+    "color_range": ("亮度范围", {"tv": "limited", "pc": "full"}),
+    "color_primaries": ("色域", {"bt709": "bt709"}),
+    "color_space": ("色彩矩阵", {"bt709": "bt709"}),
+}
+
+
+def _input_color(stream):
+    """What a LUT is told about the colors of its source, and the names of the tags the file does not carry.
+
+    What the file says is kept: a declaration against it is refused when the LUT is applied. Only a missing tag is
+    filled in, with BT.709 in limited range; a tag no LUT step can take is a question.
+    """
+    read, missing, refused = {}, [], []
+    for tag, (name, known) in _COLOR_TAGS.items():
+        value = stream.get(tag)
+        if value in (None, "unknown", "unspecified"):
+            missing.append(name)
+        elif value in known:
+            read[tag] = known[value]
+        else:
+            refused.append(f"{name} {value}")
+    if str(stream.get("pix_fmt")).startswith("yuvj"):  # a pixel format that is full range by definition
+        if read.setdefault("color_range", "full") != "full":
+            refused.append("亮度范围 tv（像素格式却是全范围）")
+        missing = [name for name in missing if name != _COLOR_TAGS["color_range"][0]]
+    if refused:
+        raise CompileError(
+            "PLAN_COLOR_UNSUPPORTED",
+            f"这段素材标的是{'、'.join(refused)}，LUT 只能直接套在 BT.709 或 sRGB 的 SDR 画面上。"
+            "要先把它转成 BT.709 SDR 再套，还是换一段素材？",
+        )
+    color = {
+        "space": read.get("color_transfer", "bt709-sdr"),
+        "range": read.get("color_range", "limited"),
+        "basis": "caller-declared" if missing else "verified-metadata",
+    }
+    return color, missing
 
 
 # ---------------------------------------------------------------- Work spine
@@ -1447,7 +1478,10 @@ def _highlights(b, spec, intent, materials, store, thresholds):
     duration = float(video["probe"]["duration"])
     if target > duration:
         raise CompileError("PLAN_DURATION_TOO_LONG", f"素材只有 {duration:.1f} 秒，高光要剪多长？")
-    output, wanted = _output_of(video), candidates.named_moments(spec["query"])
+    output, wish = _output_of(video), candidates.read_moments(spec["query"])
+    if wish["unclear"]:
+        asked = f"“{wish['unclear']}”没有看明白：欢呼和闪光的地方，哪些要放进高光，哪些不要？"
+        raise CompileError("PLAN_MOMENTS_UNCLEAR", asked)
     b.add(
         "snapshot",
         "source-snapshot",
@@ -1468,10 +1502,11 @@ def _highlights(b, spec, intent, materials, store, thresholds):
         "mechanical",
         params={
             **{k: HIGHLIGHT_POLICY[k] for k in ("flash_luma", "loud_dbfs", "merge_seconds")},
-            **({"wanted": wanted} if wanted else {}),
+            **({k: wish[k] for k in ("wanted", "unwanted") if wish[k]} if wish["named"] else {}),
+            **({"every": wish["every"]} if wish["every"] else {}),
         },
         inputs={"scan": _in("scan.scan", "json")},
-        outputs={"options": _out("result.options", "json"), "peaks": _out("result.peaks", "json")},
+        outputs={name: _out("result." + name, "json") for name in ("options", "peaks", "required")},
     )
     b.add(
         "pick",
@@ -1498,9 +1533,12 @@ def _highlights(b, spec, intent, materials, store, thresholds):
             "output": output,
             "source": video["ref"],
             "source_id": _source_id(video),
-            **({"every": True} if candidates.wants_every_moment(spec["query"]) else {}),
         },
-        inputs={"chosen": _in("pick.chosen", "json"), "peaks": _in("moments.peaks", "json")},
+        inputs={
+            "chosen": _in("pick.chosen", "json"),
+            "peaks": _in("moments.peaks", "json"),
+            "required": _in("moments.required", "json"),
+        },
         outputs={
             "plan": _out("result.plan", "execution-plan"),
             "segments": _out("result.segments", "json"),

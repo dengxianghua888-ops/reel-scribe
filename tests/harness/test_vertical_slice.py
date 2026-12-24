@@ -831,6 +831,56 @@ def test_media_fast_paths_compile_with_their_gates():
     assert [n["gate"] for n in frames["nodes"] if n["kind"] == "gate"] == ["A2", "A3", "A4"]
 
 
+BT709 = {"color_primaries": "bt709", "color_transfer": "bt709", "color_space": "bt709", "color_range": "tv"}
+
+
+def lut_plan(tags):
+    clip = material("clip.mkv")
+    video = clip["probe"]["streams"][0]
+    clip["probe"]["streams"][0] = {k: v for k, v in video.items() if not k.startswith("color_")} | tags
+    spec = spec_for("给视频加上look.cube这个LUT", with_work=False, brief=VIDEO_BRIEF)
+    return plan_compile.compile_plan(spec, trace_id="t", materials=[clip, material("look.cube", "lut")])
+
+
+@pytest.mark.parametrize(
+    "tags, color, missing",
+    [
+        (BT709, ("bt709-sdr", "limited", "verified-metadata"), None),
+        (BT709 | {"color_range": "pc"}, ("bt709-sdr", "full", "verified-metadata"), None),
+        (
+            BT709 | {"color_transfer": "iec61966-2-1", "color_range": "pc"},
+            ("srgb-sdr", "full", "verified-metadata"),
+            None,
+        ),
+        ({}, ("bt709-sdr", "limited", "caller-declared"), "传递特性、亮度范围、色域、色彩矩阵"),
+        ({"color_range": "pc"}, ("bt709-sdr", "full", "caller-declared"), "传递特性、色域、色彩矩阵"),
+        ({"color_transfer": "iec61966-2-1"}, ("srgb-sdr", "limited", "caller-declared"), "亮度范围、色域、色彩矩阵"),
+        (BT709 | {"color_primaries": "unknown"}, ("bt709-sdr", "limited", "caller-declared"), "色域"),
+        ({"pix_fmt": "yuvj420p"}, ("bt709-sdr", "full", "caller-declared"), "传递特性、色域、色彩矩阵"),
+    ],
+)
+def test_a_lut_is_told_what_the_source_says_of_its_colors(tags, color, missing):
+    plan = lut_plan(tags)
+    told = next(n for n in plan["nodes"] if n["id"] == "grade")["params"]["input_color"]
+    assert (told["space"], told["range"], told["basis"]) == color
+    said = [a["why"] for a in plan["assumptions"] if a["field"] == "input_color"]
+    assert [why.split("，")[0] for why in said] == ([f"素材没有标明{missing}"] if missing else [])
+
+
+@pytest.mark.parametrize(
+    "tags, said",
+    [
+        ({"color_transfer": "smpte2084", "color_primaries": "bt2020", "color_space": "bt2020nc"}, "smpte2084"),
+        ({"color_space": "smpte170m"}, "smpte170m"),
+        (BT709 | {"pix_fmt": "yuvj420p"}, "亮度范围 tv"),
+    ],
+)
+def test_colors_that_no_lut_step_takes_are_asked_about(tags, said):
+    with pytest.raises(plan_compile.CompileError) as info:
+        lut_plan(tags)
+    assert info.value.code == "PLAN_COLOR_UNSUPPORTED" and said in info.value.question
+
+
 @pytest.mark.parametrize(
     "utterance,kwargs,code",
     [

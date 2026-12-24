@@ -158,6 +158,17 @@ def test_the_length_of_a_highlight_is_read_however_it_is_written(tmp_path, utter
         assert by_id["cut"]["params"]["target_seconds"] == seconds
 
 
+def test_a_highlight_is_told_which_moments_are_wanted_and_asks_when_a_no_cannot_be_read(tmp_path):
+    utterance = "从这段比赛录像里剪4秒高光，欢呼的地方都要，闪光的不要"
+    by_id = nodes(compiled(utterance, "raven-event-highlights", TALK[:1], tmp_path))
+    told = {k: by_id["moments"]["params"].get(k) for k in ("wanted", "unwanted", "every")}
+    assert told == {"wanted": ["loud"], "unwanted": ["flash"], "every": ["loud"]}
+    assert by_id["cut"]["inputs"]["required"]["ref"] == "moments.required"
+    with pytest.raises(plan_compile.CompileError, match="PLAN_MOMENTS_UNCLEAR") as info:
+        compiled("剪一条4秒的高光，不要只剪闪光的", "raven-event-highlights", TALK[:1], tmp_path)
+    assert "不要只剪闪光的" in info.value.question
+
+
 def test_highlights_take_the_target_from_the_request_and_captions_protect_a_named_title(tmp_path):
     by_id = nodes(compiled(HIGHLIGHT, "raven-event-highlights", TALK[:1], tmp_path))
     assert by_id["cut"]["params"]["target_seconds"] == 12.0

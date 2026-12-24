@@ -72,6 +72,33 @@ ALL_OF = re.compile(
     r"都要|都得|都(?:剪|放|留|收|加)(?:进|入|下|到)?|全要|全都|全部|所有|(?:1|一)个(?:都)?(?:不|别)(?:能)?(?:少|漏)"
     r"|每(?:1|一)?(?:处|个|次)|(?i:\b(?:all|every|each)\b)"
 )
+MOMENT_KINDS = {"loud": CROWD, "flash": FLASH}  # the names runtime/plan_material.py gives them
+# How a request for a highlight says which moments it wants: "欢呼的地方都要，闪光的不要".
+_MOMENT = (
+    rf"(?:{CROWD.pattern}|{FLASH.pattern})(?:声|音)?"
+    r"(?:的|那些|这些|那种|这种|地方|时刻|瞬间|时候|画面|镜头|片段|部分|场面)*"
+)
+_MOMENTS = re.compile(rf"{_MOMENT}(?:\s*(?:和|跟|与|或者?|、|以及|还有|/)\s*{_MOMENT})*")
+_MOMENT_NOT = r"(?:别|不要|不想要?|不用|不必|不需要?|不能|不许|不准|不该|无需|无须|不(?=[剪放留收加选算]))"
+_MOMENT_CUT = r"(?:去掉|去除|除去|删掉?|剪掉|剪去|砍掉?|拿掉|丢掉?|漏掉?|略过|跳过|排除|剔除|避开|错过)"
+_NOT_KEPT = rf"{_MOMENT_NOT}(?:再|给|能)?(?:{_MOMENT_CUT}|少)"  # "别漏掉": they are wanted
+_TAKE = r"(?:要|剪|放|保?留|收|加|选|挑)"
+_ALL_KINDS = r"任何|所有|全部|每[1一]?(?:个|处|次)|那些|这些"
+_MOMENT_LOST = re.compile(r"(?:没有?|无)$")
+_MOMENT_NO = re.compile(rf"[不别没勿无除]|{_MOMENT_CUT}")
+_MOMENT_HARMLESS = re.compile(  # no word on what is wanted
+    r"不错|特别|差不多|不少|不同|不管|不论|无论|没问题|别的(?=.*[都全])|不(?:超过|多于|长于)"
+    r"|(?:别|不要|不能|不用)(?=\s*(?:太|那么|这么|过于))"
+)
+_MOMENT_EXCEPT = re.compile(
+    rf"除(?:了|去|开)?\s*(?:有|带)?{_MOMENTS.pattern}\s*(?:以外|之外|外)?的?|{_MOMENTS.pattern}\s*(?:以外|之外)的?"
+)
+_MOMENT_LIST = re.compile(rf"((?:^|[,.;!?])\s*{_MOMENT})\s*,\s*(?={_MOMENT}\s*,?\s*[都全])")  # "欢呼，闪光，都要"
+_MOMENT_VERB_ALONE = re.compile(  # "闪光的，不要"
+    rf",(?=\s*(?:就|也|都|全)*(?:{_MOMENT_NOT}{_TAKE}?|{_MOMENT_CUT})(?:了|吧|的)*\s*(?:[,.;!?]|$))"
+)
+_MOMENT_CLAUSES = re.compile(r"[,;!?\n]|\.(?!\d)|但是?|不过|然后|而(?!且)")
+_OTHERS = re.compile(r"其[他它余]的?|剩下的?")
 FILLER = re.compile(r"语气词|口头禅|嗯|呃|啊")
 RETAKE = re.compile(r"口误|重复|几遍|重说|最后(?:1|一)?(?:次|遍)|说错")
 
@@ -544,16 +571,137 @@ def _in_seconds(text):
     return text
 
 
-def named_moments(words):
-    """The kinds of moment the words name ("loud", "flash"); empty when they name none."""
-    text = nz.normalize(words or "")
-    return [f for f, rx in (("loud", CROWD), ("flash", FLASH)) if rx.search(text)]
+def _said_before(words):
+    """What stands before a moment makes of it: "keep", "drop", "unclear", or None when it says nothing."""
+    if _MOMENT_LOST.search(words):
+        return "unclear"  # "没有闪光的地方"
+    if re.search(rf"{_NOT_KEPT}(?:了|{_ALL_KINDS})*$", words):
+        return "keep"
+    if re.search(rf"(?:不是|{_MOMENT_NOT}(?:再|有|{_TAKE})*|{_MOMENT_CUT})(?:了|有|{_ALL_KINDS})*的?$", words):
+        return "drop"
+    if _MOMENT_NO.search(words):
+        return "unclear"
+    return "keep" if re.search(rf"{_TAKE}(?:出|有|{_ALL_KINDS})*的?$", words) else None
 
 
-def wants_every_moment(words):
-    """Whether the words ask for all the moments there are ("欢呼的地方都要有"), not for a choice among them."""
-    clauses = [(clause, ALL_OF.search(clause)) for clause, _ in rules.clauses(nz.normalize(words or ""))]
-    return any(m and not rules._NOT.search(clause[: m.start()]) for clause, m in clauses)  # "不用每个都要"
+def _said_after(words):
+    """The same for what stands after it ("闪光的不要", "欢呼的都要")."""
+    words = re.sub(r"^(?:就|也|还是|都|全|[1一]律|统统|通通|请|先|可以|最好|\s)+(?=[^\s])", "", words)
+    if re.match(_NOT_KEPT, words) or re.match(rf"{_MOMENT_NOT}[^,]{{0,2}}(?:都|全|每)", words):
+        return "keep"  # "别漏掉", "不用都要"
+    if re.fullmatch(r"(?:别|不要)再?剪(?:了|吧)?", words):
+        return "unclear"  # not to be cut in, or not to be cut out
+    if re.fullmatch(
+        rf"(?:{_MOMENT_NOT}(?:再|有|{_TAKE})*(?:进去?|进来|入|下|上)?|{_MOMENT_CUT})(?:了|的|吧|啊|哦|哈)*", words
+    ):
+        return "drop"
+    if re.match(rf"{_TAKE}|有|{ALL_OF.pattern}", words):
+        return "keep"
+    return "unclear" if _MOMENT_NO.search(words) else None
+
+
+def _moments_in(clause):
+    """``[(kinds, said, words about them)]`` for each moment, or list of moments, that a clause names."""
+    found, at, gaps = list(_MOMENTS.finditer(clause)), 0, []
+    for m in found:
+        gaps.append(clause[at : m.start()].strip())
+        at = m.end()
+    gaps.append(clause[at:].strip())
+    before, after = [_said_before(g) for g in gaps[:-1]], [_said_after(g) for g in gaps[1:]]
+    out = []
+    for n, m in enumerate(found):
+        if len(found) == 1 and before[0] and after[0]:
+            some = re.search(rf"{_MOMENT_NOT}(?:{_ALL_KINDS})$", gaps[0])  # "不用每个欢呼都要"
+            said = "keep" if before[0] == after[0] == "keep" else "some" if some and after[0] == "keep" else "unclear"
+        elif not after[-1]:
+            said = before[n]  # "剪欢呼的不要闪光的"
+        elif not before[0]:
+            said = after[n]  # "欢呼的都要闪光的不要"
+        else:
+            said = "keep" if {*before, *after} <= {"keep", None} else "unclear"
+        near = [gaps[n]] * (n == 0 or not after[-1]) + [gaps[n + 1]] * (n == len(found) - 1 or bool(after[-1]))
+        kinds = [kind for kind, pattern in MOMENT_KINDS.items() if pattern.search(m.group(0))]
+        out.append((kinds, said, near))
+    return out
+
+
+def _wants_all(words):
+    """Whether the words ask for all there are, not for a choice among them ("不用每个都要")."""
+    return any(not rules._NOT.search(words[: m.start()]) for m in ALL_OF.finditer(words))
+
+
+def _moments_except(text):
+    """The words without "除了闪光的", and what that says of the kinds in it."""
+    said = {"keep": set(), "drop": set()}
+
+    def read(m):
+        more = re.search(r"(也|还)|都|全|所有|其[他它余]|别的|剩|只|不", re.split(r"[.;!?]", text[m.end() :])[0])
+        kinds = {kind for kind, pattern in MOMENT_KINDS.items() if pattern.search(m.group(0))}
+        said["keep" if more and more.group(1) else "drop"].update(kinds)  # "除了欢呼的，闪光的也要"
+        return ","
+
+    return _MOMENT_EXCEPT.sub(read, text), said
+
+
+def read_moments(words):
+    """Which kinds of moment (``MOMENT_KINDS``) a request for a highlight wants.
+
+    ``wanted``: the kinds that count, all but those turned down when it names none. ``unwanted``: the ones turned
+    down ("闪光的不要"). ``every``: those of which no moment may be missing. ``named``: whether it names any.
+    ``rest``: the words without what they turn down. ``unclear``: a clause that turns something down and cannot be
+    read, or None; to guess there would make moments mandatory that nobody wants.
+    """
+    text = _MOMENT_HARMLESS.sub(" ", _WHETHER.sub("", nz.spoken(words or "")))
+    text, said = _moments_except(_MOMENT_LIST.sub(r"\1、", text))
+    said |= {"some": set(), "unclear": set(), None: set()}
+    every, unclear, rest = set(), None, []
+    for clause in _MOMENT_CLAUSES.split(_MOMENT_VERB_ALONE.sub(" ", text)):
+        rows = _moments_in(clause)
+        for kinds, how, near in rows:
+            said[how].update(kinds)
+            if how == "unclear":
+                unclear = unclear or clause.strip()
+            elif how in ("keep", None):
+                every |= {k for k in kinds if any(map(_wants_all, near))}
+        if not any(how == "drop" for _, how, _ in rows):
+            rest.append(clause)
+        # "一个都不能少", "其他都要": about the moments, unlike "字幕全部去掉"
+        about = not _MOMENTS.search(text) or not _left(clause, ALL_OF, _HIGHLIGHT, _OTHERS)
+        if not rows and about and _wants_all(clause):
+            every |= set(MOMENT_KINDS)
+    down = said["drop"]
+    wanted = (said["keep"] | said["some"] | said[None]) - down or set(MOMENT_KINDS) - down
+    if (said["keep"] | said["some"]) & down or not wanted:
+        unclear = unclear or text.strip(" ,")
+    return {
+        "wanted": [k for k in MOMENT_KINDS if k in wanted],
+        "unwanted": [k for k in MOMENT_KINDS if k in down],
+        "every": [k for k in MOMENT_KINDS if k in wanted & every],
+        "named": any(said.values()),
+        "rest": ",".join(rest),
+        "unclear": unclear,
+    }
+
+
+def _read_moment_options(words, options):
+    read = read_moments(words)
+    if read["unclear"] or not read["named"]:
+        return {"must": None, "must_not": [], "why": "原话没有说清哪类时刻算高光"}
+    having = {
+        name: [o["id"] for o in options if any(o[k] for k in read[name])] for name in ("wanted", "unwanted", "every")
+    }
+    named, down = having["wanted"], having["unwanted"]
+    left = _left(_in_seconds(read["rest"]), CROWD, FLASH, ALL_OF, _HIGHLIGHT, *([_OTHERS] if read["unwanted"] else []))
+    if left:
+        must_not = [i for i in down if i not in named]
+        return {"must": None, "must_not": must_not, "least": having["every"], "why": f"原话还有别的要求：“{left}”"}
+    exact = read["every"] == read["wanted"] and not set(named) & set(down)  # a cheer with a flash is both
+    return {
+        "must": named if exact else None,
+        "must_not": [o["id"] for o in options if o["id"] not in named],
+        "least": having["every"],
+        "why": "原话点名了欢呼或闪光的地方",
+    }
 
 
 def read_select(words, options):
@@ -581,18 +729,7 @@ def read_select(words, options):
         named = "，".join(f"{_KIND_NAMES[k]}按原话{said[w]}" for k, w in wishes.items())
         return {"must": [i for i in known if i not in drop], "must_not": drop, "why": f"{named}，其余原话没有要求删"}
     if all("flash" in o and "loud" in o for o in options):
-        flags = named_moments(words)
-        if not flags:
-            return {"must": None, "must_not": [], "why": "原话没有说哪类时刻算高光"}
-        named = [o["id"] for o in options if any(o[f] for f in flags)]
-        left = _left(_in_seconds(text), CROWD, FLASH, ALL_OF, _HIGHLIGHT)
-        if left:
-            return {"must": None, "must_not": [], "why": f"原话还有别的要求：“{left}”"}
-        return {
-            "must": named if ALL_OF.search(text) else None,
-            "must_not": [i for i in known if i not in named],
-            "why": "原话点名了欢呼或闪光的地方",
-        }
+        return _read_moment_options(words, options)
     if all("margin_v" in o for o in options):
         drop = ["top"] if TOP_PROTECTED.search(text) and "top" in known else []
         left = [i for i in known if i not in drop]

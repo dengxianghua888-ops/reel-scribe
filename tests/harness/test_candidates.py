@@ -347,7 +347,13 @@ def select(words, options, **limits):
         ("从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。", MOMENTS, ["e1", "e2"], "contradicts"),
         ("剪一条高光，要有欢呼声", MOMENTS, ["e1"], "unknown"),  # "have" is not "all of"
         ("剪一条高光，要有欢呼声", MOMENTS, ["e3"], "contradicts"),
-        ("剪一条高光，欢呼声都要，裁判的镜头不要", MOMENTS, ["e2"], "unknown"),
+        ("剪一条高光，欢呼声都要，裁判的镜头不要", MOMENTS, ["e1", "e2"], "unknown"),
+        ("剪一条高光，欢呼声都要，裁判的镜头不要", MOMENTS, ["e2"], "contradicts"),
+        ("剪一条高光，欢呼的地方都要，闪光的不要", MOMENTS, ["e2", "e3"], "contradicts"),
+        ("剪一条高光，欢呼的地方都要，闪光的不要", MOMENTS, ["e2"], "contradicts"),
+        ("剪一条高光，欢呼的地方都要，闪光的不要", MOMENTS, ["e1", "e2"], "unknown"),  # e1 has a flash as well
+        ("剪一条高光，欢呼的地方都要，闪光的不要", MOMENTS[1:], ["e2"], "agrees"),
+        ("剪一条高光，欢呼的都要，闪光挑一个", MOMENTS, ["e3"], "contradicts"),
         ("按逐字稿加字幕，不要挡住顶部标题", PLACES, ["bottom"], "agrees"),
         ("按逐字稿加字幕，不要挡住顶部标题", PLACES, ["top"], "contradicts"),
         ("按逐字稿加字幕", PLACES, ["top"], "unknown"),

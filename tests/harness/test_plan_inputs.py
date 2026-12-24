@@ -273,19 +273,43 @@ def test_only_the_kind_of_moment_the_request_names_has_to_be_in_the_cut():
     assert {r["status"] for r in rows} == {"passed"}
 
 
+def test_a_moment_the_request_turns_down_is_not_offered_and_never_required():
+    frames = [{"time": t, "mean_luma": 230 if t in (2.0, 20.0) else 40} for t in (2.0, 10.0, 20.0)]
+    levels = {10.0: -10.0, 15.0: -60.0, 20.4: -10.0}
+    loud = [{"start": t - 0.1, "end": t + 0.1, "rms_dbfs": level} for t, level in levels.items()]
+    scan = {"video": {"frames": frames}, "audio": {"windows": loud}}
+    policy = {"flash_luma": 180, "loud_dbfs": -26, "merge_seconds": 1.0}
+    asked = {"wanted": ["loud"], "unwanted": ["flash"], "every": ["loud"]}  # "欢呼的地方都要，闪光的不要"
+    found = plan_material.highlight_options({"params": policy | asked}, {"scan": scan})
+    assert [o["id"] for o in found["options"]] == ["e2", "e3"]  # the flash with a cheer is still a cheer
+    assert found["peaks"] == found["required"] == [10.0, 20.4]
+    params = {"target_seconds": 4, "lead_seconds": 1.0, "duration": 30.0, "output": {"fps": "25"}}
+    params |= {"source": {}, "source_id": "s"}
+    cut = plan_material.highlight_cut({"params": params}, found | {"chosen": found["options"]})
+    rows = content_checks.highlight_coverage(cut["segments"], cut["peaks"], 4, content_checks.DEFAULTS)
+    assert {r["status"] for r in rows} == {"passed"}
+    some = plan_material.highlight_options({"params": policy | {"every": ["loud"]}}, {"scan": scan})
+    assert some["peaks"] == [2.0, 10.0, 20.0, 20.4] and some["required"] == [10.0, 20.4]  # "欢呼的都要，闪光挑一两个"
+    with pytest.raises(plan_material.MaterialError, match="HIGHLIGHT_ONLY_UNWANTED_MOMENTS"):
+        quiet = {"video": scan["video"], "audio": {"windows": []}}
+        plan_material.highlight_options({"params": policy | asked}, {"scan": quiet})
+
+
 def test_the_cut_has_to_hold_the_moments_that_were_chosen_and_all_of_them_only_when_asked():
     params = {"target_seconds": 4, "lead_seconds": 1.0, "duration": 30.0, "output": {"fps": "25"}}
     params |= {"source": {}, "source_id": "s"}
     options = [{"id": f"e{n}", "first": t[0], "candidates": t} for n, t in enumerate(([2.0], [10.0], [18.0]), 1)]
     peaks, limits = [2.0, 10.0, 18.0], content_checks.DEFAULTS
 
-    def covered(chosen, peaks=peaks, **more):
-        cut = plan_material.highlight_cut({"params": params | more}, {"chosen": chosen, "peaks": peaks})
+    def covered(chosen, peaks=peaks, required=()):
+        inputs = {"chosen": chosen, "peaks": peaks, "required": required}
+        cut = plan_material.highlight_cut({"params": params}, inputs)
         row = content_checks.highlight_coverage(cut["segments"], cut["peaks"], 4, limits)[1]
         return cut["segments"], cut["peaks"], row["status"]
 
     assert covered(options[1:2]) == ([[9.0, 13.0]], [10.0], "passed")
-    assert covered(options[1:2], every=True)[1:] == (peaks, "failed")
+    assert covered(options[1:2], required=peaks)[1:] == (peaks, "failed")
+    assert covered(options[1:2], required=peaks[1:2])[1:] == ([10.0], "passed")
     # A flash comes first, the words name the cheer after it: the window is about the cheer.
     both = {"id": "e1", "first": 10.0, "candidates": [10.0, 14.2]}
     assert covered([both], peaks=[14.2]) == ([[13.2, 17.2]], [14.2], "passed")
@@ -307,19 +331,69 @@ def test_the_cut_has_to_hold_the_moments_that_were_chosen_and_all_of_them_only_w
         assert held and status == "passed", (chosen, params["duration"], segments, held)
 
 
+CHEER, FLASH = ["loud"], ["flash"]
+
+
 @pytest.mark.parametrize(
-    "words, every",
+    "words, wanted, unwanted, every",
     [
-        ("把这场比赛剪成4秒高光", False),
-        ("把欢呼的地方剪成4秒高光", False),
-        ("剪一条4秒的高光，不用每个欢呼都要", False),
-        ("剪一条4秒的高光，欢呼的地方都要有", True),
-        ("所有闪光的瞬间都剪进去，4秒", True),
-        ("cut a 4s highlight with every goal", True),
+        ("把这场比赛剪成4秒高光", CHEER + FLASH, [], []),
+        ("把欢呼的地方剪成4秒高光", CHEER, [], []),
+        ("剪一条4秒的高光，不用每个欢呼都要", CHEER, [], []),
+        ("剪一条4秒的高光，欢呼的地方都要有", CHEER, [], CHEER),
+        ("所有闪光的瞬间都剪进去，4秒", FLASH, [], FLASH),
+        ("cut a 4s highlight with every goal", CHEER + FLASH, [], CHEER + FLASH),
+        ("从比赛录像剪4秒高光，欢呼声和闪光的地方都要有", CHEER + FLASH, [], CHEER + FLASH),
+        ("欢呼，闪光，都要，4秒高光", CHEER + FLASH, [], CHEER + FLASH),
+        ("欢呼的地方剪成4秒，一个都不能少", CHEER, [], CHEER),
+        # one kind is turned down
+        ("从比赛录像剪4秒高光，欢呼的地方都要，闪光的不要", CHEER, FLASH, CHEER),
+        ("不要闪光的，剪成4秒高光", CHEER, FLASH, []),
+        ("所有闪光的都不要，挑欢呼的剪4秒", CHEER, FLASH, []),
+        ("不要任何闪光的画面，欢呼的全都要，4秒", CHEER, FLASH, CHEER),
+        ("剪4秒高光，欢呼的要，但闪光的去掉", CHEER, FLASH, []),
+        ("欢呼的都要闪光的不要，4秒", CHEER, FLASH, CHEER),
+        ("剪欢呼的不要闪光的，4秒", CHEER, FLASH, []),
+        ("不要闪光的要欢呼的，4秒", CHEER, FLASH, []),
+        ("闪光的，不要，4秒高光", CHEER, FLASH, []),
+        ("有欢呼和闪光的比赛录像，剪4秒高光，闪光的不要", CHEER, FLASH, []),
+        ("要的不是闪光的，是欢呼的，4秒", CHEER, FLASH, []),
+        ("能不能把闪光的去掉，剪4秒高光", CHEER, FLASH, []),
+        ("剪4秒高光，除了闪光的都要", CHEER, FLASH, CHEER),
+        ("闪光以外的都要，4秒高光", CHEER, FLASH, CHEER),
+        ("剪成不超过4秒的高光，闪光的不要有", CHEER, FLASH, []),
+        # words that say no and turn nothing down
+        ("别漏了闪光的，4秒高光", FLASH, [], []),
+        ("闪光的别剪掉，4秒高光", FLASH, [], []),
+        ("除了欢呼的，闪光的也要，4秒", CHEER + FLASH, [], []),
+        ("欢呼的地方不要太长，4秒高光", CHEER, [], []),
+        ("剪一条4秒高光，欢呼声都要，裁判的镜头不要", CHEER, [], CHEER),
+        ("加个标题“闪光的不要”，欢呼的都要，4秒高光", CHEER, [], CHEER),
+        # all of one kind, some of the other
+        ("欢呼的都要，闪光挑一两个，剪4秒", CHEER + FLASH, [], CHEER),
+        ("欢呼不用都要，闪光一个都不能少，4秒", CHEER + FLASH, [], FLASH),
+        ("欢呼的挑几个，字幕全部去掉，4秒高光", CHEER, [], []),
     ],
 )
-def test_all_moments_are_required_only_when_the_words_say_so(words, every):
-    assert candidates.wants_every_moment(words) is every
+def test_the_moments_a_highlight_wants_turns_down_and_may_not_miss(words, wanted, unwanted, every):
+    read = candidates.read_moments(words)
+    assert (read["wanted"], read["unwanted"], read["every"], read["unclear"]) == (wanted, unwanted, every, None)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "剪4秒高光，不要闪光和欢呼",
+        "欢呼，闪光，都不要，4秒高光",
+        "没有闪光的地方都要，4秒高光",
+        "闪光的别剪，4秒高光",  # not in, or not away
+        "不要只剪闪光的，4秒高光",
+        "欢呼的观众不要，4秒高光",
+        "欢呼的要，欢呼的不要，4秒高光",
+    ],
+)
+def test_a_no_that_cannot_be_read_is_asked_about(words):
+    assert candidates.read_moments(words)["unclear"]
 
 
 # ---------------------------------------------------------------- caption times
