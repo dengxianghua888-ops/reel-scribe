@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "media-inspect",
+ "card_version": "0.1.0",
+ "summary": "读取音视频的时长、流规格和 SHA-256，用于登记或核对素材",
+ "use_when": [
+  "看一下这个视频的时长和分辨率",
+  "这个文件的帧率和编码是什么",
+  "查一下素材的码率和音轨",
+  "算一下这个文件的哈希"
+ ],
+ "not_when": [
+  {
+   "pattern": "检查导出成片是否符合交付要求",
+   "go_to": "media-qc",
+   "why": "交付检查"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-interview-multicam",
+ "card_version": "0.1.0",
+ "summary": "访谈、多人对话或多机位播客的同步、对话剪辑与导演版",
+ "use_when": [
+  "两台机器拍的访谈剪成对话版",
+  "播客三个人的多机位切换",
+  "采访素材先对齐几路机位再剪",
+  "保留嘉宾的真实反应镜头",
+  "多人对谈整理成观点清楚的一期节目"
+ ],
+ "not_when": [
+  {
+   "pattern": "一人单机位口播",
+   "go_to": "raven-speech-edit",
+   "why": "无对话与机位组织"
+  },
+  {
+   "pattern": "会议议题、决定与异议",
+   "go_to": "raven-course-meeting",
+   "why": "以议题状态为目标"
+  },
+  {
+   "pattern": "已给偏移测量窗口",
+   "go_to": "sync-offset-measure",
+   "why": "纯测量走原子"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "目标是对话与机位组织，还是议题与结论整理？",
+  "options": [
+   {
+    "label": "对话与机位剪辑",
+    "go_to": "raven-interview-multicam"
+   },
+   {
+    "label": "议题与结论整理",
+    "go_to": "raven-course-meeting"
+   }
+  ]
+ },
+ "material_predicates": [
+  "video_count>=2",
+  "multicam"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

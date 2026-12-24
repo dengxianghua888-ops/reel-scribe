@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build a fixed stdlib-only maintenance candidate (B); no production runner."""
+
 from pathlib import Path
 import argparse
 import json
@@ -26,13 +27,25 @@ def build(out):
     if sha(source) != expected or sha(package / "workspace.py") != expected:
         raise ValueError("Recovery source changed while copying")
     files = [{"path": str(p.relative_to(out)), "sha256": sha(p)} for p in sorted(out.rglob("*")) if p.is_file()]
-    atomic(out / "recovery-package.json", {"schema": "film-recovery-package/1",
-        "mode": "READ_ONLY_RECOVERY", "supported_state_schemas": [1, 2],
-        "files": files, "source_sha256": expected})
+    atomic(
+        out / "recovery-package.json",
+        {
+            "schema": "film-recovery-package/1",
+            "mode": "READ_ONLY_RECOVERY",
+            "supported_state_schemas": [1, 2],
+            "files": files,
+            "source_sha256": expected,
+        },
+    )
     package_sha = sha(out / "recovery-package.json")
     verify_recovery_bundle(out, package_sha)
-    return {"status": "BUILT_BYTES_VERIFIED", "path": str(out), "package_sha256": package_sha,
-            "source_sha256": expected, "qualification": "requires independent execution tests"}
+    return {
+        "status": "BUILT_BYTES_VERIFIED",
+        "path": str(out),
+        "package_sha256": package_sha,
+        "source_sha256": expected,
+        "qualification": "requires independent execution tests",
+    }
 
 
 if __name__ == "__main__":

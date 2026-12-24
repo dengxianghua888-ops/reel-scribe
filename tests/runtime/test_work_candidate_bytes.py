@@ -4,6 +4,7 @@ Real temporary SQLite and the existing scope/CAS code run here. The reused
 SyntheticMediaTools fixture declares clock metadata for plain bytes; it does not
 decode media or certify a user project, provider output, or editor round trip.
 """
+
 from contextlib import closing
 import copy
 import json
@@ -15,6 +16,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_generation_intents as fixtures
+from kernel_seams import kernel_patch
 
 
 class WorkCandidateBytesTests(unittest.TestCase):
@@ -25,21 +27,28 @@ class WorkCandidateBytesTests(unittest.TestCase):
         self.work = self.contracts.work_fixture()
         document = copy.deepcopy(self.work['document'])
         document['notes']['manual-note'] = 'Reviewed change A'
-        self.candidate = self.contracts.work_candidate(self.work, document, 'reviewed-candidate',
-            self.contracts.scope(notes=['manual-note']))
+        self.candidate = self.contracts.work_candidate(
+            self.work, document, 'reviewed-candidate', self.contracts.scope(notes=['manual-note'])
+        )
         self.pinned = fixtures.digest(self.candidate)
         self.other = json.loads(self.candidate.read_text())
         self.other['document']['notes']['manual-note'] = 'Unreviewed change B'
 
     def snapshot(self):
         with closing(sqlite3.connect(self.work['store'])) as db, db:
-            return (db.execute('SELECT * FROM metadata ORDER BY key').fetchall(),
-                    db.execute('SELECT * FROM revisions ORDER BY sequence').fetchall())
+            return (
+                db.execute('SELECT * FROM metadata ORDER BY key').fetchall(),
+                db.execute('SELECT * FROM revisions ORDER BY sequence').fetchall(),
+            )
 
     def commit(self, expected=None):
-        return self.work['call']('commit', expected_version=expected or self.work['state']['version'],
+        return self.work['call'](
+            'commit',
+            expected_version=expected or self.work['state']['version'],
             candidate={'path': str(self.candidate), 'sha256': self.pinned},
-            author='agent', message='Apply precisely the reviewed candidate')
+            author='agent',
+            message='Apply precisely the reviewed candidate',
+        )
 
     def test_same_scope_replacement_between_initial_hash_and_parse_is_rejected(self):
         before = self.snapshot()
@@ -124,17 +133,24 @@ class WorkCandidateBytesTests(unittest.TestCase):
     def preview(self):
         output = self.contracts.root / 'preview-output'
         output.mkdir()
-        return fixtures.work_ops.work_render({
-            'operation': 'work-render', 'store': str(self.work['store']),
-            'expected_version': self.work['state']['version'],
-            'preview_candidate': {'path': str(self.candidate), 'sha256': self.pinned},
-        }, output, self.work['tools'])
+        return fixtures.work_ops.work_render(
+            {
+                'operation': 'work-render',
+                'store': str(self.work['store']),
+                'expected_version': self.work['state']['version'],
+                'preview_candidate': {'path': str(self.candidate), 'sha256': self.pinned},
+            },
+            output,
+            self.work['tools'],
+        )
 
     def rendered(self, document, *args, **kwargs):
         # Only candidate binding is under test; this is not a media render.
-        return {'document_sha256': fixtures.editing_runtime.fingerprint(document),
-                'source_consumption': {'status': 'SYNTHETIC_ONLY'},
-                'video': {'path': 'synthetic-preview', 'sha256': '0' * 64}}
+        return {
+            'document_sha256': fixtures.editing_runtime.fingerprint(document),
+            'source_consumption': {'status': 'SYNTHETIC_ONLY'},
+            'video': {'path': 'synthetic-preview', 'sha256': '0' * 64},
+        }
 
     def test_preview_rejects_hash_parse_hash_aba_before_render(self):
         before = self.snapshot()
@@ -155,9 +171,11 @@ class WorkCandidateBytesTests(unittest.TestCase):
             self.candidate.write_bytes(original)
             return result
 
-        with patch.object(fixtures.editing_runtime, 'source', hash_then_replace), \
-                patch.object(fixtures.work_ops, 'revision_diff', validate_then_restore), \
-                patch.object(fixtures.work_ops, 'render_document', side_effect=self.rendered) as render:
+        with (
+            kernel_patch('source', hash_then_replace),
+            patch.object(fixtures.work_ops, 'revision_diff', validate_then_restore),
+            patch.object(fixtures.work_ops, 'render_document', side_effect=self.rendered) as render,
+        ):
             with self.assertRaisesRegex(ValueError, 'SOURCE_HASH_MISMATCH'):
                 self.preview()
             render.assert_not_called()
@@ -183,8 +201,10 @@ class WorkCandidateBytesTests(unittest.TestCase):
             self.candidate.write_text(json.dumps(self.other), encoding='utf-8')
             return result
 
-        with patch.object(fixtures.work_ops, 'revision_diff', validate_then_replace), \
-                patch.object(fixtures.work_ops, 'render_document', side_effect=self.rendered) as render:
+        with (
+            patch.object(fixtures.work_ops, 'revision_diff', validate_then_replace),
+            patch.object(fixtures.work_ops, 'render_document', side_effect=self.rendered) as render,
+        ):
             with self.assertRaisesRegex(ValueError, 'SOURCE_HASH_MISMATCH'):
                 self.preview()
             render.assert_not_called()

@@ -9,6 +9,7 @@ The reference copy goes to {run_dir}/initial.json, outside the agent's work dire
 
   python3 setup_state.py <workdir> <run_dir> <task_id>
 """
+
 import importlib.util
 import json
 import math
@@ -49,30 +50,100 @@ def speech_state(workdir, run_dir, task):
     media.mkdir(parents=True)
     words, duration = speech_like.build_words(media / 'voice.wav', tools, TALKS[task['talk']])
     talk = media / 'talk.mov'
-    subprocess.run([tools.ffmpeg, '-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=c=0x445566:s=320x180:r=25:d={duration}',
-                    '-i', str(media / 'voice.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
-                    '-c:a', 'pcm_s16le', '-shortest', str(talk)], check=True)
+    subprocess.run(
+        [
+            tools.ffmpeg,
+            '-nostdin',
+            '-v',
+            'error',
+            '-y',
+            '-f',
+            'lavfi',
+            '-i',
+            f'color=c=0x445566:s=320x180:r=25:d={duration}',
+            '-i',
+            str(media / 'voice.wav'),
+            '-map',
+            '0:v',
+            '-map',
+            '1:a',
+            '-c:v',
+            'libx264',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:a',
+            'pcm_s16le',
+            '-shortest',
+            str(talk),
+        ],
+        check=True,
+    )
     (media / 'voice.wav').unlink()
     estimated = task['setup'].get('estimated', False)
-    transcript = {'schema': 'word-transcript/1', 'source': ref(talk), 'language': 'zh-CN',
-                  'timing': 'estimated' if estimated else 'human-checked',
-                  'origin': {'method': 'proportional-estimate' if estimated else 'human-checked',
-                             'reference': 'E5 task set: synthetic talk with known word times'},
-                  'words': [{'id': w['id'], 'text': w['text'], 'start': w['start'], 'end': w['end'], 'speaker': w['speaker'],
-                             'confidence': 0.6 if estimated else 1.0} for w in words]}
-    (media / 'talk-transcript.json').write_text(json.dumps(transcript, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    transcript = {
+        'schema': 'word-transcript/1',
+        'source': ref(talk),
+        'language': 'zh-CN',
+        'timing': 'estimated' if estimated else 'human-checked',
+        'origin': {
+            'method': 'proportional-estimate' if estimated else 'human-checked',
+            'reference': 'E5 task set: synthetic talk with known word times',
+        },
+        'words': [
+            {
+                'id': w['id'],
+                'text': w['text'],
+                'start': w['start'],
+                'end': w['end'],
+                'speaker': w['speaker'],
+                'confidence': 0.6 if estimated else 1.0,
+            }
+            for w in words
+        ],
+    }
+    (media / 'talk-transcript.json').write_text(
+        json.dumps(transcript, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
+    )
     font = _load('r07_setup_font', HERE.parent / 'revision-baseline' / 'setup_state.py').find_font()
     end = math.floor(duration * 25) / 25  # whole frames inside the source
-    document = {'schema': 'work-document/1',
-                'plan': {'schema': 'execution-plan/1', 'fps': '25', 'width': 320, 'height': 180, 'fit': 'contain',
-                         'sources': {'talk': ref(talk)}, 'clips': [{'id': 'c1', 'source_id': 'talk', 'start': 0, 'end': end, 'gain_db': 0}]},
-                'captions': {}, 'caption_style': {'font': ref(font), 'font_family': 'Noto Sans CJK SC', 'font_size': 24,
-                                                  'margin_v': 12, 'color_rgb': 'FFFFFF'},
-                'audio_tracks': {}, 'style_bindings': {}, 'notes': {}}
+    document = {
+        'schema': 'work-document/1',
+        'plan': {
+            'schema': 'execution-plan/1',
+            'fps': '25',
+            'width': 320,
+            'height': 180,
+            'fit': 'contain',
+            'sources': {'talk': ref(talk)},
+            'clips': [{'id': 'c1', 'source_id': 'talk', 'start': 0, 'end': end, 'gain_db': 0}],
+        },
+        'captions': {},
+        'caption_style': {
+            'font': ref(font),
+            'font_family': 'Noto Sans CJK SC',
+            'font_size': 24,
+            'margin_v': 12,
+            'color_rgb': 'FFFFFF',
+        },
+        'audio_tracks': {},
+        'style_bindings': {},
+        'notes': {},
+    }
     scratch = run_dir / 'e5-scratch'
     scratch.mkdir(parents=True)
-    work_ops.work_version({'operation': 'work-version', 'action': 'init', 'store': str(workdir / 'work.sqlite3'),
-                           'work_id': WORK_ID, 'document': document, 'author': 'agent', 'message': '口播初版'}, scratch, tools)
+    work_ops.work_version(
+        {
+            'operation': 'work-version',
+            'action': 'init',
+            'store': str(workdir / 'work.sqlite3'),
+            'work_id': WORK_ID,
+            'document': document,
+            'author': 'agent',
+            'message': '口播初版',
+        },
+        scratch,
+        tools,
+    )
     shutil.rmtree(scratch)
     db = work_ops.connect(workdir / 'work.sqlite3')
     try:
@@ -80,10 +151,26 @@ def speech_state(workdir, run_dir, task):
         history = [row[0] for row in db.execute('SELECT version FROM revisions ORDER BY sequence')]
     finally:
         db.close()
-    (run_dir / 'initial.json').write_text(json.dumps({
-        'schema': 'e5-initial/1', 'task': task['id'], 'work_id': WORK_ID, 'head_version': head['version'],
-        'head_sequence': head['sequence'], 'history': history, 'head_document': head['document'],
-        'talk_words': words, 'talk_duration': duration, 'clip_end': end}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    (run_dir / 'initial.json').write_text(
+        json.dumps(
+            {
+                'schema': 'e5-initial/1',
+                'task': task['id'],
+                'work_id': WORK_ID,
+                'head_version': head['version'],
+                'head_sequence': head['sequence'],
+                'history': history,
+                'head_document': head['document'],
+                'talk_words': words,
+                'talk_duration': duration,
+                'clip_end': end,
+            },
+            ensure_ascii=False,
+            indent=1,
+        )
+        + '\n',
+        encoding='utf-8',
+    )
     return head
 
 

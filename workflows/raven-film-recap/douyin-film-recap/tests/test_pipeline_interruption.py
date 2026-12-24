@@ -1,4 +1,5 @@
 """Interruptions persist resumable stage errors without claiming remote outcomes."""
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -18,7 +19,9 @@ class PipelineInterruptionTests(unittest.TestCase):
         source = self.root / "source.mp4"
         source.write_bytes(b"synthetic source; never decoded")
         config = AppConfig.model_validate({"models": {"llm_model": "test", "vlm_model": "test"}})
-        self.pipeline = FilmRecapPipeline(input_path=source, work_dir=self.root / "work", config=config)
+        self.pipeline = FilmRecapPipeline(
+            input_path=source, work_dir=self.root / "work", config=config
+        )
 
     @staticmethod
     def interrupt(*args):
@@ -47,10 +50,16 @@ class PipelineInterruptionTests(unittest.TestCase):
 
     def test_remote_interruption_remains_unknown_and_cancels_session(self):
         sessions = []
+
         def handler():
             sessions.append(guard._session.get())
-            guard.guarded_send("edge_tts", self.pipeline.remote_policy["edge_tts"], self.interrupt,
-                               intent_key="synthetic interrupted request")
+            guard.guarded_send(
+                "edge_tts",
+                self.pipeline.remote_policy["edge_tts"],
+                self.interrupt,
+                intent_key="synthetic interrupted request",
+            )
+
         self.pipeline._stage_ingest = handler
         with self.assertRaisesRegex(KeyboardInterrupt, "operator interrupted"):
             self.pipeline.run(until="ingest", allow_remote=True, max_remote_requests=1)
@@ -63,11 +72,14 @@ class PipelineInterruptionTests(unittest.TestCase):
 
     def test_receipt_write_failure_does_not_mask_interruption(self):
         self.pipeline._stage_ingest = self.interrupt
-        with patch.object(self.pipeline.store, "fail", side_effect=OSError("synthetic disk failure")):
+        with patch.object(
+            self.pipeline.store, "fail", side_effect=OSError("synthetic disk failure")
+        ):
             with self.assertRaisesRegex(KeyboardInterrupt, "operator interrupted") as raised:
                 self.pipeline.run(until="ingest")
-        self.assertTrue(any("Could not persist ingest failure" in note
-                            for note in raised.exception.__notes__))
+        self.assertTrue(
+            any("Could not persist ingest failure" in note for note in raised.exception.__notes__)
+        )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,797 @@
+{
+ "schema": "session-case-set/1",
+ "version": "0.1.0",
+ "notes": "Hand-written multi-turn cases for harness/intent/session.py (roadmap batch 1.3). Written together with the code, so they are a regression set, not a measure of unseen phrasing. 'deliver' marks a turn whose result became a work version.",
+ "cases": [
+  {
+   "schema": "session-case/1",
+   "id": "ss.gain-up",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第二段音量调大3dB",
+     "deliver": true,
+     "expect": {
+      "intents": [
+       "timeline-patch"
+      ],
+      "params": {
+       "0.params.gain_db": 3.0
+      }
+     }
+    },
+    {
+     "utterance": "再大声一点",
+     "expect": {
+      "intents": [
+       "timeline-patch"
+      ],
+      "params": {
+       "0.params.gain_db": 6.0,
+       "0.params.segment.index": 2
+      },
+      "resolved_by": "session",
+      "base_turn": null
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.gain-down",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "把第二段背景音乐降3分贝",
+     "deliver": true
+    },
+    {
+     "utterance": "再小声一点",
+     "expect": {
+      "intents": [
+       "timeline-patch"
+      ],
+      "params": {
+       "0.params.gain_db": -6.0,
+       "0.params.segment.track": "music"
+      },
+      "resolved_by": "session"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.speed-up",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第三段倍速改成1.5倍",
+     "deliver": true
+    },
+    {
+     "utterance": "再快一点",
+     "expect": {
+      "intents": [
+       "timeline-patch"
+      ],
+      "params": {
+       "0.params.speed": 1.75
+      }
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.speed-down",
+   "split": "holdout",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第一段改成2倍速",
+     "deliver": true
+    },
+    {
+     "utterance": "再慢一点",
+     "expect": {
+      "intents": [
+       "timeline-patch"
+      ],
+      "params": {
+       "0.params.speed": 1.75
+      }
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.duration-shorter",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "这版太拖了，压缩到一分钟",
+     "deliver": true,
+     "expect": {
+      "scenario": "raven-pacing-restructure",
+      "params": {
+       "0.params.target_duration_s": 60.0
+      }
+     }
+    },
+    {
+     "utterance": "再短一点",
+     "expect": {
+      "scenario": "raven-pacing-restructure",
+      "params": {
+       "0.params.target_duration_s": 48.0
+      },
+      "resolved_by": "session"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.duration-chain",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "整体压到九十秒",
+     "deliver": true
+    },
+    {
+     "utterance": "再短一点",
+     "deliver": true,
+     "expect": {
+      "params": {
+       "0.params.target_duration_s": 72.0
+      }
+     }
+    },
+    {
+     "utterance": "还是太长",
+     "expect": {
+      "params": {
+       "0.params.target_duration_s": 58.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.duration-longer",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "把总时长控制在一分钟以内",
+     "deliver": true
+    },
+    {
+     "utterance": "再长一点",
+     "expect": {
+      "params": {
+       "0.params.target_duration_s": 72.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.duration-no-number",
+   "split": "holdout",
+   "lang": "zh",
+   "context": {
+    "material": "talking"
+   },
+   "turns": [
+    {
+     "utterance": "这段口播里的口误删掉",
+     "deliver": true,
+     "expect": {
+      "scenario": "raven-speech-edit"
+     }
+    },
+    {
+     "utterance": "再短一点",
+     "expect": {
+      "scenario": "raven-speech-edit",
+      "params": {
+       "0.params.relative": "shorter"
+      },
+      "resolved_by": "session"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.segment-fix",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第二段音量调大3dB",
+     "deliver": true
+    },
+    {
+     "utterance": "不对，是第三段",
+     "expect": {
+      "intents": [
+       "timeline-patch"
+      ],
+      "params": {
+       "0.params.segment.index": 3,
+       "0.params.gain_db": 3.0
+      },
+      "correction": "segment",
+      "base_turn": null
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.segment-not-x",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "把第二段背景音乐降3分贝",
+     "deliver": true
+    },
+    {
+     "utterance": "不是第二段，是第四段",
+     "expect": {
+      "params": {
+       "0.params.segment.index": 4,
+       "0.params.gain_db": -3.0
+      },
+      "correction": "segment"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.segment-then-relative",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第二段音量调大3dB",
+     "deliver": true
+    },
+    {
+     "utterance": "不对，是第三段",
+     "deliver": true
+    },
+    {
+     "utterance": "再大声一点",
+     "expect": {
+      "params": {
+       "0.params.segment.index": 3,
+       "0.params.gain_db": 6.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.segment-meant",
+   "split": "holdout",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第一段倍速改成1.5倍",
+     "deliver": true
+    },
+    {
+     "utterance": "我说的是第二段",
+     "expect": {
+      "params": {
+       "0.params.segment.index": 2,
+       "0.params.speed": 1.5
+      },
+      "correction": "segment"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.scenario-fix",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "照着这条视频的色调来剪",
+     "deliver": true,
+     "expect": {
+      "scenario": "raven-reference-style"
+     }
+    },
+    {
+     "utterance": "不对，我要的是加英文字幕",
+     "expect": {
+      "scenario": "raven-localization",
+      "correction": "scenario"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.scenario-not-x",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "material": "multicam"
+   },
+   "turns": [
+    {
+     "utterance": "帮我把这段访谈剪一下",
+     "deliver": true,
+     "expect": {
+      "scenario": "raven-interview-multicam"
+     }
+    },
+    {
+     "utterance": "不是访谈，是单人口播",
+     "expect": {
+      "scenario": "raven-speech-edit",
+      "correction": "scenario"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.scenario-meant",
+   "split": "holdout",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "这个讲座剪一下",
+     "deliver": true,
+     "expect": {
+      "scenario": "raven-course-meeting"
+     }
+    },
+    {
+     "utterance": "我要的是竖版和横版两个版本",
+     "expect": {
+      "scenario": "raven-multiplatform-batch",
+      "correction": "scenario"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.mode-fix",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "material": "talking"
+   },
+   "turns": [
+    {
+     "utterance": "分析一下这段口播哪里可以删",
+     "expect": {
+      "delivery_mode": "ANALYZE"
+     }
+    },
+    {
+     "utterance": "不对，我要的是直接剪好",
+     "expect": {
+      "scenario": "raven-speech-edit",
+      "delivery_mode": "PRODUCE",
+      "correction": "mode"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.bare-wrong",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第二段音量调大3dB",
+     "deliver": true
+    },
+    {
+     "utterance": "不对",
+     "expect": {
+      "ask_reason": "correction"
+     }
+    },
+    {
+     "utterance": "是第三段",
+     "expect": {
+      "params": {
+       "0.params.segment.index": 3
+      },
+      "correction": "segment",
+      "ask_reason": null
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.answer-label",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "照着这条视频的色调和字幕样式来",
+     "expect": {
+      "ask_reason": "disambiguation"
+     }
+    },
+    {
+     "utterance": "参考片风格适配",
+     "expect": {
+      "scenario": "raven-reference-style",
+      "resolved_by": "user",
+      "ask_reason": null
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.answer-ordinal",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "照着这条视频的色调和字幕样式来"
+    },
+    {
+     "utterance": "第二个",
+     "expect": {
+      "option_index": 1,
+      "resolved_by": "user"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.answer-first",
+   "split": "holdout",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "照着这条视频的色调和字幕样式来"
+    },
+    {
+     "utterance": "就第一个吧",
+     "expect": {
+      "option_index": 0,
+      "resolved_by": "user"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.inherit",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "material": "generic-video"
+   },
+   "turns": [
+    {
+     "utterance": "旅行素材剪个vlog",
+     "deliver": true,
+     "expect": {
+      "scenario": "raven-vlog-journey"
+     }
+    },
+    {
+     "utterance": "再来一版",
+     "expect": {
+      "scenario": "raven-vlog-journey",
+      "resolved_by": "session",
+      "inherited": [
+       "scenario"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.new-job",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "material": "talking"
+   },
+   "turns": [
+    {
+     "utterance": "口播精剪一下",
+     "deliver": true,
+     "expect": {
+      "scenario": "raven-speech-edit"
+     }
+    },
+    {
+     "utterance": "再出一个抖音竖版",
+     "expect": {
+      "scenario": "raven-multiplatform-batch",
+      "resolved_by": "retrieval",
+      "base_turn": 0
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.constraints",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "背景音乐别动，压缩到一分钟",
+     "expect": {
+      "frozen": [
+       "music"
+      ]
+     }
+    },
+    {
+     "utterance": "再加个英文字幕",
+     "expect": {
+      "scenario": "raven-localization",
+      "frozen": [
+       "music"
+      ],
+      "inherited": [
+       "frozen"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.negation-carry",
+   "split": "holdout",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "不要配乐，节奏快一点"
+    },
+    {
+     "utterance": "再加个英文字幕",
+     "expect": {
+      "negations": [
+       "配乐"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.reference-last",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第二段音量调大3dB",
+     "deliver": true
+    },
+    {
+     "utterance": "第三段倍速改成1.5倍",
+     "deliver": true
+    },
+    {
+     "utterance": "刚才那版第一段降3分贝",
+     "expect": {
+      "base_turn": 1,
+      "params": {
+       "0.params.segment.index": 1,
+       "0.params.gain_db": -3.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.reference-n",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第二段音量调大3dB",
+     "deliver": true
+    },
+    {
+     "utterance": "第三段倍速改成1.5倍",
+     "deliver": true
+    },
+    {
+     "utterance": "在第1版基础上把第一段降3分贝",
+     "expect": {
+      "base_turn": 0,
+      "params": {
+       "0.params.segment.index": 1,
+       "0.params.gain_db": -3.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.relative-no-history",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "再短一点",
+     "expect": {
+      "ask_reason": "scenario"
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.en-shorter",
+   "split": "holdout",
+   "lang": "en",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "这版太拖了，压缩到一分钟",
+     "deliver": true
+    },
+    {
+     "utterance": "make it a bit shorter",
+     "expect": {
+      "params": {
+       "0.params.target_duration_s": 48.0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.explicit-wins",
+   "split": "dev",
+   "lang": "zh",
+   "context": {
+    "work_exists": true
+   },
+   "turns": [
+    {
+     "utterance": "第二段音量调大3dB",
+     "deliver": true
+    },
+    {
+     "utterance": "第二段再大声一点，调大6dB",
+     "expect": {
+      "params": {
+       "0.params.gain_db": 6.0
+      },
+      "resolved_by": "rules",
+      "relative": false
+     }
+    }
+   ]
+  },
+  {
+   "schema": "session-case/1",
+   "id": "ss.after-materials",
+   "split": "holdout",
+   "lang": "zh",
+   "context": {},
+   "turns": [
+    {
+     "utterance": "帮我剪一下",
+     "expect": {
+      "ask_reason": "materials"
+     }
+    },
+    {
+     "utterance": "这是口播素材",
+     "context": {
+      "material": "talking"
+     },
+     "expect": {
+      "scenario": "raven-speech-edit"
+     }
+    }
+   ]
+  }
+ ]
+}

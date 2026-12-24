@@ -14,20 +14,57 @@ from douyin_film_recap.utils import content_fingerprint, run_command
 
 
 def segment(identifier="中文分镜"):
-    return StoryboardSegment(segment_id=identifier, beat_id="b1", mode="original", title="原声",
-                            text="", visuals=[VisualReference(source_id="s", start=0, end=0.5)],
-                            audio_owner="action_sound", planned_duration_sec=0.5, notes="fixture")
+    return StoryboardSegment(
+        segment_id=identifier,
+        beat_id="b1",
+        mode="original",
+        title="原声",
+        text="",
+        visuals=[VisualReference(source_id="s", start=0, end=0.5)],
+        audio_owner="action_sound",
+        planned_duration_sec=0.5,
+        notes="fixture",
+    )
 
 
 def storyboard(source: Path):
-    info = SourceInfo(source_id="s", path=str(source), fingerprint=content_fingerprint(source),
-                      filename=source.name, duration=1, width=64, height=64, fps=24, has_audio=False)
-    return Storyboard(project_name="test", sources=[info], plan_fingerprint="p",
-                      target_duration_sec=0.5, segments=[segment()])
+    info = SourceInfo(
+        source_id="s",
+        path=str(source),
+        fingerprint=content_fingerprint(source),
+        filename=source.name,
+        duration=1,
+        width=64,
+        height=64,
+        fps=24,
+        has_audio=False,
+    )
+    return Storyboard(
+        project_name="test",
+        sources=[info],
+        plan_fingerprint="p",
+        target_duration_sec=0.5,
+        segments=[segment()],
+    )
 
 
-@pytest.mark.parametrize("identifier", ["", " ", ".", "..", "../source", "/tmp/source", "a/b",
-                                        "a\\b", "C:movie", "nul\x00", "line\n", "x" * 129])
+@pytest.mark.parametrize(
+    "identifier",
+    [
+        "",
+        " ",
+        ".",
+        "..",
+        "../source",
+        "/tmp/source",
+        "a/b",
+        "a\\b",
+        "C:movie",
+        "nul\x00",
+        "line\n",
+        "x" * 129,
+    ],
+)
 def test_semantic_ids_reject_paths_and_controls(identifier):
     with pytest.raises(ValidationError, match="segment_id"):
         segment(identifier)
@@ -73,7 +110,9 @@ def test_symlink_attempt_parent_is_rejected_without_touching_target(tmp_path, ap
 
 
 @pytest.mark.parametrize("kind", ["existing", "hardlink", "symlink", "source"])
-def test_private_write_boundary_refuses_existing_files_and_source_aliases(tmp_path, app_config, kind):
+def test_private_write_boundary_refuses_existing_files_and_source_aliases(
+    tmp_path, app_config, kind
+):
     source = tmp_path / "source.mp4"
     source.write_bytes(b"original user media")
     board = storyboard(source)
@@ -88,7 +127,9 @@ def test_private_write_boundary_refuses_existing_files_and_source_aliases(tmp_pa
         target = source
     before = target.read_bytes()
     with pytest.raises(render.ArtifactPathError):
-        render._render_visual_piece(board.segments[0].visuals[0], board.sources[0], 0.5, target, app_config)
+        render._render_visual_piece(
+            board.segments[0].visuals[0], board.sources[0], 0.5, target, app_config
+        )
     assert source.read_bytes() == b"original user media"
     assert target.read_bytes() == before
 
@@ -110,13 +151,33 @@ def test_attempt_rejects_linked_ancestor_and_replaced_root(tmp_path):
     assert list(outside.iterdir()) == []
 
 
-@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="ffmpeg is required")
+@pytest.mark.skipif(
+    not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="ffmpeg is required"
+)
 def test_real_render_uses_new_attempts_and_preserves_manual_outputs(tmp_path, app_config):
     source = tmp_path / "source.mp4"
-    run_command(["ffmpeg", "-n", "-v", "error", "-f", "lavfi", "-i",
-                 "color=c=blue:size=64x64:rate=24:duration=1", "-f", "lavfi", "-i",
-                 "sine=frequency=440:sample_rate=48000:duration=1", "-c:v", "libx264",
-                 "-c:a", "aac", "-shortest", source])
+    run_command(
+        [
+            "ffmpeg",
+            "-n",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:size=64x64:rate=24:duration=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=1",
+            "-c:v",
+            "libx264",
+            "-c:a",
+            "aac",
+            "-shortest",
+            source,
+        ]
+    )
     board = storyboard(source)
     board.sources[0].has_audio = True
     work = tmp_path / "work"

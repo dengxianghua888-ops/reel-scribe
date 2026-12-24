@@ -403,11 +403,17 @@ class OriginalCue(TimeSpan):
 
 def validate_segment_id(value: str) -> str:
     """IDs are user-facing references, never filesystem paths."""
-    if (not value.strip() or len(value) > 128 or value in {".", ".."}
-            or any(character in value for character in ("/", "\\"))
-            or re.match(r"^[A-Za-z]:", value)
-            or any(unicodedata.category(character).startswith("C") for character in value)):
-        raise ValueError("segment_id must be a nonempty display ID of at most 128 characters, without paths or controls")
+    if (
+        not value.strip()
+        or len(value) > 128
+        or value in {".", ".."}
+        or any(character in value for character in ("/", "\\"))
+        or re.match(r"^[A-Za-z]:", value)
+        or any(unicodedata.category(character).startswith("C") for character in value)
+    ):
+        raise ValueError(
+            "segment_id must be a nonempty display ID of at most 128 characters, without paths or controls"
+        )
     return value
 
 

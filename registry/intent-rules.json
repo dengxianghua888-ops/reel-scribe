@@ -1,0 +1,238 @@
+{
+ "schema": "intent-rules/1",
+ "version": "0.5.1",
+ "notes": "R1 硬规则：只读取用户原话（不读素材文本），只在高精度时给结论。每条规则有 ID，命中记录写入任务单的 routing.fired_rules。",
+ "delivery_mode": [
+  {
+   "id": "dm.negate-produce",
+   "effect": "forbid",
+   "mode": "PRODUCE",
+   "pattern": "(?:不用|不要|不需要|不必|无需|(?<![分特区个])别|(?:先|暂时|暂|这次|现在)不(?:要|用)?)(?:再|急着|着急|给我|帮我|直接|马上)?(?:出片|导出|渲染)(?!(?:成|为)?\\s*[A-Za-z\\d]|字幕|音频|声音|音乐|水印|封面|工程|草稿|时间线)|不需要成片|先(?:别|不)动手"
+  },
+  {
+   "id": "dm.analyze",
+   "mode": "ANALYZE",
+   "priority": 90,
+   "pattern": "只(要|想|需要|是)?(分析|看看|诊断|评估|评价|点评)|(帮我|先|请)?(分析|诊断|评估|评价|点评)(一下)?|哪里(拖|有问题|不好|不对)|有(什么|哪些)问题|问题(出)?在哪|为什么(不好看|没人看|拖)"
+  },
+  {
+   "id": "dm.plan",
+   "mode": "PLAN",
+   "priority": 80,
+   "pattern": "(剪辑|拍摄|改版|修改)?方案|思路|分镜|脚本大纲|策划|怎么剪|该怎么(剪|改|拍)|给(个|我)(建议|计划)",
+   "unless_produce": true
+  },
+  {
+   "id": "dm.text-deliverable",
+   "mode": "PLAN",
+   "priority": 75,
+   "unless_produce": true,
+   "pattern": "剧本|分镜|故事大纲|大纲|分场|人设|人物设定|设计人物|人物设计|每场戏|拍摄清单|拍摄脚本|解说稿|口播稿|写[^,]{0,12}?(?:脚本|剧本|短剧|文案|故事|台词|稿)|视频脚本|分镜脚本|文案稿"
+  },
+  {
+   "id": "dm.editable",
+   "mode": "EDITABLE",
+   "priority": 70,
+   "pattern": "可编辑|工程文件|剪映草稿|草稿|(导出|给我)(工程|时间线)|时间线文件|EDL|XML|FCPXML|(?:继续|还能|能)(?:编辑|改|修改)的(?:工程|文件|版本|项目)|(?:剪映|PR|Premiere|达芬奇|FCP|Final Cut)工程"
+  },
+  {
+   "id": "dm.revision",
+   "mode": "REVISION",
+   "priority": 60,
+   "requires_work": true,
+   "pattern": "刚才|上一版|这一版|那一版|第\\d+版|再(短|长|快|慢|紧|大|小|亮|暗|高|低)一点|换掉|换成|改成|改一下|改到|还原|撤回|撤销|恢复|调回|降|升|提高|降低|别动"
+  }
+ ],
+ "produce_words": "导出|出片|渲染|成片|生成视频|做成.{0,8}(?:视频|短片)|剪成.{0,8}(?:视频|短片)",
+ "freeze": {
+  "objects": {
+   "music": "背景音乐|音乐|BGM|配乐",
+   "captions": "字幕|花字|文字",
+   "voice": "人声|原声|口播声音|对白|旁白|解说",
+   "sound": "声音|音量",
+   "color": "调色|颜色|色调",
+   "video": "画面",
+   "order": "顺序|结构",
+   "range:before-target": "前面|前半段|前半|开头|前段",
+   "range:end": "结尾|最后|末尾"
+  },
+  "patterns": [
+   {
+    "id": "fz.all-except",
+    "kind": "all-except",
+    "regex": "(?P<but>(?<![删去清移扣])除了?)?(?P<obj>{O})(?:(?:和|跟|与|、|以及)(?P<obj2>{O}))?(?:(?:和|跟|与|、|以及)(?P<obj3>{O}))?(?(but)(?:以外|之外|外)*|(?:以外|之外))的?(?:其他|其它|别的|其余|剩下)?的?(?:地方|部分|内容)?(?:都|全|也|就|先)*(?:(?:别|不要|不许|不能|不用|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)"
+   },
+   {
+    "id": "fz.only",
+    "kind": "all-except",
+    "regex": "(?<!不)只(?:能|可以|许|准|允许)(?:动|改|换|碰|调)(?P<obj>{O})(?:(?:和|跟|与|、|以及)(?P<obj2>{O}))?(?:(?:和|跟|与|、|以及)(?P<obj3>{O}))?(?=[吧啊了]?(?:$|[,.;!]))"
+   },
+   {
+    "id": "fz.dont-touch",
+    "kind": "freeze",
+    "regex": "(?P<obj>{O})(?:和(?P<obj2>{O}))?(?:和(?P<obj3>{O}))?(?:都|也|就|先)?(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)(?!得?(?:太|过|那么|这么))"
+   },
+   {
+    "id": "fz.keep-unchanged",
+    "kind": "freeze",
+    "regex": "保持(?P<obj>{O})(?:和(?P<obj2>{O}))?不变"
+   },
+   {
+    "id": "fz.obj-unchanged",
+    "kind": "freeze",
+    "regex": "(?P<obj>{O})(?:和(?P<obj2>{O}))?(?:都|也)?(?:保持不变|保持原样|原样保留|不变)"
+   },
+   {
+    "id": "fz.dont-touch-prefix",
+    "kind": "freeze",
+    "regex": "(?:不要|别|不许)(?:动|改|换|碰)(?P<obj>{O})(?:和(?P<obj2>{O}))?"
+   },
+   {
+    "id": "fz.keep",
+    "kind": "protect",
+    "regex": "保留(?:原来的|原有的|原本的)?(?P<obj>{O})"
+   }
+  ]
+ },
+ "negations": [
+  {
+   "id": "ng.no-add",
+   "regex": "(?:不要|别|不用|不需要)(?:加|放|上|配|用)?(?P<obj>背景音乐|音乐|BGM|配乐|字幕|花字|特效|转场|滤镜|音效|片头|片尾|旁白)"
+  }
+ ],
+ "explicit_ops": [
+  {
+   "id": "op.gain",
+   "atomic": "timeline-patch",
+   "trigger": "dB",
+   "required": [
+    "gain_db",
+    "segment"
+   ]
+  },
+  {
+   "id": "op.speed",
+   "atomic": "timeline-patch",
+   "trigger": "倍速|倍|\\d\\s*[x×](?![A-Za-z])",
+   "required": [
+    "speed",
+    "segment"
+   ]
+  },
+  {
+   "id": "op.trim",
+   "atomic": "timeline-patch",
+   "trigger": "入点|出点",
+   "required": [
+    "edge",
+    "time",
+    "segment"
+   ]
+  },
+  {
+   "id": "op.frame",
+   "atomic": "frame-extract",
+   "trigger": "截.{0,12}?帧|抽.{0,12}?帧|截\\d*张|抽\\d*张|截图|截个图|截一?张图|抽帧|截成.{0,2}(?:图|图片|照片)|(?:导出|存|保存)成.{0,2}(?:图片|照片|静帧)|静帧|截个?[^,]{1,16}?的(?:图|画面)",
+   "required": [
+    "times",
+    "materials"
+   ]
+  },
+  {
+   "id": "op.inspect",
+   "atomic": "media-inspect",
+   "trigger": "时长|分辨率|帧率|编码|流信息|码率|哈希|SHA",
+   "required": [
+    "materials"
+   ],
+   "excludes": "分析|看看哪里|问题|好不好|精彩|对不对|是不是|是否|符不符合|符合|正确|缩到|缩短到|压到|压缩到|剪到|控制在|改成|改到|变成|以内|不超过|不要超过"
+  },
+  {
+   "id": "op.qc",
+   "atomic": "media-qc",
+   "trigger": "是否|是不是|对不对|符不符合",
+   "context": "检查|核对|验证|验一下|验收|确认一下|确认",
+   "required": [
+    "materials",
+    "qc_target"
+   ],
+   "target": "时长|分辨率|宽高|音频流|帧率|编码|码率|格式|声道|采样率|音轨|\\d{3,4}[pP](?![A-Za-z])|4[kK]"
+  },
+  {
+   "id": "op.lut",
+   "atomic": "color-lut-apply",
+   "trigger": "LUT|lut|\\.cube",
+   "required": [
+    "lut_file",
+    "materials"
+   ]
+  },
+  {
+   "id": "op.audio-extract",
+   "atomic": "audio-extract",
+   "trigger": "(?:提取|导出|抽出|抽取)(?:出来)?.{0,20}?(?:音频|声音|音轨)|(?:音频|声音|音轨)(?:单独)?(?:提取|导出|抽出|抽取|提出|抽)",
+   "required": [
+    "start",
+    "end",
+    "sample_rate",
+    "channels",
+    "materials"
+   ],
+   "excludes": "音频流"
+  }
+ ],
+ "confirmation": [
+  {
+   "id": "cf.paid-generation",
+   "regex": "(?:AI|ai)?\\s*生成(?:几个|一些|\\d+个)?.{0,6}(?:镜头|视频|画面|图片|配音|空镜)|文生视频|图生视频|补镜|补拍.{0,4}AI"
+  },
+  {
+   "id": "cf.overwrite-original",
+   "regex": "覆盖(原|源)(片|文件|素材|工程)|直接改原(片|文件|工程)"
+  }
+ ],
+ "missing": {
+  "pronoun_target": "(?<![的])(?:那段|这段|那个|这个|那里|这里|它)(?=$|[,.!?;]|删|剪|去|拿|改|换|调|放|挪|移|往|再|也|就|都|不要)",
+  "relative_change": "再(短|长|快|慢|紧|大|小|亮|暗|高|低)一点"
+ },
+ "new_work_words": "重新做|从头(?:做|剪)|另(?:做|剪)一(?:个|条|版)|新做一",
+ "single_steps": {
+  "why": "人会直接开口要的单步操作：给素材或作品加几个普通参数就能做。其余操作是工作流里的步骤（编译计划、核对证据、批量导出），原话再像也不单独选它们。已有作品时，改变画面或声音的操作归局部修改：要留在作品的版本里，不另外产出一个文件。",
+  "read_only": [
+   "media-inspect",
+   "media-qc",
+   "frame-extract",
+   "media-signal-scan",
+   "color-profile-scan",
+   "transcript-reference-compare",
+   "sync-offset-measure"
+  ],
+  "makes_a_file": [
+   "audio-extract",
+   "speech-transcribe-local",
+   "transcript-import",
+   "tts-macos",
+   "still-image-render"
+  ],
+  "changes_the_picture_or_sound": [
+   "audio-mix",
+   "audio-envelope",
+   "caption-burn",
+   "video-reframe",
+   "screen-focus",
+   "visual-layer-render",
+   "film-texture-apply",
+   "still-color-normalize",
+   "color-input-transform",
+   "color-log-transform",
+   "color-lut-apply",
+   "color-reference-fit",
+   "color-grade-adjust"
+  ],
+  "needs_a_work": [
+   "work-version",
+   "work-variant-create",
+   "work-render"
+  ]
+ }
+}

@@ -1,4 +1,5 @@
 """Public package regression tests. All media are synthetic; no network clients."""
+
 import hashlib
 import importlib.util
 import json
@@ -17,12 +18,11 @@ common = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(common)
 BUILDERS = ('build_portable_bundle.py', 'build_codex_plugin.py')
 MANIFESTS = ('bundle-manifest.json', 'plugin-package-manifest.json')
-DIRECTORIES = {'workflows', 'atomic', 'styles', 'contracts', 'runtime', 'registry'}
+DIRECTORIES = {'workflows', 'atomic', 'styles', 'contracts', 'runtime', 'registry', 'docs', 'scripts'}
 
 
 def run(*args, cwd, env=None, check=True):
-    result = subprocess.run([str(arg) for arg in args], cwd=cwd, env=env,
-                            text=True, capture_output=True, timeout=120)
+    result = subprocess.run([str(arg) for arg in args], cwd=cwd, env=env, text=True, capture_output=True, timeout=120)
     if check:
         assert result.returncode == 0, result.stdout + result.stderr
     return result
@@ -84,8 +84,13 @@ def test_interrupted_manifest_publication_is_not_complete(tmp_path):
 @pytest.mark.parametrize('builder', BUILDERS)
 def test_default_build_navigation_and_reproducibility(source, tmp_path, builder):
     # Disk pollution is outside the explicit source member set.
-    for name in ('runtime/.pytest_cache/README.md', 'runtime/__pycache__/hidden.pyc',
-                 'runtime/.env', 'docs/undeclared.md', 'scripts/backup.py.bak'):
+    for name in (
+        'runtime/.pytest_cache/README.md',
+        'runtime/__pycache__/hidden.pyc',
+        'runtime/.env',
+        'docs/undeclared.md',
+        'scripts/backup.py.bak',
+    ):
         p = source / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text('must not be copied')
@@ -96,18 +101,27 @@ def test_default_build_navigation_and_reproducibility(source, tmp_path, builder)
         assert not (output / 'build-incomplete.json').exists()
         for name in ('runtime/.env', 'docs/undeclared.md', 'runtime/.pytest_cache/README.md'):
             assert not (output / name).exists()
-        structure = json.loads(run(sys.executable, output / 'scripts/verify_library.py', 'structure', cwd=tmp_path).stdout)
+        structure = json.loads(
+            run(sys.executable, output / 'scripts/verify_library.py', 'structure', cwd=tmp_path).stdout
+        )
         assert structure['status'] == 'PASSED'
         assert structure['skills'] == 69
-        assert json.loads((output / 'registry/skills.json').read_text()) == json.loads((source / 'registry/skills.json').read_text())
+        assert json.loads((output / 'registry/skills.json').read_text()) == json.loads(
+            (source / 'registry/skills.json').read_text()
+        )
     name = MANIFESTS[BUILDERS.index(builder)]
     first, second = [json.loads((out / name).read_text()) for out in outputs]
     assert first['files'] == second['files']
     film = 'workflows/raven-film-recap/douyin-film-recap/'
-    for relative in ('docs/alignment-import.md', 'schemas/AlignmentResult.schema.json',
-                     'src/douyin_film_recap/alignment.py', 'tests/test_alignment_import.py',
-                     'src/douyin_film_recap/local_alignment.py', 'tests/test_local_alignment.py',
-                     'docs/local-alignment.md'):
+    for relative in (
+        'docs/alignment-import.md',
+        'schemas/AlignmentResult.schema.json',
+        'src/douyin_film_recap/alignment.py',
+        'tests/test_alignment_import.py',
+        'src/douyin_film_recap/local_alignment.py',
+        'tests/test_local_alignment.py',
+        'docs/local-alignment.md',
+    ):
         for output in outputs:
             assert (output / film / relative).read_bytes() == (source / film / relative).read_bytes()
     cli = (outputs[0] / film / 'src/douyin_film_recap/cli.py').read_text()
@@ -117,13 +131,20 @@ def test_default_build_navigation_and_reproducibility(source, tmp_path, builder)
     directories = {row['target'] for row in first['directory_navigation'] if row['from'] == 'README.md'}
     assert directories == DIRECTORIES
     members = {row['path'] for row in first['files']}
-    assert {'README.md', 'AGENTS.md', 'LICENSES.md', 'docs/local-setup.md',
-            'workflows/raven-film-recap/douyin-film-recap/LICENSE',
-            'workflows/raven-film-recap/douyin-film-recap/pyproject.toml'} <= members
+    assert {
+        'README.md',
+        'AGENTS.md',
+        'LICENSES.md',
+        'docs/local-setup.md',
+        'workflows/raven-film-recap/douyin-film-recap/LICENSE',
+        'workflows/raven-film-recap/douyin-film-recap/pyproject.toml',
+    } <= members
 
 
 @pytest.mark.parametrize('builder', BUILDERS)
-@pytest.mark.parametrize('origin', ['README.md', 'docs/local-setup.md', 'skills/editing-skill-library/SKILL.md', 'manifest'])
+@pytest.mark.parametrize(
+    'origin', ['README.md', 'docs/local-setup.md', 'skills/editing-skill-library/SKILL.md', 'manifest']
+)
 def test_final_member_reference_scope(source, tmp_path, builder, origin):
     if origin == 'manifest':
         file = source / '.codex-plugin/plugin.json'
@@ -182,8 +203,16 @@ def test_restricted_markdown_rejects_unsupported_reference_forms():
 def test_historical_resource_declaration_is_not_rebound(source, tmp_path):
     historical = source / 'contracts/portable-resource-edges.current.json'
     original = historical.read_bytes()
-    result = run(sys.executable, source / 'scripts/build_portable_bundle.py', '--resources', historical,
-                 '--out', tmp_path / 'historical', cwd=tmp_path, check=False)
+    result = run(
+        sys.executable,
+        source / 'scripts/build_portable_bundle.py',
+        '--resources',
+        historical,
+        '--out',
+        tmp_path / 'historical',
+        cwd=tmp_path,
+        check=False,
+    )
     assert result.returncode != 0
     assert 'PACKAGE_TARGET_MISSING' in result.stderr or 'RESOURCE_TARGET_MISSING_OR_UNSAFE' in result.stderr
     assert historical.read_bytes() == original
@@ -216,10 +245,15 @@ def test_the_plugin_withholds_component_tools_it_cannot_run(source, tmp_path):
         '    g.call(s, "drilldown", "invoke", {"tool": "style_components", "arguments": {}})\n'
         'except g.ToolError as exc:\n'
         '    out["invoke"] = exc.code\n'
-        'print(json.dumps(out))\n')
+        'print(json.dumps(out))\n'
+    )
     result = json.loads(run(sys.executable, '-I', '-c', probe, cwd=output).stdout)
-    assert result == {'available': False, 'hidden': ['style_components'], 'described': ['style_search', 'style_card'],
-                      'invoke': 'TOOL_NOT_EXPOSED'}, result
+    assert result == {
+        'available': False,
+        'hidden': ['style_components'],
+        'described': ['style_search', 'style_card'],
+        'invoke': 'TOOL_NOT_EXPOSED',
+    }, result
 
 
 def test_portable_resource_is_explicit_and_plugin_fails_closed(source, tmp_path):
@@ -229,35 +263,73 @@ def test_portable_resource_is_explicit_and_plugin_fails_closed(source, tmp_path)
     with (source / 'README.md').open('a') as stream:
         stream.write('\n[view](docs/view.html)\n')
     for builder in BUILDERS:
-        result = run(sys.executable, source / 'scripts' / builder, '--out', tmp_path / builder,
-                     cwd=tmp_path, check=False)
+        result = run(
+            sys.executable, source / 'scripts' / builder, '--out', tmp_path / builder, cwd=tmp_path, check=False
+        )
         assert result.returncode != 0
         assert 'RESOURCE_DECLARATION_REQUIRED' in result.stderr
-    declaration = {'schema': 'portable-resource-edges/1', 'sources': [{
-        'path': 'docs/view.html', 'sha256': common.digest(source / 'docs/view.html'),
-        'edges': [{'reference': 'picture.bin', 'decision': 'bundle',
-                   'target': {'path': 'docs/picture.bin', 'sha256': common.digest(picture)}}]}]}
+    declaration = {
+        'schema': 'portable-resource-edges/1',
+        'sources': [
+            {
+                'path': 'docs/view.html',
+                'sha256': common.digest(source / 'docs/view.html'),
+                'edges': [
+                    {
+                        'reference': 'picture.bin',
+                        'decision': 'bundle',
+                        'target': {'path': 'docs/picture.bin', 'sha256': common.digest(picture)},
+                    }
+                ],
+            }
+        ],
+    }
     resource_file = tmp_path / 'resources.json'
     resource_file.write_text(json.dumps(declaration))
     output = tmp_path / 'declared'
-    run(sys.executable, source / 'scripts/build_portable_bundle.py', '--out', output,
-        '--resources', resource_file, cwd=tmp_path)
+    run(
+        sys.executable,
+        source / 'scripts/build_portable_bundle.py',
+        '--out',
+        output,
+        '--resources',
+        resource_file,
+        cwd=tmp_path,
+    )
     assert (output / 'docs/picture.bin').read_bytes() == picture.read_bytes()
-    assert json.loads(run(sys.executable, output / 'scripts/verify_library.py', 'structure',
-                          cwd=tmp_path).stdout)['status'] == 'PASSED'
+    assert (
+        json.loads(run(sys.executable, output / 'scripts/verify_library.py', 'structure', cwd=tmp_path).stdout)[
+            'status'
+        ]
+        == 'PASSED'
+    )
 
 
 def test_text_license_cannot_be_externalized(source, tmp_path):
     origin = source / 'workflows/raven-film-recap/douyin-film-recap/README.md'
     target = source / 'workflows/raven-film-recap/douyin-film-recap/LICENSE'
-    policy = {'schema': 'portable-distribution-policy/1', 'external_links': [{
-        'from': {'path': str(origin.relative_to(source)), 'sha256': common.digest(origin)},
-        'target': {'path': str(target.relative_to(source)), 'sha256': common.digest(target)},
-        'reason': 'test illegal text externalization'}]}
+    policy = {
+        'schema': 'portable-distribution-policy/1',
+        'external_links': [
+            {
+                'from': {'path': str(origin.relative_to(source)), 'sha256': common.digest(origin)},
+                'target': {'path': str(target.relative_to(source)), 'sha256': common.digest(target)},
+                'reason': 'test illegal text externalization',
+            }
+        ],
+    }
     policy_file = tmp_path / 'policy.json'
     policy_file.write_text(json.dumps(policy))
-    result = run(sys.executable, source / 'scripts/build_portable_bundle.py', '--out', tmp_path / 'bad',
-                 '--policy', policy_file, cwd=tmp_path, check=False)
+    result = run(
+        sys.executable,
+        source / 'scripts/build_portable_bundle.py',
+        '--out',
+        tmp_path / 'bad',
+        '--policy',
+        policy_file,
+        cwd=tmp_path,
+        check=False,
+    )
     assert result.returncode != 0
     assert 'TEXT_LINK_CANNOT_BE_EXTERNALIZED' in result.stderr
 
@@ -267,18 +339,35 @@ def test_explicit_external_binary_stays_outside_package(source, tmp_path):
     target.write_bytes(b'\x00external synthetic bytes')
     with origin.open('a') as stream:
         stream.write('\n[external](docs/external.bin)\n')
-    policy = {'schema': 'portable-distribution-policy/1', 'external_links': [{
-        'from': {'path': 'README.md', 'sha256': common.digest(origin)},
-        'target': {'path': 'docs/external.bin', 'sha256': common.digest(target)},
-        'reason': 'synthetic explicitly external fixture'}]}
+    policy = {
+        'schema': 'portable-distribution-policy/1',
+        'external_links': [
+            {
+                'from': {'path': 'README.md', 'sha256': common.digest(origin)},
+                'target': {'path': 'docs/external.bin', 'sha256': common.digest(target)},
+                'reason': 'synthetic explicitly external fixture',
+            }
+        ],
+    }
     policy_file = tmp_path / 'external-policy.json'
     policy_file.write_text(json.dumps(policy))
     output = tmp_path / 'external'
-    run(sys.executable, source / 'scripts/build_portable_bundle.py', '--out', output,
-        '--policy', policy_file, cwd=tmp_path)
+    run(
+        sys.executable,
+        source / 'scripts/build_portable_bundle.py',
+        '--out',
+        output,
+        '--policy',
+        policy_file,
+        cwd=tmp_path,
+    )
     assert not (output / 'docs/external.bin').exists()
-    assert json.loads(run(sys.executable, output / 'scripts/verify_library.py', 'structure',
-                          cwd=tmp_path).stdout)['status'] == 'PASSED'
+    assert (
+        json.loads(run(sys.executable, output / 'scripts/verify_library.py', 'structure', cwd=tmp_path).stdout)[
+            'status'
+        ]
+        == 'PASSED'
+    )
 
 
 @pytest.mark.parametrize('builder', BUILDERS)
@@ -326,45 +415,99 @@ def test_relocated_output_doctor_stdio_and_real_render(source, tmp_path, builder
     output.rename(relocated)
     # Remove the source fixture entirely. Any implicit fallback must now fail.
     shutil.rmtree(source)
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(('PYTHON', 'EDITING_')) and k not in {'DEEPSEEK_API_KEY'}}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(('PYTHON', 'EDITING_')) and k not in {'DEEPSEEK_API_KEY'}
+    }
     env['PYTHONDONTWRITEBYTECODE'] = '1'
     work_root = tmp_path / 'new work'
     work_root.mkdir()
     env['EDITING_SKILL_WORK_ROOT'] = str(work_root)
-    doctor = json.loads(run(sys.executable, '-I', relocated / 'scripts/install_doctor.py',
-                            '--root', relocated, '--ffmpeg', ffmpeg, '--ffprobe', ffprobe,
-                            cwd=tmp_path, env=env).stdout)
+    doctor = json.loads(
+        run(
+            sys.executable,
+            '-I',
+            relocated / 'scripts/install_doctor.py',
+            '--root',
+            relocated,
+            '--ffmpeg',
+            ffmpeg,
+            '--ffprobe',
+            ffprobe,
+            cwd=tmp_path,
+            env=env,
+        ).stdout
+    )
     assert doctor['status'] != 'BUNDLE_DIAGNOSTIC_IDENTITY_FAILED'
     assert Path(doctor['diagnostic_source']['path']).is_relative_to(relocated)
     media = tmp_path / 'red.mp4'
-    run(ffmpeg, '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x64:r=25:d=0.4',
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', media, cwd=tmp_path)
+    run(
+        ffmpeg,
+        '-nostdin',
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=red:s=64x64:r=25:d=0.4',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        media,
+        cwd=tmp_path,
+    )
     identity = hashlib.sha256(media.read_bytes()).hexdigest()
-    request = {'operation': 'timeline-render', 'plan': {'schema': 'execution-plan/1',
-               'fps': '25', 'width': 64, 'height': 64, 'fit': 'contain',
-               'sources': {'red': {'path': str(media), 'sha256': identity}},
-               'clips': [{'id': 'clip-1', 'source_id': 'red', 'start': 0, 'end': 0.4, 'gain_db': 0}]}}
+    request = {
+        'operation': 'timeline-render',
+        'plan': {
+            'schema': 'execution-plan/1',
+            'fps': '25',
+            'width': 64,
+            'height': 64,
+            'fit': 'contain',
+            'sources': {'red': {'path': str(media), 'sha256': identity}},
+            'clips': [{'id': 'clip-1', 'source_id': 'red', 'start': 0, 'end': 0.4, 'gain_db': 0}],
+        },
+    }
     messages = [
         {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26'}},
         {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
         {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'list_skills', 'arguments': {}}},
-        {'jsonrpc': '2.0', 'id': 4, 'method': 'tools/call', 'params': {'name': 'run_operation',
-         'arguments': {'request': request, 'work_dir': str(work_root / 'render'),
-                       'ffmpeg': ffmpeg, 'ffprobe': ffprobe}}},
+        {
+            'jsonrpc': '2.0',
+            'id': 4,
+            'method': 'tools/call',
+            'params': {
+                'name': 'run_operation',
+                'arguments': {
+                    'request': request,
+                    'work_dir': str(work_root / 'render'),
+                    'ffmpeg': ffmpeg,
+                    'ffprobe': ffprobe,
+                },
+            },
+        },
     ]
-    result = subprocess.run([sys.executable, '-I', str(relocated / 'scripts/mcp_server.py')],
-                            cwd=tmp_path, env=env, text=True,
-                            input=''.join(json.dumps(row) + '\n' for row in messages),
-                            capture_output=True, timeout=120)
+    result = subprocess.run(
+        [sys.executable, '-I', str(relocated / 'scripts/mcp_server.py')],
+        cwd=tmp_path,
+        env=env,
+        text=True,
+        input=''.join(json.dumps(row) + '\n' for row in messages),
+        capture_output=True,
+        timeout=120,
+    )
     assert result.returncode == 0, result.stderr
     responses = [json.loads(line) for line in result.stdout.splitlines()]
     assert responses[0]['result']['protocolVersion'] == '2025-03-26'
     assert len(responses[1]['result']['tools']) == 3
     listed = json.loads(responses[2]['result']['content'][0]['text'])['entries']
     assert len(listed) == 69
-    assert listed == [{k: row.get(k) for k in ('id', 'layer', 'entry', 'status')}
-                      for row in original_registry['entries']]
+    assert listed == [
+        {k: row.get(k) for k in ('id', 'layer', 'entry', 'status')} for row in original_registry['entries']
+    ]
     assert json.loads((relocated / 'registry/skills.json').read_text()) == original_registry
     assert not responses[3]['result'].get('isError'), responses[3]
     result = json.loads(responses[3]['result']['content'][0]['text'])
@@ -375,13 +518,39 @@ def test_relocated_output_doctor_stdio_and_real_render(source, tmp_path, builder
     assert receipt['runtime_sha256'] == common.digest(relocated / 'runtime/editing_runtime.py')
     for name, digest in receipt['runtime_files'].items():
         assert common.digest(relocated / 'runtime' / name) == digest
-    frame = subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-i',
-                            str(work_root / 'render/preview.mp4'), '-frames:v', '1',
-                            '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
-                           capture_output=True, check=True, timeout=30).stdout
+    frame = subprocess.run(
+        [
+            ffmpeg,
+            '-nostdin',
+            '-v',
+            'error',
+            '-i',
+            str(work_root / 'render/preview.mp4'),
+            '-frames:v',
+            '1',
+            '-f',
+            'rawvideo',
+            '-pix_fmt',
+            'rgb24',
+            'pipe:1',
+        ],
+        capture_output=True,
+        check=True,
+        timeout=30,
+    ).stdout
     assert len(frame) == 64 * 64 * 3
     assert frame[0] > 200 and frame[1] < 30 and frame[2] < 30
     # Tampering with the migrated package is caught by its own structure command.
     (relocated / 'docs/local-setup.md').unlink()
-    assert run(sys.executable, '-I', relocated / 'scripts/verify_library.py', 'structure',
-               cwd=tmp_path, env=env, check=False).returncode != 0
+    assert (
+        run(
+            sys.executable,
+            '-I',
+            relocated / 'scripts/verify_library.py',
+            'structure',
+            cwd=tmp_path,
+            env=env,
+            check=False,
+        ).returncode
+        != 0
+    )

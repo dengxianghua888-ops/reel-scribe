@@ -2,6 +2,8 @@
 
 2026 年 11 月 27 日 · 设计方案（未实现、未验收） · 收敛目标：剪辑 Agent · 2026 年 11 月 29 日二次评审：v2.1 修订见 [07](07-second-review.md)，执行计划见 [08](08-execution-plan.md)，2026 年 12 月 8 日整体复核与迭代计划见 [09](09-iteration-plan.md)
 
+> **2026 年 12 月 14 日更新：** 路由、编排、模型适配与验收部分已有加深版，见[路由与编排架构 v3](../architecture-v3/README.md)。v3 保留本方案的十条不变量、数据契约、工具组、冻结与四阶段路线；路由评测集改为构造标签加跨模型裁决，依赖真人的实验不在 v3 执行计划内。
+
 本方案在[多风格优化方案](../multi-style/README.md)（下称“多风格方案”，分支提交 `a815e5c`）的基础上做整体迭代。依据有三份：
 
 - 一次覆盖技能评测、工具粒度、多代理对照、视频剪辑 Agent、开源剪辑项目、AI 短剧生成和评测方法的深度调研，结论整理成[分享文章第二版](https://github.com/dengxianghua888-ops/agent-architecture-notes/blob/9e0f85aa32e496e06efeec42638ea39360cc7fa5/articles/agent-and-skill-orchestration.md)；

@@ -3,6 +3,7 @@
 Checks consume the bytes whose digest was checked. A final boundary recheck is
 not a filesystem/SQLite atomic transaction or protection against A-B-A writes.
 """
+
 import errno
 import hashlib
 import json
@@ -31,9 +32,11 @@ def json_bytes(payload):
             require(key not in result, 'DRAMA_DUPLICATE_JSON_KEY: ' + key)
             result[key] = value
         return result
+
     try:
-        return json.loads(payload, object_pairs_hook=unique,
-                          parse_constant=lambda value: require(False, 'DRAMA_NONFINITE_JSON'))
+        return json.loads(
+            payload, object_pairs_hook=unique, parse_constant=lambda value: require(False, 'DRAMA_NONFINITE_JSON')
+        )
     except (UnicodeError, ValueError) as exc:
         raise DramaBindingError('DRAMA_JSON_INVALID: ' + str(exc)) from exc
 
@@ -42,22 +45,26 @@ def checked_bytes(path, identity):
     path = Path(path)
     require(path.is_file() and not path.is_symlink(), 'DRAMA_FILE_REQUIRED: ' + str(path))
     require(isinstance(identity, dict), 'DRAMA_IDENTITY_REQUIRED')
-    require(isinstance(identity.get('sha256'), str) and
-            re.fullmatch('[a-f0-9]{64}', identity['sha256']), 'DRAMA_SHA256_REQUIRED')
-    require(type(identity.get('size_bytes')) is int and identity['size_bytes'] >= 0,
-            'DRAMA_SIZE_REQUIRED')
+    require(
+        isinstance(identity.get('sha256'), str) and re.fullmatch('[a-f0-9]{64}', identity['sha256']),
+        'DRAMA_SHA256_REQUIRED',
+    )
+    require(type(identity.get('size_bytes')) is int and identity['size_bytes'] >= 0, 'DRAMA_SIZE_REQUIRED')
     data = path.read_bytes()
-    require(len(data) == identity['size_bytes'] and digest(data) == identity['sha256'],
-            'DRAMA_IDENTITY_CHANGED: ' + str(path))
+    require(
+        len(data) == identity['size_bytes'] and digest(data) == identity['sha256'],
+        'DRAMA_IDENTITY_CHANGED: ' + str(path),
+    )
     return data
 
 
 def member_path(root, name):
-    require(isinstance(name, str) and bool(name) and '\\' not in name,
-            'DRAMA_MEMBER_PATH_INVALID')
+    require(isinstance(name, str) and bool(name) and '\\' not in name, 'DRAMA_MEMBER_PATH_INVALID')
     relative = PurePosixPath(name)
-    require(not relative.is_absolute() and '..' not in relative.parts and
-            str(relative) == name, 'DRAMA_MEMBER_PATH_INVALID: ' + name)
+    require(
+        not relative.is_absolute() and '..' not in relative.parts and str(relative) == name,
+        'DRAMA_MEMBER_PATH_INVALID: ' + name,
+    )
     path = root.joinpath(*relative.parts)
     require(root.resolve() in path.resolve().parents, 'DRAMA_MEMBER_ESCAPES_PACKAGE')
     cursor = root
@@ -70,17 +77,21 @@ def member_path(root, name):
 def verify_package(manifest_path, identity=None):
     """Verify manifest, members, content rules and declared local media identities."""
     from drama_domain import validate_content
+
     path = Path(manifest_path).absolute()
     require(path.is_file() and not path.is_symlink(), 'DRAMA_MANIFEST_REQUIRED')
     raw = path.read_bytes() if identity is None else checked_bytes(path, identity)
     manifest = json_bytes(raw)
-    require(isinstance(manifest, dict) and manifest.get('schema') == 'drama-package/0.1',
-            'DRAMA_PACKAGE_SCHEMA_UNSUPPORTED')
+    require(
+        isinstance(manifest, dict) and manifest.get('schema') == 'drama-package/0.1', 'DRAMA_PACKAGE_SCHEMA_UNSUPPORTED'
+    )
     for key in ('package_id', 'package_revision', 'content_path'):
         require(isinstance(manifest.get(key), str) and manifest[key], 'DRAMA_PACKAGE_FIELD: ' + key)
-    require(manifest.get('work_binding') == {'authority_kind': 'unbound_design',
-            'work_id': None, 'revision_id': None, 'adoption_receipt': None},
-            'DRAMA_PACKAGE_IS_NOT_ADOPTION_AUTHORITY')
+    require(
+        manifest.get('work_binding')
+        == {'authority_kind': 'unbound_design', 'work_id': None, 'revision_id': None, 'adoption_receipt': None},
+        'DRAMA_PACKAGE_IS_NOT_ADOPTION_AUTHORITY',
+    )
     members = manifest.get('members')
     require(isinstance(members, list) and members, 'DRAMA_PACKAGE_MEMBERS_REQUIRED')
     records = [{'path': str(path), 'sha256': digest(raw), 'size_bytes': len(raw)}]
@@ -100,56 +111,69 @@ def verify_package(manifest_path, identity=None):
     require(content.get('work_binding') == manifest['work_binding'], 'DRAMA_CONTENT_BINDING_MISMATCH')
     content_root = member_path(path.parent, manifest['content_path']).parent
     documents = [('style_ref.path', content.get('style_ref', {}).get('path'))]
-    documents += [('document_views.' + key, content.get('document_views', {}).get(key))
-                  for key in ('screenplay', 'style_assets', 'shot_state')]
+    documents += [
+        ('document_views.' + key, content.get('document_views', {}).get(key))
+        for key in ('screenplay', 'style_assets', 'shot_state')
+    ]
     for field, relative in documents:
         require(isinstance(relative, str) and relative, 'DRAMA_DOCUMENT_REFERENCE_REQUIRED: ' + field)
         target = member_path(content_root, relative)
         name = target.relative_to(path.parent).as_posix()
         require(name in payloads, 'DRAMA_DOCUMENT_NOT_IN_MANIFEST: ' + field)
-    bindings = [(asset.get('asset_id', '?'), asset.get('actual_binding'))
-                for asset in content.get('assets', [])]
-    bindings += [(shot.get('shot_id', '?'), shot.get('actual_binding'))
-                 for shot in content.get('shots', [])]
+    bindings = [(asset.get('asset_id', '?'), asset.get('actual_binding')) for asset in content.get('assets', [])]
+    bindings += [(shot.get('shot_id', '?'), shot.get('actual_binding')) for shot in content.get('shots', [])]
     for table in ('background', 'propositions', 'events'):
         for row in content.get(table, []):
             basis = row.get('basis') or {}
             bindings.append((table + '.basis', basis.get('actual_binding')))
     for snapshot in content.get('snapshots', []):
         for knowledge in snapshot.get('knowledge', []):
-            bindings.append((snapshot['snapshot_id'] + '.observation_evidence',
-                             knowledge.get('observation_evidence')))
+            bindings.append((snapshot['snapshot_id'] + '.observation_evidence', knowledge.get('observation_evidence')))
     for owner, binding in bindings:
         if binding is None:
             continue
-        require(isinstance(binding, dict) and isinstance(binding.get('path'), str),
-                'DRAMA_LOCAL_MEDIA_BINDING_REQUIRED: ' + owner)
+        require(
+            isinstance(binding, dict) and isinstance(binding.get('path'), str),
+            'DRAMA_LOCAL_MEDIA_BINDING_REQUIRED: ' + owner,
+        )
         media_path = Path(binding['path'])
         if not media_path.is_absolute():
             media_path = member_path(content_root, binding['path'])
             require(media_path.relative_to(path.parent).as_posix() in payloads, 'DRAMA_MEDIA_NOT_IN_MANIFEST')
         checked_bytes(media_path, binding)
-        records.append({'path': str(media_path), 'sha256': binding['sha256'],
-                        'size_bytes': binding['size_bytes']})
-    return {'schema': 'drama-package-verification/0.1', 'status': 'PASS',
-            'manifest': records[0], 'package_id': manifest['package_id'],
-            'package_revision': manifest['package_revision'], 'content_schema': content['schema'],
-            'domain_validation': report, 'checked_files': records,
-            'media_review': 'NOT_RUN', 'semantic_review': 'NOT_RUN', 'host_adoption': 'NOT_RUN',
-            'content': content, 'package': manifest}
+        records.append({'path': str(media_path), 'sha256': binding['sha256'], 'size_bytes': binding['size_bytes']})
+    return {
+        'schema': 'drama-package-verification/0.1',
+        'status': 'PASS',
+        'manifest': records[0],
+        'package_id': manifest['package_id'],
+        'package_revision': manifest['package_revision'],
+        'content_schema': content['schema'],
+        'domain_validation': report,
+        'checked_files': records,
+        'media_review': 'NOT_RUN',
+        'semantic_review': 'NOT_RUN',
+        'host_adoption': 'NOT_RUN',
+        'content': content,
+        'package': manifest,
+    }
 
 
 def verify_reference(reference, *, expected_base=None, require_base=False):
     fields = {'schema', 'package_id', 'package_revision', 'manifest', 'content_schema', 'base_work_version'}
     require(isinstance(reference, dict) and set(reference) == fields, 'DRAMA_REF_FIELDS_INVALID')
     require(reference['schema'] == 'drama-domain-ref/0.1', 'DRAMA_REF_SCHEMA_UNSUPPORTED')
-    require(isinstance(reference['base_work_version'], str) and reference['base_work_version'],
-            'DRAMA_BASE_WORK_VERSION_REQUIRED')
+    require(
+        isinstance(reference['base_work_version'], str) and reference['base_work_version'],
+        'DRAMA_BASE_WORK_VERSION_REQUIRED',
+    )
     if require_base:
         require(reference['base_work_version'] == expected_base, 'DRAMA_BASE_WORK_VERSION_CONFLICT')
     identity = reference['manifest']
-    require(isinstance(identity, dict) and isinstance(identity.get('path'), str) and
-            Path(identity['path']).is_absolute(), 'DRAMA_ABSOLUTE_MANIFEST_REQUIRED')
+    require(
+        isinstance(identity, dict) and isinstance(identity.get('path'), str) and Path(identity['path']).is_absolute(),
+        'DRAMA_ABSOLUTE_MANIFEST_REQUIRED',
+    )
     report = verify_package(identity['path'], identity)
     for key in ('package_id', 'package_revision', 'content_schema'):
         require(reference[key] == report[key], 'DRAMA_REF_IDENTITY_MISMATCH: ' + key)
@@ -169,6 +193,7 @@ def public_report(report):
 def prepare_attachment(manifest_path, store, base_version):
     """Prepare only. The returned note must still use timeline-revise + Work CAS."""
     from work_ops import connect, load
+
     store = Path(store)
     require(store.is_absolute() and store.is_file(), 'DRAMA_EXISTING_WORK_STORE_REQUIRED')
     db = connect(store)
@@ -196,19 +221,29 @@ def prepare_attachment(manifest_path, store, base_version):
             try:
                 temp.rename(target)
             except OSError as exc:
-                if exc.errno not in (errno.EEXIST,errno.ENOTEMPTY):
+                if exc.errno not in (errno.EEXIST, errno.ENOTEMPTY):
                     raise
                 # Another preparation may have won. Never trust the error alone;
                 # verify its exact manifest and member bytes below.
     installed = verify_package(target_manifest, report['manifest'])
-    reference = {'schema': 'drama-domain-ref/0.1',
-                 'package_id': report['package_id'], 'package_revision': report['package_revision'],
-                 'manifest': {**report['manifest'], 'path': str(target_manifest)},
-                 'content_schema': report['content_schema'], 'base_work_version': base_version}
+    reference = {
+        'schema': 'drama-domain-ref/0.1',
+        'package_id': report['package_id'],
+        'package_revision': report['package_revision'],
+        'manifest': {**report['manifest'], 'path': str(target_manifest)},
+        'content_schema': report['content_schema'],
+        'base_work_version': base_version,
+    }
     # PREPARED is explicitly not an adopted scene, host change, or media proof.
-    return {'status': 'PREPARED', 'work_id': state['work_id'], 'base_version': base_version,
-            'note_key': 'drama_domain_ref', 'reference': reference,
-            'validation': public_report(installed), 'host_adoption': 'NOT_RUN'}
+    return {
+        'status': 'PREPARED',
+        'work_id': state['work_id'],
+        'base_version': base_version,
+        'note_key': 'drama_domain_ref',
+        'reference': reference,
+        'validation': public_report(installed),
+        'host_adoption': 'NOT_RUN',
+    }
 
 
 def validate_work_attachment(document, *, previous=None, expected_base=None):

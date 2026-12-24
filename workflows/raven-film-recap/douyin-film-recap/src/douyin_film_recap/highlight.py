@@ -188,14 +188,11 @@ def _scene_score(item: SceneAnalysisItem, key: str, fallback: float = 0.0) -> fl
     return fallback
 
 
-def _events_for_span(
-    story: StoryBundle, source_id: str, start: float, end: float
-) -> list[Any]:
+def _events_for_span(story: StoryBundle, source_id: str, start: float, end: float) -> list[Any]:
     events = []
     for event in story.story_graph.events:
         if any(
-            span.source_id == source_id
-            and overlap_seconds(start, end, span.start, span.end) > 0
+            span.source_id == source_id and overlap_seconds(start, end, span.start, span.end) > 0
             for span in event.source_spans
         ):
             events.append(event)
@@ -215,7 +212,11 @@ def _candidate_from_hint(
     end = hint.end_hint if hint.end_hint is not None else unit.end
     # Tolerate providers that accidentally return offsets relative to the unit.
     unit_duration = unit.end - unit.start
-    if hint.start_hint is not None and float(start) < unit.start and 0 <= float(start) <= unit_duration:
+    if (
+        hint.start_hint is not None
+        and float(start) < unit.start
+        and 0 <= float(start) <= unit_duration
+    ):
         start = unit.start + float(start)
     if hint.end_hint is not None and float(end) <= unit_duration and float(end) < unit.start:
         end = unit.start + float(end)
@@ -280,9 +281,7 @@ def _candidate_from_hint(
         boundary=BoundaryQuality(
             entry_safe=entry_safe or not requires_sentence_boundary,
             exit_safe=exit_safe or not requires_sentence_boundary,
-            sentence_complete=(entry_safe and exit_safe)
-            if requires_sentence_boundary
-            else True,
+            sentence_complete=(entry_safe and exit_safe) if requires_sentence_boundary else True,
             action_complete="action" not in types,
             entry_anchor=snapped_start if entry_safe else None,
             exit_anchor=snapped_end if exit_safe else None,
@@ -341,9 +340,7 @@ def _fallback_hints(item: SceneAnalysisItem, unit: Any) -> list[Any]:
 
 
 def _compute_final_score(candidate: HighlightCandidate, weights: dict[str, float]) -> float:
-    positive = sum(
-        weights.get(key, 0.0) * float(getattr(candidate.scores, key)) for key in weights
-    )
+    positive = sum(weights.get(key, 0.0) * float(getattr(candidate.scores, key)) for key in weights)
     penalty = (
         candidate.risks.spoiler * 0.06
         + candidate.risks.context_dependency * 0.08
@@ -447,10 +444,10 @@ def _deduplicate(candidates: list[HighlightCandidate]) -> list[HighlightCandidat
         for existing in kept:
             if existing.source_id != candidate.source_id:
                 continue
-            overlap = overlap_seconds(
-                existing.start, existing.end, candidate.start, candidate.end
+            overlap = overlap_seconds(existing.start, existing.end, candidate.start, candidate.end)
+            denominator = max(
+                0.001, min(existing.end - existing.start, candidate.end - candidate.start)
             )
-            denominator = max(0.001, min(existing.end - existing.start, candidate.end - candidate.start))
             if overlap / denominator >= 0.65:
                 duplicate = existing
                 break
@@ -479,7 +476,10 @@ def _select_diverse(
             continue
         next_size = len(selected) + 1
         primary_type = candidate.types[0]
-        if next_size > 4 and (type_counts[primary_type] + 1) / next_size > config.highlight.max_same_type_ratio:
+        if (
+            next_size > 4
+            and (type_counts[primary_type] + 1) / next_size > config.highlight.max_same_type_ratio
+        ):
             candidate.rejection_reason = "同类型候选过多，执行多样性约束"
             continue
         dominant_character = candidate.characters[0] if candidate.characters else None
@@ -538,7 +538,7 @@ def build_highlights(
         candidate.final_score = _compute_final_score(candidate, weights)
     candidates.sort(key=lambda value: value.final_score, reverse=True)
     complete_ledger = list(candidates)
-    for excluded in candidates[config.highlight.candidate_pool_size:]:
+    for excluded in candidates[config.highlight.candidate_pool_size :]:
         excluded.rejection_reason = "candidate_pool_budget_exhausted"
     candidates = candidates[: config.highlight.candidate_pool_size]
     rerank_pool = candidates[: config.highlight.rerank_top_k]

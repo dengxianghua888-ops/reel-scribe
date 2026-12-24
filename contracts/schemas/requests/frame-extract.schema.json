@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:frame-extract",
+  "title": "frame-extract request",
+  "description": "Request for the frame-extract runtime operation, defined by contracts/operation-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "frame-extract"
+    },
+    "source": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "times": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "number",
+        "minimum": 0
+      }
+    }
+  },
+  "required": [
+    "operation",
+    "source",
+    "times"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

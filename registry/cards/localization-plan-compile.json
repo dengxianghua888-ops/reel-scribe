@@ -1,0 +1,29 @@
+{
+ "schema": "capability-card/1",
+ "id": "localization-plan-compile",
+ "card_version": "0.1.0",
+ "summary": "把已定译文、字幕窗口和配音音频编译为字幕与音轨计划并核对覆盖",
+ "use_when": [
+  "按这份译文生成英文字幕计划",
+  "把配音音频和译文对齐成音轨计划",
+  "检查译文字幕有没有漏句",
+  "核对配音时长有没有超出字幕窗口"
+ ],
+ "not_when": [
+  {
+   "pattern": "翻译或做本地化版本",
+   "go_to": "raven-localization",
+   "why": "需要语言判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_subtitles"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

@@ -79,9 +79,7 @@ def prepare(source, destination, *, fps, max_padding_ms, acknowledge_padding=Fal
         data = path.read_bytes()
         with wave.open(io.BytesIO(data)) as audio:
             require(
-                audio.getcomptype() == "NONE"
-                and audio.getsampwidth() == 2
-                and audio.getnchannels() in (1, 2),
+                audio.getcomptype() == "NONE" and audio.getsampwidth() == 2 and audio.getnchannels() in (1, 2),
                 "PCM_S16LE_ONLY",
             )
             count, rate, channels = (
@@ -93,8 +91,7 @@ def prepare(source, destination, *, fps, max_padding_ms, acknowledge_padding=Fal
             pcm = audio.readframes(count)
             require(len(pcm) == count * channels * 2, "TRUNCATED_PCM")
         require(
-            abs(Fraction(str(segment["audio_duration_sec"])) - Fraction(count, rate))
-            < Fraction(1, 10**8),
+            abs(Fraction(str(segment["audio_duration_sec"])) - Fraction(count, rate)) < Fraction(1, 10**8),
             "DECLARED_AUDIO_DURATION_MISMATCH",
         )
         voices.append((index, path, data, pcm, count, rate, channels))
@@ -108,10 +105,7 @@ def prepare(source, destination, *, fps, max_padding_ms, acknowledge_padding=Fal
             target = padded_count(count, rate, grid, max_padding_ms)
             duration = Fraction(target, rate)
             budget = sum(
-                (
-                    Fraction(str(v["end"])) - Fraction(str(v["start"]))
-                    for v in segment["visuals"]
-                ),
+                (Fraction(str(v["end"])) - Fraction(str(v["start"])) for v in segment["visuals"]),
                 Fraction(0),
             )
             require(budget >= duration, "INSUFFICIENT_VISUAL_BUDGET")
@@ -130,9 +124,7 @@ def prepare(source, destination, *, fps, max_padding_ms, acknowledge_padding=Fal
                     "rate": rate,
                     "channels": channels,
                     "added_silence_sec": str(duration - Fraction(count, rate)),
-                    "additional_source_picture_sec": str(
-                        duration - Fraction(count, rate)
-                    ),
+                    "additional_source_picture_sec": str(duration - Fraction(count, rate)),
                 }
             )
             segment["audio_duration_sec"] = float(duration)
@@ -143,17 +135,13 @@ def prepare(source, destination, *, fps, max_padding_ms, acknowledge_padding=Fal
             )
         else:
             duration = sum(
-                (
-                    Fraction(str(v["end"])) - Fraction(str(v["start"]))
-                    for v in segment["visuals"]
-                ),
+                (Fraction(str(v["end"])) - Fraction(str(v["start"])) for v in segment["visuals"]),
                 Fraction(0),
             )
             require((duration * fps).denominator == 1, "UNALIGNED_ORIGINAL_DURATION")
         cursor += duration
     require(
-        source.read_bytes() == raw
-        and all(p.read_bytes() == data for _, p, data, *_ in voices),
+        source.read_bytes() == raw and all(p.read_bytes() == data for _, p, data, *_ in voices),
         "INPUT_CHANGED",
     )
     destination.mkdir(parents=True, exist_ok=False)
@@ -170,9 +158,7 @@ def prepare(source, destination, *, fps, max_padding_ms, acknowledge_padding=Fal
         with wave.open(str(out)) as w:
             actual = w.readframes(w.getnframes())
             require(
-                w.getnframes() == target
-                and actual[: len(pcm)] == pcm
-                and not any(actual[len(pcm) :]),
+                w.getnframes() == target and actual[: len(pcm)] == pcm and not any(actual[len(pcm) :]),
                 "PCM_PREFIX_VERIFICATION_FAILED",
             )
         change["padded_sha256"] = hashlib.sha256(out.read_bytes()).hexdigest()
@@ -185,9 +171,7 @@ def prepare(source, destination, *, fps, max_padding_ms, acknowledge_padding=Fal
         "grid_denominator": grid,
         "changes": changes,
         "max_padding_ms_per_segment": max_padding_ms,
-        "total_added_silence_sec": str(
-            sum((Fraction(c["added_silence_sec"]) for c in changes), Fraction(0))
-        ),
+        "total_added_silence_sec": str(sum((Fraction(c["added_silence_sec"]) for c in changes), Fraction(0))),
         "adopted": False,
         "qc_status": "NOT_RUN",
         "plan_revalidation_required": True,
@@ -197,12 +181,8 @@ def prepare(source, destination, *, fps, max_padding_ms, acknowledge_padding=Fal
     }
     candidate["narration_grid_candidate"] = receipt
     (destination / "source-storyboard.json").write_bytes(raw)
-    (destination / "candidate-storyboard.json").write_text(
-        json.dumps(candidate, ensure_ascii=False, indent=2)
-    )
-    (destination / "receipt.json").write_text(
-        json.dumps(receipt, ensure_ascii=False, indent=2)
-    )
+    (destination / "candidate-storyboard.json").write_text(json.dumps(candidate, ensure_ascii=False, indent=2))
+    (destination / "receipt.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2))
     return receipt
 
 

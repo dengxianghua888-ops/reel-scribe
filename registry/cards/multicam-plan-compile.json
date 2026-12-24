@@ -1,0 +1,34 @@
+{
+ "schema": "capability-card/1",
+ "id": "multicam-plan-compile",
+ "card_version": "0.1.0",
+ "summary": "把同步母版、保留区间和机位切点编译成作品文档并检查覆盖",
+ "use_when": [
+  "按这些切点生成多机位时间线",
+  "把已选的机位切换编成作品",
+  "按同步结果和切点表出多机位工程",
+  "检查机位切点有没有超出素材范围"
+ ],
+ "not_when": [
+  {
+   "pattern": "决定什么时候切哪个机位",
+   "go_to": "raven-interview-multicam",
+   "why": "需要导演判断"
+  },
+  {
+   "pattern": "还没测同步",
+   "go_to": "sync-offset-measure",
+   "why": "先测偏移"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "multicam"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

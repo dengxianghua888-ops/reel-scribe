@@ -1,0 +1,154 @@
+{
+  "schema": "request-examples/1",
+  "operation": "sync-offset-measure",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "follower": {
+          "path": "/work/angles0/silent.mkv",
+          "sha256": "0bf8ed19ea817f0660822397bcc8ec22c36fb0a6fae7600e2de9d1bfb653fdc7"
+        },
+        "max_spread_seconds": 0.002,
+        "method": "audio-correlation",
+        "min_peak_margin": 0.1,
+        "min_score": 0.9,
+        "min_span_seconds": 5,
+        "operation": "sync-offset-measure",
+        "peak_exclusion_seconds": 0.01,
+        "reference": {
+          "path": "/work/angles0/reference.mkv",
+          "sha256": "72dc48d84525e8fdfbec2b365f9a2862aa69f571b0cab51b48647b5254bd85fa"
+        },
+        "sample_rate": 8000,
+        "windows": [
+          {
+            "duration": 2,
+            "follower_start": 1,
+            "reference_end": 5.5,
+            "reference_start": 1.5
+          },
+          {
+            "duration": 2,
+            "follower_start": 4,
+            "reference_end": 8.5,
+            "reference_start": 4.5
+          },
+          {
+            "duration": 2,
+            "follower_start": 7,
+            "reference_end": 11.5,
+            "reference_start": 7.5
+          }
+        ]
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "correlation_feature": "log-rms-envelope",
+        "envelope_hop_ms": 10,
+        "envelope_window_ms": 20,
+        "follower": {
+          "path": "/work/angles0/follower.mkv",
+          "sha256": "85f1279fbf05f576e365273c1eecd8d9b7b55115075618b8947f00d90c0c2e7b"
+        },
+        "max_spread_seconds": 0.03,
+        "method": "audio-correlation",
+        "min_peak_margin": 0.0,
+        "min_score": 0.9,
+        "min_span_seconds": 5,
+        "operation": "sync-offset-measure",
+        "peak_exclusion_seconds": 0.01,
+        "reference": {
+          "path": "/work/angles0/reference.mkv",
+          "sha256": "72dc48d84525e8fdfbec2b365f9a2862aa69f571b0cab51b48647b5254bd85fa"
+        },
+        "sample_rate": 8000,
+        "windows": [
+          {
+            "duration": 2,
+            "follower_start": 1,
+            "reference_end": 5.5,
+            "reference_start": 1.5
+          },
+          {
+            "duration": 2,
+            "follower_start": 4,
+            "reference_end": 8.5,
+            "reference_start": 4.5
+          },
+          {
+            "duration": 2,
+            "follower_start": 7,
+            "reference_end": 11.5,
+            "reference_start": 7.5
+          }
+        ]
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "clock_evidence": {
+          "path": "/work/angles0/clock-evidence.json",
+          "sha256": "81f0e85d73df2e528653e0a9514425a1d2e8bfd7dd2fb130b96e83cf2fe5a0ce"
+        },
+        "clock_id": "timecode-1",
+        "coverage_session": [
+          1.5,
+          11.5
+        ],
+        "follower": {
+          "path": "/work/angles0/follower.mkv",
+          "sha256": "85f1279fbf05f576e365273c1eecd8d9b7b55115075618b8947f00d90c0c2e7b"
+        },
+        "follower_origin_seconds": 1.5,
+        "method": "declared-clock",
+        "operation": "sync-offset-measure",
+        "reference": {
+          "path": "/work/angles0/reference.mkv",
+          "sha256": "72dc48d84525e8fdfbec2b365f9a2862aa69f571b0cab51b48647b5254bd85fa"
+        },
+        "reference_origin_seconds": 0,
+        "uncertainty_seconds": 0.001
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "follower": {
+          "path": "/work/angles0/follower.mkv",
+          "sha256": "85f1279fbf05f576e365273c1eecd8d9b7b55115075618b8947f00d90c0c2e7b"
+        },
+        "marker_evidence": {
+          "path": "/work/angles0/marker-evidence.json",
+          "sha256": "e45a0ae015b5144e28475727804b80a4e5edd0b9e5e2b1d612e196ff6fb34a50"
+        },
+        "markers": [
+          {
+            "follower_time": 1.0,
+            "reference_time": 2.5
+          },
+          {
+            "follower_time": 3.0,
+            "reference_time": 4.5
+          },
+          {
+            "follower_time": 7.0,
+            "reference_time": 8.5
+          }
+        ],
+        "max_spread_seconds": 0.002,
+        "method": "declared-markers",
+        "min_span_seconds": 5,
+        "operation": "sync-offset-measure",
+        "reference": {
+          "path": "/work/angles0/reference.mkv",
+          "sha256": "72dc48d84525e8fdfbec2b365f9a2862aa69f571b0cab51b48647b5254bd85fa"
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

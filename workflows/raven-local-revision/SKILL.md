@@ -31,7 +31,7 @@ description: 根据自然语言反馈局部修改或续编已有作品，解释�
 
 形成当前工具可执行的候选和精确修改范围；选择本库本地 Work 时形成 WorkDocument 并调用 [timeline-revise](../../atomic/timeline-revise/SKILL.md)。审读 revision-diff：哪些内容变了、哪些位置变了、哪些字幕/音轨随锚点移动。缺必要支持的效果要明确登记，不用风格元数据冒充画面已改变。
 
-用户要求先看候选时，以**最新作品加本轮拟采用修改后的完整候选状态**制作预览，正式作品头不提交。使用当前编辑器时走其隔离候选/临时预览能力，逐层核对原主轨、配乐/音轨、已有视觉叠层和字幕都仍在；局部只改开头也不能把后段层状态丢掉。选择本库本地 Work 时先由 timeline-revise 形成完整 work-candidate/1，再以 work-render 的 preview_candidate 分支对当前 store/expected_version 做只读基线核验，按主轨→混音→叠层→字幕→技术检查渲染；预览不调用 work-version commit、restore 或正式交付指针写入。预览失败或并发手改后保留当前头，旧预览只作历史，采用时重新核最新头与受限范围。已要求执行的明确修改可用当前编辑器的受限写入或本地 work-version commit；无需新增批准环节。
+用户要求先看候选时，以**最新作品加本轮拟采用修改后的完整候选状态**制作预览，正式作品头不提交。使用当前编辑器时走其隔离候选/临时预览能力，逐层核对原主轨、配乐/音轨、已有视觉叠层和字幕都仍在；局部只改开头也不能把后段层状态丢掉。选择本库本地 Work 时先由 timeline-revise 形成完整 work-candidate/1，再以 work-render 的 preview_candidate 分支对当前 store/expected_version 做只读基线核验，按主轨→混音→叠层→字幕→技术检查渲染；预览不调用 work-version commit、restore 或正式交付指针写入。长片只改了几处时，可以先用 `preview_range` 只渲染改动的那几段和新的剪接点，看过再做完整候选；它不能代替完整候选做验收或采用。预览失败或并发手改后保留当前头，旧预览只作历史，采用时重新核最新头与受限范围。已要求执行的明确修改可用当前编辑器的受限写入或本地 work-version commit；无需新增批准环节。
 
 提交冲突时重新读当前版本，比较新人工编辑与本次意图。无冲突部分重新生成候选；有实质冲突时保留人工编辑并指出矛盾，不能只替换 expected_version。提交后用当前工具导出并读回绑定版本；选择本库本地 Work 时可用 [work-render](../../atomic/work-render/SKILL.md)。若渲染期间作品已变，旧输出保留为历史，继续处理当前版本所需交付。
 

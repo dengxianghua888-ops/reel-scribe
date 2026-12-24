@@ -1,0 +1,83 @@
+{
+  "schema": "request-examples/1",
+  "operation": "tutorial-plan-compile",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "expected_revision": "0960f29e1e23060d33d2a455cc2d3db4db1d6c531e0fa88e6f55b0ca5b125b6f",
+        "operation": "tutorial-plan-compile",
+        "plan": {
+          "clips": [
+            {
+              "end": 1,
+              "gain_db": 0,
+              "id": "full",
+              "source_id": "s",
+              "start": 0
+            }
+          ],
+          "fit": "contain",
+          "fps": "25",
+          "height": 64,
+          "schema": "execution-plan/1",
+          "sources": {
+            "s": {
+              "path": "/work/test_prepared_tutorial_runs_re0/source.bin",
+              "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+            }
+          },
+          "width": 64
+        },
+        "result_cues": [
+          {
+            "end": 1,
+            "id": "result",
+            "start": 0.6,
+            "step_id": "step",
+            "text": "declared result"
+          }
+        ],
+        "steps": [
+          {
+            "action": {
+              "clip_id": "full",
+              "end": 0.6,
+              "evidence": {
+                "path": "/work/test_prepared_tutorial_runs_re0/source.bin",
+                "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+              },
+              "min_visible_seconds": 0.1,
+              "start": 0.2
+            },
+            "before": {
+              "clip_id": "full",
+              "end": 0.2,
+              "evidence": {
+                "path": "/work/test_prepared_tutorial_runs_re0/source.bin",
+                "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+              },
+              "min_visible_seconds": 0.1,
+              "start": 0
+            },
+            "context_id": "capture",
+            "id": "step",
+            "label": "declared states only",
+            "requires": [],
+            "result": {
+              "clip_id": "full",
+              "end": 1,
+              "evidence": {
+                "path": "/work/test_prepared_tutorial_runs_re0/source.bin",
+                "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+              },
+              "min_visible_seconds": 0.1,
+              "start": 0.6
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

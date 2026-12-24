@@ -5,6 +5,7 @@ Design-stage helper only: it checks structure, pack inheritance rules and
 pairwise style-vector similarity. It does not render, route or judge quality.
 Requires `jsonschema` (not a runtime dependency of the library).
 """
+
 import json
 import math
 import sys
@@ -90,19 +91,32 @@ def main():
             base_caps = set(base.get("capability_requirements", {}).get("required", []))
             own_caps = set(pack.get("capability_requirements", {}).get("required", []))
             if own_caps - base_caps:
-                errors.append(f"{pack['id']}: skin pack adds required capabilities {sorted(own_caps - base_caps)}; use cost_tier=mechanism")
+                errors.append(
+                    f"{pack['id']}: skin pack adds required capabilities {sorted(own_caps - base_caps)}; use cost_tier=mechanism"
+                )
 
     skins = [p for p in packs.values() if p.get("cost_tier") == "skin" and "vector" in p]
     report = {}
     for i, a in enumerate(skins):
-        for b in skins[i + 1:]:
+        for b in skins[i + 1 :]:
             sim = round(similarity(a, b), 3)
             report[f"{a['id']}~{b['id']}"] = sim
             if a.get("extends") == b.get("extends") and sim >= 0.85:
                 errors.append(f"{a['id']} and {b['id']}: style vectors too similar ({sim}) for sibling skins")
 
-    print(json.dumps({"status": "FAILED" if errors else "PASSED", "examples": len(list((HERE / "examples").glob("*.json"))),
-                      "packs": sorted(packs), "skin_similarity": report, "errors": errors}, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "status": "FAILED" if errors else "PASSED",
+                "examples": len(list((HERE / "examples").glob("*.json"))),
+                "packs": sorted(packs),
+                "skin_similarity": report,
+                "errors": errors,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 1 if errors else 0
 
 

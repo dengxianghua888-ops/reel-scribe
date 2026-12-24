@@ -1,0 +1,24 @@
+{
+  "schema": "request-examples/1",
+  "operation": "media-qc",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "expected": {
+          "audio_required": true,
+          "duration": 4.0,
+          "duration_tolerance": 0.1,
+          "height": 36,
+          "width": 64
+        },
+        "operation": "media-qc",
+        "source": {
+          "path": "/work/gates0/base/render/timeline/preview.mp4",
+          "sha256": "7676f74049fd7d51c6aa2913f098df056c56a499548f158f7ad44a10274f1119"
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

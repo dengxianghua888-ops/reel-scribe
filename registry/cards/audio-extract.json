@@ -1,0 +1,36 @@
+{
+ "schema": "capability-card/1",
+ "id": "audio-extract",
+ "card_version": "0.1.0",
+ "summary": "按指定时间范围、采样率和声道把音频提取成 WAV，供转写或后续音频处理",
+ "use_when": [
+  "把这段视频的音频单独导出来",
+  "提取 0 到 30 秒的音频，16k 单声道",
+  "把人声抽成 wav 给转写用",
+  "导出这条素材的原声",
+  "只保留声音另存为音频"
+ ],
+ "not_when": [
+  {
+   "pattern": "把音频混进视频或摆放配乐",
+   "go_to": "audio-mix",
+   "why": "混入而非提取"
+  },
+  {
+   "pattern": "把语音转成文字",
+   "go_to": "speech-transcribe-local",
+   "why": "识别而非提取"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_audio"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

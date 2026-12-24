@@ -17,6 +17,8 @@ build/
 !docs/assets/readme/en/showcase.mp4
 *.wav
 *.mp3
+.coverage
+.coverage.*
 
 # Optional HTML renderer install (tools/html-render: npm ci --ignore-scripts)
 tools/html-render/node_modules/

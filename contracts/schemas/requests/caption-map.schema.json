@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:caption-map",
+  "title": "caption-map request",
+  "description": "Request for the caption-map runtime operation, defined by contracts/operation-contract.md. Checks field names, required fields and JSON types of nested objects. The runtime alone checks: cue ids are unique, source ids exist in the plan, partial cues follow boundary_policy.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "caption-map"
+    },
+    "plan": {
+      "$ref": "#/$defs/execution_plan"
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "style_override": {
+            "$ref": "#/$defs/style_override"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "start",
+          "end",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "boundary_policy": {
+      "enum": [
+        "reject-partial",
+        "clip"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "plan",
+    "cues",
+    "boundary_policy"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "execution_plan": {
+      "type": "object",
+      "description": "execution-plan/1; source media, clip ranges and frame coverage are checked by the runtime.",
+      "properties": {
+        "schema": {
+          "const": "execution-plan/1"
+        },
+        "fps": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "description": "Rational frame rate such as \"25\" or \"30000/1001\"; 1 to 120."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 8192,
+          "multipleOf": 2
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 8192,
+          "multipleOf": 2
+        },
+        "fit": {
+          "enum": [
+            "contain",
+            "cover"
+          ]
+        },
+        "sources": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/file_ref"
+          }
+        },
+        "clips": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/plan_clip"
+          }
+        },
+        "allow_source_reuse": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema",
+        "fps",
+        "width",
+        "height",
+        "fit",
+        "sources",
+        "clips"
+      ],
+      "additionalProperties": false
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "plan_clip": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "gain_db": {
+          "type": "number"
+        },
+        "mute": {
+          "type": "boolean"
+        },
+        "speed": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "Rational playback speed."
+        }
+      },
+      "required": [
+        "id",
+        "source_id",
+        "start",
+        "end",
+        "gain_db"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    },
+    "style_override": {
+      "type": "object",
+      "description": "Local caption style override; checked against the frame by the runtime."
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+ "schema": "capability-card/1",
+ "id": "frame-extract",
+ "card_version": "0.1.0",
+ "summary": "按明确时间点从视频抽取 PNG 画面，作为观察证据",
+ "use_when": [
+  "截一下 01:20 那一帧",
+  "在第 5、10、15 秒各抽一帧",
+  "把 00:30 的画面导出成图片",
+  "每隔 10 秒截一张图"
+ ],
+ "not_when": [
+  {
+   "pattern": "找精彩瞬间或最佳镜头",
+   "go_to": "raven-event-highlights",
+   "why": "需要判断"
+  },
+  {
+   "pattern": "把单张图片做成视频",
+   "go_to": "still-image-render",
+   "why": "方向相反"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

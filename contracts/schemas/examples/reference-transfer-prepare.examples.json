@@ -1,0 +1,324 @@
+{
+  "schema": "request-examples/1",
+  "operation": "reference-transfer-prepare",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "expected_version": "2fa8453cd6db3eb1e5ea32f47d16466e702bae7c46d3bc38ca8a13ea79c038a0",
+        "items": [
+          {
+            "axis": "narrative",
+            "decision": "omit",
+            "id": "narrative",
+            "mechanism": "result-first",
+            "observation": {
+              "status": "unobserved"
+            },
+            "parameters": {},
+            "reason": "Not observed; do not infer causality."
+          }
+        ],
+        "operation": "reference-transfer-prepare",
+        "reference": {
+          "path": "/work/test_unobserved_narrative_omis0/source.bin",
+          "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+        },
+        "scene": "speech",
+        "store": "/work/test_unobserved_narrative_omis0/caption.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "composition": "result-first-then-caption",
+        "expected_version": "d9ca005c34412e958161cce64734a2de97edefba29561c0af01fbe49412f85df",
+        "final_scope": {
+          "audio_ids": [],
+          "caption_ids": [
+            "peek-label",
+            "peek-return-label"
+          ],
+          "caption_style": true,
+          "clip_ids": [
+            "peek"
+          ],
+          "freeze_duration": false,
+          "freeze_positions": [],
+          "note_keys": [
+            "result_preview"
+          ],
+          "output_fields": [
+            "allow_source_reuse"
+          ],
+          "source_ids": [],
+          "style_keys": [
+            "*"
+          ]
+        },
+        "operation": "reference-transfer-prepare",
+        "scene": "software",
+        "selected_caption_variant_id": "14",
+        "stages": [
+          {
+            "items": [
+              {
+                "axis": "narrative",
+                "decision": "adapt",
+                "id": "order",
+                "mechanism": "result-first",
+                "observation": {
+                  "description": "Synthetic two-window declaration",
+                  "end": 1,
+                  "evidence": {
+                    "path": "/work/test_compiles_in_order_without0/source.bin",
+                    "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                  },
+                  "method": "visual-review",
+                  "sequence": [
+                    {
+                      "description": "Synthetic declared sequence, not real observation",
+                      "end": 0.2,
+                      "evidence": {
+                        "path": "/work/test_compiles_in_order_without0/source.bin",
+                        "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                      },
+                      "role": "result-preview",
+                      "start": 0
+                    },
+                    {
+                      "description": "Synthetic declared sequence, not real observation",
+                      "end": 0.8,
+                      "evidence": {
+                        "path": "/work/test_compiles_in_order_without0/source.bin",
+                        "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                      },
+                      "role": "process",
+                      "start": 0.3
+                    }
+                  ],
+                  "start": 0,
+                  "status": "observed",
+                  "unknowns": [
+                    "No listening or semantic certification"
+                  ]
+                },
+                "parameters": {
+                  "mechanism_card": {
+                    "path": "/repo/styles/reference/consequence-first.md",
+                    "sha256": "f0113143fe127279fdf3733db7dddf3a7dff998240c1b53128234fa2ed6c7502"
+                  },
+                  "preview": {
+                    "end": 1,
+                    "id": "peek",
+                    "label": "后段画面预览 · 非当前操作已成功",
+                    "return_label": "回到原流程",
+                    "return_label_seconds": 0.2,
+                    "start": 0.6,
+                    "step_id": "step"
+                  },
+                  "scope": {
+                    "audio_ids": [],
+                    "caption_ids": [
+                      "peek-label",
+                      "peek-return-label"
+                    ],
+                    "caption_style": false,
+                    "clip_ids": [
+                      "peek"
+                    ],
+                    "freeze_duration": false,
+                    "freeze_positions": [],
+                    "note_keys": [
+                      "result_preview"
+                    ],
+                    "output_fields": [
+                      "allow_source_reuse"
+                    ],
+                    "source_ids": [],
+                    "style_keys": []
+                  },
+                  "shift_clip_ids": [
+                    "full"
+                  ],
+                  "tutorial": {
+                    "result_cues": [
+                      {
+                        "end": 1,
+                        "id": "result",
+                        "start": 0.6,
+                        "step_id": "step",
+                        "text": "declared result"
+                      }
+                    ],
+                    "steps": [
+                      {
+                        "action": {
+                          "clip_id": "full",
+                          "end": 0.6,
+                          "evidence": {
+                            "path": "/work/test_compiles_in_order_without0/source.bin",
+                            "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                          },
+                          "min_visible_seconds": 0.1,
+                          "start": 0.2
+                        },
+                        "before": {
+                          "clip_id": "full",
+                          "end": 0.2,
+                          "evidence": {
+                            "path": "/work/test_compiles_in_order_without0/source.bin",
+                            "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                          },
+                          "min_visible_seconds": 0.1,
+                          "start": 0
+                        },
+                        "context_id": "capture",
+                        "id": "step",
+                        "label": "declared states only",
+                        "requires": [],
+                        "result": {
+                          "clip_id": "full",
+                          "end": 1,
+                          "evidence": {
+                            "path": "/work/test_compiles_in_order_without0/source.bin",
+                            "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                          },
+                          "min_visible_seconds": 0.1,
+                          "start": 0.6
+                        }
+                      }
+                    ]
+                  }
+                },
+                "reason": "Explicit target preview, not target causality"
+              }
+            ],
+            "reference": {
+              "path": "/work/test_compiles_in_order_without0/source.bin",
+              "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+            }
+          },
+          {
+            "items": [
+              {
+                "axis": "audiovisual",
+                "decision": "adapt",
+                "id": "caption",
+                "mechanism": "caption-presentation",
+                "observation": {
+                  "description": "DO NOT COPY THIS REFERENCE TEXT",
+                  "end": 1,
+                  "evidence": {
+                    "path": "/work/test_compiles_in_order_without0/second-reference.bin",
+                    "sha256": "ed5f0d4b72cc46fc6f90febcdfb8346bed9b20371e27407313a945c8c3d31fec"
+                  },
+                  "method": "visual-review",
+                  "start": 0,
+                  "status": "observed"
+                },
+                "parameters": {
+                  "variants": [
+                    {
+                      "capabilities": [
+                        "caption-style"
+                      ],
+                      "expected_recipe_sha256": "1ad8b4e81d520b4d1cb1c1d93a6884772e73f88d6d2a7ae27e14017921acae48",
+                      "id": "12",
+                      "recipe": {
+                        "id": "12",
+                        "parameters": {
+                          "caption_style": {
+                            "font_size": 12
+                          }
+                        },
+                        "schema": "style-recipe/1",
+                        "style": {
+                          "card": {
+                            "path": "/repo/styles/software/readable-deliberate.md",
+                            "sha256": "c6913f938d82ba2b70f7c2d2f4372eab7f8f575c38ec96cec11e2a4d07533ec8"
+                          },
+                          "family": "software",
+                          "style_id": "readable-deliberate",
+                          "version": "0.1.0"
+                        },
+                        "version": "1"
+                      },
+                      "scope": {
+                        "audio_ids": [],
+                        "caption_ids": [],
+                        "caption_style": true,
+                        "clip_ids": [],
+                        "freeze_duration": true,
+                        "freeze_positions": [
+                          "peek",
+                          "full"
+                        ],
+                        "note_keys": [],
+                        "output_fields": [],
+                        "source_ids": [],
+                        "style_keys": [
+                          "*"
+                        ]
+                      }
+                    },
+                    {
+                      "capabilities": [
+                        "caption-style"
+                      ],
+                      "expected_recipe_sha256": "3bb4434a6dbd7a4e2d9f373237b4248c81b4089aaefa0d93c368c1ccb1a1d88d",
+                      "id": "14",
+                      "recipe": {
+                        "id": "14",
+                        "parameters": {
+                          "caption_style": {
+                            "font_size": 14
+                          }
+                        },
+                        "schema": "style-recipe/1",
+                        "style": {
+                          "card": {
+                            "path": "/repo/styles/software/readable-deliberate.md",
+                            "sha256": "c6913f938d82ba2b70f7c2d2f4372eab7f8f575c38ec96cec11e2a4d07533ec8"
+                          },
+                          "family": "software",
+                          "style_id": "readable-deliberate",
+                          "version": "0.1.0"
+                        },
+                        "version": "1"
+                      },
+                      "scope": {
+                        "audio_ids": [],
+                        "caption_ids": [],
+                        "caption_style": true,
+                        "clip_ids": [],
+                        "freeze_duration": true,
+                        "freeze_positions": [
+                          "peek",
+                          "full"
+                        ],
+                        "note_keys": [],
+                        "output_fields": [],
+                        "source_ids": [],
+                        "style_keys": [
+                          "*"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "reason": "Synthetic explicit presentation only"
+              }
+            ],
+            "reference": {
+              "path": "/work/test_compiles_in_order_without0/second-reference.bin",
+              "sha256": "ed5f0d4b72cc46fc6f90febcdfb8346bed9b20371e27407313a945c8c3d31fec"
+            }
+          }
+        ],
+        "store": "/work/test_compiles_in_order_without0/work.sqlite"
+      }
+    }
+  ],
+  "invalid": []
+}

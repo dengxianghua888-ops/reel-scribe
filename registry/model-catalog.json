@@ -1,0 +1,2455 @@
+{
+ "schema": "model-catalog/1",
+ "as_of": "2026-12-14",
+ "verification_levels": [
+  "api-listed",
+  "official-doc",
+  "official-snippet",
+  "secondary",
+  "unverified"
+ ],
+ "trusted_for_matrix": [
+  "api-listed",
+  "official-doc",
+  "official-snippet"
+ ],
+ "lifecycles": [
+  "current",
+  "active",
+  "preview",
+  "limited",
+  "alias",
+  "deprecated",
+  "retired"
+ ],
+ "notes": "开放目录：新增或回溯模型只改本文件。核实等级与来源见 docs/architecture-v3/07-model-catalog-and-keys.md；拿到密钥后用 scripts/discover_models.py 自动核实。不得在本文件写入任何密钥值。",
+ "providers": [
+  {
+   "id": "anthropic",
+   "name": "Anthropic",
+   "protocols": [
+    "anthropic-messages"
+   ],
+   "base_urls": {
+    "global": "https://api.anthropic.com"
+   },
+   "credential_env": "ANTHROPIC_API_KEY",
+   "list_models_path": "/v1/models",
+   "network_secret_supported": false,
+   "extra_headers": {
+    "anthropic-version": "2023-06-01"
+   },
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "unverified",
+   "notes": "云端会话中 Anthropic 密钥只能放环境变量，不能存为按主机注入的 Network secret；anthropic-version 头的取值待核实"
+  },
+  {
+   "id": "openai",
+   "name": "OpenAI",
+   "protocols": [
+    "openai-chat",
+    "openai-responses"
+   ],
+   "base_urls": {
+    "global": "https://api.openai.com/v1"
+   },
+   "credential_env": "OPENAI_API_KEY",
+   "list_models_path": "/models",
+   "network_secret_supported": true,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "unverified",
+   "notes": ""
+  },
+  {
+   "id": "deepseek",
+   "name": "DeepSeek",
+   "protocols": [
+    "openai-chat",
+    "anthropic-messages"
+   ],
+   "base_urls": {
+    "global": "https://api.deepseek.com",
+    "strict-beta": "https://api.deepseek.com/beta"
+   },
+   "credential_env": "DEEPSEEK_API_KEY",
+   "list_models_path": "/models",
+   "network_secret_supported": true,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "unverified",
+   "notes": "global 地址与本库 runtime/model_text_generic.py 的默认端点一致；严格模式只在 Beta 地址"
+  },
+  {
+   "id": "dashscope",
+   "name": "阿里云百炼（千问）",
+   "protocols": [
+    "openai-chat"
+   ],
+   "base_urls": {
+    "intl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "cn": "https://dashscope.aliyuncs.com/compatible-mode/v1"
+   },
+   "credential_env": "DASHSCOPE_API_KEY",
+   "list_models_path": "/models",
+   "network_secret_supported": true,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "unverified",
+   "notes": "混合思考模型用 enable_thinking"
+  },
+  {
+   "id": "google",
+   "name": "Google Gemini",
+   "protocols": [
+    "openai-chat"
+   ],
+   "base_urls": {
+    "global": "https://generativelanguage.googleapis.com/v1beta/openai"
+   },
+   "credential_env": "GEMINI_API_KEY",
+   "list_models_path": "/models",
+   "network_secret_supported": true,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "unverified",
+   "notes": "OpenAI 兼容端点"
+  },
+  {
+   "id": "moonshot",
+   "name": "月之暗面 Kimi",
+   "protocols": [
+    "openai-chat"
+   ],
+   "base_urls": {
+    "intl": "https://api.moonshot.ai/v1",
+    "cn": "https://api.moonshot.cn/v1"
+   },
+   "credential_env": "MOONSHOT_API_KEY",
+   "list_models_path": "/models",
+   "network_secret_supported": true,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "unverified",
+   "notes": ""
+  },
+  {
+   "id": "zai",
+   "name": "智谱 GLM",
+   "protocols": [
+    "openai-chat"
+   ],
+   "base_urls": {
+    "intl": "https://api.z.ai/api/paas/v4",
+    "cn": "https://open.bigmodel.cn/api/paas/v4"
+   },
+   "credential_env": "ZAI_API_KEY",
+   "list_models_path": "/models",
+   "network_secret_supported": true,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "unverified",
+   "notes": ""
+  },
+  {
+   "id": "minimax",
+   "name": "MiniMax",
+   "protocols": [
+    "openai-chat"
+   ],
+   "base_urls": {
+    "intl": "https://api.minimax.io/v1",
+    "cn": "https://api.minimaxi.com/v1"
+   },
+   "credential_env": "MINIMAX_API_KEY",
+   "list_models_path": "/models",
+   "network_secret_supported": true,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "unverified",
+   "notes": ""
+  },
+  {
+   "id": "volcengine",
+   "name": "火山引擎方舟（豆包）",
+   "protocols": [
+    "openai-chat"
+   ],
+   "base_urls": {
+    "cn": "https://ark.cn-beijing.volces.com/api/v3"
+   },
+   "credential_env": "ARK_API_KEY",
+   "list_models_path": "/models",
+   "network_secret_supported": true,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": false,
+    "audio": false,
+    "media_file": false
+   },
+   "verification": "secondary",
+   "notes": "模型 ID 可能需要带日期的端点名"
+  },
+  {
+   "id": "local",
+   "name": "本地 OpenAI 兼容服务（vLLM、SGLang、llama.cpp、Ollama）",
+   "protocols": [
+    "openai-chat"
+   ],
+   "base_urls": {
+    "local": "http://127.0.0.1:8000/v1"
+   },
+   "credential_env": null,
+   "list_models_path": "/models",
+   "network_secret_supported": false,
+   "extra_headers": {},
+   "data_policy": {
+    "utterance": true,
+    "transcript": true,
+    "frames": true,
+    "audio": true,
+    "media_file": true
+   },
+   "verification": "unverified",
+   "notes": "地址由部署者配置"
+  }
+ ],
+ "models": [
+  {
+   "id": "anthropic/claude-fable-5-2",
+   "provider": "anthropic",
+   "api_model": "claude-fable-5-2",
+   "family": "fable",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-opus-5-5",
+   "provider": "anthropic",
+   "api_model": "claude-opus-5-5",
+   "family": "opus",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-sonnet-5-5",
+   "provider": "anthropic",
+   "api_model": "claude-sonnet-5-5",
+   "family": "sonnet",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-haiku-5-5",
+   "provider": "anthropic",
+   "api_model": "claude-haiku-5-5",
+   "family": "haiku",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-fable-5-1",
+   "provider": "anthropic",
+   "api_model": "claude-fable-5-1",
+   "family": "fable",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-fable-5",
+   "provider": "anthropic",
+   "api_model": "claude-fable-5",
+   "family": "fable",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-opus-5",
+   "provider": "anthropic",
+   "api_model": "claude-opus-5",
+   "family": "opus",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-sonnet-5",
+   "provider": "anthropic",
+   "api_model": "claude-sonnet-5",
+   "family": "sonnet",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-opus-4-8",
+   "provider": "anthropic",
+   "api_model": "claude-opus-4-8",
+   "family": "opus",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-opus-4-7",
+   "provider": "anthropic",
+   "api_model": "claude-opus-4-7",
+   "family": "opus",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-opus-4-6",
+   "provider": "anthropic",
+   "api_model": "claude-opus-4-6",
+   "family": "opus",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-sonnet-4-6",
+   "provider": "anthropic",
+   "api_model": "claude-sonnet-4-6",
+   "family": "sonnet",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "effort 参数的请求字段写法待核实，适配层暂不翻译"
+  },
+  {
+   "id": "anthropic/claude-mythos-5-2",
+   "provider": "anthropic",
+   "api_model": "claude-mythos-5-2",
+   "family": "mythos",
+   "lifecycle": "limited",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "adaptive-effort",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": false,
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": "仅限特定计划，默认不选用"
+  },
+  {
+   "id": "anthropic/claude-haiku-4-5-20251001",
+   "provider": "anthropic",
+   "api_model": "claude-haiku-4-5-20251001",
+   "family": "haiku",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 200000,
+   "max_output_tokens": 64000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "anthropic/claude-opus-4-5-20251101",
+   "provider": "anthropic",
+   "api_model": "claude-opus-4-5-20251101",
+   "family": "opus",
+   "lifecycle": "deprecated",
+   "retire_after": "2027-01-22",
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": "anthropic/claude-opus-5-5",
+   "context_tokens": 200000,
+   "max_output_tokens": 64000,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "anthropic/claude-sonnet-4-5-20250929",
+   "provider": "anthropic",
+   "api_model": "claude-sonnet-4-5-20250929",
+   "family": "sonnet",
+   "lifecycle": "retired",
+   "retire_after": null,
+   "retired_on": "2026-11-30",
+   "alias_of": null,
+   "replaced_by": "anthropic/claude-sonnet-5-5",
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-doc",
+   "sources": [
+    "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-6.3-astra",
+   "provider": "openai",
+   "api_model": "gpt-6.3-astra",
+   "family": "astra",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/models/all",
+    "https://developers.openai.com/api/docs/guides/model-selection"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-6.2-sol",
+   "provider": "openai",
+   "api_model": "gpt-6.2-sol",
+   "family": "sol",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/models/all",
+    "https://developers.openai.com/api/docs/guides/model-selection"
+   ],
+   "notes": "官方推荐 gpt-6.2-sol 为多数工作流的起点"
+  },
+  {
+   "id": "openai/gpt-6.1-terra",
+   "provider": "openai",
+   "api_model": "gpt-6.1-terra",
+   "family": "terra",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/models/all",
+    "https://developers.openai.com/api/docs/deprecations"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-6-luna",
+   "provider": "openai",
+   "api_model": "gpt-6-luna",
+   "family": "luna",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/models/all",
+    "https://developers.openai.com/api/docs/deprecations",
+    "https://openai.com/index/introducing-gpt-6-sol-and-luna/"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-6.2-astra",
+   "provider": "openai",
+   "api_model": "gpt-6.2-astra",
+   "family": "astra",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/models/all"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-6-astra",
+   "provider": "openai",
+   "api_model": "gpt-6-astra",
+   "family": "astra",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://openai.com/index/gpt-6-astra/"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-6-sol",
+   "provider": "openai",
+   "api_model": "gpt-6-sol",
+   "family": "sol",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://openai.com/index/introducing-gpt-6-sol-and-luna/"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-5",
+   "provider": "openai",
+   "api_model": "gpt-5",
+   "family": null,
+   "lifecycle": "retired",
+   "retire_after": null,
+   "retired_on": "2026-12-11",
+   "alias_of": null,
+   "replaced_by": "openai/gpt-6.2-sol",
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/deprecations"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-5-mini",
+   "provider": "openai",
+   "api_model": "gpt-5-mini",
+   "family": null,
+   "lifecycle": "retired",
+   "retire_after": null,
+   "retired_on": "2026-12-11",
+   "alias_of": null,
+   "replaced_by": "openai/gpt-6.1-terra",
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/deprecations"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/gpt-5-nano",
+   "provider": "openai",
+   "api_model": "gpt-5-nano",
+   "family": null,
+   "lifecycle": "retired",
+   "retire_after": null,
+   "retired_on": "2026-12-11",
+   "alias_of": null,
+   "replaced_by": "openai/gpt-6-luna",
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/deprecations"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "openai/o3",
+   "provider": "openai",
+   "api_model": "o3",
+   "family": null,
+   "lifecycle": "retired",
+   "retire_after": null,
+   "retired_on": "2026-12-11",
+   "alias_of": null,
+   "replaced_by": "openai/gpt-6.2-sol",
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "reasoning-effort",
+    "param": "reasoning_effort",
+    "levels": {
+     "low": "low",
+     "medium": "medium",
+     "high": "high"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T1",
+   "verification": "official-snippet",
+   "sources": [
+    "https://developers.openai.com/api/docs/deprecations"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "deepseek/deepseek-v4-pro",
+   "provider": "deepseek",
+   "api_model": "deepseek-v4-pro",
+   "family": "v4",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1048576,
+   "max_output_tokens": 393216,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "effort-levels",
+    "param": "reasoning_effort",
+    "levels": {
+     "off": "none",
+     "low": "low",
+     "medium": "high",
+     "high": "high",
+     "max": "max"
+    }
+   },
+   "sampling_supported": "ignored-in-thinking",
+   "tool_calling": "native",
+   "strict_schema": "beta",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "api-listed",
+   "sources": [
+    "https://api-docs.deepseek.com/updates/",
+    "https://api-docs.deepseek.com/guides/thinking_mode/"
+   ],
+   "notes": "V4-Pro 正式版；思考默认开启，默认强度 high。2026-12-23 实测：强制工具调用可与思考同用，强度 none 关闭思考",
+   "api_listed_on": "2026-12-23"
+  },
+  {
+   "id": "deepseek/deepseek-flash",
+   "provider": "deepseek",
+   "api_model": "deepseek-flash",
+   "family": "v4.1-flash",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1048576,
+   "max_output_tokens": 393216,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "effort-levels",
+    "param": "reasoning_effort",
+    "levels": {
+     "off": "none",
+     "low": "low",
+     "medium": "high",
+     "high": "high",
+     "max": "max"
+    }
+   },
+   "sampling_supported": "partial",
+   "tool_calling": "native",
+   "strict_schema": "beta",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "api-listed",
+   "sources": [
+    "https://api-docs.deepseek.com/updates/",
+    "https://api-docs.deepseek.com/guides/thinking_mode/"
+   ],
+   "notes": "V4.1 Flash；模型列表接口写明支持图片输入。2026-12-23 实测：强制工具调用可与思考同用，强度 none 关闭思考",
+   "api_listed_on": "2026-12-23"
+  },
+  {
+   "id": "deepseek/deepseek-v4-flash",
+   "provider": "deepseek",
+   "api_model": "deepseek-v4-flash",
+   "family": null,
+   "lifecycle": "alias",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": "deepseek/deepseek-flash",
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "effort-levels",
+    "param": "reasoning_effort",
+    "levels": {
+     "off": "none",
+     "low": "low",
+     "medium": "high",
+     "high": "high",
+     "max": "max"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "beta",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://api-docs.deepseek.com/updates/"
+   ],
+   "notes": "兼容名，路由到 V4.1 Flash"
+  },
+  {
+   "id": "deepseek/deepseek-v4-flash-vision-exp",
+   "provider": "deepseek",
+   "api_model": "deepseek-v4-flash-vision-exp",
+   "family": null,
+   "lifecycle": "alias",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": "deepseek/deepseek-flash",
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "effort-levels",
+    "param": "reasoning_effort",
+    "levels": {
+     "off": "none",
+     "low": "low",
+     "medium": "high",
+     "high": "high",
+     "max": "max"
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "beta",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://api-docs.deepseek.com/updates/"
+   ],
+   "notes": "兼容名，路由到 V4.1 Flash"
+  },
+  {
+   "id": "deepseek/deepseek-chat",
+   "provider": "deepseek",
+   "api_model": "deepseek-chat",
+   "family": null,
+   "lifecycle": "retired",
+   "retire_after": null,
+   "retired_on": "2026-07-24",
+   "alias_of": null,
+   "replaced_by": "deepseek/deepseek-flash",
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://api-docs.deepseek.com/updates/",
+    "https://api-docs.deepseek.com/guides/thinking_mode/"
+   ],
+   "notes": "官方宣布 2026-07-24 下线，之后是否仍可调用未核实"
+  },
+  {
+   "id": "deepseek/deepseek-reasoner",
+   "provider": "deepseek",
+   "api_model": "deepseek-reasoner",
+   "family": null,
+   "lifecycle": "retired",
+   "retire_after": null,
+   "retired_on": "2026-07-24",
+   "alias_of": null,
+   "replaced_by": "deepseek/deepseek-flash",
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://api-docs.deepseek.com/updates/",
+    "https://api-docs.deepseek.com/guides/thinking_mode/"
+   ],
+   "notes": "官方宣布 2026-07-24 下线，之后是否仍可调用未核实"
+  },
+  {
+   "id": "dashscope/qwen4-max",
+   "provider": "dashscope",
+   "api_model": "qwen4-max",
+   "family": "qwen4",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "toggle",
+    "param": "enable_thinking",
+    "levels": {
+     "low": false,
+     "medium": true,
+     "high": true
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "yes",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://www.alibabacloud.com/help/en/model-studio/text-generation-model/",
+    "https://www.alibabagroup.com/en-US/document-2060139246777270272"
+   ],
+   "notes": "官方文档列为效果最佳选项；发布日期各来源不一"
+  },
+  {
+   "id": "dashscope/qwen3.8-max",
+   "provider": "dashscope",
+   "api_model": "qwen3.8-max",
+   "family": "qwen3.8",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "toggle",
+    "param": "enable_thinking",
+    "levels": {
+     "low": false,
+     "medium": true,
+     "high": true
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/newly-released-models"
+   ],
+   "notes": "别名会切换到最新快照"
+  },
+  {
+   "id": "dashscope/qwen3.8-max-2026-09-02",
+   "provider": "dashscope",
+   "api_model": "qwen3.8-max-2026-09-02",
+   "family": "qwen3.8",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "toggle",
+    "param": "enable_thinking",
+    "levels": {
+     "low": false,
+     "medium": true,
+     "high": true
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/newly-released-models"
+   ],
+   "notes": "固定快照，回溯比较用"
+  },
+  {
+   "id": "dashscope/qwen3.8-flash",
+   "provider": "dashscope",
+   "api_model": "qwen3.8-flash",
+   "family": "qwen3.8",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "toggle",
+    "param": "enable_thinking",
+    "levels": {
+     "low": false,
+     "medium": true,
+     "high": true
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/newly-released-models"
+   ],
+   "notes": "同时兼容 OpenAI 与 Anthropic 协议"
+  },
+  {
+   "id": "dashscope/qwen3.5-plus",
+   "provider": "dashscope",
+   "api_model": "qwen3.5-plus",
+   "family": "qwen3.5",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "toggle",
+    "param": "enable_thinking",
+    "levels": {
+     "low": false,
+     "medium": true,
+     "high": true
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://www.alibabacloud.com/help/en/model-studio/deep-thinking"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "dashscope/qwen-plus",
+   "provider": "dashscope",
+   "api_model": "qwen-plus",
+   "family": "qwen-legacy",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "toggle",
+    "param": "enable_thinking",
+    "levels": {
+     "low": false,
+     "medium": true,
+     "high": true
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://www.alibabacloud.com/help/en/model-studio/text-generation-model/",
+    "https://www.alibabacloud.com/help/en/model-studio/deep-thinking"
+   ],
+   "notes": "混合思考，默认不开启"
+  },
+  {
+   "id": "dashscope/qwen-flash",
+   "provider": "dashscope",
+   "api_model": "qwen-flash",
+   "family": "qwen-legacy",
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": 1000000,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "toggle",
+    "param": "enable_thinking",
+    "levels": {
+     "low": false,
+     "medium": true,
+     "high": true
+    }
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://www.alibabacloud.com/help/en/model-studio/text-generation-model/",
+    "https://www.alibabacloud.com/help/en/model-studio/deep-thinking"
+   ],
+   "notes": "混合思考，默认不开启"
+  },
+  {
+   "id": "google/gemini-3.8-flash",
+   "provider": "google",
+   "api_model": "gemini-3.8-flash",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image",
+    "audio",
+    "video"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://ai.google.dev/gemini-api/docs/models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "google/gemini-3.1-pro-preview",
+   "provider": "google",
+   "api_model": "gemini-3.1-pro-preview",
+   "family": null,
+   "lifecycle": "preview",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image",
+    "audio",
+    "video"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://ai.google.dev/gemini-api/docs/models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "google/gemini-3.5-flash-lite",
+   "provider": "google",
+   "api_model": "gemini-3.5-flash-lite",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image",
+    "audio",
+    "video"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://ai.google.dev/gemini-api/docs/models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "google/gemini-3.7-flash",
+   "provider": "google",
+   "api_model": "gemini-3.7-flash",
+   "family": null,
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image",
+    "audio",
+    "video"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://ai.google.dev/gemini-api/docs/models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "google/gemini-3.6-flash",
+   "provider": "google",
+   "api_model": "gemini-3.6-flash",
+   "family": null,
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image",
+    "audio",
+    "video"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://ai.google.dev/gemini-api/docs/models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "google/gemini-3.5-flash",
+   "provider": "google",
+   "api_model": "gemini-3.5-flash",
+   "family": null,
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image",
+    "audio",
+    "video"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://ai.google.dev/gemini-api/docs/models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "google/gemini-3.1-flash-lite",
+   "provider": "google",
+   "api_model": "gemini-3.1-flash-lite",
+   "family": null,
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image",
+    "audio",
+    "video"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://ai.google.dev/gemini-api/docs/models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "google/gemini-3-pro-preview",
+   "provider": "google",
+   "api_model": "gemini-3-pro-preview",
+   "family": null,
+   "lifecycle": "retired",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": "google/gemini-3.1-pro-preview",
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://ai.google.dev/gemini-api/docs/models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "minimax/MiniMax-M3",
+   "provider": "minimax",
+   "api_model": "MiniMax-M3",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://platform.minimax.io/docs/api-reference/models/openai/list-models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "minimax/MiniMax-M3.1-Flash",
+   "provider": "minimax",
+   "api_model": "MiniMax-M3.1-Flash",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://platform.minimax.io/docs/api-reference/models/openai/list-models"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "moonshot/kimi-k3",
+   "provider": "moonshot",
+   "api_model": "kimi-k3",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "secondary",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Moonshot_AI"
+   ],
+   "notes": "Kimi K3；API 模型 ID 待用模型列表接口核实"
+  },
+  {
+   "id": "zai/glm-5.2",
+   "provider": "zai",
+   "api_model": "glm-5.2",
+   "family": null,
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "secondary",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Z.ai"
+   ],
+   "notes": "另有 GLM-5.3、5.4 的报道，ID 待核实"
+  },
+  {
+   "id": "volcengine/doubao-seed-2-0-pro",
+   "provider": "volcengine",
+   "api_model": "doubao-seed-2-0-pro",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "secondary",
+   "sources": [
+    "https://www.llmreference.com/model-family/doubao-seed-2.0"
+   ],
+   "notes": "部分来源使用带日期的端点名，如 doubao-seed-2-0-pro-260215"
+  },
+  {
+   "id": "volcengine/doubao-seed-2-0-lite",
+   "provider": "volcengine",
+   "api_model": "doubao-seed-2-0-lite",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "secondary",
+   "sources": [
+    "https://www.llmreference.com/model-family/doubao-seed-2.0"
+   ],
+   "notes": "部分来源使用带日期的端点名，如 doubao-seed-2-0-pro-260215"
+  },
+  {
+   "id": "volcengine/doubao-seed-2-0-mini",
+   "provider": "volcengine",
+   "api_model": "doubao-seed-2-0-mini",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "native",
+   "strict_schema": "unknown",
+   "open_weights": false,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "secondary",
+   "sources": [
+    "https://www.llmreference.com/model-family/doubao-seed-2.0"
+   ],
+   "notes": "部分来源使用带日期的端点名，如 doubao-seed-2-0-pro-260215"
+  },
+  {
+   "id": "local/Qwen/Qwen4-35B-A3B",
+   "provider": "local",
+   "api_model": "Qwen/Qwen4-35B-A3B",
+   "family": "qwen4",
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "parser",
+   "strict_schema": "unknown",
+   "open_weights": true,
+   "local_runtime": {
+    "vllm": {
+     "tool_call_parser": "qwen4",
+     "reasoning_parser": "qwen4",
+     "enable_auto_tool_choice": true
+    }
+   },
+   "prior_tier": "T3",
+   "verification": "official-snippet",
+   "sources": [
+    "https://huggingface.co/blog/qwen4"
+   ],
+   "notes": "激活约 3B 的 MoE"
+  },
+  {
+   "id": "local/openai/gpt-oss-20b",
+   "provider": "local",
+   "api_model": "openai/gpt-oss-20b",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "parser",
+   "strict_schema": "unknown",
+   "open_weights": true,
+   "local_runtime": {
+    "vllm": {
+     "tool_call_parser": "openai",
+     "enable_auto_tool_choice": true
+    }
+   },
+   "prior_tier": "T3",
+   "verification": "secondary",
+   "sources": [
+    "https://vdf.ai/blog/best-local-llm-for-agents-tool-calling/"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "local/openai/gpt-oss-120b",
+   "provider": "local",
+   "api_model": "openai/gpt-oss-120b",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "parser",
+   "strict_schema": "unknown",
+   "open_weights": true,
+   "local_runtime": {
+    "vllm": {
+     "tool_call_parser": "openai",
+     "enable_auto_tool_choice": true
+    }
+   },
+   "prior_tier": "T2",
+   "verification": "secondary",
+   "sources": [
+    "https://vdf.ai/blog/best-local-llm-for-agents-tool-calling/"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "local/MiniMaxAI/MiniMax-M3.1-Flash",
+   "provider": "local",
+   "api_model": "MiniMaxAI/MiniMax-M3.1-Flash",
+   "family": null,
+   "lifecycle": "current",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "parser",
+   "strict_schema": "unknown",
+   "open_weights": true,
+   "local_runtime": null,
+   "prior_tier": "T2",
+   "verification": "official-snippet",
+   "sources": [
+    "https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "local/Qwen/Qwen3.5-9B",
+   "provider": "local",
+   "api_model": "Qwen/Qwen3.5-9B",
+   "family": null,
+   "lifecycle": "active",
+   "retire_after": null,
+   "retired_on": null,
+   "alias_of": null,
+   "replaced_by": null,
+   "context_tokens": null,
+   "max_output_tokens": null,
+   "input_modalities": [
+    "text"
+   ],
+   "reasoning": {
+    "style": "unknown",
+    "param": null,
+    "levels": {}
+   },
+   "sampling_supported": "unknown",
+   "tool_calling": "parser",
+   "strict_schema": "unknown",
+   "open_weights": true,
+   "local_runtime": null,
+   "prior_tier": "T3",
+   "verification": "secondary",
+   "sources": [
+    "https://vdf.ai/blog/best-local-llm-for-agents-tool-calling/"
+   ],
+   "notes": "小模型工具调用的常见选择；解析器以模型卡为准"
+  }
+ ],
+ "embedding_models": [
+  {
+   "id": "Qwen/Qwen3-Embedding-0.6B",
+   "kind": "embedding",
+   "runtime": "local",
+   "default": true,
+   "verification": "official-snippet",
+   "sources": [
+    "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+    "https://github.com/QwenLM/Qwen3-Embedding"
+   ],
+   "license_note": "启用前核对模型卡许可",
+   "notes": "100 多种语言，含中文；32K 序列长度",
+   "excluded": false
+  },
+  {
+   "id": "Qwen/Qwen3-Embedding-4B",
+   "kind": "embedding",
+   "runtime": "local",
+   "default": false,
+   "verification": "official-snippet",
+   "sources": [
+    "https://github.com/QwenLM/Qwen3-Embedding"
+   ],
+   "license_note": "启用前核对模型卡许可",
+   "notes": "",
+   "excluded": false
+  },
+  {
+   "id": "BAAI/bge-m3",
+   "kind": "embedding",
+   "runtime": "local",
+   "default": false,
+   "verification": "unverified",
+   "sources": [],
+   "license_note": "启用前核对模型卡许可",
+   "notes": "多语言备选",
+   "excluded": false
+  },
+  {
+   "id": "Qwen/Qwen3-Reranker-0.6B",
+   "kind": "reranker",
+   "runtime": "local",
+   "default": true,
+   "verification": "official-snippet",
+   "sources": [
+    "https://qwenlm.github.io/blog/qwen3-embedding/"
+   ],
+   "license_note": "启用前核对模型卡许可",
+   "notes": "候选多于 K 时启用",
+   "excluded": false
+  },
+  {
+   "id": "Qwen/Qwen3-Reranker-4B",
+   "kind": "reranker",
+   "runtime": "local",
+   "default": false,
+   "verification": "official-snippet",
+   "sources": [
+    "https://qwenlm.github.io/blog/qwen3-embedding/"
+   ],
+   "license_note": "启用前核对模型卡许可",
+   "notes": "",
+   "excluded": false
+  },
+  {
+   "id": "jinaai/jina-embeddings-v5-text-small",
+   "kind": "embedding",
+   "runtime": "local",
+   "default": false,
+   "excluded": true,
+   "verification": "official-snippet",
+   "sources": [
+    "https://jina.ai/news/jina-embeddings-v5-text-distilling-4b-quality-into-sub-1b-multilingual-embeddings/"
+   ],
+   "license_note": "CC BY-NC 4.0",
+   "notes": "许可限制商用，不作默认"
+  }
+ ]
+}

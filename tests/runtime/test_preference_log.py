@@ -3,6 +3,7 @@
 The log only writes kinds the user consented to; adopt and revert come from write receipts,
 user-edit from revisions a person made during the session; content becomes counts and hashes.
 """
+
 import copy
 import importlib.util
 import json
@@ -22,8 +23,13 @@ EVENT_SCHEMA = ROOT / 'docs' / 'multi-style' / 'schemas' / 'preference-event.sch
 
 
 def consent(ref='consent-test-001', scope=('adopt', 'revert', 'user-edit')):
-    return {'schema': 'preference-consent/1', 'consent_ref': ref, 'granted_by': '测试用户', 'granted_at': '2026-12-01',
-            'scope': list(scope)}
+    return {
+        'schema': 'preference-consent/1',
+        'consent_ref': ref,
+        'granted_by': '测试用户',
+        'granted_at': '2026-12-01',
+        'scope': list(scope),
+    }
 
 
 def conforms(event):
@@ -35,12 +41,23 @@ def conforms(event):
 
 
 def blind_pair(ref, event_id='bp-001'):
-    return {'schema': 'preference-event/1', 'event_id': event_id, 'recorded_at': '2026-12-01T10:00:00+0800',
-            'kind': 'blind-pair', 'consent_ref': ref,
-            'options': [{'id': 'pack-a', 'kind': 'pack', 'features': {'family': 'documentary', 'cuts_per_min': 11}},
-                        {'id': 'b1-p', 'kind': 'pack'}],
-            'choice': {'selected': ['pack-a'], 'rejected': ['b1-p'], 'order_shown': ['b1-p', 'pack-a'],
-                       'deliverable': {'pack-a': True, 'b1-p': True}}}
+    return {
+        'schema': 'preference-event/1',
+        'event_id': event_id,
+        'recorded_at': '2026-12-01T10:00:00+0800',
+        'kind': 'blind-pair',
+        'consent_ref': ref,
+        'options': [
+            {'id': 'pack-a', 'kind': 'pack', 'features': {'family': 'documentary', 'cuts_per_min': 11}},
+            {'id': 'b1-p', 'kind': 'pack'},
+        ],
+        'choice': {
+            'selected': ['pack-a'],
+            'rejected': ['b1-p'],
+            'order_shown': ['b1-p', 'pack-a'],
+            'deliverable': {'pack-a': True, 'b1-p': True},
+        },
+    }
 
 
 def test_nothing_is_written_without_consent_for_that_kind(tmp_path):
@@ -98,9 +115,20 @@ def test_the_same_edit_id_in_two_works_gives_two_events(tmp_path):
     diff = {'clips': {'changed': ['c1'], 'added': [], 'removed': [], 'shifted': []}, 'captions': [], 'audio_tracks': []}
     intent = {'op': 'set_clip', 'edit_id': 'edit-0001', 'params': {'clip_id': 'c1', 'gain_db': -3}, 'frozen': []}
     recorded = []
-    for work, outcome in (('work-a', 'committed'), ('work-b', 'committed'), ('work-a', 'rejected'), ('work-b', 'rejected')):
-        receipt = {'work_id': work, 'outcome': outcome, 'base_version': 'v1-' + work, 'new_version': 'v2-' + work,
-                   'actual_diff': diff, **({'rejection': {'code': 'DISCARDED'}} if outcome == 'rejected' else {})}
+    for work, outcome in (
+        ('work-a', 'committed'),
+        ('work-b', 'committed'),
+        ('work-a', 'rejected'),
+        ('work-b', 'rejected'),
+    ):
+        receipt = {
+            'work_id': work,
+            'outcome': outcome,
+            'base_version': 'v1-' + work,
+            'new_version': 'v2-' + work,
+            'actual_diff': diff,
+            **({'rejection': {'code': 'DISCARDED'}} if outcome == 'rejected' else {}),
+        }
         event = prefs.from_receipt(receipt, intent, now='2026-12-21T10:00:00+0800')
         assert conforms({**event, 'consent_ref': ref})
         recorded.append(log.record({**event, 'consent_ref': ref}))
@@ -121,8 +149,11 @@ def test_forget_deletes_by_filter(tmp_path):
 
 # ---------------------------------------------------------------- derived through the tool groups
 
+
 def _media_ready():
-    spec = importlib.util.spec_from_file_location('prefs_setup_state', ROOT / 'evals' / 'tasks' / 'revision-baseline' / 'setup_state.py')
+    spec = importlib.util.spec_from_file_location(
+        'prefs_setup_state', ROOT / 'evals' / 'tasks' / 'revision-baseline' / 'setup_state.py'
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     try:
@@ -194,7 +225,9 @@ def test_adopt_revert_discard_and_hand_edits_are_derived(tmp_path):
     assert set(events) == {'adopt', 'revert', 'user-edit'}
     for event in session.prefs.events():
         assert conforms(event)
-    adopt = [e for e in session.prefs.events(kind='adopt') if e['event_id'] == 'adopt:revision-baseline:pref-music-01'][0]
+    adopt = [e for e in session.prefs.events(kind='adopt') if e['event_id'] == 'adopt:revision-baseline:pref-music-01'][
+        0
+    ]
     assert adopt['options'][0]['features']['gain_db'] == -24 and adopt['options'][0]['features']['op'] == 'mix_audio'
     edit = events['user-edit']['options'][0]['features']
     assert edit == {'caption_text_changes': 1, 'audio_gain_changes': 1, 'audio_gain_delta_db': -6}

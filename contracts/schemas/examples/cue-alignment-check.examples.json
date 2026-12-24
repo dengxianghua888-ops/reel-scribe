@@ -1,0 +1,71 @@
+{
+  "schema": "request-examples/1",
+  "operation": "cue-alignment-check",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "checks": [
+          {
+            "audio_track_id": "music",
+            "clip_id": "one",
+            "desired_delta_seconds": 0,
+            "frame_offset": 25,
+            "id": "c1",
+            "marker_id": "hit",
+            "tolerance_seconds": 0.02
+          }
+        ],
+        "document": {
+          "audio_tracks": {
+            "music": {
+              "anchor_clip_id": null,
+              "end": 2,
+              "gain_db": -6,
+              "offset": 0,
+              "source": {
+                "path": "/work/captions0/tone.wav",
+                "sha256": "35d96975baf81c9daca730c2fe918706bfca2ed17d0a053383bda0fade16f0e9"
+              },
+              "start": 0
+            }
+          },
+          "caption_style": null,
+          "captions": {},
+          "notes": {},
+          "plan": {
+            "clips": [
+              {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 36,
+            "schema": "execution-plan/1",
+            "sources": {
+              "main": {
+                "path": "/work/captions0/main.mkv",
+                "sha256": "9b1f376f659608222879a14d29eea1a31b02ee42aa7611e3331ae17882d1b8a0"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {}
+        },
+        "expected_document_sha256": "98c4679f20be197fbef2fd282c93c42bbea7b85100662b5d5bd3fc6dae18ae2c",
+        "markers": {
+          "path": "/work/captions0/markers-audio-cue-markers-1-tone.json",
+          "sha256": "274daec185ce85f9e387d9b9ddc31a7f2a0c9c91a3d5757f1c3be3f1c109643b"
+        },
+        "operation": "cue-alignment-check"
+      }
+    }
+  ],
+  "invalid": []
+}

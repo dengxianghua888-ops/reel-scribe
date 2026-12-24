@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:speech-transcribe-local",
+  "title": "speech-transcribe-local request",
+  "description": "Request for the speech-transcribe-local runtime operation, defined by contracts/local-asr-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "speech-transcribe-local"
+    },
+    "source": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "audio_stream": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "start": {
+      "type": "number",
+      "minimum": 0
+    },
+    "end": {
+      "type": "number",
+      "minimum": 0
+    },
+    "model_lock": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "environment_lock": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}$"
+    },
+    "beam_size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "vad_filter": {
+      "type": "boolean"
+    },
+    "condition_on_previous_text": {
+      "type": "boolean"
+    },
+    "cpu_threads": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32
+    }
+  },
+  "required": [
+    "operation",
+    "source",
+    "audio_stream",
+    "start",
+    "end",
+    "model_lock",
+    "environment_lock",
+    "language",
+    "beam_size",
+    "vad_filter",
+    "condition_on_previous_text",
+    "cpu_threads"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

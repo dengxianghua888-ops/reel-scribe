@@ -1,0 +1,97 @@
+{
+  "schema": "request-examples/1",
+  "operation": "timeline-revise",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "base_version": "afb4bd5ec9aa1e73f39442d68d0e56227c21d028a61962d12071265d5164f3aa",
+        "candidate": {
+          "audio_tracks": {},
+          "caption_style": null,
+          "captions": {},
+          "notes": {
+            "review": "synthetic preview"
+          },
+          "plan": {
+            "allow_source_reuse": false,
+            "clips": [
+              {
+                "end": 0.4,
+                "gain_db": 0,
+                "id": "one",
+                "mute": false,
+                "source_id": "main",
+                "speed": "1",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 64,
+            "schema": "execution-plan/1",
+            "sources": {
+              "main": {
+                "path": "/work/test_candidate_preview_propaga0/red.mp4",
+                "sha256": "4a560ebb2fbdfc3ef0709d3923ae31e72e3d11bf2a46031b80e57136f899501d"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {}
+        },
+        "document": {
+          "audio_tracks": {},
+          "caption_style": null,
+          "captions": {},
+          "notes": {},
+          "plan": {
+            "allow_source_reuse": false,
+            "clips": [
+              {
+                "end": 0.4,
+                "gain_db": 0,
+                "id": "one",
+                "mute": false,
+                "source_id": "main",
+                "speed": "1",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 64,
+            "schema": "execution-plan/1",
+            "sources": {
+              "main": {
+                "path": "/work/test_candidate_preview_propaga0/red.mp4",
+                "sha256": "4a560ebb2fbdfc3ef0709d3923ae31e72e3d11bf2a46031b80e57136f899501d"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {}
+        },
+        "expected_document_sha256": "981ed2dcaf74edffccc1902cff99c3d87f569c0f50f37c4ddf24be9000b8a1db",
+        "operation": "timeline-revise",
+        "scope": {
+          "audio_ids": [],
+          "caption_ids": [],
+          "caption_style": false,
+          "clip_ids": [],
+          "freeze_duration": true,
+          "freeze_positions": [],
+          "note_keys": [
+            "review"
+          ],
+          "output_fields": [],
+          "source_ids": [],
+          "style_keys": []
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

@@ -114,7 +114,8 @@ def find_sidecar_subtitle(video_path: Path) -> Path | None:
         r"^(?:zh(?:[-_.](?:cn|tw|hk|hans|hant))?|en(?:[-_.](?:us|gb))?|"
         r"chs|cht|cn|eng|ja|jp|jpn|ko|kor|fr|de|es|ru|pt|it|"
         r"简体|繁体|中文|简体中文|繁体中文|中英|双语)"
-        r"(?:[-_. ](?:forced|sdh|cc|default))*$", re.IGNORECASE,
+        r"(?:[-_. ](?:forced|sdh|cc|default))*$",
+        re.IGNORECASE,
     )
     for item in video_path.parent.iterdir():
         if not item.is_file() or item.suffix.casefold() not in extensions:
@@ -123,12 +124,14 @@ def find_sidecar_subtitle(video_path: Path) -> Path | None:
         if candidate_stem == stem:
             exact.append(item.resolve())
         elif candidate_stem.startswith(stem):
-            suffix = candidate_stem[len(stem):]
+            suffix = candidate_stem[len(stem) :]
             if suffix and suffix[0] in "._- " and language.fullmatch(suffix[1:]):
                 localized.append(item.resolve())
     if exact:
         best_format = min(extensions.index(path.suffix.casefold()) for path in exact)
-        candidates = sorted(path for path in exact if extensions.index(path.suffix.casefold()) == best_format)
+        candidates = sorted(
+            path for path in exact if extensions.index(path.suffix.casefold()) == best_format
+        )
     else:
         candidates = sorted(localized)
     if len(candidates) > 1:
@@ -158,9 +161,9 @@ def extract_embedded_subtitle(video_path: Path, output_dir: Path) -> Path | None
             output_dir.mkdir(parents=True, exist_ok=True)
             # Each extraction owns a fresh directory. Re-ingest and basename/slug
             # collisions must never replace subtitles referenced by an old manifest.
-            extraction_dir = Path(tempfile.mkdtemp(
-                prefix=f"{safe_slug(video_path.stem)}.", dir=output_dir
-            ))
+            extraction_dir = Path(
+                tempfile.mkdtemp(prefix=f"{safe_slug(video_path.stem)}.", dir=output_dir)
+            )
         output = extraction_dir / f"stream_{stream_index}.embedded.srt"
         try:
             run_command(
@@ -199,9 +202,7 @@ def build_manifest(input_path: str | Path, config: AppConfig, work_dir: Path) ->
             raise ValueError(f"No video stream found: {video}")
         require_sdr_source(video, video_stream)
         duration = float(
-            probe.get("format", {}).get("duration")
-            or video_stream.get("duration")
-            or 0
+            probe.get("format", {}).get("duration") or video_stream.get("duration") or 0
         )
         if duration <= 0:
             raise ValueError(f"Invalid duration for {video}")
@@ -329,8 +330,9 @@ def merge_shots_to_units(
         # Even windows avoid a tiny trailing window within a long continuous shot.
         count = max(1, math.ceil((end - start) / max_unit))
         for index in range(count):
-            bounded.append((start + (end - start) * index / count,
-                            start + (end - start) * (index + 1) / count))
+            bounded.append(
+                (start + (end - start) * index / count, start + (end - start) * (index + 1) / count)
+            )
     units: list[list[tuple[float, float]]] = []
     current: list[tuple[float, float]] = []
     for shot in bounded:
@@ -429,10 +431,7 @@ def _sample_times(start: float, end: float, count: int) -> list[float]:
     margin = min(0.2, duration * 0.05)
     safe_start = start + margin
     safe_end = max(safe_start, end - margin)
-    return [
-        safe_start + (safe_end - safe_start) * (index + 0.5) / count
-        for index in range(count)
-    ]
+    return [safe_start + (safe_end - safe_start) * (index + 0.5) / count for index in range(count)]
 
 
 def _load_font(size: int = 28) -> ImageFont.ImageFont:
@@ -570,9 +569,9 @@ def build_scene_index(
             signals = SceneSignals(
                 motion=motion_score(spec["frame_paths"]),
                 speech_density=clamp(spec["speech_seconds"] / duration, 0.0, 1.0),
-                shot_density=clamp(
-                    (len(spec["shot_group"]) / duration) / 1.5, 0.0, 1.0
-                ) if detected_shots else 0.0,
+                shot_density=clamp((len(spec["shot_group"]) / duration) / 1.5, 0.0, 1.0)
+                if detected_shots
+                else 0.0,
                 shot_density_available=bool(detected_shots),
             )
             units.append(
@@ -582,14 +581,22 @@ def build_scene_index(
                     start=spec["start"],
                     end=spec["end"],
                     shot_spans=spec["shot_group"],
-                    original_shot_spans=[(start, end) for start, end in detected_shots
-                                         if overlap_seconds(start, end, spec["start"], spec["end"]) > 0],
-                    continuity_shot_ids=[f"{source.source_id}_shot{index:05d}"
-                                         for index, (start, end) in enumerate(detected_shots, start=1)
-                                         if overlap_seconds(start, end, spec["start"], spec["end"]) > 0],
-                    analysis_window_only=not detected_shots or any(start < spec["start"] - 1e-6 or end > spec["end"] + 1e-6
-                                             for start, end in shots
-                                             if overlap_seconds(start, end, spec["start"], spec["end"]) > 0),
+                    original_shot_spans=[
+                        (start, end)
+                        for start, end in detected_shots
+                        if overlap_seconds(start, end, spec["start"], spec["end"]) > 0
+                    ],
+                    continuity_shot_ids=[
+                        f"{source.source_id}_shot{index:05d}"
+                        for index, (start, end) in enumerate(detected_shots, start=1)
+                        if overlap_seconds(start, end, spec["start"], spec["end"]) > 0
+                    ],
+                    analysis_window_only=not detected_shots
+                    or any(
+                        start < spec["start"] - 1e-6 or end > spec["end"] + 1e-6
+                        for start, end in shots
+                        if overlap_seconds(start, end, spec["start"], spec["end"]) > 0
+                    ),
                     transcript=spec["text"],
                     transcript_segments=spec["segment_indices"],
                     frame_paths=spec["frame_paths"],
@@ -602,12 +609,23 @@ def build_scene_index(
     return SceneIndex(
         units=units,
         source_fingerprints={source.source_id: source.fingerprint for source in manifest.sources},
-        detector=(next(iter(detectors_used)) if len(detectors_used) == 1 else
-                  "mixed" if detectors_used else "unknown"),
+        detector=(
+            next(iter(detectors_used))
+            if len(detectors_used) == 1
+            else "mixed"
+            if detectors_used
+            else "unknown"
+        ),
         source_detection=source_detection,
-        detection_status=("detected" if detectors_used == {"scenedetect"} else
-                          "fallback" if detectors_used == {"fixed_interval"} else
-                          "mixed" if detectors_used else "unknown"),
+        detection_status=(
+            "detected"
+            if detectors_used == {"scenedetect"}
+            else "fallback"
+            if detectors_used == {"fixed_interval"}
+            else "mixed"
+            if detectors_used
+            else "unknown"
+        ),
         detector_params={
             "detector_requested": config.scene.detector,
             "content_threshold": config.scene.content_threshold,

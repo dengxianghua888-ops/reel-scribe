@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:media-inspect",
+  "title": "media-inspect request",
+  "description": "Request for the media-inspect runtime operation, defined by contracts/operation-contract.md. Checks field names, required fields and JSON types of nested objects. The runtime alone checks: the file exists and matches sha256 when given.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "media-inspect"
+    },
+    "source": {
+      "type": "object",
+      "description": "A file; sha256 is optional here and checked when given.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "operation",
+    "source"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

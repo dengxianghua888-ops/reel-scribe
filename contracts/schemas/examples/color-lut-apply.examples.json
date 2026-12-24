@@ -1,0 +1,146 @@
+{
+  "schema": "request-examples/1",
+  "operation": "color-lut-apply",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "input_color": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "space": "bt709-sdr"
+        },
+        "interpolation": "tetrahedral",
+        "layers": [
+          {
+            "lut": {
+              "path": "/work/test_protections_keep_untouche0/swap.cube",
+              "sha256": "36894bb9a34848fc14012175f0411a76db39e8cb07d79120f9b1cb8a63e0c143"
+            },
+            "ranges": [
+              [
+                0,
+                25
+              ]
+            ]
+          }
+        ],
+        "operation": "color-lut-apply",
+        "source": {
+          "path": "/work/test_protections_keep_untouche0/two.mp4",
+          "sha256": "dc8ef988a02ae60f329ad566eacada23ec00e38dcf1b21bcebfeef5d818d2fd2"
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "input_color": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "space": "bt709-sdr"
+        },
+        "interpolation": "tetrahedral",
+        "lut": {
+          "path": "/work/test_lut_strength_derives_a_bo0/invert.cube",
+          "sha256": "e2ddd14199542c7701c2e5ed5de212365b308fc18f6cefb84709029e185ac3ab"
+        },
+        "operation": "color-lut-apply",
+        "source": {
+          "path": "/work/test_lut_strength_derives_a_bo0/chart.mp4",
+          "sha256": "dc108cc5b3692e16561d590e7eabe7962f1c966ab0fe4f228c23a9d8ba4a3eca"
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "input_color": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "space": "bt709-sdr"
+        },
+        "interpolation": "tetrahedral",
+        "lut": {
+          "path": "/work/test_lut_strength_derives_a_bo0/invert.cube",
+          "sha256": "e2ddd14199542c7701c2e5ed5de212365b308fc18f6cefb84709029e185ac3ab"
+        },
+        "operation": "color-lut-apply",
+        "source": {
+          "path": "/work/test_lut_strength_derives_a_bo0/chart.mp4",
+          "sha256": "dc108cc5b3692e16561d590e7eabe7962f1c966ab0fe4f228c23a9d8ba4a3eca"
+        },
+        "strength": 0.5
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "origin": "recorded-test-run",
+      "runtime_error": "COLOR_LAYER_STRENGTH_BELONGS_TO_LAYER",
+      "request": {
+        "input_color": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "space": "bt709-sdr"
+        },
+        "interpolation": "tetrahedral",
+        "layers": [
+          {
+            "lut": {
+              "path": "/work/test_layer_validation__lambda_1/id.cube",
+              "sha256": "9e7070fcb32af2a1ffd6f713f9bf2b538db3d4103e1ae3d9c4f88502e0138d74"
+            },
+            "ranges": [
+              [
+                0,
+                25
+              ]
+            ]
+          }
+        ],
+        "operation": "color-lut-apply",
+        "source": {
+          "path": "/work/test_layer_validation__lambda_1/g.mp4",
+          "sha256": "a7449566162542043427711dd35071a336c7b1b4cd287043ef779d3f73cd0193"
+        },
+        "strength": 0.5
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "runtime_error": "COLOR_LUT_OR_LAYERS_REQUIRED",
+      "request": {
+        "input_color": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "space": "bt709-sdr"
+        },
+        "interpolation": "tetrahedral",
+        "layers": [
+          {
+            "lut": {
+              "path": "/work/test_layer_validation__lambda_0/id.cube",
+              "sha256": "9e7070fcb32af2a1ffd6f713f9bf2b538db3d4103e1ae3d9c4f88502e0138d74"
+            },
+            "ranges": [
+              [
+                0,
+                25
+              ]
+            ]
+          }
+        ],
+        "lut": {
+          "path": "/work/test_layer_validation__lambda_0/id.cube",
+          "sha256": "9e7070fcb32af2a1ffd6f713f9bf2b538db3d4103e1ae3d9c4f88502e0138d74"
+        },
+        "operation": "color-lut-apply",
+        "source": {
+          "path": "/work/test_layer_validation__lambda_0/g.mp4",
+          "sha256": "a7449566162542043427711dd35071a336c7b1b4cd287043ef779d3f73cd0193"
+        }
+      }
+    }
+  ]
+}

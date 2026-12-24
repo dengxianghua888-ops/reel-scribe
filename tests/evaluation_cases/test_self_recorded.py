@@ -1,4 +1,5 @@
 """evals/materials/self_recorded.py: self-recorded talks (E6 supplement channel 2) enter the lock without personal data."""
+
 import csv
 import importlib.util
 import json
@@ -47,15 +48,33 @@ def test_the_sheet_takes_known_columns_codes_and_values_only(tmp_path):
     ok = _sheet(tmp_path / 'ok.csv', [{'file': 'a.mp4', 'consent_ref': 'SR-001', **ROW}])
     assert self_recorded.read_sheet(ok)[0]['consent_ref'] == 'SR-001'
     cases = [
-        (_sheet(tmp_path / 'name.csv', [{'file': 'a.mp4', 'consent_ref': 'SR-001', 'name': '张三', **ROW}],
-                columns=self_recorded.COLUMNS + ('name',)), 'INTAKE_UNKNOWN_COLUMN'),
-        (_sheet(tmp_path / 'ref.csv', [{'file': 'a.mp4', 'consent_ref': 'zhangsan', **ROW}]), 'INTAKE_CONSENT_REF_INVALID'),
-        (_sheet(tmp_path / 'twice.csv', [{'file': 'a.mp4', 'consent_ref': 'SR-001', **ROW},
-                                         {'file': 'b.mp4', 'consent_ref': 'SR-001', **ROW}]), 'INTAKE_DUPLICATE_CONSENT'),
-        (_sheet(tmp_path / 'minor.csv', [{'file': 'a.mp4', 'consent_ref': 'SR-001', **{**ROW, 'age': '15'}}]),
-         'INTAKE_VALUE_INVALID'),
-        (_sheet(tmp_path / 'script.csv', [{'file': 'a.mp4', 'consent_ref': 'SR-001', **{**ROW, 'script': '随便'}}]),
-         'INTAKE_VALUE_INVALID'),
+        (
+            _sheet(
+                tmp_path / 'name.csv',
+                [{'file': 'a.mp4', 'consent_ref': 'SR-001', 'name': '张三', **ROW}],
+                columns=self_recorded.COLUMNS + ('name',),
+            ),
+            'INTAKE_UNKNOWN_COLUMN',
+        ),
+        (
+            _sheet(tmp_path / 'ref.csv', [{'file': 'a.mp4', 'consent_ref': 'zhangsan', **ROW}]),
+            'INTAKE_CONSENT_REF_INVALID',
+        ),
+        (
+            _sheet(
+                tmp_path / 'twice.csv',
+                [{'file': 'a.mp4', 'consent_ref': 'SR-001', **ROW}, {'file': 'b.mp4', 'consent_ref': 'SR-001', **ROW}],
+            ),
+            'INTAKE_DUPLICATE_CONSENT',
+        ),
+        (
+            _sheet(tmp_path / 'minor.csv', [{'file': 'a.mp4', 'consent_ref': 'SR-001', **{**ROW, 'age': '15'}}]),
+            'INTAKE_VALUE_INVALID',
+        ),
+        (
+            _sheet(tmp_path / 'script.csv', [{'file': 'a.mp4', 'consent_ref': 'SR-001', **{**ROW, 'script': '随便'}}]),
+            'INTAKE_VALUE_INVALID',
+        ),
     ]
     for path, code in cases:
         with pytest.raises(self_recorded.IntakeError, match=code):
@@ -69,16 +88,31 @@ def test_intake_cuts_the_opening_and_keeps_no_file_name(tmp_path):
     _video(folder / '张三-第一次录制.mp4')
     _video(folder / 'b.mp4')
     lock = {'schema': 'material-lock/1', 'files': [{'id': 'commons-1', 'shortlist': {'rank': 97}, 'licence': {}}]}
-    rows = [{'file': '张三-第一次录制.mp4', 'consent_ref': 'SR-002', **ROW},
-            {'file': 'b.mp4', 'consent_ref': 'SR-001', **{**ROW, 'script': '参数测评', 'topic': '测评'}}]
+    rows = [
+        {'file': '张三-第一次录制.mp4', 'consent_ref': 'SR-002', **ROW},
+        {'file': 'b.mp4', 'consent_ref': 'SR-001', **{**ROW, 'script': '参数测评', 'topic': '测评'}},
+    ]
     report = self_recorded.intake(lock, folder, rows, cache)
     assert report['added'] == ['self-sr-001', 'self-sr-002'] and report['by_script'] == {'参数测评': 1, '观点主张': 1}
     first = lock['files'][1]
     assert first['shortlist']['rank'] == 98 and first['shortlist']['tags']['topic'] == '测评'
     assert first['licence']['consent_ref'] == 'SR-001' and first['channel'] == 'self-recorded'
     assert (cache / first['segment']['file']).is_file() and first['segment']['end'] == 60
-    probe = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0',
-                            str(cache / first['segment']['file'])], capture_output=True, text=True, check=True)
+    probe = subprocess.run(
+        [
+            'ffprobe',
+            '-v',
+            'error',
+            '-show_entries',
+            'format=duration',
+            '-of',
+            'csv=p=0',
+            str(cache / first['segment']['file']),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     assert abs(float(probe.stdout) - 60) < 0.2
     text = json.dumps(lock, ensure_ascii=False)
     assert '张三' not in text and 'originals' not in text and str(tmp_path) not in text
@@ -106,7 +140,10 @@ def test_intake_cuts_the_opening_and_keeps_no_file_name(tmp_path):
     out = self_recorded.withdraw(lock, 'SR-002', cache, [derived, tmp_path / 'runs-E6'])
     assert out['withdrawn'] == 'self-sr-002' and [f['id'] for f in lock['files']] == ['commons-1', 'self-sr-001']
     assert not (cache / 'self-sr-002.open60.mp4').exists() and not (derived / 'self-sr-002').exists()
-    assert not (b1a / 'runs' / 'runs' / 'e6-b1a-self-sr-002').exists() and not (b1a / 'e6-b1a-self-sr-002.task.json').exists()
+    assert (
+        not (b1a / 'runs' / 'runs' / 'e6-b1a-self-sr-002').exists()
+        and not (b1a / 'e6-b1a-self-sr-002.task.json').exists()
+    )
     assert (b1a / 'runs' / 'runs' / 'e6-b1a-self-sr-001' / 'B1-A' / 'r1' / 'work').is_dir()
     assert (b1a / 'e6-b1a-self-sr-001.task.json').is_file()
     assert out['still_naming_it'] == [str((b1a / 'manifest.json').resolve())]
@@ -115,12 +152,15 @@ def test_intake_cuts_the_opening_and_keeps_no_file_name(tmp_path):
 
 
 @needs_ffmpeg
-@pytest.mark.parametrize('kwargs, code', [
-    ({'seconds': 30}, 'INTAKE_TOO_SHORT'),
-    ({'size': '720x1280'}, 'INTAKE_FRAME'),
-    ({'size': '640x360'}, 'INTAKE_FRAME'),
-    ({'audio': False}, 'INTAKE_STREAMS'),
-])
+@pytest.mark.parametrize(
+    'kwargs, code',
+    [
+        ({'seconds': 30}, 'INTAKE_TOO_SHORT'),
+        ({'size': '720x1280'}, 'INTAKE_FRAME'),
+        ({'size': '640x360'}, 'INTAKE_FRAME'),
+        ({'audio': False}, 'INTAKE_STREAMS'),
+    ],
+)
 def test_intake_refuses_recordings_that_cannot_be_units(tmp_path, kwargs, code):
     folder = tmp_path / 'originals'
     folder.mkdir()
@@ -128,21 +168,33 @@ def test_intake_refuses_recordings_that_cannot_be_units(tmp_path, kwargs, code):
     with pytest.raises(self_recorded.IntakeError, match=code):
         self_recorded.intake({'files': []}, folder, [{'file': 'a.mp4', 'consent_ref': 'SR-001', **ROW}], tmp_path / 'c')
     with pytest.raises(self_recorded.IntakeError, match='INTAKE_FILE_MISSING'):
-        self_recorded.intake({'files': []}, folder, [{'file': '../a.mp4', 'consent_ref': 'SR-001', **ROW}], tmp_path / 'c')
+        self_recorded.intake(
+            {'files': []}, folder, [{'file': '../a.mp4', 'consent_ref': 'SR-001', **ROW}], tmp_path / 'c'
+        )
 
 
 def test_each_person_is_a_separate_unit_and_widens_room_under_the_organisation_cap():
     def item(eid, rank, author, title, channel=None):
-        entry = {'id': eid, 'title': title, 'licence': {'author': author}, 'verified': {'ok': True},
-                 'shortlist': {'rank': rank, 'review': 'pending'}}
+        entry = {
+            'id': eid,
+            'title': title,
+            'licence': {'author': author},
+            'verified': {'ok': True},
+            'shortlist': {'rank': rank, 'review': 'pending'},
+        }
         if channel:
             entry['channel'] = channel
         return entry
-    lock = {'files': [item(f'cns-{k}', k, '中国新闻社', f'专访{"甲乙丙丁戊"[k]}老师') for k in range(5)] +
-                     [item('voa-1', 5, '美国之音', '美国之音专访')]}
+
+    lock = {
+        'files': [item(f'cns-{k}', k, '中国新闻社', f'专访{"甲乙丙丁戊"[k]}老师') for k in range(5)]
+        + [item('voa-1', 5, '美国之音', '美国之音专访')]
+    }
     assert select.units(lock)['units'] == 2  # one other source: the organisation may only match it
-    lock['files'] += [item(f'self-sr-00{k}', 5 + k, f'self-recorded SR-00{k}', f'SR-00{k} 自录口播', 'self-recorded')
-                      for k in range(1, 4)]
+    lock['files'] += [
+        item(f'self-sr-00{k}', 5 + k, f'self-recorded SR-00{k}', f'SR-00{k} 自录口播', 'self-recorded')
+        for k in range(1, 4)
+    ]
     report = select.units(lock)
     assert report['units'] == 8 and report['by_organisation']['中国新闻社'] == 4
     assert all('unit' in f['e6'] for f in lock['files'] if f['id'].startswith('self-'))
@@ -189,13 +241,24 @@ def test_cli_refuses_checkout_paths_before_writing(tmp_path, capsys, monkeypatch
     source.write_bytes(b'synthetic input')
     sheet = _sheet(private / 'intake.csv', [{'file': source.name, 'consent_ref': 'SR-001', **ROW}])
     monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
-    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
-    paths = {'--lock': lock, '--dir': private, '--sheet': sheet,
-             '--cache': private / 'cache', '--derived': private / 'runs', '--out': private / 'intake.csv'}
+    monkeypatch.setattr(
+        self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output')
+    )
+    paths = {
+        '--lock': lock,
+        '--dir': private,
+        '--sheet': sheet,
+        '--cache': private / 'cache',
+        '--derived': private / 'runs',
+        '--out': private / 'intake.csv',
+    }
     paths[role] = alias if role == '--lock' else checkout / 'test-side-effect'
     command = 'withdraw' if role == '--derived' else 'template' if role == '--out' else 'intake'
-    opts = {'intake': ('--lock', '--dir', '--sheet', '--cache'),
-            'withdraw': ('--lock', '--cache', '--derived'), 'template': ('--out',)}[command]
+    opts = {
+        'intake': ('--lock', '--dir', '--sheet', '--cache'),
+        'withdraw': ('--lock', '--cache', '--derived'),
+        'template': ('--out',),
+    }[command]
     args = [command, *[value for opt in opts for value in (opt, str(paths[opt]))]]
     if command == 'withdraw':
         args.extend(('--consent-ref', 'SR-001'))
@@ -204,7 +267,6 @@ def test_cli_refuses_checkout_paths_before_writing(tmp_path, capsys, monkeypatch
     assert public_lock.read_text() == lock.read_text() == original
     assert not (private / 'cache').exists()
     assert not (checkout / 'test-side-effect').exists()
-
 
 
 def test_cli_private_round_trip_does_not_change_public_lock(tmp_path, monkeypatch):
@@ -222,7 +284,9 @@ def test_cli_private_round_trip_does_not_change_public_lock(tmp_path, monkeypatc
     source.write_bytes(b'synthetic input')
     sheet = _sheet(private / 'intake.csv', [{'file': source.name, 'consent_ref': 'SR-001', **ROW}])
     monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
-    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
+    monkeypatch.setattr(
+        self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output')
+    )
     cache = private / 'cache'
     args = ['--lock', str(lock), '--cache', str(cache)]
     assert self_recorded.main(['intake', '--dir', str(private), '--sheet', str(sheet), *args]) == 0
@@ -234,19 +298,24 @@ def test_cli_private_round_trip_does_not_change_public_lock(tmp_path, monkeypatc
     assert not list(cache.iterdir())
 
 
-@pytest.mark.parametrize('problem, expected', [
-    ('duplicate', 'INTAKE_DUPLICATE_COLUMN'),
-    ('wide', 'INTAKE_ROW_WIDTH'),
-    ('short', 'INTAKE_ROW_WIDTH'),
-    ('quoted', 'INTAKE_CSV_INVALID'),
-    ('encoding', 'INTAKE_CSV_INVALID'),
-])
+@pytest.mark.parametrize(
+    'problem, expected',
+    [
+        ('duplicate', 'INTAKE_DUPLICATE_COLUMN'),
+        ('wide', 'INTAKE_ROW_WIDTH'),
+        ('short', 'INTAKE_ROW_WIDTH'),
+        ('quoted', 'INTAKE_CSV_INVALID'),
+        ('encoding', 'INTAKE_CSV_INVALID'),
+    ],
+)
 def test_cli_stops_for_malformed_private_sheet_without_side_effects(tmp_path, capsys, monkeypatch, problem, expected):
     folder = tmp_path / 'originals'
     folder.mkdir()
     (folder / 'fake.mp4').write_bytes(b'synthetic input')
     monkeypatch.setattr(self_recorded, 'probe', lambda path: ({'width': 1920, 'height': 1080}, True, 65))
-    monkeypatch.setattr(self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output'))
+    monkeypatch.setattr(
+        self_recorded, 'encode_opening', lambda source, out, seconds: out.write_bytes(b'synthetic output')
+    )
     sheet, cache, lock = tmp_path / 'sheet.csv', tmp_path / 'cache', tmp_path / 'lock.json'
     before = b'{"files": []}\n'
     lock.write_bytes(before)
@@ -266,8 +335,9 @@ def test_cli_stops_for_malformed_private_sheet_without_side_effects(tmp_path, ca
         body += b'\xffDONT_LOG_CELL\n'
     sheet.write_bytes(body)
 
-    result = self_recorded.main(['intake', '--dir', str(folder), '--sheet', str(sheet),
-                                 '--cache', str(cache), '--lock', str(lock)])
+    result = self_recorded.main(
+        ['intake', '--dir', str(folder), '--sheet', str(sheet), '--cache', str(cache), '--lock', str(lock)]
+    )
     payload = json.loads(capsys.readouterr().out)
     assert result == 1 and payload['status'] == 'STOPPED'
     assert payload['error'].startswith(expected)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only dependency diagnosis for an installed or candidate library root."""
+
 import argparse
 import json
 from pathlib import Path
@@ -14,7 +15,9 @@ def main(argv=None):
     parser.add_argument('--ffmpeg', help='Absolute FFmpeg path; overrides EDITING_FFMPEG and PATH')
     parser.add_argument('--ffprobe', help='Absolute ffprobe path; overrides EDITING_FFPROBE and PATH')
     parser.add_argument('--bindings', type=Path, help='JSON with font/asr lock path+sha256 references')
-    parser.add_argument('--request', type=Path, help='Exact local runtime request JSON for branch-specific dependency diagnosis')
+    parser.add_argument(
+        '--request', type=Path, help='Exact local runtime request JSON for branch-specific dependency diagnosis'
+    )
     parser.add_argument('--out', type=Path, help='New exclusive JSON result path; refuses overwrite')
     args = parser.parse_args(argv)
     root = args.root.resolve()

@@ -19,7 +19,13 @@ from .config import AppConfig
 from .media import ffprobe_json, media_duration, require_sdr_source
 from .models import SourceInfo, Storyboard, StoryboardSegment, VisualReference
 from .parallel import run_parallel
-from .subtitles import build_cues, output_timeline, resolved_visual_spans, segment_output_duration, write_srt
+from .subtitles import (
+    build_cues,
+    output_timeline,
+    resolved_visual_spans,
+    segment_output_duration,
+    write_srt,
+)
 from .utils import content_fingerprint, content_identity, fingerprint_json, run_command
 
 
@@ -94,7 +100,9 @@ def _reject_existing_output(path: Path, protected: list[Path]) -> None:
     if path.is_symlink():
         raise ArtifactPathError("OUTPUT_SYMLINK")
     for source in protected:
-        if path.resolve() == source.resolve() or (path.exists() and source.exists() and path.samefile(source)):
+        if path.resolve() == source.resolve() or (
+            path.exists() and source.exists() and path.samefile(source)
+        ):
             raise ArtifactPathError("OUTPUT_ALIASES_SOURCE")
     if path.exists():
         raise ArtifactPathError("OUTPUT_ALREADY_EXISTS")
@@ -135,9 +143,14 @@ def _segment_key(segment: StoryboardSegment, config: AppConfig) -> str:
     for name in ("status", "rendered_file", "rendered_duration_sec"):
         payload.pop(name, None)
     attempt = _render_attempt.get()
-    return fingerprint_json({"schema": "film-render-artifact/2", "segment": payload,
-                             "inputs": attempt.inputs if attempt else {},
-                             "render": config.render.model_dump(mode="json")})
+    return fingerprint_json(
+        {
+            "schema": "film-render-artifact/2",
+            "segment": payload,
+            "inputs": attempt.inputs if attempt else {},
+            "render": config.render.model_dump(mode="json"),
+        }
+    )
 
 
 def _layout_filter(config: AppConfig) -> str:
@@ -338,7 +351,13 @@ def _render_voiceover_segment(
         source = source_map[visual.source_id]
         available = visual.end - visual.start
         duration = min(available, remaining)
-        piece = work_dir / "clips" / "visuals" / (_segment_render_key.get() or _segment_key(segment, config)) / f"v{index:03d}.mp4"
+        piece = (
+            work_dir
+            / "clips"
+            / "visuals"
+            / (_segment_render_key.get() or _segment_key(segment, config))
+            / f"v{index:03d}.mp4"
+        )
         _render_visual_piece(
             visual,
             source,
@@ -353,7 +372,13 @@ def _render_voiceover_segment(
         raise ValueError(
             f"Voiceover visuals are {remaining:.2f}s shorter than audio: {segment.segment_id}"
         )
-    visual_base = work_dir / "clips" / "visuals" / (_segment_render_key.get() or _segment_key(segment, config)) / "visual_base.mp4"
+    visual_base = (
+        work_dir
+        / "clips"
+        / "visuals"
+        / (_segment_render_key.get() or _segment_key(segment, config))
+        / "visual_base.mp4"
+    )
     _concat_copy(pieces, visual_base, config)
     fade = min(0.03, target_duration / 4)
     _prepare_output(output, [visual_base, Path(segment.audio_file)])
@@ -370,10 +395,11 @@ def _render_voiceover_segment(
         "0:v:0",
     ]
     if segment.mute_original:
-        speed_filter = (f"atempo={segment.audio_speed:.6f}," if abs(segment.audio_speed - 1.0) > 1e-4 else "")
+        speed_filter = (
+            f"atempo={segment.audio_speed:.6f}," if abs(segment.audio_speed - 1.0) > 1e-4 else ""
+        )
         audio_filter = (
-            speed_filter
-            + "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+            speed_filter + "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
             f"afade=t=in:st=0:d={fade:.3f},"
             f"afade=t=out:st={max(0.0, target_duration - fade):.3f}:d={fade:.3f}"
         )
@@ -555,10 +581,7 @@ def _finalize(
     *,
     subtitles_expected: bool = True,
 ) -> str:
-    audio_filter = (
-        f"loudnorm=I={config.render.target_lufs}:"
-        f"TP={config.render.true_peak_db}:LRA=11"
-    )
+    audio_filter = f"loudnorm=I={config.render.target_lufs}:TP={config.render.true_peak_db}:LRA=11"
     args: list[str | Path] = ["ffmpeg", "-n", "-v", "info", "-i", base_video]
     has_subtitles = subtitle_path.exists() and subtitle_path.stat().st_size > 0
     if subtitles_expected and not has_subtitles:
@@ -567,7 +590,9 @@ def _finalize(
     if config.render.subtitle_burn_in and has_subtitles:
         with _subtitle_font_source(config) as (family, fonts_dir, font_file):
             if any(character in family for character in "\n\r,[]'"):
-                raise ValueError("Subtitle font family contains unsupported filter/style characters")
+                raise ValueError(
+                    "Subtitle font family contains unsupported filter/style characters"
+                )
             subtitle_filter = f"subtitles=filename={_escape_subtitle_path(subtitle_path)}:"
             if fonts_dir:
                 subtitle_filter += f"fontsdir={_escape_subtitle_path(fonts_dir)}:"
@@ -577,17 +602,41 @@ def _finalize(
             _prepare_output(final_path, [base_video, subtitle_path])
             result = _render_command(args, timeout=config.runtime.stage_timeout_sec)
             log = (result.stderr or "") + "\n" + (result.stdout or "")
-            font_lines = [line for line in log.splitlines() if any(marker in line.lower() for marker in (
-                "fontselect:", "glyph", "loading font file", "using font provider", "error opening font",
-            ))]
-            missing = [line for line in font_lines if re.search(r"failed to find.*glyph|fontselect:.*failed|no usable font", line, re.I)]
+            font_lines = [
+                line
+                for line in log.splitlines()
+                if any(
+                    marker in line.lower()
+                    for marker in (
+                        "fontselect:",
+                        "glyph",
+                        "loading font file",
+                        "using font provider",
+                        "error opening font",
+                    )
+                )
+            ]
+            missing = [
+                line
+                for line in font_lines
+                if re.search(
+                    r"failed to find.*glyph|fontselect:.*failed|no usable font", line, re.I
+                )
+            ]
             report_path = final_path.with_suffix(".fonts.json")
-            _write_new_json(report_path, {"requested_family": config.render.subtitle_font,
-                       "resolved_family": family, "font_file": font_file,
-                       "fonts_dir": config.render.subtitle_fonts_dir,
-                       "font_file_sha256": content_fingerprint(font_file) if font_file else None,
-                       "status": "failed" if missing else "applied",
-                       "font_selection_log": font_lines, "missing_glyph_errors": missing})
+            _write_new_json(
+                report_path,
+                {
+                    "requested_family": config.render.subtitle_font,
+                    "resolved_family": family,
+                    "font_file": font_file,
+                    "fonts_dir": config.render.subtitle_fonts_dir,
+                    "font_file_sha256": content_fingerprint(font_file) if font_file else None,
+                    "status": "failed" if missing else "applied",
+                    "font_selection_log": font_lines,
+                    "missing_glyph_errors": missing,
+                },
+            )
             if missing:
                 final_path.unlink(missing_ok=True)
                 raise ValueError(
@@ -600,8 +649,9 @@ def _finalize(
         # Concat-copy can retain AAC/container offsets between video packets.
         # Normalize the final frame grid even when captions are not burned in;
         # stream-copy would preserve irregular PTS and fail the configured FPS QC.
-        args.extend(["-vf", f"fps={config.render.fps}", "-af", audio_filter,
-                     *_video_encode_args(config)])
+        args.extend(
+            ["-vf", f"fps={config.render.fps}", "-af", audio_filter, *_video_encode_args(config)]
+        )
     args.extend([*_audio_encode_args(config), "-movflags", "+faststart", final_path])
     _prepare_output(final_path, [base_video, subtitle_path])
     _render_command(args, timeout=config.runtime.stage_timeout_sec)
@@ -639,7 +689,9 @@ def _make_preview(final_path: Path, preview_path: Path, config: AppConfig) -> No
     )
 
 
-def build_edl(storyboard: Storyboard, *, realized_timeline: list[dict] | None = None) -> list[dict[str, Any]]:
+def build_edl(
+    storyboard: Storyboard, *, realized_timeline: list[dict] | None = None
+) -> list[dict[str, Any]]:
     timeline = output_timeline(storyboard, realized_timeline=realized_timeline)
     timeline_map = {item["segment_id"]: item for item in timeline}
     realized_map = {item["segment_id"]: item for item in (realized_timeline or [])}
@@ -655,20 +707,31 @@ def build_edl(storyboard: Storyboard, *, realized_timeline: list[dict] | None = 
             end = cursor + duration
             if realized_timeline is not None:
                 from .render_contracts import quantize, rational
+
                 entry = realized_map[segment.segment_id]
                 total_frames = entry["end_frame"] - entry["start_frame"]
                 fps = total_frames / rational(entry["duration"])
                 local_cursor += duration
-                end = (float(output["end"]) if visual_index == len(visuals) - 1 else
-                       float(output["start"]) + float(quantize(rational(local_cursor) * fps) / fps))
+                end = (
+                    float(output["end"])
+                    if visual_index == len(visuals) - 1
+                    else float(output["start"])
+                    + float(quantize(rational(local_cursor) * fps) / fps)
+                )
                 if end <= cursor or end > float(output["end"]) + 0.001:
                     raise ValueError("EDL_REALIZED_SPAN_OUT_OF_RANGE")
-            source_spans.append({
-                "source_id": visual.source_id, "start": visual.start, "end": visual.end,
-                "output_start": cursor, "output_end": end,
-                "purpose": visual.purpose, "highlight_id": visual.highlight_id,
-                "unit_id": getattr(visual, "unit_id", None),
-            })
+            source_spans.append(
+                {
+                    "source_id": visual.source_id,
+                    "start": visual.start,
+                    "end": visual.end,
+                    "output_start": cursor,
+                    "output_end": end,
+                    "purpose": visual.purpose,
+                    "highlight_id": visual.highlight_id,
+                    "unit_id": getattr(visual, "unit_id", None),
+                }
+            )
             cursor = end
         entries.append(
             {
@@ -712,7 +775,9 @@ def render_storyboard(
     if not storyboard.segments:
         raise ValueError("Cannot render an empty storyboard")
     protected = [Path(source.path) for source in storyboard.sources]
-    protected.extend(Path(segment.audio_file) for segment in storyboard.segments if segment.audio_file)
+    protected.extend(
+        Path(segment.audio_file) for segment in storyboard.segments if segment.audio_file
+    )
     attempt = _RenderAttempt(Path(work_dir), protected)
     _refuse_hdr_sources(storyboard)
     token = _render_attempt.set(attempt)
@@ -726,7 +791,9 @@ def render_storyboard(
 
 
 def _render_storyboard_in_attempt(
-    storyboard: Storyboard, config: AppConfig, attempt: _RenderAttempt,
+    storyboard: Storyboard,
+    config: AppConfig,
+    attempt: _RenderAttempt,
 ) -> Storyboard:
     work_dir = attempt.root
     source_map = _source_map(storyboard)
@@ -737,7 +804,11 @@ def _render_storyboard_in_attempt(
         incremental = _prepare_incremental(storyboard, config, attempt)
         source_map = incremental["source_map"]
     for index, segment in enumerate(storyboard.segments, start=1):
-        name = (incremental["nodes"][segment.segment_id]["semantic_key"] if incremental else _segment_key(segment, config))
+        name = (
+            incremental["nodes"][segment.segment_id]["semantic_key"]
+            if incremental
+            else _segment_key(segment, config)
+        )
         output = segment_dir / f"{index:04d}_{name}.mp4"
         render_jobs.append((index, segment, output))
 
@@ -747,7 +818,9 @@ def _render_storyboard_in_attempt(
         token = _render_attempt.set(attempt)
         try:
             if incremental:
-                _render_incremental_segment(segment, source_map, output, work_dir, config, attempt, incremental)
+                _render_incremental_segment(
+                    segment, source_map, output, work_dir, config, attempt, incremental
+                )
             elif segment.mode == "voiceover":
                 _render_voiceover_segment(segment, source_map, output, work_dir, config)
             else:
@@ -768,28 +841,43 @@ def _render_storyboard_in_attempt(
     clock_evidence = []
     if incremental:
         from .render_plan import compile_render_plan
-        plan = compile_render_plan(storyboard, config, **incremental["inputs"],
-            realized_artifacts=incremental["artifacts"])
+
+        plan = compile_render_plan(
+            storyboard, config, **incremental["inputs"], realized_artifacts=incremental["artifacts"]
+        )
         realized_timeline = plan["timeline"]["realized"]
         _write_new_json(work_dir / "output" / "render_plan.json", plan)
     else:
         # Cache policy must not determine the precision of subtitles and EDL.
         from .render_cache import verify_media
         from .render_timeline import build_realized_timeline
+
         contracts = {}
         for segment, path in zip(storyboard.segments, segment_paths):
-            params = {name: getattr(config.render, name) for name in
-                      ("fps", "width", "height", "video_codec", "audio_codec")}
+            params = {
+                name: getattr(config.render, name)
+                for name in ("fps", "width", "height", "video_codec", "audio_codec")
+            }
             params["duration"] = segment_output_duration(segment)
             measured = verify_media(path, params, timeout=config.runtime.stage_timeout_sec)
             contracts[segment.segment_id] = measured["media_contract"]
-            clock_evidence.append({"segment_id": segment.segment_id, "sha256": measured["sha256"], "size": measured["size"]})
-        realized_timeline = build_realized_timeline(storyboard, config.render.fps, contracts, strict_nominal=False)
+            clock_evidence.append(
+                {
+                    "segment_id": segment.segment_id,
+                    "sha256": measured["sha256"],
+                    "size": measured["size"],
+                }
+            )
+        realized_timeline = build_realized_timeline(
+            storyboard, config.render.fps, contracts, strict_nominal=False
+        )
     base_video = work_dir / "output" / "base_no_subtitles.mp4"
     _concat_copy(segment_paths, base_video, config)
     from .render_cache import verify_assembly_placement
-    verify_assembly_placement(base_video, realized_timeline, config.render.fps,
-                              timeout=config.runtime.stage_timeout_sec)
+
+    verify_assembly_placement(
+        base_video, realized_timeline, config.render.fps, timeout=config.runtime.stage_timeout_sec
+    )
     cues = build_cues(storyboard, config, realized_timeline=realized_timeline)
     srt_path = work_dir / "subtitles" / "master.srt"
     _prepare_output(srt_path)
@@ -803,14 +891,19 @@ def _render_storyboard_in_attempt(
     _make_preview(final_path, preview_path, config)
     edl_path = work_dir / "output" / "edit_decision_list.json"
     _write_new_json(edl_path, build_edl(storyboard, realized_timeline=realized_timeline))
-    review_file = (str(work_dir / "output" / "review_evidence.json") if incremental else
-                   storyboard.output.get("review_file", str(work_dir / "output" / "review_evidence.json")))
+    review_file = (
+        str(work_dir / "output" / "review_evidence.json")
+        if incremental
+        else storyboard.output.get("review_file", str(work_dir / "output" / "review_evidence.json"))
+    )
     storyboard.output = {
         "realized_timeline": realized_timeline,
         "timeline_policy": "strict-nominal/1" if incremental else "measured-segment-clock/1",
         "segment_clock_evidence": clock_evidence,
-        "nominal_quantization_delta_sec": float(output_timeline(storyboard, realized_timeline=realized_timeline)[-1]["end"])
-            - sum(segment_output_duration(segment) for segment in storyboard.segments),
+        "nominal_quantization_delta_sec": float(
+            output_timeline(storyboard, realized_timeline=realized_timeline)[-1]["end"]
+        )
+        - sum(segment_output_duration(segment) for segment in storyboard.segments),
         "base_video": str(base_video),
         "final_video": str(final_path),
         "preview_video": str(preview_path),
@@ -821,42 +914,69 @@ def _render_storyboard_in_attempt(
         "subtitle_fingerprint": content_fingerprint(srt_path),
         "subtitle_burn_status": burn_status,
         "subtitle_cue_count": len(cues),
-        "subtitle_font_report": str(final_path.with_suffix(".fonts.json")) if burn_status == "applied" else None,
+        "subtitle_font_report": str(final_path.with_suffix(".fonts.json"))
+        if burn_status == "applied"
+        else None,
         "review_file": review_file,
     }
     if incremental:
         from .workspace import preflight
         from .render_contracts import RenderContractError
+
         if preflight(attempt.task_root)[1].resolve() != attempt.task_root.resolve():
             raise RenderContractError("STALE_AUTHORITY")
         receipt_path = work_dir / "output" / "render_receipt.json"
-        _write_new_json(receipt_path, {
-            "schema": "film-render-receipt/1", "attempt_id": attempt.attempt_id,
-            "authority_sha256": plan["authority"]["document_sha256"],
-            "segments": [incremental["receipts"][s.segment_id] for s in storyboard.segments],
-            "segments_planned": len(storyboard.segments),
-            "segments_executed": sum(r["action"] == "executed" for r in incremental["receipts"].values()),
-            "segments_reused": sum(r["action"] == "reused" for r in incremental["receipts"].values()),
-            "cache_bytes_published": sum(r["size"] for r in incremental["receipts"].values() if r["action"] == "executed"),
-            "ffmpeg_render_calls": attempt.ffmpeg_calls,
-            "verification_decode_calls": incremental["cache"].stats.decode_calls,
-            "verification_probe_calls": incremental["cache"].stats.probe_calls,
-            "wall_seconds": time.monotonic() - incremental["started"],
-            "wall_scope": "render-only; pipeline QC measured separately",
-            "unmeasured_metrics": ["cpu_seconds", "peak_rss", "disk_io", "finalize_wall_seconds", "pipeline_qc_wall_seconds"],
-            "finalize_executed": True, "qc_inherited": False,
-            "validation_scope": "synthetic-technical-only; real-media-validation-not-run"})
-        storyboard.output.update(render_plan=str(work_dir / "output" / "render_plan.json"),
-            render_receipt=str(receipt_path), realized_timeline=realized_timeline)
+        _write_new_json(
+            receipt_path,
+            {
+                "schema": "film-render-receipt/1",
+                "attempt_id": attempt.attempt_id,
+                "authority_sha256": plan["authority"]["document_sha256"],
+                "segments": [incremental["receipts"][s.segment_id] for s in storyboard.segments],
+                "segments_planned": len(storyboard.segments),
+                "segments_executed": sum(
+                    r["action"] == "executed" for r in incremental["receipts"].values()
+                ),
+                "segments_reused": sum(
+                    r["action"] == "reused" for r in incremental["receipts"].values()
+                ),
+                "cache_bytes_published": sum(
+                    r["size"] for r in incremental["receipts"].values() if r["action"] == "executed"
+                ),
+                "ffmpeg_render_calls": attempt.ffmpeg_calls,
+                "verification_decode_calls": incremental["cache"].stats.decode_calls,
+                "verification_probe_calls": incremental["cache"].stats.probe_calls,
+                "wall_seconds": time.monotonic() - incremental["started"],
+                "wall_scope": "render-only; pipeline QC measured separately",
+                "unmeasured_metrics": [
+                    "cpu_seconds",
+                    "peak_rss",
+                    "disk_io",
+                    "finalize_wall_seconds",
+                    "pipeline_qc_wall_seconds",
+                ],
+                "finalize_executed": True,
+                "qc_inherited": False,
+                "validation_scope": "synthetic-technical-only; real-media-validation-not-run",
+            },
+        )
+        storyboard.output.update(
+            render_plan=str(work_dir / "output" / "render_plan.json"),
+            render_receipt=str(receipt_path),
+            realized_timeline=realized_timeline,
+        )
     return storyboard
 
 
-def _prepare_incremental(storyboard: Storyboard, config: AppConfig, attempt: _RenderAttempt) -> dict:
+def _prepare_incremental(
+    storyboard: Storyboard, config: AppConfig, attempt: _RenderAttempt
+) -> dict:
     from .render_cache import SegmentCache, copy_new
     from .render_contracts import RenderContractError
     from .render_plan import collect_render_inputs, compile_render_plan
 
     from .workspace import preflight
+
     cache_root, active = preflight(attempt.task_root)
     if active.resolve() != attempt.task_root.resolve():
         raise RenderContractError("STALE_AUTHORITY")
@@ -870,7 +990,11 @@ def _prepare_incremental(storyboard: Storyboard, config: AppConfig, attempt: _Re
     # render alone would not rule out replacement-and-restore during that render.
     snapshots = {}
     source_map = {}
-    used = {visual.source_id for segment in storyboard.segments for visual in resolved_visual_spans(segment)}
+    used = {
+        visual.source_id
+        for segment in storyboard.segments
+        for visual in resolved_visual_spans(segment)
+    }
     for source in storyboard.sources:
         if source.source_id not in used:
             continue
@@ -895,16 +1019,32 @@ def _prepare_incremental(storyboard: Storyboard, config: AppConfig, attempt: _Re
             snapshots[key] = target
         voices[segment.segment_id] = snapshots[key]
     _write_new_json(attempt.root / "output" / "render_plan_expected.json", plan)
-    return {"inputs": inputs, "nodes": nodes, "source_map": source_map, "voices": voices,
-            "cache": SegmentCache(cache_root / "render_cache" / "segment_av_v1", timeout=config.runtime.stage_timeout_sec),
-            "artifacts": {}, "receipts": {}, "started": started,
-            "key_locks": {node["semantic_key"]: threading.Lock() for node in nodes.values()}}
+    return {
+        "inputs": inputs,
+        "nodes": nodes,
+        "source_map": source_map,
+        "voices": voices,
+        "cache": SegmentCache(
+            cache_root / "render_cache" / "segment_av_v1", timeout=config.runtime.stage_timeout_sec
+        ),
+        "artifacts": {},
+        "receipts": {},
+        "started": started,
+        "key_locks": {node["semantic_key"]: threading.Lock() for node in nodes.values()},
+    }
 
 
-def _render_incremental_segment_locked(segment: StoryboardSegment, source_map: dict[str, SourceInfo],
-                                output: Path, work_dir: Path, config: AppConfig,
-                                attempt: _RenderAttempt, incremental: dict) -> None:
+def _render_incremental_segment_locked(
+    segment: StoryboardSegment,
+    source_map: dict[str, SourceInfo],
+    output: Path,
+    work_dir: Path,
+    config: AppConfig,
+    attempt: _RenderAttempt,
+    incremental: dict,
+) -> None:
     from .render_cache import verify_media
+
     node = incremental["nodes"][segment.segment_id]
     attempt.prepare(output)
     actual, reasons = incremental["cache"].materialize(node, output)
@@ -914,29 +1054,51 @@ def _render_incremental_segment_locked(segment: StoryboardSegment, source_map: d
         token = _segment_render_key.set(node["semantic_key"])
         try:
             if segment.mode == "voiceover":
-                rendering = segment.model_copy(update={"audio_file": str(incremental["voices"][segment.segment_id])})
+                rendering = segment.model_copy(
+                    update={"audio_file": str(incremental["voices"][segment.segment_id])}
+                )
                 _render_voiceover_segment(rendering, source_map, output, work_dir, config)
             else:
                 _render_original_segment(segment, source_map, output, config)
         finally:
             _segment_render_key.reset(token)
-        actual = verify_media(output, node["params"], timeout=config.runtime.stage_timeout_sec, stats=incremental["cache"].stats)
+        actual = verify_media(
+            output,
+            node["params"],
+            timeout=config.runtime.stage_timeout_sec,
+            stats=incremental["cache"].stats,
+        )
         actual["semantic_key"] = node["semantic_key"]
-        actual["cache_manifest"] = str(incremental["cache"].publish(node, output, actual, attempt_id=attempt.attempt_id))
+        actual["cache_manifest"] = str(
+            incremental["cache"].publish(node, output, actual, attempt_id=attempt.attempt_id)
+        )
     incremental["artifacts"][node["node_id"]] = actual
     incremental["receipts"][segment.segment_id] = {
-        "segment_id": segment.segment_id, "semantic_key": node["semantic_key"],
-        "action": action, "reason_codes": reasons if action == "executed" else ["VERIFIED_BYTES_AND_DECODE"],
-        "sha256": actual["sha256"], "size": actual["size"], "media_contract": actual["media_contract"],
-        "verification_seconds": actual["verification_seconds"], "cache_manifest": actual["cache_manifest"]}
+        "segment_id": segment.segment_id,
+        "semantic_key": node["semantic_key"],
+        "action": action,
+        "reason_codes": reasons if action == "executed" else ["VERIFIED_BYTES_AND_DECODE"],
+        "sha256": actual["sha256"],
+        "size": actual["size"],
+        "media_contract": actual["media_contract"],
+        "verification_seconds": actual["verification_seconds"],
+        "cache_manifest": actual["cache_manifest"],
+    }
 
 
-def _render_incremental_segment(segment: StoryboardSegment, source_map: dict[str, SourceInfo],
-                                output: Path, work_dir: Path, config: AppConfig,
-                                attempt: _RenderAttempt, incremental: dict) -> None:
+def _render_incremental_segment(
+    segment: StoryboardSegment,
+    source_map: dict[str, SourceInfo],
+    output: Path,
+    work_dir: Path,
+    config: AppConfig,
+    attempt: _RenderAttempt,
+    incremental: dict,
+) -> None:
     key = incremental["nodes"][segment.segment_id]["semantic_key"]
     # Equal local content can occur under distinct stable segment IDs. Recheck
     # the cache after the first producer completes, without sharing write paths.
     with incremental["key_locks"][key]:
-        _render_incremental_segment_locked(segment, source_map, output, work_dir,
-                                           config, attempt, incremental)
+        _render_incremental_segment_locked(
+            segment, source_map, output, work_dir, config, attempt, incremental
+        )

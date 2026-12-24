@@ -1,0 +1,765 @@
+"""R1 hard rules: delivery mode, freeze and negation, explicit-parameter fast path, confirmation, gaps.
+
+Only the user's own words are read. Material text (transcripts, subtitles, on-screen text, file
+names) is never passed here, so instructions hidden in material cannot change these fields.
+"""
+
+import json
+import re
+from pathlib import Path
+
+from harness.intent import normalize as nz
+from harness.intent import time_list
+
+ROOT = Path(__file__).resolve().parents[2]
+RULES_PATH = ROOT / "registry" / "intent-rules.json"
+MODES = ("ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION")
+TRACK_WORDS = {
+    "music": "背景音乐|音乐|BGM|配乐|(?i:music|bgm)",
+    "voice": "人声|原声|口播|对白|旁白|解说|(?i:voice|dialogue|vocals?)",
+    "captions": "字幕|花字",
+    "audio": "音量|声音",
+}
+READ_ONLY = {"media-inspect", "frame-extract", "media-qc"}
+# a dot inside 1.5 or film.cube does not end a clause; "剪好以后…" and "…然后…" do
+_SEP = re.compile(r"[,;!?\n]|\.(?![A-Za-z0-9])|(?<=[好完])(?:以后|之后)|(?=然后)")
+# a clause that only states the symptom an explicit operation of the same kind fixes ("声音小了，调大3dB")
+_SYMPTOM = {
+    "gain_db": re.compile(
+        r"(?:声音|音量|人声|原声|音乐|背景音乐|配乐|BGM|bgm)?(?:有点|有些|太|偏|稍微|好像|感觉)?"
+        r"(?:(?:压|调|拉|降|提|放|加)(?:低|小|高|大)|降低|提高|加大|小|大|轻|响|低|高|吵|弱)"
+        r"(?:了|点|一点|些)?"
+    ),
+    "speed": re.compile(
+        r"(?:速度|语速)?(?:有点|有些|太|偏|稍微|好像|感觉)?(?:(?:加|调|放)(?:快|慢)|快|慢)(?:了|点|一点|些)?"
+    ),
+}
+_FILLER = re.compile(
+    r"能不能|可不可以|可以|麻烦|请|帮我|帮忙|谢谢|辛苦(?:了|一下)?|拜托|好的|可以吗|行吗|就行|就好|一下|吧|呢|啊|了|呀|哈|另外|然后|再|并且|同时|还有|\s"
+)
+_PARAM = re.compile(
+    r"(?i)最后|倒数|开头|结尾|末尾|\d+(?:\.\d+)?|dB|kHz|Hz|单声道|双声道|立体声|mono|stereo|小时|分钟|秒|分|倍速|倍|帧|第|段|个|张|[:\-~到至和与及]"
+)
+_JUDGMENT = re.compile(
+    r"精彩|好看|高光|节奏|风格|紧凑|拖|自然|有感觉|抓人|爆款|重复|口误|精华|对话版|vlog|Vlog|解说|混剪|教程"
+)
+
+
+# Where the clause of an explicit operation goes on to something else: "降低3dB并淡入淡出"
+_JOINT = re.compile(
+    r"并且|(?<!合)并(?![行列排])|同时|顺便|另外|外加|以及|还要|还有|接着|而且|再|还(?!原)|和|与|跟|、|\+"
+    r"|(?i:\b(?:and|also|then|plus)\b)"
+)
+# What no edit of one segment does; not the name of a place ("转场那里") or of a segment ("加了字幕的那段")
+_EFFECT = re.compile(
+    r"(?:(?:淡入淡出|淡入|淡出|转场|倒放|定格|去噪|降噪|去杂音|调色|变调|变声|镜像|翻转|旋转|模糊|虚化|打码|马赛克|抠像|抠图)"
+    r"|(?:加|添|配|打|贴|叠)(?:上|入|个|1个|一个|段|1段|一段|点|些)*(?:[中英双][文语]?)?"
+    r"(?:字幕|水印|台标|贴纸|标题|文字|花字|特效|滤镜|片头|片尾|封面|动画|音效|背景音乐|音乐|配乐|旁白|画中画|边框))"
+    r"(?!那|处|后|前|之|时|太|过)"
+    r"|(?i:\bfad(?:e|ing) (?:in|out)|\b(?:cross-?fade|transition|denoise|blur|subtitles|watermark)\b)"
+)
+_OTHER_EDIT = re.compile(
+    r"换[成为](?!\s*[-+]?\d+(?:\.\d+)?\s*(?:倍|dB|秒|[kK]))|换掉|替换|换(?:个|1个|一个|张|段)|删掉|删除|删了|去掉|裁掉|剪掉|(?:移|挪|放|调)到(?:最|开头|结尾|第\d+段)"
+)
+_WHICH = re.compile(r"[^,;.!?]{1,14}?的(?:那|这)(?:1|一)?个?")
+# In a part of its own, words that ask for nothing or only name what the operation is about
+_NAMES = re.compile(
+    "|".join(TRACK_WORDS.values())
+    + r"|画面|片段|镜头|素材|视频|片子|成片|文件|作品|音频|音轨|图片|截图|照片|静帧|速度|时长|整体|整个|全部|所有|里面|时候|时间|位置|左右|大概|大约|分别"
+    r"|导出(?:来)?|保存|输出|渲染|存(?:下来|成)?|发给?我?|给我|转(?:换)?(?:成|为)|"
+    r"[我你它那这的把将给让也都就只先在从用是为处各要想很又]"
+    r"|(?i:\b(?:clips?|segments?|shots?|the|a|an|on|of|in|by|to|at|from|it|its|volume|music|audio|sound|voice|bgm|first|second|third"
+    r"|please|lower|raise|reduce|increase|boost|decrease|turn|down|up|set|make|change|speed|slow|play|export|save|extract|grab"
+    r"|take|frames?|screenshots?)\b)"
+)
+
+# "其他别动" asks for nothing: what the request does not name stays as it is anyway
+REST_KEPT = re.compile(
+    r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|片段|镜头|内容)?(?:都|就|也)?"
+    r"(?:保持(?:不变|原样)?|别动|不动|不要动|不变|不要变|别改|不改|不要改)"
+)
+# "第3段和第5段都别动", "除了第2段以外都不要动": a whole clause that fixes places by number
+_PLACE = r"(?:(?:倒数)?第\d+\s*|(?:最后|开头)(?:的|那)*[1一]?)(?:个?(?:片段|镜头|画面)|段|个)"
+PLACE_KEPT = re.compile(
+    r"\s*(?:除了?)?"
+    + _PLACE
+    + r"(?:\s*(?:和|跟|与|、|以及)\s*"
+    + _PLACE
+    + r")*(?:以外|之外|外)*的?(?:其他|其它|别的|其余|剩下)?的?(?:地方|部分|内容)?(?:都|全|也|就|先)*"
+    r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)[吧啊了]?\s*"
+)
+_EXCEPT = re.compile(r"((?<![删去清移扣])除了?[^,.;!?]{1,16}),(?=\s*(?:其他|其它|别的|其余|剩下))")
+# Words that forbid what follows them. "不要太吵" complains about the sound, it does not forbid an operation.
+_NOT = re.compile(
+    r"(?:不要|不用|不必|不许|不准|不得|不需要|不想|不希望|不应该?|不该|没必要|无需|无须|禁止|切勿|请勿|勿"
+    r"|(?<!能)不能|(?<!可)不可以?|(?<![分特级类识性区辨鉴告])别(?![的人处名称致])"
+    r"|(?<!要)不(?=[降提加减调升改截抽导压拉])"
+    r"|(?i:\b(?:don'?t|do not|never|without|no need to)\b))"
+    r"(?!\s*(?:太|那么|这么|过于))"
+)
+_NOT_AFTER = re.compile(r"(?:先|就|暂时|还是|也)?(?:不要|不用|不必|别)(?:了|做|弄|处理|执行)*\s*$")
+# "16k, 不要48k": a value the words rule out; a place ("别动第2段") is not a value
+_NOT_VALUE = re.compile(_NOT.pattern + r"[^,]{0,8}?\d+(?![\d.\s]*(?:段|个|句|条|镜))")
+# "不要单声道", "非48k", "单声道不行"; in "48k不要单声道" it is what follows that is ruled out
+_OUT_BEFORE = re.compile(
+    r"(?i)(?:不(?:要|用|是|能|可以?|许|准|想要?|需要|必)|(?<![特区分级类])别|勿|非|除了|\b(?:not|no|never|without|instead\s+of|rather\s+than))"
+    r"(?:\s|再|给我|使用|用|要|成|存|导出?|转|做|弄|选|是|的|in|as)*$"
+)
+_OUT_AFTER = re.compile(
+    r"\s*(?:的|就|可|都|也)*(?:不(?:要|用|行|可以?|对|好)|别要?|免了|除外|以外|之外)了?(?=\s*(?:$|[,;.!?]|要|改|换|用))"
+)
+_NEVER_WRITES = {"media-inspect", "media-qc"}
+_THE = r"(?:的|设的|用的)?(?:速度|倍速|音量|声音|采样率|声道|入点|出点)?"
+_CHANGE_TO = r"(?:改|换|变|调|降|升|提|减|加|压|放|切|恢复|还原)[^\d,]{0,3}?(?:到|成|为|至|回)"
+# "从1.5倍速", "原来是-3dB", "不是2倍速", "1.5倍速改成…", "2倍速太快了": a value as it was or must not be
+_WAS_BEFORE = re.compile(
+    r"(?i)(?:从|由|自|不是|并非|\bfrom|\bnot|(?:原来|原本|本来|原先|之前|以前)"
+    + _THE
+    + r"(?:是|为|在|有)?|(?:现在|目前|当前)(?:"
+    + _THE
+    + r"(?:是|为|在|有)|的?(?:速度|倍速|音量|采样率|声道)))\s*$"
+)
+_WAS_AFTER = re.compile(
+    r"(?i)\s*的?\s*(?:"
+    + _CHANGE_TO
+    + r"|\bto\b|(?:还是|感觉|觉得|实在|好像)*(?:太|偏|过于|有点|有些)(?:快|慢|大|小|高|低|响|轻|吵))"
+)
+_AS_IT_IS = re.compile(
+    r"(?:现在|目前|当前|原来|原本|本来|原先|之前|以前)" + _THE + r"(?:是|为|在|有)?"
+    r"|(?:还是|感觉|觉得|实在|好像)*(?:太|偏|过于|有点|有些)(?:快|慢|大|小|高|低|响|轻|吵)了?|不是|并非"
+)
+# the number before one that has its unit: "从1.5改成2倍速", "1.5或2倍速", "降3到5dB"
+_BARE = re.compile(
+    r"(?<![\d.])([-+]?\d+(?:\.\d+)?)\s*(?:到|至|~|-|或者?|还是|、|\bor\b|\bto\b|" + _CHANGE_TO + r")[^\d,]{0,2}$"
+)
+_UNIT = {"op.gain": r"[-+]?\d+(?:\.\d+)?\s*dB", "op.speed": r"\d+(?:\.\d+)?\s*(?:倍速?|[x×](?![A-Za-z]))"}
+_BY_STEPS = re.compile(r"(?i)逐渐|渐渐|慢慢|渐变|渐强|渐弱|过渡|之间|gradual|\bramp|\bfade")
+_BACKWARDS = re.compile(
+    r"(?<!不)(?<!不要)(?<!不用)(?<!别)(?:倒放|反放|倒带|(?:倒着|反着|反向|逆向|倒序)播?放?)"
+    r"|(?<!not )(?<!don't )(?i:\breverse[ds]?\b|\bbackwards?\b)"
+)
+# "音量调到2倍" is twice as loud, "画面放大1.5倍" is larger, "时长变成2倍" is slower
+_TIMES_OF = re.compile(
+    r"音量|声音|人声|原声|对白|旁白|音乐|配乐|(?i:bgm|volume|louder)|响|[放加变调]大|[缩变调]小|大声|小声|大到|小到"
+    r"|[大小](?=\d)|时长|长度|[变拉]长|[变缩]短|变亮|调亮|亮度"
+)
+_SPEED_WORD = re.compile(r"速|快|慢|(?i:speed|slow|fast|quick|\dx)|[x×]")
+# "加快一倍" is not 1x and "放慢2倍" is not 2x: a direction and a value that point different ways
+_ABOUT = r"(?:了|个|大概|大约|约)*\s*$"
+_FASTER = re.compile(
+    r"(?:加快|加速|提速|变快|调快|快放|快进|提高|提升|增加|快)"
+    + _ABOUT
+    + r"|(?i:\b(?:speed(?:ed)? up|faster|quicker)\b(?!.*\bto\s*$).*$)"
+)
+_SLOWER = re.compile(
+    r"(?:放慢|减速|降速|变慢|调慢|慢放|降低|慢)" + _ABOUT + r"|(?i:\bslow(?:er|ed)?\b(?!.*\bto\s*$).*$)"
+)
+# "出点提前2秒" moves the edge by two seconds, not to second two
+_SHIFTED = re.compile(
+    r"(?:提前|提早|推后|推迟|延后|延长|缩短|[往向]?[前后](?:挪|移|推|拉|调|放)?|多留|少留|早|晚)动?" + _ABOUT
+)
+
+
+def load(path=None):
+    rules = json.loads(Path(path or RULES_PATH).read_text(encoding="utf-8"))
+    if rules.get("schema") != "intent-rules/1":
+        raise ValueError("INTENT_RULES_SCHEMA_INVALID")
+    objects = rules["freeze"]["objects"]
+    alternation = "|".join(sorted({w for v in objects.values() for w in v.split("|")}, key=len, reverse=True))
+    rules["_object_lookup"] = [(w, k) for k, v in objects.items() for w in sorted(v.split("|"), key=len, reverse=True)]
+    rules["_freeze"] = [
+        dict(p, compiled=re.compile(p["regex"].replace("{O}", alternation))) for p in rules["freeze"]["patterns"]
+    ]
+    return rules
+
+
+_DEFAULT = None
+
+# The whole turn is about going back: "恢复到第2版", "退回上个版本吧", "撤销刚才的改动".
+_BACK = "恢复|回到|退回|回退|还原|撤回|撤销|撤掉|用回|改回|换回"
+_LEADS, _SOFT = "(?:那就|就|先|还是|请|帮我)*", "(?:吧|了|[1一]下)*"
+_LAST_EDIT = "(?:刚才|刚刚|上[1一]?[次步])(?:的|那|[1一]|[次步个处])*(?:修改|改动|操作|编辑)?"
+GOES_BACK = re.compile(_BACK)
+RESTORE_IT = re.compile(
+    rf"{_LEADS}(?:把?(?:作品|成片)?)?(?:{_BACK})(?:到|成|至)?(?:第(?P<n>\d+)个?版本?|那[1一]?个?版本?|"
+    rf"(?P<before>(?:上|前|之前)(?:的|那)*[1一]?个?版本?))?(?:的?状态)?{_SOFT}"
+)
+UNDO_IT = re.compile(rf"{_LEADS}(?:把?{_LAST_EDIT}(?:撤回|撤销|撤掉)|(?:撤回|撤销|撤掉){_LAST_EDIT}){_SOFT}")
+# "第三段也再小声一点" is a change to that part of the Work, never a step on the whole of it
+PART_OF_WORK = re.compile(r"第\d+\s*(?:个?(?:片段|镜头|画面)|段|句|条)")
+PREVIOUS = "previous"  # the version before the one the Work is at; its number is read from the Work
+# A cut is a job of its own, whatever step is named beside it; "裁剪", "剪映" and "剪好的" are none.
+CUTS = re.compile(r"(?<!裁)剪(?!映|好|完|过)|挑(?!战)|精选")
+
+
+def goes_back_to(normalized):
+    """The version a turn that only restores one names: its number, ``PREVIOUS``, or ``None``."""
+    words = normalized.strip(" ,，。.!！~")
+    said = RESTORE_IT.fullmatch(words)
+    if said and said.group("n"):
+        return int(said.group("n"))
+    return PREVIOUS if UNDO_IT.fullmatch(words) or (said and said.group("before")) else None
+
+
+def default_rules():
+    global _DEFAULT
+    if _DEFAULT is None:
+        _DEFAULT = load()
+    return _DEFAULT
+
+
+def _object_key(rules, word):
+    for w, key in rules["_object_lookup"]:
+        if word == w:
+            return key
+    return None
+
+
+def joined_exception(text):
+    """``text``, just as long, with "除了画面,其他都别动" in one clause ("除了画面外其他都别动")."""
+    return _EXCEPT.sub(r"\1外", text)
+
+
+def reached(kinds):
+    """The kinds of thing these name; "声音" takes in the music and the voice."""
+    return set(kinds) | ({"music", "voice"} if "sound" in kinds else set())
+
+
+def extract_freeze(rules, text):
+    text = joined_exception(text)
+    frozen, protected, all_except, fired, spans = [], [], [], [], []
+    for pattern in rules["_freeze"]:
+        for m in pattern["compiled"].finditer(text):
+            if any(s <= m.start() < e for s, e in spans):
+                continue
+            keys = [
+                _object_key(rules, m.group(g))
+                for g in ("obj", "obj2", "obj3")
+                if g in pattern["compiled"].groupindex and m.group(g)
+            ]
+            target = {"freeze": frozen, "protect": protected, "all-except": all_except}[pattern["kind"]]
+            for key in keys:
+                if key and key not in target:
+                    target.append(key)
+            fired.append(pattern["id"])
+            spans.append(m.span())
+    return {"frozen": frozen, "protected": protected, "all_except": all_except, "fired": fired, "spans": spans}
+
+
+def _without_freezes(rules, text):
+    """The text without the negations whose object is complete ("画面别动", "其他不要改")."""
+    done = [m.span() for m in REST_KEPT.finditer(text)]
+    done += [
+        (s, e)
+        for s, e in extract_freeze(rules, text)["spans"]
+        if text[e - 1] in "动碰改换" and text[e : e + 1] not in ("成", "到", "为")
+    ]
+    return _mask(text, done)
+
+
+def _forbidden_ops(rules, text):
+    """Operations the words rule out: a negation in front of them, or one that closes their clause.
+
+    When the reach of a negation is in doubt the operation counts as forbidden: a question costs less
+    than an edit the user said no to.
+    """
+    plain, out = _without_freezes(rules, text), []
+    for clause, start in clauses(text):
+        shown = plain[start : start + len(clause)]
+        after = _NOT_AFTER.search(shown)
+        for rule in _triggered(rules, clause, text):
+            if rule["atomic"] in _NEVER_WRITES:
+                continue
+            at = re.search(rule["trigger"], clause).start()
+            before = next((m for m in _NOT.finditer(shown) if m.start() < at), None)
+            if before is None and after is None:
+                continue
+            span = (start + (before.start() if before else 0), start + len(clause))
+            said = clause[before.end() :] if before else clause[: after.start()]
+            out.append(
+                {"action": rule["atomic"], "object": said.strip(), "rule": "ng.no-operation", "op": rule["id"]}
+                | {"span": span, "clause": start}
+            )
+    return out
+
+
+def extract_negations(rules, text):
+    out = _forbidden_ops(rules, text)
+    for rule in rules["negations"]:
+        for m in re.finditer(rule["regex"], text):
+            out.append({"action": "add", "object": m.group("obj"), "rule": rule["id"], "span": m.span()})
+    return out
+
+
+def _mask(text, spans):
+    chars = list(text)
+    for s, e in spans:
+        for i in range(s, e):
+            chars[i] = " "
+    return "".join(chars)
+
+
+def delivery_mode(rules, text, *, work_exists, frozen_spans=()):
+    fired, forbidden, candidates = [], set(), []
+    probe = _mask(text, frozen_spans)
+    produce_raw = bool(re.search(rules["produce_words"], text))
+    for rule in rules["delivery_mode"]:
+        if not re.search(rule["pattern"], probe if rule.get("mode") == "REVISION" else text):
+            continue
+        if rule.get("effect") == "forbid":
+            forbidden.add(rule["mode"])
+            fired.append(rule["id"])
+            continue
+        if rule.get("requires_work") and not work_exists:
+            continue
+        if rule.get("unless_produce") and produce_raw and "PRODUCE" not in forbidden:
+            continue
+        candidates.append((rule["priority"], rule["mode"], rule["id"]))
+    if work_exists and frozen_spans and not any(c[1] == "REVISION" for c in candidates):
+        candidates.append((60, "REVISION", "dm.revision-by-freeze"))
+    candidates.sort(reverse=True)
+    produce_words = bool(re.search(rules["produce_words"], text)) and "PRODUCE" not in forbidden
+    conflict = None
+    for _, mode, rule_id in candidates:
+        if mode in forbidden or (mode == "REVISION" and "PRODUCE" in forbidden):  # a revision is rendered too
+            continue
+        if mode == "ANALYZE" and produce_words:
+            conflict = "ANALYZE_WITH_PRODUCE_REQUEST"
+        fired.append(rule_id)
+        return mode, fired, conflict, forbidden
+    if "PRODUCE" in forbidden:
+        return "PLAN", fired + ["dm.default-when-produce-forbidden"], None, forbidden
+    if work_exists and not re.search(rules["new_work_words"], text):
+        return "REVISION", fired + ["dm.default-with-work"], None, forbidden
+    return "PRODUCE", fired + ["dm.default"], None, forbidden
+
+
+# "3秒到8秒" names two ends; in "从第3秒开始提取5秒" the second number is a length
+_UP_TO = re.compile(r"(?i)到|至|~|-|结束|终点|\b(?:to|until|till)\b")
+# "每隔2秒", "最后3秒", "第3秒到第5秒之间": the numbers are not the times of the frames
+_NOT_TIMES = re.compile(r"每|隔|之间|均匀|平均|(?:前|后|倒数第?|[片开]头|[片结]尾|末尾)的?\s*\d")
+_TAKES_TIMES = ("op.frame", "op.audio-extract")
+
+
+def _track(text):
+    return next((key for key, words in TRACK_WORDS.items() if re.search(words, text)), None)
+
+
+def _segment(analysis, text):
+    """The segment the words name and what they name in it; ``text`` has the parts to leave alone masked."""
+    # "第一，…" and "最后把音乐调小" order the work; only with a noun do they name a place
+    ordinal = next((o for o in analysis["ordinals"] if o["noun"] or o["index"] not in (1, -1)), None)
+    if ordinal is None:
+        return None
+    return {"index": ordinal["index"], "noun": ordinal["noun"], "track": _track(text)}
+
+
+def clauses(text):
+    out, start = [], 0
+    for m in list(_SEP.finditer(text)) + [None]:
+        end = m.start() if m else len(text)
+        if text[start:end].strip():
+            out.append((text[start:end], start))
+        start = m.end() if m else end
+    return out
+
+
+def _triggered(rules, clause, text):
+    out = []
+    for rule in rules["explicit_ops"]:
+        if not re.search(rule["trigger"], clause):
+            continue
+        if rule.get("context") and not re.search(rule["context"], text):
+            continue
+        if rule.get("excludes") and re.search(rule["excludes"], text):
+            continue
+        out.append(rule)
+    return out
+
+
+def _stated(spans, scope):
+    """``(asked, was)``: the numbers the words ask for and those they only describe, as spans.
+
+    ``spans`` are numbers with their unit; a number that shares the unit of the next one is added.
+    """
+    bare = [m.span(1) for start, _ in spans for m in [_BARE.search(scope[:start])] if m]
+    every = sorted({*spans, *(b for b in bare if not any(s < b[1] and b[0] < e for s, e in spans))})
+    was = [(s, e) for s, e in every if _WAS_BEFORE.search(scope[:s]) or _WAS_AFTER.match(scope, e)]
+    return [row for row in every if row not in was], was
+
+
+def _value_spans(rule_id, analysis, scope):
+    if rule_id in _UNIT:
+        return [m.span() for m in re.finditer(_UNIT[rule_id], scope)]
+    return [span for _, span in analysis["durations"]] if rule_id == "op.trim" else []
+
+
+def _of(rows, span):
+    """The parsed value the number at ``span`` belongs to."""
+    return next((value for value, (s, e) in rows if s < span[1] and span[0] < e), None)
+
+
+def _change(rule_id, analysis, scope):
+    """The one value a change of sound, speed or edge asks for; empty when the words leave more than one reading.
+
+    A value that is wrong is written into the Work without a question, so anything but one plain value is
+    left to whoever reads the whole sentence.
+    """
+    asked, was = _stated(_value_spans(rule_id, analysis, scope), scope)
+    if len(asked) != 1:
+        return {}
+    span = asked[0]
+    before = scope[: span[0]]
+    if rule_id == "op.trim":
+        if analysis["unread_times"] or re.search(r"\d\s*帧", scope):
+            return {}  # "入点2秒出点1:5", "2秒5帧": half of it would be written
+        value = None if _SHIFTED.search(before) else _of(analysis["durations"], span)
+        return {} if value is None else {"time": value}
+    if _BY_STEPS.search(scope):
+        return {}
+    if rule_id == "op.speed":
+        if _BACKWARDS.search(scope):
+            return {}  # no operation plays a clip backwards: "倒放2倍速" is not 2x forwards
+        if _TIMES_OF.search(scope) and not _SPEED_WORD.search(scope):
+            return {}
+        value = _of(analysis["speeds"], span)
+        if value is None:
+            return {}  # a bare number whose unit went to a value left behind ("1.5-2倍速太快了")
+        against = value <= 1 and _FASTER.search(before) or value >= 1 and _SLOWER.search(before)
+        return {} if against else {"speed": value}
+    level, change = _of(analysis["gains_to_db"], span), _of(analysis["gains_db"], span)
+    if level is not None:
+        return {"gain_to_db": level}
+    # "从降3dB改成降5dB": the first change is in the Work already, so the second is not what to add
+    return {} if change is None or _changed_before(analysis, was) else {"gain_db": change}
+
+
+def _changed_before(analysis, was):
+    return any(s < w[0] < e for _, (s, e) in analysis["gains_db"] for w in was)
+
+
+def _describes(rule_id, analysis, scope):
+    """Whether the words only say how it is now ("第一段现在是2倍速"), which asks for nothing by itself."""
+    asked, was = _stated(_value_spans(rule_id, analysis, scope), scope)
+    return bool(was) and not asked and not _changed_before(analysis, was)
+
+
+def _only_describes(rules, clause, text, ops=()):
+    """``ops`` are operations of other clauses, which this one may say the present value of ("原来是2秒")."""
+    analysis = nz.analyze(clause)
+    about = {rule["id"] for rule in _triggered(rules, clause, text)} | {op["rule"] for op in ops}
+    return any(_describes(rule_id, analysis, clause) for rule_id in about)
+
+
+def _chosen(rows, scope):
+    """The one value of ``[(value, span)]`` the words ask for, or None when they leave more than one or none.
+
+    One they leave behind ("从48k改成16k") or rule out ("不要单声道要立体声") is not asked for.
+    """
+    asked, _ = _stated([span for _, span in rows], scope)
+    left = {
+        value
+        for value, (start, end) in rows
+        if (start, end) in asked and not _OUT_BEFORE.search(scope[:start]) and not _OUT_AFTER.match(scope, end)
+    }
+    return left.pop() if len(left) == 1 else None
+
+
+def _params(rule, analysis, scope, attachments):
+    params = _change(rule["id"], analysis, scope) if rule["id"] in ("op.gain", "op.speed", "op.trim") else {}
+    if rule["id"] == "op.trim":
+        edge = re.search(r"(入点|出点)", scope)
+        if edge:
+            params["edge"] = "in" if edge.group(1) == "入点" else "out"
+    if rule["id"] == "op.frame":
+        times = [d for d, _ in analysis["durations"]]
+        if times and not _NOT_TIMES.search(scope):
+            params["times"] = times
+    if rule["id"] == "op.audio-extract":
+        if len(analysis["durations"]) == 2:
+            (start, (_, a)), (end, (b, _)) = analysis["durations"]
+            if _UP_TO.search(scope[a:b]) and start < end:
+                params["start"], params["end"] = start, end
+        rates = [
+            (int(float(m.group(1)) * 1000) if m.group(1) else int(m.group(2)), m.span())
+            for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(?:kHz|khz|KHz|k|K)(?![A-Za-z])|(\d{4,6})\s*Hz", scope)
+        ]
+        layouts = [
+            (1 if m.group(1) else 2, m.span()) for m in re.finditer(r"(单声道|mono)|双声道|立体声|stereo", scope)
+        ]
+        for key, rows in (("sample_rate", rates), ("channels", layouts)):
+            value = _chosen(rows, scope)
+            if value is not None:
+                params[key] = value
+    if rule["id"] == "op.lut" and (
+        re.search(r"\S+\.cube", scope) or any(str(a).endswith(".cube") for a in attachments)
+    ):
+        params["lut_file"] = True
+    if rule["id"] == "op.qc" and re.search(rule.get("target", r"时长|分辨率|宽高|音频流|帧率"), scope):
+        params["qc_target"] = True
+    return params
+
+
+def _times_whole(rules, rule, parts, triggered, i, scope):
+    """Whether the times read from ``scope``, the scope of clause ``i``, are all that is asked of ``rule``."""
+    others = [r for r in rules["explicit_ops"] if r["id"] != rule["id"]]
+    before = next((k for k in range(i - 1, -1, -1) if triggered[k]), None)
+    theirs = before is not None and any(r["id"] in _TAKES_TIMES for r in triggered[before])
+    lead = [] if theirs else [clause for clause, _ in parts[(0 if before is None else before + 1) : i]]
+    return time_list.wholly_read(scope, lead, lambda words: any(re.search(r["trigger"], words) for r in others))
+
+
+def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
+    """Explicit-parameter operations, scoped clause by clause.
+
+    An operation's scope is the clause that triggers it plus following clauses that trigger
+    nothing (``提取…音频，16k，单声道``). A segment named in an earlier clause carries forward
+    (``第二段降 3dB，再改成 1.5 倍速``). An operation the words forbid is not one of them, and one that
+    rules a value out or names several segments is never complete: reading it takes more than a rule.
+    """
+    forbidden = {(n["clause"], n["op"]) for n in negations if n["rule"] == "ng.no-operation"}
+    text = analysis["text"]
+    plain = _without_freezes(rules, text)
+    parts = clauses(text)
+    triggered = [_triggered(rules, c, text) for c, _ in parts]
+    found, last_segment = [], None
+    for i, (clause, start) in enumerate(parts):
+        j, scope = i + 1, clause
+        while j < len(parts) and not triggered[j]:
+            scope += "," + parts[j][0]
+            j += 1
+        ruled_out = _NOT_VALUE.search(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
+        places = {o["index"] for o in nz.analyze(clause)["ordinals"] if o["noun"]}
+        sub = nz.analyze(scope)
+        # "音乐太大了，第一段降3dB": what the lead-in complains about is what the change is for
+        lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k]), 0)
+        own_segment = _segment(sub, ",".join(plain[s : s + len(c)] for c, s in parts[lead:j]))
+        if own_segment:
+            itself = _track(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
+            if itself not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
+                own_segment["track"] = itself
+            last_segment = own_segment
+        elif last_segment and (track := _track(clause)) not in (None, "audio"):
+            last_segment = {**last_segment, "track": track}  # "第2段音乐降3dB，人声升2dB"
+        for rule in triggered[i]:
+            if (start, rule["id"]) in forbidden or _describes(rule["id"], sub, scope):
+                continue
+            params = _params(rule, sub, scope, attachments)
+            if rule["id"] in _TAKES_TIMES and not _times_whole(rules, rule, parts, triggered, i, scope):
+                params = {k: v for k, v in params.items() if k not in ("times", "start", "end")}
+            if rule["id"] in ("op.gain", "op.speed", "op.trim") and last_segment:
+                params["segment"] = last_segment
+            if materials:
+                params["materials"] = True
+            given = {*params, *(["gain_db"] if "gain_to_db" in params else [])}
+            missing = [r for r in rule["required"] if r not in given]
+            if ruled_out and rule["atomic"] not in _NEVER_WRITES:
+                missing.append("ruled-out-value")
+            if "segment" in params and len(places) > 1:
+                missing.append("one-segment")  # "第1段和第2段降3dB" is more than this one change
+            found.append(
+                {
+                    "rule": rule["id"],
+                    "atomic": rule["atomic"],
+                    "params": {k: v for k, v in params.items() if k != "materials"},
+                    "complete": not missing,
+                    "missing": missing,
+                    "clause": i,
+                }
+            )
+    return _one_value_each(found)
+
+
+def _one_value_each(ops):
+    """Two values for the same thing ("第1段2倍速，整体1.5倍速", "降3dB，再降2dB"): neither is the one to set."""
+    by_place = {}
+    for op in ops:
+        for key in {"gain_db", "gain_to_db", "speed", "time"} & set(op["params"]):
+            segment = op["params"].get("segment") or {}
+            kind = op["params"].get("edge") if key == "time" else key.replace("gain_to_", "gain_")
+            place = (kind, segment.get("index"), segment.get("track") if kind == "gain_db" else None)
+            by_place.setdefault(place, []).append((op, key))
+    for rows in by_place.values():
+        if len(rows) > 1:
+            for op, key in rows:
+                del op["params"][key]
+                op["missing"].append(key.replace("gain_to_", "gain_"))
+                op["complete"] = False
+    return ops
+
+
+# How strong a LUT is and how it reads between its points: "强度50%", "用四面体插值"
+_LUT_SETTING = re.compile(
+    r"不透明度|强度|浓度|插值(?:方式)?|[三3]线性|四面体|减半|[一1]半|\d成[半一二三四五六七八九]?|[%用按以设调改为成是到]"
+    r"|(?i:\b(?:opacity|strength|intensity|trilinear|tetrahedral)\b)"
+)
+
+
+def _residue(words, ops):
+    """``words`` without values, politeness and the symptom an operation of the same kind fixes."""
+    if any(op["rule"] == "op.lut" for op in ops):
+        words = _LUT_SETTING.sub("", words)
+    words = _FILLER.sub("", _PARAM.sub("", words))
+    for param, pattern in _SYMPTOM.items():
+        if any({param, param.replace("gain_", "gain_to_")} & set(op["params"]) for op in ops):
+            words = pattern.sub("", words)
+    return words
+
+
+def effect_asked(text):
+    """The effect the words ask for that no edit of one segment gives ("淡入淡出", "加字幕"), or ``None``."""
+    plain = re.sub(_NOT.pattern + r"[^,;.!?]*", lambda m: " " * len(m.group(0)), text)
+    found = _EFFECT.search(_WHICH.sub(lambda m: " " * len(m.group(0)), plain))
+    return found and found.group(0)
+
+
+def _more_asked(rules, clause, ops):
+    """What the clause of an explicit operation asks for besides it: "淡入淡出" in "第1段降低3dB并淡入淡出".
+
+    A part joined to the operation counts when anything in it is left unread; beside the operation itself only
+    a known effect or edit does, because there every other word may be about the operation.
+    """
+    ids = {op["rule"] for op in ops}
+    does = [m.span() for r in rules["explicit_ops"] if r["id"] in ids for m in re.finditer(r["trigger"], clause)]
+    clause = _WHICH.sub(lambda m: " " * len(m.group(0)), clause)
+    cuts = [m.span() for m in _JOINT.finditer(clause) if not any(s < m.end() and m.start() < e for s, e in does)]
+    out = []
+    for start, end in zip([0, *(e for _, e in cuts)], [*(s for s, _ in cuts), len(clause)], strict=True):
+        part = clause[start:end]
+        known = [m for m in (_EFFECT.search(part), _OTHER_EDIT.search(part)) if m]
+        if "op.lut" in ids:
+            known = [m for m in known if m.group(0)[-2:] not in ("调色", "滤镜")]  # what a LUT is for
+        beside = any(s < end and start < e for s, e in does)
+        if all(op["atomic"] in READ_ONLY for op in ops):
+            more = known and not beside
+        else:
+            more = known or (not beside and len(_residue(_NAMES.sub("", part), ops)) >= 2)
+        if more:
+            at = min(m.start() for m in known) if beside else 0
+            out.append(re.match(r"[^\d]*", part[at:]).group(0).strip() if beside else part.strip())
+    return out
+
+
+_NOT_PRODUCED = re.compile(
+    r"(?:不用|不要|不需要|不必|无需|(?<![分特区个])别|先不|暂不|暂时不)[^,;。!?]{0,4}?(?:出片|导出|渲染)"
+)
+
+
+def delivery_said(text):
+    """The delivery mode the words themselves name, ``"NO_RENDER"`` when they only rule out rendering, or ``None``."""
+    rules = default_rules()
+    mode, fired, _, forbidden = delivery_mode(rules, text, work_exists=False)
+    if fired[-1] == "dm.default-when-produce-forbidden":
+        return "NO_RENDER"
+    if fired[-1] != "dm.default":
+        return mode
+    asked = _NOT_PRODUCED.sub("", text)  # "不要导出字幕" says nothing about the video
+    return "PRODUCE" if re.search(rules["produce_words"], asked) and "PRODUCE" not in forbidden else None
+
+
+_DELIVERY_WORDS = re.compile(
+    r"(?:剪辑|拍摄|修改|改版)?方案|思路|建议|分析|诊断|评估|评价|点评|出片|成片|导出|渲染|动手"
+    r"|可编辑|工程(?:文件)?|剪映|草稿|时间线(?:文件)?|EDL|XML|FCPXML"
+)
+_DELIVERY_FILLER = re.compile(
+    r"只|先|就|再|请|给我|帮我|给|要|用|需要|出|做|看看?|直接|暂时|这次|现在|不|别|急着|着急|一下|[一这]?个|一份"
+    r"|吧|行|了|即可|就好|好|的|可以|没问题|嗯|就这样|[按照]这个|\W|_"
+)
+
+
+def only_delivery(text):
+    """Whether the words say how to deliver and nothing else: "只给方案", "先不要渲染", "直接出片".
+
+    "做成15秒短视频" and "写个口播稿" name a delivery too, but also what to make: those are requests.
+    """
+    return delivery_said(text) is not None and not _DELIVERY_FILLER.sub("", _DELIVERY_WORDS.sub("", text))
+
+
+def free_clauses(rules, text, ops, spans):
+    """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
+    used = {op["clause"] for op in ops}
+    out = []
+    for i, (clause, start) in enumerate(clauses(text)):
+        if i in used:
+            kept = [(max(s - start, 0), min(e - start, len(clause))) for s, e in spans if s < start + len(clause)]
+            kept += [m.span() for m in REST_KEPT.finditer(clause)]
+            out += _more_asked(rules, _mask(clause, kept), [op for op in ops if op["clause"] == i])
+            continue
+        if any(s < start + len(clause) and start < e for s, e in spans):
+            continue
+        if any(re.search(r["regex"], clause) for r in rules["confirmation"]):
+            continue
+        # what a clause says next to how it is now still asks for something ("现在是2倍速的那段换成产品图")
+        wanted = _AS_IT_IS.sub("", clause) if _only_describes(rules, clause, text, ops) else clause
+        if len(_residue(wanted, ops)) >= 2:
+            out.append(clause)
+    return out
+
+
+def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=None, settled_mode=None, names=()):
+    """Return the partial task spec fields R1 can decide, with fired rule IDs and locked fields.
+
+    ``settled_mode`` is the delivery mode the user chose when the words ask for two at once. ``names`` are the
+    files supplied: a number in one of them is no time, level or speed.
+    """
+    rules = rules or default_rules()
+    analysis = nz.analyze(utterance, names)
+    text = analysis["text"]
+    freeze = extract_freeze(rules, text)
+    negations = extract_negations(rules, text)
+    mode, mode_rules, conflict, forbidden = delivery_mode(
+        rules, text, work_exists=work_exists, frozen_spans=freeze["spans"]
+    )
+    if settled_mode:
+        mode, conflict = settled_mode, None
+    ops = explicit_ops(rules, analysis, materials=materials, attachments=attachments, negations=negations)
+    constraint_spans = freeze["spans"] + [n["span"] for n in negations]
+    constraint_spans += [(s, s + len(c)) for c, s in clauses(joined_exception(text)) if PLACE_KEPT.fullmatch(c)]
+    free = free_clauses(rules, text, ops, constraint_spans)
+    mode_ok = mode in ("PRODUCE", "REVISION") or (mode == "ANALYZE" and all(op["atomic"] in READ_ONLY for op in ops))
+    fast_path = None
+    if (
+        ops
+        and all(op["complete"] for op in ops)
+        and not free
+        and not _JUDGMENT.search(text)
+        and mode_ok
+        and not conflict
+    ):
+        fast_path = [{"atomic": op["atomic"], "params": op["params"], "rule": op["rule"]} for op in ops]
+    confirmation = [r["id"] for r in rules["confirmation"] if re.search(r["regex"], text)]
+    missing = []
+    if conflict:
+        missing.append("delivery-conflict")
+    if not materials and not work_exists and mode not in ("PLAN",) and not confirmation:
+        missing.append("materials")
+    # "把那段删了" points into a work or material without saying where; "这段口播" names the material itself
+    if re.search(rules["missing"]["pronoun_target"], text) and (work_exists or materials) and not analysis["ordinals"]:
+        missing.append("target")
+    if re.search(rules["missing"]["relative_change"], text) and not work_exists:
+        missing.append("previous-version")
+    nothing = any(n["rule"] == "ng.no-operation" for n in negations)
+    nothing = nothing or any(_only_describes(rules, clause, text) for clause, _ in clauses(text))
+    if nothing and not ops and not free:
+        missing.append("change")  # the words only say what not to do, or how it is now
+    locked = ["delivery_mode"] if mode_rules and mode_rules[-1] not in ("dm.default",) else []
+    if freeze["frozen"] or freeze["all_except"]:
+        locked.append("frozen")
+    return {
+        "normalized": text,
+        "delivery_mode": mode,
+        "forbidden_modes": sorted(forbidden),
+        "frozen": freeze["frozen"],
+        "protected": freeze["protected"],
+        "frozen_all_except": freeze["all_except"],
+        "negations": [{k: n[k] for k in ("action", "object", "rule")} for n in negations],
+        "explicit_ops": ops,
+        "free_clauses": free,
+        "fast_path": fast_path,
+        "requires_confirmation": confirmation,
+        "missing": missing,
+        "ask": bool(missing),
+        "locked_fields": locked,
+        "fired_rules": mode_rules + freeze["fired"] + [n["rule"] for n in negations] + confirmation,
+        "rules_version": rules["version"],
+    }

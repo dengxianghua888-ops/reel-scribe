@@ -1,0 +1,95 @@
+{
+  "schema": "request-examples/1",
+  "operation": "revision-impact-inspect",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "candidate": {
+          "audio_tracks": {},
+          "caption_style": null,
+          "captions": {},
+          "notes": {
+            "manual-note": "Keep this current Work note."
+          },
+          "plan": {
+            "clips": [
+              {
+                "end": 1,
+                "gain_db": 0,
+                "id": "clip",
+                "source_id": "source",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 64,
+            "schema": "execution-plan/1",
+            "sources": {
+              "source": {
+                "path": "/tmp/generation-intents-tqq7r9uc/work-base.bin",
+                "sha256": "60e4ef0ff08cfc476940f637a7fabc90b6adeacf9d6d3ddaf941dc08f956fcf9"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {},
+          "visual_layers": {}
+        },
+        "document": {
+          "audio_tracks": {},
+          "caption_style": null,
+          "captions": {},
+          "notes": {
+            "manual-note": "Keep this current Work note."
+          },
+          "plan": {
+            "clips": [
+              {
+                "end": 1,
+                "gain_db": 0,
+                "id": "clip",
+                "source_id": "source",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 64,
+            "schema": "execution-plan/1",
+            "sources": {
+              "source": {
+                "path": "/tmp/generation-intents-tqq7r9uc/work-base.bin",
+                "sha256": "60e4ef0ff08cfc476940f637a7fabc90b6adeacf9d6d3ddaf941dc08f956fcf9"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {},
+          "visual_layers": {}
+        },
+        "expected_candidate_sha256": "833fe534883770d7a042021c5381d1446dba2be9012339c80eda21962d58a6c6",
+        "expected_document_sha256": "833fe534883770d7a042021c5381d1446dba2be9012339c80eda21962d58a6c6",
+        "operation": "revision-impact-inspect",
+        "scope": {
+          "audio_ids": [],
+          "caption_ids": [],
+          "caption_style": false,
+          "clip_ids": [],
+          "freeze_duration": true,
+          "freeze_positions": [
+            "clip"
+          ],
+          "note_keys": [],
+          "output_fields": [],
+          "source_ids": [],
+          "style_keys": []
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

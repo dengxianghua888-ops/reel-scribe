@@ -1,0 +1,298 @@
+{
+ "schema": "numeric-golden/1",
+ "recorded_with": {
+  "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+  "ffprobe": "ffprobe version 6.1.1-3ubuntu5 Copyright (c) 2007-2023 the FFmpeg developers",
+  "python": "3.13.18"
+ },
+ "font_sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+ "evidence": "synthetic fixtures; statistics of program output, not a viewing judgement",
+ "cases": {
+  "render-clock": {
+   "plan_total_frames": {
+    "value": 190,
+    "tolerance": [
+     "exact",
+     0
+    ]
+   },
+   "plan_clip_frames": {
+    "value": [
+     [
+      0,
+      49
+     ],
+     [
+      49,
+      101
+     ],
+     [
+      101,
+      132
+     ],
+     [
+      132,
+      166
+     ],
+     [
+      166,
+      190
+     ]
+    ],
+    "tolerance": [
+     "exact",
+     0
+    ]
+   },
+   "video_frames_decoded": {
+    "value": 190,
+    "tolerance": [
+     "exact",
+     0
+    ]
+   },
+   "video_duration": {
+    "value": 7.6,
+    "tolerance": [
+     "abs",
+     0.001
+    ]
+   },
+   "video_start_time": {
+    "value": 0.0,
+    "tolerance": [
+     "abs",
+     0.001
+    ]
+   },
+   "audio_start_time": {
+    "value": 0.0,
+    "tolerance": [
+     "abs",
+     0.001
+    ]
+   },
+   "audio_duration": {
+    "value": 7.6,
+    "tolerance": [
+     "abs",
+     0.0214
+    ]
+   },
+   "audio_samples_decoded": {
+    "value": 365568,
+    "tolerance": [
+     "abs",
+     1024
+    ]
+   },
+   "audio_end_minus_video_end": {
+    "value": 0.0,
+    "tolerance": [
+     "abs",
+     0.0214
+    ]
+   }
+  },
+  "render-colour": {
+   "clip_median_delta_e2000": {
+    "value": [
+     0.127,
+     0.327,
+     0.228,
+     0.246,
+     0.177
+    ],
+    "tolerance": [
+     "abs",
+     0.3
+    ]
+   },
+   "clip_mean_yuv_shift": {
+    "value": [
+     [
+      0.07,
+      0.08,
+      0.11
+     ],
+     [
+      0.06,
+      0.22,
+      0.22
+     ],
+     [
+      0.15,
+      0.21,
+      0.14
+     ],
+     [
+      0.26,
+      0.18,
+      0.22
+     ],
+     [
+      0.03,
+      0.19,
+      0.1
+     ]
+    ],
+    "tolerance": [
+     "abs",
+     1.0
+    ]
+   }
+  },
+  "lut-readback": {
+   "source_patch_delta_e2000": {
+    "value": [
+     0.55,
+     0.157,
+     0.202,
+     0.079,
+     0.0,
+     0.23,
+     0.0,
+     0.252
+    ],
+    "tolerance": [
+     "abs",
+     0.3
+    ]
+   },
+   "readback_median_delta_e2000": {
+    "value": [
+     0.542,
+     0.358
+    ],
+    "tolerance": [
+     "abs",
+     0.3
+    ]
+   },
+   "readback_p95_delta_e2000": {
+    "value": [
+     1.178,
+     0.854
+    ],
+    "tolerance": [
+     "abs",
+     0.3
+    ]
+   }
+  },
+  "caption-layout": {
+   "short-cjk": {
+    "bbox": {
+     "value": [
+      115,
+      152,
+      204,
+      167
+     ],
+     "tolerance": [
+      "abs",
+      2
+     ]
+    },
+    "lines": {
+     "value": 1,
+     "tolerance": [
+      "exact",
+      0
+     ]
+    },
+    "alpha_coverage": {
+     "value": 840.1,
+     "tolerance": [
+      "rel",
+      0.03
+     ]
+    }
+   },
+   "cjk-breaks": {
+    "bbox": {
+     "value": [
+      47,
+      134,
+      265,
+      167
+     ],
+     "tolerance": [
+      "abs",
+      2
+     ]
+    },
+    "lines": {
+     "value": 2,
+     "tolerance": [
+      "exact",
+      0
+     ]
+    },
+    "alpha_coverage": {
+     "value": 2900.7,
+     "tolerance": [
+      "rel",
+      0.03
+     ]
+    }
+   },
+   "latin-wrap": {
+    "bbox": {
+     "value": [
+      42,
+      135,
+      279,
+      169
+     ],
+     "tolerance": [
+      "abs",
+      2
+     ]
+    },
+    "lines": {
+     "value": 2,
+     "tolerance": [
+      "exact",
+      0
+     ]
+    },
+    "alpha_coverage": {
+     "value": 3206.3,
+     "tolerance": [
+      "rel",
+      0.03
+     ]
+    }
+   },
+   "mixed": {
+    "bbox": {
+     "value": [
+      84,
+      152,
+      229,
+      167
+     ],
+     "tolerance": [
+      "abs",
+      2
+     ]
+    },
+    "lines": {
+     "value": 1,
+     "tolerance": [
+      "exact",
+      0
+     ]
+    },
+    "alpha_coverage": {
+     "value": 1153.4,
+     "tolerance": [
+      "rel",
+      0.03
+     ]
+    }
+   }
+  }
+ }
+}

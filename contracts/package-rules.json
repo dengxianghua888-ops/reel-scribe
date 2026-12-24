@@ -1,0 +1,272 @@
+{
+  "schema": "editing-package-rules/1",
+  "scope": "Current public source preview; explicit text members only. Additional resources require bound declarations.",
+  "rules": [
+    {
+      "include": [
+        "AGENTS.md",
+        "LICENSES.md",
+        "README.md",
+        "README.en.md",
+        ".mcp.json",
+        ".codex-plugin/*",
+        "skills/**"
+      ],
+      "reason": "安装后的入口、许可与插件声明"
+    },
+    {
+      "include": [
+        "atomic/**",
+        "styles/**",
+        "workflows/**",
+        "examples/**",
+        "provenance/**"
+      ],
+      "reason": "技能库正文：能力、风格、场景、示例与来源记录"
+    },
+    {
+      "include": [
+        "contracts/**"
+      ],
+      "reason": "合同与请求 Schema；注册表与技能正文引用它们"
+    },
+    {
+      "exclude": [
+        "contracts/acceptance-profiles/*",
+        "contracts/plan-graph.md",
+        "contracts/package-rules.json",
+        "contracts/task-spec.schema.json"
+      ],
+      "reason": "计划与验收层、成员规则本身只在源码仓库使用"
+    },
+    {
+      "include": [
+        "runtime/**"
+      ],
+      "reason": "本地执行器；新的运行时模块默认入包"
+    },
+    {
+      "exclude": [
+        "contracts/schemas/README.md",
+        "contracts/schemas/*.schema.json",
+        "contracts/schemas/examples/*.example.json",
+        "contracts/schemas/examples/edit-intent.*.json",
+        "contracts/schemas/examples/evidence-record.*.json",
+        "contracts/schemas/examples/task-spec.*.json",
+        "contracts/schemas/examples/write-receipt.*.json"
+      ],
+      "reason": "架构 v2 契约 v1 仍是草案（源码仓库 docs/architecture-v2/08-execution-plan.md R1.1）；请求 Schema 与其示例照常入包"
+    },
+    {
+      "exclude": [
+        "styles/facets/**",
+        "styles/fonts/**",
+        "styles/packs/**",
+        "runtime/component_render.py",
+        "runtime/content_signals.py",
+        "runtime/cut_points.py",
+        "runtime/design_tokens.py",
+        "runtime/material_profile.py",
+        "runtime/style_apply.py",
+        "runtime/style_pack_compile.py",
+        "runtime/style_route.py",
+        "runtime/subject_zones.py"
+      ],
+      "reason": "风格包、组件与剪点原子仍是草案，冻结期内不入包；包内的写入通道据此拒绝风格类修改"
+    },
+    {
+      "exclude": [
+        "runtime/acceptance.py",
+        "runtime/content_checks.py",
+        "runtime/judgments.py",
+        "runtime/memo_cache.py",
+        "runtime/plan_check.py",
+        "runtime/plan_executor.py",
+        "runtime/plan_material.py",
+        "runtime/scheduler.py",
+        "runtime/task_queue.py",
+        "runtime/word_text.py"
+      ],
+      "reason": "计划执行、调度与验收，依赖不入包的 harness/，只在源码仓库使用"
+    },
+    {
+      "include": [
+        "registry/router.md",
+        "registry/skills.json",
+        "registry/tool-groups.json",
+        "registry/harness-tiers.json"
+      ],
+      "reason": "路由与注册表；MCP 工具组的分组和档位默认组"
+    },
+    {
+      "include": [
+        "scripts/build_codex_plugin.py",
+        "scripts/build_film_recovery_bundle.py",
+        "scripts/build_portable_bundle.py",
+        "scripts/check_request_schemas.py",
+        "scripts/drama_tools.py",
+        "scripts/install_doctor.py",
+        "scripts/mcp_server.py",
+        "scripts/normalize_media.py",
+        "scripts/packaging_common.py",
+        "scripts/recover_film_workspace.py",
+        "scripts/report_benchmark.py",
+        "scripts/resource_edges.py",
+        "scripts/run_local_benchmark.py",
+        "scripts/summarize_evaluation.py",
+        "scripts/validate_evaluation_cases.py",
+        "scripts/verify_library.py",
+        "scripts/mcp_tools.py"
+      ],
+      "reason": "安装诊断、MCP 桥接、打包与评测工具；其余脚本面向源码仓库，按需逐个加入"
+    },
+    {
+      "include": [
+        "tools/editor-adapters/blender_color_balance.py",
+        "tools/editor-adapters/blender_cut_import.py",
+        "tools/editor-adapters/blender_cut_readback.py"
+      ],
+      "reason": "已验证的编辑器适配脚本；新适配在有证据后逐个加入"
+    },
+    {
+      "include": [
+        "docs/announcement.zh-CN.md",
+        "docs/blender-saved-cut-readback-20261112.md",
+        "docs/bound-audio-envelope-20261113.md",
+        "docs/bound-audio-envelope-design-20261113.md",
+        "docs/bound-undo-artifact-chain-20261112.md",
+        "docs/color-input-transform-real-run-20261121.md",
+        "docs/color-log-transform-real-run-20261121.md",
+        "docs/color-real-run-20261119.md",
+        "docs/color-reference-fit-real-run-20261121.md",
+        "docs/color-work-real-run-20261120.md",
+        "docs/content-review-host-extension-20261113.md",
+        "docs/controller-interruption-recovery-20261113.md",
+        "docs/cue-presentation-20261112.md",
+        "docs/development-status.md",
+        "docs/display-coordinates-local-undo-20261112.md",
+        "docs/editor-adapters/blender-color-balance.md",
+        "docs/editor-adapters/blender-cut-import.md",
+        "docs/evaluation-cases-20261112.md",
+        "docs/evaluation-roster-v2.md",
+        "docs/evidence-scope.md",
+        "docs/explicit-media-normalization.md",
+        "docs/feedback-narrative-incremental-20261112.md",
+        "docs/film-revision-preview.md",
+        "docs/film-texture-real-run-20261121.md",
+        "docs/film-workspace-v2.md",
+        "docs/host-boundary-mapping-20261112.md",
+        "docs/implementation/offline-contracts-20261027.md",
+        "docs/local-benchmark.md",
+        "docs/local-setup.md",
+        "docs/mandarin-protection-20261112.md",
+        "docs/migration-v0.3.md",
+        "docs/packaging.md",
+        "docs/product-acceptance-matrix-20261112.md",
+        "docs/product-iteration-20261112.md",
+        "docs/real-asr-full-windows-20261113.md",
+        "docs/real-failed-render-recovery-20261112.md",
+        "docs/real-mechanisms-20261112.md",
+        "docs/recommendation-reference-iteration-20261112.md",
+        "docs/recorded-support-windows-20261112.md",
+        "docs/reference-composition-20261113.md",
+        "docs/result-preview-protection-20261112.md",
+        "docs/style-validation-cohort-20261112.md",
+        "docs/support-matrix.md",
+        "docs/verification-v0.3.md",
+        "docs/work-audio-envelope-20261113.md"
+      ],
+      "reason": "入包文本实际链接到的说明与证据；新文档只有被入包文本引用时才加入"
+    },
+    {
+      "include": [
+        "tests/benchmark/test_report_benchmark.py",
+        "tests/editor_adapters/test_blender_color_balance.py",
+        "tests/editor_adapters/test_blender_color_balance_host.py",
+        "tests/editor_adapters/test_blender_cut_import.py",
+        "tests/editor_adapters/test_blender_cut_readback.py",
+        "tests/evaluation_cases/test_cases.py",
+        "tests/media_import/test_normalize_media.py",
+        "tests/packaging/test_mcp_cancellation.py",
+        "tests/runtime/color_media.py",
+        "tests/runtime/test_batch_preview.py",
+        "tests/runtime/test_billing_evidence_bytes.py",
+        "tests/runtime/test_caption_layout.py",
+        "tests/runtime/test_caption_line_breaks.py",
+        "tests/runtime/test_caption_style_override.py",
+        "tests/runtime/test_color_consistency_check.py",
+        "tests/runtime/test_color_grade.py",
+        "tests/runtime/test_color_grade_adjust.py",
+        "tests/runtime/test_color_input_transform.py",
+        "tests/runtime/test_color_log_transform.py",
+        "tests/runtime/test_color_parameter_templates.py",
+        "tests/runtime/test_color_profile.py",
+        "tests/runtime/test_color_reference_fit.py",
+        "tests/runtime/test_creation_brief.py",
+        "tests/runtime/test_creation_recommendation.py",
+        "tests/runtime/test_creative_brief_integration.py",
+        "tests/runtime/test_cue_creation_brief.py",
+        "tests/runtime/test_cue_override_undo_impact.py",
+        "tests/runtime/test_cue_style_recipe.py",
+        "tests/runtime/test_film_texture.py",
+        "tests/runtime/test_generation_budget_overflow.py",
+        "tests/runtime/test_generation_intents.py",
+        "tests/runtime/test_layout_dependencies.py",
+        "tests/runtime/test_local_undo.py",
+        "tests/runtime/test_recipe_dispatch.py",
+        "tests/runtime/test_reference_composition.py",
+        "tests/runtime/test_reference_transfer.py",
+        "tests/runtime/test_reference_transfer_integration.py",
+        "tests/runtime/test_result_preview.py",
+        "tests/runtime/test_revision_impact.py",
+        "tests/runtime/test_screen_focus.py",
+        "tests/runtime/test_shared_timeline_cache.py",
+        "tests/runtime/test_sqlite_failures.py",
+        "tests/runtime/test_still_color_normalize.py",
+        "tests/runtime/test_still_color_tags.py",
+        "tests/runtime/test_still_deadline.py",
+        "tests/runtime/test_style_preview.py",
+        "tests/runtime/test_style_recipe.py",
+        "tests/runtime/test_video_duration_fields.py",
+        "tests/runtime/test_work_candidate_bytes.py",
+        "tests/runtime/test_work_color.py"
+      ],
+      "reason": "早期清单已带的回归测试，被入包证据文档引用；之后新增的测试不入包"
+    },
+    {
+      "exclude": [
+        "workflows/raven-film-recap/douyin-film-recap/tests/**",
+        "workflows/raven-film-recap/douyin-film-recap/docs/boundary-application.md",
+        "workflows/raven-film-recap/douyin-film-recap/docs/boundary-proposals.md",
+        "workflows/raven-film-recap/douyin-film-recap/docs/otio-exchange.md",
+        "workflows/raven-film-recap/douyin-film-recap/docs/otio-parser-acceptance.md",
+        "workflows/raven-film-recap/douyin-film-recap/docs/protected-revisions.md",
+        "workflows/raven-film-recap/douyin-film-recap/docs/raw-evidence-verification.md"
+      ],
+      "reason": "影视子集的测试与只服务于源码仓库的开发说明"
+    },
+    {
+      "include": [
+        "workflows/raven-film-recap/douyin-film-recap/tests/fixtures/retrieval-plan-v0.json",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_alignment_import.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_asr_model_reuse.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_consumption_coverage.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_hdr_input_gate.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_host_boundary_mapping.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_local_alignment.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_otio_exchange_contract.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_otio_readback.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_realized_timeline.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_recovery_relocation_contract.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_retrieval_layers.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_retrieval_plan_cases.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_subtitle_compat_import.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_subtitle_layout_candidate.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_subtitle_pixel_canvas.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_subtitle_sentence_groups.py",
+        "workflows/raven-film-recap/douyin-film-recap/tests/test_workspace_migration.py"
+      ],
+      "reason": "早期清单已带的影视子集测试，被入包证据文档引用；之后新增的测试不入包"
+    }
+  ]
+}

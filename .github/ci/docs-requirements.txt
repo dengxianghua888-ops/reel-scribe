@@ -1,0 +1,2 @@
+# Example validation (docs/multi-style/validate_examples.py, scripts/check_request_schemas.py); not a runtime dependency.
+jsonschema==4.26.0

@@ -3,6 +3,7 @@
 Schema validity, examples, the rules each schema must enforce, and the intent digest
 rule shared with the runtime fingerprint. Requires jsonschema (installed in CI).
 """
+
 import copy
 import json
 from pathlib import Path
@@ -41,7 +42,8 @@ def test_schemas_are_valid_and_versioned(name):
 
 
 def test_every_example_validates_against_its_schema():
-    paths = sorted((SCHEMAS / 'examples').glob('*.json'))
+    # <operation>.examples.json are the request examples (tests/runtime/test_request_schemas.py)
+    paths = [p for p in sorted((SCHEMAS / 'examples').glob('*.json')) if not p.name.endswith('.examples.json')]
     assert {p.name.split('.')[0] for p in paths} == set(NAMES)
     for path in paths:
         doc = json.loads(path.read_text(encoding='utf-8'))
@@ -169,28 +171,43 @@ def test_edit_intent_ops_added_in_v2_1():
     assert not valid('edit-intent', make('restore_version', {'sequence': 0}))
     assert valid('edit-intent', {**base, 'frozen': ['positions:c3..c5', 'duration']})
     words = {'path': '/w/talk.words.json', 'sha256': '0' * 64}
-    assert valid('edit-intent', make('trim_words', {'transcript': words, 'word_ids': ['w2'], 'protected_word_ids': ['w1']}))
+    assert valid(
+        'edit-intent', make('trim_words', {'transcript': words, 'word_ids': ['w2'], 'protected_word_ids': ['w1']})
+    )
     assert not valid('edit-intent', make('trim_words', {'word_ids': ['w2']})), 'cuts need the transcript they come from'
-    assert not valid('edit-intent', make('trim_words', {'transcript': words, 'word_ids': ['w2'],
-                                                       'boundary_evidence': {'method': 'looked-fine', 'artifact': words}}))
+    assert not valid(
+        'edit-intent',
+        make(
+            'trim_words',
+            {
+                'transcript': words,
+                'word_ids': ['w2'],
+                'boundary_evidence': {'method': 'looked-fine', 'artifact': words},
+            },
+        ),
+    )
     assert valid('edit-intent', make('restore_words', {'transcript': words, 'word_ids': ['w2']}))
 
 
 def test_write_channel_structure_check_agrees_with_the_schema():
     import write_channel
+
     base = example('edit-intent.replace-hug')
-    cases = [base, {**base, 'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}},
-             {**base, 'op': 'set_clip', 'params': {'clip_id': 'c2'}},
-             {**base, 'op': 'trim_clip', 'params': {'clip_id': 'c1', 'end': 1.8, 'speed': 2}},
-             {**base, 'op': 'rewrite_document', 'params': {}},
-             {**base, 'schema': 'edit-intent/2'},
-             {k: v for k, v in base.items() if k != 'frozen'},
-             {**base, 'author': 'agent'},
-             {**base, 'params': {**base['params'], 'source': {**base['params']['source'], 'source_id': 's1'}}},
-             {**base, 'params': {**base['params'], 'audio_policy': 'loud'}},
-             {**base, 'op': 'set_caption_style', 'params': {}},
-             {**base, 'op': 'set_caption_style', 'params': {'font_size': 42}},
-             {**base, 'op': 'restore_version', 'params': {'sequence': 2, 'fields': []}}]
+    cases = [
+        base,
+        {**base, 'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}},
+        {**base, 'op': 'set_clip', 'params': {'clip_id': 'c2'}},
+        {**base, 'op': 'trim_clip', 'params': {'clip_id': 'c1', 'end': 1.8, 'speed': 2}},
+        {**base, 'op': 'rewrite_document', 'params': {}},
+        {**base, 'schema': 'edit-intent/2'},
+        {k: v for k, v in base.items() if k != 'frozen'},
+        {**base, 'author': 'agent'},
+        {**base, 'params': {**base['params'], 'source': {**base['params']['source'], 'source_id': 's1'}}},
+        {**base, 'params': {**base['params'], 'audio_policy': 'loud'}},
+        {**base, 'op': 'set_caption_style', 'params': {}},
+        {**base, 'op': 'set_caption_style', 'params': {'font_size': 42}},
+        {**base, 'op': 'restore_version', 'params': {'sequence': 2, 'fields': []}},
+    ]
     for case in cases:
         try:
             write_channel.check_intent(case)

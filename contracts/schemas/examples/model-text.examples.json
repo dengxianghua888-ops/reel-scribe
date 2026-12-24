@@ -1,0 +1,80 @@
+{
+  "schema": "request-examples/1",
+  "operation": "model-text",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "budget-create",
+        "budget_key": "offline",
+        "currency": "USD",
+        "limit_micros": 100,
+        "operation": "model-text",
+        "store": "/work/tmp/text.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "prepare",
+        "body_path": "/work/tmp/body.json",
+        "body_sha256": "9659ff4cc8e755a89f41bb304a49a9bf506546db2c50283418fcd86df8e636d8",
+        "budget_key": "offline",
+        "intent_key": "approved-intent",
+        "operation": "model-text",
+        "profile_id": "deepseek-default",
+        "profile_sha256": "144a663b1d6865b4150bf96a922b3fbf2cd67dedf197fcca3955270f9a46928d",
+        "reservation_micros": 10,
+        "store": "/work/tmp/text.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "read",
+        "call_id": "37d1ff59-2e37-4fc6-b1c8-76ddaf9a9024",
+        "operation": "model-text",
+        "store": "/work/tmp/text.sqlite"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "model-text",
+        "action": "profile-list"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "model-text",
+        "action": "result",
+        "store": "/work/model-text.sqlite",
+        "call_id": "call-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "model-text",
+        "action": "send-once",
+        "store": "/work/model-text.sqlite",
+        "call_id": "call-1",
+        "timeout_seconds": 60
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "model-text",
+        "action": "settle-cost",
+        "store": "/work/model-text.sqlite",
+        "call_id": "call-1",
+        "event_key": "invoice-3",
+        "evidence_path": "/work/billing/invoice-3.json",
+        "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    }
+  ],
+  "invalid": []
+}

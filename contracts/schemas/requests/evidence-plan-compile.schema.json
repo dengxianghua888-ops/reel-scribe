@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:evidence-plan-compile",
+  "title": "evidence-plan-compile request",
+  "description": "Request for the evidence-plan-compile runtime operation, defined by contracts/evidence-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "evidence-plan-compile"
+    },
+    "document": {
+      "type": "object"
+    },
+    "expected_document_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "units": {
+      "type": "array"
+    },
+    "occurrences": {
+      "type": "array"
+    },
+    "required_units": {
+      "type": "array"
+    },
+    "chapters": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "operation",
+    "document",
+    "expected_document_sha256",
+    "units",
+    "occurrences",
+    "required_units",
+    "chapters"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

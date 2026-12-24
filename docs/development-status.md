@@ -2,9 +2,30 @@
 
 该快照供阅读、实验和有界接入，不是稳定发行或整库验收声明。
 
+## 当前工程事实
+
+只记录可由仓库文件核对的工程事实，由 `tests/packaging/test_status_facts.py` 与注册表、目录和 CI 配置逐项比对；不含验收结论。
+
+| 项目 | 数值 |
+|---|---|
+| 注册条目 | 69 |
+| 原子条目 | 51 |
+| 复杂场景条目 | 17 |
+| Agent 适配条目 | 1 |
+| `atomic/` 目录 | 52 |
+| `workflows/` 场景目录 | 17 |
+| 运行时可派发操作 | 56 |
+| CI 作业 | 15 |
+
+运行时可派发操作 = 51 个原子 + 注册表 `runtime_operations` 声明的 5 个支撑操作（`work-delivery`、`host-bridge`、`generation-task`、`model-text`、`model-text-deepseek`）。`atomic/` 比原子条目多出的 1 个是 `generation-task` 适配入口。这 56 个操作逐行列在 `runtime/operations.py`（派发、依赖诊断与结构检查都读这一份清单），每个操作有一份请求 schema（`contracts/schemas/requests/`）。
+
+CI 范围：库结构、包成员清单与规则一致、不新增 1 MB 以上文件、多风格示例与 56 份请求 schema 校验，全仓库 Python 文件的 Ruff 格式检查；免密钥路由评测（Python 3.11 / 3.12 / 3.13）；运行时与独立包回归（Python 3.11 / 3.12 / 3.13，含官方 MCP SDK 作客户端的测试）；macOS 上的运行时核心、存储、色彩与打包子集（Homebrew FFmpeg）；Windows 上确认运行被 `PLATFORM_UNSUPPORTED` 明确拒绝；端到端竖切（合成素材、脚本化代理，20 个任务各 3 次，只含程序验收）；计划调度（并行调度、中断续跑含真实 SIGKILL、节点复用与任务队列的测试；墙钟对比不在 CI 里测）；标准验收（A5 内容检查与合成端到端任务集的测试、缺陷注入冒烟与任务集各跑 3 次）；弱模型批跑（模拟的弱模型按档位约束作答，对照第 7 批放行条件，不调用任何真实模型）；数值黄金基线（FFmpeg 6.1、7.1 与 8.0 三个版本的矩阵，每条腿核对自己运行的 FFmpeg 版本）；影视子集测试、离线 TTS 兼容与本地对齐工程回归；覆盖率记录（只上传，不设门槛）；macOS 上的评测脚本测试（Python 3.11 与 3.14）。CI 不安装 Blender，宿主测试不在 CI 中执行；不调用任何模型 Provider。
+
+优先级沿用架构 v2 阶段 0（测量与冻结，源码仓库 `docs/architecture-v2/06-roadmap.md`）：冻结期间不新增路由入口与模型可见注册项。工程与路由的推进顺序见源码仓库 `docs/architecture-v3/10-roadmap.md`；两者不随插件包分发。
+
 ## 2026-12-08 更新
 
-- **场景的开发状态**（阶段 1 主线、下一阶段、独立维护、并入短剧技能、暂停投入）见 [README 场景表](../README.md#-覆盖的剪辑场景)；表中状态与原子操作的成熟度数字由 `scripts/check_plugin_surface.py` 对照注册表和架构 v2 第 03 章核对，CI 中执行。
+- **场景的开发状态**（阶段 1 主线、下一阶段、独立维护、并入短剧技能、暂停投入）见 [README 场景表](../README.md#-能剪什么片子)；表中状态与原子操作的成熟度数字由 `scripts/check_plugin_surface.py` 对照注册表和架构 v2 第 03 章核对，CI 中执行。
 - **效果评测（E1–E7）都还没有运行。** 阶段 1 各门槛的逐项状态见源码仓库 `docs/architecture-v2/reports/stage-1.md`。
 - **真实素材上的技术验证记录**：只说明在这些素材上能跑通、数值可以复核，不说明观感好坏；每份记录都列了不能据此声称的内容。
   - 调色：[色彩链](color-real-run-20261119.md)、[作品调色](color-work-real-run-20261120.md)、[参考图拟合与一句话调整](color-reference-fit-real-run-20261121.md)

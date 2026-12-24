@@ -24,55 +24,66 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/docs-requirements.txt
       - name: Check library structure
         run: python scripts/verify_library.py structure
-  runtime-and-packages:
+      - name: Package members are what the rules give; no new file over 1 MB in the tree
+        run: |
+          python scripts/build_package_members.py --check
+          python scripts/check_large_files.py
+      - name: Validate multi-style design examples against their draft schemas
+        run: |
+          python -m pip install -r .github/ci/docs-requirements.txt
+          python docs/multi-style/validate_examples.py > "${RUNNER_TEMP}/multi-style.json" || (cat "${RUNNER_TEMP}/multi-style.json"; exit 1)
+      - name: Request schemas (one per runtime operation) accept their valid and reject their invalid example requests
+        run: python scripts/check_request_schemas.py > "${RUNNER_TEMP}/request-schemas.json" || (cat "${RUNNER_TEMP}/request-schemas.json"; exit 1)
+      - name: Every Python file keeps the Ruff format (decision D6)
+        # Root ruff.toml everywhere except the film subset, which uses its own pyproject settings.
+        # Markdown and the film subset's byte-pinned CLI fixture are excluded there. Pinned Ruff:
+        # another release may format differently.
+        run: |
+          python -m pip install -r .github/ci/harness-requirements.txt
+          python -m ruff format --check .
+  routing-harness:
+    # Keyless: no provider calls, no model downloads. Live model checks run only by hand with keys.
     runs-on: ubuntu-latest
-    # Normally about 25 minutes; on 2026-12-08 an apt mirror hang kept the install step running for an hour.
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: |
-            .github/ci/runtime-requirements.txt
-            runtime/requirements-analysis.txt
-      - name: Install local media tools
-        timeout-minutes: 20
-        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" ffmpeg fonts-noto-cjk
+          cache-dependency-path: .github/ci/harness-requirements.txt
       - name: Install test dependencies
-        run: python -m pip install -r .github/ci/runtime-requirements.txt
-      - name: Runtime and independent package regressions
+        run: python -m pip install -r .github/ci/harness-requirements.txt
+      - name: No credentials or .env files in tracked files
+        run: python scripts/check_no_secrets.py > "${RUNNER_TEMP}/secret-scan.json" || (cat "${RUNNER_TEMP}/secret-scan.json"; exit 1)
+      - name: Generated capability index and route cases are fresh
+        run: |
+          python scripts/build_capability_index.py --check
+          python scripts/generate_route_cases.py --check
+          python scripts/validate_evals.py
+      - name: Harness tests (catalog, client, rules, retrieval, routing floor)
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python -m pytest -q --durations=25 tests/runtime tests/packaging tests/drama tests/editor_adapters tests/media_import tests/benchmark tests/evaluation_cases --junitxml="${RUNNER_TEMP}/runtime-packaging-junit.xml"
-      - name: Multi-style exchange examples against their schemas
-        run: python docs/multi-style/validate_examples.py
-      - name: Preserve runtime and packaging JUnit after failures
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: runtime-packaging-junit-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/runtime-packaging-junit.xml
-          if-no-files-found: warn
-      - name: Check fatal Python errors and unused names in shared runtime and packaging
-        run: |
-          python -m ruff check runtime scripts tests --select F821,F822,F823,E9,F401,F841
-          python -m ruff check tools/editor-adapters --select F821,F822,F823,E9
-      - name: Stricter checks for files outside the legacy list (R1.17)
-        run: python scripts/check_new_code_style.py
-  # Engineering review 1.5: the same suite on the other Pythons in use (3.11 is the film package's minimum; 3.13 is
-  # what current macOS installs bring). db6c1db hung on 3.12 only: communicate() there stops writing stdin after a
-  # poll timeout, while 3.13 resumes, so a run on one version missed it.
-  runtime-python-versions:
+        run: python -m pytest -q tests/harness --durations=25
+      - name: Routing baseline report
+        run: python scripts/eval_routing.py
+      - name: Check fatal Python errors, unused names and zip() length intent in harness
+        run: python -m ruff check harness --select F821,F822,F823,E9,F401,F841,B905
+  runtime-and-packages:
     runs-on: ubuntu-latest
+    # Normally about 25 minutes; on 2026-12-08 an apt mirror hang kept the install step running for an hour.
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -82,22 +93,255 @@ jobs:
           cache-dependency-path: |
             .github/ci/runtime-requirements.txt
             runtime/requirements-analysis.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v5
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
       - name: Install local media tools
         timeout-minutes: 20
-        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" ffmpeg fonts-noto-cjk
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
       - name: Install test dependencies
         run: python -m pip install -r .github/ci/runtime-requirements.txt
       - name: Runtime and independent package regressions
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python -m pytest -q --durations=25 tests/runtime tests/packaging tests/drama tests/editor_adapters tests/media_import tests/benchmark tests/evaluation_cases --junitxml="${RUNNER_TEMP}/runtime-py${{ matrix.python-version }}-junit.xml"
-      - name: Preserve JUnit after failures
+        run: python -m pytest -q tests/runtime tests/packaging tests/drama tests/editor_adapters tests/media_import tests/benchmark tests/evaluation_cases --durations=25 --junitxml="${RUNNER_TEMP}/runtime-packaging-junit.xml"
+      - name: Preserve runtime and packaging JUnit after failures
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: runtime-py${{ matrix.python-version }}-junit-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/runtime-py${{ matrix.python-version }}-junit.xml
+          name: runtime-packaging-junit-py${{ matrix.python-version }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-packaging-junit.xml
           if-no-files-found: warn
+      - name: Coverage floor for the seven modules first tested in engineering round 1
+        if: matrix.python-version == '3.13'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python -m coverage run --branch --include="runtime/multicam_ops.py,runtime/highlight_ops.py,runtime/caption_ops.py,runtime/cue_ops.py,runtime/localization_ops.py,runtime/host_bridge.py,runtime/delivery_ops.py" -m pytest -q tests/runtime/test_multicam_sync.py tests/runtime/test_signal_and_events.py tests/runtime/test_caption_cue_localization.py tests/runtime/test_host_bridge.py tests/runtime/test_work_delivery.py
+          python -m coverage report --fail-under=70
+      - name: Check fatal Python errors, unused names and zip() length intent in shared runtime and packaging
+        run: |
+          python -m ruff check runtime scripts tests --select F821,F822,F823,E9,F401,F841,B905
+          python -m ruff check tools/editor-adapters --select F821,F822,F823,E9,B905
+      - name: Stricter checks for files outside the legacy list (R1.17)
+        run: python scripts/check_new_code_style.py
+      - name: Keep split hotspots below cyclomatic complexity 25
+        # Engineering round 2.6: these files were split into rule tables and per-action functions.
+        run: >-
+          python -m ruff check --select C901 --config 'lint.mccabe.max-complexity=25'
+          runtime/drama_domain.py runtime/batch_ops.py runtime/work_ops.py scripts/resource_edges.py
+  vertical-slice:
+    # Roadmap batch 3 release check: 10 fast-path and 10 local-revision tasks, three attempts each, on a
+    # deterministic synthetic fixture with a scripted agent. Program gates only; no keys, no model calls.
+    # Since batch 5 local revisions also pass the A5 content gate (numpy, Pillow).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/acceptance-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v5
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
+      - name: Install local media tools
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/acceptance-requirements.txt
+      - name: End-to-end attempts, honest failure and replay tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q tests/harness/test_vertical_slice.py --durations=10
+      - name: Twenty tasks, three attempts each (pass^3, replay identity, report honesty, trace linking)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/run_vertical_tasks.py --out "${RUNNER_TEMP}/vertical" --repeat 3
+      - name: Preserve the batch summary and every attempt's report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vertical-slice-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/vertical/summary.json
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/attempt.json
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/acceptance-report.json
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/reply.txt
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/run/plan.json
+            ${{ runner.temp }}/vertical/tasks/*/attempt-*/run/trace.jsonl
+          if-no-files-found: warn
+  plan-scheduler:
+    # Roadmap batch 6: the parallel scheduler, checkpoint/resume, reuse and the task queue on the synthetic
+    # vertical slice. The harness job has no FFmpeg, numpy or Pillow, so these tests skip there. The wall-time
+    # comparison (X4) is not run here: hosted runners are too noisy to time.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/acceptance-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v5
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
+      - name: Install local media tools
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/acceptance-requirements.txt
+      - name: Scheduler, resume, reuse and task queue tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q tests/harness/test_scheduler.py tests/harness/test_task_queue.py --durations=10
+      - name: Resume smoke (interrupt around the commit, SIGKILL a scheduler process; one commit each)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/measure_scheduler.py --out "${RUNNER_TEMP}/scheduler" resume --nodes commit --kill commit render_head
+      - name: Preserve the resume measurements
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: plan-scheduler-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scheduler/measurements.json
+          if-no-files-found: warn
+  standard-acceptance:
+    # Roadmap batch 5: A5 content checks calibrated by defect injection on a synthetic talk. A smoke of
+    # four seeded samples here; the 50-sample release measurement is in evals/acceptance/. Pinned to the
+    # image whose apt FFmpeg (6.1) the calibration ran with; ubuntu-latest moved to 26.04 / FFmpeg 8.0.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/acceptance-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v5
+        with:
+          path: ~/apt-archives
+          key: apt-ubuntu-24.04-${{ hashFiles('.github/ci/apt-packages.txt') }}
+      - name: Install local media tools
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
+          ffmpeg -hide_banner -version | head -1
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/acceptance-requirements.txt
+      - name: Calibration summary, golden comparison and acceptance task tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q tests/harness/test_golden_and_defects.py tests/harness/test_acceptance_tasks.py --durations=10
+      - name: Defect injection smoke (4 samples x 10 classes; every class found, no clean sample flagged)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/inject_defects.py --out "${RUNNER_TEMP}/defects" --samples 4 --seed 2026 --workers 4
+      - name: Synthetic end-to-end task set (three attempts each, pass@3 and pass^3)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/run_acceptance_tasks.py --out "${RUNNER_TEMP}/acceptance-tasks" --repeat 3
+      - name: Check fatal Python errors and unused names in the acceptance harness
+        run: python -m ruff check harness/evals scripts/inject_defects.py scripts/check_golden.py scripts/run_acceptance_tasks.py --select F821,F822,F823,E9,F401,F841,B905
+      - name: Preserve calibration, task summary and reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: standard-acceptance-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/defects/defect-calibration.json
+            ${{ runner.temp }}/acceptance-tasks/summary.json
+            ${{ runner.temp }}/acceptance-tasks/tasks/*/attempt-*/acceptance-report.json
+            ${{ runner.temp }}/acceptance-tasks/tasks/*/attempt-*/reply.txt
+          if-no-files-found: warn
+  weak-model-batch:
+    # Roadmap batch 7: the release bars of the tiers, answered by a simulated weak model (assumed fault
+    # rates, synthetic media, no provider call). Same image as standard-acceptance.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/acceptance-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v5
+        with:
+          path: ~/apt-archives
+          key: apt-ubuntu-24.04-${{ hashFiles('.github/ci/apt-packages.txt') }}
+      - name: Install local media tools
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/acceptance-requirements.txt
+      - name: Downgrade ladder on real renders
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q tests/harness/test_deliver.py --durations=5
+      - name: Weak-model batch against the release bars
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/run_tier_batch.py --out "${RUNNER_TEMP}/tier-batch" --level weak --trials 100
+      - name: Preserve the batch summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: weak-model-batch-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tier-batch/tier-summary.json
+          if-no-files-found: warn
+  macos-runtime:
+    # Engineering round 3.7: the runtime core, color and packaging subset with Homebrew FFmpeg.
+    # Caption burning and the acceptance layers stay on Linux, whose fonts and builds they are pinned to.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: .github/ci/runtime-requirements.txt
+      - name: Install FFmpeg
+        run: |
+          # The regular formula has no zscale filter, which the color transforms need.
+          brew install ffmpeg-full
+          tools="$(brew --prefix ffmpeg-full)/bin"
+          echo "$tools" >> "$GITHUB_PATH"
+          "$tools/ffmpeg" -hide_banner -version | sed -n 1p
+          "$tools/ffmpeg" -hide_banner -filters 2>/dev/null | grep -w zscale
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/runtime-requirements.txt
+      - name: Runtime core, stores, color and packaging
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: >-
+          python -m pytest -q --durations=15
+          tests/runtime/test_runtime_kernel.py tests/runtime/test_store_core.py
+          tests/runtime/test_receipt_source.py tests/runtime/test_receipt_timing.py
+          tests/runtime/test_unified_process.py tests/runtime/test_tool_identity_cache.py
+          tests/runtime/test_platform_guard.py tests/runtime/test_operation_consistency.py
+          tests/runtime/test_work_version_actions.py tests/runtime/test_work_delivery.py
+          tests/runtime/test_sqlite_failures.py tests/runtime/test_batch_queue_snapshot.py
+          tests/runtime/test_color_grade.py tests/runtime/test_color_grade_adjust.py
+          tests/runtime/test_color_profile.py tests/runtime/test_color_log_transform.py
+          tests/packaging
   # R1.16: line coverage of the runtime-and-packages tests, counting subprocesses and the packaging tests' relocated
   # copies. Recorded only: coverage.json and the comparison with the committed baseline are uploaded, and stage-1
   # modules that fall below it get a warning annotation. Nothing gates on the numbers. Branch pushes only, so a pull
@@ -194,6 +438,98 @@ jobs:
           name: macos-junit-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/macos-junit.xml
           if-no-files-found: warn
+  windows-refusal:
+    # The runtime needs process groups and fcntl. Native Windows gets a clear refusal, not a traceback.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: A run is refused with PLATFORM_UNSUPPORTED before its folder exists
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONUTF8: "1"
+        run: |
+          echo '{"operation": "media-inspect"}' > request.json
+          if python runtime/editing_runtime.py run --request request.json --work-dir run-output > answer.json; then exit 1; fi
+          cat answer.json
+          grep -q 'PLATFORM_UNSUPPORTED: win32' answer.json
+          test ! -e run-output
+  golden-baselines:
+    # Engineering review 4.3: statistics (frame counts, durations, ΔE2000, caption boxes and line breaks)
+    # against evals/golden/numeric-baseline.json, recorded with the apt FFmpeg 6.1; must also hold on 7.1
+    # and 8.0. Each leg names its runner image and checks it really runs the FFmpeg it is named for, so an
+    # image update cannot silently change what a leg measures.
+    name: golden-baselines (${{ matrix.ffmpeg }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ffmpeg: "6.1-apt"
+            os: ubuntu-24.04
+            expect: "ffmpeg version 6.1."
+          - ffmpeg: "7.1-conda-forge"
+            os: ubuntu-24.04
+            expect: "ffmpeg version 7.1."
+          - ffmpeg: "8.0-apt"
+            os: ubuntu-26.04
+            expect: "ffmpeg version 8.0."
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            .github/ci/acceptance-requirements.txt
+            .github/ci/ffmpeg71-requirements.txt
+      - name: Restore downloaded apt packages
+        uses: actions/cache@v5
+        with:
+          path: ~/apt-archives
+          key: apt-${{ matrix.os }}-${{ hashFiles('.github/ci/apt-packages.txt') }}
+      - name: Install local media tools (fonts and fc-query for every leg)
+        timeout-minutes: 20
+        env:
+          APT_ARCHIVES: /home/runner/apt-archives
+        run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" $(cat "$GITHUB_WORKSPACE/.github/ci/apt-packages.txt")
+      - name: Install test dependencies
+        run: python -m pip install -r .github/ci/acceptance-requirements.txt
+      - name: Restore conda package cache
+        if: matrix.ffmpeg == '7.1-conda-forge'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/rattler
+          key: rattler-${{ runner.os }}-${{ hashFiles('.github/ci/install_conda_ffmpeg.py', '.github/ci/ffmpeg71-requirements.txt') }}
+      - name: Install FFmpeg 7.1 from conda-forge (pinned version and publication date)
+        if: matrix.ffmpeg == '7.1-conda-forge'
+        run: |
+          python -m pip install -r .github/ci/ffmpeg71-requirements.txt
+          python .github/ci/install_conda_ffmpeg.py "${RUNNER_TEMP}/ffmpeg-7.1"
+          echo "EDITING_FFMPEG=${RUNNER_TEMP}/ffmpeg-7.1/bin/ffmpeg" >> "$GITHUB_ENV"
+          echo "EDITING_FFPROBE=${RUNNER_TEMP}/ffmpeg-7.1/bin/ffprobe" >> "$GITHUB_ENV"
+          "${RUNNER_TEMP}/ffmpeg-7.1/bin/ffmpeg" -hide_banner -version | head -1
+      - name: Check that this leg runs the FFmpeg it is named for
+        run: |
+          found="$("${EDITING_FFMPEG:-ffmpeg}" -hide_banner -version | head -1)"
+          echo "$found"
+          case "$found" in "${{ matrix.expect }}"*) ;; *) echo "expected: ${{ matrix.expect }}"; exit 1 ;; esac
+      - name: Compare statistics with the stored baseline
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python scripts/check_golden.py --out "${RUNNER_TEMP}/golden"
+      - name: Preserve the comparison report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-${{ matrix.ffmpeg }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/golden/golden-report.json
+            ${{ runner.temp }}/golden/golden-measurement.json
+          if-no-files-found: warn
   test:
     runs-on: ubuntu-latest
     defaults:
@@ -207,6 +543,7 @@ jobs:
           cache: pip
           cache-dependency-path: workflows/raven-film-recap/douyin-film-recap/pyproject.toml
       - name: Install FFmpeg and CJK font
+        timeout-minutes: 20
         run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" ffmpeg fonts-noto-cjk
       - name: Install package
         run: python -m pip install -e ".[dev]"
@@ -251,6 +588,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install local media tools
+        timeout-minutes: 20
         run: bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" ffmpeg
       - name: Install optional CPU code (no model downloads)
         run: |

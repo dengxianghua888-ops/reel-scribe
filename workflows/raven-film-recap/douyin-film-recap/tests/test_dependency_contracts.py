@@ -4,6 +4,7 @@ PySceneDetect's supported headless distribution is documented at
 https://www.scenedetect.com/download/. Declaration-only tests cannot detect
 transitive dependencies; the installed checks must run after installing .[dev].
 """
+
 from importlib import metadata
 from pathlib import Path
 import re
@@ -13,8 +14,10 @@ import unittest
 
 PROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 OPENCV_DISTRIBUTIONS = {
-    "opencv-python", "opencv-python-headless",
-    "opencv-contrib-python", "opencv-contrib-python-headless",
+    "opencv-python",
+    "opencv-python-headless",
+    "opencv-contrib-python",
+    "opencv-contrib-python-headless",
 }
 SCENEDETECT_DISTRIBUTIONS = {"scenedetect", "scenedetect-headless", "scenedetect-core"}
 
@@ -34,8 +37,11 @@ class DependencyContractTests(unittest.TestCase):
         dependencies = list(project["dependencies"])
         for extra in project["optional-dependencies"].values():
             dependencies.extend(extra)
-        opencv = [requirement for requirement in dependencies
-                  if re.match(r"opencv[-_]", requirement, re.IGNORECASE)]
+        opencv = [
+            requirement
+            for requirement in dependencies
+            if re.match(r"opencv[-_]", requirement, re.IGNORECASE)
+        ]
         self.assertEqual(opencv, ["opencv-python-headless>=4.10,<5"])
 
     def test_scenedetect_does_not_pull_a_second_opencv_variant(self):
@@ -43,8 +49,11 @@ class DependencyContractTests(unittest.TestCase):
         dependencies = list(project["dependencies"])
         for extra in project["optional-dependencies"].values():
             dependencies.extend(extra)
-        scenedetect = [requirement for requirement in dependencies
-                       if re.match(r"scenedetect\b", requirement, re.IGNORECASE)]
+        scenedetect = [
+            requirement
+            for requirement in dependencies
+            if re.match(r"scenedetect\b", requirement, re.IGNORECASE)
+        ]
         self.assertEqual(scenedetect, ["scenedetect-headless>=0.7.2,<0.8"])
 
 
@@ -62,8 +71,9 @@ class InstalledDependencyContractTests(unittest.TestCase):
         import numpy as np
 
         distribution = metadata.distribution("opencv-python-headless")
-        owned_files = {Path(distribution.locate_file(path)).resolve()
-                       for path in distribution.files or []}
+        owned_files = {
+            Path(distribution.locate_file(path)).resolve() for path in distribution.files or []
+        }
         self.assertIn(Path(cv2.__file__).resolve(), owned_files)
         expected_version = ".".join(distribution.version.split(".")[:3])
         self.assertEqual(cv2.__version__, expected_version)
@@ -79,8 +89,9 @@ class InstalledDependencyContractTests(unittest.TestCase):
         from scenedetect import ContentDetector, SceneManager, open_video
 
         distribution = metadata.distribution("scenedetect-headless")
-        owned_files = {Path(distribution.locate_file(path)).resolve()
-                       for path in distribution.files or []}
+        owned_files = {
+            Path(distribution.locate_file(path)).resolve() for path in distribution.files or []
+        }
         self.assertIn(Path(scenedetect.__file__).resolve(), owned_files)
         self.assertEqual(scenedetect.__version__, distribution.version)
         self.assertTrue(callable(open_video))

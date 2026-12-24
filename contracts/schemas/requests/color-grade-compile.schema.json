@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:color-grade-compile",
+  "title": "color-grade-compile request",
+  "description": "Request for the color-grade-compile runtime operation, defined by contracts/color-grade-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "color-grade-compile"
+    },
+    "grade": {
+      "type": "object"
+    },
+    "lut_size": {
+      "type": "integer"
+    },
+    "exports": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "operation",
+    "grade",
+    "lut_size",
+    "exports"
+  ],
+  "additionalProperties": false
+}

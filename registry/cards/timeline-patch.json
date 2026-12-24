@@ -1,0 +1,21 @@
+{
+ "schema": "capability-card/1",
+ "id": "timeline-patch",
+ "card_version": "0.1.0",
+ "summary": "修改明确指定片段的入点、出点、增益或恒定速度，其余片段数据保持不变",
+ "use_when": [
+  "第二段音乐降 3 dB",
+  "第 3 个片段改成 1.5 倍速",
+  "第一段入点改到 2 秒",
+  "把第四段的出点提前到 12.5 秒",
+  "第 2 段人声提高 2 dB"
+ ],
+ "not_when": [
+  {"pattern": "节奏、好看、自然等需要判断的反馈", "go_to": "raven-local-revision", "why": "需要解释审美意图"},
+  {"pattern": "增删或重排片段", "go_to": "timeline-revise", "why": "结构性修改"},
+  {"pattern": "混入新的配音或配乐", "go_to": "audio-mix", "why": "新增音频而非改增益"}
+ ],
+ "disambiguation_question": null,
+ "material_predicates": ["work_exists"],
+ "delivery_modes": ["PRODUCE", "REVISION"]
+}

@@ -1,0 +1,162 @@
+{
+  "schema": "request-examples/1",
+  "operation": "creation-recommendation",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "feedback",
+        "actor_kind": "agent-observation",
+        "operation": "creation-recommendation",
+        "ratings": [
+          {
+            "dimension": "occlusion",
+            "id": "caption-29",
+            "option_sha256": "b89f1027055d414725ada3274931a9b01a2a6f7ab5c94beaaa42e67af7471a78",
+            "reason": "Explicit finite observation",
+            "verdict": "avoid"
+          }
+        ],
+        "recommendation": {
+          "path": "/work/test_refine_explicit_problem_a2/output/recommendation.json",
+          "sha256": "dc855e95c9645b18efd9d6f3e4ed9b309050e27e2e8c1a23fa4162afaba01ea8"
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "recommend",
+        "brief": {
+          "constraints": {
+            "freeze_content": true,
+            "max_font_size": 48,
+            "min_font_size": 16
+          },
+          "goal": "readable-captions",
+          "scene": "speech"
+        },
+        "capabilities": [],
+        "expected_version": "0b7a22100c371a7371dc70df99e6e7f8c57c21a07680739acb17dbfbf51850ff",
+        "operation": "creation-recommendation",
+        "store": "/work/test_no_unsupported_execution_0/recommend.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "recommend",
+        "brief": {
+          "constraints": {
+            "freeze_content": true,
+            "max_font_size": 48,
+            "min_font_size": 16
+          },
+          "goal": "learn-steps",
+          "scene": "software"
+        },
+        "capabilities": [
+          "caption-style"
+        ],
+        "expected_version": "88a47fda95ebf43f48e343e386b673fea3e3b126fc150a46359a902f22c6b268",
+        "operation": "creation-recommendation",
+        "parameters": {
+          "tutorial": {
+            "result_cues": [
+              {
+                "end": 1,
+                "id": "result",
+                "start": 0.6,
+                "step_id": "step",
+                "text": "declared result"
+              }
+            ],
+            "steps": [
+              {
+                "action": {
+                  "clip_id": "full",
+                  "end": 0.6,
+                  "evidence": {
+                    "path": "/work/test_tutorial_capability_missi0/source.bin",
+                    "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                  },
+                  "min_visible_seconds": 0.1,
+                  "start": 0.2
+                },
+                "before": {
+                  "clip_id": "full",
+                  "end": 0.2,
+                  "evidence": {
+                    "path": "/work/test_tutorial_capability_missi0/source.bin",
+                    "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                  },
+                  "min_visible_seconds": 0.1,
+                  "start": 0
+                },
+                "context_id": "capture",
+                "id": "step",
+                "label": "declared states only",
+                "requires": [],
+                "result": {
+                  "clip_id": "full",
+                  "end": 1,
+                  "evidence": {
+                    "path": "/work/test_tutorial_capability_missi0/source.bin",
+                    "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+                  },
+                  "min_visible_seconds": 0.1,
+                  "start": 0.6
+                }
+              }
+            ]
+          }
+        },
+        "store": "/work/test_tutorial_capability_missi0/recommend.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "refine",
+        "feedback": {
+          "path": "/work/test_refine_ambiguous_no_optio0/feedback/feedback.json",
+          "sha256": "829a40684bb519642a793afe2effa41cc1d3bd0538e40f5fa1de22afc016bee8"
+        },
+        "observations": [
+          {
+            "evidence": {
+              "path": "/work/test_refine_ambiguous_no_optio0/frame.txt",
+              "sha256": "8b1f336f91fa4de2da26f2cf03b70717e750a2f43aaf73509890bc8d4368680b"
+            },
+            "id": "caption-29",
+            "problem": "unknown",
+            "statement": "Explicit attributed observation only"
+          }
+        ],
+        "operation": "creation-recommendation",
+        "recommendation": {
+          "path": "/work/test_refine_ambiguous_no_optio0/output/recommendation.json",
+          "sha256": "6efbdeccc117ca52a53297ed755fa0a41f97a19361ac0554596dc1b7e30ae8a0"
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "select",
+        "operation": "creation-recommendation",
+        "recommendation": {
+          "path": "/work/test_tutorial_recommend_select0/output/recommendation.json",
+          "sha256": "1ac4aef8474aeac06bef5610db329751d505ec88de0acdd6c1e821389b8ab17b"
+        },
+        "selections": [
+          {
+            "id": "validate-declared-steps",
+            "option_sha256": "85b2649a696ad77d7f2d5d26adc2572f2b74077580ac936fbe21f5461d303eb9"
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

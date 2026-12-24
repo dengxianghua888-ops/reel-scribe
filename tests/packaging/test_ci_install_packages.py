@@ -1,4 +1,5 @@
 """A slow mirror must cost one download attempt, not the whole CI job."""
+
 import os
 from pathlib import Path
 import shutil
@@ -24,7 +25,12 @@ def test_a_slow_download_is_tried_again_and_only_a_complete_one_is_installed(tmp
         (tmp_path / name).write_text(text, encoding='utf-8')
         (tmp_path / name).chmod(0o755)
     log = tmp_path / 'log'
-    env = {'PATH': f'{tmp_path}:{os.environ["PATH"]}', 'APT_LOG': str(log), 'SLOW': str(slow), 'APT_ATTEMPT_SECONDS': '1'}
+    env = {
+        'PATH': f'{tmp_path}:{os.environ["PATH"]}',
+        'APT_LOG': str(log),
+        'SLOW': str(slow),
+        'APT_ATTEMPT_SECONDS': '1',
+    }
     if shutil.which('timeout') is None:
         pytest.skip('coreutils timeout is required')
     done = subprocess.run([str(SCRIPT), 'ffmpeg', 'fonts'], env=env, capture_output=True, text=True, timeout=60)
@@ -36,8 +42,26 @@ def test_a_slow_download_is_tried_again_and_only_a_complete_one_is_installed(tmp
 
 def test_the_workflow_installs_packages_only_through_the_script():
     workflow = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
-    commands = [step['run'] for job in yaml.safe_load(workflow)['jobs'].values() for step in job['steps']
-                if 'install-packages.sh' in step.get('run', '')]
+    commands = [
+        step['run']
+        for job in yaml.safe_load(workflow)['jobs'].values()
+        for step in job['steps']
+        if 'install-packages.sh' in step.get('run', '')
+    ]
     assert commands and 'apt-get' not in workflow
     # Two jobs run in a subfolder, where a relative path would not resolve.
     assert all(command.startswith('bash "$GITHUB_WORKSPACE/.github/ci/install-packages.sh" ') for command in commands)
+
+
+def test_downloads_are_kept_in_the_cached_folder(tmp_path):
+    for name, text in (('apt-get', APT), ('sudo', '#!/bin/sh\nexec "$@"\n')):
+        (tmp_path / name).write_text(text, encoding='utf-8')
+        (tmp_path / name).chmod(0o755)
+    if shutil.which('timeout') is None:
+        pytest.skip('coreutils timeout is required')
+    log, kept = tmp_path / 'log', tmp_path / 'archives'
+    env = {'PATH': f'{tmp_path}:{os.environ["PATH"]}', 'APT_LOG': str(log), 'SLOW': '0', 'APT_ARCHIVES': str(kept)}
+    subprocess.run([str(SCRIPT), 'ffmpeg'], env=env, check=True, capture_output=True, timeout=60)
+    installs = [line for line in log.read_text(encoding='utf-8').splitlines() if line.startswith('install')]
+    assert len(installs) == 2 and all(f'-o Dir::Cache::Archives={kept} ffmpeg' in line for line in installs)
+    assert (kept / 'partial').is_dir()

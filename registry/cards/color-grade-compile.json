@@ -1,0 +1,26 @@
+{
+ "schema": "capability-card/1",
+ "id": "color-grade-compile",
+ "card_version": "0.1.0",
+ "summary": "把曝光、白平衡、CDL、曲线、HSL 与 LUT 编译成 3D cube 并导出",
+ "use_when": [
+  "按这些参数生成一个 LUT",
+  "曝光加 0.5，饱和度 1.1，导出 cube",
+  "把 CDL 参数编译成 .cube",
+  "做一个调色 LUT 文件"
+ ],
+ "not_when": [
+  {
+   "pattern": "把现成 LUT 套到视频上",
+   "go_to": "color-lut-apply",
+   "why": "应用而非编译"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE"
+ ]
+}

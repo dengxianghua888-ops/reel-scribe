@@ -1,0 +1,30 @@
+{
+  "schema": "request-examples/1",
+  "operation": "audio-mix",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "base_gain_db": 0,
+        "operation": "audio-mix",
+        "source": {
+          "path": "/work/test_real_audio_recipe_preview0/baseline/timeline/preview.mp4",
+          "sha256": "a664225c0f6a7cb1200e3aabdb37c398d8dc46c800694a6b909b0d268f644796"
+        },
+        "tracks": [
+          {
+            "end": 0.4,
+            "gain_db": 0.0,
+            "output_start": 0.0,
+            "source": {
+              "path": "/work/test_real_audio_recipe_preview0/voice.wav",
+              "sha256": "e6d69231fc4e2e48d148e0f56ba246d36d96d460b77f1dddfb9643c823d6a41e"
+            },
+            "start": 0.0
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

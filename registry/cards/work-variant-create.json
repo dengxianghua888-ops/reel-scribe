@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "work-variant-create",
+ "card_version": "0.1.0",
+ "summary": "从指定父版本派生可独立编辑的新版本，并记录谱系",
+ "use_when": [
+  "基于这一版另存一个竖版版本",
+  "从第 2 版复制一个新版本再改",
+  "派生一个 30 秒版，不要动原版",
+  "新开一个分支版本"
+ ],
+ "not_when": [
+  {
+   "pattern": "决定每个版本怎么剪",
+   "go_to": "raven-multiplatform-batch",
+   "why": "需要版本叙事判断"
+  },
+  {
+   "pattern": "回到旧版本",
+   "go_to": "work-version",
+   "why": "回退而非派生"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

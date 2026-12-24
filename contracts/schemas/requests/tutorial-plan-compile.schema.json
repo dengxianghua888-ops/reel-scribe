@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:tutorial-plan-compile",
+  "title": "tutorial-plan-compile request",
+  "description": "Request for the tutorial-plan-compile runtime operation, defined by contracts/tutorial-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "tutorial-plan-compile"
+    },
+    "plan": {
+      "type": "object"
+    },
+    "expected_revision": {
+      "type": "string"
+    },
+    "steps": {
+      "type": "array"
+    },
+    "result_cues": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "operation",
+    "plan",
+    "expected_revision",
+    "steps",
+    "result_cues"
+  ],
+  "additionalProperties": false
+}

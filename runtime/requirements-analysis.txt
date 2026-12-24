@@ -1,8 +1,10 @@
 # Pinned Python packages for the analysis and colour operations (the versions CI tests).
 # None is needed to read skills or the registry. Install only what the operations you use need:
 #   python3 scripts/install_doctor.py --root "$PWD"
-# reports, per operation, which of these it requires (ATOMIC_REQUIREMENTS and the
+# reports, per operation, which of these it requires (the operation manifest, runtime/operations.py, and the
 # request-conditional rules in runtime/dependency_discovery.py are the source of truth).
+# In a source checkout, pip install -e ".[color,still]" installs the same pins (pyproject.toml); this file
+# stays for packages, which carry no project file.
 #
 # numpy: colour profile/grade/adjust/check/reference-fit/input/log transforms, film texture,
 #   layered or strength-derived color-lut-apply, still-color-normalize, and

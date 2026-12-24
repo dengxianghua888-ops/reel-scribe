@@ -19,4 +19,8 @@ render-binding.json 绑定作品 ID、版本、文档哈希和视频哈希；ren
 
 本地 Work 可用 `operation=work-render`、`store`、`expected_version`、`preview_candidate={path,sha256}` 请求预览。候选文件必须是 `work-candidate/1`，其 `base_version` 和 `base_document_sha256` 对上当前正式头，`revision_diff` 重新核对修改范围。渲染消费候选的**完整 WorkDocument**，复用正式渲染的主轨→调色→混音→视觉叠层→字幕→QC 顺序；`rendered-document.json` 与 `render-binding.json` 记录候选文档/输出身份和 `CANDIDATE_PREVIEW_NOT_COMMITTED`。不写 Work store，不提交再恢复，不更新交付指针。
 
-预览期间若正式头变化，`current_at_finish=false`；该视频是旧基线候选，不可据此直接采用。后续采用仍要重新读取最新头，合并冲突并走显式 commit。缺叠层、配乐、字幕或技术检查的输出不能称完整候选预览；具体画面与声音效果仍需人工看听。无 `preview_candidate` 的旧请求保持正式版本渲染语义。
+预览期间若正式头变化，`current_at_finish=false`；该视频是旧基线候选，不可据此直接采用。后续采用仍要重新读取最新头，合并冲突并走显式 commit。缺叠层、配乐、字幕或技术检查的输出不能称完整候选预览；具体画面与声音效果仍需人工看听。
+
+只想先看改动时再加 `preview_range={margin_frames, include_sound}`：只渲染与当前作品不同的那几段和新的剪接点，返回 `CHANGED_RANGE_PREVIEW_NOT_COMMITTED` 与摘录帧、候选帧的对应表。它适合快速看画面或交给视觉模型看，不能代替完整候选预览做验收、采用或交付；报告里的 `sound_changes_outside`、`retimed_audio_tracks` 与 `approximations` 要一并转述。规则见[改动区间预览](../../contracts/work-contract.md#改动区间预览)。
+
+无 `preview_candidate` 的旧请求保持正式版本渲染语义。

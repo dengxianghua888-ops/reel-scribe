@@ -1,0 +1,31 @@
+{
+ "schema": "capability-card/1",
+ "id": "sync-offset-measure",
+ "card_version": "0.1.0",
+ "summary": "测量参考录音与跟随素材之间的时间偏移，报告歧义和漂移",
+ "use_when": [
+  "两台机位的声音对一下，看差多少",
+  "外录音频和相机声音对齐",
+  "测一下这两路素材的同步偏移",
+  "看看有没有音画漂移"
+ ],
+ "not_when": [
+  {
+   "pattern": "多机位访谈剪成对话版",
+   "go_to": "raven-interview-multicam",
+   "why": "需要机位与对话判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_audio",
+  "multicam"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

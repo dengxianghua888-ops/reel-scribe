@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:sync-offset-measure",
+  "title": "sync-offset-measure request",
+  "description": "Request for the sync-offset-measure runtime operation, defined by contracts/multicam-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "sync-offset-measure"
+    },
+    "method": {
+      "enum": [
+        "declared-clock",
+        "audio-correlation",
+        "declared-markers"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "method"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "sync-offset-measure"
+        },
+        "method": {
+          "const": "declared-clock"
+        },
+        "reference": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "follower": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "clock_id": {
+          "type": "string"
+        },
+        "reference_origin_seconds": {
+          "type": "number"
+        },
+        "follower_origin_seconds": {
+          "type": "number"
+        },
+        "coverage_session": {
+          "type": "array"
+        },
+        "clock_evidence": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "uncertainty_seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "operation",
+        "method",
+        "reference",
+        "follower",
+        "clock_id",
+        "reference_origin_seconds",
+        "follower_origin_seconds",
+        "coverage_session",
+        "clock_evidence",
+        "uncertainty_seconds"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "sync-offset-measure"
+        },
+        "method": {
+          "const": "audio-correlation"
+        },
+        "reference": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "follower": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "max_spread_seconds": {
+          "type": "number"
+        },
+        "min_span_seconds": {
+          "type": "number"
+        },
+        "windows": {
+          "type": "array"
+        },
+        "sample_rate": {
+          "type": "integer"
+        },
+        "min_score": {
+          "type": "number"
+        },
+        "min_peak_margin": {
+          "type": "number"
+        },
+        "peak_exclusion_seconds": {
+          "type": "number"
+        },
+        "correlation_feature": {
+          "type": "string"
+        },
+        "envelope_window_ms": {
+          "type": "number"
+        },
+        "envelope_hop_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "operation",
+        "method",
+        "reference",
+        "follower",
+        "max_spread_seconds",
+        "min_span_seconds",
+        "windows",
+        "sample_rate",
+        "min_score",
+        "min_peak_margin",
+        "peak_exclusion_seconds"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "sync-offset-measure"
+        },
+        "method": {
+          "const": "declared-markers"
+        },
+        "reference": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "follower": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "max_spread_seconds": {
+          "type": "number"
+        },
+        "min_span_seconds": {
+          "type": "number"
+        },
+        "markers": {
+          "type": "array"
+        },
+        "marker_evidence": {
+          "$ref": "#/$defs/file_ref"
+        }
+      },
+      "required": [
+        "operation",
+        "method",
+        "reference",
+        "follower",
+        "max_spread_seconds",
+        "min_span_seconds",
+        "markers",
+        "marker_evidence"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

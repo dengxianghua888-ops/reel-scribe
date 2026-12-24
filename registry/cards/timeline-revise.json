@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "timeline-revise",
+ "card_version": "0.1.0",
+ "summary": "在明确范围内校验片段增删、重排或参数修改，输出差异与失效项",
+ "use_when": [
+  "把第 3 段删掉",
+  "第二段和第四段换个位置",
+  "在第一段后面插入这段素材",
+  "把这两段合并成一段"
+ ],
+ "not_when": [
+  {
+   "pattern": "只改某段的音量、速度或出入点",
+   "go_to": "timeline-patch",
+   "why": "参数修改"
+  },
+  {
+   "pattern": "节奏不好、太拖等反馈",
+   "go_to": "raven-local-revision",
+   "why": "需要解释反馈"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

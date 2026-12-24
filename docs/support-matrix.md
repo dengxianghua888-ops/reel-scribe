@@ -3,10 +3,12 @@
 | 范围 | Python / 平台 | 依赖与证据 |
 | --- | --- | --- |
 | Skill 文本与 registry | 无 Python 要求 | 阅读不等于执行器安装 |
-| 通用 stdio/runtime | CI: Ubuntu / Python 3.12 | 标准库为核心；对应操作另需媒体/图像依赖 |
+| 通用 stdio/runtime | CI: Ubuntu / Python 3.11、3.12、3.13 | 标准库为核心；对应操作另需媒体/图像依赖 |
+| 运行时核心、存储、色彩与打包子集 | CI: macOS / Python 3.13 / Homebrew `ffmpeg-full` | 不含字幕烧录与验收层；不是整库在 macOS 上的验收 |
+| 执行操作 | 原生 Windows | 不支持：缺进程组与 POSIX 文件锁，以 `PLATFORM_UNSUPPORTED` 拒绝；CI 核对这个拒绝。WSL 按 Linux 处理，未单独验证 |
 | 影视解说 Python 包 | 声明 >=3.11；CI: Ubuntu / 3.12 | 独立 pyproject；不能用顶层历史 3.9.6 替代 |
 | 本次云回归 | Linux / Python 3.12.14 / FFmpeg 7.1.5 | 结果见 PR；不是 macOS、Windows 或真实编辑器验收 |
-| macOS / Windows、Python 3.11/3.13+ | 未执行本轮安装矩阵 | 不从声明范围推断已经验证 |
+| 真实客户端安装、Python 3.14+ | 未执行 | 不从声明范围推断已经验证 |
 | 本地 ASR / Edge TTS | 可选依赖 | 本轮未下载模型、调用服务或测试 GPU；ASR 复用回归使用替身 |
 | 严格 Rubber Band | 固定身份的外部 helper | 不随仓库分发；doctor 诊断缺失后须阻断，不静默换后端 |
 

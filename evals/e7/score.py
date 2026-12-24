@@ -20,6 +20,7 @@ and deliverable kappa >= 0.6. A/B and deliverability must also meet the human ag
   python3 evals/e7/score.py --items items.jsonl --key key.json --labels l1.csv l2.csv [--adjudicated adj.csv] \
       --model answers.jsonl
 """
+
 import argparse
 import csv
 import json
@@ -144,6 +145,7 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
             if reference is None:
                 unresolved.append(iid)
             expected = {q: str(ans).strip() for q, ans in answers.items()}
+
             def result(choice):
                 if choice is None:
                     return None
@@ -185,10 +187,18 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
     pooled = rows['ab'] + rows['deliverable']
     for category, pairs in rows.items():
         report['categories'][category] = {
-            'n': len(pairs), 'agreement': round(sum(x == y for x, y in pairs if x and y) / max(1, sum(1 for x, y in pairs if x and y)), 4),
-            'kappa': None if kappa(pairs) is None else round(kappa(pairs), 4), 'kappa_95': bootstrap(pairs, rounds) if pairs else None}
-    report['categories']['pooled'] = {'n': len(pooled), 'kappa': None if kappa(pooled) is None else round(kappa(pooled), 4),
-                                      'kappa_95': bootstrap(pooled, rounds) if pooled else None}
+            'n': len(pairs),
+            'agreement': round(
+                sum(x == y for x, y in pairs if x and y) / max(1, sum(1 for x, y in pairs if x and y)), 4
+            ),
+            'kappa': None if kappa(pairs) is None else round(kappa(pairs), 4),
+            'kappa_95': bootstrap(pairs, rounds) if pairs else None,
+        }
+    report['categories']['pooled'] = {
+        'n': len(pooled),
+        'kappa': None if kappa(pooled) is None else round(kappa(pooled), 4),
+        'kappa_95': bootstrap(pooled, rounds) if pooled else None,
+    }
     not_adopted = []
     for category, pairs in human.items():
         if pairs:
@@ -196,9 +206,14 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
             report['human_human'][category] = None if value is None else round(value, 4)
             if value is not None and value < 0.6:
                 not_adopted.append(category)
-    report['flip'] = {'n': len(flips), 'rate': round(sum(flips) / len(flips), 4) if flips else None,
-                      'wilson_95': wilson(sum(flips), len(flips))}
-    report['detection'] = {kind: {'detected': x, 'n': n, 'rate': round(x / n, 4)} for kind, (x, n) in sorted(detection.items())}
+    report['flip'] = {
+        'n': len(flips),
+        'rate': round(sum(flips) / len(flips), 4) if flips else None,
+        'wilson_95': wilson(sum(flips), len(flips)),
+    }
+    report['detection'] = {
+        kind: {'detected': x, 'n': n, 'rate': round(x / n, 4)} for kind, (x, n) in sorted(detection.items())
+    }
     report['unresolved_items'] = unresolved
     report['missing_or_invalid_model_asks'] = missing_asks
     report['duplicate_model_asks'] = duplicate_asks
@@ -208,16 +223,27 @@ def score(items, key, labeller_a, labeller_b, adjudicated, model, rounds=1000):
     complete = not (unresolved or missing_asks or duplicate_asks)
     # §5 rule 4: a category whose two labellers agree below 0.6 is not adopted, so the prescreen cannot rest on it.
     labels_reliable = all((report['human_human'].get(c) or 0) >= 0.6 for c in PRESCREEN_CATEGORIES)
-    allowed = (complete and labels_reliable and pooled_k is not None and pooled_k >= 0.6
-               and deliverable_k is not None and deliverable_k >= 0.6 and flip_rate is not None and flip_rate <= 0.10)
+    allowed = (
+        complete
+        and labels_reliable
+        and pooled_k is not None
+        and pooled_k >= 0.6
+        and deliverable_k is not None
+        and deliverable_k >= 0.6
+        and flip_rate is not None
+        and flip_rate <= 0.10
+    )
     report['decision'] = {
         'prescreen_allowed': allowed,
         'complete_evidence': complete,
         'labels_reliable': labels_reliable,
         'blind_spots': sorted(kind for kind, d in report['detection'].items() if d['rate'] < 0.5),
         'categories_not_adopted': sorted(not_adopted),
-        'rule': ('pooled kappa >= 0.6, deliverable kappa >= 0.6 and flip rate <= 10% (point estimates, E7 §5 rule 1); '
-                 'labeller-labeller kappa >= 0.6 on ab and deliverable (rule 4)')}
+        'rule': (
+            'pooled kappa >= 0.6, deliverable kappa >= 0.6 and flip rate <= 10% (point estimates, E7 §5 rule 1); '
+            'labeller-labeller kappa >= 0.6 on ab and deliverable (rule 4)'
+        ),
+    }
     return report
 
 
@@ -232,8 +258,14 @@ def main(argv=None):
     items = [json.loads(line) for line in Path(args.items).read_text(encoding='utf-8').splitlines() if line.strip()]
     key = json.loads(Path(args.key).read_text(encoding='utf-8'))
     model = [json.loads(line) for line in Path(args.model).read_text(encoding='utf-8').splitlines() if line.strip()]
-    report = score(items, key, _read_csv(args.labels[0]), _read_csv(args.labels[1]),
-                   _read_csv(args.adjudicated) if args.adjudicated else {}, model)
+    report = score(
+        items,
+        key,
+        _read_csv(args.labels[0]),
+        _read_csv(args.labels[1]),
+        _read_csv(args.adjudicated) if args.adjudicated else {},
+        model,
+    )
     print(json.dumps(report, ensure_ascii=False, indent=1))
     return 0
 

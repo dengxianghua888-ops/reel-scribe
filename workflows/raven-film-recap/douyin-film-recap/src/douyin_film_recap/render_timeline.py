@@ -1,4 +1,5 @@
 """Measured output clocks independent of cache lookup and publication."""
+
 from fractions import Fraction
 
 from .render_contracts import RenderContractError, quantize, ratio, rational
@@ -9,12 +10,18 @@ def time_entry(segment_id: str, start: Fraction, duration: Fraction, fps: Fracti
     end = start + duration
     sf, ef = quantize(start * fps), quantize(end * fps)
     ss, es = quantize(start * 48000), quantize(end * 48000)
-    return {"segment_id": segment_id, "start": ratio(start), "end": ratio(end),
-            "duration": ratio(duration), "start_frame": sf, "end_frame": ef,
-            "start_sample": ss, "end_sample": es,
-            "frame_rounding_residual": ratio(end * fps - ef),
-            "sample_rounding_residual": ratio(end * 48000 - es)}
-
+    return {
+        "segment_id": segment_id,
+        "start": ratio(start),
+        "end": ratio(end),
+        "duration": ratio(duration),
+        "start_frame": sf,
+        "end_frame": ef,
+        "start_sample": ss,
+        "end_sample": es,
+        "frame_rounding_residual": ratio(end * fps - ef),
+        "sample_rounding_residual": ratio(end * 48000 - es),
+    }
 
 
 def realized_duration(segment, contract, fps, duration):
@@ -33,9 +40,13 @@ def realized_duration(segment, contract, fps, duration):
     decoded = contract.get("decoded_sample_count")
     padding = contract.get("padding")
     delay = contract.get("encoder_delay")
-    if (any(type(v) is not int or v < 0 for v in (decoded, padding, delay))
-            or decoded != samples + padding or padding > 8192 or delay > 8192
-            or contract.get("padding_policy") != "decoded-minus-packet-end/1"):
+    if (
+        any(type(v) is not int or v < 0 for v in (decoded, padding, delay))
+        or decoded != samples + padding
+        or padding > 8192
+        or delay > 8192
+        or contract.get("padding_policy") != "decoded-minus-packet-end/1"
+    ):
         raise RenderContractError(f"REALIZED_AUDIO_PADDING_INVALID: {sid}")
     if abs(Fraction(samples, 48000) - actual) > 1 / fps:
         raise RenderContractError(f"REALIZED_AUDIO_VIDEO_DRIFT: {sid}")

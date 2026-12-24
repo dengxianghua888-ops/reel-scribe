@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:work-version",
+  "title": "work-version request",
+  "description": "Request for the work-version runtime operation, defined by contracts/work-contract.md. Checks field names, required fields and JSON types of nested objects. The runtime alone checks: expected_version is the store head; sequences exist; the candidate is based on the head.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "work-version"
+    },
+    "action": {
+      "enum": [
+        "init",
+        "read",
+        "prepare-local-undo",
+        "commit",
+        "set-protection",
+        "restore",
+        "relink-style-resources",
+        "migrate"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "action"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "init"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "work_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "document": {
+          "type": "object",
+          "description": "The first work-document/1."
+        },
+        "message": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "drama_inheritance": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "work_id",
+        "document",
+        "message",
+        "author"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "read"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "prepare-local-undo"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "$ref": "#/$defs/sha256"
+        },
+        "undo_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fields": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "scope": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "binding_resolution": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "expected_version",
+        "undo_sequence",
+        "fields",
+        "scope"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "commit"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "$ref": "#/$defs/sha256"
+        },
+        "candidate": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "message": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "expected_version",
+        "candidate",
+        "message",
+        "author"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "set-protection"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "$ref": "#/$defs/sha256"
+        },
+        "protection": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "change_basis": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "expected_version",
+        "protection",
+        "change_basis",
+        "message",
+        "author"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "restore"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "$ref": "#/$defs/sha256"
+        },
+        "target_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "message": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "style_resource_relocations": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "expected_version",
+        "target_sequence",
+        "message",
+        "author"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "relink-style-resources"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "$ref": "#/$defs/sha256"
+        },
+        "relocations": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "message": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "expected_version",
+        "relocations",
+        "message",
+        "author"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-version"
+        },
+        "action": {
+          "const": "migrate"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "$ref": "#/$defs/sha256"
+        },
+        "write_lease": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lease held through the write channel; required while one is active on this Work."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "expected_version"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

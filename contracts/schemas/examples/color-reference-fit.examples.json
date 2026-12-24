@@ -1,0 +1,211 @@
+{
+  "schema": "request-examples/1",
+  "operation": "color-reference-fit",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "grade_id": "match",
+        "method": "histogram",
+        "operation": "color-reference-fit",
+        "reference": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_histogram_matching_fits_m0/curved.mp4",
+            "sha256": "49a9d902f3f994e7af710f86fe52684647076336550b65c85ffea545ffea5c63"
+          }
+        },
+        "target": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_histogram_matching_fits_m0/target.mp4",
+            "sha256": "39ba5d0e55c040d0ac3d59175334cb242c2061cdef211a4cfbda3496ffe47ffe"
+          }
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "bounds": {
+          "curve_max_shift": 0.02
+        },
+        "grade_id": "match",
+        "method": "histogram",
+        "operation": "color-reference-fit",
+        "reference": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_bounds_keep_cdl_and_curve0/curved.mp4",
+            "sha256": "49a9d902f3f994e7af710f86fe52684647076336550b65c85ffea545ffea5c63"
+          }
+        },
+        "target": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_bounds_keep_cdl_and_curve0/target.mp4",
+            "sha256": "39ba5d0e55c040d0ac3d59175334cb242c2061cdef211a4cfbda3496ffe47ffe"
+          }
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "grade_id": "match",
+        "method": "mvgd",
+        "operation": "color-reference-fit",
+        "reference": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_mvgd_recovers_a_per_chann0/affine.mp4",
+            "sha256": "64e912ecf1a3febfdd388941e61d74f7bd40ead7f1c361ffe3ebafe22bec742c"
+          }
+        },
+        "target": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_mvgd_recovers_a_per_chann0/target.mp4",
+            "sha256": "39ba5d0e55c040d0ac3d59175334cb242c2061cdef211a4cfbda3496ffe47ffe"
+          }
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "bounds": {
+          "curve_max_shift": 0.02,
+          "saturation": [
+            0.9,
+            1.1
+          ],
+          "slope": [
+            0.95,
+            1.05
+          ]
+        },
+        "grade_id": "match",
+        "method": "mvgd",
+        "operation": "color-reference-fit",
+        "reference": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_bounds_keep_cdl_and_curve0/affine.mp4",
+            "sha256": "64e912ecf1a3febfdd388941e61d74f7bd40ead7f1c361ffe3ebafe22bec742c"
+          }
+        },
+        "target": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_bounds_keep_cdl_and_curve0/target.mp4",
+            "sha256": "39ba5d0e55c040d0ac3d59175334cb242c2061cdef211a4cfbda3496ffe47ffe"
+          }
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "grade_id": "match",
+        "method": "reinhard-lab",
+        "operation": "color-reference-fit",
+        "reference": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_reinhard_moves_mean_and_s0/warm.mp4",
+            "sha256": "c1857367e27b473182462ae1d9f344161bf18099dba8b0dddd62a4fbe538b8d4"
+          }
+        },
+        "target": {
+          "frames": [
+            2,
+            7
+          ],
+          "input_color": {
+            "basis": "verified-metadata",
+            "range": "limited",
+            "space": "bt709-sdr"
+          },
+          "source": {
+            "path": "/work/test_reinhard_moves_mean_and_s0/target.mp4",
+            "sha256": "39ba5d0e55c040d0ac3d59175334cb242c2061cdef211a4cfbda3496ffe47ffe"
+          }
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

@@ -20,24 +20,29 @@ the router pool or run_operation's dispatch; they get a tool-group entry after t
 Measurements are energy and sample values only; whether a joint is audible is a listening test
 (ABX, chapter 12), reported here as NOT_RUN.
 """
+
 import json
 import math
 from pathlib import Path
 
+from process_core import exec_tool
+
 WINDOW_MS = 40
-FRAME_MS = 10          # energy is measured over a 10 ms frame centred on each candidate point
+FRAME_MS = 10  # energy is measured over a 10 ms frame centred on each candidate point
 HOP_MS = 1
 ZERO_CROSS_MS = 1
 DIGITAL_SILENCE = 1e-5  # about -100 dBFS
-BREATH_SNAP_MS = 10     # breath cuts snap within +-10 ms so the kept pause stays near its target
+BREATH_SNAP_MS = 10  # breath cuts snap within +-10 ms so the kept pause stays near its target
 POLICIES = {
     'tight-explainer': {'mode': 'shorten', 'max_ms': 120},
     'companion': {'mode': 'keep-range', 'min_ms': 250, 'max_ms': 400},
     'formal': {'mode': 'untouched'},
 }
 RHYTHMS = {  # rhythm facet -> breath policy (packs name rhythm facets; see styles/packs/)
-    'rhythm/tight-explainer@0.1.0': 'tight-explainer', 'rhythm/fast-claim-first@0.1.0': 'tight-explainer',
-    'rhythm/unhurried@0.1.0': 'companion', 'rhythm/natural-explainer@0.1.0': 'companion',
+    'rhythm/tight-explainer@0.1.0': 'tight-explainer',
+    'rhythm/fast-claim-first@0.1.0': 'tight-explainer',
+    'rhythm/unhurried@0.1.0': 'companion',
+    'rhythm/natural-explainer@0.1.0': 'companion',
 }
 
 
@@ -64,9 +69,29 @@ def load_audio(path, tools, rate=None):
         raise CutPointError('NO_AUDIO: ' + str(path))
     rate = rate or int(audio['sample_rate'])
     channels = int(audio.get('channels', 1))
-    from editing_runtime import exec_tool
-    raw = exec_tool([tools.binary('ffmpeg'), '-nostdin', '-v', 'error', '-i', str(path), '-map', '0:a:0', '-f', 'f32le',
-                     '-ac', str(channels), '-ar', str(rate), '-'], timeout=600, binary=True, check=False)
+
+    raw = exec_tool(
+        [
+            tools.binary('ffmpeg'),
+            '-nostdin',
+            '-v',
+            'error',
+            '-i',
+            str(path),
+            '-map',
+            '0:a:0',
+            '-f',
+            'f32le',
+            '-ac',
+            str(channels),
+            '-ar',
+            str(rate),
+            '-',
+        ],
+        timeout=600,
+        binary=True,
+        check=False,
+    )
     if raw.returncode != 0:
         raise CutPointError('AUDIO_DECODE_FAILED: ' + raw.stderr[-300:])
     return np.frombuffer(raw.stdout, dtype='<f4').reshape(-1, channels), rate
@@ -110,16 +135,25 @@ def _snap_one(energy, t, protected, window_ms):
     best = min(candidates, key=lambda i: (round(energy.rms(i), 12), abs(i - origin), i))
     reach = max(1, round(rate * ZERO_CROSS_MS / 1000))
     mono = energy.mono
-    crossings = [k for k in range(max(start + 1, best - reach), min(stop, best + reach) + 1)
-                 if k < energy.n and (mono[k - 1] <= 0 < mono[k] or mono[k - 1] >= 0 > mono[k] or mono[k] == 0)]
+    crossings = [
+        k
+        for k in range(max(start + 1, best - reach), min(stop, best + reach) + 1)
+        if k < energy.n and (mono[k - 1] <= 0 < mono[k] or mono[k - 1] >= 0 > mono[k] or mono[k] == 0)
+    ]
     method = 'energy-valley'
     if crossings:
         best = min(crossings, key=lambda k: (abs(k - best), k))
         method = 'energy-valley+zero-crossing'
-    return {'requested': t, 'status': 'SNAPPED' if best != origin else 'UNCHANGED', 'snapped': best / rate,
-            'sample': best, 'shift_ms': round((best - origin) * 1000 / rate, 3), 'method': method,
-            'energy_db': {'requested': _db(energy.rms(origin)), 'snapped': _db(energy.rms(best))},
-            'search_s': [round(lo, 6), round(hi, 6)]}
+    return {
+        'requested': t,
+        'status': 'SNAPPED' if best != origin else 'UNCHANGED',
+        'snapped': best / rate,
+        'sample': best,
+        'shift_ms': round((best - origin) * 1000 / rate, 3),
+        'method': method,
+        'energy_db': {'requested': _db(energy.rms(origin)), 'snapped': _db(energy.rms(best))},
+        'search_s': [round(lo, 6), round(hi, 6)],
+    }
 
 
 def snap_cuts(path, cuts, tools, protected=(), window_ms=WINDOW_MS):
@@ -128,13 +162,22 @@ def snap_cuts(path, cuts, tools, protected=(), window_ms=WINDOW_MS):
     energy = _Energy(samples, rate)
     spans = sorted((float(a), float(b)) for a, b in protected)
     results = [{'id': c['id'], **_snap_one(energy, float(c['t']), spans, window_ms)} for c in cuts]
-    return {'schema': 'cut-point-snap/1', 'rate': rate, 'window_ms': window_ms, 'protected': [list(s) for s in spans],
-            'cuts': results, 'audibility': 'NOT_RUN', 'limits': [
-                'Lowest frame energy within the window, then the nearest zero crossing within 1 ms; no model.',
-                'Protected spans are never entered or crossed; a cut inside one is refused, not moved out.']}
+    return {
+        'schema': 'cut-point-snap/1',
+        'rate': rate,
+        'window_ms': window_ms,
+        'protected': [list(s) for s in spans],
+        'cuts': results,
+        'audibility': 'NOT_RUN',
+        'limits': [
+            'Lowest frame energy within the window, then the nearest zero crossing within 1 ms; no model.',
+            'Protected spans are never entered or crossed; a cut inside one is refused, not moved out.',
+        ],
+    }
 
 
 # ---------------------------------------------------------------- breath-policy
+
 
 def resolve_policy(policy):
     if isinstance(policy, str):
@@ -160,7 +203,7 @@ def _breath(energy, a, b, floor):
     inner = list(range(round(a * energy.rate) + energy.half, round(b * energy.rate) - energy.half, step))
     levels = [(i, energy.rms(i)) for i in inner]
     peak = max((v for _, v in levels), default=floor)
-    loud = [i for i, v in levels if v > floor * (10 ** 0.5)]
+    loud = [i for i, v in levels if v > floor * (10**0.5)]
     if not loud:
         return peak, None
     return peak, [(loud[0] - energy.half) / energy.rate, (loud[-1] + energy.half) / energy.rate]
@@ -198,14 +241,20 @@ def breath_plan(path, words, policy, tools, min_pause_ms=80):
     words = sorted(words, key=lambda w: (float(w['start']), w['id']))
     spans = [(float(w['start']), float(w['end'])) for w in words]
     pauses = []
-    for left, right in zip(words, words[1:]):
+    for left, right in zip(words, words[1:], strict=False):
         a, b = float(left['end']), float(right['start'])
         gap_ms = (b - a) * 1000
         if gap_ms < min_pause_ms:
             continue
         peak, breath = _breath(energy, a, b, floor)
-        entry = {'after': left['id'], 'before': right['id'], 'pause_ms': round(gap_ms, 1), 'breath': breath is not None,
-                 'peak_db': _db(peak), 'decision': 'keep'}
+        entry = {
+            'after': left['id'],
+            'before': right['id'],
+            'pause_ms': round(gap_ms, 1),
+            'breath': breath is not None,
+            'peak_db': _db(peak),
+            'decision': 'keep',
+        }
         if breath is not None:
             entry['breath_s'] = [round(breath[0], 6), round(breath[1], 6)]
         keep_ms = None
@@ -222,29 +271,49 @@ def breath_plan(path, words, policy, tools, min_pause_ms=80):
             removals = []
             for x, y in _removals(a, b, keep_ms, breath, keep_breath):
                 start, end = _snap_one(energy, x, guard, BREATH_SNAP_MS), _snap_one(energy, y, guard, BREATH_SNAP_MS)
-                if start.get('snapped') is not None and end.get('snapped') is not None and end['snapped'] > start['snapped']:
+                if (
+                    start.get('snapped') is not None
+                    and end.get('snapped') is not None
+                    and end['snapped'] > start['snapped']
+                ):
                     removals.append([round(start['snapped'], 6), round(end['snapped'], 6)])
             if removals:
-                entry.update(decision='shorten', remove=removals, breath_kept=breath is not None and keep_breath,
-                             result_ms=round(gap_ms - sum(y - x for x, y in removals) * 1000, 1))
+                entry.update(
+                    decision='shorten',
+                    remove=removals,
+                    breath_kept=breath is not None and keep_breath,
+                    result_ms=round(gap_ms - sum(y - x for x, y in removals) * 1000, 1),
+                )
                 if breath is not None and keep_breath and (breath[1] - breath[0] + BREATH_MARGIN_S) * 1000 > keep_ms:
-                    entry['note'] = f'breath longer than the {keep_ms} ms target: kept whole, only the silence around it trimmed'
+                    entry['note'] = (
+                        f'breath longer than the {keep_ms} ms target: kept whole, only the silence around it trimmed'
+                    )
         pauses.append(entry)
-    return {'schema': 'breath-plan/1', 'policy': policy, 'rate': rate, 'noise_floor_db': _db(floor), 'pauses': pauses,
-            'applied': False, 'audibility': 'NOT_RUN',
-            'limits': ['A plan of source ranges to remove; applying it is a timeline edit by the caller.',
-                       'Pauses are never lengthened; a breath is energy 10 dB over the room tone, not a classifier.',
-                       'A breath is kept whole (keep-range) or removed whole (shorten), never cut through.']}
+    return {
+        'schema': 'breath-plan/1',
+        'policy': policy,
+        'rate': rate,
+        'noise_floor_db': _db(floor),
+        'pauses': pauses,
+        'applied': False,
+        'audibility': 'NOT_RUN',
+        'limits': [
+            'A plan of source ranges to remove; applying it is a timeline edit by the caller.',
+            'Pauses are never lengthened; a breath is energy 10 dB over the room tone, not a classifier.',
+            'A breath is kept whole (keep-range) or removed whole (shorten), never cut through.',
+        ],
+    }
 
 
 # ---------------------------------------------------------------- room-tone-fill
+
 
 def _silent_runs(samples, rate, min_ms=20):
     np = _np()
     quiet = np.all(np.abs(samples) < DIGITAL_SILENCE, axis=1).astype('int8')
     edges = np.diff(np.concatenate([[0], quiet, [0]]))
     starts, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
-    return [(int(a), int(b)) for a, b in zip(starts, ends) if (b - a) * 1000 / rate >= min_ms]
+    return [(int(a), int(b)) for a, b in zip(starts, ends, strict=True) if (b - a) * 1000 / rate >= min_ms]
 
 
 def _tone_region(samples, rate, avoid, length_ms=400):
@@ -257,9 +326,9 @@ def _tone_region(samples, rate, avoid, length_ms=400):
     for j in range(0, len(levels) - count + 1):
         a = j * block
         b = a + count * block
-        if any(a < h1 and h0 < b for h0, h1 in avoid) or min(levels[j:j + count]) <= DIGITAL_SILENCE:
+        if any(a < h1 and h0 < b for h0, h1 in avoid) or min(levels[j : j + count]) <= DIGITAL_SILENCE:
             continue
-        mean = sum(levels[j:j + count]) / count
+        mean = sum(levels[j : j + count]) / count
         if best is None or mean < best[0]:
             best = (mean, a, b)
     if best is None:
@@ -309,22 +378,72 @@ def room_tone_fill(path, output, tools, holes=None, tone_from=None, crossfade_ms
     media = tools.probe(str(path))
     has_video = any(s['codec_type'] == 'video' for s in media['streams'])
     if has_video:
-        cmd = [tools.binary('ffmpeg'), '-nostdin', '-v', 'error', '-y', '-i', str(path), '-f', 'f32le', '-ar', str(rate),
-               '-ac', str(channels), '-i', '-', '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
-               '-shortest', str(output)]
+        cmd = [
+            tools.binary('ffmpeg'),
+            '-nostdin',
+            '-v',
+            'error',
+            '-y',
+            '-i',
+            str(path),
+            '-f',
+            'f32le',
+            '-ar',
+            str(rate),
+            '-ac',
+            str(channels),
+            '-i',
+            '-',
+            '-map',
+            '0:v:0',
+            '-map',
+            '1:a:0',
+            '-c:v',
+            'copy',
+            '-c:a',
+            'aac',
+            '-b:a',
+            '192k',
+            '-shortest',
+            str(output),
+        ]
     else:
-        cmd = [tools.binary('ffmpeg'), '-nostdin', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(rate), '-ac', str(channels),
-               '-i', '-', '-c:a', 'pcm_f32le', str(output)]
-    from editing_runtime import exec_tool
+        cmd = [
+            tools.binary('ffmpeg'),
+            '-nostdin',
+            '-v',
+            'error',
+            '-y',
+            '-f',
+            'f32le',
+            '-ar',
+            str(rate),
+            '-ac',
+            str(channels),
+            '-i',
+            '-',
+            '-c:a',
+            'pcm_f32le',
+            str(output),
+        ]
+
     run = exec_tool(cmd, timeout=600, binary=True, input=filled.astype('<f4').tobytes(), check=False)
     if run.returncode != 0:
         raise CutPointError('ROOM_TONE_WRITE_FAILED: ' + run.stderr[-300:])
-    return {'schema': 'room-tone-fill/1', 'rate': rate, 'channels': channels,
-            'tone': {'start': round(t0 / rate, 6), 'end': round(t1 / rate, 6), 'rms_db': _db(level)},
-            'holes': report, 'output': str(output), 'picture': 'copied' if has_video else 'none',
-            'audibility': 'NOT_RUN', 'limits': [
-                'Fills digital silence only; a hole with real sound in it is summed with the tone, not replaced.',
-                'Room tone is the source\'s own quietest stretch; a source without one is refused.']}
+    return {
+        'schema': 'room-tone-fill/1',
+        'rate': rate,
+        'channels': channels,
+        'tone': {'start': round(t0 / rate, 6), 'end': round(t1 / rate, 6), 'rms_db': _db(level)},
+        'holes': report,
+        'output': str(output),
+        'picture': 'copied' if has_video else 'none',
+        'audibility': 'NOT_RUN',
+        'limits': [
+            'Fills digital silence only; a hole with real sound in it is summed with the tone, not replaced.',
+            'Room tone is the source\'s own quietest stretch; a source without one is refused.',
+        ],
+    }
 
 
 def dumps(report):

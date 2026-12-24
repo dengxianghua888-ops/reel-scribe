@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "style-recipe-compile",
+ "card_version": "0.1.0",
+ "summary": "把显式的字幕与音轨包装配方编译为受范围保护的作品候选",
+ "use_when": [
+  "按这份包装配方生成作品候选",
+  "把字幕样式和音乐配方应用到作品",
+  "按风格卡编译字幕和配乐包装",
+  "套用这套包装参数，不要动剪辑"
+ ],
+ "not_when": [
+  {
+   "pattern": "先看几种包装的效果对比",
+   "go_to": "style-recipe-preview",
+   "why": "预览"
+  },
+  {
+   "pattern": "学参考片的包装",
+   "go_to": "raven-reference-style",
+   "why": "需要参考判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

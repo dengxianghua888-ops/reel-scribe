@@ -1,4 +1,5 @@
 """Fail-fast local batches; already running work is allowed to settle honestly."""
+
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed

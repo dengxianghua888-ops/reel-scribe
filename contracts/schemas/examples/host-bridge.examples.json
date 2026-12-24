@@ -1,0 +1,715 @@
+{
+  "schema": "request-examples/1",
+  "operation": "host-bridge",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "export",
+        "host_revision": "r1",
+        "operation": "host-bridge",
+        "project_id": "p1",
+        "work_state": {
+          "document": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "notes": {},
+            "plan": {
+              "clips": [
+                {
+                  "end": 2,
+                  "gain_db": 0,
+                  "id": "one",
+                  "source_id": "main",
+                  "start": 0
+                }
+              ],
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "sources": {
+                "main": {
+                  "path": "/media/main.mkv",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              },
+              "width": 64
+            },
+            "schema": "work-document/1",
+            "style_bindings": {}
+          },
+          "document_sha256": "0c41891ac6a0e1c5931f8a949cd5e874817c9d50878ddfca35f77a3e652e1e3d",
+          "sequence": 1,
+          "version": "4d84a7265355ad8f8e09dcbf5b0c6acb78a297abd5e7032f41bb0cedc88d9565",
+          "work_id": "w1"
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "export",
+        "host_revision": "r2",
+        "operation": "host-bridge",
+        "previous_snapshot": {
+          "host_opaque": {
+            "marker_colour": "red"
+          },
+          "host_opaque_entities": {},
+          "host_revision": "r1",
+          "mapped": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "clip_order": [
+              "one",
+              "two"
+            ],
+            "clips": {
+              "one": {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              },
+              "two": {
+                "end": 4,
+                "gain_db": 0,
+                "id": "two",
+                "source_id": "main",
+                "start": 3
+              }
+            },
+            "evidence_protection": null,
+            "evidence_protection_present": false,
+            "notes": {},
+            "settings": {
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "width": 64
+            },
+            "sources": {
+              "main": {
+                "path": "/media/main.mkv",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "style_bindings": {},
+            "visual_layers": {},
+            "visual_layers_present": false
+          },
+          "mapped_document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+          "project_id": "p1",
+          "schema": "host-neutral-snapshot/1",
+          "sync_status": "MATCHED_WORK",
+          "work_ref": {
+            "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+            "sequence": 1,
+            "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+            "work_id": "w1"
+          }
+        },
+        "project_id": "p1",
+        "work_state": {
+          "document": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "notes": {},
+            "plan": {
+              "clips": [
+                {
+                  "end": 2,
+                  "gain_db": 0,
+                  "id": "one",
+                  "source_id": "main",
+                  "start": 0
+                },
+                {
+                  "end": 4,
+                  "gain_db": 0,
+                  "id": "two",
+                  "source_id": "main",
+                  "start": 3
+                }
+              ],
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "sources": {
+                "main": {
+                  "path": "/media/main.mkv",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              },
+              "width": 64
+            },
+            "schema": "work-document/1",
+            "style_bindings": {}
+          },
+          "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+          "sequence": 2,
+          "version": "d7c7d40fb395c509c165b9e5af862d13fe929bdddd602ca0cb2e84fb2ce314ef",
+          "work_id": "w1"
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "import",
+        "operation": "host-bridge",
+        "snapshot": {
+          "host_opaque": {},
+          "host_opaque_entities": {},
+          "host_revision": "r1",
+          "mapped": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "clip_order": [
+              "one",
+              "two"
+            ],
+            "clips": {
+              "one": {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              },
+              "two": {
+                "end": 4,
+                "gain_db": 0,
+                "id": "two",
+                "source_id": "main",
+                "start": 3
+              }
+            },
+            "evidence_protection": null,
+            "evidence_protection_present": false,
+            "notes": {},
+            "settings": {
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "width": 64
+            },
+            "sources": {
+              "main": {
+                "path": "/media/main.mkv",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "style_bindings": {},
+            "visual_layers": {},
+            "visual_layers_present": false
+          },
+          "mapped_document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+          "project_id": "p1",
+          "schema": "host-neutral-snapshot/1",
+          "sync_status": "MATCHED_WORK",
+          "work_ref": {
+            "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+            "sequence": 1,
+            "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+            "work_id": "w1"
+          }
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "prepare-import",
+        "current_work_state": {
+          "document": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "notes": {},
+            "plan": {
+              "clips": [
+                {
+                  "end": 2,
+                  "gain_db": 0,
+                  "id": "one",
+                  "source_id": "main",
+                  "start": 0
+                },
+                {
+                  "end": 4,
+                  "gain_db": 0,
+                  "id": "two",
+                  "source_id": "main",
+                  "start": 3
+                }
+              ],
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "sources": {
+                "main": {
+                  "path": "/media/main.mkv",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              },
+              "width": 64
+            },
+            "schema": "work-document/1",
+            "style_bindings": {}
+          },
+          "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+          "sequence": 1,
+          "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+          "work_id": "w1"
+        },
+        "operation": "host-bridge",
+        "snapshot": {
+          "host_opaque": {
+            "marker_colour": "red"
+          },
+          "host_opaque_entities": {},
+          "host_revision": "r2",
+          "mapped": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "clip_order": [
+              "one",
+              "two"
+            ],
+            "clips": {
+              "one": {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              },
+              "two": {
+                "end": 3.5,
+                "gain_db": 0,
+                "id": "two",
+                "source_id": "main",
+                "start": 3
+              }
+            },
+            "evidence_protection": null,
+            "evidence_protection_present": false,
+            "notes": {},
+            "settings": {
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "width": 64
+            },
+            "sources": {
+              "main": {
+                "path": "/media/main.mkv",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "style_bindings": {},
+            "visual_layers": {},
+            "visual_layers_present": false
+          },
+          "mapped_document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+          "project_id": "p1",
+          "schema": "host-neutral-snapshot/1",
+          "sync_status": "MATCHED_WORK",
+          "work_ref": {
+            "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+            "sequence": 1,
+            "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+            "work_id": "w1"
+          }
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "prepare-patch",
+        "base_snapshot": {
+          "host_opaque": {},
+          "host_opaque_entities": {},
+          "host_revision": "r1",
+          "mapped": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "clip_order": [
+              "one",
+              "two"
+            ],
+            "clips": {
+              "one": {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              },
+              "two": {
+                "end": 4,
+                "gain_db": 0,
+                "id": "two",
+                "source_id": "main",
+                "start": 3
+              }
+            },
+            "evidence_protection": null,
+            "evidence_protection_present": false,
+            "notes": {},
+            "settings": {
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "width": 64
+            },
+            "sources": {
+              "main": {
+                "path": "/media/main.mkv",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "style_bindings": {},
+            "visual_layers": {},
+            "visual_layers_present": false
+          },
+          "mapped_document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+          "project_id": "p1",
+          "schema": "host-neutral-snapshot/1",
+          "sync_status": "MATCHED_WORK",
+          "work_ref": {
+            "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+            "sequence": 1,
+            "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+            "work_id": "w1"
+          }
+        },
+        "operation": "host-bridge",
+        "scope": {
+          "audio_tracks": [],
+          "caption_style": false,
+          "captions": [
+            "c1"
+          ],
+          "clip_order": false,
+          "clips": [],
+          "evidence_protection": false,
+          "notes": [],
+          "settings": [],
+          "sources": [],
+          "style_bindings": [],
+          "visual_layers": []
+        },
+        "target_work_state": {
+          "document": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {
+              "c1": {
+                "clip_id": "one",
+                "end": 1,
+                "start": 0,
+                "text": "Hello"
+              }
+            },
+            "notes": {},
+            "plan": {
+              "clips": [
+                {
+                  "end": 2,
+                  "gain_db": 0,
+                  "id": "one",
+                  "source_id": "main",
+                  "start": 0
+                },
+                {
+                  "end": 4,
+                  "gain_db": 0,
+                  "id": "two",
+                  "source_id": "main",
+                  "start": 3
+                }
+              ],
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "sources": {
+                "main": {
+                  "path": "/media/main.mkv",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              },
+              "width": 64
+            },
+            "schema": "work-document/1",
+            "style_bindings": {}
+          },
+          "document_sha256": "b6176170577e65a58327a53845532fb6dfb3a47418cf70287fe9e92a0f4373a6",
+          "sequence": 2,
+          "version": "7ac078dfbe1e9a30084dffe2041ae6753cd8c106f8a49a2f19ddad141d8098c3",
+          "work_id": "w1"
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "preview-patch",
+        "current_snapshot": {
+          "host_opaque": {},
+          "host_opaque_entities": {},
+          "host_revision": "r1",
+          "mapped": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "clip_order": [
+              "one",
+              "two"
+            ],
+            "clips": {
+              "one": {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              },
+              "two": {
+                "end": 4,
+                "gain_db": 0,
+                "id": "two",
+                "source_id": "main",
+                "start": 3
+              }
+            },
+            "evidence_protection": null,
+            "evidence_protection_present": false,
+            "notes": {},
+            "settings": {
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "width": 64
+            },
+            "sources": {
+              "main": {
+                "path": "/media/main.mkv",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "style_bindings": {},
+            "visual_layers": {},
+            "visual_layers_present": false
+          },
+          "mapped_document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+          "project_id": "p1",
+          "schema": "host-neutral-snapshot/1",
+          "sync_status": "MATCHED_WORK",
+          "work_ref": {
+            "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+            "sequence": 1,
+            "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+            "work_id": "w1"
+          }
+        },
+        "new_host_revision": "r2",
+        "operation": "host-bridge",
+        "patch": {
+          "expected_host_revision": "r1",
+          "expected_work_ref": {
+            "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+            "sequence": 1,
+            "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+            "work_id": "w1"
+          },
+          "host_write_status": "PREPARED_ONLY_REQUIRES_ADAPTER_CAS",
+          "operations": [
+            {
+              "after_exists": true,
+              "before_exists": false,
+              "before_sha256": null,
+              "id": "c1",
+              "section": "captions",
+              "value": {
+                "clip_id": "one",
+                "end": 1,
+                "start": 0,
+                "text": "Hello"
+              }
+            }
+          ],
+          "project_id": "p1",
+          "schema": "host-neutral-patch/1",
+          "scope": {
+            "audio_tracks": [],
+            "caption_style": false,
+            "captions": [
+              "c1"
+            ],
+            "clip_order": false,
+            "clips": [],
+            "evidence_protection": false,
+            "notes": [],
+            "settings": [],
+            "sources": [],
+            "style_bindings": [],
+            "visual_layers": []
+          },
+          "target_work_ref": {
+            "document_sha256": "b6176170577e65a58327a53845532fb6dfb3a47418cf70287fe9e92a0f4373a6",
+            "sequence": 2,
+            "version": "7ac078dfbe1e9a30084dffe2041ae6753cd8c106f8a49a2f19ddad141d8098c3",
+            "work_id": "w1"
+          },
+          "unsupported_host_fields": []
+        }
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "rebase-patch",
+        "latest_snapshot": {
+          "host_opaque": {},
+          "host_opaque_entities": {},
+          "host_revision": "r1b",
+          "mapped": {
+            "audio_tracks": {},
+            "caption_style": null,
+            "captions": {},
+            "clip_order": [
+              "one",
+              "two"
+            ],
+            "clips": {
+              "one": {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              },
+              "two": {
+                "end": 4,
+                "gain_db": 0,
+                "id": "two",
+                "source_id": "main",
+                "start": 3
+              }
+            },
+            "evidence_protection": null,
+            "evidence_protection_present": false,
+            "notes": {
+              "host": "manual note"
+            },
+            "settings": {
+              "fit": "contain",
+              "fps": "25",
+              "height": 36,
+              "schema": "execution-plan/1",
+              "width": 64
+            },
+            "sources": {
+              "main": {
+                "path": "/media/main.mkv",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "style_bindings": {},
+            "visual_layers": {},
+            "visual_layers_present": false
+          },
+          "mapped_document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+          "project_id": "p1",
+          "schema": "host-neutral-snapshot/1",
+          "sync_status": "MATCHED_WORK",
+          "work_ref": {
+            "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+            "sequence": 1,
+            "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+            "work_id": "w1"
+          }
+        },
+        "operation": "host-bridge",
+        "patch": {
+          "expected_host_revision": "r1",
+          "expected_work_ref": {
+            "document_sha256": "274a9fe4262ce23254f63f52321c04343c1a2e0063a979dcbba9247bd09ce622",
+            "sequence": 1,
+            "version": "acb6835ee161d72318af42bab8d3e7d243f67fd8ccd555823823f32a6f3aecc6",
+            "work_id": "w1"
+          },
+          "host_write_status": "PREPARED_ONLY_REQUIRES_ADAPTER_CAS",
+          "operations": [
+            {
+              "after_exists": true,
+              "before_exists": false,
+              "before_sha256": null,
+              "id": "c1",
+              "section": "captions",
+              "value": {
+                "clip_id": "one",
+                "end": 1,
+                "start": 0,
+                "text": "Hello"
+              }
+            }
+          ],
+          "project_id": "p1",
+          "schema": "host-neutral-patch/1",
+          "scope": {
+            "audio_tracks": [],
+            "caption_style": false,
+            "captions": [
+              "c1"
+            ],
+            "clip_order": false,
+            "clips": [],
+            "evidence_protection": false,
+            "notes": [],
+            "settings": [],
+            "sources": [],
+            "style_bindings": [],
+            "visual_layers": []
+          },
+          "target_work_ref": {
+            "document_sha256": "b6176170577e65a58327a53845532fb6dfb3a47418cf70287fe9e92a0f4373a6",
+            "sequence": 2,
+            "version": "7ac078dfbe1e9a30084dffe2041ae6753cd8c106f8a49a2f19ddad141d8098c3",
+            "work_id": "w1"
+          },
+          "unsupported_host_fields": []
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "origin": "recorded-test-run",
+      "runtime_error": "HOST_BRIDGE_ACTION_UNSUPPORTED",
+      "request": {
+        "action": "push",
+        "operation": "host-bridge"
+      }
+    }
+  ]
+}

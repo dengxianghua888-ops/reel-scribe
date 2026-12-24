@@ -1,0 +1,146 @@
+{
+  "schema": "request-examples/1",
+  "operation": "multicam-plan-compile",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "allow_reorder": false,
+        "allow_session_reuse": false,
+        "expected_revision": "17832e26908666ea4a602cca96a446e404b30eda81d531aab96ff0921fee5aa9",
+        "master": {
+          "placements": {
+            "cam2": {
+              "evidence": {
+                "path": "/work/test_compile_maps_shots_onto_s0/run-001/sync-measurement.json",
+                "sha256": "7601aecaf4ebe9f44f5da1d22688ee3b2fe47dea735551db0394d8b36f7870db"
+              },
+              "offset_seconds": 1.5
+            },
+            "ref": {
+              "evidence": null,
+              "offset_seconds": 0
+            }
+          },
+          "reference_id": "ref",
+          "schema": "multicam-master/1",
+          "sources": {
+            "cam2": {
+              "path": "/work/angles0/follower.mkv",
+              "sha256": "85f1279fbf05f576e365273c1eecd8d9b7b55115075618b8947f00d90c0c2e7b"
+            },
+            "ref": {
+              "path": "/work/angles0/reference.mkv",
+              "sha256": "72dc48d84525e8fdfbec2b365f9a2862aa69f571b0cab51b48647b5254bd85fa"
+            }
+          }
+        },
+        "operation": "multicam-plan-compile",
+        "output": {
+          "fit": "contain",
+          "fps": "25",
+          "height": 36,
+          "width": 64
+        },
+        "segments": [
+          {
+            "end": 6,
+            "id": "s1",
+            "program_audio": [
+              {
+                "gain_db": 0,
+                "source_id": "ref"
+              }
+            ],
+            "shots": [
+              {
+                "angle_id": "ref",
+                "end": 4,
+                "id": "a",
+                "start": 2
+              },
+              {
+                "angle_id": "cam2",
+                "end": 6,
+                "id": "b",
+                "start": 4
+              }
+            ],
+            "start": 2
+          }
+        ]
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "allow_declared_clock": true,
+        "allow_reorder": false,
+        "allow_session_reuse": false,
+        "expected_revision": "733f478dea326be066b8260d7440a271f34c3d88cb0fed94e166cb582bb4d00c",
+        "master": {
+          "placements": {
+            "cam2": {
+              "evidence": {
+                "path": "/work/test_declared_clock_evidence_n0/run-001/sync-measurement.json",
+                "sha256": "2c4b0b3a635e67f2b5a0652e121492514f2c6e1309ae257400b47945a0357cb1"
+              },
+              "offset_seconds": 1.5
+            },
+            "ref": {
+              "evidence": null,
+              "offset_seconds": 0
+            }
+          },
+          "reference_id": "ref",
+          "schema": "multicam-master/1",
+          "sources": {
+            "cam2": {
+              "path": "/work/angles0/follower.mkv",
+              "sha256": "85f1279fbf05f576e365273c1eecd8d9b7b55115075618b8947f00d90c0c2e7b"
+            },
+            "ref": {
+              "path": "/work/angles0/reference.mkv",
+              "sha256": "72dc48d84525e8fdfbec2b365f9a2862aa69f571b0cab51b48647b5254bd85fa"
+            }
+          }
+        },
+        "operation": "multicam-plan-compile",
+        "output": {
+          "fit": "contain",
+          "fps": "25",
+          "height": 36,
+          "width": 64
+        },
+        "segments": [
+          {
+            "end": 6,
+            "id": "s1",
+            "program_audio": [
+              {
+                "gain_db": 0,
+                "source_id": "ref"
+              }
+            ],
+            "shots": [
+              {
+                "angle_id": "ref",
+                "end": 4,
+                "id": "a",
+                "start": 2
+              },
+              {
+                "angle_id": "cam2",
+                "end": 6,
+                "id": "b",
+                "start": 4
+              }
+            ],
+            "start": 2
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

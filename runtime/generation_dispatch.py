@@ -3,6 +3,7 @@
 The production host must inject real provider adapters explicitly. No adapter is
 bundled here, so submit/query/cancel cannot accidentally reach a paid service.
 """
+
 from pathlib import Path
 
 from generation_tasks import GenerationError, GenerationStore
@@ -10,8 +11,16 @@ from generation_tasks import GenerationError, GenerationStore
 
 FIELDS = {
     "budget-create": {"budget_key", "currency", "limit_micros"},
-    "task-create": {"idempotency_key", "provider_id", "model", "kind", "payload",
-                    "budget_key", "max_cost_micros", "work_binding"},
+    "task-create": {
+        "idempotency_key",
+        "provider_id",
+        "model",
+        "kind",
+        "payload",
+        "budget_key",
+        "max_cost_micros",
+        "work_binding",
+    },
     "task-read": {"task_id"},
     "task-events": {"task_id"},
     "billing-events": {"task_id"},
@@ -23,8 +32,7 @@ FIELDS = {
     "poll": {"task_id"},
     "cancel": {"task_id"},
     "result-record": {"task_id", "receipt_path", "receipt_sha256"},
-    "review-record": {"task_id", "candidate_path", "candidate_sha256",
-                      "review_path", "review_sha256"},
+    "review-record": {"task_id", "candidate_path", "candidate_sha256", "review_path", "review_sha256"},
     "adoption-gate": {"task_id", "current_work", "candidate_path", "candidate_sha256"},
 }
 
@@ -70,13 +78,19 @@ def execute(request, directory=None, tools=None, adapter_registry=None):
         adapter = adapters.get(task["provider_id"])
         if adapter is None:
             raise GenerationError("PROVIDER_ADAPTER_NOT_CONFIGURED")
-        return {"submit": store.submit_once, "poll": store.poll,
-                "cancel": store.request_cancel}[action](fields["task_id"], adapter)
+        return {"submit": store.submit_once, "poll": store.poll, "cancel": store.request_cancel}[action](
+            fields["task_id"], adapter
+        )
     if action == "result-record":
         return store.record_result(fields["task_id"], fields["receipt_path"], fields["receipt_sha256"])
     if action == "review-record":
-        return store.record_review(fields["task_id"], fields["candidate_path"],
-                                   fields["candidate_sha256"], fields["review_path"], fields["review_sha256"])
+        return store.record_review(
+            fields["task_id"],
+            fields["candidate_path"],
+            fields["candidate_sha256"],
+            fields["review_path"],
+            fields["review_sha256"],
+        )
     if action == "adoption-gate":
         return store.adoption_gate(**fields)
     raise AssertionError(action)

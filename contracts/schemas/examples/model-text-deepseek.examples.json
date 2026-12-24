@@ -1,0 +1,70 @@
+{
+  "schema": "request-examples/1",
+  "operation": "model-text-deepseek",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "budget-create",
+        "budget_key": "offline",
+        "currency": "USD",
+        "limit_micros": 100,
+        "operation": "model-text-deepseek",
+        "store": "/work/tmp/text.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "prepare",
+        "body_path": "/work/tmp/body.json",
+        "body_sha256": "33221ad09068c9c48f6ae1feaa9392db8d8169d8d923297a6760644e748e3b3e",
+        "budget_key": "offline",
+        "intent_key": "approved-intent",
+        "operation": "model-text-deepseek",
+        "reservation_micros": 10,
+        "store": "/work/tmp/text.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "read",
+        "call_id": "774ec4ba-617d-470a-bf1b-7134b5613b1f",
+        "operation": "model-text-deepseek",
+        "store": "/work/tmp/text.sqlite"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "send-once",
+        "call_id": "1a5f9a72-eaaa-4824-97db-59b3f616d0fc",
+        "operation": "model-text-deepseek",
+        "store": "/work/tmp/calls.sqlite"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "model-text-deepseek",
+        "action": "result",
+        "store": "/work/deepseek.sqlite",
+        "call_id": "call-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "model-text-deepseek",
+        "action": "settle-cost",
+        "store": "/work/deepseek.sqlite",
+        "call_id": "call-1",
+        "event_key": "invoice-4",
+        "evidence_path": "/work/billing/invoice-4.json",
+        "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    }
+  ],
+  "invalid": []
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:multicam-plan-compile",
+  "title": "multicam-plan-compile request",
+  "description": "Request for the multicam-plan-compile runtime operation, defined by contracts/multicam-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "multicam-plan-compile"
+    },
+    "master": {
+      "type": "object"
+    },
+    "expected_revision": {
+      "type": "string"
+    },
+    "output": {
+      "type": "object"
+    },
+    "segments": {
+      "type": "array"
+    },
+    "allow_reorder": {
+      "type": "boolean"
+    },
+    "allow_session_reuse": {
+      "type": "boolean"
+    },
+    "allow_declared_clock": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "operation",
+    "master",
+    "expected_revision",
+    "output",
+    "segments",
+    "allow_reorder",
+    "allow_session_reuse"
+  ],
+  "additionalProperties": false
+}

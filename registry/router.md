@@ -52,7 +52,7 @@
 - 一人单机位口播默认 `raven-speech-edit`；单机位双人访谈仍可走访谈复杂层，不因没有第二相机而杜撰反应。会议只需纪要/要点而无剪辑请求，不自动渲染视频。
 - “换这个镜头但声音/字幕都不动”属于当前作品修改，保持段时间和节目轨，在 `raven-local-revision` 中引用访谈规则。更新同步后必须重算受影响源映射，不仅修改 style_bindings。
 
-初始评测 Query 见 `evals/query-cases.jsonl`，其中包含正常、歧义、否定、连续修改与未支持情形。该文件是评测定义；只有留下独立实际路由输出和逐案判定后才能计算正确率。
+初始评测 Query `evals/query-cases.jsonl`（正常、歧义、否定、连续修改与未支持情形）**未随本仓库分发**，见 [证据范围](../docs/evidence-scope.md)。仓库内可运行的是免密钥路由评测：`evals/routing/`（模板生成用例、变形对、多轮会话与第二版保留集），由 `scripts/eval_routing.py` 计分，说明见源码仓库 `docs/architecture-v3/09-routing-baseline.md`（不随插件包分发）。这些是评测定义与程序计分；只有留下独立实际路由输出和逐案判定后才能称为路由正确率。
 
 ## 课程与会议
 

@@ -4,6 +4,7 @@ Uses the R0.7 baseline Work and the style-apply test profile; components are dra
 stand-in renderer, and the baseline caption face falls back to Regular (flagged as a deviation)
 where the Medium face is not installed.
 """
+
 import importlib.util
 import json
 from pathlib import Path
@@ -33,8 +34,10 @@ setup_state = _load('e6_setup_state', ROOT / 'evals' / 'tasks' / 'revision-basel
 style_tests = _load('e6_style_tests', ROOT / 'tests' / 'runtime' / 'test_style_apply.py')
 TOOLS = runtime.Tools()
 
-pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe') and style_tests._font_available()),
-                                reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
+pytestmark = pytest.mark.skipif(
+    not (shutil.which('ffmpeg') and shutil.which('ffprobe') and style_tests._font_available()),
+    reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)',
+)
 
 
 @pytest.fixture(scope='module')
@@ -55,8 +58,16 @@ def built(material, tmp_path_factory):
     style_apply.RENDERER = style_tests.fake_renderer(calls)
     try:
         out = tmp_path_factory.mktemp('e6-out')
-        manifest = arms.build(root / 'state' / 'work.sqlite3', initial['head_version'], style_tests.PROFILE, 'm01', out, TOOLS,
-                              seed=7, allow_font_substitute=True)
+        manifest = arms.build(
+            root / 'state' / 'work.sqlite3',
+            initial['head_version'],
+            style_tests.PROFILE,
+            'm01',
+            out,
+            TOOLS,
+            seed=7,
+            allow_font_substitute=True,
+        )
     finally:
         style_apply.RENDERER = original
     return out, manifest, initial
@@ -64,19 +75,39 @@ def built(material, tmp_path_factory):
 
 def test_every_arm_shares_the_cut_and_differs_only_in_components(built):
     out, manifest, initial = built
-    assert sorted(manifest['arms']) == ['B1-P', 'speech-bold-statement@0.1.0', 'speech-notebook-companion@0.1.0',
-                                        'speech-spec-redline@0.1.0']
-    docs = {arm: json.loads((out / arms.arm_folder(arm) / 'candidate.json').read_text(encoding='utf-8'))['document']
-            for arm in ('B1-P', 'speech-spec-redline@0.1.0', 'speech-bold-statement@0.1.0', 'speech-notebook-companion@0.1.0')}
+    assert sorted(manifest['arms']) == [
+        'B1-P',
+        'speech-bold-statement@0.1.0',
+        'speech-notebook-companion@0.1.0',
+        'speech-spec-redline@0.1.0',
+    ]
+    docs = {
+        arm: json.loads((out / arms.arm_folder(arm) / 'candidate.json').read_text(encoding='utf-8'))['document']
+        for arm in (
+            'B1-P',
+            'speech-spec-redline@0.1.0',
+            'speech-bold-statement@0.1.0',
+            'speech-notebook-companion@0.1.0',
+        )
+    }
     head = initial['head_document']
     for arm, doc in docs.items():
         assert doc['plan'] == head['plan'] and doc['audio_tracks'] == head['audio_tracks'], arm
         assert doc['caption_style'] == docs['B1-P']['caption_style'], arm
     assert not any(k.startswith('style.') for k in docs['B1-P'].get('visual_layers', {}))
-    assert sorted(docs['speech-spec-redline@0.1.0']['visual_layers']) == ['style.inst-single-value-1', 'style.inst-spec-row-1',
-                                                                         'style.inst-spec-row-2']
-    assert docs['speech-notebook-companion@0.1.0'] == docs['B1-P'], 'no quote or caveat: nothing scheduled, same as B1-P'
-    assert manifest['arms']['speech-notebook-companion@0.1.0']['events'] == {'SCHEDULED': 0, 'FALLBACK': 0, 'DROPPED': 0}
+    assert sorted(docs['speech-spec-redline@0.1.0']['visual_layers']) == [
+        'style.inst-single-value-1',
+        'style.inst-spec-row-1',
+        'style.inst-spec-row-2',
+    ]
+    assert docs['speech-notebook-companion@0.1.0'] == docs['B1-P'], (
+        'no quote or caveat: nothing scheduled, same as B1-P'
+    )
+    assert manifest['arms']['speech-notebook-companion@0.1.0']['events'] == {
+        'SCHEDULED': 0,
+        'FALLBACK': 0,
+        'DROPPED': 0,
+    }
     style = manifest['caption_style']
     assert (style['font_size'], style['margin_v'], style['outline_px'], style['color_rgb']) == (8, 9, 1, 'FFFFFF')
     assert manifest['deviations'] == [] or '不可作 E6 正式数据' in manifest['deviations'][0]
@@ -98,12 +129,16 @@ def test_blinding_keeps_a_letter_for_b1a_and_is_reproducible(built, material, tm
     assert sorted(unblind) == ['A', 'B', 'C', 'D', 'E'] and sorted(unblind.values())[0] == 'B1-A'
     assert unblind[manifest['b1a_letter']] == 'B1-A'
     for letter, path in blind.items():
-        assert Path(path).relative_to(out) == Path('blind') / f'{letter}.mp4', 'no arm name, and no B1-A marker, in what reviewers see'
+        assert Path(path).relative_to(out) == Path('blind') / f'{letter}.mp4', (
+            'no arm name, and no B1-A marker, in what reviewers see'
+        )
         if unblind[letter] == 'B1-A':
             assert not Path(path).exists(), 'the organiser copies the host result in later'
             continue
         assert runtime.sha256(path) == manifest['arms'][unblind[letter]]['delivered']['sha256']
-    b1a_letters = {next(k for k, v in arms.assign_letters(manifest['arms'], seed).items() if v == 'B1-A') for seed in range(40)}
+    b1a_letters = {
+        next(k for k, v in arms.assign_letters(manifest['arms'], seed).items() if v == 'B1-A') for seed in range(40)
+    }
     assert len(b1a_letters) >= 3, 'B1-A is drawn with the others, not always given the last letter'
 
 
@@ -117,11 +152,26 @@ def test_the_medium_face_is_required_unless_a_substitute_is_allowed():
 
 def test_b1a_task_and_manifest(material, tmp_path):
     root, initial = material
-    materials = [{'id': 'm01', 'initial_state': str(root / 'state'), 'store': 'work.sqlite3', 'brief': '做成能发的口播，干净一点',
-                  'aspect': '16:9'}]
+    materials = [
+        {
+            'id': 'm01',
+            'initial_state': str(root / 'state'),
+            'store': 'work.sqlite3',
+            'brief': '做成能发的口播，干净一点',
+            'aspect': '16:9',
+        }
+    ]
     manifest = b1a.build(materials, tmp_path / 'b1a', ['host', '{prompt_file}'], {'model': 'test'})
-    assert manifest['arms'] == [{'id': 'B1-A', 'env': {'EDITING_SKILL_VARIANT': 'no-pack', 'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown',
-                                                       'EDITING_SKILL_HIDE_TOOLS': 'style_search,style_card,guide_search'}}]
+    assert manifest['arms'] == [
+        {
+            'id': 'B1-A',
+            'env': {
+                'EDITING_SKILL_VARIANT': 'no-pack',
+                'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown',
+                'EDITING_SKILL_HIDE_TOOLS': 'style_search,style_card,guide_search',
+            },
+        }
+    ]
     assert manifest['fixed']['cards'] == 'none' and manifest['fixed']['entry'] == 'evals/variants/no-pack/SKILL.md'
     spec = json.loads((tmp_path / 'b1a' / 'e6-b1a-m01.task.json').read_text(encoding='utf-8'))
     assert spec['frozen'][0]['target'] == 'clips:c1..c5' and spec['work']['version'] == initial['head_version']
@@ -138,12 +188,21 @@ def test_each_b1a_run_gets_a_work_whose_media_are_in_its_own_workspace(material,
     """The harness copies the prepared state; setup re-creates the Work there so its sources are the copied files,
     which the grouped tools accept, and the prompt names the run's version."""
     root, initial = material
-    materials = [{'id': 'm01', 'initial_state': str(root / 'state'), 'store': 'work.sqlite3', 'brief': '做成能发的口播',
-                  'aspect': '16:9'}]
+    materials = [
+        {
+            'id': 'm01',
+            'initial_state': str(root / 'state'),
+            'store': 'work.sqlite3',
+            'brief': '做成能发的口播',
+            'aspect': '16:9',
+        }
+    ]
     b1a.build(materials, tmp_path / 'b1a', ['python3', '-c', 'pass'], {'model': 'test'})
     manifest = b1a.harness.load_manifest(tmp_path / 'b1a' / 'manifest.json')
     record = b1a.harness.run_one(manifest, manifest['tasks'][0], manifest['arms'][0], 1, tmp_path / 'out')
-    assert record['status'] == 'completed', (tmp_path / 'out' / 'runs' / 'e6-b1a-m01' / 'B1-A' / 'r1' / 'setup.txt').read_text()
+    assert record['status'] == 'completed', (
+        tmp_path / 'out' / 'runs' / 'e6-b1a-m01' / 'B1-A' / 'r1' / 'setup.txt'
+    ).read_text()
     run_dir = tmp_path / 'out' / 'runs' / 'e6-b1a-m01' / 'B1-A' / 'r1'
     workdir = (run_dir / 'work').resolve()
     session = tool_groups.Session(workspace=workdir, holder='b1a-test')
@@ -160,4 +219,3 @@ def test_each_b1a_run_gets_a_work_whose_media_are_in_its_own_workspace(material,
     assert binding['prepared_version'] == initial['head_version'] and binding['version'] == read['version']
     prompt = (run_dir / 'prompt.txt').read_text(encoding='utf-8')
     assert read['version'][:12] in prompt and initial['head_version'][:12] not in prompt
-

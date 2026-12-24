@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "color-profile-scan",
+ "card_version": "0.1.0",
+ "summary": "按区间测量 SDR 视频的影调、剪切、色度和调色板等数值",
+ "use_when": [
+  "测一下这段视频的色彩分布",
+  "看看有没有过曝或死黑",
+  "统计这条视频的主色调",
+  "统计一下各段的亮度和饱和度"
+ ],
+ "not_when": [
+  {
+   "pattern": "评价颜色好不好看",
+   "go_to": "raven-reference-style",
+   "why": "需要审美判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

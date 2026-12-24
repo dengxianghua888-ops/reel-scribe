@@ -7,9 +7,11 @@ adjacent segments. Gates apply only where the caller declared a threshold or a
 protection. Nothing here judges looks, detects skin or faces, or normalizes
 any colour toward a target.
 """
+
 import math
 
 from color_numerics import lab_from_rgb01, ciede2000, numpy as _numpy
+from contract_core import exact_keys, number, require, source, write_json
 
 SCHEMA = 'color-consistency/1'
 MAX_SEGMENTS = 256
@@ -30,15 +32,16 @@ def _r(value, digits=4):
 
 
 def _segments(value, frames):
-    from editing_runtime import exact_keys, require
     require(isinstance(value, list) and 1 <= len(value) <= MAX_SEGMENTS, 'COLOR_CHECK_SEGMENTS_INVALID')
     result, seen, previous = [], set(), 0
     for item in value:
         exact_keys(item, ['id', 'start_frame', 'end_frame', 'space'], ['id', 'start_frame', 'end_frame'])
         sid, a, b = item['id'], item['start_frame'], item['end_frame']
         require(isinstance(sid, str) and sid.strip() and sid not in seen, 'COLOR_CHECK_SEGMENT_ID_INVALID')
-        require(type(a) is int and type(b) is int and previous <= a < b <= frames,
-                'COLOR_CHECK_SEGMENT_OUTSIDE_OR_UNSORTED: ' + sid)
+        require(
+            type(a) is int and type(b) is int and previous <= a < b <= frames,
+            'COLOR_CHECK_SEGMENT_OUTSIDE_OR_UNSORTED: ' + sid,
+        )
         space = item.get('space')
         require(space is None or space in TRANSFERS, 'COLOR_CHECK_SEGMENT_SPACE_UNSUPPORTED: ' + sid)
         seen.add(sid)
@@ -48,7 +51,6 @@ def _segments(value, frames):
 
 
 def _box(box, pid):
-    from editing_runtime import require, number
     require(isinstance(box, list) and len(box) == 4, 'COLOR_CHECK_REGION_BOX_INVALID: ' + pid)
     x0, y0, x1, y1 = (number(x, 'box', 0) for x in box)
     require(x0 < x1 <= 1 and y0 < y1 <= 1, 'COLOR_CHECK_REGION_BOX_INVALID: ' + pid)
@@ -59,12 +61,14 @@ def _box_mask(box, width, height):
     np = _numpy()
     x0, y0, x1, y1 = box
     grid = np.zeros((height, width), dtype=bool)
-    grid[int(math.floor(y0 * height)):int(math.ceil(y1 * height)), int(math.floor(x0 * width)):int(math.ceil(x1 * width))] = True
+    grid[
+        int(math.floor(y0 * height)) : int(math.ceil(y1 * height)),
+        int(math.floor(x0 * width)) : int(math.ceil(x1 * width)),
+    ] = True
     return grid.reshape(-1)
 
 
 def _protections(value, segment_ids):
-    from editing_runtime import exact_keys, require, number
     require(isinstance(value, dict) and len(value) <= MAX_PROTECTIONS, 'COLOR_CHECK_PROTECTIONS_INVALID')
     result = {}
     for pid, spec in value.items():
@@ -88,18 +92,27 @@ def _protections(value, segment_ids):
         else:
             require(False, 'COLOR_CHECK_PROTECTION_KIND_UNSUPPORTED: ' + pid)
         segments = spec['segments']
-        require(isinstance(segments, list) and segments and len(set(segments)) == len(segments)
-                and all(s in segment_ids for s in segments), 'COLOR_CHECK_PROTECTION_SEGMENTS_INVALID: ' + pid)
+        require(
+            isinstance(segments, list)
+            and segments
+            and len(set(segments)) == len(segments)
+            and all(s in segment_ids for s in segments),
+            'COLOR_CHECK_PROTECTION_SEGMENTS_INVALID: ' + pid,
+        )
         threshold = number(spec['max_median_delta_e2000'], 'max_median_delta_e2000', 0)
         require(threshold > 0, 'COLOR_CHECK_THRESHOLD_INVALID: ' + pid)
         require(spec['action'] in ('fail', 'flag'), 'COLOR_CHECK_ACTION_INVALID: ' + pid)
-        result[pid] = {'kind': kind, 'segments': list(segments), 'max_median_delta_e2000': threshold,
-                       'action': spec['action'], **detail}
+        result[pid] = {
+            'kind': kind,
+            'segments': list(segments),
+            'max_median_delta_e2000': threshold,
+            'action': spec['action'],
+            **detail,
+        }
     return result
 
 
 def _limits(value):
-    from editing_runtime import exact_keys, require, number
     require(isinstance(value, dict), 'COLOR_CHECK_LIMITS_INVALID')
     exact_keys(value, list(LIMIT_KEYS))
     return {k: number(v, k, 0) for k, v in value.items()}
@@ -115,26 +128,30 @@ def _sample_frames(segment, count):
 
 def _luma_frames(path, indices, width, height, tools):
     """Decode exact frame numbers to limited-range 8-bit Y codes without range conversion."""
-    from editing_runtime import exec_tool, require
     picks = '+'.join('eq(n,%d)' % i for i in indices)
     vf = f"select='{picks}',scale={width}:{height}:flags=neighbor:in_range=tv:out_range=tv,format=gray"
-    raw = exec_tool([tools.binary('ffmpeg'), '-v', 'error', '-i', str(path), '-vf', vf, '-fps_mode', 'passthrough',
-                     '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], timeout=600, binary=True).stdout
+    raw = tools.ff_bytes(
+        ['-i', str(path), '-vf', vf, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']
+    )
     size = width * height
     require(len(raw) == size * len(indices), 'COLOR_CHECK_DECODE_INCOMPLETE')
-    return [raw[k * size:(k + 1) * size] for k in range(len(indices))]
+    return [raw[k * size : (k + 1) * size] for k in range(len(indices))]
 
 
 def _video(asset, input_color, tools):
-    from editing_runtime import require
     from color_profile_ops import _validate_stream
     from color_ops import frame_clock
+
     media = tools.probe(asset['path'])
     videos = [s for s in media['streams'] if s.get('codec_type') == 'video']
     require(videos, 'VIDEO_STREAM_REQUIRED')
     stream = _validate_stream(videos[0], input_color)
-    return {'width': int(videos[0]['width']), 'height': int(videos[0]['height']),
-            'frames': len(frame_clock(asset['path'], tools)), **stream}
+    return {
+        'width': int(videos[0]['width']),
+        'height': int(videos[0]['height']),
+        'frames': len(frame_clock(asset['path'], tools)),
+        **stream,
+    }
 
 
 def _hue_mask(lab, h0, h1, min_chroma):
@@ -146,9 +163,16 @@ def _hue_mask(lab, h0, h1, min_chroma):
 
 
 def check(request, directory, tools):
-    from editing_runtime import exact_keys, require, source, write_json
-    fields = ['operation', 'reference', 'candidate', 'input_color', 'segments', 'samples_per_segment',
-              'protections', 'limits']
+    fields = [
+        'operation',
+        'reference',
+        'candidate',
+        'input_color',
+        'segments',
+        'samples_per_segment',
+        'protections',
+        'limits',
+    ]
     exact_keys(request, fields, fields[:6])
     np = _numpy()
     reference, candidate = source(request['reference']), source(request['candidate'])
@@ -165,6 +189,7 @@ def check(request, directory, tools):
     indices = sorted({f for picks, pairs in plan.values() for f in picks + [b for _, b in pairs]})
     require(len(indices) <= MAX_FRAMES, 'COLOR_CHECK_FRAME_LIMIT: %d frames, max %d' % (len(indices), MAX_FRAMES))
     from color_ops import _rgb_frames
+
     width = min(ANALYSIS_WIDTH, ref_video['width'])
     height = max(2, round(width * ref_video['height'] / ref_video['width'] / 2) * 2)
     rng = 'tv' if request['input_color']['range'] == 'limited' else 'pc'
@@ -175,7 +200,9 @@ def check(request, directory, tools):
         decoded[name] = [np.frombuffer(f, dtype=np.uint8).reshape(-1, 3) for f in frames]
     luma = None
     if rng == 'tv':
-        luma = [np.frombuffer(f, dtype=np.uint8) for f in _luma_frames(candidate['path'], indices, width, height, tools)]
+        luma = [
+            np.frombuffer(f, dtype=np.uint8) for f in _luma_frames(candidate['path'], indices, width, height, tools)
+        ]
     default_space = request['input_color']['space']
     labs = {}
 
@@ -190,22 +217,34 @@ def check(request, directory, tools):
     gate_failures, gate_flags = [], []
     for segment in segments:
         picks, pairs = plan[segment['id']]
-        row = {'id': segment['id'], 'frames': [segment['start_frame'], segment['end_frame']],
-               'space': segment['space'] or default_space, 'sampled_frames': picks}
+        row = {
+            'id': segment['id'],
+            'frames': [segment['start_frame'], segment['end_frame']],
+            'space': segment['space'] or default_space,
+            'sampled_frames': picks,
+        }
         steps = {}
         for name in ('reference', 'candidate'):
             pixels = np.concatenate([decoded[name][position[f]] for f in picks])
-            row[name] = {'highlight_clipped': _r(np.mean(pixels.max(axis=1) >= HIGHLIGHT_CODE), 6),
-                         'shadow_crushed': _r(np.mean(pixels.max(axis=1) <= SHADOW_CODE), 6)}
+            row[name] = {
+                'highlight_clipped': _r(np.mean(pixels.max(axis=1) >= HIGHLIGHT_CODE), 6),
+                'shadow_crushed': _r(np.mean(pixels.max(axis=1) <= SHADOW_CODE), 6),
+            }
             mean_lab = np.mean([lab(name, f, segment).mean(axis=0) for f in picks], axis=0)
             means.setdefault(name, []).append(mean_lab)
             row[name]['lab_mean'] = [_r(v) for v in mean_lab]
-            steps[name] = [abs(lab(name, b, segment)[:, 0].mean() - lab(name, a, segment)[:, 0].mean()) for a, b in pairs]
+            steps[name] = [
+                abs(lab(name, b, segment)[:, 0].mean() - lab(name, a, segment)[:, 0].mean()) for a, b in pairs
+            ]
             row[name]['flicker_max_delta_l'] = _r(max(steps[name])) if pairs else None
-        row['clip_increase'] = {k: _r(row['candidate'][k] - row['reference'][k], 6) for k in ('highlight_clipped', 'shadow_crushed')}
+        row['clip_increase'] = {
+            k: _r(row['candidate'][k] - row['reference'][k], 6) for k in ('highlight_clipped', 'shadow_crushed')
+        }
         if pairs:
             # Pair by pair: a large natural change in one pair must not hide flicker the grade adds in another.
-            row['flicker_increase'] = _r(max(c - r for r, c in zip(steps['reference'], steps['candidate'])))
+            row['flicker_increase'] = _r(
+                max(c - r for r, c in zip(steps['reference'], steps['candidate'], strict=True))
+            )
         if luma is not None:
             y = np.concatenate([luma[position[f]] for f in picks])
             row['candidate']['out_of_range_fraction'] = _r(np.mean((y < LEGAL_Y[0]) | (y > LEGAL_Y[1])), 6)
@@ -214,16 +253,23 @@ def check(request, directory, tools):
             gate_failures.append('clip increase in segment %s' % segment['id'])
         if 'max_flicker_increase' in limits and pairs and row['flicker_increase'] > limits['max_flicker_increase']:
             gate_failures.append('flicker increase in segment %s' % segment['id'])
-        if ('max_out_of_range_fraction' in limits and luma is not None
-                and row['candidate']['out_of_range_fraction'] > limits['max_out_of_range_fraction']):
+        if (
+            'max_out_of_range_fraction' in limits
+            and luma is not None
+            and row['candidate']['out_of_range_fraction'] > limits['max_out_of_range_fraction']
+        ):
             gate_failures.append('out-of-range luma in segment %s' % segment['id'])
     drift = []
     for i in range(len(segments) - 1):
         pair = {}
         for name in ('reference', 'candidate'):
             pair[name] = _r(ciede2000(np.array([means[name][i]]), np.array([means[name][i + 1]]))[0])
-        entry = {'between': [segments[i]['id'], segments[i + 1]['id']], 'reference_delta_e2000': pair['reference'],
-                 'candidate_delta_e2000': pair['candidate'], 'increase': _r(pair['candidate'] - pair['reference'])}
+        entry = {
+            'between': [segments[i]['id'], segments[i + 1]['id']],
+            'reference_delta_e2000': pair['reference'],
+            'candidate_delta_e2000': pair['candidate'],
+            'increase': _r(pair['candidate'] - pair['reference']),
+        }
         drift.append(entry)
         if 'max_drift_increase' in limits and entry['increase'] > limits['max_drift_increase']:
             gate_failures.append('drift increase between %s and %s' % tuple(entry['between']))
@@ -248,28 +294,51 @@ def check(request, directory, tools):
             row.update(median_delta_e2000=_r(np.median(values)), p95_delta_e2000=_r(np.percentile(values, 95)))
             row['status'] = 'VIOLATED' if row['median_delta_e2000'] > spec['max_median_delta_e2000'] else 'KEPT'
         if row['status'] != 'KEPT':
-            (gate_failures if spec['action'] == 'fail' else gate_flags).append('protection %s %s' % (pid, row['status'].lower()))
+            (gate_failures if spec['action'] == 'fail' else gate_flags).append(
+                'protection %s %s' % (pid, row['status'].lower())
+            )
         protection_rows[pid] = row
     source(request['reference'])
     source(request['candidate'])  # bytes must still match after decoding
     gate = 'FAILED' if gate_failures else 'FLAGGED' if gate_flags else 'PASSED'
-    result = {'schema': SCHEMA, 'reference': reference, 'candidate': candidate, 'input_color': request['input_color'],
-              'video': {k: ref_video[k] for k in ('width', 'height', 'frames')},
-              'sampling': {'samples_per_segment': count, 'decoded_frames': len(indices), 'analysis_size': [width, height],
-                           'downscale': 'swscale point sampling (no averaging)',
-                           'flicker_pairs': 'each sampled frame with its next frame inside the segment; '
-                                            'increase is the largest per-pair change in |mean L* step|',
-                           'coverage': 'sampled frames only; unsampled frames are not observed'},
-              'thresholds': {'highlight_channel_code': HIGHLIGHT_CODE, 'shadow_code': SHADOW_CODE,
-                             'legal_luma': list(LEGAL_Y), 'min_protected_pixels': MIN_PROTECTED_PIXELS},
-              'segments': rows, 'drift': drift, 'protections': protection_rows, 'limits': limits,
-              'gate': gate, 'failures': gate_failures, 'flags': gate_flags,
-              'hue_basis': 'CIELAB hue angle h_ab of reference pixels under each segment space',
-              'aesthetic_judgement': 'NOT_PROVIDED', 'skin_detection': 'NOT_PERFORMED',
-              'limits_of_evidence': ['Only sampled frames are measured; a passing gate does not cover unsampled frames.',
-                                     'Protections compare the same pixel before and after grading; they keep a colour, '
-                                     'they do not move it toward any target.',
-                                     'Hue-range protections select reference pixels by hue and chroma only; '
-                                     'they are not skin, face or object detection.']}
+    result = {
+        'schema': SCHEMA,
+        'reference': reference,
+        'candidate': candidate,
+        'input_color': request['input_color'],
+        'video': {k: ref_video[k] for k in ('width', 'height', 'frames')},
+        'sampling': {
+            'samples_per_segment': count,
+            'decoded_frames': len(indices),
+            'analysis_size': [width, height],
+            'downscale': 'swscale point sampling (no averaging)',
+            'flicker_pairs': 'each sampled frame with its next frame inside the segment; '
+            'increase is the largest per-pair change in |mean L* step|',
+            'coverage': 'sampled frames only; unsampled frames are not observed',
+        },
+        'thresholds': {
+            'highlight_channel_code': HIGHLIGHT_CODE,
+            'shadow_code': SHADOW_CODE,
+            'legal_luma': list(LEGAL_Y),
+            'min_protected_pixels': MIN_PROTECTED_PIXELS,
+        },
+        'segments': rows,
+        'drift': drift,
+        'protections': protection_rows,
+        'limits': limits,
+        'gate': gate,
+        'failures': gate_failures,
+        'flags': gate_flags,
+        'hue_basis': 'CIELAB hue angle h_ab of reference pixels under each segment space',
+        'aesthetic_judgement': 'NOT_PROVIDED',
+        'skin_detection': 'NOT_PERFORMED',
+        'limits_of_evidence': [
+            'Only sampled frames are measured; a passing gate does not cover unsampled frames.',
+            'Protections compare the same pixel before and after grading; they keep a colour, '
+            'they do not move it toward any target.',
+            'Hue-range protections select reference pixels by hue and chroma only; '
+            'they are not skin, face or object detection.',
+        ],
+    }
     write_json(directory / 'color-consistency.json', result)
     return result

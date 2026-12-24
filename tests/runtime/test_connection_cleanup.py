@@ -4,6 +4,7 @@ Each helper opens a connection and then runs a first statement (schema version
 or table setup). A corrupt or locked file fails there; the connection must be
 closed before the error propagates.
 """
+
 from contextlib import closing
 import sqlite3
 import sys

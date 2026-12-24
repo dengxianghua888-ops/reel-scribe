@@ -44,9 +44,7 @@ def doctor(
     table.add_column("状态")
     table.add_column("详情")
     for check in checks:
-        style = {"PASS": "green", "WARN": "yellow", "FAIL": "red"}.get(
-            check.status, "white"
-        )
+        style = {"PASS": "green", "WARN": "yellow", "FAIL": "red"}.get(check.status, "white")
         table.add_row(check.name, f"[{style}]{check.status}[/{style}]", check.detail)
     console.print(table)
     if any(check.critical for check in checks):
@@ -72,20 +70,31 @@ def run_pipeline(
         str | None,
         typer.Option("--from-stage", help="从指定阶段强制重算"),
     ] = None,
-    migrate_legacy: Annotated[bool, typer.Option("--migrate-legacy", help="保全旧字节后迁移 Schema 1")] = False,
-    recovery_bundle: Annotated[Path | None, typer.Option("--recovery-bundle", help="已独立验证的只读 B 包目录")] = None,
-    recovery_bundle_sha256: Annotated[str | None, typer.Option("--recovery-bundle-sha256", help="固定 B 包 manifest SHA256")] = None,
-    allow_remote: Annotated[bool, typer.Option("--allow-remote", help="授权本次选定阶段产生新的模型/TTS请求")] = False,
-    max_remote_requests: Annotated[int | None, typer.Option("--max-remote-requests", min=0, help="本次本地新发请求上限；不代表服务计费封顶")] = None,
+    migrate_legacy: Annotated[
+        bool, typer.Option("--migrate-legacy", help="保全旧字节后迁移 Schema 1")
+    ] = False,
+    recovery_bundle: Annotated[
+        Path | None, typer.Option("--recovery-bundle", help="已独立验证的只读 B 包目录")
+    ] = None,
+    recovery_bundle_sha256: Annotated[
+        str | None, typer.Option("--recovery-bundle-sha256", help="固定 B 包 manifest SHA256")
+    ] = None,
+    allow_remote: Annotated[
+        bool, typer.Option("--allow-remote", help="授权本次选定阶段产生新的模型/TTS请求")
+    ] = False,
+    max_remote_requests: Annotated[
+        int | None,
+        typer.Option(
+            "--max-remote-requests", min=0, help="本次本地新发请求上限；不代表服务计费封顶"
+        ),
+    ] = None,
 ) -> None:
     """执行完整或分阶段的影视解说生产管线。"""
     if until and until not in STAGES:
         console.print(f"[red]未知阶段：{until}[/red]\n可用阶段：{', '.join(STAGES)}")
         raise typer.Exit(code=2)
     if from_stage and from_stage not in STAGES:
-        console.print(
-            f"[red]未知阶段：{from_stage}[/red]\n可用阶段：{', '.join(STAGES)}"
-        )
+        console.print(f"[red]未知阶段：{from_stage}[/red]\n可用阶段：{', '.join(STAGES)}")
         raise typer.Exit(code=2)
     try:
         preflight(work_dir, allow_legacy=migrate_legacy)
@@ -95,11 +104,16 @@ def run_pipeline(
             work_dir=work_dir,
             config=app_config,
             on_update=lambda message: console.print(f"[cyan]{message}[/cyan]"),
-            migrate_legacy=migrate_legacy, recovery_bundle=recovery_bundle,
+            migrate_legacy=migrate_legacy,
+            recovery_bundle=recovery_bundle,
             recovery_bundle_sha256=recovery_bundle_sha256,
         )
-        result = pipeline.run(until=until, from_stage=from_stage,
-                              allow_remote=allow_remote, max_remote_requests=max_remote_requests)
+        result = pipeline.run(
+            until=until,
+            from_stage=from_stage,
+            allow_remote=allow_remote,
+            max_remote_requests=max_remote_requests,
+        )
         console.print(f"\n[bold green]完成[/bold green]：{result}")
     except StageBlocked as exc:
         console.print(f"\n[bold red]{exc.stage} 被质量门禁阻断[/bold red]")
@@ -156,7 +170,12 @@ def status(
 def reconcile_send(
     work_dir: Annotated[Path, typer.Argument(help="原任务根目录")],
     intent: Annotated[str, typer.Option("--intent", help="UNKNOWN 请求的 intent SHA")],
-    evidence: Annotated[str, typer.Option("--confirmed-not-submitted", help="人工确认服务未接收的证据；不能仅凭本地超时断言")],
+    evidence: Annotated[
+        str,
+        typer.Option(
+            "--confirmed-not-submitted", help="人工确认服务未接收的证据；不能仅凭本地超时断言"
+        ),
+    ],
 ) -> None:
     """记录人工核对结果；下次实际重发仍须 --allow-remote。"""
     try:
@@ -179,7 +198,9 @@ def list_stages() -> None:
 def render_plan_command(
     work_dir: Annotated[Path, typer.Argument(help="已有工作区（只读）")],
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
-    dry_run: Annotated[bool, typer.Option("--dry-run", help="只读派生计划，不渲染或写入作品")] = True,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="只读派生计划，不渲染或写入作品")
+    ] = True,
 ) -> None:
     """输出派生渲染计划；候选复用不等于验证命中或 QC 通过。"""
     from .models import Storyboard
@@ -195,8 +216,11 @@ def render_plan_command(
         before = sha(board_path)
         board = Storyboard.model_validate_json(board_path.read_text(encoding="utf-8"))
         plan = compile_render_plan(
-            board, load_config(config), **collect_render_inputs(board),
-            authority_sha256=before, workspace_generation=str(active),
+            board,
+            load_config(config),
+            **collect_render_inputs(board),
+            authority_sha256=before,
+            workspace_generation=str(active),
         )
         _, current = preflight(work_dir)
         if current != active or sha(board_path) != before:
@@ -213,8 +237,11 @@ def revision_snapshot_command(
 ) -> None:
     """输出局部提案所需基线，不改变作品。"""
     from .revision import freeze_revision
+
     try:
-        typer.echo(json.dumps(freeze_revision(work_dir), ensure_ascii=False, indent=2, allow_nan=False))
+        typer.echo(
+            json.dumps(freeze_revision(work_dir), ensure_ascii=False, indent=2, allow_nan=False)
+        )
     except (ValueError, OSError, RuntimeError) as exc:
         console.print(f"快照读取失败：{exc}")
         raise typer.Exit(code=2) from exc
@@ -228,12 +255,27 @@ class PreviewFormat(str, Enum):
 @app.command("revision-preview")
 def revision_preview_command(
     work_dir: Annotated[Path, typer.Argument(help="已有作品；只读，不初始化工作区")],
-    proposal: Annotated[Path | None, typer.Option("--proposal", help="既有 revise 局部候选 JSON")] = None,
-    base: Annotated[Path | None, typer.Option("--base", help="既有 revision-snapshot，拒绝过期引用")] = None,
-    beat_id: Annotated[list[str] | None, typer.Option("--beat-id", help="只查看指定 beat，可重复")] = None,
-    raw_cards: Annotated[Path | None, typer.Option("--raw-cards", help="已有 RawEvidenceCard 数组；仅投影声明")] = None,
-    support_windows: Annotated[Path | None, typer.Option("--support-windows", help="明确声明的源窗口；仅检查已绑定渲染记录覆盖，不判断语义")] = None,
-    format: Annotated[PreviewFormat, typer.Option("--format", help="输出 JSON 或离线只读 HTML；只写标准输出")] = PreviewFormat.json,
+    proposal: Annotated[
+        Path | None, typer.Option("--proposal", help="既有 revise 局部候选 JSON")
+    ] = None,
+    base: Annotated[
+        Path | None, typer.Option("--base", help="既有 revision-snapshot，拒绝过期引用")
+    ] = None,
+    beat_id: Annotated[
+        list[str] | None, typer.Option("--beat-id", help="只查看指定 beat，可重复")
+    ] = None,
+    raw_cards: Annotated[
+        Path | None, typer.Option("--raw-cards", help="已有 RawEvidenceCard 数组；仅投影声明")
+    ] = None,
+    support_windows: Annotated[
+        Path | None,
+        typer.Option(
+            "--support-windows", help="明确声明的源窗口；仅检查已绑定渲染记录覆盖，不判断语义"
+        ),
+    ] = None,
+    format: Annotated[
+        PreviewFormat, typer.Option("--format", help="输出 JSON 或离线只读 HTML；只写标准输出")
+    ] = PreviewFormat.json,
 ) -> None:
     """定位选材、分镜引用与已绑定的渲染消费；预览不表示验证或采用通过。"""
     from .revision_preview import preview_revision
@@ -242,20 +284,25 @@ def revision_preview_command(
     try:
         paths = [path for path in (proposal, base, raw_cards, support_windows) if path is not None]
         import hashlib
+
         snapshots = {path: path.read_bytes() for path in paths}
         identities = {path: hashlib.sha256(data).hexdigest() for path, data in snapshots.items()}
         documents = {path: json.loads(data) for path, data in snapshots.items()}
         if raw_cards is not None and not isinstance(documents[raw_cards], list):
             raise ValueError("RAW_CARDS_MUST_BE_A_LIST")
-        result = preview_revision(work_dir,
+        result = preview_revision(
+            work_dir,
             proposal=documents[proposal] if proposal is not None else None,
-            base=documents[base] if base is not None else None, beat_ids=beat_id,
+            base=documents[base] if base is not None else None,
+            beat_ids=beat_id,
             raw_cards=documents[raw_cards] if raw_cards is not None else None,
-            support_windows=documents[support_windows] if support_windows is not None else None)
+            support_windows=documents[support_windows] if support_windows is not None else None,
+        )
         if any(sha(path) != value for path, value in identities.items()):
             raise ValueError("PREVIEW_INPUT_DOCUMENT_CHANGED")
         if format == PreviewFormat.html:
             from .revision_report import render_preview_html
+
             typer.echo(render_preview_html(result))
         else:
             typer.echo(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
@@ -267,18 +314,33 @@ def revision_preview_command(
 @app.command("revise")
 def revise_command(
     work_dir: Annotated[Path, typer.Argument(help="已有工作区")],
-    proposal: Annotated[Path, typer.Option("--proposal", help="含 base/artifacts/scope 的局部修订 JSON")],
+    proposal: Annotated[
+        Path, typer.Option("--proposal", help="含 base/artifacts/scope 的局部修订 JSON")
+    ],
 ) -> None:
     """按明确范围采用局部候选；不会生成配音、调用模型或自动渲染。"""
     from .revision import adopt_revision
+
     try:
         request = json.loads(proposal.read_text(encoding="utf-8"))
-        if not isinstance(request, dict) or set(request) - {"base", "artifacts", "scope", "kind", "reason"}:
+        if not isinstance(request, dict) or set(request) - {
+            "base",
+            "artifacts",
+            "scope",
+            "kind",
+            "reason",
+        }:
             raise ValueError("INVALID_LOCAL_PROPOSAL")
         if request.get("kind", "local") != "local":
             raise ValueError("DOMAIN_PROPOSAL_REQUIRES_DEDICATED_VALIDATOR")
-        result = adopt_revision(work_dir, base=request["base"], artifacts=request["artifacts"],
-                                scope=request["scope"], kind="local", reason=request.get("reason", ""))
+        result = adopt_revision(
+            work_dir,
+            base=request["base"],
+            artifacts=request["artifacts"],
+            scope=request["scope"],
+            kind="local",
+            reason=request.get("reason", ""),
+        )
         typer.echo(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False, default=str))
     except (ValueError, OSError, RuntimeError, KeyError) as exc:
         console.print(f"局部修订失败：{exc}")
@@ -292,8 +354,11 @@ def render_current_command(
 ) -> None:
     """只从当前作品执行 pre-QC/render/post-QC/delivery，不重跑模型或 TTS。"""
     try:
-        pipeline = FilmRecapPipeline.from_current(work_dir=work_dir, config=load_config(config),
-            on_update=lambda message: console.print(message))
+        pipeline = FilmRecapPipeline.from_current(
+            work_dir=work_dir,
+            config=load_config(config),
+            on_update=lambda message: console.print(message),
+        )
         result = pipeline.render_only()
         typer.echo(json.dumps({"result": str(result)}, ensure_ascii=False))
     except StageBlocked as exc:
@@ -309,7 +374,9 @@ def render_current_command(
 @app.command("apply-boundary")
 def apply_boundary_command(
     work_dir: Annotated[Path, typer.Argument(help="当前已冻结的工作区")],
-    proposal: Annotated[Path, typer.Option("--proposal", help="包含 proposal 与 base 的边界采用请求")],
+    proposal: Annotated[
+        Path, typer.Option("--proposal", help="包含 proposal 与 base 的边界采用请求")
+    ],
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
 ) -> None:
     """重新核对独立来源时钟后，一次采用对应 07/08/09；不自动渲染。"""
@@ -317,14 +384,19 @@ def apply_boundary_command(
     from .boundary_apply import apply_boundary_proposal, collect_boundary_timebases
     from .models import SourceManifest
     from .workspace import read, work_lock
+
     try:
         request = json.loads(proposal.read_text(encoding="utf-8"))
-        if (not isinstance(request, dict) or not {"proposal", "base"} <= set(request)
-                or set(request) - {"proposal", "base", "raw_cards", "evidence_root"}):
+        if (
+            not isinstance(request, dict)
+            or not {"proposal", "base"} <= set(request)
+            or set(request) - {"proposal", "base", "raw_cards", "evidence_root"}
+        ):
             raise ValueError("INVALID_BOUNDARY_APPLICATION_REQUEST")
         raw_cards = None
         if "raw_cards" in request:
             from .raw_evidence import RawEvidenceCard
+
             if not isinstance(request["raw_cards"], list):
                 raise ValueError("RAW_CARDS_MUST_BE_A_LIST")
             raw_cards = [RawEvidenceCard.model_validate(row) for row in request["raw_cards"]]
@@ -333,10 +405,15 @@ def apply_boundary_command(
             _, active = preflight(root)
             manifest = SourceManifest.model_validate(read(active / "00_source_manifest.json"))
             current_timebases = collect_boundary_timebases(manifest)
-            result = apply_boundary_proposal(root,
-                proposal=BoundaryProposal.model_validate(request["proposal"]), base=request["base"],
-                config=load_config(config), timebases=current_timebases,
-                raw_cards=raw_cards, evidence_root=request.get("evidence_root"))
+            result = apply_boundary_proposal(
+                root,
+                proposal=BoundaryProposal.model_validate(request["proposal"]),
+                base=request["base"],
+                config=load_config(config),
+                timebases=current_timebases,
+                raw_cards=raw_cards,
+                evidence_root=request.get("evidence_root"),
+            )
         typer.echo(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False, default=str))
     except (ValueError, OSError, RuntimeError, KeyError) as exc:
         console.print(f"边界采用失败：{exc}")
@@ -346,16 +423,20 @@ def apply_boundary_command(
 @app.command("narration-revise-plan")
 def narration_revision_plan_command(
     work_dir: Annotated[Path, typer.Argument(help="当前作品工作区")],
-    request: Annotated[Path, typer.Option("--request", help="含 base/edits/reason 的精确旁白修改请求")],
+    request: Annotated[
+        Path, typer.Option("--request", help="含 base/edits/reason 的精确旁白修改请求")
+    ],
 ) -> None:
     """只读输出待执行计划；edits 为 segment_id 到完整新文字的映射。"""
     from .narration_revision import prepare_narration_revision
+
     try:
         data = json.loads(request.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or set(data) - {"base", "edits", "reason"}:
             raise ValueError("INVALID_NARRATION_REVISION_REQUEST")
-        result = prepare_narration_revision(work_dir, base=data["base"], edits=data["edits"],
-                                             reason=data.get("reason", ""))
+        result = prepare_narration_revision(
+            work_dir, base=data["base"], edits=data["edits"], reason=data.get("reason", "")
+        )
         typer.echo(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     except (ValueError, OSError, RuntimeError, KeyError) as exc:
         console.print(f"旁白修订计划失败：{exc}")
@@ -367,17 +448,27 @@ def narration_revision_apply_command(
     work_dir: Annotated[Path, typer.Argument(help="当前作品工作区")],
     plan: Annotated[Path, typer.Option("--plan", help="完整未改动的待执行计划")],
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
-    allow_remote: Annotated[bool, typer.Option("--allow-remote", help="授权本计划需要的新TTS/语义检查请求")] = False,
+    allow_remote: Annotated[
+        bool, typer.Option("--allow-remote", help="授权本计划需要的新TTS/语义检查请求")
+    ] = False,
     max_remote_requests: Annotated[int | None, typer.Option("--max-remote-requests", min=0)] = None,
-    render: Annotated[bool, typer.Option("--render", help="采用后继续原有pre-QC/render/post-QC/delivery")] = False,
+    render: Annotated[
+        bool, typer.Option("--render", help="采用后继续原有pre-QC/render/post-QC/delivery")
+    ] = False,
 ) -> None:
     """仅重做目标旁白；UNKNOWN不重发，视觉不足不自动改稿或补画。"""
     from .narration_revision import execute_narration_revision
+
     try:
-        result = execute_narration_revision(work_dir,
-            plan=json.loads(plan.read_text(encoding="utf-8")), config=load_config(config),
-            allow_remote=allow_remote, max_remote_requests=max_remote_requests, render=render,
-            on_update=lambda message: console.print(message))
+        result = execute_narration_revision(
+            work_dir,
+            plan=json.loads(plan.read_text(encoding="utf-8")),
+            config=load_config(config),
+            allow_remote=allow_remote,
+            max_remote_requests=max_remote_requests,
+            render=render,
+            on_update=lambda message: console.print(message),
+        )
         typer.echo(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False, default=str))
     except StageBlocked as exc:
         console.print(f"{exc.stage} 被质量门禁阻断")
@@ -399,6 +490,7 @@ def validate_alignment(
     from .alignment import import_alignment
     from .asr import parse_subtitle
     from .models import SourceManifest
+
     try:
         sources = SourceManifest.model_validate_json(manifest.read_bytes()).sources
         source = next((item for item in sources if item.source_id == source_id), None)
@@ -410,8 +502,11 @@ def validate_alignment(
         raise typer.Exit(2) from exc
     aligned = sum(bool(s.alignment and s.alignment["status"] == "aligned") for s in segments)
     estimated = sum(bool(s.alignment and s.alignment["status"] == "estimated") for s in segments)
-    console.print(f"Validated: {aligned} aligned cues, {estimated} estimated fallback cues. "
-                  "Producer provenance is declared, not independently verified.", markup=False)
+    console.print(
+        f"Validated: {aligned} aligned cues, {estimated} estimated fallback cues. "
+        "Producer provenance is declared, not independently verified.",
+        markup=False,
+    )
 
 
 @app.command("convert-whisperx-alignment")
@@ -421,6 +516,7 @@ def convert_whisperx_alignment(
 ) -> None:
     """转换带运行时身份声明的原生字符结果；不运行WhisperX，不下载资源。"""
     from .alignment import convert_whisperx
+
     try:
         converted = convert_whisperx(json.loads(receipt.read_text(encoding="utf-8")))
         # Exclusive creation protects existing artifacts and source files.
@@ -430,7 +526,9 @@ def convert_whisperx_alignment(
     except Exception as exc:
         console.print(f"Conversion rejected: {exc}", markup=False)
         raise typer.Exit(2) from exc
-    console.print("Converted declared native character evidence. Run validate-alignment before use.")
+    console.print(
+        "Converted declared native character evidence. Run validate-alignment before use."
+    )
 
 
 @app.command("run-local-alignment")
@@ -446,13 +544,20 @@ def run_local_alignment_command(
     """显式本地 CPU CTC 对齐，仅处理所选字幕窗；不下载模型，不自动采用。"""
     from .local_alignment import run_local_alignment
     from .models import SourceManifest
+
     try:
         sources = SourceManifest.model_validate_json(manifest.read_bytes()).sources
         source = next((item for item in sources if item.source_id == source_id), None)
         if source is None:
             raise ValueError("Unknown source_id")
-        result = run_local_alignment(source=source, cue_indices=cue_index, model_dir=model_dir,
-            model_sha256=model_sha256, output=output, cache_dir=cache_dir)
+        result = run_local_alignment(
+            source=source,
+            cue_indices=cue_index,
+            model_dir=model_dir,
+            model_sha256=model_sha256,
+            output=output,
+            cache_dir=cache_dir,
+        )
         typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
     except Exception as exc:
         console.print(f"Local alignment rejected: {exc}", markup=False)

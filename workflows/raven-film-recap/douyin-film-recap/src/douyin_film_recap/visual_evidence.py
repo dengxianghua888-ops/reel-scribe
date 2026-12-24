@@ -3,6 +3,7 @@
 The complete analyzed index is accepted, including manually registered evidence;
 this is not limited to the bounded retrieval pool offered to the model writer.
 """
+
 from __future__ import annotations
 
 from .models import HighlightDocument, SceneAnalysisDocument, SceneIndex, SourceManifest, Storyboard
@@ -47,13 +48,14 @@ def validate_storyboard_visual_evidence(
     # Bound highlight references, including original-mode segments, cannot drift
     # to a newer range just because their logical h0001 ID stayed the same.
     from .boundary import validate_highlight_reference_binding, highlight_reference_binding
+
     current_highlights = {item.highlight_id: item for item in highlights.candidates}
     sources = {item.source_id: item for item in manifest.sources}
     for segment in storyboard.segments:
         for visual in segment.visuals:
             highlight_id = visual.highlight_id
             if not highlight_id and (visual.unit_id or "").startswith("highlight:"):
-                highlight_id = visual.unit_id[len("highlight:"):]
+                highlight_id = visual.unit_id[len("highlight:") :]
             highlight = current_highlights.get(highlight_id or "")
             try:
                 if highlight is None:
@@ -66,22 +68,33 @@ def validate_storyboard_visual_evidence(
                     source = sources.get(highlight.source_id)
                     if source is None or source.fingerprint != binding["source_sha256"]:
                         raise ValueError(f"Bound highlight source SHA changed: {highlight_id}")
-                    validate_visual_reference(visual, {visual.unit_id: {
-                        "source_id": highlight.source_id, "start": highlight.start,
-                        "end": highlight.end, "highlight_id": highlight.highlight_id,
-                    }})
+                    validate_visual_reference(
+                        visual,
+                        {
+                            visual.unit_id: {
+                                "source_id": highlight.source_id,
+                                "start": highlight.start,
+                                "end": highlight.end,
+                                "highlight_id": highlight.highlight_id,
+                            }
+                        },
+                    )
             except ValueError as exc:
                 raise VisualEvidenceError(str(exc), segment_id=segment.segment_id) from exc
     if not voiceovers:
         return
     if scene_index is None or scene_analysis is None:
-        raise VisualEvidenceError("VO visual evidence requires the current scene index and analysis")
+        raise VisualEvidenceError(
+            "VO visual evidence requires the current scene index and analysis"
+        )
     source_map = {source.source_id: source for source in manifest.sources}
     fingerprints = {key: source.fingerprint for key, source in source_map.items()}
     if scene_index.source_fingerprints != fingerprints:
         raise VisualEvidenceError("Scene index source identity does not match the current manifest")
     if scene_analysis.unit_fingerprint not in _scene_unit_fingerprints(scene_index):
-        raise VisualEvidenceError("Scene analysis fingerprint does not match the current scene index")
+        raise VisualEvidenceError(
+            "Scene analysis fingerprint does not match the current scene index"
+        )
     units = {unit.unit_id: unit for unit in scene_index.units}
     analysis_ids = {item.unit_id for item in scene_analysis.items}
     if len(units) != len(scene_index.units) or len(analysis_ids) != len(scene_analysis.items):
@@ -102,11 +115,20 @@ def validate_storyboard_visual_evidence(
         if key in pool:
             raise VisualEvidenceError(f"Duplicate visual evidence unit_id: {key}")
         source = source_map.get(highlight.source_id)
-        if (source is None or highlight.end > source.duration + 0.001
-                or highlights.source_fingerprints.get(highlight.source_id) != source.fingerprint):
-            raise VisualEvidenceError(f"Highlight source evidence does not match the manifest: {key}")
-        pool[key] = {"source_id": highlight.source_id, "start": highlight.start,
-                     "end": highlight.end, "highlight_id": highlight.highlight_id}
+        if (
+            source is None
+            or highlight.end > source.duration + 0.001
+            or highlights.source_fingerprints.get(highlight.source_id) != source.fingerprint
+        ):
+            raise VisualEvidenceError(
+                f"Highlight source evidence does not match the manifest: {key}"
+            )
+        pool[key] = {
+            "source_id": highlight.source_id,
+            "start": highlight.start,
+            "end": highlight.end,
+            "highlight_id": highlight.highlight_id,
+        }
     for segment in voiceovers:
         for visual in segment.visuals:
             try:

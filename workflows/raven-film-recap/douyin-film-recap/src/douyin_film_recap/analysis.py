@@ -86,7 +86,8 @@ def analyze_scenes(
     max_workers = max(1, min(config.scene.max_scene_analysis_workers, len(groups) or 1))
     for index, items in run_parallel(
         [(index, list(group)) for index, group in enumerate(groups)],
-        lambda job: analyze_group(*job), max_workers=max_workers,
+        lambda job: analyze_group(*job),
+        max_workers=max_workers,
     ):
         ordered[index] = items
     all_items = [item for index in sorted(ordered) for item in ordered[index]]
@@ -117,8 +118,9 @@ def _scene_payload(
                 "start": unit.start,
                 "end": unit.end,
                 "transcript": unit.transcript,
-                "scene_detection": (unit.scene_detection.model_dump(mode="json")
-                                    if unit.scene_detection else None),
+                "scene_detection": (
+                    unit.scene_detection.model_dump(mode="json") if unit.scene_detection else None
+                ),
                 "visible_facts": item.visible_facts,
                 "dialogue_facts": item.dialogue_facts,
                 "characters": [value.model_dump(mode="json") for value in item.characters],
@@ -136,8 +138,9 @@ def _scene_payload(
 STORY_CONTEXT_CHARS = 30000
 
 
-def read_story_context(config: AppConfig, expected_identity: dict[str, Any] | None = None, *,
-                       bound: bool = False) -> str:
+def read_story_context(
+    config: AppConfig, expected_identity: dict[str, Any] | None = None, *, bound: bool = False
+) -> str:
     """Return the enabled story context decoded from one verified buffer.
 
     With ``bound=True`` the bytes must equal the identity recorded in the input
@@ -150,10 +153,14 @@ def read_story_context(config: AppConfig, expected_identity: dict[str, Any] | No
         # An enabled, configured context must not silently become "no context".
         raise FileNotFoundError(f"Configured story context file not found: {context_path}")
     payload = context_path.read_bytes()
-    if bound and (expected_identity is None
-                  or hashlib.sha256(payload).hexdigest() != expected_identity.get("sha256")
-                  or len(payload) != expected_identity.get("bytes")):
-        raise ValueError("CONTEXT_BINDING_CHANGED: story context bytes differ from the bound identity")
+    if bound and (
+        expected_identity is None
+        or hashlib.sha256(payload).hexdigest() != expected_identity.get("sha256")
+        or len(payload) != expected_identity.get("bytes")
+    ):
+        raise ValueError(
+            "CONTEXT_BINDING_CHANGED: story context bytes differ from the bound identity"
+        )
     return payload.decode("utf-8", errors="replace")[:STORY_CONTEXT_CHARS]
 
 
@@ -215,9 +222,7 @@ def _validate_story_bundle(bundle: StoryBundle) -> None:
             )
     for state in bundle.knowledge_timeline.states:
         if state.event_id not in event_ids:
-            raise ValueError(
-                f"Knowledge timeline references unknown event: {state.event_id}"
-            )
+            raise ValueError(f"Knowledge timeline references unknown event: {state.event_id}")
 
 
 def load_story_bundle(

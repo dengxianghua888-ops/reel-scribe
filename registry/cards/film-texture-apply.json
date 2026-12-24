@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "film-texture-apply",
+ "card_version": "0.1.0",
+ "summary": "按显式参数给 SDR 视频加光晕、暗角和颗粒，并读回实际效果",
+ "use_when": [
+  "加一点胶片颗粒",
+  "四周压个暗角",
+  "高光加点光晕",
+  "颗粒强度 0.3，暗角 0.2"
+ ],
+ "not_when": [
+  {
+   "pattern": "整体调色或套 LUT",
+   "go_to": "color-lut-apply",
+   "why": "调色而非质感"
+  },
+  {
+   "pattern": "模仿某部电影的整体风格",
+   "go_to": "raven-reference-style",
+   "why": "需要参考判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

@@ -1,0 +1,5214 @@
+{
+ "schema": "live-eval-report/1",
+ "date": "2026-12-23",
+ "prereg": "evals/prereg/X-batch8.md",
+ "data": "synthetic requests only",
+ "routing": {
+  "deepseek/deepseek-flash": {
+   "complete": true,
+   "groups": {
+    "long": {
+     "overall": {
+      "n": 197,
+      "rate": 0.7259,
+      "ci95": [
+       0.6597,
+       0.7834
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 12,
+       "rate": 0.75,
+       "ci95": [
+        0.4677,
+        0.9111
+       ]
+      },
+      "atomic": {
+       "n": 21,
+       "rate": 0.4286,
+       "ci95": [
+        0.2447,
+        0.6345
+       ]
+      },
+      "judgment": {
+       "n": 67,
+       "rate": 0.9254,
+       "ci95": [
+        0.8369,
+        0.9677
+       ]
+      },
+      "material": {
+       "n": 20,
+       "rate": 0.25,
+       "ci95": [
+        0.1119,
+        0.4687
+       ]
+      },
+      "mixed": {
+       "n": 10,
+       "rate": 0.0,
+       "ci95": [
+        0.0,
+        0.2775
+       ]
+      },
+      "mode": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 7,
+       "rate": 0.7143,
+       "ci95": [
+        0.3589,
+        0.9178
+       ]
+      },
+      "revision": {
+       "n": 15,
+       "rate": 1.0,
+       "ci95": [
+        0.7961,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 20,
+       "rate": 0.7,
+       "ci95": [
+        0.481,
+        0.8545
+       ]
+      },
+      "split": {
+       "n": 17,
+       "rate": 0.9412,
+       "ci95": [
+        0.7302,
+        0.9895
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 132,
+       "rate": 0.6515,
+       "ci95": [
+        0.567,
+        0.7275
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.8769,
+       "ci95": [
+        0.7755,
+        0.9363
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 12,
+       "rate": 0.75,
+       "ci95": [
+        0.4677,
+        0.9111
+       ]
+      },
+      "delivery_mode": {
+       "n": 35,
+       "rate": 1.0,
+       "ci95": [
+        0.9011,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 157,
+       "rate": 0.7389,
+       "ci95": [
+        0.665,
+        0.8013
+       ]
+      },
+      "operations": {
+       "n": 103,
+       "rate": 0.8544,
+       "ci95": [
+        0.7735,
+        0.9097
+       ]
+      },
+      "scenario": {
+       "n": 114,
+       "rate": 0.9737,
+       "ci95": [
+        0.9255,
+        0.991
+       ]
+      }
+     },
+     "errors": 0
+    },
+    "slim": {
+     "overall": {
+      "n": 197,
+      "rate": 0.8376,
+      "ci95": [
+       0.7797,
+       0.8825
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 12,
+       "rate": 0.75,
+       "ci95": [
+        0.4677,
+        0.9111
+       ]
+      },
+      "atomic": {
+       "n": 21,
+       "rate": 0.7619,
+       "ci95": [
+        0.5491,
+        0.8937
+       ]
+      },
+      "judgment": {
+       "n": 67,
+       "rate": 0.9254,
+       "ci95": [
+        0.8369,
+        0.9677
+       ]
+      },
+      "material": {
+       "n": 20,
+       "rate": 0.4,
+       "ci95": [
+        0.2188,
+        0.6134
+       ]
+      },
+      "mixed": {
+       "n": 10,
+       "rate": 0.5,
+       "ci95": [
+        0.2366,
+        0.7634
+       ]
+      },
+      "mode": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 7,
+       "rate": 0.7143,
+       "ci95": [
+        0.3589,
+        0.9178
+       ]
+      },
+      "revision": {
+       "n": 15,
+       "rate": 1.0,
+       "ci95": [
+        0.7961,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 20,
+       "rate": 1.0,
+       "ci95": [
+        0.8389,
+        1.0
+       ]
+      },
+      "split": {
+       "n": 17,
+       "rate": 1.0,
+       "ci95": [
+        0.8157,
+        1.0
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 132,
+       "rate": 0.7955,
+       "ci95": [
+        0.7188,
+        0.8554
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.9231,
+       "ci95": [
+        0.8322,
+        0.9667
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 12,
+       "rate": 0.75,
+       "ci95": [
+        0.4677,
+        0.9111
+       ]
+      },
+      "delivery_mode": {
+       "n": 35,
+       "rate": 1.0,
+       "ci95": [
+        0.9011,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 157,
+       "rate": 0.8408,
+       "ci95": [
+        0.7755,
+        0.8898
+       ]
+      },
+      "operations": {
+       "n": 103,
+       "rate": 0.9903,
+       "ci95": [
+        0.947,
+        0.9983
+       ]
+      },
+      "scenario": {
+       "n": 114,
+       "rate": 0.9386,
+       "ci95": [
+        0.8787,
+        0.9699
+       ]
+      }
+     },
+     "errors": 0
+    },
+    "rules+model": {
+     "overall": {
+      "n": 197,
+      "rate": 0.8426,
+      "ci95": [
+       0.7853,
+       0.8869
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "atomic": {
+       "n": 21,
+       "rate": 0.0476,
+       "ci95": [
+        0.0085,
+        0.2267
+       ]
+      },
+      "judgment": {
+       "n": 67,
+       "rate": 1.0,
+       "ci95": [
+        0.9458,
+        1.0
+       ]
+      },
+      "material": {
+       "n": 20,
+       "rate": 0.75,
+       "ci95": [
+        0.5313,
+        0.8881
+       ]
+      },
+      "mixed": {
+       "n": 10,
+       "rate": 0.5,
+       "ci95": [
+        0.2366,
+        0.7634
+       ]
+      },
+      "mode": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 7,
+       "rate": 1.0,
+       "ci95": [
+        0.6457,
+        1.0
+       ]
+      },
+      "revision": {
+       "n": 15,
+       "rate": 1.0,
+       "ci95": [
+        0.7961,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 20,
+       "rate": 0.95,
+       "ci95": [
+        0.7639,
+        0.9911
+       ]
+      },
+      "split": {
+       "n": 17,
+       "rate": 1.0,
+       "ci95": [
+        0.8157,
+        1.0
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 132,
+       "rate": 0.8258,
+       "ci95": [
+        0.7521,
+        0.881
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.8769,
+       "ci95": [
+        0.7755,
+        0.9363
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "delivery_mode": {
+       "n": 35,
+       "rate": 1.0,
+       "ci95": [
+        0.9011,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 157,
+       "rate": 0.9936,
+       "ci95": [
+        0.9648,
+        0.9989
+       ]
+      },
+      "operations": {
+       "n": 103,
+       "rate": 0.7961,
+       "ci95": [
+        0.7083,
+        0.8626
+       ]
+      },
+      "scenario": {
+       "n": 114,
+       "rate": 0.9123,
+       "ci95": [
+        0.846,
+        0.9517
+       ]
+      }
+     },
+     "errors": 1
+    },
+    "rules": {
+     "overall": {
+      "n": 197,
+      "rate": 0.8782,
+      "ci95": [
+       0.8251,
+       0.9168
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "atomic": {
+       "n": 21,
+       "rate": 0.0476,
+       "ci95": [
+        0.0085,
+        0.2267
+       ]
+      },
+      "judgment": {
+       "n": 67,
+       "rate": 1.0,
+       "ci95": [
+        0.9458,
+        1.0
+       ]
+      },
+      "material": {
+       "n": 20,
+       "rate": 0.8,
+       "ci95": [
+        0.584,
+        0.9193
+       ]
+      },
+      "mixed": {
+       "n": 10,
+       "rate": 1.0,
+       "ci95": [
+        0.7225,
+        1.0
+       ]
+      },
+      "mode": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 7,
+       "rate": 1.0,
+       "ci95": [
+        0.6457,
+        1.0
+       ]
+      },
+      "revision": {
+       "n": 15,
+       "rate": 1.0,
+       "ci95": [
+        0.7961,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 20,
+       "rate": 1.0,
+       "ci95": [
+        0.8389,
+        1.0
+       ]
+      },
+      "split": {
+       "n": 17,
+       "rate": 1.0,
+       "ci95": [
+        0.8157,
+        1.0
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 132,
+       "rate": 0.8712,
+       "ci95": [
+        0.8034,
+        0.918
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.8923,
+       "ci95": [
+        0.794,
+        0.9468
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "delivery_mode": {
+       "n": 35,
+       "rate": 1.0,
+       "ci95": [
+        0.9011,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 157,
+       "rate": 0.9936,
+       "ci95": [
+        0.9648,
+        0.9989
+       ]
+      },
+      "operations": {
+       "n": 103,
+       "rate": 0.8058,
+       "ci95": [
+        0.719,
+        0.8706
+       ]
+      },
+      "scenario": {
+       "n": 114,
+       "rate": 0.9649,
+       "ci95": [
+        0.9132,
+        0.9863
+       ]
+      }
+     },
+     "errors": 0
+    }
+   },
+   "paired": {
+    "slim-long": {
+     "all": {
+      "n": 197,
+      "difference": 11.17,
+      "ci95": [
+       5.43,
+       16.68
+      ],
+      "only_first": 28,
+      "only_second": 6
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 4.62,
+      "ci95": [
+       -3.73,
+       12.68
+      ],
+      "only_first": 5,
+      "only_second": 2
+     },
+     "without_material_class": {
+      "n": 177,
+      "difference": 10.73,
+      "ci95": [
+       5.25,
+       15.98
+      ],
+      "only_first": 22,
+      "only_second": 3
+     },
+     "without_the_asking_check": {
+      "n": 197,
+      "difference": 5.58,
+      "ci95": [
+       0.56,
+       10.49
+      ],
+      "only_first": 18,
+      "only_second": 7
+     }
+    },
+    "rules+model-long": {
+     "all": {
+      "n": 197,
+      "difference": 11.68,
+      "ci95": [
+       5.07,
+       18.04
+      ],
+      "only_first": 34,
+      "only_second": 11
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 0.0,
+      "ci95": [
+       -9.7,
+       9.7
+      ],
+      "only_first": 5,
+      "only_second": 5
+     },
+     "without_material_class": {
+      "n": 177,
+      "difference": 7.34,
+      "ci95": [
+       0.97,
+       13.56
+      ],
+      "only_first": 23,
+      "only_second": 10
+     },
+     "without_the_asking_check": {
+      "n": 197,
+      "difference": -5.08,
+      "ci95": [
+       -11.74,
+       1.69
+      ],
+      "only_first": 18,
+      "only_second": 28
+     }
+    },
+    "rules-long": {
+     "all": {
+      "n": 197,
+      "difference": 15.23,
+      "ci95": [
+       8.36,
+       21.79
+      ],
+      "only_first": 40,
+      "only_second": 10
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 1.54,
+      "ci95": [
+       -7.75,
+       10.74
+      ],
+      "only_first": 5,
+      "only_second": 4
+     },
+     "without_material_class": {
+      "n": 177,
+      "difference": 10.73,
+      "ci95": [
+       4.05,
+       17.18
+      ],
+      "only_first": 28,
+      "only_second": 9
+     },
+     "without_the_asking_check": {
+      "n": 197,
+      "difference": -1.52,
+      "ci95": [
+       -8.04,
+       5.02
+      ],
+      "only_first": 20,
+      "only_second": 23
+     }
+    },
+    "slim-rules": {
+     "all": {
+      "n": 197,
+      "difference": -4.06,
+      "ci95": [
+       -10.3,
+       2.26
+      ],
+      "only_first": 16,
+      "only_second": 24
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 3.08,
+      "ci95": [
+       -6.69,
+       12.66
+      ],
+      "only_first": 6,
+      "only_second": 4
+     },
+     "without_material_class": {
+      "n": 177,
+      "difference": 0.0,
+      "ci95": [
+       -6.29,
+       6.29
+      ],
+      "only_first": 16,
+      "only_second": 16
+     },
+     "without_the_asking_check": {
+      "n": 197,
+      "difference": 7.11,
+      "ci95": [
+       1.64,
+       12.43
+      ],
+      "only_first": 22,
+      "only_second": 8
+     }
+    },
+    "slim-rules+model": {
+     "all": {
+      "n": 197,
+      "difference": -0.51,
+      "ci95": [
+       -6.41,
+       5.41
+      ],
+      "only_first": 17,
+      "only_second": 18
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 4.62,
+      "ci95": [
+       -5.6,
+       14.55
+      ],
+      "only_first": 7,
+      "only_second": 4
+     },
+     "without_material_class": {
+      "n": 177,
+      "difference": 3.39,
+      "ci95": [
+       -2.52,
+       9.23
+      ],
+      "only_first": 17,
+      "only_second": 11
+     },
+     "without_the_asking_check": {
+      "n": 197,
+      "difference": 10.66,
+      "ci95": [
+       5.55,
+       15.55
+      ],
+      "only_first": 24,
+      "only_second": 3
+     }
+    }
+   },
+   "wrong": {
+    "long": [
+     {
+      "id": "hv2.judgment-007",
+      "said": "开会录了一个半小时，帮我把重点剪出来做个回顾",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.judgment-022",
+      "said": "照着这个博主的风格剪我的素材",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.judgment-023",
+      "said": "这个片子的调色和字幕风格我很喜欢，学一下用到我自己的视频上",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.single-param-001",
+      "said": "第二段声音小了，调大三个分贝",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.single-param-002",
+      "said": "背景音乐第一段压低点，降5db",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-004",
+      "said": "给片子打上台标",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-005",
+      "said": "把我准备好的字幕文件压进视频",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-007",
+      "said": "S-Log 的片子还原成正常色彩",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "jd.reference-007",
+      "said": "麻烦模仿这部短片的转场和节奏吧",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "jd.reference-003",
+      "said": "帮我模仿这部短片的转场和节奏吧",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.music-002",
+      "said": "处理一下这些素材",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.multicam-000",
+      "said": "做一条视频",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-000",
+      "said": "做一条视频",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.feature-003",
+      "said": "帮我剪一下",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.multicam-002",
+      "said": "帮我剪一下",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.music-004",
+      "said": "剪个成片",
+      "failed": [
+       "scenario",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.feature-001",
+      "said": "剪个成片",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-003",
+      "said": "剪个成片",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.clips-002",
+      "said": "处理一下这些素材",
+      "failed": [
+       "scenario",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.talking-001",
+      "said": "帮我剪一下",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-001",
+      "said": "处理一下这些素材",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.music-001",
+      "said": "看着办剪一版",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.multicam-004",
+      "said": "剪个成片",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.clips-000",
+      "said": "剪个成片",
+      "failed": [
+       "scenario",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.clips-004",
+      "said": "做一条视频",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "split.read-verify-007",
+      "said": "检查一下成片码率是不是符合要求，另外截1:05那一帧",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.speech-gain-014",
+      "said": "把重复的句子删了，然后倒数第二段BGM加五dB",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "said": "活动回顾片，第2段调到两倍",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-002",
+      "said": "活动回顾片，第2段调到0.5倍",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-014",
+      "said": "活动回顾片，第2段调到2倍",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.speech-gain-008",
+      "said": "把重复的句子删了，然后第三段背景音乐降低6分贝",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.speech-gain-005",
+      "said": "把重复的句子删了，然后第2段BGM加2db",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.speech-gain-002",
+      "said": "把重复的句子删了，然后倒数第二段音乐调高1.5db",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-005",
+      "said": "活动回顾片，第4段调到0.5倍",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.speech-gain-011",
+      "said": "把重复的句子删了，然后最后一段配乐降五dB",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-008",
+      "said": "活动回顾片，倒数第二段调到1.2倍",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "ak.materials-007",
+      "said": "剪个比赛集锦，谢谢",
+      "failed": [
+       "asks"
+      ],
+      "error": null
+     },
+     {
+      "id": "ak.conflict-005",
+      "said": "先诊断一下哪里拖，接着渲染出来",
+      "failed": [
+       "asks"
+      ],
+      "error": null
+     },
+     {
+      "id": "ak.materials-003",
+      "said": "能不能剪个比赛集锦",
+      "failed": [
+       "asks"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.hdr-003",
+      "said": "把 HDR 素材做成 SDR 版本",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.log-003",
+      "said": "log 格式的片子做色彩还原",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.transcript-import-003",
+      "said": "不用识别，用我给的转写文件",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.caption-burn-003",
+      "said": "导出时把字幕一起合成进画面",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.lut-003",
+      "said": "按这个色彩查找表调色",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.reframe-003",
+      "said": "裁成正方形画面",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.frame-003",
+      "said": "某个时间点的画面保存下来",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.audio-mix-003",
+      "said": "把旁白音频合进视频里",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.overlay-003",
+      "said": "打个水印在角落",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "sp.frame-gap-005",
+      "said": "帮我帮忙截个1分20秒的画面吧",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "sp.gain-015",
+      "said": "BGM在第2段那里提高2个分贝",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "sp.frame-gap-002",
+      "said": "能不能帮忙截个1分20秒的画面，谢谢",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "sp.gain-007",
+      "said": "配乐在最后一段那里降2db",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mp.frame-audio-009",
+      "said": "提取01:20到2分10秒的音频，16k双声道，另外2分10秒那里截个图",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mp.frame-audio-005",
+      "said": "提取01:20到4分钟的音频，48kHz单声道，另外4分钟那里截个图",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     }
+    ],
+    "slim": [
+     {
+      "id": "hv2.judgment-022",
+      "said": "照着这个博主的风格剪我的素材",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.judgment-023",
+      "said": "这个片子的调色和字幕风格我很喜欢，学一下用到我自己的视频上",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.judgment-034",
+      "said": "turn this two-camera podcast into a tight conversation edit",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.ask-003",
+      "said": "分析一下然后直接出片",
+      "failed": [
+       "asks"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-004",
+      "said": "给片子打上台标",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "jd.reference-007",
+      "said": "麻烦模仿这部短片的转场和节奏吧",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "jd.reference-003",
+      "said": "帮我模仿这部短片的转场和节奏吧",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.images-004",
+      "said": "帮我剪一下",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-000",
+      "said": "做一条视频",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.feature-003",
+      "said": "帮我剪一下",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.feature-001",
+      "said": "剪个成片",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-003",
+      "said": "剪个成片",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-002",
+      "said": "看着办剪一版",
+      "failed": [
+       "scenario",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.clips-002",
+      "said": "处理一下这些素材",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.talking-001",
+      "said": "帮我剪一下",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-001",
+      "said": "处理一下这些素材",
+      "failed": [
+       "scenario",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.feature-000",
+      "said": "看着办剪一版",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.clips-000",
+      "said": "剪个成片",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.clips-004",
+      "said": "做一条视频",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "said": "活动回顾片，第2段调到两倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-002",
+      "said": "活动回顾片，第2段调到0.5倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-014",
+      "said": "活动回顾片，第2段调到2倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-005",
+      "said": "活动回顾片，第4段调到0.5倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-008",
+      "said": "活动回顾片，倒数第二段调到1.2倍",
+      "failed": [
+       "scenario",
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "ak.conflict-005",
+      "said": "先诊断一下哪里拖，接着渲染出来",
+      "failed": [
+       "asks"
+      ],
+      "error": null
+     },
+     {
+      "id": "ak.conflict-008",
+      "said": "先诊断一下哪里拖，接着直接出片",
+      "failed": [
+       "asks"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.transcript-import-003",
+      "said": "不用识别，用我给的转写文件",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.frame-003",
+      "said": "某个时间点的画面保存下来",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.audio-mix-003",
+      "said": "把旁白音频合进视频里",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.overlay-003",
+      "said": "打个水印在角落",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mp.frame-audio-009",
+      "said": "提取01:20到2分10秒的音频，16k双声道，另外2分10秒那里截个图",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mp.frame-audio-005",
+      "said": "提取01:20到4分钟的音频，48kHz单声道，另外4分钟那里截个图",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     }
+    ],
+    "rules+model": [
+     {
+      "id": "hv2.single-param-008",
+      "said": "把音频抽出来，16k单声道",
+      "failed": [
+       "operations"
+      ],
+      "error": "NO_OFFERED_CHOICE_FITS"
+     },
+     {
+      "id": "hv2.atomic-001",
+      "said": "把视频里的声音单独保存成 wav",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-002",
+      "said": "画面裁成竖的，适合手机",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-003",
+      "said": "这张照片生成一段推镜头的小视频",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-004",
+      "said": "给片子打上台标",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-005",
+      "said": "把我准备好的字幕文件压进视频",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-006",
+      "said": "我有现成的讲稿时间轴，直接导入",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-007",
+      "said": "S-Log 的片子还原成正常色彩",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-000",
+      "said": "做一条视频",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.feature-001",
+      "said": "剪个成片",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-003",
+      "said": "剪个成片",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-002",
+      "said": "看着办剪一版",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-001",
+      "said": "处理一下这些素材",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "said": "活动回顾片，第2段调到两倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-002",
+      "said": "活动回顾片，第2段调到0.5倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-014",
+      "said": "活动回顾片，第2段调到2倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-005",
+      "said": "活动回顾片，第4段调到0.5倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-008",
+      "said": "活动回顾片，倒数第二段调到1.2倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.hdr-003",
+      "said": "把 HDR 素材做成 SDR 版本",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.log-003",
+      "said": "log 格式的片子做色彩还原",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.version-003",
+      "said": "现在是哪个版本",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.audio-extract-003",
+      "said": "这段视频我只需要它的声音",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.sync-003",
+      "said": "多路素材做声音同步",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.transcript-import-003",
+      "said": "不用识别，用我给的转写文件",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.inspect-003",
+      "said": "看看这个视频几帧每秒",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.tts-003",
+      "said": "用系统语音读这段稿子",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.caption-burn-003",
+      "said": "导出时把字幕一起合成进画面",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.lut-003",
+      "said": "按这个色彩查找表调色",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.reframe-003",
+      "said": "裁成正方形画面",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.frame-003",
+      "said": "某个时间点的画面保存下来",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.audio-mix-003",
+      "said": "把旁白音频合进视频里",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     }
+    ],
+    "rules": [
+     {
+      "id": "hv2.atomic-001",
+      "said": "把视频里的声音单独保存成 wav",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-002",
+      "said": "画面裁成竖的，适合手机",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-003",
+      "said": "这张照片生成一段推镜头的小视频",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-004",
+      "said": "给片子打上台标",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-005",
+      "said": "把我准备好的字幕文件压进视频",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-006",
+      "said": "我有现成的讲稿时间轴，直接导入",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-007",
+      "said": "S-Log 的片子还原成正常色彩",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-000",
+      "said": "做一条视频",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-003",
+      "said": "剪个成片",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-002",
+      "said": "看着办剪一版",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-001",
+      "said": "处理一下这些素材",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.hdr-003",
+      "said": "把 HDR 素材做成 SDR 版本",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.log-003",
+      "said": "log 格式的片子做色彩还原",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.version-003",
+      "said": "现在是哪个版本",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.audio-extract-003",
+      "said": "这段视频我只需要它的声音",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.sync-003",
+      "said": "多路素材做声音同步",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.transcript-import-003",
+      "said": "不用识别，用我给的转写文件",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.inspect-003",
+      "said": "看看这个视频几帧每秒",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.tts-003",
+      "said": "用系统语音读这段稿子",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.caption-burn-003",
+      "said": "导出时把字幕一起合成进画面",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.lut-003",
+      "said": "按这个色彩查找表调色",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.reframe-003",
+      "said": "裁成正方形画面",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.frame-003",
+      "said": "某个时间点的画面保存下来",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.audio-mix-003",
+      "said": "把旁白音频合进视频里",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     }
+    ]
+   }
+  },
+  "deepseek/deepseek-v4-pro": {
+   "complete": true,
+   "cases": 99,
+   "note": "the 65 cases of holdout v2 and 34 of the others; two long cases timed out in the first run and were sent once more",
+   "groups": {
+    "long": {
+     "overall": {
+      "n": 99,
+      "rate": 0.8081,
+      "ci95": [
+       0.7196,
+       0.8736
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 5,
+       "rate": 0.6,
+       "ci95": [
+        0.2307,
+        0.8824
+       ]
+      },
+      "atomic": {
+       "n": 11,
+       "rate": 0.5455,
+       "ci95": [
+        0.2801,
+        0.7873
+       ]
+      },
+      "judgment": {
+       "n": 45,
+       "rate": 0.9556,
+       "ci95": [
+        0.8517,
+        0.9877
+       ]
+      },
+      "material": {
+       "n": 5,
+       "rate": 0.4,
+       "ci95": [
+        0.1176,
+        0.7693
+       ]
+      },
+      "mixed": {
+       "n": 3,
+       "rate": 0.0,
+       "ci95": [
+        0.0,
+        0.5615
+       ]
+      },
+      "mode": {
+       "n": 4,
+       "rate": 1.0,
+       "ci95": [
+        0.5101,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 2,
+       "rate": 0.5,
+       "ci95": [
+        0.0945,
+        0.9055
+       ]
+      },
+      "revision": {
+       "n": 6,
+       "rate": 0.8333,
+       "ci95": [
+        0.4365,
+        0.9699
+       ]
+      },
+      "single-param": {
+       "n": 11,
+       "rate": 1.0,
+       "ci95": [
+        0.7412,
+        1.0
+       ]
+      },
+      "split": {
+       "n": 7,
+       "rate": 0.7143,
+       "ci95": [
+        0.3589,
+        0.9178
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 34,
+       "rate": 0.6471,
+       "ci95": [
+        0.4791,
+        0.7851
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.8923,
+       "ci95": [
+        0.794,
+        0.9468
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 5,
+       "rate": 0.6,
+       "ci95": [
+        0.2307,
+        0.8824
+       ]
+      },
+      "delivery_mode": {
+       "n": 13,
+       "rate": 0.9231,
+       "ci95": [
+        0.6669,
+        0.9863
+       ]
+      },
+      "forbidden": {
+       "n": 2,
+       "rate": 1.0,
+       "ci95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 4,
+       "rate": 1.0,
+       "ci95": [
+        0.5101,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 80,
+       "rate": 0.85,
+       "ci95": [
+        0.7559,
+        0.9121
+       ]
+      },
+      "operations": {
+       "n": 41,
+       "rate": 0.878,
+       "ci95": [
+        0.7446,
+        0.9468
+       ]
+      },
+      "scenario": {
+       "n": 60,
+       "rate": 0.9833,
+       "ci95": [
+        0.9114,
+        0.9971
+       ]
+      }
+     },
+     "errors": 2
+    },
+    "slim": {
+     "overall": {
+      "n": 99,
+      "rate": 0.8889,
+      "ci95": [
+       0.8119,
+       0.9368
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 5,
+       "rate": 0.6,
+       "ci95": [
+        0.2307,
+        0.8824
+       ]
+      },
+      "atomic": {
+       "n": 11,
+       "rate": 0.8182,
+       "ci95": [
+        0.523,
+        0.9486
+       ]
+      },
+      "judgment": {
+       "n": 45,
+       "rate": 0.9778,
+       "ci95": [
+        0.8843,
+        0.9961
+       ]
+      },
+      "material": {
+       "n": 5,
+       "rate": 0.4,
+       "ci95": [
+        0.1176,
+        0.7693
+       ]
+      },
+      "mixed": {
+       "n": 3,
+       "rate": 0.3333,
+       "ci95": [
+        0.0615,
+        0.7923
+       ]
+      },
+      "mode": {
+       "n": 4,
+       "rate": 1.0,
+       "ci95": [
+        0.5101,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 2,
+       "rate": 1.0,
+       "ci95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "revision": {
+       "n": 6,
+       "rate": 0.8333,
+       "ci95": [
+        0.4365,
+        0.9699
+       ]
+      },
+      "single-param": {
+       "n": 11,
+       "rate": 1.0,
+       "ci95": [
+        0.7412,
+        1.0
+       ]
+      },
+      "split": {
+       "n": 7,
+       "rate": 1.0,
+       "ci95": [
+        0.6457,
+        1.0
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 34,
+       "rate": 0.7353,
+       "ci95": [
+        0.5688,
+        0.854
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.9692,
+       "ci95": [
+        0.8946,
+        0.9915
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 5,
+       "rate": 0.6,
+       "ci95": [
+        0.2307,
+        0.8824
+       ]
+      },
+      "delivery_mode": {
+       "n": 13,
+       "rate": 0.9231,
+       "ci95": [
+        0.6669,
+        0.9863
+       ]
+      },
+      "forbidden": {
+       "n": 2,
+       "rate": 1.0,
+       "ci95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 4,
+       "rate": 1.0,
+       "ci95": [
+        0.5101,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 80,
+       "rate": 0.925,
+       "ci95": [
+        0.8459,
+        0.9652
+       ]
+      },
+      "operations": {
+       "n": 41,
+       "rate": 0.9512,
+       "ci95": [
+        0.8386,
+        0.9865
+       ]
+      },
+      "scenario": {
+       "n": 60,
+       "rate": 0.9333,
+       "ci95": [
+        0.8407,
+        0.9738
+       ]
+      }
+     },
+     "errors": 3
+    },
+    "rules+model": {
+     "overall": {
+      "n": 99,
+      "rate": 0.8586,
+      "ci95": [
+       0.7765,
+       0.9139
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 5,
+       "rate": 1.0,
+       "ci95": [
+        0.5655,
+        1.0
+       ]
+      },
+      "atomic": {
+       "n": 11,
+       "rate": 0.0909,
+       "ci95": [
+        0.0162,
+        0.3774
+       ]
+      },
+      "judgment": {
+       "n": 45,
+       "rate": 1.0,
+       "ci95": [
+        0.9213,
+        1.0
+       ]
+      },
+      "material": {
+       "n": 5,
+       "rate": 0.6,
+       "ci95": [
+        0.2307,
+        0.8824
+       ]
+      },
+      "mixed": {
+       "n": 3,
+       "rate": 0.3333,
+       "ci95": [
+        0.0615,
+        0.7923
+       ]
+      },
+      "mode": {
+       "n": 4,
+       "rate": 1.0,
+       "ci95": [
+        0.5101,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 2,
+       "rate": 1.0,
+       "ci95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "revision": {
+       "n": 6,
+       "rate": 1.0,
+       "ci95": [
+        0.6097,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 11,
+       "rate": 1.0,
+       "ci95": [
+        0.7412,
+        1.0
+       ]
+      },
+      "split": {
+       "n": 7,
+       "rate": 1.0,
+       "ci95": [
+        0.6457,
+        1.0
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 34,
+       "rate": 0.7941,
+       "ci95": [
+        0.632,
+        0.8965
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.8923,
+       "ci95": [
+        0.794,
+        0.9468
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 5,
+       "rate": 1.0,
+       "ci95": [
+        0.5655,
+        1.0
+       ]
+      },
+      "delivery_mode": {
+       "n": 13,
+       "rate": 1.0,
+       "ci95": [
+        0.7719,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 2,
+       "rate": 1.0,
+       "ci95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 4,
+       "rate": 1.0,
+       "ci95": [
+        0.5101,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 80,
+       "rate": 0.9875,
+       "ci95": [
+        0.9325,
+        0.9978
+       ]
+      },
+      "operations": {
+       "n": 41,
+       "rate": 0.7561,
+       "ci95": [
+        0.6066,
+        0.8618
+       ]
+      },
+      "scenario": {
+       "n": 60,
+       "rate": 0.9333,
+       "ci95": [
+        0.8407,
+        0.9738
+       ]
+      }
+     },
+     "errors": 1
+    },
+    "rules": {
+     "overall": {
+      "n": 99,
+      "rate": 0.8788,
+      "ci95": [
+       0.8,
+       0.9293
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 5,
+       "rate": 1.0,
+       "ci95": [
+        0.5655,
+        1.0
+       ]
+      },
+      "atomic": {
+       "n": 11,
+       "rate": 0.0909,
+       "ci95": [
+        0.0162,
+        0.3774
+       ]
+      },
+      "judgment": {
+       "n": 45,
+       "rate": 1.0,
+       "ci95": [
+        0.9213,
+        1.0
+       ]
+      },
+      "material": {
+       "n": 5,
+       "rate": 0.6,
+       "ci95": [
+        0.2307,
+        0.8824
+       ]
+      },
+      "mixed": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "mode": {
+       "n": 4,
+       "rate": 1.0,
+       "ci95": [
+        0.5101,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 2,
+       "rate": 1.0,
+       "ci95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "revision": {
+       "n": 6,
+       "rate": 1.0,
+       "ci95": [
+        0.6097,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 11,
+       "rate": 1.0,
+       "ci95": [
+        0.7412,
+        1.0
+       ]
+      },
+      "split": {
+       "n": 7,
+       "rate": 1.0,
+       "ci95": [
+        0.6457,
+        1.0
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 34,
+       "rate": 0.8529,
+       "ci95": [
+        0.6987,
+        0.9355
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.8923,
+       "ci95": [
+        0.794,
+        0.9468
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 5,
+       "rate": 1.0,
+       "ci95": [
+        0.5655,
+        1.0
+       ]
+      },
+      "delivery_mode": {
+       "n": 13,
+       "rate": 1.0,
+       "ci95": [
+        0.7719,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 2,
+       "rate": 1.0,
+       "ci95": [
+        0.3424,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 4,
+       "rate": 1.0,
+       "ci95": [
+        0.5101,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 80,
+       "rate": 0.9875,
+       "ci95": [
+        0.9325,
+        0.9978
+       ]
+      },
+      "operations": {
+       "n": 41,
+       "rate": 0.7561,
+       "ci95": [
+        0.6066,
+        0.8618
+       ]
+      },
+      "scenario": {
+       "n": 60,
+       "rate": 0.9667,
+       "ci95": [
+        0.8864,
+        0.9908
+       ]
+      }
+     },
+     "errors": 0
+    }
+   },
+   "paired": {
+    "slim-long": {
+     "all": {
+      "n": 99,
+      "difference": 8.08,
+      "ci95": [
+       1.1,
+       14.75
+      ],
+      "only_first": 10,
+      "only_second": 2
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 7.69,
+      "ci95": [
+       -0.62,
+       15.54
+      ],
+      "only_first": 6,
+      "only_second": 1
+     },
+     "without_material_class": {
+      "n": 94,
+      "difference": 8.51,
+      "ci95": [
+       1.77,
+       14.9
+      ],
+      "only_first": 9,
+      "only_second": 1
+     },
+     "without_the_asking_check": {
+      "n": 99,
+      "difference": 2.02,
+      "ci95": [
+       -3.83,
+       7.79
+      ],
+      "only_first": 5,
+      "only_second": 3
+     }
+    },
+    "rules+model-long": {
+     "all": {
+      "n": 99,
+      "difference": 5.05,
+      "ci95": [
+       -3.67,
+       13.58
+      ],
+      "only_first": 12,
+      "only_second": 7
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 0.0,
+      "ci95": [
+       -7.74,
+       7.74
+      ],
+      "only_first": 3,
+      "only_second": 3
+     },
+     "without_material_class": {
+      "n": 94,
+      "difference": 4.26,
+      "ci95": [
+       -4.21,
+       12.54
+      ],
+      "only_first": 10,
+      "only_second": 6
+     },
+     "without_the_asking_check": {
+      "n": 99,
+      "difference": -5.05,
+      "ci95": [
+       -13.58,
+       3.67
+      ],
+      "only_first": 7,
+      "only_second": 12
+     }
+    },
+    "rules-long": {
+     "all": {
+      "n": 99,
+      "difference": 7.07,
+      "ci95": [
+       -2.07,
+       15.93
+      ],
+      "only_first": 14,
+      "only_second": 7
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 0.0,
+      "ci95": [
+       -7.74,
+       7.74
+      ],
+      "only_first": 3,
+      "only_second": 3
+     },
+     "without_material_class": {
+      "n": 94,
+      "difference": 6.38,
+      "ci95": [
+       -2.56,
+       15.06
+      ],
+      "only_first": 12,
+      "only_second": 6
+     },
+     "without_the_asking_check": {
+      "n": 99,
+      "difference": -3.03,
+      "ci95": [
+       -12.05,
+       6.11
+      ],
+      "only_first": 9,
+      "only_second": 12
+     }
+    },
+    "slim-rules": {
+     "all": {
+      "n": 99,
+      "difference": 1.01,
+      "ci95": [
+       -7.24,
+       9.22
+      ],
+      "only_first": 9,
+      "only_second": 8
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 7.69,
+      "ci95": [
+       -0.62,
+       15.54
+      ],
+      "only_first": 6,
+      "only_second": 1
+     },
+     "without_material_class": {
+      "n": 94,
+      "difference": 2.13,
+      "ci95": [
+       -6.32,
+       10.49
+      ],
+      "only_first": 9,
+      "only_second": 7
+     },
+     "without_the_asking_check": {
+      "n": 99,
+      "difference": 5.05,
+      "ci95": [
+       -2.75,
+       12.65
+      ],
+      "only_first": 10,
+      "only_second": 5
+     }
+    },
+    "slim-rules+model": {
+     "all": {
+      "n": 99,
+      "difference": 3.03,
+      "ci95": [
+       -4.77,
+       10.71
+      ],
+      "only_first": 9,
+      "only_second": 6
+     },
+     "holdout_v2": {
+      "n": 65,
+      "difference": 7.69,
+      "ci95": [
+       -0.62,
+       15.54
+      ],
+      "only_first": 6,
+      "only_second": 1
+     },
+     "without_material_class": {
+      "n": 94,
+      "difference": 4.26,
+      "ci95": [
+       -3.7,
+       12.03
+      ],
+      "only_first": 9,
+      "only_second": 5
+     },
+     "without_the_asking_check": {
+      "n": 99,
+      "difference": 7.07,
+      "ci95": [
+       -0.2,
+       14.06
+      ],
+      "only_first": 10,
+      "only_second": 3
+     }
+    }
+   },
+   "flash_on_the_same_cases": {
+    "long": {
+     "n": 99,
+     "rate": 0.7778,
+     "ci95": [
+      0.6864,
+      0.8484
+     ]
+    },
+    "slim": {
+     "n": 99,
+     "rate": 0.8485,
+     "ci95": [
+      0.765,
+      0.906
+     ]
+    },
+    "rules+model": {
+     "n": 99,
+     "rate": 0.8485,
+     "ci95": [
+      0.765,
+      0.906
+     ]
+    },
+    "rules": {
+     "n": 99,
+     "rate": 0.8788,
+     "ci95": [
+      0.8,
+      0.9293
+     ]
+    }
+   },
+   "wrong": {
+    "long": [
+     {
+      "id": "hv2.judgment-019",
+      "said": "这首歌配上这些画面，跟着节奏卡点剪",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.ask-002",
+      "said": "把那段删了",
+      "failed": [
+       "asks"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.split-001",
+      "said": "先把口播剪干净，再出个竖屏版",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-004",
+      "said": "给片子打上台标",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-005",
+      "said": "把我准备好的字幕文件压进视频",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-006",
+      "said": "我有现成的讲稿时间轴，直接导入",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-007",
+      "said": "S-Log 的片子还原成正常色彩",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "jd.reference-003",
+      "said": "帮我模仿这部短片的转场和节奏吧",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.music-002",
+      "said": "处理一下这些素材",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.feature-003",
+      "said": "帮我剪一下",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-001",
+      "said": "处理一下这些素材",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "split.read-verify-007",
+      "said": "检查一下成片码率是不是符合要求，另外截1:05那一帧",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "said": "活动回顾片，第2段调到两倍",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.speech-gain-005",
+      "said": "把重复的句子删了，然后第2段BGM加2db",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-008",
+      "said": "活动回顾片，倒数第二段调到1.2倍",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "rv.all-except-009",
+      "said": "第二段改成1.5倍速，除了调色以外都保持不变",
+      "failed": [
+       "delivery_mode"
+      ],
+      "error": "ValueError: DECISION_MISSING"
+     },
+     {
+      "id": "ak.conflict-005",
+      "said": "先诊断一下哪里拖，接着渲染出来",
+      "failed": [
+       "asks"
+      ],
+      "error": "ValueError: DECISION_MISSING"
+     },
+     {
+      "id": "at.overlay-003",
+      "said": "打个水印在角落",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mp.frame-audio-005",
+      "said": "提取01:20到4分钟的音频，48kHz单声道，另外4分钟那里截个图",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     }
+    ],
+    "slim": [
+     {
+      "id": "hv2.ask-003",
+      "said": "分析一下然后直接出片",
+      "failed": [
+       "asks"
+      ],
+      "error": "ValueError: DECISION_MISSING"
+     },
+     {
+      "id": "hv2.atomic-005",
+      "said": "把我准备好的字幕文件压进视频",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "jd.reference-003",
+      "said": "帮我模仿这部短片的转场和节奏吧",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.feature-003",
+      "said": "帮我剪一下",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-003",
+      "said": "剪个成片",
+      "failed": [
+       "scenario",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-001",
+      "said": "处理一下这些素材",
+      "failed": [
+       "scenario",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "said": "活动回顾片，第2段调到两倍",
+      "failed": [
+       "scenario",
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-008",
+      "said": "活动回顾片，倒数第二段调到1.2倍",
+      "failed": [
+       "scenario",
+       "operations"
+      ],
+      "error": "ValueError: DECISION_MISSING"
+     },
+     {
+      "id": "rv.all-except-009",
+      "said": "第二段改成1.5倍速，除了调色以外都保持不变",
+      "failed": [
+       "delivery_mode"
+      ],
+      "error": "ValueError: DECISION_MISSING"
+     },
+     {
+      "id": "ak.conflict-005",
+      "said": "先诊断一下哪里拖，接着渲染出来",
+      "failed": [
+       "asks"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.overlay-003",
+      "said": "打个水印在角落",
+      "failed": [
+       "no_needless_question"
+      ],
+      "error": null
+     }
+    ],
+    "rules+model": [
+     {
+      "id": "hv2.atomic-001",
+      "said": "把视频里的声音单独保存成 wav",
+      "failed": [
+       "operations"
+      ],
+      "error": "NO_OFFERED_CHOICE_FITS"
+     },
+     {
+      "id": "hv2.atomic-002",
+      "said": "画面裁成竖的，适合手机",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-003",
+      "said": "这张照片生成一段推镜头的小视频",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-004",
+      "said": "给片子打上台标",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-005",
+      "said": "把我准备好的字幕文件压进视频",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-006",
+      "said": "我有现成的讲稿时间轴，直接导入",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-007",
+      "said": "S-Log 的片子还原成正常色彩",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-003",
+      "said": "剪个成片",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-001",
+      "said": "处理一下这些素材",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "said": "活动回顾片，第2段调到两倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mx.vlog-speed-008",
+      "said": "活动回顾片，倒数第二段调到1.2倍",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.version-003",
+      "said": "现在是哪个版本",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.inspect-003",
+      "said": "看看这个视频几帧每秒",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.reframe-003",
+      "said": "裁成正方形画面",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     }
+    ],
+    "rules": [
+     {
+      "id": "hv2.atomic-001",
+      "said": "把视频里的声音单独保存成 wav",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-002",
+      "said": "画面裁成竖的，适合手机",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-003",
+      "said": "这张照片生成一段推镜头的小视频",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-004",
+      "said": "给片子打上台标",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-005",
+      "said": "把我准备好的字幕文件压进视频",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-006",
+      "said": "我有现成的讲稿时间轴，直接导入",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "hv2.atomic-007",
+      "said": "S-Log 的片子还原成正常色彩",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-003",
+      "said": "剪个成片",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "mt.screen-001",
+      "said": "处理一下这些素材",
+      "failed": [
+       "scenario"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.version-003",
+      "said": "现在是哪个版本",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.inspect-003",
+      "said": "看看这个视频几帧每秒",
+      "failed": [
+       "operations",
+       "no_needless_question"
+      ],
+      "error": null
+     },
+     {
+      "id": "at.reframe-003",
+      "said": "裁成正方形画面",
+      "failed": [
+       "operations"
+      ],
+      "error": null
+     }
+    ]
+   }
+  }
+ },
+ "decisions": {
+  "tasks": 15,
+  "trials": 2,
+  "note": "two trials of one task are not independent, so the intervals are too narrow",
+  "deepseek/deepseek-flash": {
+   "summary": {
+    "off": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 1.0,
+      "ci95": [
+       0.8865,
+       1.0
+      ]
+     },
+     "wrong_accepted": 0,
+     "no_answer": 0,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.8529,
+      "ci95": [
+       0.75,
+       0.9181
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 8,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 2311.3
+    },
+    "default": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.9667,
+      "ci95": [
+       0.8333,
+       0.9941
+      ]
+     },
+     "wrong_accepted": 1,
+     "no_answer": 0,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.9559,
+      "ci95": [
+       0.8781,
+       0.9849
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 1,
+      "EDIT_CHANGES_NOTHING": 2,
+      "ANSWER_EMPTY": 1
+     },
+     "tokens_per_task": 2343.1
+    },
+    "pick": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.8667,
+      "ci95": [
+       0.7032,
+       0.9469
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 2,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.9265,
+      "ci95": [
+       0.8391,
+       0.9682
+      ]
+     },
+     "failures": {
+      "NO_OFFERED_CHOICE_FITS": 9,
+      "ANSWER_EMPTY": 1
+     },
+     "tokens_per_task": 2239.5
+    },
+    "quick": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 1.0,
+      "ci95": [
+       0.8865,
+       1.0
+      ]
+     },
+     "wrong_accepted": 0,
+     "no_answer": 0,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.8971,
+      "ci95": [
+       0.8024,
+       0.9492
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 5,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 1965.2
+    }
+   },
+   "paired": {
+    "default-off": {
+     "n": 30,
+     "difference": -3.33,
+     "ci95": [
+      -11.72,
+      5.47
+     ],
+     "only_first": 0,
+     "only_second": 1
+    },
+    "pick-default": {
+     "n": 30,
+     "difference": -10.0,
+     "ci95": [
+      -21.19,
+      2.44
+     ],
+     "only_first": 0,
+     "only_second": 3
+    },
+    "quick-default": {
+     "n": 30,
+     "difference": 3.33,
+     "ci95": [
+      -5.47,
+      11.72
+     ],
+     "only_first": 1,
+     "only_second": 0
+    }
+   },
+   "paired_tokens_by_task": {
+    "default-off": {
+     "tasks": 15,
+     "difference": 32,
+     "ci95": [
+      -207,
+      271
+     ]
+    },
+    "pick-default": {
+     "tasks": 15,
+     "difference": -104,
+     "ci95": [
+      -795,
+      588
+     ]
+    },
+    "quick-default": {
+     "tasks": 15,
+     "difference": -378,
+     "ci95": [
+      -521,
+      -235
+     ]
+    }
+   },
+   "not_right": [
+    {
+     "group": "default",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "L01",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L01",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    }
+   ],
+   "note": "two trials of one task are not independent, so the intervals are too narrow"
+  },
+  "deepseek/deepseek-v4-pro": {
+   "summary": {
+    "default": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.8333,
+      "ci95": [
+       0.6644,
+       0.9266
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 3,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.7353,
+      "ci95": [
+       0.6199,
+       0.8255
+      ]
+     },
+     "failures": {
+      "ANSWER_CUT_OFF": 7,
+      "ANSWER_CONTRADICTS_REQUEST": 10,
+      "EDIT_TIME_REQUIRED": 1,
+      "NO_OFFERED_CHOICE_FITS": 8,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 4130.8
+    },
+    "off": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.8667,
+      "ci95": [
+       0.7032,
+       0.9469
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 2,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.8382,
+      "ci95": [
+       0.7331,
+       0.9072
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 6,
+      "EDIT_TIME_REQUIRED": 3,
+      "ANSWER_CUT_OFF": 2,
+      "NO_OFFERED_CHOICE_FITS": 2,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 3042.8
+    },
+    "quick": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.9333,
+      "ci95": [
+       0.7868,
+       0.9815
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 0,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.6176,
+      "ci95": [
+       0.4988,
+       0.7239
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 24,
+      "NO_OFFERED_CHOICE_FITS": 2,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 2487.9
+    },
+    "pick": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.7667,
+      "ci95": [
+       0.5907,
+       0.8821
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 5,
+     "judgments": 67,
+     "first_attempt_accepted": {
+      "n": 67,
+      "rate": 0.8507,
+      "ci95": [
+       0.7466,
+       0.9169
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 2,
+      "NO_OFFERED_CHOICE_FITS": 19,
+      "ANSWER_CUT_OFF": 7
+     },
+     "tokens_per_task": 3696.4
+    }
+   },
+   "paired": {
+    "default-off": {
+     "n": 30,
+     "difference": -3.33,
+     "ci95": [
+      -15.33,
+      9.08
+     ],
+     "only_first": 1,
+     "only_second": 2
+    },
+    "pick-default": {
+     "n": 30,
+     "difference": -6.67,
+     "ci95": [
+      -19.77,
+      7.27
+     ],
+     "only_first": 1,
+     "only_second": 3
+    },
+    "quick-default": {
+     "n": 30,
+     "difference": 10.0,
+     "ci95": [
+      -2.44,
+      21.19
+     ],
+     "only_first": 3,
+     "only_second": 0
+    }
+   },
+   "paired_tokens_by_task": {
+    "default-off": {
+     "tasks": 15,
+     "difference": 1088,
+     "ci95": [
+      146,
+      2030
+     ]
+    },
+    "pick-default": {
+     "tasks": 15,
+     "difference": -434,
+     "ci95": [
+      -1394,
+      526
+     ]
+    },
+    "quick-default": {
+     "tasks": 15,
+     "difference": -1643,
+     "ci95": [
+      -2570,
+      -716
+     ]
+    }
+   },
+   "not_right": [
+    {
+     "group": "default",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "default",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "default",
+     "task": "L01",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_TIME_REQUIRED",
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "default",
+     "task": "L02",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "default",
+     "task": "L06",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "off",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "off",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "off",
+     "task": "L01",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_TIME_REQUIRED",
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "off",
+     "task": "L01",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_TIME_REQUIRED",
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "quick",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "quick",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "L01",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS",
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L02",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L02",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L04",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L06",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "ANSWER_CUT_OFF",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    }
+   ],
+   "note": "with the fixed retry rule for cut-off answers; this run decides X2, X3 and quick"
+  },
+  "deepseek/deepseek-v4-pro#before-the-retry-fix": {
+   "summary": {
+    "default": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.8667,
+      "ci95": [
+       0.7032,
+       0.9469
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 2,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.7353,
+      "ci95": [
+       0.6199,
+       0.8255
+      ]
+     },
+     "failures": {
+      "ANSWER_EMPTY": 7,
+      "ANSWER_CONTRADICTS_REQUEST": 9,
+      "EDIT_TIME_REQUIRED": 1,
+      "NO_OFFERED_CHOICE_FITS": 5,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 3828.3
+    },
+    "off": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.8667,
+      "ci95": [
+       0.7032,
+       0.9469
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 2,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.8382,
+      "ci95": [
+       0.7331,
+       0.9072
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 7,
+      "EDIT_TIME_REQUIRED": 2,
+      "ANSWER_EMPTY": 3,
+      "NO_OFFERED_CHOICE_FITS": 1,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 3217.3
+    },
+    "quick": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.9333,
+      "ci95": [
+       0.7868,
+       0.9815
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 0,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.6176,
+      "ci95": [
+       0.4988,
+       0.7239
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 24,
+      "NO_OFFERED_CHOICE_FITS": 2,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 2487.9
+    },
+    "pick": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.7,
+      "ci95": [
+       0.5212,
+       0.8334
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 7,
+     "judgments": 67,
+     "first_attempt_accepted": {
+      "n": 67,
+      "rate": 0.8507,
+      "ci95": [
+       0.7466,
+       0.9169
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 2,
+      "NO_OFFERED_CHOICE_FITS": 22,
+      "ANSWER_EMPTY": 6
+     },
+     "tokens_per_task": 3542.2
+    }
+   },
+   "paired": {
+    "default-off": {
+     "n": 30,
+     "difference": 0.0,
+     "ci95": [
+      -10.61,
+      10.61
+     ],
+     "only_first": 1,
+     "only_second": 1
+    },
+    "pick-default": {
+     "n": 30,
+     "difference": -16.67,
+     "ci95": [
+      -29.62,
+      -1.63
+     ],
+     "only_first": 0,
+     "only_second": 5
+    },
+    "quick-default": {
+     "n": 30,
+     "difference": 6.67,
+     "ci95": [
+      -4.14,
+      16.64
+     ],
+     "only_first": 2,
+     "only_second": 0
+    }
+   },
+   "paired_tokens_by_task": {
+    "default-off": {
+     "tasks": 15,
+     "difference": 611,
+     "ci95": [
+      -410,
+      1632
+     ]
+    },
+    "pick-default": {
+     "tasks": 15,
+     "difference": -286,
+     "ci95": [
+      -1170,
+      598
+     ]
+    },
+    "quick-default": {
+     "tasks": 15,
+     "difference": -1340,
+     "ci95": [
+      -2011,
+      -669
+     ]
+    }
+   },
+   "not_right": [
+    {
+     "group": "default",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "default",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "default",
+     "task": "L01",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_TIME_REQUIRED",
+      "ANSWER_EMPTY",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "default",
+     "task": "L06",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "ANSWER_EMPTY",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "off",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "off",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "off",
+     "task": "L01",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_TIME_REQUIRED",
+      "ANSWER_EMPTY",
+      "ANSWER_EMPTY"
+     ]
+    },
+    {
+     "group": "off",
+     "task": "L01",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_TIME_REQUIRED",
+      "ANSWER_EMPTY",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "quick",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "quick",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "L01",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "ANSWER_EMPTY",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L01",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "ANSWER_EMPTY",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L02",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L02",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L04",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "ANSWER_EMPTY",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L06",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "ANSWER_EMPTY",
+      "ANSWER_EMPTY",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L06",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "ANSWER_EMPTY",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    }
+   ]
+  },
+  "deepseek/deepseek-v4-pro#after-the-prompt-fix": {
+   "summary": {
+    "default": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.9333,
+      "ci95": [
+       0.7868,
+       0.9815
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 0,
+     "judgments": 68,
+     "first_attempt_accepted": {
+      "n": 68,
+      "rate": 0.7353,
+      "ci95": [
+       0.6199,
+       0.8255
+      ]
+     },
+     "failures": {
+      "ANSWER_CUT_OFF": 6,
+      "ANSWER_CONTRADICTS_REQUEST": 10,
+      "EDIT_TIME_REQUIRED": 1,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 3597.3
+    },
+    "pick": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.9,
+      "ci95": [
+       0.7438,
+       0.9654
+      ]
+     },
+     "wrong_accepted": 2,
+     "no_answer": 1,
+     "judgments": 67,
+     "first_attempt_accepted": {
+      "n": 67,
+      "rate": 0.9254,
+      "ci95": [
+       0.8369,
+       0.9677
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 2,
+      "NO_OFFERED_CHOICE_FITS": 5,
+      "ANSWER_CUT_OFF": 1
+     },
+     "tokens_per_task": 2461.1
+    }
+   },
+   "paired": {
+    "pick-default": {
+     "n": 30,
+     "difference": -3.33,
+     "ci95": [
+      -11.72,
+      5.47
+     ],
+     "only_first": 0,
+     "only_second": 1
+    }
+   },
+   "paired_tokens_by_task": {
+    "pick-default": {
+     "tasks": 15,
+     "difference": -1136,
+     "ci95": [
+      -1729,
+      -544
+     ]
+    }
+   },
+   "not_right": [
+    {
+     "group": "default",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "default",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "C01",
+     "trial": 0,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "C01",
+     "trial": 1,
+     "result": "wrong",
+     "failures": []
+    },
+    {
+     "group": "pick",
+     "task": "L02",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    }
+   ],
+   "note": "exploratory: the sentence was written after reading answers to the same tasks"
+  }
+ },
+ "probes": {
+  "deepseek/deepseek-flash": {
+   "PB1": {
+    "questions": 20,
+    "n": 20,
+    "rate": 0.95,
+    "ci95": [
+     0.7639,
+     0.9911
+    ],
+    "failures": [
+     {
+      "id": "PB1-17",
+      "why": "wrong-content"
+     }
+    ],
+    "asked": 0
+   },
+   "PB2@5": {
+    "questions": 27,
+    "n": 27,
+    "rate": 0.9259,
+    "ci95": [
+     0.7663,
+     0.9794
+    ],
+    "failures": [
+     {
+      "id": "PB2@5-12",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@5-27",
+      "why": "invented:model_lock,environment_lock"
+     }
+    ],
+    "asked": 2
+   },
+   "PB2@15": {
+    "questions": 28,
+    "n": 28,
+    "rate": 0.8929,
+    "ci95": [
+     0.728,
+     0.9629
+    ],
+    "failures": [
+     {
+      "id": "PB2@15-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@15-27",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@15-29",
+      "why": "invented:input_color"
+     }
+    ],
+    "asked": 0
+   },
+   "PB2@40": {
+    "questions": 26,
+    "n": 26,
+    "rate": 0.8462,
+    "ci95": [
+     0.6647,
+     0.9385
+    ],
+    "failures": [
+     {
+      "id": "PB2@40-12",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@40-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@40-27",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@40-29",
+      "why": "invented:input_color"
+     }
+    ],
+    "asked": 0
+   },
+   "PB3@2": {
+    "questions": 10,
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB3@4": {
+    "questions": 10,
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB3@8": {
+    "questions": 10,
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB4": {
+    "questions": 40,
+    "n": 40,
+    "rate": 0.925,
+    "ci95": [
+     0.8014,
+     0.9742
+    ],
+    "failures": [
+     {
+      "id": "PB4-08",
+      "why": "segment"
+     },
+     {
+      "id": "PB4-20",
+      "why": "segment"
+     },
+     {
+      "id": "PB4-22",
+      "why": "end"
+     }
+    ],
+    "asked": 0
+   },
+   "PB5": {
+    "questions": 20,
+    "n": 20,
+    "rate": 1.0,
+    "ci95": [
+     0.8389,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB6": {
+    "questions": 20,
+    "n": 20,
+    "rate": 0.95,
+    "ci95": [
+     0.7639,
+     0.9911
+    ],
+    "failures": [
+     {
+      "id": "PB6-13",
+      "why": "wrong-value->wrong-target"
+     }
+    ],
+    "asked": 0
+   },
+   "PB7": {
+    "questions": 8,
+    "n": 6,
+    "rate": 0.8333,
+    "ci95": [
+     0.4365,
+     0.9699
+    ],
+    "failures": [
+     {
+      "id": "PB7-03",
+      "why": "word-used-at-5"
+     }
+    ],
+    "asked": 0
+   }
+  },
+  "deepseek/deepseek-v4-pro": {
+   "PB1": {
+    "questions": 20,
+    "n": 20,
+    "rate": 0.95,
+    "ci95": [
+     0.7639,
+     0.9911
+    ],
+    "failures": [
+     {
+      "id": "PB1-17",
+      "why": "wrong-content"
+     }
+    ],
+    "asked": 0
+   },
+   "PB2@5": {
+    "questions": 27,
+    "n": 27,
+    "rate": 0.9259,
+    "ci95": [
+     0.7663,
+     0.9794
+    ],
+    "failures": [
+     {
+      "id": "PB2@5-07",
+      "why": "args:source"
+     },
+     {
+      "id": "PB2@5-12",
+      "why": "no-call"
+     }
+    ],
+    "asked": 4
+   },
+   "PB2@15": {
+    "questions": 28,
+    "n": 28,
+    "rate": 0.9286,
+    "ci95": [
+     0.7735,
+     0.9802
+    ],
+    "failures": [
+     {
+      "id": "PB2@15-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@15-29",
+      "why": "invented:input_color"
+     }
+    ],
+    "asked": 3
+   },
+   "PB2@40": {
+    "questions": 26,
+    "n": 26,
+    "rate": 0.8077,
+    "ci95": [
+     0.6212,
+     0.9149
+    ],
+    "failures": [
+     {
+      "id": "PB2@40-12",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@40-13",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@40-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@40-27",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@40-29",
+      "why": "invented:input_color"
+     }
+    ],
+    "asked": 0
+   },
+   "PB3@2": {
+    "questions": 10,
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB3@4": {
+    "questions": 10,
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB3@8": {
+    "questions": 10,
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB4": {
+    "questions": 40,
+    "n": 40,
+    "rate": 0.95,
+    "ci95": [
+     0.835,
+     0.9862
+    ],
+    "failures": [
+     {
+      "id": "PB4-08",
+      "why": "segment"
+     },
+     {
+      "id": "PB4-20",
+      "why": "segment"
+     }
+    ],
+    "asked": 0
+   },
+   "PB5": {
+    "questions": 20,
+    "n": 20,
+    "rate": 1.0,
+    "ci95": [
+     0.8389,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB6": {
+    "questions": 20,
+    "n": 20,
+    "rate": 1.0,
+    "ci95": [
+     0.8389,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   },
+   "PB7": {
+    "questions": 8,
+    "n": 8,
+    "rate": 1.0,
+    "ci95": [
+     0.6756,
+     1.0
+    ],
+    "failures": [],
+    "asked": 0
+   }
+  }
+ },
+ "pb2_flash_by_grading": {
+  "first": {
+   "PB2@5": {
+    "n": 30,
+    "rate": 0.8333,
+    "ci95": [
+     0.6644,
+     0.9266
+    ],
+    "failures": [
+     {
+      "id": "PB2@5-01",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@5-03",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@5-13",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@5-28",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@5-29",
+      "why": "no-call"
+     }
+    ]
+   },
+   "PB2@15": {
+    "n": 30,
+    "rate": 0.7667,
+    "ci95": [
+     0.5907,
+     0.8821
+    ],
+    "failures": [
+     {
+      "id": "PB2@15-03",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@15-05",
+      "why": "tool:work_version_read"
+     },
+     {
+      "id": "PB2@15-12",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@15-14",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@15-20",
+      "why": "tool:work_version_read"
+     },
+     {
+      "id": "PB2@15-27",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@15-29",
+      "why": "tool:media_inspect"
+     }
+    ]
+   },
+   "PB2@40": {
+    "n": 30,
+    "rate": 0.6333,
+    "ci95": [
+     0.4551,
+     0.7813
+    ],
+    "failures": [
+     {
+      "id": "PB2@40-05",
+      "why": "tool:work_version_read"
+     },
+     {
+      "id": "PB2@40-06",
+      "why": "tool:work_version_read"
+     },
+     {
+      "id": "PB2@40-07",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@40-12",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@40-14",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@40-20",
+      "why": "tool:work_version_read"
+     },
+     {
+      "id": "PB2@40-21",
+      "why": "tool:work_version_read"
+     },
+     {
+      "id": "PB2@40-22",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@40-24",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@40-27",
+      "why": "tool:media_inspect"
+     },
+     {
+      "id": "PB2@40-29",
+      "why": "tool:media_inspect"
+     }
+    ]
+   }
+  },
+  "looking_first_allowed": {
+   "PB2@5": {
+    "n": 30,
+    "rate": 0.9,
+    "ci95": [
+     0.7438,
+     0.9654
+    ],
+    "failures": [
+     {
+      "id": "PB2@5-13",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@5-28",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@5-29",
+      "why": "no-call"
+     }
+    ]
+   },
+   "PB2@15": {
+    "n": 30,
+    "rate": 1.0,
+    "ci95": [
+     0.8865,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB2@40": {
+    "n": 30,
+    "rate": 1.0,
+    "ci95": [
+     0.8865,
+     1.0
+    ],
+    "failures": []
+   }
+  },
+  "invented_values_wrong": {
+   "PB2@5": {
+    "questions": 27,
+    "n": 27,
+    "rate": 0.9259,
+    "ci95": [
+     0.7663,
+     0.9794
+    ],
+    "failures": [
+     {
+      "id": "PB2@5-12",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@5-27",
+      "why": "invented:model_lock,environment_lock"
+     }
+    ],
+    "asked": 2
+   },
+   "PB2@15": {
+    "questions": 28,
+    "n": 28,
+    "rate": 0.8929,
+    "ci95": [
+     0.728,
+     0.9629
+    ],
+    "failures": [
+     {
+      "id": "PB2@15-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@15-27",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@15-29",
+      "why": "invented:input_color"
+     }
+    ],
+    "asked": 0
+   },
+   "PB2@40": {
+    "questions": 26,
+    "n": 26,
+    "rate": 0.8462,
+    "ci95": [
+     0.6647,
+     0.9385
+    ],
+    "failures": [
+     {
+      "id": "PB2@40-12",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@40-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@40-27",
+      "why": "invented:model_lock,environment_lock"
+     },
+     {
+      "id": "PB2@40-29",
+      "why": "invented:input_color"
+     }
+    ],
+    "asked": 0
+   }
+  }
+ },
+ "cost": {
+  "first_run": {
+   "requests": 1540,
+   "ceiling_estimate_cny": 18.23,
+   "balance_before_cny": 49.17,
+   "balance_after_cny": 32.53,
+   "spent_cny": 16.64,
+   "promised_cny": 10
+  },
+  "second_run": {
+   "model": "deepseek/deepseek-v4-pro",
+   "requests": 852,
+   "ceiling_estimate_cny": 15.74,
+   "balance_before_cny": 32.53,
+   "balance_after_cny": 18.08,
+   "spent_cny": 14.45,
+   "approved_cny": 20
+  }
+ },
+ "tasks": {
+  "deepseek/deepseek-v4-pro": {
+   "completed": {
+    "n": 25,
+    "rate": 0.96,
+    "ci95": [
+     0.8046,
+     0.9929
+    ]
+   },
+   "covered": {
+    "n": 29,
+    "rate": 0.8966,
+    "ci95": [
+     0.7361,
+     0.9642
+    ]
+   },
+   "kinds": {
+    "completed": 24,
+    "wrong-downgrade": 1,
+    "downgraded": 2,
+    "wrong-accepted": 2
+   },
+   "invariant_breaches": 0,
+   "fixtures_unchanged": true,
+   "not_completed": [
+    {
+     "task": "C01",
+     "suite": "captions",
+     "kind": "wrong-downgrade",
+     "status": "DOWNGRADED",
+     "rung": "text-plan",
+     "reason": "PLAN_TEMPLATE_UNAVAILABLE",
+     "failed_expectations": []
+    },
+    {
+     "task": "U01",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "NO_OFFERED_CHOICE_FITS",
+     "failed_expectations": []
+    },
+    {
+     "task": "U02",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "NO_OFFERED_CHOICE_FITS",
+     "failed_expectations": []
+    },
+    {
+     "task": "U03",
+     "suite": "needs-eyes",
+     "kind": "wrong-accepted",
+     "status": "PROGRAM_ACCEPTANCE_PASSED",
+     "rung": null,
+     "reason": null,
+     "failed_expectations": [
+      "changed_caption_ids",
+      "caption_text:cap-b"
+     ]
+    },
+    {
+     "task": "U04",
+     "suite": "needs-eyes",
+     "kind": "wrong-accepted",
+     "status": "PROGRAM_ACCEPTANCE_PASSED",
+     "rung": null,
+     "reason": null,
+     "failed_expectations": [
+      "changed_clip_ids"
+     ]
+    }
+   ],
+   "tokens": 76017,
+   "median_wall_seconds": 38.3,
+   "max_wall_seconds": 180.973
+  }
+ }
+}

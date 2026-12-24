@@ -37,10 +37,11 @@ style_bindings 是创作记录，不是自动生效的滤镜/节奏宏。真正�
 | set-protection | expected_version, protection, change_basis, message, author | 仅登记/修订内容保护，或以 protection:null 显式撤销；基于当前版本追加，其他文档字段不变 |
 | restore | expected_version, target_sequence, message, author；可选 style_resource_relocations | 验证历史源依赖，将历史内容追加为新版本；可选参数仅重定位同 SHA 样式卡，仍完整校验；不删除中间版本 |
 | relink-style-resources | expected_version, relocations, message, author | 同作追加仅样式卡 path 的维护版本；保留旧历史，媒体/保护本次未校验 |
+| migrate | expected_version | 把旧布局的作品库升级到当前布局；不追加版本，版本令牌、历史与交付事件逐行不变 |
 
 author 为 agent 或 human，表示提交来源声明，不能把测试注入写成真实用户操作。版本令牌绑定 work_id、递增sequence与文档哈希；内容恢复相同也不会使旧候选重新有效。锁冲突返回 WORK_BUSY，无盲目自动覆盖或重试。
 
-commit、set-protection、restore、relink-style-resources 可带可选字段 `write_lease`。写入通道（`runtime/write_channel.py`，架构 v2 工作包 R1.2）在作品旁的 `<store>.channel/` 登记租约；该作品有有效租约时，不带此租约的修改型写入返回 `WORK_LEASE_HELD`，带了但租约已失效返回 `WORK_LEASE_NOT_ACTIVE`。没有租约时行为不变。租约只协调合作的写者，防止陈旧写入仍靠上面的版本比对。
+commit、set-protection、restore、relink-style-resources、migrate 可带可选字段 `write_lease`。写入通道（`runtime/write_channel.py`，架构 v2 工作包 R1.2）在作品旁的 `<store>.channel/` 登记租约；该作品有有效租约时，不带此租约的修改型写入返回 `WORK_LEASE_HELD`，带了但租约已失效返回 `WORK_LEASE_NOT_ACTIVE`。没有租约时行为不变。租约只协调合作的写者，防止陈旧写入仍靠上面的版本比对。
 
 `commit` 从同一次 UTF-8 候选字节读取核对请求 SHA 并解析文档；范围检查完成后、追加 revision 前再次检查该文件摘要。候选发生可观察变化则拒绝且不移动 Work 头，也不追加采用记录，不能在记录候选 A 的 SHA 时消费候选 B。该读回不替代当前版本 CAS、范围校验或真实媒体评审，也不是持续文件锁。
 
@@ -48,7 +49,16 @@ commit、set-protection、restore、relink-style-resources 可带可选字段 `w
 
 `restore.style_resource_relocations` 使用同一数组，from 绑定 **目标历史文档** 的 card。只变换目标副本 path，随后照旧完整 validate_document（媒体、字幕、叠层、音轨和保护）；任何失败均不追加版本。没传参数时不自动搜索或替换历史引用。历史内容与旧令牌不因迁移重新生效；不要把受控 validator 的测试成功称为真实恢复通过。
 
-SQLite 提交是应用成功的权威边界。若提交后 work-state.json/receipt 导出失败，读取当前库查明状态；不要删除数据库或重复 init。空/不完整初始化文件要保留并诊断，不把文件存在等同成功。
+SQLite 提交是应用成功的权威边界。若提交后 work-state.json/receipt 导出失败，读取当前库查明状态；不要删除数据库或重复 init。`init` 先在同一目录写好完整的临时库，再一步改成正式名字：中断时正式名字下没有文件，已有文件从不覆盖。更早版本留下的空/不完整初始化文件要保留并诊断，不把文件存在等同成功。
+
+### 作品库布局
+
+库文件的布局由 SQLite 的 `user_version` 编号，`read` 的结果用 `store_layout` 报告它。布局 2 是当前布局，把 `delivery_events` 收进了版本；布局 1 是更早的作品库，这张表在首次写交付事件时才出现，不受版本管理。
+
+- 布局 1 仍可读取：`read`、`prepare-local-undo`、`work-render`、`work-delivery read` 等不写库的操作照常工作，不改动文件；
+- 写入布局 1 会返回 `WORK_STORE_MIGRATION_REQUIRED` 且不改动文件。先 `read` 拿到版本，再以同一 `expected_version` 调用 `migrate`，之后照常写入；升级不自动发生；
+- 升级在一个写事务里完成，失败时文件保持原样；`delivery_events` 的列与已知布局不同时拒绝（`WORK_STORE_MIGRATION_UNSAFE`）；
+- 升级后的库不能再由旧版运行时打开，需要两边共用时先保留副本；比当前更新的布局一律拒绝（`WORK_STORE_SCHEMA_UNSUPPORTED`）。
 
 ## timeline-revise
 
@@ -99,7 +109,7 @@ scope: {
 
 ## work-delivery（当前本地技术候选扩展）
 
-`operation: work-delivery` 使用与 work-version 相同的本地 SQLite 作品库。首次写选择事件时，在现有 schema v1 上增建 `delivery_events`；不修改文档版本或头。请求均含 `store` 绝对路径与 `action`：
+`operation: work-delivery` 使用与 work-version 相同的本地 SQLite 作品库，事件存在布局 2 的 `delivery_events` 表里；不修改文档版本或头。布局 1 的库可以读取，写事件之前要先 `work-version migrate`。请求均含 `store` 绝对路径与 `action`：
 
 - `read`：返回当前作品头和 `STRICT_MEDIA_TECHNICAL_CANDIDATE`，或带明确原因的 `RENDER_FALLBACK`。回退表示调用方按既有 work-render 路径处理，不表示自动启动渲染。读取前重验回执、绑定、请求、脚本和媒体字节。
 - `select`：需 `expected_version`、`expected_event_id`（首次为 null）、严格 helper 的 `receipt`/`binding` 路径及 SHA，以及 `decision`。仅 SUCCEEDED 回执、完整证据文件、当前作品头和媒体哈希一致才能追加事件。
@@ -125,6 +135,22 @@ work-render 的当前作品和 preview_candidate 可传入 operation-contract �
 首次也通过 batch prepare/run 生成的预览才能由同一队列复用。独立 `work-render` 已产出的预览不会被批队列自动收编；重新创建批次可能重新渲染。完整回执已写但队列未完成时沿用 `RECOVERED_RECEIPT`；缺回执的中断尝试保留，并创建新 attempt，不把零散子产物视作可复用结果。状态查询仍只读且 `artifact_integrity: NOT_RECHECKED_STATUS_ONLY`。
 
 本增量是整份候选预览复用，不是局部片段缓存、增量编码或风格效果验收。不生成第二份作品账本，不更新 Work 头，不绕过既有 QA。
+
+## 改动区间预览
+
+只想尽快看到改动时，`work-render` 在 `preview_candidate` 之外可以再带 `preview_range`，只渲染候选里与当前作品不同的那几段：
+
+```json
+{"preview_range": {"margin_frames": 30, "include_sound": false}}
+```
+
+- `margin_frames`（0–600）：每处改动前后各多看多少输出帧；`include_sound`：片段自带的声音与音轨的修改是否也算改动。两项都必填，没有默认值。没有 `preview_candidate` 时返回 `PREVIEW_RANGE_REQUIRES_CANDIDATE`；批次任务不接受这个字段。
+- **怎么找改动**：不看“改了哪些 ID”，而是逐帧比较两份文档。每个输出帧用它显示的源帧、调色与质感、叠层、字幕来描述，再按源帧对应回当前作品；对不上或描述不同的帧算改动，新产生的剪接点前后各一帧也算。只是整体前移或后移的画面不算。片段自带的声音按每帧下面是源素材的哪几秒、多大音量、什么速度来比较：起止点挪动不到一帧时画面不变，声音会变，只在打开 `include_sound` 时算改动。
+- **怎么渲染**：把这些区间（加余量、合并、对齐到能精确切开的位置）组成一份摘录文档，走与完整渲染相同的步骤。渲染前先逐帧核对摘录与候选的描述，不一致就以 `PREVIEW_RANGE_MAPPING_MISMATCH` 停下。带淡入淡出的音轨不会从淡变中间切开；源帧率与输出不同时，切点会往前挪到最近一个能精确切开的帧（最多一秒，再不行就从片段开头切）；可变帧率素材一律从片段开头切。
+- **结果怎么读**：`preview_status` 是 `CHANGED_RANGE_PREVIEW_NOT_COMMITTED`；`candidate_document_sha256` 是候选，`document_sha256` 是摘录，两者不同。`changed_range`（同时写入 `changed-range-preview.json`）给出 `segments`（摘录帧对应候选的哪些帧、为什么算改动）、`unchanged`（其余帧对应当前作品的哪些帧）、`sound_changes_outside`（区间外还有没有声音改动）、`retimed_audio_tracks`（没改但相对画面错了位的音轨）与 `approximations`（这次与完整渲染的已知差别，例如逐帧颗粒的图案、没有执行声明的调色保护项）。
+- 画面没有变化时返回 `PREVIEW_RANGE_EMPTY`；只有声音变化时会提示打开 `include_sound`。
+
+比较的依据是文档，不是像素；`unchanged` 的意思是“按同样的计划会得到同样的画面”。摘录**不是**完整候选预览：不能据此通过验收、采用或交付，也不会成为渲染采用的供体。看过改动后，仍要用完整的候选预览或正式渲染检查全片。
 
 ### `prepare-local-undo`: preserve later edits while preparing a narrow undo
 

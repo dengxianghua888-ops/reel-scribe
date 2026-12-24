@@ -1,0 +1,32 @@
+{
+  "schema": "request-examples/1",
+  "operation": "caption-burn",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "color_rgb": "FFFFFF",
+        "cues": [
+          {
+            "end": 0.4,
+            "start": 0,
+            "text": "SAFE"
+          }
+        ],
+        "font": {
+          "path": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+          "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280"
+        },
+        "font_family": "DejaVu Sans",
+        "font_size": 8,
+        "margin_v": 4,
+        "operation": "caption-burn",
+        "source": {
+          "path": "/work/test_three_masks_agree_with_re0/red.mp4",
+          "sha256": "4a560ebb2fbdfc3ef0709d3923ae31e72e3d11bf2a46031b80e57136f899501d"
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

@@ -3,6 +3,7 @@
 Temporary JSON and WAV inputs are real files. FakeAudioTools supplies metadata
 only; these tests do not establish speech recognition or listening quality.
 """
+
 import copy
 import hashlib
 import json
@@ -40,13 +41,26 @@ def comparison(tmp_path):
         stream.writeframes(b'\0\0' * 8000)
     witnesses = {}
     for side, text in [('reference', '保留否定：不可以'), ('observed', '保留否定：可以')]:
-        witnesses[side] = {'role': 'user-script' if side == 'reference' else 'model-observation',
-                           'artifact': write(tmp_path / (side + '.json'), text),
-                           'pointers': ['/text'], 'joiner': ''}
-    document = {'schema': 'text-comparison/1', 'source': reference(audio), 'audio_stream': 0,
-                'window': [0, 1], 'language': 'zh', **witnesses}
-    request = {'operation': 'transcript-reference-compare', 'document': document,
-               'expected_revision': editing_runtime.fingerprint(document), 'normalization': 'exact'}
+        witnesses[side] = {
+            'role': 'user-script' if side == 'reference' else 'model-observation',
+            'artifact': write(tmp_path / (side + '.json'), text),
+            'pointers': ['/text'],
+            'joiner': '',
+        }
+    document = {
+        'schema': 'text-comparison/1',
+        'source': reference(audio),
+        'audio_stream': 0,
+        'window': [0, 1],
+        'language': 'zh',
+        **witnesses,
+    }
+    request = {
+        'operation': 'transcript-reference-compare',
+        'document': document,
+        'expected_revision': editing_runtime.fingerprint(document),
+        'normalization': 'exact',
+    }
     output = tmp_path / 'result'
     output.mkdir()
     return request, output
@@ -102,8 +116,9 @@ def test_persistent_change_during_selection_is_still_rejected(comparison):
 def test_valid_report_keeps_original_unicode_offsets_and_limits(comparison, normalization):
     request, output = comparison
     request['normalization'] = normalization
-    before = {side: Path(request['document'][side]['artifact']['path']).read_bytes()
-              for side in ('reference', 'observed')}
+    before = {
+        side: Path(request['document'][side]['artifact']['path']).read_bytes() for side in ('reference', 'observed')
+    }
     result = text_compare_ops.execute(request, output, FakeAudioTools())
     report = json.loads((output / 'text-comparison.json').read_text())
     assert result['status'] == 'DIFFERENCES_FOUND'
@@ -128,14 +143,17 @@ def test_bounded_reader_rejects_growth_before_json_decode(comparison):
                 stream.truncate(32 * 1024 * 1024 + 1)
         return result
 
-    with patch.object(text_compare_ops, 'source', enlarge_after_size_check), \
-            patch.object(text_compare_ops.json, 'loads', side_effect=AssertionError('must not decode oversized input')):
+    with (
+        patch.object(text_compare_ops, 'source', enlarge_after_size_check),
+        patch.object(text_compare_ops.json, 'loads', side_effect=AssertionError('must not decode oversized input')),
+    ):
         with pytest.raises(ValueError, match='WITNESS_FILE_TOO_LARGE'):
             text_compare_ops.witness(spec)
 
 
-@pytest.mark.parametrize('value,error', [({'x': 1}, 'SELECTED_VALUE_NOT_TEXT'),
-                                        ('x' * 20001, 'TEXT_TOO_LARGE_SPLIT_EXPLICITLY')])
+@pytest.mark.parametrize(
+    'value,error', [({'x': 1}, 'SELECTED_VALUE_NOT_TEXT'), ('x' * 20001, 'TEXT_TOO_LARGE_SPLIT_EXPLICITLY')]
+)
 def test_existing_text_validation_remains(comparison, value, error):
     request, _ = comparison
     spec = copy.deepcopy(request['document']['reference'])
@@ -147,15 +165,18 @@ def test_existing_text_validation_remains(comparison, value, error):
 
 
 @pytest.mark.parametrize('side', ['reference', 'observed'])
-@pytest.mark.parametrize('payload,pointer', [
-    ('{"text":"不可以","text":"可以"}', '/text'),
-    ('{"segments":[{"text":"不可以","text":"可以"}]}', '/segments/0/text'),
-    ('{"row":{"text":"不可以"},"row":{"text":"可以"}}', '/row/text'),
-    ('{"text":"不可以","te\\u0078t":"可以"}', '/text'),
-    ('{"":"不可以","":"可以"}', '/'),
-    ('{"text":"可以","text":"可以"}', '/text'),
-    ('{"text":"可以","unused":{"note":"一","note":"二"}}', '/text'),
-])
+@pytest.mark.parametrize(
+    'payload,pointer',
+    [
+        ('{"text":"不可以","text":"可以"}', '/text'),
+        ('{"segments":[{"text":"不可以","text":"可以"}]}', '/segments/0/text'),
+        ('{"row":{"text":"不可以"},"row":{"text":"可以"}}', '/row/text'),
+        ('{"text":"不可以","te\\u0078t":"可以"}', '/text'),
+        ('{"":"不可以","":"可以"}', '/'),
+        ('{"text":"可以","text":"可以"}', '/text'),
+        ('{"text":"可以","unused":{"note":"一","note":"二"}}', '/text'),
+    ],
+)
 def test_ambiguous_witness_members_cannot_produce_a_text_match(comparison, side, payload, pointer):
     request, output = comparison
     doc = request['document']
@@ -166,8 +187,7 @@ def test_ambiguous_witness_members_cannot_produce_a_text_match(comparison, side,
         spec['artifact'] = reference(path)
         spec['pointers'] = [pointer if name == side else '/text']
     request['expected_revision'] = editing_runtime.fingerprint(doc)
-    before = {name: Path(doc[name]['artifact']['path']).read_bytes()
-              for name in ('reference', 'observed')}
+    before = {name: Path(doc[name]['artifact']['path']).read_bytes() for name in ('reference', 'observed')}
     with pytest.raises(ValueError, match='WITNESS_DUPLICATE_JSON_KEY'):
         text_compare_ops.execute(request, output, FakeAudioTools())
     assert not (output / 'text-comparison.json').exists()
@@ -175,15 +195,17 @@ def test_ambiguous_witness_members_cannot_produce_a_text_match(comparison, side,
         assert Path(doc[name]['artifact']['path']).read_bytes() == data
 
 
-@pytest.mark.parametrize('payload,pointers,expected', [
-    ('{"segments":[{"text":"不"},{"text":"可以"}]}',
-     ['/segments/0/text', '/segments/1/text'], '不可以'),
-    ('{"a":{"text":"不"},"b":{"text":"可以"}}', ['/a/text', '/b/text'], '不可以'),
-    ('{"a/b":"不","a~b":"可以"}', ['/a~1b', '/a~0b'], '不可以'),
-    ('{"text":"不","Text":"可以"}', ['/text', '/Text'], '不可以'),
-    ('{"é":"不","e\\u0301":"可以"}', ['/é', '/e\u0301'], '不可以'),
-    ('"不可以"', [''], '不可以'),
-])
+@pytest.mark.parametrize(
+    'payload,pointers,expected',
+    [
+        ('{"segments":[{"text":"不"},{"text":"可以"}]}', ['/segments/0/text', '/segments/1/text'], '不可以'),
+        ('{"a":{"text":"不"},"b":{"text":"可以"}}', ['/a/text', '/b/text'], '不可以'),
+        ('{"a/b":"不","a~b":"可以"}', ['/a~1b', '/a~0b'], '不可以'),
+        ('{"text":"不","Text":"可以"}', ['/text', '/Text'], '不可以'),
+        ('{"é":"不","e\\u0301":"可以"}', ['/é', '/e\u0301'], '不可以'),
+        ('"不可以"', [''], '不可以'),
+    ],
+)
 def test_unambiguous_witness_selection_preserves_pointer_semantics(comparison, payload, pointers, expected):
     request, output = comparison
     doc = request['document']

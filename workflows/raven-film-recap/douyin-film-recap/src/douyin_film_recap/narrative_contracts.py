@@ -3,6 +3,7 @@
 These checks validate declared evidence and editorial decisions. They do not
 claim to establish whether a model's description of a shot is true.
 """
+
 from __future__ import annotations
 
 from copy import deepcopy
@@ -142,13 +143,21 @@ def diagnose_plan_references(
     diagnostics: list[dict[str, Any]] = []
 
     for index, beat in enumerate(plan.beats):
+
         def add(rule: str, field: str, refs: list[str], message: str, *, missing=False):
-            diagnostics.append({
-                "rule_id": rule, "beat_id": beat.beat_id, "field": field,
-                "path": f"beats[{index}].{field}", "references": refs,
-                "status": "missing_reference" if missing else "unknown",
-                "blocking": missing, "deterministic": missing, "message": message,
-            })
+            diagnostics.append(
+                {
+                    "rule_id": rule,
+                    "beat_id": beat.beat_id,
+                    "field": field,
+                    "path": f"beats[{index}].{field}",
+                    "references": refs,
+                    "status": "missing_reference" if missing else "unknown",
+                    "blocking": missing,
+                    "deterministic": missing,
+                    "message": message,
+                }
+            )
 
         fields = [("event_ids", "EVENT", events), ("character_focus", "CHARACTER", characters)]
         if highlights is not None:
@@ -157,40 +166,79 @@ def diagnose_plan_references(
             refs = set(getattr(beat, field))
             missing = sorted(refs - registry.keys())
             if missing:
-                add(f"BEAT_UNKNOWN_{kind}", field, missing,
+                add(
+                    f"BEAT_UNKNOWN_{kind}",
+                    field,
+                    missing,
                     f"IDs absent from the supplied {kind.lower()} registry: {', '.join(missing)}",
-                    missing=True)
+                    missing=True,
+                )
             ambiguous = sorted(ref for ref in refs if len(registry.get(ref, [])) > 1)
             if ambiguous:
-                add(f"BEAT_AMBIGUOUS_{kind}_ID", field, ambiguous,
-                    "Multiple entries share these IDs; identity is unresolved.")
+                add(
+                    f"BEAT_AMBIGUOUS_{kind}_ID",
+                    field,
+                    ambiguous,
+                    "Multiple entries share these IDs; identity is unresolved.",
+                )
 
-        linked_events = [events[eid][0] for eid in dict.fromkeys(beat.event_ids)
-                         if len(events.get(eid, [])) == 1]
+        linked_events = [
+            events[eid][0] for eid in dict.fromkeys(beat.event_ids) if len(events.get(eid, [])) == 1
+        ]
         if not beat.event_ids or any(not event.source_spans for event in linked_events):
-            add("BEAT_EVENT_MAPPING_UNKNOWN", "event_ids", list(beat.event_ids),
-                "Event evidence mapping is missing; source coverage is unknown.")
-        temporary = sorted(cid for cid in set(beat.character_focus)
-                           if len(characters.get(cid, [])) == 1 and characters[cid][0].temporary_name)
+            add(
+                "BEAT_EVENT_MAPPING_UNKNOWN",
+                "event_ids",
+                list(beat.event_ids),
+                "Event evidence mapping is missing; source coverage is unknown.",
+            )
+        temporary = sorted(
+            cid
+            for cid in set(beat.character_focus)
+            if len(characters.get(cid, [])) == 1 and characters[cid][0].temporary_name
+        )
         if temporary:
-            add("BEAT_CHARACTER_IDENTITY_UNKNOWN", "character_focus", temporary,
-                "Temporary identities remain unverified; names and aliases do not bind them.")
+            add(
+                "BEAT_CHARACTER_IDENTITY_UNKNOWN",
+                "character_focus",
+                temporary,
+                "Temporary identities remain unverified; names and aliases do not bind them.",
+            )
         participants = {cid for event in linked_events for cid in event.participants}
-        unlinked = sorted(cid for cid in set(beat.character_focus) if cid in characters
-                          and linked_events and cid not in participants)
+        unlinked = sorted(
+            cid
+            for cid in set(beat.character_focus)
+            if cid in characters and linked_events and cid not in participants
+        )
         if unlinked:
-            add("BEAT_CHARACTER_EVENT_LINK_UNKNOWN", "character_focus", unlinked,
-                "The declared events do not establish these focus links; this is not a contradiction.")
+            add(
+                "BEAT_CHARACTER_EVENT_LINK_UNKNOWN",
+                "character_focus",
+                unlinked,
+                "The declared events do not establish these focus links; this is not a contradiction.",
+            )
         for hid in dict.fromkeys(beat.preferred_highlights):
             if len(candidates.get(hid, [])) != 1:
                 continue
             candidate = candidates[hid][0]
             if not candidate.selected:
-                add("BEAT_HIGHLIGHT_NOT_SELECTED", "preferred_highlights", [hid],
-                    "The highlight exists but was not offered in the selected planning pool.")
-            if not candidate.event_ids or not beat.event_ids or not set(candidate.event_ids) & set(beat.event_ids):
-                add("BEAT_HIGHLIGHT_EVENT_LINK_UNKNOWN", "preferred_highlights", [hid],
-                    "No shared event mapping establishes this preference; contextual use remains possible.")
+                add(
+                    "BEAT_HIGHLIGHT_NOT_SELECTED",
+                    "preferred_highlights",
+                    [hid],
+                    "The highlight exists but was not offered in the selected planning pool.",
+                )
+            if (
+                not candidate.event_ids
+                or not beat.event_ids
+                or not set(candidate.event_ids) & set(beat.event_ids)
+            ):
+                add(
+                    "BEAT_HIGHLIGHT_EVENT_LINK_UNKNOWN",
+                    "preferred_highlights",
+                    [hid],
+                    "No shared event mapping establishes this preference; contextual use remains possible.",
+                )
     return diagnostics
 
 
@@ -219,7 +267,9 @@ def hook_eligibility(
         return False, "高光缺少有效事件映射，无法验证揭示顺序"
     brief = config.project.editorial_brief
     if brief.spoiler_policy == "allow":
-        explanation = brief.spoiler_reason.strip() or "用户在 editorial_brief 中明确允许剧透/结果前置"
+        explanation = (
+            brief.spoiler_reason.strip() or "用户在 editorial_brief 中明确允许剧透/结果前置"
+        )
         return True, f"explicit_spoiler_override: {explanation}"
     first_reveal = min(event.reveal_order for event in events.values())
     preposed_ids = {

@@ -1,0 +1,2303 @@
+"""Compile a task spec into a ``plan-graph/1`` from a fixed template (roadmap batch 3, M5.1).
+
+Two templates exist in this batch:
+
+- ``fast-path/<operation>``: one explicit operation with all parameters in the request
+  (inspect, frames, audio extract, LUT, or a gain or speed change on one Work segment);
+- ``local-revision``: change one located part of a Work and keep everything else, with two
+  judgment nodes (``locate`` and ``choose``) that a scripted agent or a model answers.
+
+Every Work template has the same spine: snapshot the sources, read the Work, render the base,
+build a candidate, preview it, gate it (A3, and A5 content checks when the profile makes A5
+blocking) before committing, commit, read back, render the new head, then gate the render (A2) and
+the readback (A4). The compiler never decides content; it only
+fills what the request, the Work and the probes already state, and records each assumption.
+"""
+
+from fractions import Fraction
+import math
+import re
+from pathlib import Path
+
+from harness import runtime_bridge
+from harness.intent import cards, material_brief, rules, task_spec
+from harness.intent import normalize as nz
+from harness.plan import beyond, candidates, named_files
+
+LOCAL_REVISION = "raven-local-revision"
+
+
+class CompileError(Exception):
+    """The request cannot become a plan yet; ``code`` says why and ``question`` what to ask."""
+
+    def __init__(self, code, question=None):
+        super().__init__(code)
+        self.code, self.question = code, question
+
+
+def _in(ref, kind, **extra):
+    return {"ref": ref, "type": kind, **extra}
+
+
+def _out(source, kind):
+    return {"from": source, "type": kind}
+
+
+class Builder:
+    def __init__(self, bridge):
+        self.bridge, self.nodes, self.downgrades = bridge, [], []
+
+    def add(
+        self,
+        node_id,
+        op,
+        kind,
+        *,
+        params=None,
+        inputs=None,
+        outputs=None,
+        writes=None,
+        covers=None,
+        gate=None,
+        role=None,
+        after=None,
+        intent=None,
+        expect=None,
+        on_fail="stop",
+    ):
+        node = {
+            "id": node_id,
+            "op": op,
+            "kind": kind,
+            "params": params or {},
+            "inputs": inputs or {},
+            "outputs": outputs or {},
+            "effects": self.bridge.plan_check.effect_of(op, params or {}),
+            "on_fail": on_fail,
+        }
+        for key, value in (
+            ("writes", writes),
+            ("covers", covers),
+            ("gate", gate),
+            ("role", role),
+            ("after", after),
+            ("intent", intent),
+            ("expect", expect),
+        ):
+            if value is not None:
+                node[key] = value
+        self.nodes.append(node)
+        return node
+
+    def gate(self, node_id, gate, checks, *, inputs=None, values=None, covers=(), thresholds=None, after=None):
+        return self.add(
+            node_id,
+            "acceptance-gate",
+            "gate",
+            gate=gate,
+            covers=list(covers),
+            after=after,
+            params={"checks": checks, "values": values or {}, "thresholds": thresholds or {}},
+            inputs=inputs,
+            outputs={"result": _out("result", "gate-result")},
+        )
+
+
+# ---------------------------------------------------------------- inputs
+
+
+def _media(materials, streams=("video",)):
+    return [
+        m
+        for m in materials
+        if not m.get("attachment")
+        and m.get("probe")
+        and any(s.get("codec_type") in streams for s in m["probe"]["streams"])
+    ]
+
+
+# The streams an operation can work from, when that is not the picture.
+READS = {"audio-extract": ("audio",), "media-inspect": ("video", "audio")}
+
+
+_SOUND_FILE = re.compile(
+    r"(?:录音|音频)(?:文件|素材|里|中)|从[这那]?[个段条]?(?:录音|音频)|(?i:\b(?:audio|sound)\s+file|\brecording)"
+)
+_FILM = re.compile(r"视频|影片|片子|(?i:\b(?:video|film|movie)\b)")
+_PLAYED = ("video", "audio")
+_STREAMS = {("video",): ("视频", "画面"), ("audio",): ("有声音的视频或音频", "声音")}
+
+
+def _named(spec, materials):
+    """``(the materials the words name, the video and sound files they name that nobody supplied)``."""
+    names, missing = named_files.read(spec["query"], [m["name"] for m in materials])
+    return [m for m in materials if m["name"] in names], [n for n in missing if material_brief.kind_of(n) in _PLAYED]
+
+
+def _one_material(spec, materials, streams=("video",)):
+    """The one material to work on: what the words name, or the only one with a stream the operation reads.
+
+    A video comes before a sound file supplied with it when the words name neither.
+    """
+    readable, (named, missing) = _media(materials, streams), _named(spec, materials)
+    if not readable:
+        wanted = _STREAMS.get(streams, ("视频或音频",))[0]
+        raise CompileError("PLAN_MATERIAL_REQUIRED", f"请提供要处理的{wanted}素材。")
+    found = [m for m in readable if m in named]
+    missing = [name for name in missing if material_brief.kind_of(name) in streams]
+    if missing and not found:
+        _not_supplied(missing, readable)
+    if not found and "audio" in streams and _SOUND_FILE.search(spec["query"]) and not _FILM.search(spec["query"]):
+        found = [m for m in readable if not _media([m])]
+    return _the_only(found or _media(readable) or readable, "处理哪一个素材")
+
+
+def _not_supplied(missing, materials):
+    choices = "、".join(dict.fromkeys(m["name"] for m in materials))
+    raise CompileError(
+        "PLAN_MATERIAL_NOT_SUPPLIED",
+        f"没有收到 {'、'.join(missing)}"
+        + (f"，只有 {choices}。" if choices else "。")
+        + "请把这个文件给我，或者说明用哪一个，再把整句说一遍。",
+    )
+
+
+def _check_named_source(spec, materials, streams):
+    """A step on one file takes no other than the one it was told to: ask when that one is missing or cannot serve."""
+    readable, (named, missing) = _media(materials, streams), _named(spec, materials)
+    named = [m for m in named if m.get("probe") and not m.get("attachment")]
+    if any(m in named for m in readable) or not readable:
+        return
+    if named:
+        names, choices = ("、".join(dict.fromkeys(m["name"] for m in rows)) for rows in (named, readable))
+        part = _STREAMS.get(streams, ("", "画面和声音"))[1]
+        raise CompileError("PLAN_MATERIAL_UNREADABLE", f"{names} 里没有{part}。改用 {choices} 的话，请把整句再说一遍。")
+    if missing:
+        _not_supplied(missing, readable)
+
+
+def _the_only(found, what):
+    """The one file of ``found``; the same file given twice is one."""
+    found = list({(m["name"], m["ref"]["sha256"]): m for m in found}.values())
+    names = list(dict.fromkeys(m["name"] for m in found))
+    if len(names) > 1:
+        question = f"要{what}？{'、'.join(names)}。请带上文件名，把整句再说一遍。"
+        raise CompileError("PLAN_MATERIAL_AMBIGUOUS", question)
+    if len(found) > 1:
+        raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有 {len(found)} 个不同的素材都叫“{names[0]}”，请改名后再给我。")
+    return found[0]
+
+
+def _source_notes(spec, materials, streams, chosen):
+    """What to say about the file used: others that could have been meant, and one named but not supplied."""
+    others = list(dict.fromkeys(m["name"] for m in _media(materials, streams) if m["name"] != chosen["name"]))
+    named, missing = _named(spec, materials)
+    why = []
+    if others and chosen not in named:
+        why.append(f"原话没有点名素材，用的是这一个；另外还有 {'、'.join(others)}")
+    elif others and not named_files.whole_names(spec["query"], [chosen["name"]])[0]:
+        why.append(f"原话没有写全文件名，按“{Path(chosen['name']).stem}”认作这一个；另外还有 {'、'.join(others)}")
+    if missing:
+        why.append(f"没有收到 {'、'.join(missing)}，这次没有处理")
+    return [{"field": "source", "value": chosen["name"], "why": "；".join(why)}] if why else []
+
+
+def _work_sources(document):
+    refs = list(document["plan"]["sources"].values())
+    refs += [t["source"] for t in document["audio_tracks"].values()]
+    if document.get("caption_style"):
+        refs.append(document["caption_style"]["font"])
+    unique = {}
+    for ref in refs:
+        unique[ref["path"]] = ref
+    return [unique[k] for k in sorted(unique)]
+
+
+def _role(track_id, track):
+    """What one track is taken for when the words want it changed: "music", "voice" or ``None``."""
+    return runtime_bridge.load().judgments.track_role(track_id, track)
+
+
+def _is_music(track_id, track):
+    """Whether "音乐别动" covers a track: also when its name says both."""
+    named = runtime_bridge.load().judgments.MUSIC_NAME.search(track_id + " " + Path(track["source"]["path"]).name)
+    return bool(named) or _role(track_id, track) == "music"
+
+
+def _is_spoken(track_id, track):
+    """Whether "人声别动" covers a track: also when its name says both."""
+    named = runtime_bridge.load().judgments.VOICE_NAME.search(track_id + " " + Path(track["source"]["path"]).name)
+    return bool(named) or _role(track_id, track) == "voice"
+
+
+VOICE_OVER = re.compile(r"人声|旁白|解说|配音|对白|口播")
+
+
+def _all_except(spec):
+    """The objects "除了…以外都别动" lets change; places ("除了结尾") are for ``_clips_left_alone``."""
+    return {o for o in spec["frozen_all_except"] if not o.startswith("range:")}
+
+
+def _clip_spans(document):
+    """``{clip id: (start, end)}`` in seconds of the finished picture, each clip on whole frames as it is cut."""
+    return runtime_bridge.load().judgments.played(document)[0]
+
+
+def _halves(spans):
+    """``{(clip id, half)}`` for the clips given: one that crosses the middle of the picture has a piece in both.
+
+    Words fix and free pieces, and a clip may change only when none of its pieces is fixed, because an edit
+    changes the whole clip.
+    """
+    middle = max(end for _, end in spans.values()) / 2
+    return {(i, 0) for i, (start, _) in spans.items() if start < middle} | {
+        (i, 1) for i, (_, end) in spans.items() if end > middle
+    }
+
+
+def _fixed_by(row, spans, earlier):
+    """The pieces of the clips one turn's words put out of reach.
+
+    "前半" is the half by time, "开头" the first clip. "前面别动" means before whatever that turn changes: in the
+    turn itself it rules out no clip, later on the clips before that place. When what alone may change is not
+    there ("除了第9段以外都别动" with three clips), nothing may.
+    """
+    pieces, at = _halves(spans), {i: n for n, i in enumerate(spans, 1)}
+    first_half = {p for p in pieces if p[1] == 0}
+    begin = {p for p in pieces if at[p[0]] == 1}
+    finish = {p for p in pieces if at[p[0]] == len(at)}
+    said_fixed, said_only = candidates.places_left_alone(row["said"], len(at))
+    fixed = {p for p in pieces if at[p[0]] in said_fixed}
+    only, excepts = {p for p in pieces if at[p[0]] in said_only}, bool(said_only)
+    words = candidates.freeze_words(row["said"])
+    opening, front = "开头" in words, bool(re.search(r"前半|前段", words))
+    if "range:end" in row["frozen"]:
+        fixed |= finish
+    if "range:before-target" in row["frozen"]:
+        ahead, near = opening, front
+        if "前面" in words and earlier:
+            places = [i for i in candidates.places_named(row["said"], len(at)) if 1 <= i <= len(at)]
+            fixed |= {p for p in pieces if at[p[0]] < min(places)} if places else set()
+            ahead = near = opening or not places
+        fixed |= (begin if ahead else set()) | (first_half if near else set())
+    if "range:end" in row["frozen_all_except"]:
+        only, excepts = only | finish, True
+    if "range:before-target" in row["frozen_all_except"]:
+        only |= (begin if opening else set()) | (first_half if front or not opening else set())
+        excepts = True
+    return fixed | (pieces - only if excepts else set())
+
+
+def _freed_by(said, spans):
+    """The pieces of the clips "第3段可以动了", "前半段可以动了" or "都可以动了" sets free."""
+    pieces, at, free = _halves(spans), {i: n for n, i in enumerate(spans, 1)}, set()
+    first_half = {p for p in pieces if p[1] == 0}
+    for row in candidates.lifts(said, len(at)):
+        free |= {p for p in pieces if row["everything"] or at[p[0]] in row["places"]}
+        free |= {p for p in pieces if at[p[0]] == len(at)} if "range:end" in row["objects"] else set()
+        if "range:before-target" in row["objects"]:
+            if "开头" in said:
+                free |= {p for p in pieces if at[p[0]] == 1}
+            elif re.search(r"前半|前段", said):
+                free |= first_half
+            else:  # "前面" is no exact place: every clip that begins in the first half
+                free |= {p for p in pieces if (p[0], 0) in first_half}
+    return free
+
+
+def _pieces_left_alone(spec, document, earlier=False):
+    """What the words put out of reach ("结尾别动", "第3段别动", "除了前半段以外都别动"), as ``_halves``.
+
+    In a conversation what earlier turns fixed still counts until the user frees it; ``earlier=True`` leaves out
+    what this turn's own words fix.
+    """
+    session, spans = spec.get("session") or {}, _clip_spans(document)
+    rows = session.get("fixed_places")
+    if rows is None:
+        rows = [{"said": nz.spoken(spec["query"]), **{k: spec[k] for k in ("frozen", "frozen_all_except")}}]
+    fixed = set()
+    for row in rows:
+        now = row["said"] == nz.spoken(spec["query"])
+        fixed |= set() if now and earlier else _fixed_by(row, spans, not now)
+        fixed -= _freed_by(row["said"], spans)
+    return fixed
+
+
+def _clips_left_alone(spec, document, earlier=False):
+    """The ids of the clips that have a piece out of reach."""
+    return {i for i, _ in _pieces_left_alone(spec, document, earlier)}
+
+
+def _kept_apart(spec, document):
+    """``(caption ids, audio ids)`` that "除了…以外都别动" leaves alone: whatever it does not name."""
+    but, words = _all_except(spec), spec["normalized"]
+    if not but:
+        return [], []
+    tracks = document["audio_tracks"]
+    spoken = {t for t, row in tracks.items() if _is_spoken(t, row)}
+    free = set(tracks) if "sound" in but else set()
+    if "music" in but:  # one that is not called music is the music when nothing else is
+        free |= {t for t, row in tracks.items() if _is_music(t, row)} or set(tracks) - spoken
+    if "voice" in but and (VOICE_OVER.search(words) or "原声" not in words):  # "原声" is the clip's own sound
+        free |= spoken
+    captions = [] if "captions" in but else sorted(document["captions"])
+    return captions, sorted(set(tracks) - free)
+
+
+def _kept_in_clips(spec, document):
+    """What the words leave alone inside the clips; ``edit-propose`` refuses an edit that changes it.
+
+    ``sound``: the recorded sound and its level; ``picture``: the footage and its speed; ``recording``: the
+    footage only ("保留原声" may still be turned down). A clip has one source for picture and sound, so new
+    footage changes both. "人声" means the voice-over when the Work has one, "原声" always the clip's own sound.
+    "除了…以外都别动" leaves alone whatever it does not name.
+    """
+    frozen, words, but = set(spec["frozen"]), spec["normalized"], _all_except(spec)
+    spoken = any(_is_spoken(t, row) for t, row in document["audio_tracks"].items())
+    own = {"sound"} if spoken and VOICE_OVER.search(words) and "原声" not in words else {"voice", "sound"}
+    if but:
+        frozen |= ({"video"} - but) | (set() if but & own else {"sound"})
+    kept = {
+        "sound": frozen & own,
+        "picture": frozen & {"video"},
+        "recording": set(spec["protected"]) & (own | {"video"}),
+    }
+    return [k for k, found in kept.items() if found]
+
+
+def frozen_targets(spec, document):
+    """Map the spec's frozen objects onto ids in this Work; report what cannot be mapped."""
+    targets = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
+    clips, notes = _clips_left_alone(spec, document) if document is not None else set(), []
+    for obj in spec.get("frozen", []):
+        if obj == "music" and document is not None:
+            ids = sorted(a for a, t in document["audio_tracks"].items() if _is_music(a, t))
+            targets["audio_ids"] += ids
+            notes.append({"object": obj, "resolved": bool(ids), "ids": ids})
+        elif obj == "captions" and document is not None:
+            ids = sorted(document["captions"])
+            targets["caption_ids"] += ids
+            notes.append({"object": obj, "resolved": True, "ids": ids})
+        elif obj in ("voice", "sound") and document is not None:
+            ids = sorted(t for t, row in document["audio_tracks"].items() if obj == "sound" or _is_spoken(t, row))
+            targets["audio_ids"] += ids
+            notes.append({"object": obj, "resolved": True, "ids": ids, "clips": _kept_in_clips(spec, document)})
+        elif obj == "video" and document is not None:
+            notes.append({"object": obj, "resolved": True, "ids": [], "clips": _kept_in_clips(spec, document)})
+        elif obj.startswith("range:") and clips:
+            continue  # among the clips below
+        else:
+            notes.append(
+                {
+                    "object": obj,
+                    "resolved": False,
+                    "reason": (
+                        "no id-level mapping in this batch; A3 frozen-signature still compares every clip outside the target"
+                        if document is not None
+                        else "a new Work: A3 compares its source files; what the template itself changes is asked about first"
+                    ),
+                }
+            )
+    if document is not None and _all_except(spec):
+        captions, audio = _kept_apart(spec, document)
+        targets["caption_ids"] += captions
+        targets["audio_ids"] += audio
+        kept = {"but": sorted(_all_except(spec)), "ids": captions + audio, "clips": _kept_in_clips(spec, document)}
+        notes.append({"object": "all-except", "resolved": True, **kept})
+    if clips:
+        # what is laid over a clip belongs to it: every caption seen and every audio track heard during it
+        over = {t for c in document["plan"]["clips"] if c["id"] in clips for t in _sounds_over(document, c)}
+        targets["clip_ids"] += clips
+        targets["caption_ids"] += {i for c in clips for i in _captions_over(document, c)}
+        targets["audio_ids"] += over
+        notes.append({"object": "clips", "resolved": True, "ids": sorted(clips)})
+    return {k: sorted(set(v)) for k, v in targets.items()}, notes
+
+
+_KINDS = {"music": "音乐", "captions": "字幕", "voice": "人声", "sound": "声音", "video": "画面", "color": "调色"}
+
+
+def _fixed_earlier(spec, *keys):
+    """The kinds of thing an earlier turn fixed and this one's words do not, by name.
+
+    The last of ``keys`` is the name for what "除了画面以外都别动" fixed without naming it.
+    """
+    if not spec.get("session"):
+        return []
+    own = rules.extract_freeze(rules.default_rules(), nz.spoken(spec["query"]))
+    found = [_KINDS[k] for k in keys if k in spec["frozen"] and k not in own["frozen"]]
+    but, said = (
+        rules.reached(k for k in found if not k.startswith("range:"))
+        for found in (spec["frozen_all_except"], own["all_except"])
+    )
+    unnamed = but and not but & set(keys) and (not said or said & set(keys)) and not set(keys) & set(spec["frozen"])
+    return [_KINDS[keys[-1]]] if unnamed else found
+
+
+def _may_change(spec, *keys):
+    """The end of a question about what this turn's own words hold: the answer that frees it."""
+    held = [_KINDS[k] for k in keys if k in (*spec["frozen"], *spec["protected"])] or [_KINDS[keys[-1]]]
+    return f"可以的话，回我“{'和'.join(held)}可以动了”。"
+
+
+def _contradiction(question, names):
+    """``names``: what earlier turns fixed. The question then says which words free it."""
+    if names:
+        said = "和".join(names)
+        question = f"前面说过{said}别动，这次要改的地方在里面。可以动的话，回我“{said}可以动了”，我就照这次说的改。"
+    return CompileError("PLAN_CONTRADICTS_FREEZE", question)
+
+
+def _check_reach(spec, document, frozen, writes):
+    """Ask when the place to change is one the words leave alone, instead of failing on it later."""
+    hit = {k: set(writes.get(k) or []) & set(frozen[k]) for k in ("clip_ids", "caption_ids", "audio_ids")}
+    if not any(hit.values()):
+        return
+    names, before = [], _clips_left_alone(spec, document, earlier=True)
+    for n, clip in enumerate(document["plan"]["clips"], 1):
+        over = (
+            _captions_over(document, clip["id"]) & hit["caption_ids"]
+            or set(_sounds_over(document, clip)) & hit["audio_ids"]
+        )
+        if clip["id"] in before and (clip["id"] in hit["clip_ids"] or over):
+            names.append(f"第{n}段")
+    names += _fixed_earlier(spec, "captions") if hit["caption_ids"] else []
+    kinds = set()
+    for track_id in hit["audio_ids"]:
+        row = document["audio_tracks"][track_id]
+        kinds.add("music" if _is_music(track_id, row) else "voice" if _is_spoken(track_id, row) else "sound")
+    for kind in sorted(kinds):
+        names += [n for n in _fixed_earlier(spec, "sound", *({kind} - {"sound"})) if n not in names]
+    spans, kept = _clip_spans(document), _pieces_left_alone(spec, document)
+    loose = {i for i, half in _halves(spans) if (i, half) not in kept}
+    partly = [f"第{n}段" for n, i in enumerate(spans, 1) if i in hit["clip_ids"] and i in loose]
+    question = "原话要改的地方，也在原话说不动的范围里。到底要改哪里？"
+    if partly:
+        question = f"{'、'.join(partly)}跨着前后两半，整段一起改会动到原话说不动的那一半。到底要改哪里？"
+    raise _contradiction(question, names)
+
+
+# ---------------------------------------------------------------- media fast paths
+
+
+def _whole_source(spec, job):
+    """Ask when a place is to stay as it is, since the job goes over the whole source."""
+    if candidates.fixes_places(spec["query"]):
+        question = f"{job}是对整条素材做的，还不能留着某一处不动。整条都可以动的话，请去掉这个限制再说一遍。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+
+
+def _within_a_lut(spec, materials):
+    """The settings the words give a LUT. Ask when they hold the colours it changes, or want it on a part."""
+    _whole_source(spec, "套 LUT ")
+    names = [m["name"] for m in materials]
+    settings = beyond.lut_settings(spec, names)
+    part = beyond.bounds_the_source(spec, names, settings["spans"])
+    if part:
+        question = f"套 LUT 是对整条素材做的，还不能只套“{part}”。套整条的话，请去掉这个范围再说一遍。"
+        raise CompileError("PLAN_BEYOND_TEMPLATE", question)
+    frozen, but = [k for k in ("video", "color") if k in spec["frozen"]], _all_except(spec)
+    if frozen or (but and not but & {"video", "color"}):
+        names = "和".join(_KINDS[k] for k in frozen or ["color"])
+        question = f"套 LUT 会改整条画面的颜色，原话说{names}别动。要套的话，回我“{names}可以动了”。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    if not 0 < settings.get("strength", 1) <= 1:
+        question = "LUT 的强度要大于 0%、不超过 100%。请换一个强度，把整句再说一遍。"
+        raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+    return settings
+
+
+def _fast_media(b, spec, intent, materials, thresholds):
+    op, params, settings = intent["target"], intent["params"], {}
+    if op == "color-lut-apply":
+        settings = _within_a_lut(spec, materials)
+        lut = _one_file(
+            spec,
+            materials,
+            lambda n: material_brief.kind_of(n) == "lut",
+            "PLAN_LUT_FILE_REQUIRED",
+            "请提供一个 .cube LUT 文件。",
+        )
+    if op in JOBS:
+        _ask_what_is_missed(spec, op, materials, read=settings.get("spans", ()))
+    streams = READS.get(op, ("video",))
+    _check_named_source(spec, materials, streams)
+    material = _one_material(spec, materials, streams)
+    assumptions = _source_notes(spec, materials, streams, material)
+    source = material["ref"]
+    sources = [source] + ([lut["ref"]] if op == "color-lut-apply" else [])
+    b.add(
+        "snapshot",
+        "source-snapshot",
+        "mechanical",
+        params={"sources": sources},
+        outputs={"snapshot": _out("result", "json")},
+    )
+    a3 = [{"kind": "sources-unchanged"}]
+    if op == "media-inspect":
+        b.add(
+            "inspect",
+            "media-inspect",
+            "mechanical",
+            params={"source": source},
+            intent=intent["id"],
+            outputs={"media": _out("result.media", "json")},
+        )
+        b.gate(
+            "gate_constraints",
+            "A3",
+            a3,
+            inputs={"snapshot": _in("snapshot.snapshot", "json")},
+            covers=["inspect"],
+            after=["inspect"],
+        )
+        b.gate(
+            "gate_readback",
+            "A4",
+            [{"kind": "probe-readback"}],
+            inputs={"media": _in("inspect.media", "json")},
+            values={"source": source},
+            covers=["inspect"],
+        )
+        return assumptions
+    if op == "frame-extract":
+        times = params["times"]
+        _inside(
+            material, [t for t in times if t >= material["probe"]["duration"]], "第 {times} 秒处没有画面。要截哪几秒？"
+        )
+        b.add(
+            "frames",
+            "frame-extract",
+            "mechanical",
+            params={"source": source, "times": times},
+            intent=intent["id"],
+            outputs={"frames": _out("artifact-glob:frame-*.png", "file-refs")},
+        )
+        b.gate(
+            "gate_tech",
+            "A2",
+            [{"kind": "frames", "times": times}],
+            inputs={"frames": _in("frames.frames", "file-refs")},
+            values={"source": source},
+            covers=["frames"],
+        )
+        b.gate(
+            "gate_constraints",
+            "A3",
+            a3,
+            inputs={"snapshot": _in("snapshot.snapshot", "json")},
+            covers=["frames"],
+            after=["frames"],
+        )
+        b.gate(
+            "gate_readback",
+            "A4",
+            [{"kind": "artifacts-readback"}],
+            inputs={"files": _in("frames.frames", "file-refs")},
+            covers=["frames"],
+        )
+        return assumptions
+    if op == "audio-extract":
+        request = {k: params[k] for k in ("start", "end", "sample_rate", "channels")}
+        rates = b.bridge.media_ops.EXTRACT_SAMPLE_RATES
+        if request["sample_rate"] not in rates:
+            raise CompileError(
+                "PLAN_VALUE_OUT_OF_RANGE",
+                f"提取的音频只能是 {'、'.join(map(str, rates))} Hz，这次要的是 {request['sample_rate']} Hz。"
+                "要用哪一个？请把整句再说一遍。",
+            )
+        # Whether the sound itself reaches that far shows only when it is decoded: the step checks it.
+        late = [t for t in (params["end"],) if t > material["probe"]["duration"] + 1e-6]
+        _inside(material, late, "到不了第 {times} 秒。要提取哪一段声音？")
+        b.add(
+            "extract",
+            "audio-extract",
+            "mechanical",
+            params={"source": source, **request},
+            intent=intent["id"],
+            outputs={"audio": _out("artifact:audio.wav", "media-ref")},
+        )
+        b.gate(
+            "gate_tech",
+            "A2",
+            [{"kind": "wav", **request}],
+            inputs={"audio": _in("extract.audio", "media-ref")},
+            covers=["extract"],
+        )
+        b.gate(
+            "gate_constraints",
+            "A3",
+            a3,
+            inputs={"snapshot": _in("snapshot.snapshot", "json")},
+            covers=["extract"],
+            after=["extract"],
+        )
+        b.gate(
+            "gate_readback",
+            "A4",
+            [{"kind": "artifacts-readback"}],
+            inputs={"files": _in("extract.audio", "media-ref")},
+            covers=["extract"],
+        )
+        return assumptions
+    if op == "color-lut-apply":
+        stream = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
+        color, missing = _lut_source(b.bridge, stream)
+        if missing:
+            assumed = f"{COLOR_SPACES[color['space']]} {COLOR_RANGES[color['range']]}"
+            why = f"素材没有标明{'、'.join(missing)}，按 {assumed}处理"
+            assumptions.append({"field": "input_color", "value": color, "why": why})
+        how = settings.get("interpolation", "tetrahedral")
+        if "interpolation" not in settings:
+            assumptions.append({"field": "interpolation", "value": how, "why": "原话没有指定插值方式"})
+        share = {"strength": settings["strength"]} if settings.get("strength", 1) < 1 else {}  # 1 is the LUT as it is
+        b.add(
+            "grade",
+            "color-lut-apply",
+            "mechanical",
+            role="deliverable",
+            intent=intent["id"],
+            params={"source": source, "lut": lut["ref"], "input_color": color, "interpolation": how, **share},
+            outputs={"output": _out("artifact:graded.mp4", "media-ref")},
+        )
+        b.gate(
+            "gate_tech",
+            "A2",
+            [{"kind": "same-shape-video"}],
+            inputs={"output": _in("grade.output", "media-ref")},
+            values={"source": source},
+            covers=["grade"],
+            thresholds=thresholds,
+        )
+        b.gate(
+            "gate_constraints",
+            "A3",
+            a3,
+            inputs={"snapshot": _in("snapshot.snapshot", "json")},
+            covers=["grade"],
+            after=["grade"],
+        )
+        b.gate(
+            "gate_readback",
+            "A4",
+            [{"kind": "artifacts-readback"}],
+            inputs={"files": _in("grade.output", "media-ref")},
+            covers=["grade"],
+        )
+        return assumptions
+    raise CompileError("PLAN_TEMPLATE_UNAVAILABLE: fast-path/" + str(op))
+
+
+COLOR_SPACES = {"bt709-sdr": "BT.709 SDR", "srgb-sdr": "sRGB SDR"}  # those a LUT can be put on
+COLOR_RANGES = {"limited": "有限范围", "full": "全范围"}
+_COLOR_TAGS = {
+    "color_transfer": ("传递特性", {"bt709": "bt709-sdr", "iec61966-2-1": "srgb-sdr"}),
+    "color_range": ("亮度范围", {"tv": "limited", "pc": "full"}),
+    "color_primaries": ("色域", {"bt709": "bt709"}),
+    "color_space": ("色彩矩阵", {"bt709": "bt709"}),
+}
+
+
+def _inside(material, beyond, question):
+    """Ask ``question`` ("…{times}…") when the request names seconds the material does not have."""
+    if beyond:
+        length = f"{material['probe']['duration']:.2f}".rstrip("0").rstrip(".")
+        said = question.format(times="、".join(f"{t:g}" for t in beyond))
+        raise CompileError("PLAN_TIME_OUT_OF_RANGE", f"{material['name']} 只有 {length} 秒，{said}")
+
+
+# Why runtime/color_ops.py refuses a picture, in words for the user.
+_NO_LUT = {
+    "COLOR_PIXEL_FORMAT_UNSUPPORTED": "像素格式是 {pix_fmt}",
+    "EVEN_DIMENSION_REQUIRED": "画面尺寸 {width}×{height} 不是偶数",
+    "ROTATED_COLOR_SOURCE_UNSUPPORTED": "带有旋转标记（手机竖拍常见）",
+    "COLOR_FRAME_RATE_UNSUPPORTED": "帧率不在 120 以内",
+    "COLOR_CFR_REQUIRED": "帧率不固定（手机录像常见）",
+}
+
+
+def _lut_source(bridge, stream):
+    """``_input_color`` of a picture that the LUT step accepts by the same checks it makes when it runs."""
+    try:
+        bridge.color_ops.lut_picture(stream)
+        color = _input_color(stream)
+        bridge.color_ops.lut_rate(stream)
+    except ValueError as exc:
+        why = _NO_LUT.get(str(exc).split(":")[0], "画面参数读不出来").format(
+            **{**stream, "pix_fmt": stream.get("pix_fmt") or "未知"}
+        )
+        raise CompileError(
+            "PLAN_LUT_SOURCE_UNSUPPORTED", f"这段素材{why}，还不能直接套 LUT。要先转换素材再套，还是换一段素材？"
+        ) from exc
+    return color
+
+
+def _input_color(stream):
+    """What a LUT is told about the colors of its source, and the names of the tags the file does not carry.
+
+    What the file says is kept: a declaration against it is refused when the LUT is applied. Only a missing tag is
+    filled in, with BT.709 in limited range; a tag no LUT step can take is a question.
+    """
+    read, missing, refused = {}, [], []
+    for tag, (name, known) in _COLOR_TAGS.items():
+        value = stream.get(tag)
+        if value in (None, "unknown", "unspecified"):
+            missing.append(name)
+        elif value in known:
+            read[tag] = known[value]
+        else:
+            refused.append(f"{name} {value}")
+    if str(stream.get("pix_fmt")).startswith("yuvj"):  # a pixel format that is full range by definition
+        if read.setdefault("color_range", "full") != "full":
+            refused.append("亮度范围 tv（像素格式却是全范围）")
+        missing = [name for name in missing if name != _COLOR_TAGS["color_range"][0]]
+    if refused:
+        raise CompileError(
+            "PLAN_COLOR_UNSUPPORTED",
+            f"这段素材标的是{'、'.join(refused)}，LUT 只能直接套在 BT.709 或 sRGB 的 SDR 画面上。"
+            "要先把它转成 BT.709 SDR 再套，还是换一段素材？",
+        )
+    color = {
+        "space": read.get("color_transfer", "bt709-sdr"),
+        "range": read.get("color_range", "limited"),
+        "basis": "caller-declared" if missing else "verified-metadata",
+    }
+    return color, missing
+
+
+# ---------------------------------------------------------------- Work spine
+
+
+def _work_head(b, work, document, materials, audio_backend=None):
+    store = work["store"]
+    b.add(
+        "snapshot",
+        "source-snapshot",
+        "mechanical",
+        params={"sources": _work_sources(document) + [m["ref"] for m in materials]},
+        outputs={"snapshot": _out("result", "json")},
+    )
+    b.add(
+        "read_work",
+        "work-version",
+        "mechanical",
+        params={"action": "read", "store": store},
+        outputs={
+            "state": _out("result", "work-state"),
+            "version": _out("result.version", "work-version"),
+            "document": _out("result.document", "work-document"),
+            "document_sha256": _out("result.document_sha256", "text"),
+            "plan": _out("result.document.plan", "execution-plan"),
+        },
+        # Clip positions and frozen ids were resolved on this version: a Work that moved on needs a new plan.
+        expect={"version": work["state"]["version"], "document_sha256": work["state"]["document_sha256"]},
+    )
+    b.add(
+        "render_base",
+        "work-render",
+        "mechanical",
+        role="preview",
+        params={"store": store, **({"audio_backend": audio_backend} if audio_backend else {})},
+        inputs={"expected_version": _in("read_work.version", "work-version")},
+        outputs={"video": _out("result.video", "media-ref"), "render": _out("result", "json")},
+    )
+
+
+def _audio_backends(b, document, changed=None):
+    """The time-stretch backend for renders of the Work as it is and of the changed Work.
+
+    ``changed`` maps a clip id to the speed it gets. A Work that already holds a clip off 1x speed needs
+    the explicit choice for every render, whatever this plan changes.
+    """
+    now = {clip["id"]: str(clip.get("speed", "1")) for clip in document["plan"]["clips"]}
+    needed = [any(Fraction(s) != 1 for s in speeds.values()) for speeds in (now, {**now, **(changed or {})})]
+    if not any(needed):
+        return None, None
+    backend, downgrades = time_stretch_backend(b.bridge)
+    b.downgrades += downgrades
+    return tuple(backend if need else None for need in needed)
+
+
+def time_stretch_backend(bridge):
+    """``None`` when the pinned default helper is present; else the explicit FFmpeg atempo backend.
+
+    The default time-stretch helper is not distributed with this source snapshot, and the runtime
+    refuses to fall back silently. Choosing ``ffmpeg-atempo`` is the agent's explicit choice, and the
+    plan records it as a downgrade: strict audio evidence is not inherited, listening is not verified.
+    """
+    rt = bridge.rt
+    helper = Path(rt.__file__).parent / "rubberband-offline-f32-stream-v5"
+    if helper.is_file() and rt.sha256(helper) == rt.RUBBERBAND_STREAM_SHA256:
+        return None, []
+    return {"kind": "ffmpeg-atempo"}, [
+        {
+            "what": "audio time-stretch for changed speed",
+            "from": "rubberband-r3-stream-v5",
+            "to": "ffmpeg-atempo",
+            "why": "pinned helper not present in this source snapshot; strict audio evidence not inherited; listening not verified",
+        }
+    ]
+
+
+def _candidate_tail(b, store, before, covers, thresholds):
+    """The end of a plan that stops at an unadopted candidate: check the preview, then read the Work
+    again to show that it is still the version the plan was made for."""
+    b.gate(
+        "gate_tech",
+        "A2",
+        [{"kind": "work-render"}],
+        inputs={"video": _in("preview.video", "media-ref"), "document": _in("propose.candidate", "work-document")},
+        covers=["preview"],
+        thresholds=thresholds,
+    )
+    b.add(
+        "reread",
+        "work-version",
+        "mechanical",
+        params={"action": "read", "store": store},
+        after=before + ["gate_tech"],
+        outputs={"state": _out("result", "work-state")},
+    )
+    b.gate(
+        "gate_readback",
+        "A4",
+        [{"kind": "work-unchanged"}],
+        inputs={"state": _in("reread.state", "work-state"), "base_state": _in("read_work.state", "work-state")},
+        covers=covers + ["propose", "revise", "preview"],
+    )
+
+
+def _work_tail(
+    b,
+    store,
+    spec,
+    writes,
+    frozen,
+    thresholds,
+    changed_nodes,
+    intent_id,
+    audio_backend=None,
+    content=False,
+    candidate=False,
+):
+    """revise -> preview -> A3 (and A5 when the profile asks) -> commit -> read back -> render head -> A2 -> A4.
+
+    With ``candidate`` the plan ends before the commit: the preview is the product and the Work stays as it is.
+    """
+    extra = {"audio_backend": audio_backend} if audio_backend else {}
+    b.add(
+        "revise",
+        "timeline-revise",
+        "mechanical",
+        intent=intent_id,
+        inputs={
+            "base_version": _in("read_work.version", "work-version"),
+            "document": _in("read_work.document", "work-document"),
+            "expected_document_sha256": _in("read_work.document_sha256", "text"),
+            "candidate": _in("propose.candidate", "work-document"),
+            "scope": _in("propose.scope", "json"),
+        },
+        outputs={
+            "candidate_file": _out("artifact:candidate.json", "work-candidate"),
+            "diff": _out("artifact-json:revision-diff.json", "revision-diff"),
+        },
+    )
+    b.add(
+        "preview",
+        "work-render",
+        "mechanical",
+        role="preview",
+        params={"store": store, **extra},
+        inputs={
+            "expected_version": _in("read_work.version", "work-version"),
+            "preview_candidate": _in("revise.candidate_file", "work-candidate"),
+        },
+        outputs={"video": _out("result.video", "media-ref"), "render": _out("result", "json")},
+    )
+    gate_inputs = {
+        "snapshot": _in("snapshot.snapshot", "json"),
+        "diff": _in("revise.diff", "revision-diff"),
+        "base_document": _in("read_work.document", "work-document"),
+        "candidate_document": _in("propose.candidate", "work-document"),
+        "base_video": _in("render_base.video", "media-ref"),
+        "candidate_video": _in("preview.video", "media-ref"),
+    }
+    values = {}
+    if all(isinstance(v, list) for v in writes.values()):
+        values["writes"] = writes
+    else:
+        gate_inputs["writes"] = _in("locate.writes", "json")
+    b.gate(
+        "gate_constraints",
+        "A3",
+        [{"kind": "sources-unchanged"}, {"kind": "diff-within-writes", "frozen": frozen}, {"kind": "frozen-signature"}],
+        inputs=gate_inputs,
+        values=values,
+        covers=changed_nodes + ["propose", "revise", "preview"],
+        thresholds=thresholds,
+    )
+    before_commit = ["gate_constraints"]
+    if content:
+        content_inputs = {
+            k: gate_inputs[k] for k in ("base_document", "candidate_document", "base_video", "candidate_video")
+        }
+        content_inputs.update(document=gate_inputs["candidate_document"], video=gate_inputs["candidate_video"])
+        if "writes" in gate_inputs:
+            content_inputs["writes"] = gate_inputs["writes"]
+        b.gate(
+            "gate_content",
+            "A5",
+            [
+                {"kind": "frozen-interval"},
+                {"kind": "caption-layout", "scope": "written"},
+                {"kind": "picture-defects", "scope": "written"},
+            ],
+            inputs=content_inputs,
+            values=values,
+            covers=changed_nodes + ["propose", "revise", "preview"],
+            thresholds=thresholds,
+        )
+        # A3 and A5 read the same two renders and nothing of each other: the scheduler runs them side by
+        # side (batch 6); the commit waits for both.
+        before_commit.append("gate_content")
+    if candidate:
+        _candidate_tail(b, store, before_commit, changed_nodes, thresholds)
+        return
+    b.add(
+        "commit",
+        "work-version",
+        "commit",
+        writes=writes,
+        after=before_commit,
+        intent=intent_id,
+        params={"action": "commit", "store": store, "author": "agent", "message": "agent revision: " + spec["query"]},
+        inputs={
+            "expected_version": _in("read_work.version", "work-version"),
+            "candidate": _in("revise.candidate_file", "work-candidate"),
+        },
+        outputs={"state": _out("result", "work-state"), "version": _out("result.version", "work-version")},
+    )
+    b.add(
+        "readback",
+        "work-version",
+        "mechanical",
+        params={"action": "read", "store": store},
+        after=["commit"],
+        outputs={"state": _out("result", "work-state"), "document": _out("result.document", "work-document")},
+    )
+    b.add(
+        "render_head",
+        "work-render",
+        "mechanical",
+        role="deliverable",
+        params={"store": store, **extra},
+        intent=intent_id,
+        inputs={"expected_version": _in("commit.version", "work-version")},
+        after=["readback"],
+        outputs={"video": _out("result.video", "media-ref"), "render": _out("result", "json")},
+    )
+    b.gate(
+        "gate_tech",
+        "A2",
+        [{"kind": "work-render"}],
+        inputs={"video": _in("render_head.video", "media-ref"), "document": _in("readback.document", "work-document")},
+        covers=["render_head"],
+        thresholds=thresholds,
+    )
+    b.gate(
+        "gate_readback",
+        "A4",
+        [{"kind": "commit-readback"}, {"kind": "render-readback"}],
+        inputs={
+            "state": _in("readback.state", "work-state"),
+            "committed_version": _in("commit.version", "work-version"),
+            "candidate_document": _in("propose.candidate", "work-document"),
+            "render": _in("render_head.render", "json"),
+            "video": _in("render_head.video", "media-ref"),
+        },
+        covers=["commit", "render_head"],
+    )
+
+
+def _segment_clip(document, segment):
+    """``(position, clip)`` of the segment the words name; -1 is the last one, -2 the one before it."""
+    clips = document["plan"]["clips"]
+    index = (segment or {}).get("index")
+    position = index + len(clips) + 1 if isinstance(index, int) and index < 0 else index
+    if not isinstance(position, int) or not 1 <= position <= len(clips):
+        raise CompileError("PLAN_SEGMENT_NOT_FOUND", f"作品只有 {len(clips)} 段，要改哪一段？")
+    return position, clips[position - 1]
+
+
+def _sounds_over(document, clip):
+    """``{track id: whether it sounds within this clip only}`` for the audio tracks heard during the clip."""
+    spans, _, heard = runtime_bridge.load().judgments.played(document)
+    a, b = spans[clip["id"]]
+    slack, found = 1 / Fraction(str(document["plan"]["fps"])), {}
+    for track_id, (start, end) in heard.items():
+        if start < b and end > a:
+            found[track_id] = a - slack <= start and end <= b + slack
+    return found
+
+
+def _captions_over(document, clip_id):
+    """The ids of the captions anchored to a clip or seen during it for more than one frame."""
+    spans, seen, _ = runtime_bridge.load().judgments.played(document)
+    (a, b), frame = spans[clip_id], 1 / Fraction(str(document["plan"]["fps"]))
+    return {
+        i
+        for i, (start, end) in seen.items()
+        if document["captions"][i]["clip_id"] == clip_id or min(b, end) - max(a, start) > frame
+    }
+
+
+_SOUND = r"(?:人声|原声|对白|旁白|解说|口播|声音|音频|(?i:\b(?:voice|sound|audio)))"
+_PICTURE = r"(?:画面|影像|图像)"
+_ITS_SPEED = r"(?:的?(?:播放)?(?:速度|语速|倍速))?(?:也|都|再|稍微|稍|单独|给我|要|能|可以|\s)*"
+_FASTER = r"(?:加速|减速|加快|放慢|提速|变速|快进|调快|调慢|变快|变慢)"
+_GETS_A_SPEED = (  # "人声改成1.5倍", "声音的速度再快点"; not "人声太慢了，改成1.5倍速": that is about the whole segment
+    rf"{_ITS_SPEED}(?:(?:改|调|设|变|用|以|按|{_FASTER}|(?i:to|at|play))?(?:成|为|到|至)?\s*\d+(?:\.\d+)?\s*(?:倍|[x×])"
+    rf"|(?:{_FASTER}|[快慢](?:一|1)?[点些])(?!了))"
+)
+_SOUND_RETIMED = re.compile(
+    rf"{_SOUND}{_GETS_A_SPEED}|(?i:\b(?:speed|slow)\b[^,;.!?]{{0,16}}\b(?:voice|sound|audio)\b)"
+)
+_WITH_PICTURE = re.compile(
+    rf"(?:画面|视频|镜头|整段)[^,;.!?]{{0,6}}{_SOUND}{_ITS_SPEED}|[连同]画面|画面(?:也|一起|同步)"
+)
+# Not "一只猫的画面", "灯光画面".
+_ONLY = (
+    r"(?:(?<![一二两三四五六七八九十几每这那半不\d])[只仅]|(?<![灯阳日月逆背侧闪曝])光(?=[把将让给改调动变第画])|单独)"
+)
+_PICTURE_RETIMED_ALONE = re.compile(
+    rf"{_ONLY}[^,;.!?换留删剪裁]{{0,20}}?(?:{_PICTURE}{_GETS_A_SPEED}|{_FASTER}[^,;.!?]{{0,10}}?{_PICTURE})"
+    rf"|{_PICTURE}\s*(?:单独|自己){_GETS_A_SPEED}"
+)
+_PICTURE_ONLY = re.compile(  # said beside the speed: "第一段改成1.5倍速，只变画面"
+    rf"(?:^|[,;.!?])\s*(?:但|就)?{_ONLY}(?:[是要让]|[改变动调]的?)?{_PICTURE}(?:[改变动]|就?[行好])?\s*(?:$|[,;.!?])"
+    r"|(?i:\b(?:only|just)\s+(?:the\s+)?(?:picture|visuals?|image)\b|\b(?:picture|visuals?|image)\s+only\b)"
+)
+_SOUND_NOT_RETIMED = re.compile(  # "声音保持原速", "人声别变速"; "声音不变" is frozen by the intent rules
+    rf"{_SOUND}(?:的?(?:速度|语速))?(?:还是|还|仍然?|依然|就|要)?(?:保持|维持|用|按)?"
+    r"(?:原速|原来的?(?:速度|语速|倍速)|正常(?:速度|语速|倍速))"
+    rf"|{_SOUND}的?(?:速度|语速)不变|{_SOUND}(?!不变)[不别][要用能]?(?:跟着|变速|加速|减速|加快|放慢)|[不别][要能]?影响{_SOUND}"
+)
+_PICTURE_SWAPPED_ALONE = re.compile(
+    rf"{_ONLY}[^,;.!?留删剪裁]{{0,20}}?(?:{_PICTURE}(?:给我|\s)*(?:替换|换|[往向][前后]|提前|推后|推迟|延后)|(?:替换|换)(?!成)[^,;.!?]{{0,14}}?{_PICTURE})"
+    r"|(?i:\b(?:replace|swap)\s+(?:only|just)\s+(?:the\s+)?(?:picture|visuals?|image)\b)"
+)
+_SOUND_NOT_SWAPPED = re.compile(  # "声音还用原来的", "换画面不换声音"
+    rf"{_SOUND}(?:还是|还|仍然?|依然|就|继续)?(?:保持|保留|维持|用|是)?(?:原来的|原样|原声)"
+    rf"|{_SOUND}[不别][要用能]?换|[不别][要用能]?换{_SOUND}"
+)
+_ANY_SPEED = re.compile(rf"\d\s*(?:倍|[x×])|{_FASTER}|(?i:\b(?:speed|slow|faster|slower)\b)")
+_WITH_SOUND = re.compile(
+    rf"{_SOUND}(?:也|都|跟着|跟随|随着|一起|同步|一并)(?!不|别|保持)|(?<!不)[连带含][同着上]?{_SOUND}"
+    rf"|{_SOUND}[^,;.!?]{{0,3}}{_PICTURE}|{_PICTURE}\s*(?:和|跟|与|及|、|以及|加)\s*{_SOUND}"
+)
+
+
+def _sound_alone_retimed(words, frozen, place):
+    """Ask when the words want only the sound of a segment faster or slower: a clip has one speed for both."""
+    if _SOUND_RETIMED.search(words) and not _WITH_PICTURE.search(words) and "video" not in frozen:
+        raise CompileError(
+            "PLAN_SOUND_SPEED_NOT_SEPARATE",
+            f"{place}的声音不能单独变速，画面会跟着一起变。要整段一起变速的话，请连位置和倍速一起说，"
+            "比如“第2段整段改成1.5倍速”。",
+        )
+
+
+def _sound_held(spec):
+    return bool({"voice", "sound"} & {*spec["frozen"], *spec["protected"]})
+
+
+def _sound_freed(spec):
+    """Whether these words held the sound and the user has since said that it may change ("声音可以动了")."""
+    return not _sound_held(spec) and _sound_held(rules.extract_freeze(rules.default_rules(), spec["normalized"]))
+
+
+def _picture_alone_retimed(spec, words, place):
+    """Ask when the words want only the picture of a segment that is heard faster or slower."""
+    beside = _PICTURE_ONLY.search(words) or _SOUND_NOT_RETIMED.search(words)
+    alone = _PICTURE_RETIMED_ALONE.search(words) or (beside and _ANY_SPEED.search(words))
+    if not alone or _WITH_SOUND.search(words) or _sound_freed(spec):
+        return
+    why = f"{place}的画面不能单独变速，自带的声音会跟着一起变。"
+    if {"voice", "sound"} & set(spec["frozen"]):
+        raise _contradiction(why + _may_change(spec, "voice", "sound"), _fixed_earlier(spec, "voice", "sound"))
+    raise CompileError(
+        "PLAN_PICTURE_SPEED_NOT_SEPARATE",
+        f"{why}要整段一起变速的话，请连位置和倍速一起说，比如“第2段整段改成1.5倍速”。",
+    )
+
+
+def _picture_alone_swapped(spec, words):
+    """Ask when the words want other footage under the sound a segment has: a clip has one source and place for both."""
+    beside = _PICTURE_ONLY.search(words) or _SOUND_NOT_SWAPPED.search(words)
+    alone = _PICTURE_SWAPPED_ALONE.search(words) or (beside and candidates.replaces_picture(words))
+    if alone and not _WITH_SOUND.search(words) and not _sound_held(spec) and not _sound_freed(spec):
+        raise CompileError(
+            "PLAN_PICTURE_SOURCE_NOT_SEPARATE",
+            "画面和自带的声音在同一个片段里，换素材或挪位置时会一起变，现在还不能只动画面、留下原声。"
+            "要整段一起改的话，请连位置和改法一起说，比如“第2段整段换成 b.mp4”。",
+        )
+
+
+def _only_picture_named(words):
+    """Whether the words say "画面" and nothing of the sound that comes with it: the plan then says so."""
+    return bool(re.search(_PICTURE, words)) and not _WITH_SOUND.search(words)
+
+
+def _is_heard(clip):
+    """Whether a clip's own sound may be heard: a render leaves out a muted one and one at -120 dB."""
+    return not clip.get("mute") and float(clip.get("gain_db", 0)) > -120
+
+
+def _patched_track(spec, document, position, clip, params):
+    """The audio track a one-step change is about, or ``None`` for the clip itself.
+
+    A clip carries its own recorded sound; music and voice-over are separate tracks with one gain each. Words
+    that name something this change cannot reach alone, or that they also say to leave alone, become a question.
+    """
+    named, but = params["segment"].get("track"), _all_except(spec)
+    if named == "captions" or (named == "music" and "speed" in params):
+        what = "字幕" if named == "captions" else "音乐"
+        raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"第 {position} 段的{what}不能单独这样改。要改的是这一段画面吗？")
+    if named in ("voice", "audio") and "speed" in params:
+        _sound_alone_retimed(spec["normalized"], spec["frozen"], f"第 {position} 段")
+    heard = _sounds_over(document, clip)
+    music = [t for t in heard if _role(t, document["audio_tracks"][t]) == "music"]
+    others = [t for t in heard if t not in music]
+    if named == "music":
+        if {"music", "sound"} & set(spec["frozen"]) or (but and not but & {"music", "sound"}):
+            question = "原话既要改音乐，又说音乐不动。到底要改哪一条声音？"
+            raise _contradiction(question, _fixed_earlier(spec, "music"))
+        if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
+            music = [t for t, row in document["audio_tracks"].items() if _role(t, row) == "music"]
+            if len(music) == 1 and params["segment"]["index"] in (1, -1):
+                return music[0]
+            named = f"作品里的音乐有：{'、'.join(music)}" if music else "作品里没有单独的音乐轨"
+            raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"{named}。要改哪一条声音？")
+        if not music:
+            why = f"只另有音轨：{'、'.join(others)}" if others else "音乐和原声混在一起"
+            question = f"第 {position} 段没有单独的音乐轨（{why}）。要改哪一条声音，还是整段声音一起改？"
+            raise CompileError("PLAN_MUSIC_NOT_SEPARATE", question)
+        if len(music) > 1:
+            raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"第 {position} 段有几条音乐：{'、'.join(music)}。要改哪一条？")
+        if not heard[music[0]]:
+            question = f"这条音乐不只在第 {position} 段响，单独改这一段做不到。要整条音乐一起改吗？"
+            raise CompileError("PLAN_MUSIC_REACHES_FURTHER", question)
+        return music[0]
+    if named == "voice" and others and "原声" not in spec["normalized"]:
+        question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(others)}。要改原声还是音轨？"
+        raise CompileError("PLAN_VOICE_AMBIGUOUS", question)
+    kept = _kept_in_clips(spec, document)
+    if "sound" in kept and "speed" in params and _is_heard(clip):
+        question = f"原话说声音不动，可变速会连第 {position} 段自带的声音一起变。" + _may_change(spec, "voice", "sound")
+        raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
+    if "speed" in params and _is_heard(clip):
+        _picture_alone_retimed(spec, spec["normalized"], f"第 {position} 段")
+    if "sound" in kept and "speed" not in params:
+        question = f"原话说声音不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
+        raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
+    if "picture" in kept and "speed" in params:
+        question = f"原话说画面不动，可变速会改动第 {position} 段画面。" + _may_change(spec, "video")
+        raise _contradiction(question, _fixed_earlier(spec, "video"))
+    return None
+
+
+def _placed(document):
+    """``({clip id: start}, {(kind, id): (start, end)}, end of the piece)``: seconds, on whole frames like a render."""
+    fps, starts, at = Fraction(str(document["plan"]["fps"])), {None: Fraction(0)}, 0
+    for c in document["plan"]["clips"]:
+        starts[c["id"]] = at / fps
+        length = Fraction(str(c["end"])) - Fraction(str(c["start"]))
+        at += round(length * fps / Fraction(str(c.get("speed", "1"))))
+    laid = {}
+    for t, row in document["captions"].items():
+        a = starts[row["clip_id"]]
+        laid["字幕", t] = (a + Fraction(str(row["start"])), a + Fraction(str(row["end"])))
+    for t, row in document["audio_tracks"].items():
+        a = starts[row["anchor_clip_id"]] + Fraction(str(row["offset"]))
+        laid["音轨", t] = (a, a + Fraction(str(row["end"])) - Fraction(str(row["start"])))
+    for t, row in document.get("visual_layers", {}).items():
+        a = starts[row["anchor_clip_id"]] + row["offset_frames"] / fps
+        laid["叠加画面", t] = (a, a + row["duration_frames"] / fps)
+    return {k: v for k, v in starts.items() if k is not None}, laid, at / fps
+
+
+def _retimed(document, position, clip, speed):
+    """The note on what keeps its own time while the picture and speech under it change, or ``None``.
+
+    A caption, a track or a badge keeps its seconds when a clip gets another speed, and the clips after it move.
+    One that would then run past the end, or two captions that would meet, cannot be rendered; cutting them is
+    not what the words ask for, so that is a question.
+    """
+    after = dict(document, plan=dict(document["plan"]))
+    after["plan"]["clips"] = [dict(c, speed=speed) if c["id"] == clip["id"] else c for c in document["plan"]["clips"]]
+    (was, laid, _), (now, placed, end) = _placed(document), _placed(after)
+    cues = sorted((span, t) for (kind, t), span in placed.items() if kind == "字幕")
+    met = [f"字幕 {t} 和 {u}" for ((_, stop), t), ((start, _), u) in zip(cues, cues[1:], strict=False) if stop > start]
+    over = [f"{kind} {t}" for (kind, t), (_, stop) in placed.items() if stop > end + Fraction(1, 10**8)]
+    if met or over:
+        trouble = [f"{'、'.join(rows)} {what}" for rows, what in ((met, "会叠在一起"), (over, "会超出片尾")) if rows]
+        question = (
+            f"第 {position} 段变速后会变短，{'，'.join(trouble)}，现在还不能连它们一起调整。"
+            "要先改好它们的时间，还是换一种改法？"
+        )
+        raise CompileError("PLAN_RUNS_PAST_THE_END", question)
+    ends = dict(zip(now, [*list(now.values())[1:], end], strict=True))
+    loose = [
+        f"{kind} {t}"
+        for (kind, t), (start, stop) in placed.items()
+        if any(
+            start < ends[c] and stop > now[c] and (c == clip["id"] or start - now[c] != laid[kind, t][0] - was[c])
+            for c in now
+        )
+    ]
+    if not loose:
+        return None
+    why = "时间没有跟着变速调整，和画面、说话的对应位置可能会错开；要对齐的话需要单独改"
+    return {"field": "timing", "value": "、".join(loose), "why": why}
+
+
+def _fast_patch(b, spec, intent, work, frozen, thresholds):
+    document, store = work["state"]["document"], work["store"]
+    params = intent["params"]
+    position, clip = _segment_clip(document, params.get("segment"))
+    track = _patched_track(spec, document, position, clip, params)
+    target = clip if track is None else document["audio_tracks"][track]
+    # A conversation gives the total against its base version; what the Work already holds of it is taken off.
+    applied = (spec.get("session") or {}).get("applied", {}).get("gain_db", 0)
+    change = {}
+    if "gain_to_db" in params:
+        change["gain_db"] = float(params["gain_to_db"])
+    elif "gain_db" in params:
+        change["gain_db"] = round(float(target.get("gain_db", 0)) + float(params["gain_db"]) - float(applied), 6)
+    if "speed" in params:
+        change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
+    if not change:
+        raise CompileError("PLAN_PARAMS_UNSUPPORTED: " + ",".join(sorted(params)))
+    for param, (low, high), asked in (
+        ("speed", b.bridge.judgments.SPEED_RANGE, "速度只能在 {:g} 到 {:g} 倍之间，这次要的是 {:g} 倍速。"),
+        ("gain_db", b.bridge.judgments.GAIN_RANGE, "音量增益只能在 {:g} 到 {:g} dB 之间，这次会到 {:g} dB。"),
+    ):
+        if param in change and not low <= Fraction(str(change[param])) <= high:
+            values = (float(low), float(high), float(Fraction(str(change[param]))))
+            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", asked.format(*values) + "要改成多少？请连位置一起说。")
+    if "speed" in change and document.get("evidence_protection"):
+        question = "这个作品的画面和解说依据是逐条绑定的，变速后要重新核对依据，现在还不能自动做。要改成别的调整吗？"
+        raise CompileError("PLAN_EVIDENCE_REVIEW_REQUIRED", question)
+    timing = _retimed(document, position, clip, change["speed"]) if "speed" in change else None
+    rt = b.bridge.rt
+    writes = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
+    writes["clip_ids" if track is None else "audio_ids"] = [clip["id"] if track is None else track]
+    _check_reach(spec, document, frozen, writes)
+    before, after = _audio_backends(b, document, {clip["id"]: change["speed"]} if "speed" in change else None)
+    _work_head(b, work, document, [], before)
+    propose = {"document": _in("read_work.document", "work-document")}
+    if track is None:
+        b.add(
+            "patch",
+            "timeline-patch",
+            "mechanical",
+            writes=writes,
+            intent=intent["id"],
+            params={
+                "expected_revision": rt.fingerprint(document["plan"]),
+                "allowed_clip_ids": [clip["id"]],
+                "changes": [{"clip_id": clip["id"], "set": change}],
+            },
+            inputs={"plan": _in("read_work.plan", "execution-plan")},
+            outputs={"plan": _out("artifact-json:execution-plan.json", "execution-plan")},
+        )
+        propose["plan"] = _in("patch.plan", "execution-plan")
+    b.add(
+        "propose",
+        "edit-propose",
+        "mechanical",
+        writes=writes,
+        **({"intent": intent["id"]} if track else {}),
+        params={"freeze": None} | ({"edits": [{"audio_id": track, "set": change}]} if track else {}),
+        inputs=propose,
+        outputs={"candidate": _out("result.candidate", "work-document"), "scope": _out("result.scope", "json")},
+    )
+    changed = ["patch"] if track is None else []
+    _work_tail(b, store, spec, writes, frozen, thresholds, changed, intent["id"], audio_backend=after)
+    if "gain_db" not in change:
+        words, notes = spec["normalized"], [timing] if timing else []
+        if _is_heard(clip) and _only_picture_named(words):
+            why = "一个片段只有一个速度：画面变速时，这一段自带的声音也一起变"
+            notes.append({"field": "sound_speed", "value": change["speed"], "why": why})
+        return notes
+    relative, level = "“降/提高 N dB”按当前增益的相对变化计算", "原话给的是目标值，直接设成这个增益"
+    if applied:
+        relative += f"；共 {float(params['gain_db']):+g} dB，其中 {float(applied):+g} dB 前面已经写入"
+    notes = [{"field": "gain_db", "value": change["gain_db"], "why": level if "gain_to_db" in params else relative}]
+    if track:
+        notes.append({"field": "audio_track", "value": track, "why": "这一段里单独的音乐轨；片段自带的声音不变"})
+    return notes + ([timing] if timing else [])
+
+
+_TEXT_UNQUOTED = re.compile(rf"(?:{candidates.TEXT_VERB.pattern})(?!\s*:?\s*[\"「『']).*")
+
+
+def _within_a_revision(spec, materials, heard=True):
+    """Ask when the words want what no edit of a segment gives, before anything is judged or written.
+
+    ``heard``: whether any clip of the Work has a sound of its own to hear.
+    """
+    words = spec["normalized"]
+    for m in materials:  # "换成淡入淡出.mp4" names a file
+        stem = nz.normalize(Path(m["name"]).stem)
+        words = re.sub(f"{re.escape(stem)}|{re.escape(nz.without_digits(stem))}", " ", words, flags=re.I)
+    if candidates.CAPTION.search(words):
+        words = _TEXT_UNQUOTED.sub("", words)  # what a caption is to say asks for nothing; quoted, it is blank here
+    _sound_alone_retimed(words, spec["frozen"], "这一段")
+    if heard:
+        _picture_alone_retimed(spec, words, "这一段")
+        _picture_alone_swapped(spec, words)
+    found = rules.effect_asked(words)
+    if found:
+        raise CompileError(
+            "PLAN_EFFECT_UNSUPPORTED",
+            f"改一段画面现在只能换素材、改长短、调音量、变速和改字幕文字，还不能“{found}”。"
+            "先不做这一项的话，请把其余的改动再说一遍。",
+        )
+
+
+def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):
+    document, store = work["state"]["document"], work["store"]
+    heard = any(_is_heard(c) for c in document["plan"]["clips"])
+    _within_a_revision(spec, materials, heard)
+    media = {}
+    for m in _media(materials):
+        if media.setdefault(m["name"], m["ref"])["sha256"] != m["ref"]["sha256"]:
+            raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有两个不同的素材都叫“{m['name']}”，请改名后再给我。")
+    missing = candidates.replacement_not_among(spec["query"], [m["name"] for m in materials])
+    if missing:
+        _not_supplied(missing, _media(materials))
+    kept = _kept_in_clips(spec, document)
+    if kept and candidates.replaces_picture(spec["query"]):
+        question = (
+            "原话说画面不动，又要换画面。到底要改什么？"
+            if "picture" in kept
+            else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。"
+            + _may_change(spec, "voice", "sound")
+        )
+        names = _fixed_earlier(spec, "video") if "picture" in kept else []
+        names += _fixed_earlier(spec, "voice", "sound") if {"sound", "recording"} & set(kept) else []
+        raise _contradiction(question, names)
+    named = candidates.read_targets(
+        spec["query"], b.bridge.judgments.options({"op": "locate"}, {"document": document})
+    )["ids"]
+    _check_reach(spec, document, frozen, named or {})
+    before, after = _audio_backends(b, document)
+    _work_head(b, work, document, [m for m in materials if m["name"] in media], before)
+    b.add(
+        "locate",
+        "locate",
+        "judgment",
+        intent=intent["id"],
+        params={"question": "原话要改的是哪一段、哪句字幕或哪条音轨？只选被点名的目标。", "request": spec["query"]},
+        inputs={"document": _in("read_work.document", "work-document")},
+        outputs={
+            "writes": _out("result", "json"),
+            "clip_ids": _out("result.clip_ids", "json"),
+            "caption_ids": _out("result.caption_ids", "json"),
+            "audio_ids": _out("result.audio_ids", "json"),
+        },
+    )
+    b.add(
+        "choose",
+        "choose",
+        "judgment",
+        intent=intent["id"],
+        params={
+            "question": "对选中的目标做什么具体改动？只用列出的素材，片段长度保持不变。",
+            "request": spec["query"],
+            "materials": media,
+            "material_seconds": {m["name"]: m["probe"].get("duration") for m in _media(materials)},
+            "policy": "same-length",
+        },
+        inputs={
+            "targets": _in("locate.writes", "json"),
+            "document": _in("read_work.document", "work-document"),
+        },
+        outputs={"edits": _out("result", "choice")},
+    )
+    writes = {
+        "clip_ids": {"ref": "locate.clip_ids"},
+        "caption_ids": {"ref": "locate.caption_ids"},
+        "audio_ids": {"ref": "locate.audio_ids"},
+        "tracks": [],
+    }
+    b.add(
+        "propose",
+        "edit-propose",
+        "mechanical",
+        writes=writes,
+        params={"freeze": "others", "policy": "same-length", "materials": media, **({"keep": kept} if kept else {})},
+        inputs={"document": _in("read_work.document", "work-document"), "edits": _in("choose.edits", "choice")},
+        outputs={"candidate": _out("result.candidate", "work-document"), "scope": _out("result.scope", "json")},
+    )
+    _work_tail(
+        b,
+        store,
+        spec,
+        writes,
+        frozen,
+        thresholds,
+        ["locate", "choose"],
+        intent["id"],
+        audio_backend=after,
+        content=content,
+        candidate=candidate,
+    )
+    notes = [{"field": "freeze", "value": "others", "why": "局部修订默认只改点名的目标，其他片段的位置和时长保持不变"}]
+    if heard and candidates.replaces_picture(spec["query"]) and _only_picture_named(spec["normalized"]):
+        why = "一个片段的画面和声音来自同一个素材：换素材时，这一段自带的声音也一起换"
+        notes.append({"field": "sound_source", "value": "new material", "why": why})
+    return notes
+
+
+# ---------------------------------------------------------------- new Works from material (batch 6)
+
+SPEECH_EDIT = "raven-speech-edit"
+HIGHLIGHTS = "raven-event-highlights"
+CAPTION_WORDS = re.compile(r"字幕|caption|subtitle", re.I)
+CLEANUP_WORDS = re.compile(r"精剪|口误|语气词|停顿|说了几遍|重复")
+TOP_TITLE = re.compile(r"(顶部|上方|顶上|上面|顶端).{0,4}标题|标题.{0,4}(顶部|上方|顶上|上面)")
+# Stated policies; each lands in the plan's assumptions. They pick nothing: the judgment node does.
+SPEECH_POLICY = {"phrase_gap": 0.18, "fillers": ["嗯", "啊", "呃", "那个", "就是"], "pad": 0.12, "margin": 0.08}
+HIGHLIGHT_POLICY = {"flash_luma": 180, "loud_dbfs": -26, "merge_seconds": 1.0, "lead_seconds": 1.0}
+HIGHLIGHT_SCAN = {
+    "video": {"width": 32, "height": 18, "delta_threshold": 40},
+    "audio": {"sample_rate": 16000, "window_samples": 1600, "rms_threshold_db": -26},
+}
+SCAN_ROWS = (200_000, 500_000)  # the row limit of an ordinary scan, and the most that one scan is planned for
+CAPTION_POLICY = {"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_seconds": 0.25, "gap_seconds": 0.04}
+TITLE_BAND = 0.22
+FONT_SIZES, OUTLINES = (8, 300), (0, 20)  # what a work accepts
+
+
+def _caption_look(spec, materials, width, height):
+    """``(style, characters in a line, notes)`` of the captions: as the words say, or by policy."""
+    asked = beyond.caption_style(spec, [m["name"] for m in materials])
+    size, chars, line = asked.get("font_size"), CAPTION_POLICY["max_chars"], width * 9 / 10
+    if size is None:
+        size = _caption_size(width, height)
+    else:
+        largest = min(FONT_SIZES[1], height, math.floor(line / 4))
+        if not FONT_SIZES[0] <= size <= largest:
+            question = f"字号 {size} 在 {width}×{height} 的画面里用不了，可以用 {FONT_SIZES[0]} 到 {largest}。请换一个大小，把整句再说一遍。"
+            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+        chars = min(chars, math.floor(line / size))
+    style, notes = {"font_size": size, "color_rgb": asked.get("color_rgb", "FFFFFF")}, []
+    if "color_rgb" in asked:
+        notes.append({"field": "caption_color", "value": asked["color_rgb"], "why": "原话说的颜色，按这个色值"})
+    if "outline_px" in asked:
+        style["outline_px"] = asked["outline_px"]
+        if style["outline_px"] is None:
+            style["outline_px"] = min(max(round(size / 18), 1), OUTLINES[1])
+            notes.append(
+                {"field": "caption_outline", "value": style["outline_px"], "why": "原话没说描边多宽，按字号估计"}
+            )
+        if style["outline_px"] > OUTLINES[1]:
+            question = f"描边 {style['outline_px']} 像素太宽，可以用 {OUTLINES[0]} 到 {OUTLINES[1]}。请换一个宽度，把整句再说一遍。"
+            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+    return style, chars, notes
+
+
+def _caption_size(width, height):
+    """A tenth of the height, or less where the longest line would not fit across: an upright picture is narrow."""
+    line = width * 9 / 10 / CAPTION_POLICY["max_chars"]
+    return min(max(round(min(height / 10, line)), FONT_SIZES[0]), FONT_SIZES[1])
+
+
+def _picture_of(material):
+    """``(frame rate, width, height)`` of the picture as it is shown."""
+    video = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
+    for value in (video.get("avg_frame_rate"), video.get("r_frame_rate")):
+        rate = Fraction(value) if value and not value.endswith("/0") else Fraction(0)
+        if rate:
+            break
+    width, height = material_brief.display_size(video)
+    if rate < 1 or min(width, height) < 2:
+        raise CompileError(
+            "PLAN_MATERIAL_UNREADABLE",
+            f"{material['name']} 的画面是 {width}×{height}、每秒 {float(rate):g} 帧，剪不了。能换一个文件吗？",
+        )
+    return rate, width, height
+
+
+def _output_of(material):
+    """The canvas of a new Work: the material's own, or the nearest one that can be rendered."""
+    rate, w, h = _picture_of(material)
+    rate /= math.ceil(rate / 120)
+    shrink = min(Fraction(1), Fraction(8192, max(w, h)))
+    width, height = (max(2, math.floor(side * shrink / 2) * 2) for side in (w, h))
+    fps = str(rate.numerator) if rate.denominator == 1 else f"{rate.numerator}/{rate.denominator}"
+    # cropping the odd line shows nothing; a bar one line wide does
+    return {"fps": fps, "width": width, "height": height, "fit": "contain" if width * h == height * w else "cover"}
+
+
+def _output_notes(material, output):
+    """What of the material's picture the output does not keep."""
+    (rate, w, h), notes = _picture_of(material), []
+    if (w, h) != (output["width"], output["height"]):
+        why = f"素材是 {w}×{h}；成片的宽高要是偶数，最大 8192"
+        notes.append({"field": "output_size", "value": f"{output['width']}x{output['height']}", "why": why})
+    if rate != Fraction(output["fps"]):
+        why = f"素材每秒 {float(rate):g} 帧；成片每秒最多 120 帧"
+        notes.append({"field": "output_fps", "value": output["fps"], "why": why})
+    return notes
+
+
+def _source_id(material):
+    return re.sub(r"[^A-Za-z0-9]+", "-", Path(material["name"]).stem).strip("-").lower() or "source"
+
+
+def _one_file(spec, materials, test, code, question):
+    found = [m for m in materials if test(m["name"].lower())]
+    if not found:
+        raise CompileError(code, question)
+    names, missing = named_files.read(spec["query"], [m["name"] for m in found])
+    missing = [name for name in missing if test(name.lower())]
+    if missing and not names:
+        _not_supplied(missing, found)
+    return _the_only([m for m in found if m["name"] in names] or found, "用哪一个文件")
+
+
+def _transcript_nodes(b, transcript, video):
+    b.add(
+        "read_transcript",
+        "json-read",
+        "mechanical",
+        params={"file": transcript["ref"], "about": video["ref"]},
+        outputs={"transcript": _out("result.data", "json")},
+    )
+    b.add(
+        "transcript",
+        "transcript-import",
+        "mechanical",
+        inputs={"transcript": _in("read_transcript.transcript", "json")},
+        outputs={"revision": _out("result.revision", "text"), "duration": _out("result.duration", "number")},
+    )
+
+
+def _new_work_tail(b, store, template, intent_id, thresholds, content, content_inputs):
+    """assemble -> init a new Work -> render -> read back -> A2, A3, A5, A4 (the Work exists only in this run)."""
+    writes = {
+        "clip_ids": {"ref": "assemble.clip_ids"},
+        "caption_ids": {"ref": "assemble.caption_ids"},
+        "audio_ids": {"ref": "assemble.audio_ids"},
+        "tracks": [],
+    }
+    b.add(
+        "init",
+        "work-version",
+        "commit",
+        writes=writes,
+        intent=intent_id,
+        params={"action": "init", "store": store, "work_id": template, "message": "agent edit", "author": "agent"},
+        inputs={"document": _in("assemble.document", "work-document")},
+        outputs={"state": _out("result", "work-state"), "version": _out("result.version", "work-version")},
+    )
+    b.add(
+        "readback",
+        "work-version",
+        "mechanical",
+        params={"action": "read", "store": store},
+        after=["init"],
+        outputs={"state": _out("result", "work-state"), "document": _out("result.document", "work-document")},
+    )
+    b.add(
+        "render_head",
+        "work-render",
+        "mechanical",
+        role="deliverable",
+        params={"store": store},
+        intent=intent_id,
+        inputs={"expected_version": _in("init.version", "work-version")},
+        outputs={"video": _out("result.video", "media-ref"), "render": _out("result", "json")},
+    )
+    head = {"video": _in("render_head.video", "media-ref"), "document": _in("readback.document", "work-document")}
+    b.gate("gate_tech", "A2", [{"kind": "work-render"}], inputs=head, covers=["render_head"], thresholds=thresholds)
+    b.gate(
+        "gate_constraints",
+        "A3",
+        [{"kind": "sources-unchanged"}],
+        inputs={"snapshot": _in("snapshot.snapshot", "json")},
+        covers=["init", "render_head"],
+        after=["render_head"],
+    )
+    b.gate(
+        "gate_content",
+        "A5",
+        content,
+        thresholds=thresholds,
+        covers=["init", "render_head"],
+        inputs={**head, **content_inputs},
+    )
+    b.gate(
+        "gate_readback",
+        "A4",
+        [{"kind": "commit-readback"}, {"kind": "render-readback"}],
+        inputs={
+            "state": _in("readback.state", "work-state"),
+            "committed_version": _in("init.version", "work-version"),
+            "candidate_document": _in("assemble.document", "work-document"),
+            "render": _in("render_head.render", "json"),
+            "video": _in("render_head.video", "media-ref"),
+        },
+        covers=["init", "render_head"],
+    )
+
+
+def _within_speech_rule(spec, intent):
+    """Ask when the words want more than the cleanup rule does; name only what it would really cut for them.
+
+    Pauses between two sentences are always closed, and either all fillers (or earlier takes) go or none.
+    """
+    wanted = candidates.sentences_chosen(spec["query"])
+    seconds = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
+    wishes = candidates.cleanup_wishes(spec["query"])
+    names = {"filler": "语气词", "retake": "重说的前几遍"}
+    partly = [name for kind, name in names.items() if wishes.get(kind) == "some"]
+    if wanted:
+        beyond = f"按“{wanted}”挑句子"
+    elif seconds:
+        beyond = f"保证剪到 {seconds:g} 秒"
+    elif wishes.get("pause", "drop") != "drop":
+        beyond = "保留停顿"
+    elif partly:
+        beyond = "只留一部分" + "和".join(partly)
+    else:
+        return
+    cuts = "、".join(["停顿", *(name for kind, name in names.items() if wishes.get(kind) != "keep")])
+    raise CompileError("PLAN_SPEECH_RULE_ONLY", f"口播精剪现在能去掉的是{cuts}，还不能{beyond}。先只做前面说的这些吗？")
+
+
+def _speech_cleanup(b, spec, intent, materials, store, thresholds):
+    # A5 holds the result to the rule below: every sentence that is no filler and no earlier take stays.
+    _within_speech_rule(spec, intent)
+    video = _one_material(spec, materials)
+    transcript = _one_file(
+        spec,
+        materials,
+        lambda n: n.endswith(".json"),
+        "PLAN_TRANSCRIPT_REQUIRED",
+        "请提供逐字稿（带每个词时间的 JSON）。",
+    )
+    output = _output_of(video)
+    b.add(
+        "snapshot",
+        "source-snapshot",
+        "mechanical",
+        params={"sources": [video["ref"], transcript["ref"]]},
+        outputs={"snapshot": _out("result", "json")},
+    )
+    _transcript_nodes(b, transcript, video)
+    b.add(
+        "phrases",
+        "speech-options",
+        "mechanical",
+        params={"phrase_gap": SPEECH_POLICY["phrase_gap"], "fillers": SPEECH_POLICY["fillers"], "source_id": "speech"},
+        inputs={"transcript": _in("read_transcript.transcript", "json")},
+        outputs={
+            "options": _out("result.options", "json"),
+            "must_keep": _out("result.must_keep", "json"),
+            "expected_text": _out("result.expected_text", "text"),
+            "transcripts": _out("result.transcripts", "json"),
+        },
+    )
+    b.add(
+        "takes",
+        "select",
+        "judgment",
+        intent=intent["id"],
+        params={
+            "question": "按原话保留哪些句子？每句标了是否只有语气词、是否是下一句的前一次说法。",
+            "request": spec["query"],
+            "min": 1,
+        },
+        inputs={"options": _in("phrases.options", "json")},
+        outputs={"chosen": _out("result.chosen", "json")},
+    )
+    b.add(
+        "cut",
+        "speech-cut",
+        "mechanical",
+        params={
+            "fps": output["fps"],
+            "pad": SPEECH_POLICY["pad"],
+            "margin": SPEECH_POLICY["margin"],
+            "evidence": transcript["ref"],
+        },
+        inputs={
+            "transcript": _in("read_transcript.transcript", "json"),
+            "duration": _in("transcript.duration", "number"),
+            "chosen": _in("takes.chosen", "json"),
+        },
+        outputs={
+            "segments": _out("result.segments", "json"),
+            "protected_word_ids": _out("result.protected_word_ids", "json"),
+        },
+    )
+    b.add(
+        "compile",
+        "speech-plan-compile",
+        "mechanical",
+        intent=intent["id"],
+        params={"output": output, "allow_reorder": False},
+        inputs={
+            "transcript": _in("read_transcript.transcript", "json"),
+            "expected_revision": _in("transcript.revision", "text"),
+            "segments": _in("cut.segments", "json"),
+            "protected_word_ids": _in("cut.protected_word_ids", "json"),
+        },
+        outputs={
+            "plan": _out("artifact-json:execution-plan.json", "execution-plan"),
+            "decisions": _out("artifact-json:speech-decisions.json", "json"),
+        },
+    )
+    b.add(
+        "assemble",
+        "document-assemble",
+        "mechanical",
+        inputs={"plan": _in("compile.plan", "execution-plan")},
+        outputs=_assembled(),
+    )
+    _new_work_tail(
+        b,
+        store,
+        "speech-cleanup",
+        intent["id"],
+        thresholds,
+        [{"kind": "speech-cuts"}, {"kind": "picture-defects"}, {"kind": "sound-defects"}],
+        {
+            "transcripts": _in("phrases.transcripts", "json"),
+            "must_keep": _in("phrases.must_keep", "json"),
+            "expected_text": _in("phrases.expected_text", "text"),
+        },
+    )
+    return _output_notes(video, output) + [
+        {"field": "phrases", "value": SPEECH_POLICY["phrase_gap"], "why": "停顿不短于这个秒数就当作两句之间"},
+        {"field": "fillers", "value": SPEECH_POLICY["fillers"], "why": "按常见语气词表标出只有语气词的句子"},
+        {
+            "field": "takes",
+            "value": "开头相同的相邻句视为同一句的多次说法，规则保留最后一次；A5 按这条规则核对必须保留的句子",
+            "why": "原话：同一句说了几遍的只留最后一次完整的",
+        },
+    ]
+
+
+def _assembled():
+    return {
+        "document": _out("result.document", "work-document"),
+        "clip_ids": _out("result.clip_ids", "json"),
+        "caption_ids": _out("result.caption_ids", "json"),
+        "audio_ids": _out("result.audio_ids", "json"),
+    }
+
+
+def _scan_rows(material, rate):
+    """The row limit for scanning a whole recording: its frames or sound windows, whichever are more, and a tenth."""
+    duration, audio = float(material["probe"]["duration"]), HIGHLIGHT_SCAN["audio"]
+    per_second = max(rate, Fraction(audio["sample_rate"], audio["window_samples"]))
+    usual, most = SCAN_ROWS
+    if duration * per_second > most:
+        whole, piece = f"{duration / 3600:.1f}", math.floor(most / per_second / 360) / 10
+        raise CompileError(
+            "PLAN_MATERIAL_TOO_LONG",
+            f"{material['name']} 有 {whole} 小时，一次最多能找 {piece:g} 小时里的高光时刻。"
+            "请先截成几段，要先剪哪一段？",
+        )
+    return max(usual, math.ceil(duration * per_second * 1.1))
+
+
+_A_HIGHLIGHT = re.compile(r"\s*(?:左右|以内|长)?的?\s*(?:高光|集锦|精彩|highlight)")  # "一条12秒的高光"
+
+
+def _highlights(b, spec, intent, materials, store, thresholds):
+    video = _one_material(spec, materials)
+    # a scenario settled after compiling (an answer, a model) comes without the parameters of the words
+    target = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
+    if not target:
+        words = spec["normalized"]
+        rows = [(seconds, end) for seconds, (_, end) in nz.parse_durations(words) if seconds > 0]
+        named = {seconds for seconds, end in rows if _A_HIGHLIGHT.match(words, end)} or {row[0] for row in rows}
+        if len(named) != 1:  # none, or the length of the material as well
+            raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
+        target = named.pop()
+    target = float(target)
+    duration = float(video["probe"]["duration"])
+    if target > duration:
+        raise CompileError("PLAN_DURATION_TOO_LONG", f"素材只有 {duration:.1f} 秒，高光要剪多长？")
+    output, wish = _output_of(video), candidates.read_moments(spec["query"])
+    if wish["unclear"]:
+        asked = f"“{wish['unclear']}”没有看明白：欢呼和闪光的地方，哪些要放进高光，哪些不要？"
+        raise CompileError("PLAN_MOMENTS_UNCLEAR", asked)
+    rows = _scan_rows(video, _picture_of(video)[0])
+    b.add(
+        "snapshot",
+        "source-snapshot",
+        "mechanical",
+        params={"sources": [video["ref"]]},
+        outputs={"snapshot": _out("result", "json")},
+    )
+    b.add(
+        "scan",
+        "media-signal-scan",
+        "mechanical",
+        params={"source": video["ref"], "start": 0, "end": duration, "max_rows": rows, **HIGHLIGHT_SCAN},
+        outputs={"scan": _out("result", "json")},
+    )
+    b.add(
+        "moments",
+        "highlight-options",
+        "mechanical",
+        params={
+            **{k: HIGHLIGHT_POLICY[k] for k in ("flash_luma", "loud_dbfs", "merge_seconds")},
+            **({k: wish[k] for k in ("wanted", "unwanted") if wish[k]} if wish["named"] else {}),
+            **({"every": wish["every"]} if wish["every"] else {}),
+        },
+        inputs={"scan": _in("scan.scan", "json")},
+        outputs={name: _out("result." + name, "json") for name in ("options", "peaks", "required")},
+    )
+    b.add(
+        "pick",
+        "select",
+        "judgment",
+        intent=intent["id"],
+        params={
+            "question": "哪些时刻进高光？每个时刻标了有没有闪白、有没有响度峰。",
+            "request": spec["query"],
+            "min": 1,
+        },
+        inputs={"options": _in("moments.options", "json")},
+        outputs={"chosen": _out("result.chosen", "json")},
+    )
+    b.add(
+        "cut",
+        "highlight-cut",
+        "mechanical",
+        intent=intent["id"],
+        params={
+            "target_seconds": target,
+            "lead_seconds": HIGHLIGHT_POLICY["lead_seconds"],
+            "duration": duration,
+            "output": output,
+            "source": video["ref"],
+            "source_id": _source_id(video),
+        },
+        inputs={
+            "chosen": _in("pick.chosen", "json"),
+            "peaks": _in("moments.peaks", "json"),
+            "required": _in("moments.required", "json"),
+        },
+        outputs={
+            "plan": _out("result.plan", "execution-plan"),
+            "segments": _out("result.segments", "json"),
+            "peaks": _out("result.peaks", "json"),
+        },
+    )
+    b.add(
+        "assemble",
+        "document-assemble",
+        "mechanical",
+        inputs={"plan": _in("cut.plan", "execution-plan")},
+        outputs=_assembled(),
+    )
+    _new_work_tail(
+        b,
+        store,
+        "highlights",
+        intent["id"],
+        thresholds,
+        [
+            {"kind": "highlight-coverage", "target_seconds": target},
+            {"kind": "picture-defects"},
+            {"kind": "sound-defects"},
+        ],
+        {"segments": _in("cut.segments", "json"), "peaks": _in("cut.peaks", "json")},
+    )
+    return _output_notes(video, output) + [
+        {
+            "field": "moments",
+            "value": {"white_luma": HIGHLIGHT_POLICY["flash_luma"], "loud_dbfs": HIGHLIGHT_POLICY["loud_dbfs"]},
+            "why": "候选时刻按测得的闪白与响度峰值列出，不判断精彩程度",
+        },
+        {
+            "field": "window",
+            "value": "时刻前 1 秒起（每段不到 2 秒时，时刻放在正中），每段等长，总长按原话；挨得太近的时刻接成一段",
+            "why": "原话只给了总时长",
+        },
+    ]
+
+
+def _captions(b, spec, intent, materials, store, thresholds):
+    video = _one_material(spec, materials)
+    transcript = _one_file(
+        spec,
+        materials,
+        lambda n: n.endswith(".json"),
+        "PLAN_TRANSCRIPT_REQUIRED",
+        "请提供逐字稿（带每个词时间的 JSON）。",
+    )
+    font = _one_file(
+        spec,
+        materials,
+        lambda n: n.endswith(named_files.FONT_SUFFIXES),
+        "PLAN_FONT_REQUIRED",
+        "字幕用哪个字体？请附上字体文件。",
+    )
+    output = _output_of(video)
+    w, h = output["width"], output["height"]
+    look, chars, look_notes = _caption_look(spec, materials, w, h)
+    policy = {**CAPTION_POLICY, "max_chars": chars}
+    band = round(h * TITLE_BAND)
+    placements = [
+        {"id": "bottom", "position": "画面底部", "margin_v": round(h * 0.09)},
+        {"id": "top", "position": "画面顶部", "margin_v": h - band},
+    ]
+    b.add(
+        "snapshot",
+        "source-snapshot",
+        "mechanical",
+        params={"sources": [video["ref"], transcript["ref"], font["ref"]]},
+        outputs={"snapshot": _out("result", "json")},
+    )
+    _transcript_nodes(b, transcript, video)
+    b.add(
+        "cues",
+        "caption-options",
+        "mechanical",
+        intent=intent["id"],
+        params={
+            **policy,
+            "output": output,
+            "font": font["ref"],
+            **look,
+            "source_id": _source_id(video),
+            "placements": placements,
+        },
+        inputs={
+            "transcript": _in("read_transcript.transcript", "json"),
+            "duration": _in("transcript.duration", "number"),
+        },
+        outputs={
+            "captions": _out("result.captions", "json"),
+            "plan": _out("result.plan", "execution-plan"),
+            "caption_style": _out("result.caption_style", "json"),
+            "placements": _out("result.placements", "json"),
+        },
+    )
+    b.add(
+        "placement",
+        "select",
+        "judgment",
+        intent=intent["id"],
+        params={"question": "字幕放在哪里？", "request": spec["query"], "min": 1, "max": 1},
+        inputs={"options": _in("cues.placements", "json")},
+        outputs={"chosen": _out("result.chosen", "json")},
+    )
+    b.add(
+        "assemble",
+        "document-assemble",
+        "mechanical",
+        inputs={
+            "plan": _in("cues.plan", "execution-plan"),
+            "captions": _in("cues.captions", "json"),
+            "caption_style": _in("cues.caption_style", "json"),
+            "placement": _in("placement.chosen", "json"),
+        },
+        outputs=_assembled(),
+    )
+    protected = []
+    assumptions = [
+        {
+            "field": "cues",
+            "value": {k: policy[k] for k in ("phrase_gap", "max_chars", "max_cps")},
+            "why": "一屏一句：按停顿分句，过长再按词拆",
+        }
+    ]
+    assumptions += look_notes
+    if TOP_TITLE.search(spec["query"]):
+        protected = [{"id": "title", "rect": {"x": 0, "y": 0, "width": w, "height": band}}]
+        assumptions.append(
+            {
+                "field": "title",
+                "value": protected[0]["rect"],
+                "why": f"原话说顶部有标题：按画面上方 {TITLE_BAND:.0%} 估计",
+            }
+        )
+    _new_work_tail(
+        b,
+        store,
+        "captions",
+        intent["id"],
+        thresholds,
+        [{"kind": "caption-layout", "protected_regions": protected}, {"kind": "picture-defects"}],
+        {},
+    )
+    return _output_notes(video, output) + assumptions
+
+
+NEW_WORK = {"speech-cleanup": _speech_cleanup, "highlights": _highlights, "captions": _captions}
+JOBS = {
+    **{"speech-cleanup": "口播精剪", "highlights": "剪高光", "captions": "加字幕"},
+    **{"color-lut-apply": "套 LUT ", "audio-extract": "提取音频", "frame-extract": "截图"},
+}
+
+
+# Said of a cleanup: "画面不要剪", "只剪声音"; "只去掉人声里的停顿" says where the pauses are
+_SOUND_CUT_ALONE = re.compile(
+    r"画面(?:都|也|就|先|可|千万)*(?:不要|别|不能|不许|不用|不)(?:剪|删|切|裁)"
+    r"|(?:不要|别|不能|不许|不用)(?:剪|删|切|裁)(?:掉|到|短)?画面(?![里中上])"
+    r"|(?<!不)[只仅](?:动|剪|改|处理|裁|删|去)(?:掉|短)?(?:声音|音频|音轨|人声)(?![里中])"
+)
+
+
+def _within_new_work(spec, template):
+    """Ask when the words hold what a template changes, and note what it does with the rest they hold.
+
+    Nothing later would notice: A3 compares only the source files of a new Work, and those never change.
+    """
+    job = JOBS[template]
+    _whole_source(spec, job)
+    frozen, but = set(spec["frozen"]), rules.reached(_all_except(spec))
+    if template == "captions":
+        if "captions" in frozen or (but and "captions" not in but):
+            question = "原话说字幕别动，又要按逐字稿加字幕。要加的话，回我“字幕可以动了”。"
+            raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+        return []
+    held = [k for k in ("video", "sound", "voice") if k in frozen]
+    said = candidates.freeze_words(spec["query"])
+    if "音量" in said and "声音" not in said:
+        held = [k for k in held if k != "sound"]  # the level stays as it is in every cut
+    apart = [] if not but or "video" in but else ["video"]
+    apart += [] if not but or but & {"sound", "voice"} else ["sound"]
+    asked = list(dict.fromkeys([*apart, *(held if template == "speech-cleanup" else [])]))
+    if asked:
+        names = "和".join(_KINDS[k] for k in asked)
+        question = f"{job}会把画面和声音一起剪短，原话说{names}别动。可以一起剪的话，回我“{names}可以动了”。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    if _SOUND_CUT_ALONE.search(spec["normalized"]):
+        question = f"{job}会把画面和声音一起剪短，还不能只剪声音。可以一起剪的话，请去掉这个限制再说一遍。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    notes = [("music", "素材里混着的音乐分不开，会跟着画面和人声一起剪")] if "music" in frozen else []
+    notes += [(k, "只挑选片段，选中的部分不做别的改动") for k in held]
+    return [{"field": "frozen", "value": _KINDS[k], "why": why} for k, why in notes]
+
+
+def _ask_what_is_missed(spec, job, materials, **read):
+    """Ask about what the words want and ``job`` does not do; return the clauses that told it nothing."""
+    missed, silent = beyond.passed_over(spec, job, names=[m["name"] for m in materials], **read)
+    if missed:
+        said = "”“".join(missed)
+        question = f"这句话里的“{said}”，{JOBS[job]}时还做不到，或者没有看懂。先不管的话，请去掉后再说一遍。"
+        if job == "color-lut-apply":
+            question += "要调强度的话，请说百分比，例如“以50%强度套上”。"
+        raise CompileError("PLAN_BEYOND_TEMPLATE", question)
+    return silent
+
+
+def _all_of_it(b, spec, template, materials):
+    """Ask about what the words want and the template does not do; note the clauses that told it nothing."""
+    names = [m["name"] for m in materials]
+    params = {n["id"]: n.get("params", {}) for n in b.nodes}
+    read = beyond.caption_style(spec, names)["spans"] if template == "captions" else ()
+    seconds = params["cut"]["target_seconds"] if template == "highlights" else None
+    silent = _ask_what_is_missed(spec, template, materials, seconds=seconds, read=read)
+    return [{"field": "unread", "value": c, "why": "没有对应的做法，按默认处理"} for c in silent]
+
+
+# ---------------------------------------------------------------- entry point
+
+
+# What a new-work template does by itself: a clause about this is not another job.
+OWN_WORDS = {
+    "speech-cleanup": CLEANUP_WORDS,
+    "captions": CAPTION_WORDS,
+    "highlights": re.compile(r"高光|集锦|精彩|欢呼|掌声|尖叫|闪光|闪白|highlight", re.I),
+}
+
+
+# ``Session._version_answer`` reads the answers to this one
+RESTORE_OR_CHANGE = "先恢复到那一版（恢复好再说一遍要做的改动），还是直接在现在这一版上改？"
+WHICH_VERSION = "请说清是第几版，连同要做的改动；就在现在这一版上改的话，说“直接在现在这一版上改”。"
+
+
+def _other_jobs(spec, template):
+    """The jobs the request holds beyond the one this template does, in the user's terms."""
+    rows = []
+    for intent in spec["intents"]:
+        clause = str(intent.get("source", "")).partition("clause:")[2]
+        if intent["kind"] == "scenario":
+            if intent["target"] in (None, spec["scenario"]):
+                continue
+            if clause and template in OWN_WORDS and OWN_WORDS[template].search(clause):
+                continue
+        elif template == "local-revision" and intent["target"] == "timeline-patch":
+            # Changing a segment of the Work is what the revision's own judgments write, from words that name it.
+            # "再快一点" names none: it goes on from the turn before.
+            if intent["source"] == "session:relative":
+                rows.append("接着上一次的改动再调")
+            continue
+        entry = next((e for e in cards.load_index()["entries"] if e["id"] == intent["target"]), None)
+        rows.append(clause or (entry or {}).get("title") or intent["target"])
+    return list(dict.fromkeys(rows))
+
+
+READ_ONLY_TEMPLATES = ("fast-path/media-inspect", "fast-path/frame-extract", "fast-path/audio-extract")
+
+
+def template_for(spec, work):
+    """The template that covers the request. One plan does one job: a request with another job in it is
+    asked about, never compiled into a plan that leaves that job out. Every template that changes a Work or
+    makes a video renders it, so a request for a plan, an analysis or an editable project alone has none."""
+    template = _template_named(spec, work)
+    if spec["delivery_mode"] not in ("PRODUCE", "REVISION") and template not in READ_ONLY_TEMPLATES:
+        editable = spec["delivery_mode"] == "EDITABLE"  # asked for, but no template makes one
+        raise CompileError("PLAN_TEMPLATE_UNAVAILABLE" if editable else "PLAN_NOTHING_TO_RENDER", None)
+    others = [] if template.startswith("fast-path/") else _other_jobs(spec, template)
+    if others:
+        raise CompileError(
+            "PLAN_SEVERAL_JOBS",
+            f"这句话里不止一件事（还有：{'；'.join(others)}），一次只能做一件。先做哪一件？",
+        )
+    return template
+
+
+def _template_named(spec, work):
+    atomic = [i for i in spec["intents"] if i["kind"] == "atomic"]
+    if spec["routing"]["decision"] == "fast_path" and len(spec["intents"]) == 1 and atomic and atomic[0]["complete"]:
+        return "fast-path/" + atomic[0]["target"]
+    if spec.get("scenario") == LOCAL_REVISION and work is not None:
+        return "local-revision"
+    if work is None and spec.get("scenario") == HIGHLIGHTS:
+        return "highlights"
+    if work is None and spec.get("scenario") == SPEECH_EDIT:
+        captions, cleanup = CAPTION_WORDS.search(spec["query"]), CLEANUP_WORDS.search(spec["query"])
+        if captions and cleanup:
+            raise CompileError("PLAN_TEMPLATE_AMBIGUOUS", "这次是先精剪口播，还是给原视频加字幕？")
+        return "captions" if captions else "speech-cleanup"
+    raise CompileError("PLAN_TEMPLATE_UNAVAILABLE", None)
+
+
+def _from_this_version(session, state):
+    """Raises the question when the words start from another version than the one the Work is at.
+
+    A number this conversation did not deliver is looked up in the Work's own history; one restored since is
+    the current version again, whatever its new number.
+    """
+    named, now = session.get("base_version"), state.get("sequence")
+    if named and now is not None:
+        n = named["number"]
+        past = {row["sequence"]: row["digest"] for row in state.get("history", ())}
+        if n == now or past.get(n) == state["document_sha256"]:
+            if not (session["base_is_older"] and session["relative"]):
+                return
+        elif n not in past:
+            raise CompileError("PLAN_BASE_UNKNOWN", f"这个作品现在一共 {now} 版，没有第 {n} 版。{WHICH_VERSION}")
+        else:
+            raise CompileError(
+                "PLAN_BASE_NOT_CURRENT", f"作品现在是第 {now} 版，第 {n} 版是更早的一版。{RESTORE_OR_CHANGE}"
+            )
+    elif named and not named["known"]:
+        raise CompileError("PLAN_BASE_UNKNOWN", f"对不上第 {named['number']} 版是哪一版。{WHICH_VERSION}")
+    if session.get("base_is_older"):
+        raise CompileError(
+            "PLAN_BASE_NOT_CURRENT", f"这次要从更早的一版改起，可作品里已经有后来的改动。{RESTORE_OR_CHANGE}"
+        )
+
+
+def profile_for(template):
+    """The acceptance profile a template's plan is judged by."""
+    if template == "local-revision":
+        return "local-revision"
+    return "produce" if template in NEW_WORK else "fast-path"
+
+
+def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store=None, delivery="final"):
+    """``work`` is ``{"store": absolute path, "state": work-version read result}`` or None; ``store``
+    is where a template that makes a new Work puts it (a path that does not exist yet).
+    ``delivery="candidate"`` compiles a plan whose result nobody has adopted yet: a revision stops
+    before the commit; a template that makes a new Work puts it at ``store``, apart from any other.
+
+    Returns ``plan-graph/1``. Raises ``CompileError`` when the spec still asks a blocking question or
+    no template covers it; the caller turns that into a question, never into a guessed plan.
+    """
+    bridge = runtime_bridge.load()
+    if delivery not in ("final", "candidate"):
+        raise ValueError("PLAN_DELIVERY_UNKNOWN: " + str(delivery))
+    if spec.get("ask") and spec["ask"].get("blocking"):
+        raise CompileError("PLAN_BLOCKED_BY_QUESTION", spec["ask"].get("question"))
+    profile = profile or bridge.acceptance.load_profile("fast-path")
+    thresholds = profile["thresholds"]
+    template = template_for(spec, work)
+    document = work["state"]["document"] if work else None
+    frozen, frozen_notes = frozen_targets(spec, document)
+    if work is not None and template in ("local-revision", "fast-path/timeline-patch"):
+        session = spec.get("session") or {}
+        _from_this_version(session, work["state"])
+        moved = [row["said"] for row in session.get("fixed_places", ()) if row["moved"]]
+        if moved:
+            question = (
+                f"前面说过“{'”“'.join(moved)}”，之后片段的数量或顺序可能变过。现在是第几段别动？"
+                "请像“第2段别动”这样再说一遍，连同要做的改动；都可以动的话，说“都可以动了”。"
+            )
+            raise CompileError("PLAN_FIXED_PLACE_MOVED", question)
+    b = Builder(bridge)
+    materials = list(materials)
+    if template == "local-revision":
+        intent = next(i for i in spec["intents"] if i["kind"] == "scenario" and i["target"] == LOCAL_REVISION)
+        assumptions = _local_revision(
+            b,
+            spec,
+            intent,
+            work,
+            materials,
+            frozen,
+            thresholds,
+            content=profile.get("gates", {}).get("A5") == "blocking",
+            candidate=delivery == "candidate",
+        )
+    elif delivery == "candidate" and template not in NEW_WORK:
+        raise CompileError("PLAN_CANDIDATE_UNAVAILABLE: " + template)
+    elif template in NEW_WORK:
+        if store is None:
+            raise CompileError("PLAN_WORK_LOCATION_REQUIRED", "新作品保存在哪里？")
+        intent = next(i for i in spec["intents"] if i["kind"] == "scenario" and i["target"] == spec["scenario"])
+        kept = _within_new_work(spec, template)
+        assumptions = [*NEW_WORK[template](b, spec, intent, materials, str(store), thresholds), *kept]
+        assumptions += _all_of_it(b, spec, template, materials)
+    elif template == "fast-path/timeline-patch":
+        if work is None:
+            raise CompileError("PLAN_WORK_REQUIRED", "要改哪个作品？请先打开或创建作品。")
+        assumptions = _fast_patch(b, spec, spec["intents"][0], work, frozen, thresholds)
+    else:
+        assumptions = _fast_media(b, spec, spec["intents"][0], materials, thresholds)
+    plan = {
+        "schema": "plan-graph/1",
+        "trace_id": trace_id,
+        "task_spec_sha256": bridge.rt.fingerprint(spec),
+        "template": template,
+        "delivery_mode": spec["delivery_mode"],
+        "acceptance_profile": profile["id"],
+        "frozen_targets": frozen,
+        "frozen_notes": frozen_notes,
+        "budget": spec.get("budget"),
+        "confirmations": [],
+        "assumptions": assumptions,
+        "downgrades": b.downgrades,
+        "base": (
+            {"version": work["state"]["version"], "document_sha256": work["state"]["document_sha256"]} if work else None
+        ),
+        "nodes": b.nodes,
+    }
+    if delivery != "final":
+        plan["delivery"] = delivery
+    return plan

@@ -1,0 +1,26 @@
+{
+  "schema": "request-examples/1",
+  "operation": "media-signal-scan",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "audio": {
+          "rms_threshold_db": -30,
+          "sample_rate": 16000,
+          "window_samples": 1600
+        },
+        "end": 2,
+        "max_rows": 500,
+        "operation": "media-signal-scan",
+        "source": {
+          "path": "/work/signals0/mute.mkv",
+          "sha256": "13c78f3c6011c59eefb88558c01d58347b12601ee2394f4a52d684eb7edd8399"
+        },
+        "start": 0,
+        "video": null
+      }
+    }
+  ],
+  "invalid": []
+}

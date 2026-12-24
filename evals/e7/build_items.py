@@ -33,6 +33,7 @@ Outputs in --out:
                           items (question_id and choices filled; the answer column takes one choice)
   model_requests.jsonl    one row per model ask (A/B items twice, swapped)
 """
+
 import argparse
 import csv
 import hashlib
@@ -60,8 +61,12 @@ CHOICES = {'ab': ['A', 'B', '差不多'], 'deliverable': ['能', '不能']}
 CONTENT_ANSWER_FORMAT = 'JSON object: {"<question id>": "<one of its choices, copied exactly>"} with every question id'
 CHOICE_SEPARATOR = ' | '
 LABELER_COLUMNS = ['item_id', 'category', 'files', 'question_id', 'question', 'choices', 'answer', 'note']
-TYPOS = [('这台手机续航很长', '这台手机续肮很长'), ('同价位里最轻的一台', '同价位里最经的一台'),
-         ('先看续航再谈性能', '先看续航再谈姓能'), ('这个功能真的好用', '这个功能真的好甩')]
+TYPOS = [
+    ('这台手机续航很长', '这台手机续肮很长'),
+    ('同价位里最轻的一台', '同价位里最经的一台'),
+    ('先看续航再谈性能', '先看续航再谈姓能'),
+    ('这个功能真的好用', '这个功能真的好甩'),
+]
 
 
 class BuildError(Exception):
@@ -95,7 +100,9 @@ def _pairs(arms_dirs, channels, consent_skipped, approved_ab):
         manifest = json.loads((Path(folder) / 'arms.json').read_text(encoding='utf-8'))
         material = manifest['material']
         if material not in channels:
-            raise BuildError(f'E7_MATERIAL_UNKNOWN: {material} is in no material lock, so its consent cannot be checked')
+            raise BuildError(
+                f'E7_MATERIAL_UNKNOWN: {material} is in no material lock, so its consent cannot be checked'
+            )
         if channels[material] == SELF_RECORDED:
             consent_skipped.append(material)
             continue
@@ -109,8 +116,7 @@ def _pairs(arms_dirs, channels, consent_skipped, approved_ab):
             if name != 'B1-P' and arm.get('events', {}).get('SCHEDULED', 0) > 0:
                 pack, baseline = arm['delivered'], arms['B1-P']['delivered']
                 if all(side.get('sha256') and side['sha256'] in approved for side in (pack, baseline)):
-                    pairs.append({'material': material, 'pack': name, 'pack_file': pack,
-                                  'baseline_file': baseline})
+                    pairs.append({'material': material, 'pack': name, 'pack_file': pack, 'baseline_file': baseline})
     return pairs
 
 
@@ -124,11 +130,13 @@ def _assign_defects(clean, n_plain, kinds, shortfalls):
         kinds = list(kinds)
         others = [k for k in inject.DEFECTS if k not in FACE_DEFECTS]
         used = {k: kinds.count(k) for k in others}
-        for i in [i for i, k in enumerate(kinds) if k in FACE_DEFECTS][len(reserved):]:
+        for i in [i for i, k in enumerate(kinds) if k in FACE_DEFECTS][len(reserved) :]:
             swap = min(others, key=lambda k: (used[k], others.index(k)))
             kinds[i], used[swap] = swap, used[swap] + 1
-        shortfalls['face_defects'] = (f'{len(with_face)} clean clips with a face box, {need} face defects wanted; '
-                                      f'{need - len(reserved)} became other kinds')
+        shortfalls['face_defects'] = (
+            f'{len(with_face)} clean clips with a face box, {need} face defects wanted; '
+            f'{need - len(reserved)} became other kinds'
+        )
     chosen = {id(c) for c in reserved}
     rest = [c for c in clean if id(c) not in chosen]
     plain, others_pool = rest[:n_plain], iter(rest[n_plain:])
@@ -146,7 +154,7 @@ def build(config, out, inject_fn=None):
     media = out / 'media'
     media.mkdir(parents=True, exist_ok=True)
     items, key, requests, shortfalls = [], {}, [], {}
-    number = iter(range(1, 10 ** 6))
+    number = iter(range(1, 10**6))
     new_id = lambda: f'e7-{next(number):03d}'  # noqa: E731
 
     arms_dirs = config.get('e6_arms', [])
@@ -157,11 +165,13 @@ def build(config, out, inject_fn=None):
     rng.shuffle(pairs)
     if len(pairs) < counts['ab']:
         shortfalls['ab'] = f'{len(pairs)} E7-approved pairs available, {counts["ab"]} wanted'
-    for pair in pairs[:counts['ab']]:
+    for pair in pairs[: counts['ab']]:
         iid = new_id()
         pack_side = rng.choice('AB')
-        files = {'A': pair['pack_file'] if pack_side == 'A' else pair['baseline_file'],
-                 'B': pair['baseline_file'] if pack_side == 'A' else pair['pack_file']}
+        files = {
+            'A': pair['pack_file'] if pack_side == 'A' else pair['baseline_file'],
+            'B': pair['baseline_file'] if pack_side == 'A' else pair['pack_file'],
+        }
         verified = {}
         for side, source in files.items():
             data = Path(source['path']).read_bytes()
@@ -173,8 +183,15 @@ def build(config, out, inject_fn=None):
             target = media / f'{iid}-{side}.mp4'
             target.write_bytes(data)
             shown[side] = f'media/{target.name}'
-        items.append({'item_id': iid, 'category': 'ab', 'question': QUESTIONS['ab'], 'files': shown,
-                      'asks': [{'ask_id': f'{iid}-1', 'order': ['A', 'B']}, {'ask_id': f'{iid}-2', 'order': ['B', 'A']}]})
+        items.append(
+            {
+                'item_id': iid,
+                'category': 'ab',
+                'question': QUESTIONS['ab'],
+                'files': shown,
+                'asks': [{'ask_id': f'{iid}-1', 'order': ['A', 'B']}, {'ask_id': f'{iid}-2', 'order': ['B', 'A']}],
+            }
+        )
         key[iid] = {'category': 'ab', 'pack_side': pack_side, 'pack': pair['pack'], 'material': pair['material']}
 
     clean = list(config.get('clean_clips', []))
@@ -182,7 +199,9 @@ def build(config, out, inject_fn=None):
     half = counts['deliverable'] // 2
     injected_n = counts['deliverable'] - half
     if len(clean) < counts['deliverable']:
-        shortfalls['deliverable'] = f'{len(clean)} clean clips available, {counts["deliverable"]} wanted (half are injected)'
+        shortfalls['deliverable'] = (
+            f'{len(clean)} clean clips available, {counts["deliverable"]} wanted (half are injected)'
+        )
     n_plain = min(half, len(clean))
     n_inject = min(injected_n, len(clean) - n_plain)
     kinds = [inject.DEFECTS[i % len(inject.DEFECTS)] for i in range(n_inject)]
@@ -192,48 +211,96 @@ def build(config, out, inject_fn=None):
         iid = new_id()
         target = media / f'{iid}.mp4'
         shutil.copyfile(clip['path'], target)
-        items.append({'item_id': iid, 'category': 'deliverable', 'question': QUESTIONS['deliverable'],
-                      'files': {'clip': f'media/{target.name}'}, 'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}]})
+        items.append(
+            {
+                'item_id': iid,
+                'category': 'deliverable',
+                'question': QUESTIONS['deliverable'],
+                'files': {'clip': f'media/{target.name}'},
+                'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}],
+            }
+        )
         key[iid] = {'category': 'deliverable', 'defect': None, 'source': clip['path']}
     for clip, kind in to_inject:
         iid = new_id()
         target = media / f'{iid}.mp4'
         text, typo = rng.choice(TYPOS)
-        record = inject_fn(clip['path'], target, kind, rect=clip.get('face_rect'), text=text, typo=typo,
-                           **({'rect_source': clip['face_source']} if clip.get('face_source') else {}))
-        items.append({'item_id': iid, 'category': 'deliverable', 'question': QUESTIONS['deliverable'],
-                      'files': {'clip': f'media/{target.name}'}, 'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}]})
+        record = inject_fn(
+            clip['path'],
+            target,
+            kind,
+            rect=clip.get('face_rect'),
+            text=text,
+            typo=typo,
+            **({'rect_source': clip['face_source']} if clip.get('face_source') else {}),
+        )
+        items.append(
+            {
+                'item_id': iid,
+                'category': 'deliverable',
+                'question': QUESTIONS['deliverable'],
+                'files': {'clip': f'media/{target.name}'},
+                'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}],
+            }
+        )
         key[iid] = {'category': 'deliverable', 'defect': record}
 
     content = list(config.get('content', []))
     rng.shuffle(content)
     if len(content) < counts['content']:
         shortfalls['content'] = f'{len(content)} clips with questions available, {counts["content"]} wanted'
-    for entry in content[:counts['content']]:
+    for entry in content[: counts['content']]:
         iid = new_id()
         target = media / f'{iid}.mp4'
         shutil.copyfile(entry['path'], target)
         questions = [{'id': q['id'], 'q': q['q'], 'choices': q['choices']} for q in entry['questions']]
-        items.append({'item_id': iid, 'category': 'content', 'question': QUESTIONS['content'], 'questions': questions,
-                      'files': {'clip': f'media/{target.name}'}, 'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}]})
+        items.append(
+            {
+                'item_id': iid,
+                'category': 'content',
+                'question': QUESTIONS['content'],
+                'questions': questions,
+                'files': {'clip': f'media/{target.name}'},
+                'asks': [{'ask_id': f'{iid}-1', 'order': ['clip']}],
+            }
+        )
         key[iid] = {'category': 'content', 'answers': {q['id']: q['answer'] for q in entry['questions']}}
 
     for item in items:
         for ask in item['asks']:
-            requests.append({'ask_id': ask['ask_id'], 'item_id': item['item_id'], 'category': item['category'],
-                             'files_in_order': [item['files'][side] for side in ask['order']],
-                             'labels_in_order': ask['order'], 'question': item['question'],
-                             **({'questions': item['questions'], 'answer_format': CONTENT_ANSWER_FORMAT}
-                                if 'questions' in item else {})})
+            requests.append(
+                {
+                    'ask_id': ask['ask_id'],
+                    'item_id': item['item_id'],
+                    'category': item['category'],
+                    'files_in_order': [item['files'][side] for side in ask['order']],
+                    'labels_in_order': ask['order'],
+                    'question': item['question'],
+                    **(
+                        {'questions': item['questions'], 'answer_format': CONTENT_ANSWER_FORMAT}
+                        if 'questions' in item
+                        else {}
+                    ),
+                }
+            )
     (out / 'items.jsonl').write_text(''.join(json.dumps(i, ensure_ascii=False) + '\n' for i in items), encoding='utf-8')
-    (out / 'model_requests.jsonl').write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in requests), encoding='utf-8')
-    (out / 'key.json').write_text(json.dumps({'schema': 'e7-key/1', 'seed': config['seed'], 'items': key},
-                                             ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    (out / 'model_requests.jsonl').write_text(
+        ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in requests), encoding='utf-8'
+    )
+    (out / 'key.json').write_text(
+        json.dumps({'schema': 'e7-key/1', 'seed': config['seed'], 'items': key}, ensure_ascii=False, indent=1) + '\n',
+        encoding='utf-8',
+    )
     write_labeler_sheet(out / 'labeler.csv', items)
-    summary = {'items': len(items), 'by_category': {c: sum(1 for i in items if i['category'] == c) for c in DEFAULT_COUNTS},
-               'injected': sum(1 for v in key.values() if v.get('defect')), 'model_asks': len(requests), 'shortfalls': shortfalls,
-               'self_recorded_skipped': len(consent_skipped),
-               'clean_clips_without_face': sum(1 for c in clean if not c.get('face_rect'))}
+    summary = {
+        'items': len(items),
+        'by_category': {c: sum(1 for i in items if i['category'] == c) for c in DEFAULT_COUNTS},
+        'injected': sum(1 for v in key.values() if v.get('defect')),
+        'model_asks': len(requests),
+        'shortfalls': shortfalls,
+        'self_recorded_skipped': len(consent_skipped),
+        'clean_clips_without_face': sum(1 for c in clean if not c.get('face_rect')),
+    }
     (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     return summary
 
@@ -248,11 +315,31 @@ def write_labeler_sheet(path, items):
             files = ' '.join(item['files'][s] for s in item['asks'][0]['order'])
             if item['category'] == 'content':
                 for q in item['questions']:
-                    writer.writerow([item['item_id'], 'content', files, q['id'], item['question'] + ' ' + q['q'],
-                                     CHOICE_SEPARATOR.join(q['choices']), '', ''])
+                    writer.writerow(
+                        [
+                            item['item_id'],
+                            'content',
+                            files,
+                            q['id'],
+                            item['question'] + ' ' + q['q'],
+                            CHOICE_SEPARATOR.join(q['choices']),
+                            '',
+                            '',
+                        ]
+                    )
             else:
-                writer.writerow([item['item_id'], item['category'], files, '', item['question'],
-                                 CHOICE_SEPARATOR.join(CHOICES[item['category']]), '', ''])
+                writer.writerow(
+                    [
+                        item['item_id'],
+                        item['category'],
+                        files,
+                        '',
+                        item['question'],
+                        CHOICE_SEPARATOR.join(CHOICES[item['category']]),
+                        '',
+                        '',
+                    ]
+                )
 
 
 def main(argv=None):

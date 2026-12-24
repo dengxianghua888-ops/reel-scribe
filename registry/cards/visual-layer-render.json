@@ -1,0 +1,29 @@
+{
+ "schema": "capability-card/1",
+ "id": "visual-layer-render",
+ "card_version": "0.1.0",
+ "summary": "按明确帧区间、矩形、透明度和层级叠加画面，保留底片音轨",
+ "use_when": [
+  "把这个 logo 叠在右上角",
+  "画中画放在左下角，半透明",
+  "把这段素材叠加到 00:10-00:20",
+  "加一个水印层",
+  "角落加台标、角标或 logo"
+ ],
+ "not_when": [
+  {
+   "pattern": "设计整体包装风格",
+   "go_to": "style-recipe-compile",
+   "why": "包装配方"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

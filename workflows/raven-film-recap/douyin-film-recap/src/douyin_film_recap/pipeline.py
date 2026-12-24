@@ -36,7 +36,17 @@ from .qc import post_render_qc, preflight_qc
 from .render import render_storyboard
 from .state import STAGES, StateStore
 from .send_guard import send_session
-from .workspace import WorkspaceError, atomic, canonical, inventory, now, preflight, prepare, read, work_lock
+from .workspace import (
+    WorkspaceError,
+    atomic,
+    canonical,
+    inventory,
+    now,
+    preflight,
+    prepare,
+    read,
+    work_lock,
+)
 from .tts import synthesize_storyboard
 from .visual_evidence import VisualEvidenceError, validate_storyboard_visual_evidence
 from .utils import (
@@ -76,9 +86,13 @@ class FilmRecapPipeline:
         self.input_path = Path(input_path).expanduser().resolve()
         self.work_dir = self.task_root
         if self.input_path.is_dir() and self.work_dir.is_relative_to(self.input_path):
-            raise ValueError("work_dir must be outside the input media directory to prevent importing generated videos")
+            raise ValueError(
+                "work_dir must be outside the input media directory to prevent importing generated videos"
+            )
         if self.input_path.is_relative_to(self.work_dir):
-            raise ValueError("Input media must be outside work_dir to protect source files from generated outputs")
+            raise ValueError(
+                "Input media must be outside work_dir to protect source files from generated outputs"
+            )
         self.config = config.model_copy(deep=True)
         config = self.config  # All constructor bindings use the same frozen copy.
         self._config_fingerprint = self.config.fingerprint()
@@ -104,25 +118,41 @@ class FilmRecapPipeline:
                 "remote_endpoint": self._endpoint,
             }
         )
-        self.binding = {"schema": "film-input-binding/2", "input_paths": [str(self.input_path)],
-                        "input_fingerprint": input_fingerprint,
-                        "config_fingerprint": runtime_fingerprint, "sources": identities,
-                        "context_identity": context_fingerprint}
-        self.remote_policy = {"endpoint": self._endpoint,
+        self.binding = {
+            "schema": "film-input-binding/2",
+            "input_paths": [str(self.input_path)],
+            "input_fingerprint": input_fingerprint,
+            "config_fingerprint": runtime_fingerprint,
+            "sources": identities,
+            "context_identity": context_fingerprint,
+        }
+        self.remote_policy = {
+            "endpoint": self._endpoint,
             "models": [self.config.models.llm_model, self.config.models.vlm_model],
-            "edge_tts": {key: getattr(self.config.tts, key) for key in ("voice", "rate", "pitch", "volume")}}
+            "edge_tts": {
+                key: getattr(self.config.tts, key) for key in ("voice", "rate", "pitch", "volume")
+            },
+        }
         with work_lock(self.task_root):
             _, previous_active = preflight(self.task_root, allow_legacy=migrate_legacy)
             revision_path = previous_active / ".receipts/revision-adoption.json"
             if revision_path.exists():
-                if revision_path.is_symlink() or read(revision_path).get("schema") != "film-revision-adoption/1":
+                if (
+                    revision_path.is_symlink()
+                    or read(revision_path).get("schema") != "film-revision-adoption/1"
+                ):
                     raise WorkspaceError("REVISION_RECEIPT_INVALID")
                 previous_state = read(previous_active / "state.json")
-                if (previous_state.get("input_fingerprint") != self.binding["input_fingerprint"] or
-                        previous_state.get("config_fingerprint") != self.binding["config_fingerprint"]):
+                if (
+                    previous_state.get("input_fingerprint") != self.binding["input_fingerprint"]
+                    or previous_state.get("config_fingerprint")
+                    != self.binding["config_fingerprint"]
+                ):
                     raise WorkspaceError("PROTECTED_REVISION_BINDING_CHANGED_USE_RENDER_CURRENT")
             self.task_root, self.work_dir, self.migration = prepare(
-                self.task_root, self.binding, allow_legacy=migrate_legacy,
+                self.task_root,
+                self.binding,
+                allow_legacy=migrate_legacy,
                 recovery_bundle=recovery_bundle,
                 recovery_bundle_sha256=recovery_bundle_sha256,
             )
@@ -140,10 +170,14 @@ class FilmRecapPipeline:
             atomic(self.work_dir / ".receipts/config-binding.json", self._config_receipt())
 
     def _config_receipt(self):
-        return {"schema": "film-config-binding/1", "pipeline_revision": PIPELINE_REVISION,
-                "config": self.config.model_dump(mode="json"),
-                "explicit_format_fields": sorted(self.config.format.model_fields_set),
-                "binding": self.binding, "remote_policy": self.remote_policy}
+        return {
+            "schema": "film-config-binding/1",
+            "pipeline_revision": PIPELINE_REVISION,
+            "config": self.config.model_dump(mode="json"),
+            "explicit_format_fields": sorted(self.config.format.model_fields_set),
+            "binding": self.binding,
+            "remote_policy": self.remote_policy,
+        }
 
     @classmethod
     def from_current(cls, *, work_dir, config, on_update=None):
@@ -182,37 +216,59 @@ class FilmRecapPipeline:
                 context_path = Path(self.config.project.context_file).expanduser()
                 if context_path.exists():
                     context = content_identity(context_path)
-            runtime_fingerprint = fingerprint_json({"config": self.config.fingerprint(),
-                "pipeline_revision": PIPELINE_REVISION, "context_fingerprint": context,
-                "remote_endpoint": self._endpoint})
-            self.binding = {"schema": "film-input-binding/2", "input_paths": [str(self.input_path)],
-                "input_fingerprint": input_fingerprint, "config_fingerprint": runtime_fingerprint,
-                "sources": identities, "context_identity": context}
-            self.remote_policy = {"endpoint": self._endpoint,
+            runtime_fingerprint = fingerprint_json(
+                {
+                    "config": self.config.fingerprint(),
+                    "pipeline_revision": PIPELINE_REVISION,
+                    "context_fingerprint": context,
+                    "remote_endpoint": self._endpoint,
+                }
+            )
+            self.binding = {
+                "schema": "film-input-binding/2",
+                "input_paths": [str(self.input_path)],
+                "input_fingerprint": input_fingerprint,
+                "config_fingerprint": runtime_fingerprint,
+                "sources": identities,
+                "context_identity": context,
+            }
+            self.remote_policy = {
+                "endpoint": self._endpoint,
                 "models": [self.config.models.llm_model, self.config.models.vlm_model],
-                "edge_tts": {key: getattr(self.config.tts, key)
-                             for key in ("voice", "rate", "pitch", "volume")}}
+                "edge_tts": {
+                    key: getattr(self.config.tts, key)
+                    for key in ("voice", "rate", "pitch", "volume")
+                },
+            }
             receipt_path = active / ".receipts/config-binding.json"
             if runtime_fingerprint != old.get("config_fingerprint"):
                 if not receipt_path.is_file():
                     raise WorkspaceError("RENDER_CURRENT_ORIGINAL_CONFIG_REQUIRED")
                 previous = read(receipt_path)
                 prior_config = AppConfig.model_validate(previous.get("config", {}))
-                prior_config.format.__pydantic_fields_set__ = set(previous.get("explicit_format_fields", []))
+                prior_config.format.__pydantic_fields_set__ = set(
+                    previous.get("explicit_format_fields", [])
+                )
                 prior_binding = previous.get("binding", {})
-                verified_fingerprint = fingerprint_json({"config": prior_config.fingerprint(),
-                    "pipeline_revision": previous.get("pipeline_revision"),
-                    "context_fingerprint": prior_binding.get("context_identity"),
-                    "remote_endpoint": previous.get("remote_policy", {}).get("endpoint")})
+                verified_fingerprint = fingerprint_json(
+                    {
+                        "config": prior_config.fingerprint(),
+                        "pipeline_revision": previous.get("pipeline_revision"),
+                        "context_fingerprint": prior_binding.get("context_identity"),
+                        "remote_endpoint": previous.get("remote_policy", {}).get("endpoint"),
+                    }
+                )
                 comparable = self.config.model_copy(deep=True)
                 comparable.render = prior_config.render.model_copy(deep=True)
-                if (previous.get("schema") != "film-config-binding/1"
-                        or verified_fingerprint != old.get("config_fingerprint")
-                        or prior_binding.get("config_fingerprint") != old.get("config_fingerprint")
-                        or previous.get("pipeline_revision") != PIPELINE_REVISION
-                        or comparable.fingerprint() != prior_config.fingerprint()
-                        or prior_binding.get("context_identity") != context
-                        or previous.get("remote_policy") != self.remote_policy):
+                if (
+                    previous.get("schema") != "film-config-binding/1"
+                    or verified_fingerprint != old.get("config_fingerprint")
+                    or prior_binding.get("config_fingerprint") != old.get("config_fingerprint")
+                    or previous.get("pipeline_revision") != PIPELINE_REVISION
+                    or comparable.fingerprint() != prior_config.fingerprint()
+                    or prior_binding.get("context_identity") != context
+                    or previous.get("remote_policy") != self.remote_policy
+                ):
                     raise WorkspaceError("RENDER_CURRENT_NON_RENDER_CONFIG_CHANGED")
                 board = read(active / BOARD)
                 board["output"] = {}
@@ -220,22 +276,36 @@ class FilmRecapPipeline:
                     segment.pop("rendered_file", None)
                     segment.pop("rendered_duration_sec", None)
                     segment["status"] = "audio_ready" if segment.get("audio_file") else "planned"
-                result = commit_generation(root,
-                    replacements={BOARD: board, ".receipts/config-binding.json": self._config_receipt(),
-                        ".receipts/revision-adoption.json": {"schema": "film-revision-adoption/1",
-                            "kind": "render_config", "base": base, "qc_status": "NOT_RUN",
-                            "semantic_and_av_review_inherited": False}},
-                    expected_generation=base["generation"], expected_pointer_sha256=base["pointer_sha256"],
-                    validate=lambda _: assert_revision_base(root, base), binding=self.binding,
-                    reason="render-only configuration change")
+                result = commit_generation(
+                    root,
+                    replacements={
+                        BOARD: board,
+                        ".receipts/config-binding.json": self._config_receipt(),
+                        ".receipts/revision-adoption.json": {
+                            "schema": "film-revision-adoption/1",
+                            "kind": "render_config",
+                            "base": base,
+                            "qc_status": "NOT_RUN",
+                            "semantic_and_av_review_inherited": False,
+                        },
+                    },
+                    expected_generation=base["generation"],
+                    expected_pointer_sha256=base["pointer_sha256"],
+                    validate=lambda _: assert_revision_base(root, base),
+                    binding=self.binding,
+                    reason="render-only configuration change",
+                )
                 self.work_dir = Path(result["active_dir"])
             else:
                 # Safe bootstrap: exact full runtime fingerprint was independently matched.
                 atomic(receipt_path, self._config_receipt())
             self.store = StateStore(self.work_dir)
-            self.state = self.store.load_or_create(project_name=self.project_name,
-                input_paths=self.binding["input_paths"], input_fingerprint=input_fingerprint,
-                config_fingerprint=runtime_fingerprint)
+            self.state = self.store.load_or_create(
+                project_name=self.project_name,
+                input_paths=self.binding["input_paths"],
+                input_fingerprint=input_fingerprint,
+                config_fingerprint=runtime_fingerprint,
+            )
             self._render_current = True
             return self
 
@@ -252,19 +322,29 @@ class FilmRecapPipeline:
             if active != self.work_dir:
                 raise WorkspaceError("STALE_WORKSPACE_INSTANCE")
             self._assert_bound_sources()
-            self.state = self.store.load_or_create(project_name=self.project_name,
+            self.state = self.store.load_or_create(
+                project_name=self.project_name,
                 input_paths=self.binding["input_paths"],
                 input_fingerprint=self.binding["input_fingerprint"],
-                config_fingerprint=self.binding["config_fingerprint"])
-            if (self.state.input_fingerprint != self.binding["input_fingerprint"] or
-                    self.state.config_fingerprint != self.binding["config_fingerprint"]):
+                config_fingerprint=self.binding["config_fingerprint"],
+            )
+            if (
+                self.state.input_fingerprint != self.binding["input_fingerprint"]
+                or self.state.config_fingerprint != self.binding["config_fingerprint"]
+            ):
                 raise WorkspaceError("STATE_BINDING_CHANGED")
             frozen = freeze_revision(self.task_root)
             self._validate_visual_evidence(self._storyboard())
-            atomic(self.work_dir / ".receipts/render-current.json", {
-                "schema": "film-render-current/1", "base": frozen,
-                "stages": ["pre_qc", "render", "post_qc", "delivery"],
-                "new_remote_requests_allowed": False, "tts_regenerated": False})
+            atomic(
+                self.work_dir / ".receipts/render-current.json",
+                {
+                    "schema": "film-render-current/1",
+                    "base": frozen,
+                    "stages": ["pre_qc", "render", "post_qc", "delivery"],
+                    "new_remote_requests_allowed": False,
+                    "tts_regenerated": False,
+                },
+            )
             self.store.invalidate_from(self.state, "pre_qc")
             self._render_current = True
             editorial = None
@@ -279,8 +359,12 @@ class FilmRecapPipeline:
                     raise
                 if editorial is None:
                     editorial = self._storyboard_identity()
-                scope = {"binding": self.binding, "stage": stage,
-                         "stage_inputs": self._stage_inputs(stage), "remote_policy": self.remote_policy}
+                scope = {
+                    "binding": self.binding,
+                    "stage": stage,
+                    "stage_inputs": self._stage_inputs(stage),
+                    "remote_policy": self.remote_policy,
+                }
                 with send_session(self.task_root, scope, authorized=False, max_requests=0):
                     self._run_stage(stage)
                 if self._storyboard_identity() != editorial:
@@ -298,11 +382,18 @@ class FilmRecapPipeline:
         self._client = value
 
     def _assert_bound_sources(self):
-        if self.config.fingerprint() != self._config_fingerprint or self._resolved_endpoint() != self._endpoint:
+        if (
+            self.config.fingerprint() != self._config_fingerprint
+            or self._resolved_endpoint() != self._endpoint
+        ):
             raise WorkspaceError("CONFIG_OR_ENDPOINT_BINDING_CHANGED")
-        current = fingerprint_json([self._source_input_identity(p) for p in discover_videos(self.input_path)])
+        current = fingerprint_json(
+            [self._source_input_identity(p) for p in discover_videos(self.input_path)]
+        )
         if current != self.binding["input_fingerprint"]:
-            raise WorkspaceError("SOURCE_BINDING_CHANGED: create a new generation before recomputing")
+            raise WorkspaceError(
+                "SOURCE_BINDING_CHANGED: create a new generation before recomputing"
+            )
         context = None
         if self.config.story.allow_external_context and self.config.project.context_file:
             path = Path(self.config.project.context_file).expanduser()
@@ -343,9 +434,11 @@ class FilmRecapPipeline:
     def _source_input_identity(self, path: Path) -> dict:
         subtitle = find_sidecar_subtitle(path) if self.config.asr.prefer_sidecar_subtitle else None
         return {
-            "path": str(path), "identity": content_identity(path),
+            "path": str(path),
+            "identity": content_identity(path),
             "subtitle": {"path": str(subtitle), "identity": content_identity(subtitle)}
-                        if subtitle else None,
+            if subtitle
+            else None,
         }
 
     def _snapshot_path(self, stage: str) -> Path:
@@ -361,16 +454,51 @@ class FilmRecapPipeline:
 
     def _stage_inputs(self, stage: str) -> str:
         dependencies = {
-            "ingest": [], "transcript": ["manifest"], "scenes": ["manifest", "transcript"],
-            "scene_analysis": ["scene_index"], "story": ["scene_index", "scene_analysis"],
-            "highlights": ["manifest", "transcript", "scene_index", "scene_analysis", "characters", "story", "knowledge"],
+            "ingest": [],
+            "transcript": ["manifest"],
+            "scenes": ["manifest", "transcript"],
+            "scene_analysis": ["scene_index"],
+            "story": ["scene_index", "scene_analysis"],
+            "highlights": [
+                "manifest",
+                "transcript",
+                "scene_index",
+                "scene_analysis",
+                "characters",
+                "story",
+                "knowledge",
+            ],
             "plan": ["manifest", "transcript", "characters", "story", "knowledge", "highlights"],
-            "storyboard": ["manifest", "characters", "story", "knowledge", "highlights", "plan", "scene_index", "scene_analysis"],
+            "storyboard": [
+                "manifest",
+                "characters",
+                "story",
+                "knowledge",
+                "highlights",
+                "plan",
+                "scene_index",
+                "scene_analysis",
+            ],
             "tts": ["manifest", "highlights", "plan", "scene_index", "scene_analysis"],
-            "pre_qc": ["manifest", "transcript", "characters", "story", "knowledge", "highlights", "plan", "scene_index", "scene_analysis"],
-            "render": ["pre_qc"], "post_qc": ["pre_qc"], "delivery": ["pre_qc", "post_qc", "highlights", "plan"],
+            "pre_qc": [
+                "manifest",
+                "transcript",
+                "characters",
+                "story",
+                "knowledge",
+                "highlights",
+                "plan",
+                "scene_index",
+                "scene_analysis",
+            ],
+            "render": ["pre_qc"],
+            "post_qc": ["pre_qc"],
+            "delivery": ["pre_qc", "post_qc", "highlights", "plan"],
         }
-        payload: dict = {"config": self.state.config_fingerprint, "inputs": self.state.input_fingerprint}
+        payload: dict = {
+            "config": self.state.config_fingerprint,
+            "inputs": self.state.input_fingerprint,
+        }
         payload["files"] = {
             name: content_fingerprint(self.paths[name]) if self.paths[name].is_file() else "MISSING"
             for name in dependencies[stage]
@@ -378,14 +506,25 @@ class FilmRecapPipeline:
         if stage == "tts":
             board = self._storyboard_identity()
             payload["voiceover"] = [
-                {key: segment.get(key) for key in ("segment_id", "text", "planned_duration_sec", "visuals", "narration_job")}
-                for segment in board.get("segments", []) if segment.get("mode") == "voiceover"
+                {
+                    key: segment.get(key)
+                    for key in (
+                        "segment_id",
+                        "text",
+                        "planned_duration_sec",
+                        "visuals",
+                        "narration_job",
+                    )
+                }
+                for segment in board.get("segments", [])
+                if segment.get("mode") == "voiceover"
             ]
         if stage in {"pre_qc", "render", "post_qc", "delivery"}:
             payload["storyboard"] = self._storyboard_identity()
             payload["audio"] = {
                 segment["audio_file"]: content_fingerprint(segment["audio_file"])
-                if Path(segment["audio_file"]).is_file() else "MISSING"
+                if Path(segment["audio_file"]).is_file()
+                else "MISSING"
                 for segment in payload["storyboard"].get("segments", [])
                 if segment.get("mode") == "voiceover" and segment.get("audio_file")
             }
@@ -394,10 +533,15 @@ class FilmRecapPipeline:
             payload["output"] = output
             payload["output_files"] = {
                 key: content_fingerprint(output[key]) if Path(output[key]).is_file() else "MISSING"
-                for key in ("final_video", "subtitle", "edl", "preview_video") if output.get(key)
+                for key in ("final_video", "subtitle", "edl", "preview_video")
+                if output.get(key)
             }
-            evidence = Path(output.get("review_file") or self.work_dir / "output" / "review_evidence.json")
-            payload["review_evidence"] = content_fingerprint(evidence) if evidence.is_file() else None
+            evidence = Path(
+                output.get("review_file") or self.work_dir / "output" / "review_evidence.json"
+            )
+            payload["review_evidence"] = (
+                content_fingerprint(evidence) if evidence.is_file() else None
+            )
         return fingerprint_json(payload)
 
     def _required_artifacts(self, stage: str, artifact: Path | None) -> list[Path]:
@@ -405,14 +549,21 @@ class FilmRecapPipeline:
             paths = [self._snapshot_path(stage)]
             if stage == "tts":
                 paths.append(self.paths["script"])
-                paths.extend(Path(segment.audio_file) for segment in self._storyboard().segments
-                             if segment.mode == "voiceover" and segment.audio_file)
+                paths.extend(
+                    Path(segment.audio_file)
+                    for segment in self._storyboard().segments
+                    if segment.mode == "voiceover" and segment.audio_file
+                )
             return paths
         paths = [artifact] if artifact else []
         if stage == "story":
             paths.extend([self.paths["characters"], self.paths["knowledge"]])
         elif stage == "ingest":
-            paths.extend(Path(source.subtitle_path) for source in self._manifest().sources if source.subtitle_path)
+            paths.extend(
+                Path(source.subtitle_path)
+                for source in self._manifest().sources
+                if source.subtitle_path
+            )
         elif stage == "scenes":
             for unit in self._scene_index().units:
                 paths.extend(Path(path) for path in unit.frame_paths)
@@ -420,10 +571,16 @@ class FilmRecapPipeline:
                     paths.append(Path(unit.contact_sheet_path))
         elif stage == "render":
             output = self._storyboard().output
-            paths.extend(Path(output[key]) for key in ("preview_video", "subtitle", "edl") if output.get(key))
-            if not all(output.get(key) for key in ("final_video", "preview_video", "subtitle", "edl")):
+            paths.extend(
+                Path(output[key]) for key in ("preview_video", "subtitle", "edl") if output.get(key)
+            )
+            if not all(
+                output.get(key) for key in ("final_video", "preview_video", "subtitle", "edl")
+            ):
                 raise ValueError("Render did not provide the complete delivery artifact set")
-            paths.extend(Path(output[key]) for key in ("render_plan", "render_receipt") if output.get(key))
+            paths.extend(
+                Path(output[key]) for key in ("render_plan", "render_receipt") if output.get(key)
+            )
         elif stage == "delivery":
             paths.append(self.work_dir / "output" / "master.srt")
         return list(dict.fromkeys(paths))
@@ -437,11 +594,16 @@ class FilmRecapPipeline:
             return False
         for name, expected in artifacts.items():
             path = Path(name)
-            optional_debug = (stage == "scenes" and not self.config.runtime.keep_debug_frames
-                              and self.state.stages["scene_analysis"].status == "passed"
-                              and self.state.stages["highlights"].status == "passed"
-                              and (path.is_relative_to(self.work_dir / "frames")
-                                   or path.is_relative_to(self.work_dir / "contact_sheets")))
+            optional_debug = (
+                stage == "scenes"
+                and not self.config.runtime.keep_debug_frames
+                and self.state.stages["scene_analysis"].status == "passed"
+                and self.state.stages["highlights"].status == "passed"
+                and (
+                    path.is_relative_to(self.work_dir / "frames")
+                    or path.is_relative_to(self.work_dir / "contact_sheets")
+                )
+            )
             if optional_debug and not path.exists():
                 continue
             if not path.is_file() or content_fingerprint(path) != expected:
@@ -453,7 +615,7 @@ class FilmRecapPipeline:
 
     def _adopt_manual_artifacts(self, from_stage: str) -> None:
         # --from-stage is the explicit handoff: preserve edits to preceding authored JSONs.
-        for stage in STAGES[:min(STAGES.index(from_stage), STAGES.index("tts"))]:
+        for stage in STAGES[: min(STAGES.index(from_stage), STAGES.index("tts"))]:
             record = self.state.stages[stage]
             if record.status != "passed":
                 continue
@@ -467,8 +629,14 @@ class FilmRecapPipeline:
                 record.input_fingerprint = input_fingerprint
         self.store.save(self.state)
 
-    def run(self, *, until: str | None = None, from_stage: str | None = None,
-            allow_remote: bool = False, max_remote_requests: int | None = None) -> Path:
+    def run(
+        self,
+        *,
+        until: str | None = None,
+        from_stage: str | None = None,
+        allow_remote: bool = False,
+        max_remote_requests: int | None = None,
+    ) -> Path:
         if until and until not in STAGES:
             raise ValueError(f"Unknown stage: {until}")
         if from_stage and from_stage not in STAGES:
@@ -482,20 +650,29 @@ class FilmRecapPipeline:
             if active != self.work_dir:
                 raise WorkspaceError("STALE_WORKSPACE_INSTANCE")
             self._assert_bound_sources()
-            self.state = self.store.load_or_create(project_name=self.project_name,
+            self.state = self.store.load_or_create(
+                project_name=self.project_name,
                 input_paths=self.binding["input_paths"],
                 input_fingerprint=self.binding["input_fingerprint"],
-                config_fingerprint=self.binding["config_fingerprint"])
-            if (self.state.input_fingerprint != self.binding["input_fingerprint"] or
-                    self.state.config_fingerprint != self.binding["config_fingerprint"]):
+                config_fingerprint=self.binding["config_fingerprint"],
+            )
+            if (
+                self.state.input_fingerprint != self.binding["input_fingerprint"]
+                or self.state.config_fingerprint != self.binding["config_fingerprint"]
+            ):
                 raise WorkspaceError("STATE_BINDING_CHANGED")
             revision_path = self.work_dir / ".receipts/revision-adoption.json"
             protected_revision = revision_path.exists()
             if protected_revision:
-                if revision_path.is_symlink() or read(revision_path).get("schema") != "film-revision-adoption/1":
+                if (
+                    revision_path.is_symlink()
+                    or read(revision_path).get("schema") != "film-revision-adoption/1"
+                ):
                     raise WorkspaceError("REVISION_RECEIPT_INVALID")
                 if not from_stage:
-                    raise WorkspaceError("PROTECTED_REVISION_REQUIRES_RENDER_CURRENT_OR_EXPLICIT_FROM_STAGE")
+                    raise WorkspaceError(
+                        "PROTECTED_REVISION_REQUIRES_RENDER_CURRENT_OR_EXPLICIT_FROM_STAGE"
+                    )
             if not self.config.runtime.cache and not protected_revision:
                 self.store.invalidate_from(self.state, "ingest")
             effective_from = from_stage
@@ -506,30 +683,48 @@ class FilmRecapPipeline:
                 self.store.invalidate_from(self.state, effective_from)
             selected = list(self.store.selected_stages(until))
             if protected_revision:
-                selected = [stage for stage in selected if STAGES.index(stage) >= STAGES.index(effective_from)]
+                selected = [
+                    stage
+                    for stage in selected
+                    if STAGES.index(stage) >= STAGES.index(effective_from)
+                ]
                 if not selected:
                     raise WorkspaceError("REVISION_UNTIL_PRECEDES_FROM_STAGE")
             grant_path = self.task_root / ".remote-authorization.json"
             grant = None
             if allow_remote:
-                grant = {"schema": "film-remote-authorization/1", "id": uuid.uuid4().hex,
-                    "binding": self.binding, "remote_policy": self.remote_policy,
-                    "stages": selected, "max_requests": max_remote_requests,
-                    "request_limit_is_billing_cap": False}
+                grant = {
+                    "schema": "film-remote-authorization/1",
+                    "id": uuid.uuid4().hex,
+                    "binding": self.binding,
+                    "remote_policy": self.remote_policy,
+                    "stages": selected,
+                    "max_requests": max_remote_requests,
+                    "request_limit_is_billing_cap": False,
+                }
                 atomic(grant_path, grant)
             elif grant_path.is_file():
                 previous = read(grant_path)
-                if (previous.get("schema") == "film-remote-authorization/1"
-                        and previous.get("binding") == self.binding
-                        and previous.get("remote_policy") == self.remote_policy
-                        and set(selected) <= set(previous.get("stages", []))):
+                if (
+                    previous.get("schema") == "film-remote-authorization/1"
+                    and previous.get("binding") == self.binding
+                    and previous.get("remote_policy") == self.remote_policy
+                    and set(selected) <= set(previous.get("stages", []))
+                ):
                     grant = previous
-            atomic(self.work_dir / ".receipts" / "recompute-plan.json", {
-                "schema": "film-recompute-plan/1", "binding": self.binding,
-                "selected_stages": selected, "from_stage": from_stage,
-                "allow_remote": allow_remote, "max_remote_requests": max_remote_requests,
-                "existing_authorization_reused": bool(grant and not allow_remote),
-                "request_limit_is_billing_cap": False})
+            atomic(
+                self.work_dir / ".receipts" / "recompute-plan.json",
+                {
+                    "schema": "film-recompute-plan/1",
+                    "binding": self.binding,
+                    "selected_stages": selected,
+                    "from_stage": from_stage,
+                    "allow_remote": allow_remote,
+                    "max_remote_requests": max_remote_requests,
+                    "existing_authorization_reused": bool(grant and not allow_remote),
+                    "request_limit_is_billing_cap": False,
+                },
+            )
             remaining = max_remote_requests
             for stage in selected:
                 self._assert_bound_sources()
@@ -542,15 +737,27 @@ class FilmRecapPipeline:
                 except BaseException as exc:
                     self._record_stage_failure(stage, exc)
                     raise
-                scope = {"binding": self.binding, "stage": stage,
-                         "stage_inputs": self._stage_inputs(stage), "remote_policy": self.remote_policy}
-                with send_session(self.task_root, scope, authorized=bool(grant),
-                                  max_requests=remaining, grant=grant) as sends:
+                scope = {
+                    "binding": self.binding,
+                    "stage": stage,
+                    "stage_inputs": self._stage_inputs(stage),
+                    "remote_policy": self.remote_policy,
+                }
+                with send_session(
+                    self.task_root,
+                    scope,
+                    authorized=bool(grant),
+                    max_requests=remaining,
+                    grant=grant,
+                ) as sends:
                     self._run_stage(stage)
                 if remaining is not None:
                     remaining -= sends.sent
-        return (self.paths["delivery"] if self.state.stages["delivery"].status == "passed"
-                and self.paths["delivery"].is_file() else self.work_dir)
+        return (
+            self.paths["delivery"]
+            if self.state.stages["delivery"].status == "passed" and self.paths["delivery"].is_file()
+            else self.work_dir
+        )
 
     def _prepare_stage(self, stage):
         if stage == "pre_qc":
@@ -579,9 +786,14 @@ class FilmRecapPipeline:
             required = self._required_artifacts(stage, artifact)
             fingerprints = {str(path): content_fingerprint(path) for path in required}
             self.store.pass_stage(
-                self.state, stage, artifact=str(artifact) if artifact else None,
-                fingerprint=content_fingerprint(artifact) if artifact and artifact.is_file() else None,
-                artifacts=fingerprints, input_fingerprint=self._stage_inputs(stage),
+                self.state,
+                stage,
+                artifact=str(artifact) if artifact else None,
+                fingerprint=content_fingerprint(artifact)
+                if artifact and artifact.is_file()
+                else None,
+                artifacts=fingerprints,
+                input_fingerprint=self._stage_inputs(stage),
             )
             self._say(f"[done] {stage}")
         except BaseException as exc:
@@ -633,8 +845,11 @@ class FilmRecapPipeline:
             after = os.fstat(stream.fileno())
         current = path.stat()
         fields = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
-        if any(getattr(before, field) != getattr(after, field)
-               or getattr(after, field) != getattr(current, field) for field in fields):
+        if any(
+            getattr(before, field) != getattr(after, field)
+            or getattr(after, field) != getattr(current, field)
+            for field in fields
+        ):
             raise WorkspaceError("RENDER_CURRENT_STORYBOARD_CHANGED")
         snapshot = hashlib.sha256(raw).hexdigest()
         return Storyboard.model_validate(json.loads(raw)), snapshot
@@ -679,7 +894,10 @@ class FilmRecapPipeline:
 
     def _stage_story(self) -> Path:
         bundle = build_story(
-            self._scene_index(), self._scene_analysis(), self.config, self.client,
+            self._scene_index(),
+            self._scene_analysis(),
+            self.config,
+            self.client,
             context=read_story_context(self.config, self.binding["context_identity"], bound=True),
         )
         write_json(self.paths["characters"], bundle.character_registry)
@@ -732,30 +950,43 @@ class FilmRecapPipeline:
 
     def _attach_original_cues(self, storyboard: Storyboard) -> None:
         transcript = self._transcript()
-        manifest_fingerprints = {source.source_id: source.fingerprint for source in self._manifest().sources}
+        manifest_fingerprints = {
+            source.source_id: source.fingerprint for source in self._manifest().sources
+        }
         for segment in storyboard.segments:
             if segment.mode != "original":
                 continue
             segment.original_cues = [
-                OriginalCue.model_validate(cue.model_dump(mode="json")) for cue in transcript.segments
-                if any(cue.source_id == visual.source_id and cue.end > visual.start
-                       and cue.start < visual.end for visual in segment.visuals)
+                OriginalCue.model_validate(cue.model_dump(mode="json"))
+                for cue in transcript.segments
+                if any(
+                    cue.source_id == visual.source_id
+                    and cue.end > visual.start
+                    and cue.start < visual.end
+                    for visual in segment.visuals
+                )
             ]
             segment.original_cues_verified = bool(segment.visuals) and all(
                 visual.source_id in transcript.source_fingerprints
-                and transcript.source_fingerprints[visual.source_id] == manifest_fingerprints.get(visual.source_id)
+                and transcript.source_fingerprints[visual.source_id]
+                == manifest_fingerprints.get(visual.source_id)
                 for visual in segment.visuals
             )
 
     def _effective_tts_config(self) -> AppConfig:
         effective = self.config.model_copy(deep=True)
-        effective.format.vo_chars_per_sec = tuple(get_plan_constraints(self._plan(), self.config)["vo_chars_per_sec"])
+        effective.format.vo_chars_per_sec = tuple(
+            get_plan_constraints(self._plan(), self.config)["vo_chars_per_sec"]
+        )
         return effective
 
     def _validate_visual_evidence(self, storyboard: Storyboard) -> None:
         validate_storyboard_visual_evidence(
-            storyboard, self._manifest(), self._highlights(),
-            self._scene_index(), self._scene_analysis(),
+            storyboard,
+            self._manifest(),
+            self._highlights(),
+            self._scene_index(),
+            self._scene_analysis(),
         )
 
     def _stage_tts(self) -> Path:
@@ -852,8 +1083,14 @@ class FilmRecapPipeline:
             snapshot = self._publish_render_storyboard(storyboard, snapshot)
             final = Path(storyboard.output["final_video"])
             self.store.pass_stage(
-                self.state, "render", artifact=str(final), fingerprint=content_fingerprint(final),
-                artifacts={str(path): content_fingerprint(path) for path in self._required_artifacts("render", final)},
+                self.state,
+                "render",
+                artifact=str(final),
+                fingerprint=content_fingerprint(final),
+                artifacts={
+                    str(path): content_fingerprint(path)
+                    for path in self._required_artifacts("render", final)
+                },
                 input_fingerprint=self._stage_inputs("render"),
             )
             attempts += 1
@@ -873,8 +1110,10 @@ class FilmRecapPipeline:
             path = Path(name)
             path = (path if path.is_absolute() else self.work_dir / path).resolve()
             recorded[str(path)] = sha256
-            if any(path.is_relative_to(self.work_dir / directory)
-                   for directory in ("frames", "contact_sheets")):
+            if any(
+                path.is_relative_to(self.work_dir / directory)
+                for directory in ("frames", "contact_sheets")
+            ):
                 files[str(path)] = sha256
         if not files:
             # Copied scenes can reference only old generations. An empty receipt
@@ -891,11 +1130,15 @@ class FilmRecapPipeline:
             if row["reason"] == "recorded_regenerable_debug_cleanup":
                 path = str(Path(row["original_path"]).resolve())
                 files[path] = recorded[path]  # inventory verified path/hash/history.
-        atomic(self.work_dir / ".receipts/debug-cleanup.json", {
-            "schema": "film-debug-cleanup/1", "requested_at": now(),
-            "files": [{"path": path, "sha256": files[path]} for path in sorted(files)],
-            "reason": "runtime.keep_debug_frames=false",
-        })
+        atomic(
+            self.work_dir / ".receipts/debug-cleanup.json",
+            {
+                "schema": "film-debug-cleanup/1",
+                "requested_at": now(),
+                "files": [{"path": path, "sha256": files[path]} for path in sorted(files)],
+                "reason": "runtime.keep_debug_frames=false",
+            },
+        )
         shutil.rmtree(self.work_dir / "frames", ignore_errors=True)
         shutil.rmtree(self.work_dir / "contact_sheets", ignore_errors=True)
 
@@ -904,9 +1147,7 @@ class FilmRecapPipeline:
         pre_report = QCReport.model_validate(read_json(self.paths["pre_qc"]))
         post_report = QCReport.model_validate(read_json(self.paths["post_qc"]))
         final_status = (
-            "DEGRADED"
-            if "DEGRADED" in {pre_report.status, post_report.status}
-            else "PASSED"
+            "DEGRADED" if "DEGRADED" in {pre_report.status, post_report.status} else "PASSED"
         )
         output_dir = self.work_dir / "output"
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -914,9 +1155,7 @@ class FilmRecapPipeline:
         if source_srt.exists():
             shutil.copy2(source_srt, output_dir / "master.srt")
         selected_highlights = [
-            candidate
-            for candidate in self._highlights().candidates
-            if candidate.selected
+            candidate for candidate in self._highlights().candidates if candidate.selected
         ]
         lines = [
             f"# {self.project_name} · 影视解说交付报告",
@@ -962,9 +1201,7 @@ class FilmRecapPipeline:
             ]
         )
         non_blocking = [
-            item
-            for item in pre_report.findings + post_report.findings
-            if not item.blocking
+            item for item in pre_report.findings + post_report.findings if not item.blocking
         ]
         if non_blocking:
             for item in non_blocking:

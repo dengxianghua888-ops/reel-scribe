@@ -1,0 +1,51 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-documentary-story",
+ "card_version": "0.1.0",
+ "summary": "新闻、历史资料、纪实观察或人物素材组织成有来源与语境的非虚构短片",
+ "use_when": [
+  "这些历史照片和档案做成一个纪录短片",
+  "把这次事件的来龙去脉讲清楚",
+  "人物采访素材做成人物小传",
+  "先做一版纸上剪辑，标出每句话的来源",
+  "新闻素材整理成一条解释视频"
+ ],
+ "not_when": [
+  {
+   "pattern": "电影剧情解说",
+   "go_to": "raven-film-recap",
+   "why": "虚构作品"
+  },
+  {
+   "pattern": "多人谈话的机位组织",
+   "go_to": "raven-interview-multicam",
+   "why": "对话剪辑"
+  },
+  {
+   "pattern": "只改已核实的日期等个别事实",
+   "go_to": "raven-local-revision",
+   "why": "局部修订"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "这是有来源的非虚构故事，还是影视剧情解说？",
+  "options": [
+   {
+    "label": "非虚构纪实",
+    "go_to": "raven-documentary-story"
+   },
+   {
+    "label": "影视剧情解说",
+    "go_to": "raven-film-recap"
+   }
+  ]
+ },
+ "material_predicates": [],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

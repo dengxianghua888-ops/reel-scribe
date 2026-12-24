@@ -1,0 +1,39 @@
+{
+ "schema": "capability-card/1",
+ "id": "audio-mix",
+ "card_version": "0.1.0",
+ "summary": "把已定的配音或配乐按明确时间位置和增益混入视频，保留原画面",
+ "use_when": [
+  "把这段配乐从第 5 秒开始混进去，降 12 dB",
+  "旁白 wav 放到 00:20 的位置",
+  "把这条音效叠在第 3 秒",
+  "给视频铺上这首背景音乐，音量小一点"
+ ],
+ "not_when": [
+  {
+   "pattern": "已有片段的音量调大调小",
+   "go_to": "timeline-patch",
+   "why": "改已有片段增益"
+  },
+  {
+   "pattern": "挑选配乐或按节拍剪辑",
+   "go_to": "raven-music-montage",
+   "why": "需要音乐与节奏判断"
+  },
+  {
+   "pattern": "生成配音",
+   "go_to": "tts-macos",
+   "why": "合成而非混入"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video",
+  "has_audio"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

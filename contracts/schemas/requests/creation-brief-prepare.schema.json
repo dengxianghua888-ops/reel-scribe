@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:creation-brief-prepare",
+  "title": "creation-brief-prepare request",
+  "description": "Request for the creation-brief-prepare runtime operation, defined by contracts/creation-brief-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "creation-brief-prepare"
+    },
+    "query": {
+      "type": "string"
+    },
+    "brief": {
+      "type": "object"
+    },
+    "store": {
+      "$ref": "#/$defs/absolute_path"
+    },
+    "expected_version": {
+      "type": "string"
+    },
+    "parameters": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "operation",
+    "query",
+    "brief",
+    "store",
+    "expected_version",
+    "parameters"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    }
+  }
+}

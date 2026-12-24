@@ -1,4 +1,5 @@
 """Scope regressions for a valid E2 pause edit."""
+
 from copy import deepcopy
 import importlib.util
 from pathlib import Path

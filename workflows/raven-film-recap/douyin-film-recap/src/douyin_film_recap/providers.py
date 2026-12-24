@@ -26,8 +26,11 @@ def _legacy_chat_json_keys(intent_key: str | None) -> tuple[str, ...]:
     """Logical keys the pre-``schema-json`` chat_json used for one request."""
     if not intent_key:
         return ()
-    return tuple(f"{intent_key}{role}:format-{attempt}"
-                 for role in ("", ":json-repair") for attempt in range(FORMAT_ATTEMPTS))
+    return tuple(
+        f"{intent_key}{role}:format-{attempt}"
+        for role in ("", ":json-repair")
+        for attempt in range(FORMAT_ATTEMPTS)
+    )
 
 
 class ProviderError(RuntimeError):
@@ -125,6 +128,7 @@ class OpenAICompatibleClient:
             payload["response_format"] = response_format
 
         for fallback in range(FORMAT_ATTEMPTS):
+
             def send():
                 with httpx.Client(timeout=self.timeout) as client:
                     check_active_send()
@@ -135,20 +139,27 @@ class OpenAICompatibleClient:
                     )
                 return {"status_code": response.status_code, "text": response.text}
 
-            observed = guarded_send("chat", {"endpoint": f"{self.base_url}/chat/completions",
-                                             "body": payload}, send,
+            observed = guarded_send(
+                "chat",
+                {"endpoint": f"{self.base_url}/chat/completions", "body": payload},
+                send,
                 intent_key=f"{intent_key}:format-{fallback}" if intent_key else None,
-                superseded_keys=superseded_intent_keys)
+                superseded_keys=superseded_intent_keys,
+            )
             if observed["status_code"] >= 400:
                 # Only an observed rejection can trigger this separately reserved send.
                 if observed["status_code"] in {400, 404, 422} and "response_format" in payload:
                     payload.pop("response_format", None)
                     continue
-                raise ProviderError(f"Provider HTTP {observed['status_code']}: {observed['text'][:1000]}")
+                raise ProviderError(
+                    f"Provider HTTP {observed['status_code']}: {observed['text'][:1000]}"
+                )
             try:
                 data = json.loads(observed["text"])
             except ValueError as exc:
-                raise ProviderError("Provider returned invalid response JSON; response preserved") from exc
+                raise ProviderError(
+                    "Provider returned invalid response JSON; response preserved"
+                ) from exc
             choices = data.get("choices") or []
             if not choices:
                 raise ProviderError(f"Provider response has no choices: {str(data)[:1000]}")

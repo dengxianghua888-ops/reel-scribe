@@ -1,0 +1,16 @@
+{
+  "schema": "request-examples/1",
+  "operation": "media-inspect",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "operation": "media-inspect",
+        "source": {
+          "path": "/work/media0/clip.mp4"
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

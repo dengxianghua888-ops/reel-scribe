@@ -1,0 +1,6 @@
+# Standard acceptance jobs (.github/workflows/ci.yml: vertical-slice, standard-acceptance, golden-baselines).
+# The A5 content checks read pictures and sound with numpy and caption masks with Pillow.
+pytest==8.4.2
+ruff==0.16.8
+numpy==2.3.5
+Pillow==12.3.0

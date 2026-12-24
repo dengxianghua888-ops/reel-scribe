@@ -1,4 +1,5 @@
 """H4 batch runner: isolation, repeats, full denominator, usage parsing."""
+
 import contextlib
 import importlib.util
 import io
@@ -55,13 +56,24 @@ class EvalHarness(unittest.TestCase):
         (self.state / 'state.txt').write_text('frozen\n')
 
     def manifest(self, prompts, *, timeout=30):
-        tasks = [{'id': 't' + str(i), 'prompt': p, 'initial_state': 'state',
-                  'tree_sha256': harness.tree_sha256(self.state)} for i, p in enumerate(prompts)]
-        body = {'schema': 'eval-run-manifest/1', 'experiment': 'E-test', 'prereg': 'evals/prereg/TEMPLATE.md',
-                'repeats': 3, 'fixed': {'model': 'fake'},
-                'host': {'command': [sys.executable, str(self.root / 'host.py'), '{workdir}', '{prompt_file}', '{arm}'],
-                         'timeout_s': timeout, 'usage': 'stdout-json'},
-                'arms': [{'id': 'with-usage'}, {'id': 'no-usage'}], 'tasks': tasks}
+        tasks = [
+            {'id': 't' + str(i), 'prompt': p, 'initial_state': 'state', 'tree_sha256': harness.tree_sha256(self.state)}
+            for i, p in enumerate(prompts)
+        ]
+        body = {
+            'schema': 'eval-run-manifest/1',
+            'experiment': 'E-test',
+            'prereg': 'evals/prereg/TEMPLATE.md',
+            'repeats': 3,
+            'fixed': {'model': 'fake'},
+            'host': {
+                'command': [sys.executable, str(self.root / 'host.py'), '{workdir}', '{prompt_file}', '{arm}'],
+                'timeout_s': timeout,
+                'usage': 'stdout-json',
+            },
+            'arms': [{'id': 'with-usage'}, {'id': 'no-usage'}],
+            'tasks': tasks,
+        }
         path = self.root / 'manifest.json'
         path.write_text(json.dumps(body), encoding='utf-8')
         return path
@@ -100,9 +112,18 @@ class EvalHarness(unittest.TestCase):
 
     def test_the_host_never_waits_on_the_stdin_of_whatever_started_the_batch(self):
         # `codex exec` reads an open stdin to the end first; a batch started from a pipe must not hold every run.
-        batch = subprocess.Popen([sys.executable, str(ROOT / 'evals' / 'harness' / 'run.py'),
-                                  str(self.manifest(['read stdin'], timeout=2)), '--out', str(self.root / 'out')],
-                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        batch = subprocess.Popen(
+            [
+                sys.executable,
+                str(ROOT / 'evals' / 'harness' / 'run.py'),
+                str(self.manifest(['read stdin'], timeout=2)),
+                '--out',
+                str(self.root / 'out'),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
         try:
             arms = json.loads(batch.stdout.read())['arms']
         finally:
@@ -119,6 +140,7 @@ class EvalHarness(unittest.TestCase):
             sent.append(sig)
             if sig == 0:
                 raise PermissionError(1, 'Operation not permitted')
+
         original = harness.os.killpg
         harness.os.killpg = killpg
         try:
@@ -142,7 +164,8 @@ class EvalHarness(unittest.TestCase):
         body = json.loads(manifest.read_text(encoding='utf-8'))
         body['repeats'] = 1
         body['host']['setup'] = [
-            sys.executable, '-c',
+            sys.executable,
+            '-c',
             "import sys; from pathlib import Path; assert Path(sys.argv[1]).is_file()",
             '{prompt_file}',
         ]
@@ -151,7 +174,10 @@ class EvalHarness(unittest.TestCase):
             with self.subTest(out=name):
                 proc = subprocess.run(
                     [sys.executable, str(ROOT / 'evals' / 'harness' / 'run.py'), manifest.name, '--out', out],
-                    cwd=self.root, capture_output=True, text=True, check=True,
+                    cwd=self.root,
+                    capture_output=True,
+                    text=True,
+                    check=True,
                 )
                 self.assertEqual(json.loads(proc.stdout)['arms']['with-usage']['by_status'], {'completed': 1})
                 log = self.root / 'runs' / name / 'runs.jsonl'
@@ -190,13 +216,34 @@ class UsageParsers(unittest.TestCase):
             {'type': 'item.completed', 'item': {'id': 'i0', 'type': 'reasoning', 'text': '...'}},
             {'type': 'item.completed', 'item': {'id': 'i1', 'type': 'mcp_tool_call', 'server': 's', 'tool': 't'}},
             {'type': 'item.completed', 'item': {'id': 'i2', 'type': 'command_execution', 'command': 'ls'}},
-            {'type': 'turn.completed', 'usage': {'input_tokens': 100, 'cached_input_tokens': 40,
-                                                 'output_tokens': 7, 'reasoning_output_tokens': 3}},
+            {
+                'type': 'turn.completed',
+                'usage': {
+                    'input_tokens': 100,
+                    'cached_input_tokens': 40,
+                    'output_tokens': 7,
+                    'reasoning_output_tokens': 3,
+                },
+            },
             {'type': 'turn.started'},
-            {'type': 'item.completed', 'item': {'id': 'i3', 'type': 'mcp_tool_call', 'status': 'failed',
-                                                 'error': {'message': 'MCP tool call cancelled'}}},
-            {'type': 'turn.completed', 'usage': {'input_tokens': 50, 'cached_input_tokens': 0,
-                                                 'output_tokens': 5, 'reasoning_output_tokens': 0}},
+            {
+                'type': 'item.completed',
+                'item': {
+                    'id': 'i3',
+                    'type': 'mcp_tool_call',
+                    'status': 'failed',
+                    'error': {'message': 'MCP tool call cancelled'},
+                },
+            },
+            {
+                'type': 'turn.completed',
+                'usage': {
+                    'input_tokens': 50,
+                    'cached_input_tokens': 0,
+                    'output_tokens': 5,
+                    'reasoning_output_tokens': 0,
+                },
+            },
         ]
         usage = harness.parse_usage('\n'.join(json.dumps(x) for x in lines) + '\nnot json\n', 'codex-jsonl')
         self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (150, 12, 40))
@@ -209,10 +256,20 @@ class UsageParsers(unittest.TestCase):
         self.assertTrue(all(v == harness.NOT_RECORDED for v in usage.values()))
 
     def test_claude_result_object(self):
-        stream = '\n'.join(json.dumps(x) for x in (
-            {'type': 'system', 'subtype': 'init'},
-            {'type': 'result', 'result': 'done', 'session_id': 's', 'total_cost_usd': 0.42, 'num_turns': 6,
-             'usage': {'input_tokens': 900, 'output_tokens': 80, 'cache_read_input_tokens': 300}}))
+        stream = '\n'.join(
+            json.dumps(x)
+            for x in (
+                {'type': 'system', 'subtype': 'init'},
+                {
+                    'type': 'result',
+                    'result': 'done',
+                    'session_id': 's',
+                    'total_cost_usd': 0.42,
+                    'num_turns': 6,
+                    'usage': {'input_tokens': 900, 'output_tokens': 80, 'cache_read_input_tokens': 300},
+                },
+            )
+        )
         usage = harness.parse_usage(stream, 'claude-json')
         self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (900, 80, 300))
         self.assertEqual((usage['num_turns'], usage['total_cost_usd']), (6, 0.42))
@@ -221,27 +278,45 @@ class UsageParsers(unittest.TestCase):
         self.assertEqual((bare['total_cost_usd'], bare['input_tokens']), (0.1, harness.NOT_RECORDED))
 
     def test_generic_hosts_keep_a_fractional_cost(self):
-        usage = harness.parse_usage(json.dumps({'usage': {'input_tokens': 120, 'output_tokens': 30, 'total_cost_usd': 0.42}}),
-                                    'stdout-json')
+        usage = harness.parse_usage(
+            json.dumps({'usage': {'input_tokens': 120, 'output_tokens': 30, 'total_cost_usd': 0.42}}), 'stdout-json'
+        )
         self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['total_cost_usd']), (120, 30, 0.42))
         odd = harness.parse_usage(json.dumps({'usage': {'input_tokens': 1.5, 'total_cost_usd': -1}}), 'stdout-json')
         self.assertEqual((odd['input_tokens'], odd['total_cost_usd']), (harness.NOT_RECORDED, harness.NOT_RECORDED))
 
     def test_unknown_mode_records_nothing(self):
-        self.assertTrue(all(v == harness.NOT_RECORDED for v in harness.parse_usage('{"usage": {"input_tokens": 1}}', None).values()))
+        self.assertTrue(
+            all(v == harness.NOT_RECORDED for v in harness.parse_usage('{"usage": {"input_tokens": 1}}', None).values())
+        )
 
 
 class Summaries(unittest.TestCase):
     @staticmethod
     def run_record(task, arm, repeat, status='completed', tokens=100):
-        return {'task': task, 'arm': arm, 'repeat': repeat, 'status': status, 'duration_s': 2.0,
-                'usage': {'input_tokens': tokens, 'output_tokens': harness.NOT_RECORDED, 'tool_calls': 4}}
+        return {
+            'task': task,
+            'arm': arm,
+            'repeat': repeat,
+            'status': status,
+            'duration_s': 2.0,
+            'usage': {'input_tokens': tokens, 'output_tokens': harness.NOT_RECORDED, 'tool_calls': 4},
+        }
 
     def test_denominators_pass_k_and_violation_bound(self):
         runs = [self.run_record(t, 'composite', r) for t in ('t1', 't2') for r in (1, 2, 3)]
         runs[5]['status'] = 'timeout'
-        verdicts = [{'task': r['task'], 'arm': r['arm'], 'repeat': r['repeat'], 'pass': True,
-                     'locked_violation': False, 'failure_class': None} for r in runs[:5]]
+        verdicts = [
+            {
+                'task': r['task'],
+                'arm': r['arm'],
+                'repeat': r['repeat'],
+                'pass': True,
+                'locked_violation': False,
+                'failure_class': None,
+            }
+            for r in runs[:5]
+        ]
         verdicts[1].update({'pass': False, 'failure_class': 'wrong-parameters'})
         out = summarize.summarise(runs, verdicts)['composite']
         self.assertEqual(out['attempts'], 6)
@@ -261,8 +336,14 @@ class Summaries(unittest.TestCase):
 
     def test_duplicate_verdict_cannot_hide_a_locked_violation(self):
         run = self.run_record('t1', 'a', 1)
-        verdict = {'task': 't1', 'arm': 'a', 'repeat': 1, 'pass': False,
-                   'locked_violation': True, 'failure_class': 'frozen-constraint-overridden'}
+        verdict = {
+            'task': 't1',
+            'arm': 'a',
+            'repeat': 1,
+            'pass': False,
+            'locked_violation': True,
+            'failure_class': 'frozen-constraint-overridden',
+        }
         replacement = dict(verdict, locked_violation=False, failure_class=None)
         with self.assertRaisesRegex(ValueError, 'DUPLICATE_VERDICT'):
             summarize.summarise([run], [verdict, replacement])
@@ -274,8 +355,14 @@ class Summaries(unittest.TestCase):
 
     def test_locked_violation_cannot_be_counted_as_a_pass(self):
         run = self.run_record('t1', 'a', 1)
-        verdict = {'task': 't1', 'arm': 'a', 'repeat': 1, 'pass': True,
-                   'locked_violation': True, 'failure_class': 'frozen-constraint-overridden'}
+        verdict = {
+            'task': 't1',
+            'arm': 'a',
+            'repeat': 1,
+            'pass': True,
+            'locked_violation': True,
+            'failure_class': 'frozen-constraint-overridden',
+        }
         report = summarize.summarise([run], [verdict])['a']
         self.assertEqual(report['pass_rate'], 0)
         self.assertEqual(report['locked_violations'], 1)
@@ -286,7 +373,9 @@ class Summaries(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'VERDICT_FOR_UNKNOWN_RUN'):
             summarize.summarise(runs, [{'task': 't9', 'arm': 'a', 'repeat': 1, 'pass': True}])
         with self.assertRaisesRegex(ValueError, 'FAILURE_CLASS_UNKNOWN'):
-            summarize.summarise(runs, [{'task': 't1', 'arm': 'a', 'repeat': 1, 'pass': False, 'failure_class': 'bad-luck'}])
+            summarize.summarise(
+                runs, [{'task': 't1', 'arm': 'a', 'repeat': 1, 'pass': False, 'failure_class': 'bad-luck'}]
+            )
 
 
 if __name__ == '__main__':

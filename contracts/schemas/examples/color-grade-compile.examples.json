@@ -1,0 +1,28 @@
+{
+  "schema": "request-examples/1",
+  "operation": "color-grade-compile",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "exports": [
+          "cube"
+        ],
+        "grade": {
+          "id": "up",
+          "interpretation": "srgb-sdr-display",
+          "ops": [
+            {
+              "stops": 1,
+              "type": "exposure"
+            }
+          ],
+          "schema": "color-grade/1"
+        },
+        "lut_size": 33,
+        "operation": "color-grade-compile"
+      }
+    }
+  ],
+  "invalid": []
+}

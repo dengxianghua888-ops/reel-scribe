@@ -1,0 +1,29 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-speech-edit",
+ "card_version": "0.1.0",
+ "summary": "已有口播或讲解素材的语义精剪：删口误与重复 take、调整结构，保留原意；也管按逐字稿加原语言字幕",
+ "use_when": [
+  "把口播里的口误和重复删掉",
+  "这段讲解剪紧凑一点，别改原意",
+  "几条重复 take 帮我挑最好的",
+  "知识分享视频去掉嗯啊和长停顿",
+  "把这段口播剪成 3 分钟以内",
+  "口播视频剪掉废话再加字幕"
+ ],
+ "not_when": [
+  {"pattern": "多机位、多人对话或访谈", "go_to": "raven-interview-multicam", "why": "需要机位同步与观点归属"},
+  {"pattern": "课程、会议或技术分享的精华与章节", "go_to": "raven-course-meeting", "why": "需要保留知识依赖与议题结构"},
+  {"pattern": "已有成片只调整整体节奏或压缩时长", "go_to": "raven-pacing-restructure", "why": "不涉及逐词语义取舍"},
+  {"pattern": "对已有成片的局部反馈", "go_to": "raven-local-revision", "why": "同一作品的局部修改"}
+ ],
+ "disambiguation_question": {
+  "text": "这是单人口播精剪，还是课程或会议的精华整理？",
+  "options": [
+   {"label": "单人口播精剪", "go_to": "raven-speech-edit"},
+   {"label": "课程或会议精华", "go_to": "raven-course-meeting"}
+  ]
+ },
+ "material_predicates": ["has_audio", "speech_likelihood>=0.4"],
+ "delivery_modes": ["ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION"]
+}

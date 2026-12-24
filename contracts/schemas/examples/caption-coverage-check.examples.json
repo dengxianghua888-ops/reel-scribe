@@ -1,0 +1,79 @@
+{
+  "schema": "request-examples/1",
+  "operation": "caption-coverage-check",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "document": {
+          "audio_tracks": {},
+          "caption_style": {
+            "color_rgb": "FFFFFF",
+            "font": {
+              "path": "/work/captions0/stand-in-font.ttf",
+              "sha256": "bc105059f9f1170c6dd1bed2aa5aa19d6112a2d4d2b1f28e20682f9c279fb2bb"
+            },
+            "font_family": "Stand In",
+            "font_size": 12,
+            "margin_v": 4
+          },
+          "captions": {
+            "bye": {
+              "clip_id": "one",
+              "end": 1.8,
+              "start": 1,
+              "text": "Goodbye"
+            },
+            "hello": {
+              "clip_id": "one",
+              "end": 1,
+              "start": 0,
+              "text": "你好，世界"
+            }
+          },
+          "notes": {},
+          "plan": {
+            "clips": [
+              {
+                "end": 2,
+                "gain_db": 0,
+                "id": "one",
+                "source_id": "main",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 36,
+            "schema": "execution-plan/1",
+            "sources": {
+              "main": {
+                "path": "/work/captions0/main.mkv",
+                "sha256": "9b1f376f659608222879a14d29eea1a31b02ee42aa7611e3331ae17882d1b8a0"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {}
+        },
+        "expected_document_sha256": "d89ac4b8f92981130702bb9efd3cce0479d9a3ca2036ab150fd070235917555c",
+        "operation": "caption-coverage-check",
+        "requirements": [
+          {
+            "caption_ids": [
+              "hello"
+            ],
+            "end": 0.9,
+            "id": "greeting",
+            "match": "contains",
+            "min_continuous_seconds": 0.5,
+            "start": 0.2,
+            "text": "你好"
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

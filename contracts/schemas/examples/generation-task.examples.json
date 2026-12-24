@@ -1,0 +1,176 @@
+{
+  "schema": "request-examples/1",
+  "operation": "generation-task",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "budget-create",
+        "store": "/work/generation.sqlite",
+        "budget_key": "campaign-a",
+        "currency": "USD",
+        "limit_micros": 5000000
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "task-create",
+        "store": "/work/generation.sqlite",
+        "idempotency_key": "shot-12-v1",
+        "provider_id": "host-video",
+        "model": "video-model-1",
+        "kind": "video",
+        "payload": {
+          "prompt": "slow push-in on the product"
+        },
+        "budget_key": "campaign-a",
+        "max_cost_micros": 400000,
+        "work_binding": {
+          "work_id": "w1",
+          "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "task-read",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "task-events",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "billing-events",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "billing-record",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1",
+        "event_key": "invoice-7",
+        "evidence_path": "/work/billing/invoice-7.json",
+        "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "output-attempts",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "output-attempt-begin",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1",
+        "attempt_key": "download-1",
+        "source_kind": "explicit-import",
+        "source_ref": "provider result 1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "output-attempt-fail",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1",
+        "attempt_key": "download-1",
+        "error_code": "DOWNLOAD_TIMEOUT"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "submit",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "poll",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "cancel",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "result-record",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1",
+        "receipt_path": "/work/results/receipt.json",
+        "receipt_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "review-record",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1",
+        "candidate_path": "/work/results/candidate.json",
+        "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "review_path": "/work/results/review.json",
+        "review_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "generation-task",
+        "action": "adoption-gate",
+        "store": "/work/generation.sqlite",
+        "task_id": "task-1",
+        "current_work": {
+          "work_id": "w1",
+          "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "candidate_path": "/work/results/candidate.json",
+        "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    }
+  ],
+  "invalid": []
+}

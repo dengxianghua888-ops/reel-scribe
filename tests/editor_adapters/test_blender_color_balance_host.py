@@ -7,6 +7,7 @@ view), renders a frame without and with the modifier, and compares Blender's pix
 CDL applied to the unmodified render. This checks the Color Balance mapping in the host; decode
 differences between Blender and FFmpeg are kept out by using Blender's own unmodified render.
 """
+
 import hashlib
 import importlib.util
 from pathlib import Path
@@ -20,13 +21,26 @@ np = pytest.importorskip('numpy')
 Image = pytest.importorskip('PIL.Image')
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('color_balance_host', ROOT / 'tools/editor-adapters/blender_color_balance.py')
+spec = importlib.util.spec_from_file_location(
+    'color_balance_host', ROOT / 'tools/editor-adapters/blender_color_balance.py'
+)
 cb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cb)
 pytestmark = pytest.mark.skipif(shutil.which('ffmpeg') is None, reason='ffmpeg required to make the test movie')
-WARM = {'schema': 'color-grade/1', 'id': 'warm', 'interpretation': 'srgb-sdr-display',
-        'ops': [{'type': 'cdl', 'slope': [1.1, 1.0, 0.9], 'offset': [0.02, 0.0, -0.03], 'power': [0.9, 1.0, 1.2],
-                 'saturation': 1}]}
+WARM = {
+    'schema': 'color-grade/1',
+    'id': 'warm',
+    'interpretation': 'srgb-sdr-display',
+    'ops': [
+        {
+            'type': 'cdl',
+            'slope': [1.1, 1.0, 0.9],
+            'offset': [0.02, 0.0, -0.03],
+            'power': [0.9, 1.0, 1.2],
+            'saturation': 1,
+        }
+    ],
+}
 
 
 def digest(path):
@@ -37,11 +51,33 @@ def digest(path):
 def project(tmp_path):
     """A saved project shaped like blender_cut_import's, with one movie strip of eight colour patches."""
     clip = tmp_path / 'clip.mp4'
-    boxes = ','.join(f'drawbox=x={(i % 4) * 16}:y={(i // 4) * 24}:w=16:h=24:color={c}:t=fill' for i, c in enumerate(
-        ['#101010', '#404040', '#808080', '#c0c0c0', '#f0f0f0', '#c04020', '#20a050', '#3050d0']))
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x48:r=24:d=0.5', '-vf',
-                    boxes + ',format=yuv444p', '-c:v', 'libx264', '-qp', '0', '-preset', 'ultrafast', str(clip)],
-                   check=True, timeout=60)
+    boxes = ','.join(
+        f'drawbox=x={(i % 4) * 16}:y={(i // 4) * 24}:w=16:h=24:color={c}:t=fill'
+        for i, c in enumerate(['#101010', '#404040', '#808080', '#c0c0c0', '#f0f0f0', '#c04020', '#20a050', '#3050d0'])
+    )
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-v',
+            'error',
+            '-y',
+            '-f',
+            'lavfi',
+            '-i',
+            'color=c=black:s=64x48:r=24:d=0.5',
+            '-vf',
+            boxes + ',format=yuv444p',
+            '-c:v',
+            'libx264',
+            '-qp',
+            '0',
+            '-preset',
+            'ultrafast',
+            str(clip),
+        ],
+        check=True,
+        timeout=60,
+    )
     bpy.ops.wm.read_homefile(use_factory_startup=True, use_empty=True)
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = 24, 1

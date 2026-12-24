@@ -19,6 +19,7 @@ Deterministic: the same inputs give byte-identical results. Brand, series memory
 penalty have no inputs yet: they score a neutral 0.5 / 0 and say so in `not_evaluated`. The
 result is advice; nothing is compiled or applied.
 """
+
 import json
 import math
 from pathlib import Path
@@ -30,8 +31,15 @@ SCHEMA = 'style-route-result/1'
 WEIGHTS = {'fit': 0.40, 'goal': 0.15, 'intent': 0.10, 'brand': 0.10, 'series': 0.10, 'tier': 0.10, 'cost': -0.10}
 FIT_FLOOR, K, MAX_SIM = 0.35, 3, 0.8
 AXES = ('tempo', 'density', 'ornament', 'warmth', 'contrast', 'formality', 'motion')
-AXIS_NAMES = {'tempo': '节奏', 'density': '包装密度', 'ornament': '装饰度', 'warmth': '温度', 'contrast': '对比',
-              'formality': '正式度', 'motion': '运动强度'}
+AXIS_NAMES = {
+    'tempo': '节奏',
+    'density': '包装密度',
+    'ornament': '装饰度',
+    'warmth': '温度',
+    'contrast': '对比',
+    'formality': '正式度',
+    'motion': '运动强度',
+}
 TIER = {'validated': 1.0, 'limited-trial': 0.8, 'previewed': 0.6, 'compiled': 0.4}
 COST = {'base': 0.0, 'skin': 0.2, 'mechanism': 0.5, 'generation': 0.8}
 SHARED = ('method', 'design_system', 'caption_style', 'sound')
@@ -42,6 +50,7 @@ def local_capabilities(profile, root=ROOT, tools=None):
     profile already carries them (whoever produced them); component rendering needs the HTML renderer, with the
     FFmpeg the caller's Tools use (configured paths count, not only PATH)."""
     import html_render
+
     found = {'media-inspect', 'transcript-import', 'speech-plan-compile', 'style-pack-compile', 'work-render'}
     if profile.get('signals'):
         found.add('content-signal-extract')
@@ -64,6 +73,7 @@ def registry(root=ROOT):
 
 # ---------------------------------------------------------------- predicates
 
+
 def observe(profile, path):
     """(value, evidence) for a predicate path: derived.x, context.x, audio.x, signals.<type> (a count)."""
     head, _, name = path.partition('.')
@@ -78,10 +88,17 @@ def _holds(op, value, target):
     if value is None:
         return False
     try:
-        return {'>=': lambda: value >= target, '<=': lambda: value <= target, '>': lambda: value > target,
-                '<': lambda: value < target, '==': lambda: value == target, '!=': lambda: value != target,
-                'in': lambda: value in target, 'not-in': lambda: value not in target,
-                'count>=': lambda: value >= target}[op]()
+        return {
+            '>=': lambda: value >= target,
+            '<=': lambda: value <= target,
+            '>': lambda: value > target,
+            '<': lambda: value < target,
+            '==': lambda: value == target,
+            '!=': lambda: value != target,
+            'in': lambda: value in target,
+            'not-in': lambda: value not in target,
+            'count>=': lambda: value >= target,
+        }[op]()
     except (KeyError, TypeError):
         return False
 
@@ -96,24 +113,33 @@ def fit_score(pack, profile):
         value, evidence = observe(profile, pred['signal'])
         if _holds(pred['op'], value, pred['value']):
             gained += pred['weight']
-            hits.append({'signal': pred['signal'], 'observed': value, 'weight': pred['weight'], 'evidence': evidence,
-                         **({'why': pred['why']} if pred.get('why') else {})})
+            hits.append(
+                {
+                    'signal': pred['signal'],
+                    'observed': value,
+                    'weight': pred['weight'],
+                    'evidence': evidence,
+                    **({'why': pred['why']} if pred.get('why') else {}),
+                }
+            )
     return (round(max(0.0, min(1.0, gained / total)), 4) if total > 0 else 0.0), hits
 
 
 # ---------------------------------------------------------------- similarity
+
 
 def vector(pack):
     return [float(pack.get('vector', {}).get(a, 0.5)) for a in AXES]
 
 
 def similarity(a, b):
-    distance = math.sqrt(sum((x - y) ** 2 for x, y in zip(vector(a), vector(b))))
+    distance = math.sqrt(sum((x - y) ** 2 for x, y in zip(vector(a), vector(b), strict=True)))
     share = sum(1 for k in SHARED if a['facets'].get(k) and a['facets'].get(k) == b['facets'].get(k)) / len(SHARED)
     return round(0.6 * (1 - distance / math.sqrt(len(AXES))) + 0.4 * share, 4)
 
 
 # ---------------------------------------------------------------- eligibility
+
 
 def _eligibility(pack, profile, route, capabilities, aspect, exclusions, root):
     reasons, degrades = [], []
@@ -154,6 +180,7 @@ def _eligibility(pack, profile, route, capabilities, aspect, exclusions, root):
 
 # ---------------------------------------------------------------- routing
 
+
 def _intent_score(pack, intent):
     biases = (intent or {}).get('bias', [])
     if not biases:
@@ -168,7 +195,9 @@ def _intent_score(pack, intent):
 
 
 def _face_side(profile):
-    boxes = [b for t in profile.get('visual', {}).get('subject_tracks', []) if t.get('kind') == 'face' for b in t['boxes']]
+    boxes = [
+        b for t in profile.get('visual', {}).get('subject_tracks', []) if t.get('kind') == 'face' for b in t['boxes']
+    ]
     widths = {s['source_id']: s.get('spec', {}).get('width') for s in profile.get('sources', [])}
     sides = []
     for track in profile.get('visual', {}).get('subject_tracks', []):
@@ -196,13 +225,17 @@ def _explain(pack, evaluation, profile, others):
         if hit['signal'].startswith('signals.'):
             ids = hit['evidence']
             where = _span(profile, ids)
-            parts.append(f'素材{" " + where + " " if where else ""}有 {hit["observed"]} 处 {hit["signal"][8:]} 信号（{"、".join(ids[:4])}'
-                         f'{"等" if len(ids) > 4 else ""}）' + (f'：{hit["why"]}' if hit.get('why') else ''))
+            parts.append(
+                f'素材{" " + where + " " if where else ""}有 {hit["observed"]} 处 {hit["signal"][8:]} 信号（{"、".join(ids[:4])}'
+                f'{"等" if len(ids) > 4 else ""}）' + (f'：{hit["why"]}' if hit.get('why') else '')
+            )
         else:
             parts.append(f'{hit["signal"]} = {hit["observed"]}' + (f'：{hit["why"]}' if hit.get('why') else ''))
     side = _face_side(profile)
     if side:
-        parts.append(f'人脸多在画面{"左" if side == "left" else "右"}侧，组件放{"右" if side == "left" else "左"}侧不遮脸')
+        parts.append(
+            f'人脸多在画面{"左" if side == "left" else "右"}侧，组件放{"右" if side == "left" else "左"}侧不遮脸'
+        )
     signature = pack.get('signature', {}).get('device')
     text = f'{pack["name"]}：' + '；'.join(parts or ['没有命中包声明的正信号']) + '。'
     if signature:
@@ -218,8 +251,17 @@ def _explain(pack, evaluation, profile, others):
     return text, evidence, cost, '；'.join(diffs)
 
 
-def route(profile, packs=None, route_kind='EDIT', capabilities=(), aspect='16:9', intent=None, exclusions=(),
-          named=None, root=ROOT):
+def route(
+    profile,
+    packs=None,
+    route_kind='EDIT',
+    capabilities=(),
+    aspect='16:9',
+    intent=None,
+    exclusions=(),
+    named=None,
+    root=ROOT,
+):
     """Recommend up to three directions (or check one named pack). Returns style-route-result/1."""
     refs = list(packs) if packs is not None else registry(root)
     capabilities = sorted(set(capabilities))
@@ -228,16 +270,29 @@ def route(profile, packs=None, route_kind='EDIT', capabilities=(), aspect='16:9'
         pack, pack_digests = spc.load_pack(ref, root)
         loaded[ref], digests[ref] = pack, spc._sha(pack)
         state, reasons, degrades = _eligibility(pack, profile, route_kind, capabilities, aspect, set(exclusions), root)
-        evaluation = {'pack': ref, 'pack_sha256': digests[ref], 'eligibility': state, 'reasons': reasons, 'degrades': degrades,
-                      'vector': dict(zip(AXES, vector(pack)))}
+        evaluation = {
+            'pack': ref,
+            'pack_sha256': digests[ref],
+            'eligibility': state,
+            'reasons': reasons,
+            'degrades': degrades,
+            'vector': dict(zip(AXES, vector(pack), strict=True)),
+        }
         if state != 'ineligible':
             fit, hits = fit_score(pack, profile)
             goals = pack.get('fit', {}).get('goals', [])
             goal = profile.get('context', {}).get('goal')
-            scores = {'fit': fit, 'goal': 0.5 if goal is None else (1.0 if goal in goals else 0.0),
-                      'intent': _intent_score(pack, intent), 'brand': 0.5, 'series': 0.5,
-                      'tier': TIER.get(pack.get('status'), 0.2), 'cost': COST.get(pack.get('cost_tier'), 0.5),
-                      'cliche_penalty': 0.0, 'signature': float(pack.get('signature', {}).get('strength', 0))}
+            scores = {
+                'fit': fit,
+                'goal': 0.5 if goal is None else (1.0 if goal in goals else 0.0),
+                'intent': _intent_score(pack, intent),
+                'brand': 0.5,
+                'series': 0.5,
+                'tier': TIER.get(pack.get('status'), 0.2),
+                'cost': COST.get(pack.get('cost_tier'), 0.5),
+                'cliche_penalty': 0.0,
+                'signature': float(pack.get('signature', {}).get('strength', 0)),
+            }
             scores['total'] = round(sum(WEIGHTS[k] * scores[k] for k in WEIGHTS) - scores['cliche_penalty'], 4)
             evaluation.update(scores=scores, predicate_hits=hits)
             if fit < FIT_FLOOR:
@@ -260,13 +315,30 @@ def route(profile, packs=None, route_kind='EDIT', capabilities=(), aspect='16:9'
         chosen = lambda: [loaded[r] for _, r in picks]  # noqa: E731
         rest = [e for e in candidates[1:] if e['scores']['total'] >= 0.55]
         if rest:
-            best = max(rest, key=lambda e: (round(0.6 * e['scores']['total'] + 0.4 * e['scores']['signature']
-                                                  - 0.5 * max(similarity(loaded[e['pack']], p) for p in chosen()), 6), e['pack']))
+            best = max(
+                rest,
+                key=lambda e: (
+                    round(
+                        0.6 * e['scores']['total']
+                        + 0.4 * e['scores']['signature']
+                        - 0.5 * max(similarity(loaded[e['pack']], p) for p in chosen()),
+                        6,
+                    ),
+                    e['pack'],
+                ),
+            )
             picks.append(('signature', best['pack']))
         rest = [e for e in candidates if e['pack'] not in [r for _, r in picks] and e['scores']['total'] >= 0.45]
         if rest:
-            best = max(rest, key=lambda e: (round(0.5 * e['scores']['total']
-                                                  - 0.8 * max(similarity(loaded[e['pack']], p) for p in chosen()), 6), e['pack']))
+            best = max(
+                rest,
+                key=lambda e: (
+                    round(
+                        0.5 * e['scores']['total'] - 0.8 * max(similarity(loaded[e['pack']], p) for p in chosen()), 6
+                    ),
+                    e['pack'],
+                ),
+            )
             picks.append(('contrast', best['pack']))
     selected = []
     for role, ref in picks:
@@ -275,19 +347,32 @@ def route(profile, packs=None, route_kind='EDIT', capabilities=(), aspect='16:9'
         if 'predicate_hits' not in evaluation:
             evaluation = {**evaluation, 'predicate_hits': []}
         text, evidence, cost, diffs = _explain(loaded[ref], evaluation, profile, others)
-        entry = {'role': role, 'pack': ref, 'explanation': text, 'evidence': evidence, 'cost': cost, 'changes_vs_others': diffs}
+        entry = {
+            'role': role,
+            'pack': ref,
+            'explanation': text,
+            'evidence': evidence,
+            'cost': cost,
+            'changes_vs_others': diffs,
+        }
         if role == 'contrast':
             safe = loaded[picks[0][1]]
             axis = max(AXES, key=lambda a: abs(loaded[ref]['vector'].get(a, 0.5) - safe['vector'].get(a, 0.5)))
-            entry['contrast_rationale'] = (f'与稳妥方向反着来：{AXIS_NAMES[axis]}从 {safe["vector"].get(axis)} 到 '
-                                           f'{loaded[ref]["vector"].get(axis)}；素材同样支持它'
-                                           f'（适配分 {by_ref[ref]["scores"]["fit"]}），给一个明显不同的选择')
-        if role == 'named' and (by_ref[ref]['eligibility'] == 'ineligible' or by_ref[ref].get('scores', {}).get('fit', 0) < 0.5):
-            entry['explanation'] += ' 注意：' + ('；'.join(by_ref[ref]['reasons']) or f'适配分 {by_ref[ref]["scores"]["fit"]} 低于 0.5')
+            entry['contrast_rationale'] = (
+                f'与稳妥方向反着来：{AXIS_NAMES[axis]}从 {safe["vector"].get(axis)} 到 '
+                f'{loaded[ref]["vector"].get(axis)}；素材同样支持它'
+                f'（适配分 {by_ref[ref]["scores"]["fit"]}），给一个明显不同的选择'
+            )
+        if role == 'named' and (
+            by_ref[ref]['eligibility'] == 'ineligible' or by_ref[ref].get('scores', {}).get('fit', 0) < 0.5
+        ):
+            entry['explanation'] += ' 注意：' + (
+                '；'.join(by_ref[ref]['reasons']) or f'适配分 {by_ref[ref]["scores"]["fit"]} 低于 0.5'
+            )
         selected.append(entry)
     pairs = {}
     for i, (_, a) in enumerate(picks):
-        for _, b in picks[i + 1:]:
+        for _, b in picks[i + 1 :]:
             pairs[f'{a}|{b}'] = similarity(loaded[a], loaded[b])
     if named is not None:
         status = 'RECOMMENDED' if selected else 'NO_ELIGIBLE_PACK'
@@ -299,11 +384,26 @@ def route(profile, packs=None, route_kind='EDIT', capabilities=(), aspect='16:9'
         status = 'RECOMMENDED'
     return {
         'schema': SCHEMA,
-        'inputs': {'profile_sha256': spc._sha(profile), 'registry_sha256': spc._sha(digests), 'intent': intent or {},
-                   'capabilities': capabilities, 'route': route_kind, 'mode': 'named' if named else 'recommend',
-                   'aspect': aspect, 'exclusions': sorted(exclusions)},
+        'inputs': {
+            'profile_sha256': spc._sha(profile),
+            'registry_sha256': spc._sha(digests),
+            'intent': intent or {},
+            'capabilities': capabilities,
+            'route': route_kind,
+            'mode': 'named' if named else 'recommend',
+            'aspect': aspect,
+            'exclusions': sorted(exclusions),
+        },
         'params': {'weights': WEIGHTS, 'fit_floor': FIT_FLOOR, 'k': K, 'max_pairwise_similarity': MAX_SIM},
-        'evaluations': evaluations, 'selected': selected, 'pairwise_similarity': pairs,
-        'not_evaluated': ['brand（无品牌输入，记 0.5）', 'series（无风格记忆，记 0.5）', 'cliche_penalty（俗套检测未建，记 0）'],
-        'status': status, 'preview': 'NOT_RUN', 'applied_to_work': False,
+        'evaluations': evaluations,
+        'selected': selected,
+        'pairwise_similarity': pairs,
+        'not_evaluated': [
+            'brand（无品牌输入，记 0.5）',
+            'series（无风格记忆，记 0.5）',
+            'cliche_penalty（俗套检测未建，记 0）',
+        ],
+        'status': status,
+        'preview': 'NOT_RUN',
+        'applied_to_work': False,
     }

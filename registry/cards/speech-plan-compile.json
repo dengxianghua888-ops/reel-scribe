@@ -1,0 +1,34 @@
+{
+ "schema": "capability-card/1",
+ "id": "speech-plan-compile",
+ "card_version": "0.1.0",
+ "summary": "把已选定的词 ID 和声学入出点编译成剪辑计划，检查保留与保护覆盖",
+ "use_when": [
+  "按这份选好的词表生成剪辑计划",
+  "把确认要保留的句子编成时间线计划",
+  "检查删词后保护词有没有被剪掉",
+  "把逐词选择结果转成剪辑片段"
+ ],
+ "not_when": [
+  {
+   "pattern": "决定删哪些口误和重复",
+   "go_to": "raven-speech-edit",
+   "why": "需要语义取舍"
+  },
+  {
+   "pattern": "还没有逐词转写",
+   "go_to": "speech-transcribe-local",
+   "why": "先转写"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_transcript"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

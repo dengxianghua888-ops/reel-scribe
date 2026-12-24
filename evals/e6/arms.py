@@ -24,6 +24,7 @@ file to blind/<b1a_letter>.mp4 before handing blind/ to reviewers.
   python3 evals/e6/arms.py --store work.sqlite3 --version <v> --profile profile.json \
       --material m01 --out runs/E6/m01 [--packs a@0.1.0,b@0.1.0] [--seed 7] [--allow-font-substitute]
 """
+
 import argparse
 import copy
 import json
@@ -49,8 +50,15 @@ DEFINITION = Path(__file__).resolve().parent / 'b1p.json'
 REGULAR = ('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 'Noto Sans CJK SC')
 # Where else the same Noto Sans CJK faces are installed (macOS user and system fonts, Homebrew casks, other
 # Linux layouts). Only Noto file names: the family names in the definition must match the font itself.
-FONT_DIRS = ('~/Library/Fonts', '/Library/Fonts', '/opt/homebrew/share/fonts', '/usr/local/share/fonts', '/usr/share/fonts',
-             '~/.local/share/fonts', '~/.fonts')
+FONT_DIRS = (
+    '~/Library/Fonts',
+    '/Library/Fonts',
+    '/opt/homebrew/share/fonts',
+    '/usr/local/share/fonts',
+    '/usr/share/fonts',
+    '~/.local/share/fonts',
+    '~/.fonts',
+)
 MEDIUM_NAMES = ('NotoSansCJK-Medium.ttc', 'NotoSansCJKsc-Medium.otf')
 REGULAR_NAMES = ('NotoSansCJK-Regular.ttc', 'NotoSansCJKsc-Regular.otf')
 
@@ -89,13 +97,20 @@ def baseline_font(definition, allow_substitute=False, dirs=FONT_DIRS):
     if medium:
         return {'path': medium, 'sha256': runtime.sha256(medium)}, caption['font_family'], None
     if not allow_substitute:
-        raise ArmError('BASELINE_FONT_MISSING: ' + caption['font_note'] + '；macOS 可装 Noto Sans CJK SC（brew install --cask font-noto-sans-cjk-sc）')
+        raise ArmError(
+            'BASELINE_FONT_MISSING: '
+            + caption['font_note']
+            + '；macOS 可装 Noto Sans CJK SC（brew install --cask font-noto-sans-cjk-sc）'
+        )
     path = REGULAR[0] if Path(REGULAR[0]).is_file() else find_font(REGULAR_NAMES, dirs)
     if not path:
         raise ArmError('BASELINE_FONT_MISSING: neither the Medium nor the Regular Noto Sans CJK face was found')
     family = REGULAR[1]
-    return ({'path': path, 'sha256': runtime.sha256(path)}, family,
-            f'字体替代：{family} Regular 代替 {caption["font_family"]}（--allow-font-substitute）；结果不可作 E6 正式数据')
+    return (
+        {'path': path, 'sha256': runtime.sha256(path)},
+        family,
+        f'字体替代：{family} Regular 代替 {caption["font_family"]}（--allow-font-substitute）；结果不可作 E6 正式数据',
+    )
 
 
 def baseline_caption_style(definition, width, height, font_ref, family):
@@ -103,11 +118,19 @@ def baseline_caption_style(definition, width, height, font_ref, family):
     aspect = '9:16' if height > width else '16:9'
     scale = Fraction(min(width, height), 1080)
     margin = caption['margin_v'][aspect]
-    margin_v = (round(height * margin['ratio_of_height']) if 'ratio_of_height' in margin
-                else round(Fraction(margin['px_at_1920'], 1920) * height))
-    return {'font': font_ref, 'font_family': family, 'font_size': max(8, round(caption['size_px_at_1080'][aspect] * scale)),
-            'margin_v': margin_v, 'color_rgb': caption['color_rgb'],
-            'outline_px': max(1, round(caption['outline_px_at_1080'] * scale))}
+    margin_v = (
+        round(height * margin['ratio_of_height'])
+        if 'ratio_of_height' in margin
+        else round(Fraction(margin['px_at_1920'], 1920) * height)
+    )
+    return {
+        'font': font_ref,
+        'font_family': family,
+        'font_size': max(8, round(caption['size_px_at_1080'][aspect] * scale)),
+        'margin_v': margin_v,
+        'color_rgb': caption['color_rgb'],
+        'outline_px': max(1, round(caption['outline_px_at_1080'] * scale)),
+    }
 
 
 def _plain_captions(doc, style):
@@ -118,7 +141,9 @@ def _plain_captions(doc, style):
 
 def b1p_document(cut, style):
     doc = copy.deepcopy(cut)
-    doc['visual_layers'] = {k: v for k, v in doc.get('visual_layers', {}).items() if not k.startswith(style_apply.PREFIX)}
+    doc['visual_layers'] = {
+        k: v for k, v in doc.get('visual_layers', {}).items() if not k.startswith(style_apply.PREFIX)
+    }
     if not doc['visual_layers']:
         doc.pop('visual_layers')
     doc['notes'].pop('style_plan', None)
@@ -128,7 +153,10 @@ def b1p_document(cut, style):
 
 def _cue_times(doc, norm):
     starts = {c['id']: c['output_start'] for c in norm['clips']}
-    return {cid: (starts[c['clip_id']] + float(c['start']), starts[c['clip_id']] + float(c['end'])) for cid, c in doc['captions'].items()}
+    return {
+        cid: (starts[c['clip_id']] + float(c['start']), starts[c['clip_id']] + float(c['end']))
+        for cid, c in doc['captions'].items()
+    }
 
 
 def give_way(doc, norm, ranges_ms, min_piece_s=MIN_PIECE_S):
@@ -180,8 +208,13 @@ def render(store, version, head_doc, doc, folder, tools):
     head itself, since work-render refuses a candidate with no change. candidate.json records the document either way."""
     folder = Path(folder).resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    bundle = {'schema': 'work-candidate/1', 'base_version': version, 'base_document_sha256': runtime.fingerprint(head_doc),
-              'document': doc, 'scope': write_channel._all_ids(head_doc, doc)}
+    bundle = {
+        'schema': 'work-candidate/1',
+        'base_version': version,
+        'base_document_sha256': runtime.fingerprint(head_doc),
+        'document': doc,
+        'scope': write_channel._all_ids(head_doc, doc),
+    }
     path = folder / 'candidate.json'
     runtime.write_json(path, bundle)
     request = {'operation': 'work-render', 'store': str(Path(store).resolve()), 'expected_version': version}
@@ -203,21 +236,72 @@ def deliver(video, output, definition, tools):
         tools.ff(['-i', str(video), '-c', 'copy', str(output)])
         return {'before': None, 'after': None, 'note': 'no audio stream'}
     ffmpeg = tools.binary('ffmpeg')
-    first = subprocess.run([ffmpeg, '-nostdin', '-hide_banner', '-i', str(video), '-vn', '-af', f'loudnorm={spec}:print_format=json',
-                            '-f', 'null', '-'], capture_output=True, text=True, timeout=600)
+    first = subprocess.run(
+        [
+            ffmpeg,
+            '-nostdin',
+            '-hide_banner',
+            '-i',
+            str(video),
+            '-vn',
+            '-af',
+            f'loudnorm={spec}:print_format=json',
+            '-f',
+            'null',
+            '-',
+        ],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
     measured = json.loads(re.findall(r'\{[^{}]*\}', first.stderr)[-1])
-    second = (f'loudnorm={spec}:measured_I={measured["input_i"]}:measured_TP={measured["input_tp"]}:'
-              f'measured_LRA={measured["input_lra"]}:measured_thresh={measured["input_thresh"]}:'
-              f'offset={measured["target_offset"]}:linear=true')
-    tools.ff(['-i', str(video), '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'copy', '-af', second, '-c:a', 'aac', '-b:a', '192k',
-              '-ar', '48000', str(output)])
+    second = (
+        f'loudnorm={spec}:measured_I={measured["input_i"]}:measured_TP={measured["input_tp"]}:'
+        f'measured_LRA={measured["input_lra"]}:measured_thresh={measured["input_thresh"]}:'
+        f'offset={measured["target_offset"]}:linear=true'
+    )
+    tools.ff(
+        [
+            '-i',
+            str(video),
+            '-map',
+            '0:v:0',
+            '-map',
+            '0:a:0',
+            '-c:v',
+            'copy',
+            '-af',
+            second,
+            '-c:a',
+            'aac',
+            '-b:a',
+            '192k',
+            '-ar',
+            '48000',
+            str(output),
+        ]
+    )
     after = review_gates.measure_loudness(tools, output)
-    return {'before': {'integrated_lufs': before[0], 'true_peak_dbtp': before[1]},
-            'after': {'integrated_lufs': after[0], 'true_peak_dbtp': after[1]}, 'filter': second}
+    return {
+        'before': {'integrated_lufs': before[0], 'true_peak_dbtp': before[1]},
+        'after': {'integrated_lufs': after[0], 'true_peak_dbtp': after[1]},
+        'filter': second,
+    }
 
 
-def build(store, version, profile, material, out, tools, packs=None, seed=None, allow_font_substitute=False,
-          definition=None, root=ROOT):
+def build(
+    store,
+    version,
+    profile,
+    material,
+    out,
+    tools,
+    packs=None,
+    seed=None,
+    allow_font_substitute=False,
+    definition=None,
+    root=ROOT,
+):
     definition = definition or load_definition()
     out = Path(out).resolve()  # the runtime takes absolute paths only; arms.sh passes a relative --out
     store = Path(store).resolve()
@@ -233,27 +317,40 @@ def build(store, version, profile, material, out, tools, packs=None, seed=None, 
     arms = {}
     docs = {'B1-P': (b1p_document(cut, style), None, {'removed': [], 'clipped': {}})}
     for pack in packs or style_route.registry(root):
-        docs[pack] = pack_document(cut, norm, profile, pack, style, tools, cache, root,
-                                   definition['pack_arm_captions']['min_piece_s'])
+        docs[pack] = pack_document(
+            cut, norm, profile, pack, style, tools, cache, root, definition['pack_arm_captions']['min_piece_s']
+        )
     for arm, (doc, plan, gave_way) in docs.items():
         folder = out / arm_folder(arm)
         video = render(store, version, cut, doc, folder, tools)
         delivered = folder / 'delivered.mp4'
         loudness = deliver(video, delivered, definition, tools)
-        arms[arm] = {'document_sha256': runtime.fingerprint(doc), 'plan_sha256': spc._sha(plan) if plan else None,
-                     'events': None if plan is None else {s: sum(1 for e in plan['events'] if e['status'] == s)
-                                                          for s in ('SCHEDULED', 'FALLBACK', 'DROPPED')},
-                     'suppressed_captions': gave_way['removed'], 'clipped_captions': gave_way['clipped'], 'render': {'path': str(video), 'sha256': runtime.sha256(video)},
-                     'delivered': {'path': str(delivered), 'sha256': runtime.sha256(delivered)}, 'loudness': loudness}
+        arms[arm] = {
+            'document_sha256': runtime.fingerprint(doc),
+            'plan_sha256': spc._sha(plan) if plan else None,
+            'events': None
+            if plan is None
+            else {s: sum(1 for e in plan['events'] if e['status'] == s) for s in ('SCHEDULED', 'FALLBACK', 'DROPPED')},
+            'suppressed_captions': gave_way['removed'],
+            'clipped_captions': gave_way['clipped'],
+            'render': {'path': str(video), 'sha256': runtime.sha256(video)},
+            'delivered': {'path': str(delivered), 'sha256': runtime.sha256(delivered)},
+            'loudness': loudness,
+        }
         if plan is not None:
             runtime.write_json(folder / 'style-plan.json', plan)
     unblind = assign_letters(arms, seed)
-    manifest = {'schema': 'e6-arms/1', 'material': material, 'work': {'store': str(store), 'version': version},
-                'profile_sha256': spc._sha(profile), 'definition': {'id': definition['id'], 'version': definition['version'],
-                                                                    'sha256': spc._sha(definition)},
-                'caption_style': {k: v for k, v in style.items() if k != 'font'} | {'font_sha256': font_ref['sha256']},
-                'deviations': [d for d in [deviation] if d], 'arms': arms,
-                'b1a_letter': next(k for k, v in unblind.items() if v == 'B1-A')}
+    manifest = {
+        'schema': 'e6-arms/1',
+        'material': material,
+        'work': {'store': str(store), 'version': version},
+        'profile_sha256': spc._sha(profile),
+        'definition': {'id': definition['id'], 'version': definition['version'], 'sha256': spc._sha(definition)},
+        'caption_style': {k: v for k, v in style.items() if k != 'font'} | {'font_sha256': font_ref['sha256']},
+        'deviations': [d for d in [deviation] if d],
+        'arms': arms,
+        'b1a_letter': next(k for k, v in unblind.items() if v == 'B1-A'),
+    }
     runtime.write_json(out / 'arms.json', manifest)
     blind = out / 'blind'
     blind.mkdir(exist_ok=True)
@@ -286,12 +383,25 @@ def main(argv=None):
     args = parser.parse_args(argv)
     profile = json.loads(Path(args.profile).read_text(encoding='utf-8'))
     try:
-        manifest = build(args.store, args.version, profile, args.material, args.out, runtime.Tools(),
-                         args.packs.split(',') if args.packs else None, args.seed, args.allow_font_substitute)
+        manifest = build(
+            args.store,
+            args.version,
+            profile,
+            args.material,
+            args.out,
+            runtime.Tools(),
+            args.packs.split(',') if args.packs else None,
+            args.seed,
+            args.allow_font_substitute,
+        )
     except (ArmError, spc.PackError, style_apply.StyleApplyError, runtime.ContractError) as exc:
         print(json.dumps({'status': 'FAILED', 'error': str(getattr(exc, 'code', '') or exc)}, ensure_ascii=False))
         return 1
-    print(json.dumps({'status': 'OK', 'arms': sorted(manifest['arms']), 'deviations': manifest['deviations']}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {'status': 'OK', 'arms': sorted(manifest['arms']), 'deviations': manifest['deviations']}, ensure_ascii=False
+        )
+    )
     return 0
 
 

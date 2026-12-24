@@ -1,0 +1,40 @@
+{
+ "schema": "capability-card/1",
+ "id": "caption-burn",
+ "card_version": "0.1.0",
+ "summary": "按指定字体、字号、颜色和边距把给定字幕烧录进视频",
+ "use_when": [
+  "把这个 srt 字幕烧进视频",
+  "字幕用白色 48 号字压到画面底部",
+  "硬字幕压制，字体用这个文件",
+  "把字幕直接烧到画面上",
+  "字幕压进画面里，做成硬字幕"
+ ],
+ "not_when": [
+  {
+   "pattern": "翻译字幕或做双语",
+   "go_to": "raven-localization",
+   "why": "需要译文"
+  },
+  {
+   "pattern": "设计字幕风格或花字",
+   "go_to": "style-recipe-compile",
+   "why": "包装配方"
+  },
+  {
+   "pattern": "字幕时间跟着剪辑走",
+   "go_to": "caption-map",
+   "why": "先映射时间"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video",
+  "has_subtitles"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

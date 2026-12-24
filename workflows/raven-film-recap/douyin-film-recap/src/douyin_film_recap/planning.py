@@ -48,9 +48,7 @@ def choose_target_duration(
     event_count = len(story.story_graph.events)
     character_count = len(story.character_registry.characters)
     reveal_count = sum(
-        1
-        for state in story.knowledge_timeline.states
-        if state.reveal_sensitivity == "high"
+        1 for state in story.knowledge_timeline.states if state.reveal_sensitivity == "high"
     )
 
     def midpoint(bounds: tuple[int, int]) -> float:
@@ -123,17 +121,14 @@ def build_plan(
             "uncertainties": story.story_graph.uncertainties
             + story.character_registry.unresolved_conflicts,
         },
-        "selected_highlights": [
-            candidate.model_dump(mode="json") for candidate in selected
-        ],
+        "selected_highlights": [candidate.model_dump(mode="json") for candidate in selected],
         "transcript_stats": {
             "segment_count": len(transcript.segments),
             "providers": transcript.provider,
         },
     }
     hook_checks = {
-        candidate.highlight_id: hook_eligibility(candidate, story, config)
-        for candidate in selected
+        candidate.highlight_id: hook_eligibility(candidate, story, config) for candidate in selected
     }
     eligible_ids = [key for key, (eligible, _) in hook_checks.items() if eligible]
     if not eligible_ids:
@@ -160,7 +155,9 @@ def build_plan(
         if plan.hook_highlight_id in eligible_ids:
             break
         if attempt == 1:
-            raise ValueError(f"Plan returned an ineligible hook after replan: {plan.hook_highlight_id}")
+            raise ValueError(
+                f"Plan returned an ineligible hook after replan: {plan.hook_highlight_id}"
+            )
         payload["revision_required"] = (
             f"Previous hook {plan.hook_highlight_id!r} is ineligible. Replan the opening and "
             "its related beats using only eligible_hook_highlight_ids; do not change reveal permission."
@@ -205,9 +202,12 @@ def build_plan(
     diagnostics = diagnose_plan_references(plan, story, highlights)
     missing = [item for item in diagnostics if item["blocking"]]
     if missing:
-        raise ValueError("Plan reference check failed: " + "; ".join(
-            f"{item['path']} (beat {item['beat_id']!r}): {item['message']}" for item in missing
-        ))
+        raise ValueError(
+            "Plan reference check failed: "
+            + "; ".join(
+                f"{item['path']} (beat {item['beat_id']!r}): {item['message']}" for item in missing
+            )
+        )
     for item in diagnostics:
         plan.risks.append(
             f"{item['rule_id']} {item['path']} (beat {item['beat_id']!r}): "
@@ -260,11 +260,15 @@ def _build_visual_pool_r0(
     per_beat = max(1, limit // max(1, len(plan.beats)))
     for beat in plan.beats:
         spans = [
-            span for event_id in beat.event_ids if event_id in events
+            span
+            for event_id in beat.event_ids
+            if event_id in events
             for span in events[event_id].source_spans
         ]
         related = [
-            unit for unit in units if any(
+            unit
+            for unit in units
+            if any(
                 unit.source_id == span.source_id
                 and min(unit.end, span.end) > max(unit.start, span.start)
                 for span in spans
@@ -293,14 +297,18 @@ def _build_visual_pool_r0(
                 "performance_moments": item.performance_moments,
                 "uncertainties": item.uncertainties,
                 "confidence": item.confidence,
-                "scene_detection": (unit.scene_detection.model_dump(mode="json")
-                                    if unit.scene_detection else None),
+                "scene_detection": (
+                    unit.scene_detection.model_dump(mode="json") if unit.scene_detection else None
+                ),
                 "analysis_window_only": (unit.model_extra or {}).get("analysis_window_only", False),
-                "original_shot_spans": (unit.model_extra or {}).get("original_shot_spans", unit.shot_spans),
+                "original_shot_spans": (unit.model_extra or {}).get(
+                    "original_shot_spans", unit.shot_spans
+                ),
                 "continuity_shot_ids": (unit.model_extra or {}).get("continuity_shot_ids", []),
             }
         )
     from .boundary import highlight_reference_binding
+
     for highlight in highlights.candidates:
         if not highlight.selected:
             continue
@@ -322,44 +330,73 @@ def _build_visual_pool_r0(
     return pool
 
 
-
 def _build_visual_pool(
-    manifest, story, highlights, plan, config, scene_index, scene_analysis,
-    *, retrieval_report: dict[str, Any] | None = None,
+    manifest,
+    story,
+    highlights,
+    plan,
+    config,
+    scene_index,
+    scene_analysis,
+    *,
+    retrieval_report: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """R0 stays default; R1 uses its exact ordinary/highlight writer envelope."""
-    baseline = _build_visual_pool_r0(manifest, story, highlights, plan, config,
-                                     scene_index, scene_analysis)
+    baseline = _build_visual_pool_r0(
+        manifest, story, highlights, plan, config, scene_index, scene_analysis
+    )
     method = config.format.visual_retrieval
     if method == "r0":
         from .retrieval import _cap_writer_pool, writer_input_bytes
+
         baseline = _cap_writer_pool(baseline, config.format.visual_pool_text_budget)
         if retrieval_report is not None:
-            retrieval_report.update(method="r0-beat-stratified/1",
+            retrieval_report.update(
+                method="r0-beat-stratified/1",
                 ordinary_count=sum(row["evidence_type"] != "highlight" for row in baseline),
                 highlight_append_count=sum(row["evidence_type"] == "highlight" for row in baseline),
-                writer_bytes=writer_input_bytes(baseline), provider_token_budget_verified=False)
+                writer_bytes=writer_input_bytes(baseline),
+                provider_token_budget_verified=False,
+            )
         return baseline
     if method != "r1":
         raise ValueError(f"Unsupported visual retrieval method: {method}")
     from .retrieval import build_retrieval_requests, rerank_visual_pool
     from .visual_evidence import _scene_unit_fingerprints
+
     if scene_index is None or scene_analysis is None:
         raise ValueError("R1 requires the current complete analyzed evidence index")
-    if scene_index.source_fingerprints != {s.source_id:s.fingerprint for s in manifest.sources} or scene_analysis.unit_fingerprint not in _scene_unit_fingerprints(scene_index):
+    if scene_index.source_fingerprints != {
+        s.source_id: s.fingerprint for s in manifest.sources
+    } or scene_analysis.unit_fingerprint not in _scene_unit_fingerprints(scene_index):
         raise ValueError("R1 evidence index has stale source/analysis bindings")
     expanded = config.model_copy(deep=True)
     expanded.format.visual_pool_size = len(scene_index.units)
-    all_pool = _build_visual_pool_r0(manifest, story, highlights, plan, expanded,
-                                    scene_index, scene_analysis)
+    all_pool = _build_visual_pool_r0(
+        manifest, story, highlights, plan, expanded, scene_index, scene_analysis
+    )
     ordinary = [row for row in all_pool if row["evidence_type"] != "highlight"]
-    event_ids = {row["unit_id"]:[event.event_id for event in story.story_graph.events
-        if any(row["source_id"] == span.source_id and min(row["end"],span.end) > max(row["start"],span.start)
-               for span in event.source_spans)] for row in ordinary}
-    result = rerank_visual_pool(ordinary, r0_pool=baseline,
-        requests=build_retrieval_requests(plan,story), ordinary_limit=config.format.visual_pool_size,
+    event_ids = {
+        row["unit_id"]: [
+            event.event_id
+            for event in story.story_graph.events
+            if any(
+                row["source_id"] == span.source_id
+                and min(row["end"], span.end) > max(row["start"], span.start)
+                for span in event.source_spans
+            )
+        ]
+        for row in ordinary
+    }
+    result = rerank_visual_pool(
+        ordinary,
+        r0_pool=baseline,
+        requests=build_retrieval_requests(plan, story),
+        ordinary_limit=config.format.visual_pool_size,
         exploration_fraction=config.format.visual_exploration_fraction,
-        text_byte_budget=config.format.visual_pool_text_budget, unit_event_ids=event_ids)
+        text_byte_budget=config.format.visual_pool_text_budget,
+        unit_event_ids=event_ids,
+    )
     if retrieval_report is not None:
         retrieval_report.update(result.provenance)
     return result.pool
@@ -374,11 +411,14 @@ def _storyboard_payload(
     config: AppConfig,
     scene_index: SceneIndex | None = None,
     scene_analysis: SceneAnalysisDocument | None = None,
-    *, retrieval_report: dict[str, Any] | None = None,
+    *,
+    retrieval_report: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     selected = [candidate for candidate in highlights.candidates if candidate.selected]
     minimum_segments = 3 if plan.duration_mode == "highlight" else 12
-    estimated_segments = max(minimum_segments, min(64, int(math.ceil(plan.target_duration_sec / 14))))
+    estimated_segments = max(
+        minimum_segments, min(64, int(math.ceil(plan.target_duration_sec / 14)))
+    )
     return {
         "project_name": project_name,
         "sources": [source.model_dump(mode="json") for source in manifest.sources],
@@ -387,8 +427,7 @@ def _storyboard_payload(
         "estimated_segment_count": estimated_segments,
         "recap_plan": plan.model_dump(mode="json"),
         "characters": [
-            character.model_dump(mode="json")
-            for character in story.character_registry.characters
+            character.model_dump(mode="json") for character in story.character_registry.characters
         ],
         "events": [event.model_dump(mode="json") for event in story.story_graph.events],
         "knowledge_timeline": [
@@ -396,7 +435,13 @@ def _storyboard_payload(
         ],
         "highlights": [candidate.model_dump(mode="json") for candidate in selected],
         "visual_pool": _build_visual_pool(
-            manifest, story, highlights, plan, config, scene_index, scene_analysis,
+            manifest,
+            story,
+            highlights,
+            plan,
+            config,
+            scene_index,
+            scene_analysis,
             retrieval_report=retrieval_report,
         ),
         "constraints": get_plan_constraints(plan, config),
@@ -417,7 +462,14 @@ def build_storyboard(
 ) -> Storyboard:
     retrieval_report: dict[str, Any] = {}
     payload = _storyboard_payload(
-        project_name, manifest, story, highlights, plan, config, scene_index, scene_analysis,
+        project_name,
+        manifest,
+        story,
+        highlights,
+        plan,
+        config,
+        scene_index,
+        scene_analysis,
         retrieval_report=retrieval_report,
     )
     storyboard = client.chat_json(
@@ -435,22 +487,30 @@ def build_storyboard(
     if config.format.visual_retrieval == "r1":
         storyboard.retrieval_provenance = retrieval_report
         rankings = retrieval_report.get("per_beat_rankings", {})
-        pool_kinds = {row["unit_id"]:row["evidence_type"] for row in payload["visual_pool"]}
+        pool_kinds = {row["unit_id"]: row["evidence_type"] for row in payload["visual_pool"]}
         for segment in storyboard.segments:
             if segment.beat_id not in rankings:
                 raise ValueError(f"R1 writer returned unknown Beat: {segment.beat_id}")
-            allowed = {row["unit_id"]:row for row in rankings[segment.beat_id]}
+            allowed = {row["unit_id"]: row for row in rankings[segment.beat_id]}
             for visual in segment.visuals:
                 if pool_kinds.get(visual.unit_id) == "highlight":
                     continue  # The unchanged selected-highlight append contract.
                 row = allowed.get(visual.unit_id)
                 if row is None:
-                    raise ValueError(f"R1 visual violates Beat source/knowledge constraints: {segment.beat_id}/{visual.unit_id}")
+                    raise ValueError(
+                        f"R1 visual violates Beat source/knowledge constraints: {segment.beat_id}/{visual.unit_id}"
+                    )
                 if row["requires_raw_verification"] and visual.visual_role == "direct_evidence":
-                    raise ValueError("Exploration retrieval requires raw verification before direct-evidence use")
+                    raise ValueError(
+                        "Exploration retrieval requires raw verification before direct-evidence use"
+                    )
     _normalize_storyboard(
-        storyboard, manifest, highlights, config,
-        visual_pool=payload["visual_pool"], constraints=payload["constraints"],
+        storyboard,
+        manifest,
+        highlights,
+        config,
+        visual_pool=payload["visual_pool"],
+        constraints=payload["constraints"],
     )
     return storyboard
 
@@ -465,9 +525,7 @@ def _normalize_storyboard(
     constraints: dict[str, Any] | None = None,
 ) -> None:
     source_map = {source.source_id: source for source in manifest.sources}
-    highlight_map = {
-        candidate.highlight_id: candidate for candidate in highlights.candidates
-    }
+    highlight_map = {candidate.highlight_id: candidate for candidate in highlights.candidates}
     pool_map = {unit["unit_id"]: unit for unit in visual_pool} if visual_pool is not None else None
     # Generated and imported boards use the same reference contract. Invalid
     # IDs must be corrected before normalization, not silently rebound here.
@@ -493,7 +551,11 @@ def _normalize_storyboard(
         if segment.mode == "original":
             if segment.highlight_id and segment.highlight_id in highlight_map:
                 highlight = highlight_map[segment.highlight_id]
-                from .boundary import highlight_reference_binding, validate_highlight_reference_binding
+                from .boundary import (
+                    highlight_reference_binding,
+                    validate_highlight_reference_binding,
+                )
+
                 binding = highlight_reference_binding(highlight)
                 if binding:
                     for visual in segment.visuals:
@@ -525,7 +587,9 @@ def _normalize_storyboard(
             if not segment.visuals:
                 raise ValueError(f"Voiceover segment has no valid visual: {segment.segment_id}")
             units = _text_units(segment.text)
-            min_cps, max_cps = (constraints or {}).get("vo_chars_per_sec", config.format.vo_chars_per_sec)
+            min_cps, max_cps = (constraints or {}).get(
+                "vo_chars_per_sec", config.format.vo_chars_per_sec
+            )
             ideal_duration = units / ((min_cps + max_cps) / 2) if units else 1.0
             visual_duration = sum(visual.end - visual.start for visual in segment.visuals)
             segment.planned_duration_sec = clamp(

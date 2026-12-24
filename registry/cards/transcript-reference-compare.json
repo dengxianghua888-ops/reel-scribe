@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "transcript-reference-compare",
+ "card_version": "0.1.0",
+ "summary": "按文件和字段比较参考稿与识别稿的文字差异",
+ "use_when": [
+  "对比一下讲稿和识别出来的字幕",
+  "看看识别稿和原稿哪里不一样",
+  "检查转写有没有漏句",
+  "比较两版文稿的差异"
+ ],
+ "not_when": [
+  {
+   "pattern": "改正识别错误后重新登记",
+   "go_to": "transcript-import",
+   "why": "导入已校对稿"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_transcript"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

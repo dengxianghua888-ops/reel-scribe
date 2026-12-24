@@ -1,4 +1,5 @@
 """Offline TTS API/preparation regressions; never contact a provider."""
+
 import asyncio
 import json
 import sys
@@ -14,8 +15,11 @@ PARAMS = dict(text="测试", voice="zh-CN-XiaoxiaoNeural", rate="+0%", pitch="+0
 
 
 def run_tts(root, filename="audio.mp3", **overrides):
-    return asyncio.run(_edge_tts_stream(output_path=root / filename, intent_key="audio:1",
-                                       **{**PARAMS, **overrides}))
+    return asyncio.run(
+        _edge_tts_stream(
+            output_path=root / filename, intent_key="audio:1", **{**PARAMS, **overrides}
+        )
+    )
 
 
 def receipts(root):
@@ -41,15 +45,22 @@ def test_local_failure_does_not_reserve_and_can_retry(tmp_path, monkeypatch, fai
         def __init__(self, **kwargs):
             raise ValueError("invalid voice/rate")
 
-    module = None if failure == "missing" else SimpleNamespace(
-        Communicate=LegacyCommunicate if failure == "legacy" else InvalidCommunicate)
+    module = (
+        None
+        if failure == "missing"
+        else SimpleNamespace(
+            Communicate=LegacyCommunicate if failure == "legacy" else InvalidCommunicate
+        )
+    )
     monkeypatch.setitem(sys.modules, "edge_tts", module)
     with send_session(tmp_path, {}, authorized=True, max_requests=1) as session:
         with pytest.raises((RuntimeError, ValueError)):
             run_tts(tmp_path)
         assert session.sent == 0
         assert receipts(tmp_path) == []
-        monkeypatch.setitem(sys.modules, "edge_tts", SimpleNamespace(Communicate=WorkingCommunicate))
+        monkeypatch.setitem(
+            sys.modules, "edge_tts", SimpleNamespace(Communicate=WorkingCommunicate)
+        )
         assert run_tts(tmp_path)[0]["duration"] == 1
         assert session.sent == 1
     assert receipts(tmp_path)[0]["status"] == "SUCCEEDED"
@@ -111,8 +122,11 @@ def test_doctor_validates_capability_offline(tmp_path, app_config, monkeypatch, 
         def __init__(self, text, voice):
             pass
 
-    monkeypatch.setitem(sys.modules, "edge_tts", SimpleNamespace(
-        Communicate=WorkingCommunicate if compatible else LegacyCommunicate))
+    monkeypatch.setitem(
+        sys.modules,
+        "edge_tts",
+        SimpleNamespace(Communicate=WorkingCommunicate if compatible else LegacyCommunicate),
+    )
     monkeypatch.setattr(doctor.shutil, "which", lambda _: None)
     monkeypatch.setattr(doctor.OpenAICompatibleClient, "healthcheck", lambda _: (True, "offline"))
     checks = doctor.run_doctor(app_config, tmp_path / "config.yaml")
@@ -140,8 +154,11 @@ def test_declared_extras_exclude_incompatible_legacy():
 
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
     for extra in ("tts", "all"):
-        dependency = next(Requirement(value) for value in project["project"]["optional-dependencies"][extra]
-                          if value.startswith("edge-tts"))
+        dependency = next(
+            Requirement(value)
+            for value in project["project"]["optional-dependencies"][extra]
+            if value.startswith("edge-tts")
+        )
         assert "6.1.12" not in dependency.specifier
         assert "7.2.0" in dependency.specifier
         assert "7.3.1" in dependency.specifier

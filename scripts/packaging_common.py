@@ -3,6 +3,7 @@
 This is a restricted Markdown checker, not a CommonMark or JavaScript parser.
 File dependencies, directory navigation and declared resources remain distinct.
 """
+
 import hashlib
 import json
 import os
@@ -15,11 +16,38 @@ from urllib.parse import unquote
 
 
 MEMBERS_FILE = 'contracts/package-members.json'
-TEXT_TYPES = {'.md', '.json', '.jsonl', '.html', '.htm', '.css', '.txt', '.py',
-              '.mjs', '.js', '.cjs', '.yaml', '.yml', '.patch', '.toml', '.cpp', '.sh'}
+TEXT_TYPES = {
+    '.md',
+    '.json',
+    '.jsonl',
+    '.html',
+    '.htm',
+    '.css',
+    '.txt',
+    '.py',
+    '.mjs',
+    '.js',
+    '.cjs',
+    '.yaml',
+    '.yml',
+    '.patch',
+    '.toml',
+    '.cpp',
+    '.sh',
+}
 TEXT_NAMES = {'LICENSE', 'NOTICE', 'COPYING', 'AUTHORS', '.gitignore', '.env.example'}
-EXCLUDED_PARTS = {'.git', '__pycache__', '.pytest_cache', '.ruff_cache', '.mypy_cache',
-                  '.tox', '.venv', 'venv', 'node_modules', '.DS_Store'}
+EXCLUDED_PARTS = {
+    '.git',
+    '__pycache__',
+    '.pytest_cache',
+    '.ruff_cache',
+    '.mypy_cache',
+    '.tox',
+    '.venv',
+    'venv',
+    'node_modules',
+    '.DS_Store',
+}
 PACKAGE_MANIFESTS = ('bundle-manifest.json', 'plugin-package-manifest.json')
 
 
@@ -32,10 +60,12 @@ def digest(path):
 
 
 def excluded(relative):
-    return (bool(set(relative.parts) & EXCLUDED_PARTS)
-            or relative.suffix in {'.pyc', '.pyo', '.orig', '.bak', '.log', '.tmp'}
-            or relative.name.endswith('~')
-            or (relative.name.startswith('.env') and relative.name != '.env.example'))
+    return (
+        bool(set(relative.parts) & EXCLUDED_PARTS)
+        or relative.suffix in {'.pyc', '.pyo', '.orig', '.bak', '.log', '.tmp'}
+        or relative.name.endswith('~')
+        or (relative.name.startswith('.env') and relative.name != '.env.example')
+    )
 
 
 def checked_path(root, relative, kind='file'):
@@ -76,9 +106,13 @@ def source_members(root):
     manifest = checked_path(root, MEMBERS_FILE)
     declaration = json.loads(manifest.read_text(encoding='utf-8'))
     names = declaration.get('files')
-    if (declaration.get('schema') != 'editing-package-members/1'
-            or not isinstance(names, list) or not all(isinstance(x, str) for x in names)
-            or len(set(names)) != len(names) or MEMBERS_FILE not in names):
+    if (
+        declaration.get('schema') != 'editing-package-members/1'
+        or not isinstance(names, list)
+        or not all(isinstance(x, str) for x in names)
+        or len(set(names)) != len(names)
+        or MEMBERS_FILE not in names
+    ):
         raise ValueError('INVALID_PACKAGE_MEMBERS')
     result = set()
     for name in names:
@@ -99,16 +133,23 @@ def package_files(root):
     if not present:
         return source_members(root)
     manifest = json.loads(present[0].read_text(encoding='utf-8'))
-    expected = ('editing-portable-bundle/1', 'BUILT_NOT_HOST_INSTALLED') if present[0].name == PACKAGE_MANIFESTS[0] else (
-        'editing-codex-plugin-package/1', 'BUILT_NOT_INSTALLED')
+    expected = (
+        ('editing-portable-bundle/1', 'BUILT_NOT_HOST_INSTALLED')
+        if present[0].name == PACKAGE_MANIFESTS[0]
+        else ('editing-codex-plugin-package/1', 'BUILT_NOT_INSTALLED')
+    )
     if (manifest.get('schema'), manifest.get('status')) != expected:
         raise ValueError('PACKAGE_BUILD_NOT_COMPLETE')
     files = manifest.get('files', [])
     result = set()
     for row in files:
         path = checked_path(root, row['path'])
-        if (path in result or digest(path) != row['sha256'] or path.stat().st_size != row['bytes']
-                or path.stat().st_mode & 0o777 != row['mode']):
+        if (
+            path in result
+            or digest(path) != row['sha256']
+            or path.stat().st_size != row['bytes']
+            or path.stat().st_mode & 0o777 != row['mode']
+        ):
             raise ValueError('PACKAGE_MEMBER_IDENTITY_MISMATCH: ' + row['path'])
         result.add(path)
     if not result:
@@ -118,15 +159,20 @@ def package_files(root):
 
 def source_identity(root, rows):
     content = json.dumps(rows, sort_keys=True, separators=(',', ':')).encode()
-    result = {'member_declaration_sha256': digest(root / MEMBERS_FILE),
-              'members_sha256': hashlib.sha256(content).hexdigest(),
-              'git_commit': None, 'git_worktree_clean': None}
+    result = {
+        'member_declaration_sha256': digest(root / MEMBERS_FILE),
+        'members_sha256': hashlib.sha256(content).hexdigest(),
+        'git_commit': None,
+        'git_worktree_clean': None,
+    }
     if (root / '.git').exists():
         try:
-            commit = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'],
-                                    capture_output=True, text=True, check=True, timeout=5)
-            status = subprocess.run(['git', '-C', str(root), 'status', '--porcelain'],
-                                    capture_output=True, text=True, check=True, timeout=5)
+            commit = subprocess.run(
+                ['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True, timeout=5
+            )
+            status = subprocess.run(
+                ['git', '-C', str(root), 'status', '--porcelain'], capture_output=True, text=True, check=True, timeout=5
+            )
             result.update(git_commit=commit.stdout.strip(), git_worktree_clean=not bool(status.stdout))
         except (OSError, subprocess.SubprocessError):
             pass  # The candidate is still bound by the complete member hashes.
@@ -153,7 +199,7 @@ def markdown_body(text):
     index = 0
     while index < len(runs):
         start = runs[index]
-        if start.start() and len(re.search(r'\\*$', body[:start.start()])[0]) % 2:
+        if start.start() and len(re.search(r'\\*$', body[: start.start()])[0]) % 2:
             index += 1
             continue
         close = next((j for j in range(index + 1, len(runs)) if len(runs[j][0]) == len(start[0])), None)
@@ -242,10 +288,19 @@ def declared_entries(root, files):
         elif target not in files:
             raise ValueError('PACKAGE_ENTRY_NOT_MEMBER: ' + str(name))
 
-    for name in ('README.md', 'AGENTS.md', 'LICENSES.md', 'scripts/mcp_server.py',
-                 'scripts/install_doctor.py', 'scripts/verify_library.py',
-                 'runtime/editing_runtime.py', 'runtime/dependency_discovery.py',
-                 'docs/local-setup.md', 'skills/editing-skill-library/SKILL.md'):
+    for name in (
+        'README.md',
+        'AGENTS.md',
+        'LICENSES.md',
+        'scripts/mcp_server.py',
+        'scripts/install_doctor.py',
+        'scripts/verify_library.py',
+        'runtime/editing_runtime.py',
+        'runtime/operations.py',
+        'runtime/dependency_discovery.py',
+        'docs/local-setup.md',
+        'skills/editing-skill-library/SKILL.md',
+    ):
         require(name)
     require('.codex-plugin/plugin.json')
     plugin = json.loads((root / '.codex-plugin/plugin.json').read_text(encoding='utf-8'))
@@ -254,8 +309,12 @@ def declared_entries(root, files):
     mcp = json.loads((root / plugin['mcpServers']).read_text(encoding='utf-8'))
     for server in mcp['mcpServers'].values():
         arguments = server.get('args')
-        if (not isinstance(arguments, list) or len(arguments) != 1
-                or not isinstance(arguments[0], str) or not arguments[0].endswith('.py')):
+        if (
+            not isinstance(arguments, list)
+            or len(arguments) != 1
+            or not isinstance(arguments[0], str)
+            or not arguments[0].endswith('.py')
+        ):
             raise ValueError('PACKAGE_MCP_ARGUMENTS_REQUIRE_DECLARED_SCRIPT')
         require(arguments[0])
         if server.get('cwd') != '.':
@@ -267,16 +326,25 @@ def declared_entries(root, files):
 
 
 def inventory_rows(root, files):
-    return [{'path': str(p.relative_to(root)), 'sha256': digest(p),
-             'bytes': p.stat().st_size, 'mode': p.stat().st_mode & 0o777}
-            for p in sorted(files)]
+    return [
+        {
+            'path': str(p.relative_to(root)),
+            'sha256': digest(p),
+            'bytes': p.stat().st_size,
+            'mode': p.stat().st_mode & 0o777,
+        }
+        for p in sorted(files)
+    ]
 
 
 def verify_rows(root, rows):
     for row in rows:
         path = checked_path(root, row['path'])
-        if (digest(path) != row['sha256'] or path.stat().st_size != row['bytes']
-                or path.stat().st_mode & 0o777 != row['mode']):
+        if (
+            digest(path) != row['sha256']
+            or path.stat().st_size != row['bytes']
+            or path.stat().st_mode & 0o777 != row['mode']
+        ):
             raise ValueError('PACKAGE_SOURCE_OR_COPY_DRIFT: ' + row['path'])
 
 
@@ -311,12 +379,25 @@ def validate_structure(root, rows, external_pairs=()):
     """Run the copied checker before publishing a successful package manifest."""
     check_input = root / 'build-check-input.json'
     with check_input.open('x', encoding='utf-8') as stream:
-        json.dump({'schema': 'editing-package-check/1', 'files': rows,
-                   'external_links': sorted(external_pairs)}, stream)
+        json.dump(
+            {'schema': 'editing-package-check/1', 'files': rows, 'external_links': sorted(external_pairs)}, stream
+        )
     try:
-        result = subprocess.run([sys.executable, '-I', '-B', str(root / 'scripts/verify_library.py'),
-                                 'structure', '--inventory', str(check_input)],
-                                cwd=root, text=True, capture_output=True, timeout=60)
+        result = subprocess.run(
+            [
+                sys.executable,
+                '-I',
+                '-B',
+                str(root / 'scripts/verify_library.py'),
+                'structure',
+                '--inventory',
+                str(check_input),
+            ],
+            cwd=root,
+            text=True,
+            capture_output=True,
+            timeout=60,
+        )
     finally:
         check_input.unlink()
     try:

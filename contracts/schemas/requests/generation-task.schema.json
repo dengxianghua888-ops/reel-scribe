@@ -1,0 +1,518 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:generation-task",
+  "title": "generation-task request",
+  "description": "Request for the generation-task runtime operation, defined by contracts/generation-task-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "generation-task"
+    },
+    "action": {
+      "enum": [
+        "budget-create",
+        "task-create",
+        "task-read",
+        "task-events",
+        "billing-events",
+        "billing-record",
+        "output-attempts",
+        "output-attempt-begin",
+        "output-attempt-fail",
+        "submit",
+        "poll",
+        "cancel",
+        "result-record",
+        "review-record",
+        "adoption-gate"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "action"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "budget-create"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "budget_key": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "limit_micros": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "budget_key",
+        "currency",
+        "limit_micros"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "task-create"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "budget_key": {
+          "type": "string"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "max_cost_micros": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "model": {
+          "type": "string"
+        },
+        "payload": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "provider_id": {
+          "type": "string"
+        },
+        "work_binding": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "budget_key",
+        "idempotency_key",
+        "kind",
+        "max_cost_micros",
+        "model",
+        "payload",
+        "provider_id",
+        "work_binding"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "task-read"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "task-events"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "billing-events"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "billing-record"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "event_key": {
+          "type": "string"
+        },
+        "evidence_path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "evidence_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "event_key",
+        "evidence_path",
+        "evidence_sha256",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "output-attempts"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "output-attempt-begin"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "attempt_key": {
+          "type": "string"
+        },
+        "source_kind": {
+          "type": "string"
+        },
+        "source_ref": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "attempt_key",
+        "source_kind",
+        "source_ref",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "output-attempt-fail"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "attempt_key": {
+          "type": "string"
+        },
+        "error_code": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "attempt_key",
+        "error_code",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "submit"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "poll"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "cancel"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "result-record"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "receipt_path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "receipt_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "receipt_path",
+        "receipt_sha256",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "review-record"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "candidate_path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "candidate_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "review_path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "review_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "candidate_path",
+        "candidate_sha256",
+        "review_path",
+        "review_sha256",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "generation-task"
+        },
+        "action": {
+          "const": "adoption-gate"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "candidate_path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "candidate_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "current_work": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "reuse": {
+          "description": "Not covered by recorded requests; the runtime checks it."
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "candidate_path",
+        "candidate_sha256",
+        "current_work",
+        "task_id"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

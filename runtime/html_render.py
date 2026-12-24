@@ -19,6 +19,7 @@ Component rules (checked before every render, and by CI without Node):
     registration; every other timed element (data-start) has class "clip";
   - HyperFrames lint must report no errors and no warnings.
 """
+
 import json
 import os
 import re
@@ -26,15 +27,29 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from contract_core import sha256
+from process_core import exec_tool
+
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = '0.9.58'
-OFFLINE = {'HYPERFRAMES_NO_TELEMETRY': '1', 'DO_NOT_TRACK': '1', 'HYPERFRAMES_NO_UPDATE_CHECK': '1',
-           'HYPERFRAMES_NO_AUTO_INSTALL': '1', 'HYPERFRAMES_NO_OPTIONAL_INSTALL': '1', 'HYPERFRAMES_SKIP_SKILLS': '1',
-           'HTTPS_PROXY': 'http://127.0.0.1:9', 'HTTP_PROXY': 'http://127.0.0.1:9',
-           'https_proxy': 'http://127.0.0.1:9', 'http_proxy': 'http://127.0.0.1:9',
-           'NO_PROXY': 'localhost,127.0.0.1', 'no_proxy': 'localhost,127.0.0.1'}
+OFFLINE = {
+    'HYPERFRAMES_NO_TELEMETRY': '1',
+    'DO_NOT_TRACK': '1',
+    'HYPERFRAMES_NO_UPDATE_CHECK': '1',
+    'HYPERFRAMES_NO_AUTO_INSTALL': '1',
+    'HYPERFRAMES_NO_OPTIONAL_INSTALL': '1',
+    'HYPERFRAMES_SKIP_SKILLS': '1',
+    'HTTPS_PROXY': 'http://127.0.0.1:9',
+    'HTTP_PROXY': 'http://127.0.0.1:9',
+    'https_proxy': 'http://127.0.0.1:9',
+    'http_proxy': 'http://127.0.0.1:9',
+    'NO_PROXY': 'localhost,127.0.0.1',
+    'no_proxy': 'localhost,127.0.0.1',
+}
 BROWSERS = ('/opt/pw-browsers/chromium_headless_shell',)
-EXTERNAL = re.compile(r'''(?:src|href)\s*=\s*["']\s*(?:https?:)?//|url\(\s*["']?\s*(?:https?:)?//|@import\s+["']?(?:https?:)?//''', re.I)
+EXTERNAL = re.compile(
+    r'''(?:src|href)\s*=\s*["']\s*(?:https?:)?//|url\(\s*["']?\s*(?:https?:)?//|@import\s+["']?(?:https?:)?//''', re.I
+)
 REFERENCE = re.compile(r'''(?:src|href)\s*=\s*["']([^"'#]+)["']|url\(\s*["']?([^"')]+)["']?\s*\)''', re.I)
 
 
@@ -80,13 +95,21 @@ def check_composition(project):
 
 def cli(root=ROOT):
     configured = os.environ.get('EDITING_HTML_RENDER_CLI')
-    path = Path(configured) if configured else Path(root) / 'tools' / 'html-render' / 'node_modules' / 'hyperframes' / 'bin' / 'hyperframes.mjs'
+    path = (
+        Path(configured)
+        if configured
+        else Path(root) / 'tools' / 'html-render' / 'node_modules' / 'hyperframes' / 'bin' / 'hyperframes.mjs'
+    )
     return path if path.is_file() else None
 
 
 def browser():
     configured = os.environ.get('EDITING_HTML_BROWSER')
-    candidates = ([configured] if configured else []) + list(BROWSERS) + [shutil.which(n) for n in ('chrome-headless-shell', 'chromium')]
+    candidates = (
+        ([configured] if configured else [])
+        + list(BROWSERS)
+        + [shutil.which(n) for n in ('chrome-headless-shell', 'chromium')]
+    )
     return next((Path(c) for c in candidates if c and Path(c).exists()), None)
 
 
@@ -95,27 +118,46 @@ def media_tools(tools=None):
     lookup (EDITING_FFMPEG / EDITING_FFPROBE, then PATH)."""
     if tools is not None:
         return tools.ffmpeg, tools.ffprobe
-    return (os.environ.get('EDITING_FFMPEG') or shutil.which('ffmpeg'),
-            os.environ.get('EDITING_FFPROBE') or shutil.which('ffprobe'))
+    return (
+        os.environ.get('EDITING_FFMPEG') or shutil.which('ffmpeg'),
+        os.environ.get('EDITING_FFPROBE') or shutil.which('ffprobe'),
+    )
 
 
 def available(root=ROOT, tools=None):
     """HyperFrames, a headless browser, Node and the FFmpeg/FFprobe the render will use (configured or on PATH)."""
-    return bool(cli(root) and browser() and shutil.which('node')
-                and all(path and Path(path).is_file() for path in media_tools(tools)))
+    return bool(
+        cli(root)
+        and browser()
+        and shutil.which('node')
+        and all(path and Path(path).is_file() for path in media_tools(tools))
+    )
 
 
 def _env(tools, scratch):
     """Offline switches, explicit tool paths, and every place HyperFrames writes moved into scratch."""
     scratch = Path(scratch)
-    places = {'HYPERFRAMES_CACHE_DIR': 'cache', 'HYPERFRAMES_HISTORY_ROOT': 'history', 'HYPERFRAMES_CONFIG_DIR': 'config',
-              'HYPERFRAMES_FONT_CACHE_DIR': 'fonts', 'HYPERFRAMES_EXTRACT_CACHE_DIR': 'extract',
-              'XDG_CACHE_HOME': 'xdg-cache', 'XDG_STATE_HOME': 'xdg-state', 'XDG_CONFIG_HOME': 'xdg-config'}
+    places = {
+        'HYPERFRAMES_CACHE_DIR': 'cache',
+        'HYPERFRAMES_HISTORY_ROOT': 'history',
+        'HYPERFRAMES_CONFIG_DIR': 'config',
+        'HYPERFRAMES_FONT_CACHE_DIR': 'fonts',
+        'HYPERFRAMES_EXTRACT_CACHE_DIR': 'extract',
+        'XDG_CACHE_HOME': 'xdg-cache',
+        'XDG_STATE_HOME': 'xdg-state',
+        'XDG_CONFIG_HOME': 'xdg-config',
+    }
     for folder in places.values():
         (scratch / folder).mkdir(parents=True, exist_ok=True)
-    return {**os.environ, **OFFLINE, **{k: str(scratch / v) for k, v in places.items()},
-            'HYPERFRAMES_BROWSER_PATH': str(browser()), 'PRODUCER_HEADLESS_SHELL_PATH': str(browser()),
-            'HYPERFRAMES_FFMPEG_PATH': tools.ffmpeg, 'HYPERFRAMES_FFPROBE_PATH': tools.ffprobe}
+    return {
+        **os.environ,
+        **OFFLINE,
+        **{k: str(scratch / v) for k, v in places.items()},
+        'HYPERFRAMES_BROWSER_PATH': str(browser()),
+        'PRODUCER_HEADLESS_SHELL_PATH': str(browser()),
+        'HYPERFRAMES_FFMPEG_PATH': tools.ffmpeg,
+        'HYPERFRAMES_FFPROBE_PATH': tools.ffprobe,
+    }
 
 
 def render(project, output, fps, tools, workers=1, root=ROOT, container='mp4'):
@@ -135,27 +177,59 @@ def render(project, output, fps, tools, workers=1, root=ROOT, container='mp4'):
     with tempfile.TemporaryDirectory(prefix='html-render-') as scratch:
         copy = Path(scratch) / 'project'
         shutil.copytree(project, copy, ignore=shutil.ignore_patterns('.hyperframes'))
-        return _render_copy(copy, Path(output), fps, tools, workers, entry, _env(tools, Path(scratch) / 'state'), container)
+        return _render_copy(
+            copy, Path(output), fps, tools, workers, entry, _env(tools, Path(scratch) / 'state'), container
+        )
 
 
 def _render_copy(project, output, fps, tools, workers, entry, env, container='mp4'):
     # Through exec_tool: cancellation and timeout stop the whole process group, browser included.
-    from editing_runtime import exec_tool, sha256
+
     lint = exec_tool(['node', str(entry), 'lint', '.', '--json'], cwd=project, env=env, timeout=120, check=False)
     try:
         report = json.loads(lint.stdout)
     except ValueError as exc:
         raise RenderError('HTML_LINT_UNREADABLE: ' + lint.stderr[-300:]) from exc
     if report.get('errorCount') or report.get('warningCount'):
-        findings = '; '.join(f'{f.get("code")}' for f in report.get('findings', []) if f.get('severity') in ('error', 'warning'))
+        findings = '; '.join(
+            f'{f.get("code")}' for f in report.get('findings', []) if f.get('severity') in ('error', 'warning')
+        )
         raise RenderError('HTML_LINT: ' + findings)
     output.parent.mkdir(parents=True, exist_ok=True)
-    run = exec_tool(['node', str(entry), 'render', '.', '-o', str(output), '-f', str(fps), '-w', str(workers),
-                     '--no-browser-gpu', '--quiet', '--format', container], cwd=project, env=env, timeout=1800, check=False)
+    run = exec_tool(
+        [
+            'node',
+            str(entry),
+            'render',
+            '.',
+            '-o',
+            str(output),
+            '-f',
+            str(fps),
+            '-w',
+            str(workers),
+            '--no-browser-gpu',
+            '--quiet',
+            '--format',
+            container,
+        ],
+        cwd=project,
+        env=env,
+        timeout=1800,
+        check=False,
+    )
     if run.returncode != 0 or not output.is_file():
         raise RenderError('HTML_RENDER_FAILED: ' + (run.stderr or run.stdout)[-400:])
     version = exec_tool([str(browser()), '--version'], timeout=30, check=False).stdout.strip()
-    return {'video': {'path': str(output), 'sha256': sha256(output)},
-            'renderer': {'name': 'hyperframes', 'version': PINNED, 'browser': version or str(browser()),
-                         'node': exec_tool(['node', '--version'], timeout=30, check=False).stdout.strip(),
-                         'offline': True, 'workers': workers, 'container': container}}
+    return {
+        'video': {'path': str(output), 'sha256': sha256(output)},
+        'renderer': {
+            'name': 'hyperframes',
+            'version': PINNED,
+            'browser': version or str(browser()),
+            'node': exec_tool(['node', '--version'], timeout=30, check=False).stdout.strip(),
+            'offline': True,
+            'workers': workers,
+            'container': container,
+        },
+    }

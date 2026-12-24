@@ -5,6 +5,7 @@ The plugin contains current Skills, contracts, registry and runtime. Historical
 evaluation assets are deliberately outside this executable package and retain
 their original paths and evidence status in the main library.
 """
+
 import argparse
 import importlib.util
 import json
@@ -63,8 +64,12 @@ def build(destination):
         json.dump(manifest, stream, ensure_ascii=False, indent=2)
         stream.write('\n')
     (destination / 'build-incomplete.json').unlink()
-    return {'status': manifest['status'], 'path': str(destination),
-            'files': len(rows), 'manifest_sha256': digest(destination / 'plugin-package-manifest.json')}
+    return {
+        'status': manifest['status'],
+        'path': str(destination),
+        'files': len(rows),
+        'manifest_sha256': digest(destination / 'plugin-package-manifest.json'),
+    }
 
 
 def main():

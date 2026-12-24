@@ -1,0 +1,16 @@
+{
+  "schema": "request-examples/1",
+  "operation": "tts-macos",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "tts-macos",
+        "text": "Welcome back.",
+        "voice": "Samantha",
+        "rate": 180
+      }
+    }
+  ],
+  "invalid": []
+}

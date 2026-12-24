@@ -1,0 +1,55 @@
+{
+  "schema": "request-examples/1",
+  "operation": "caption-map",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "boundary_policy": "clip",
+        "cues": [
+          {
+            "end": 0.8,
+            "id": "cue",
+            "source_id": "s",
+            "start": 0.2,
+            "style_override": {
+              "font_size": 16
+            },
+            "text": "Do not change"
+          }
+        ],
+        "operation": "caption-map",
+        "plan": {
+          "clips": [
+            {
+              "end": 0.5,
+              "gain_db": 0,
+              "id": "full",
+              "source_id": "s",
+              "start": 0
+            },
+            {
+              "end": 1,
+              "gain_db": 0,
+              "id": "second",
+              "source_id": "s",
+              "start": 0.5
+            }
+          ],
+          "fit": "contain",
+          "fps": "25",
+          "height": 64,
+          "schema": "execution-plan/1",
+          "sources": {
+            "s": {
+              "path": "/work/test_source_mapping_preserves_0/source.bin",
+              "sha256": "22573cb0a7428789bcdf48d08e2ea8a8911fea0d587cd442a8df1c2ec7550b9e"
+            }
+          },
+          "width": 64
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

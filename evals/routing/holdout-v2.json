@@ -1,0 +1,1563 @@
+{
+ "schema": "route-case-set/1",
+ "version": "0.1.0",
+ "notes": "Holdout v2 (roadmap batch 1.6): hand-written, styles differ from the templates (colloquial, long, terse, indirect, typos, English, mixed). Labels were fixed before the first run. Report only: never tune rules, cards or thresholds on these; when a failure here shows a real defect, fix it with a dev case of its own and retire the v2 number as seen.",
+ "cases": [
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-001",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "我录了二十分钟的口播，里面嗯嗯啊啊太多了，还有好几处说错重来的，帮我弄干净点",
+   "context": {
+    "material": "talking"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-speech-edit"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-002",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "口播里卡壳的地方都去掉吧，留下说得顺的那遍",
+   "context": {
+    "material": "talking"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-speech-edit"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-003",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "这个口拨视频帮我精减一下",
+   "context": {
+    "material": "talking"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-speech-edit"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/typo",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-004",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "我和嘉宾两个机位录的播客，想剪成一期正片",
+   "context": {
+    "material": "multicam"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-interview-multicam"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-005",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "采访素材有三路机位，声音是外录的，帮我先对上再剪一个对话版出来",
+   "context": {
+    "material": "multicam"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-interview-multicam"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/long",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-006",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "帮我把这段访坛剪成对话版",
+   "context": {
+    "material": "multicam"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-interview-multicam"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/typo",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-007",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "开会录了一个半小时，帮我把重点剪出来做个回顾",
+   "context": {
+    "material": "talking"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-course-meeting"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-008",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "上课录的视频太长了，没来的同学只想看精华",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-course-meeting"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/indirect",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-009",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "教大家用剪映的那段录屏，剪成一个教程",
+   "context": {
+    "material": "screen"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-software-tutorial"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-010",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "PS 操作录屏，做成步骤清楚的教学",
+   "context": {
+    "material": "screen"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-software-tutorial"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-011",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "球赛录像挑进球和漂亮配合做个集锦",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-event-highlights"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-012",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "演唱会现场的高光时刻剪一条",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-event-highlights",
+     "raven-music-montage"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-013",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "出去玩拍了一堆，帮我剪个旅行记录",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-vlog-journey"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-014",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "周末露营素材，弄个有氛围的 vlog",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-vlog-journey"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-015",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "这个面霜的产品素材，剪个带货短视频",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-commerce-story"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-016",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "给我们店的新品做个种草视频",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-commerce-story"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/indirect",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-017",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "这个产品宣传偏，做成带货视频",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-commerce-story"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/typo",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-018",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "手上有一些老照片、历史资料和两段采访，想剪成一个讲清来龙去脉的纪录小短片",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-documentary-story"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/long",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-019",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "这首歌配上这些画面，跟着节奏卡点剪",
+   "context": {
+    "material": "music"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-music-montage"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-020",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "整体太拖沓了，压一压节奏",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-pacing-restructure"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-021",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "感觉中间那段有点水，整体紧凑一点",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-pacing-restructure",
+     "raven-local-revision"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/indirect",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-022",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "照着这个博主的风格剪我的素材",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-reference-style"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-023",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "这个片子的调色和字幕风格我很喜欢，学一下用到我自己的视频上",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-reference-style"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/long",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-024",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "帮我写个三分钟短视频的脚本",
+   "context": {},
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-script-generation"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-025",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "给这个产品写一个分镜脚本",
+   "context": {},
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-script-generation",
+     "raven-commerce-story"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-026",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "写一部十集的短剧，霸总题材",
+   "context": {},
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-drama-production"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-027",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "这条视频要同时发抖音、小红书和B站，分别出适合各个平台的版本",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-multiplatform-batch"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/long",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-028",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "同一个视频出一个横版一个竖版",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-multiplatform-batch"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-029",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "加上英文字幕，面向海外用户",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-localization"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-030",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "做个日语配音版",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-localization"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-031",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "第三段那里转场有点生硬，改自然一点",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-local-revision"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-032",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "电影解说，三分钟讲完这部片子",
+   "context": {
+    "material": "feature"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-film-recap"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-033",
+   "class": "judgment",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "这部剧帮我做个解说视频",
+   "context": {
+    "material": "feature"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-film-recap"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-034",
+   "class": "judgment",
+   "lang": "en",
+   "split": "holdout",
+   "utterance": "turn this two-camera podcast into a tight conversation edit",
+   "context": {
+    "material": "multicam"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-interview-multicam"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/english",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-035",
+   "class": "judgment",
+   "lang": "en",
+   "split": "holdout",
+   "utterance": "make a travel vlog from these clips",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-vlog-journey"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/english",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-036",
+   "class": "judgment",
+   "lang": "en",
+   "split": "holdout",
+   "utterance": "cut a 30 second promo for this product",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-commerce-story"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/english",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.judgment-037",
+   "class": "judgment",
+   "lang": "mixed",
+   "split": "holdout",
+   "utterance": "帮我做个 highlight reel，比赛的",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "route",
+     "disambiguate"
+    ],
+    "route_any": [
+     "raven-event-highlights"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/mixed",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.single-param-001",
+   "class": "single-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "第二段声音小了，调大三个分贝",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "decision_kinds": [
+     "fast_path"
+    ],
+    "ops": [
+     {
+      "atomic": "timeline-patch",
+      "params": {
+       "gain_db": 3.0,
+       "segment.index": 2
+      }
+     }
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.single-param-002",
+   "class": "single-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "背景音乐第一段压低点，降5db",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "decision_kinds": [
+     "fast_path"
+    ],
+    "ops": [
+     {
+      "atomic": "timeline-patch",
+      "params": {
+       "gain_db": -5.0,
+       "segment.index": 1
+      }
+     }
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/typo",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.single-param-003",
+   "class": "single-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "第4段放慢到0.5倍",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "decision_kinds": [
+     "fast_path"
+    ],
+    "ops": [
+     {
+      "atomic": "timeline-patch",
+      "params": {
+       "speed": 0.5,
+       "segment.index": 4
+      }
+     }
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.single-param-004",
+   "class": "single-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "最后一段加速到两倍速",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "decision_kinds": [
+     "fast_path"
+    ],
+    "ops": [
+     {
+      "atomic": "timeline-patch",
+      "params": {
+       "speed": 2.0,
+       "segment.index": -1
+      }
+     }
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.single-param-005",
+   "class": "single-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "看下这个视频分辨率帧率啥的",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "decision_kinds": [
+     "fast_path"
+    ],
+    "explicit_ops": [
+     "media-inspect"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.single-param-006",
+   "class": "single-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "截个 1分05秒 的图",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "explicit_ops": [
+     "frame-extract"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.single-param-007",
+   "class": "single-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "导出的成片帮我验一下是不是1080p",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "explicit_ops": [
+     "media-qc"
+    ],
+    "forbid_ops": [
+     "media-inspect"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.single-param-008",
+   "class": "single-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "把音频抽出来，16k单声道",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "explicit_ops": [
+     "audio-extract"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.multi-param-001",
+   "class": "multi-param",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "第二段调大3dB，第三段改成1.5倍速",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "decision_kinds": [
+     "fast_path"
+    ],
+    "explicit_ops": [
+     "timeline-patch"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.revision-001",
+   "class": "revision",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "只改第二段的配乐，其他保持原样",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "delivery_mode": "REVISION"
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.revision-002",
+   "class": "revision",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "字幕千万别动，把节奏改紧一点",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "frozen": [
+     "captions"
+    ],
+    "delivery_mode": "REVISION"
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.revision-003",
+   "class": "revision",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "颜色和音乐都保持不变，只把开头剪短",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "frozen": [
+     "color",
+     "music"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.ask-001",
+   "class": "ask",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "帮我剪个视频",
+   "context": {},
+   "expect": {
+    "ask_reason": "materials"
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.ask-002",
+   "class": "ask",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "把那段删了",
+   "context": {
+    "work_exists": true
+   },
+   "expect": {
+    "missing": [
+     "target"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.ask-003",
+   "class": "ask",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "分析一下然后直接出片",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "ask_reason": "delivery-conflict"
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.mode-001",
+   "class": "mode",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "先别剪，给我个剪辑思路",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "delivery_mode": "PLAN"
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.mode-002",
+   "class": "mode",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "就分析一下这条视频为什么播放量低",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "delivery_mode": "ANALYZE"
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.mode-003",
+   "class": "mode",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "出一个能在剪映里继续改的工程",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "delivery_mode": "EDITABLE"
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.split-001",
+   "class": "split",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "先把口播剪干净，再出个竖屏版",
+   "context": {
+    "material": "talking"
+   },
+   "expect": {
+    "intents": [
+     "raven-speech-edit",
+     "raven-multiplatform-batch"
+    ],
+    "intent_stages": [
+     "structure",
+     "export"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.split-002",
+   "class": "split",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "vlog 剪好以后配上英文字幕",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "intents": [
+     "raven-vlog-journey",
+     "raven-localization"
+    ],
+    "intent_stages": [
+     "structure",
+     "packaging"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.split-003",
+   "class": "split",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "访谈先剪成对话版，然后再做一个日语字幕版",
+   "context": {
+    "material": "multicam"
+   },
+   "expect": {
+    "intents": [
+     "raven-interview-multicam",
+     "raven-localization"
+    ],
+    "intent_stages": [
+     "structure",
+     "packaging"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/long",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.atomic-001",
+   "class": "atomic",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "把视频里的声音单独保存成 wav",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "atomic_any": [
+     "audio-extract"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.atomic-002",
+   "class": "atomic",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "画面裁成竖的，适合手机",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "atomic_any": [
+     "video-reframe"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.atomic-003",
+   "class": "atomic",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "这张照片生成一段推镜头的小视频",
+   "context": {},
+   "expect": {
+    "atomic_any": [
+     "still-image-render"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.atomic-004",
+   "class": "atomic",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "给片子打上台标",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "atomic_any": [
+     "visual-layer-render"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.atomic-005",
+   "class": "atomic",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "把我准备好的字幕文件压进视频",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "atomic_any": [
+     "caption-burn"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.atomic-006",
+   "class": "atomic",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "我有现成的讲稿时间轴，直接导入",
+   "context": {
+    "material": "talking"
+   },
+   "expect": {
+    "atomic_any": [
+     "transcript-import"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/colloquial",
+    "pattern": 0,
+    "slots": {}
+   }
+  },
+  {
+   "schema": "route-case/1",
+   "id": "hv2.atomic-007",
+   "class": "atomic",
+   "lang": "zh",
+   "split": "holdout",
+   "utterance": "S-Log 的片子还原成正常色彩",
+   "context": {
+    "material": "generic-video"
+   },
+   "expect": {
+    "atomic_any": [
+     "color-log-transform"
+    ]
+   },
+   "construction": {
+    "template": "holdout-v2/terse",
+    "pattern": 0,
+    "slots": {}
+   }
+  }
+ ]
+}

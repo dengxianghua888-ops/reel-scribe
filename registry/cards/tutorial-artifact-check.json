@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "tutorial-artifact-check",
+ "card_version": "0.1.0",
+ "summary": "核验教程产物文件身份与检查窗口关联，区分缺失与证据完整",
+ "use_when": [
+  "检查教程里用到的产物文件都在",
+  "核对教程结果文件和画面对得上",
+  "看看教程证据链完不完整",
+  "确认每一步的产物文件存在"
+ ],
+ "not_when": [
+  {
+   "pattern": "判断教程讲得好不好",
+   "go_to": "raven-software-tutorial",
+   "why": "需要教学判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}
