@@ -40,14 +40,18 @@ def check_withheld(codex_home, skills):
             raise SystemExit(f"CARD_STILL_INSTALLED: {found[0]}; this arm needs its own CODEX_HOME without that file")
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def parser(description):
+    p = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--arm", required=True)
     p.add_argument("--workdir", type=Path, required=True)
     p.add_argument("--prompt-file", type=Path, required=True)
     p.add_argument("--attach", action="append", default=[])
     p.add_argument("--withhold", action="append", default=[])
-    a = p.parse_args(argv)
+    return p
+
+
+def main(argv=None):
+    a = parser(__doc__).parse_args(argv)
     env = dict(os.environ)
     missing = [name for name in ("EVAL_CODEX_BIN", "CODEX_HOME", "EDITING_SKILL_TOOL_EXPOSURE") if not env.get(name)]
     if missing:

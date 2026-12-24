@@ -134,23 +134,52 @@ def parse_usage(stdout, mode):
         if turns:
             usage.update(totals, num_turns=turns, tool_calls=tools, mcp_tool_calls=mcp, mcp_tool_calls_failed=mcp_failed)
     elif mode == "claude-json":
-        # Claude Code `-p --output-format json|stream-json`: the final object (type "result" in
-        # stream-json) carries `total_cost_usd` and `usage` per the headless docs; the usage
-        # sub-keys and num_turns are not listed there and must be checked on a real output.
-        objects = [o for o in _json_lines(stdout) if o.get("type") == "result" or "total_cost_usd" in o]
+        # Claude Code `-p --output-format json|stream-json`: the final object (type "result" in stream-json)
+        # totals the run. Fields read from real output of CLI 2.1.357. Only stream-json shows the tool calls.
+        events = list(_json_lines(stdout))
+        objects = [o for o in events if o.get("type") == "result" or "total_cost_usd" in o]
         if objects:
             result = objects[-1]
             found = result.get("usage") if isinstance(result.get("usage"), dict) else {}
-            for key in ("input_tokens", "output_tokens"):
-                if _count(found.get(key)):
-                    usage[key] = found[key]
+            if _count(found.get("output_tokens")):
+                usage["output_tokens"] = found["output_tokens"]
+            if _count(found.get("input_tokens")):
+                # Reported without the cached part; Codex includes it, and budgets add input and output.
+                cached = [found.get(k) for k in ("cache_creation_input_tokens", "cache_read_input_tokens")]
+                usage["input_tokens"] = found["input_tokens"] + sum(n for n in cached if _count(n))
             if _count(found.get("cache_read_input_tokens")):
                 usage["cached_input_tokens"] = found["cache_read_input_tokens"]
             if _count(result.get("num_turns")):
                 usage["num_turns"] = result["num_turns"]
             if _amount(result.get("total_cost_usd")):
                 usage["total_cost_usd"] = result["total_cost_usd"]
+            if any(o.get("type") == "system" for o in events):
+                calls, failed = _claude_calls(events)
+                mcp = {i for i, name in calls.items() if name.startswith("mcp__")}
+                usage.update(tool_calls=len(calls), mcp_tool_calls=len(mcp), mcp_tool_calls_failed=len(mcp & failed))
     return usage
+
+
+def _claude_calls(events):
+    """({call id: tool name}, ids whose result is an error, a refused permission included) from stream-json."""
+    calls, failed = {}, set()
+    for event in events:
+        content = event["message"].get("content") if isinstance(event.get("message"), dict) else None
+        for block in content if isinstance(content, list) else []:
+            if block.get("type") == "tool_use":
+                calls[block["id"]] = block["name"]
+            elif block.get("type") == "tool_result" and block.get("is_error"):
+                failed.add(block["tool_use_id"])
+    return calls, failed
+
+
+def host_fault(stdout, mode):
+    """Why a run that exited 0 still had no chance: Claude Code carries on without an MCP server that did not start."""
+    for event in _json_lines(stdout) if mode == "claude-json" else ():
+        if event.get("type") == "system" and event.get("subtype") == "init":
+            down = [s["name"] for s in event.get("mcp_servers", []) if s.get("status") != "connected"]
+            return "MCP_SERVER_NOT_CONNECTED: " + ", ".join(down) if down else None
+    return None
 
 
 def run_one(manifest, task, arm, repeat, out):
@@ -194,6 +223,8 @@ def run_one(manifest, task, arm, repeat, out):
             status = "timeout"
         elif code != 0:
             status = "host-error"
+        elif fault := host_fault(stdout, manifest["host"].get("usage")):
+            status, stderr = "host-error", stderr + "\n" + fault
     except _Skip:
         pass
     except OSError as exc:

@@ -21,4 +21,4 @@ python3 evals/harness/run.py manifest.json --out runs/E1-2026-12-14
 python3 evals/harness/summarize.py runs/E2-2027-02-01/runs.jsonl --verdicts verdicts.jsonl
 ```
 
-清单字段见 `run.py` 开头的说明；测试见 `tests/evaluation_cases/test_eval_harness.py`。还没做的：用首个真实的 Claude Code 输出核对 `claude-json` 的子字段，以及各实验的判定步骤本身（按各自的预注册）。
+清单字段见 `run.py` 开头的说明；测试见 `tests/evaluation_cases/test_eval_harness.py`。E2、E5 的宿主命令是 [codex_host.py](codex_host.py) 与 [claude_host.py](claude_host.py)，参数相同，用法见 [E2 预注册](../prereg/E2.md) §2。各实验的判定步骤按各自的预注册。

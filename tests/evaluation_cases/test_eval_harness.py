@@ -209,16 +209,47 @@ class UsageParsers(unittest.TestCase):
         self.assertTrue(all(v == harness.NOT_RECORDED for v in usage.values()))
 
     def test_claude_result_object(self):
+        def said(role, **block):
+            return {'type': role, 'message': {'role': role, 'content': [block]}}
+        init = {'type': 'system', 'subtype': 'init', 'mcp_servers': [{'name': 'lib', 'status': 'connected'}]}
+        result = {'type': 'result', 'result': 'done', 'session_id': 's', 'total_cost_usd': 0.42, 'num_turns': 6,
+                  'usage': {'input_tokens': 900, 'output_tokens': 80, 'cache_read_input_tokens': 300,
+                            'cache_creation_input_tokens': 50}}
         stream = '\n'.join(json.dumps(x) for x in (
-            {'type': 'system', 'subtype': 'init'},
-            {'type': 'result', 'result': 'done', 'session_id': 's', 'total_cost_usd': 0.42, 'num_turns': 6,
-             'usage': {'input_tokens': 900, 'output_tokens': 80, 'cache_read_input_tokens': 300}}))
+            init, said('assistant', type='tool_use', id='a', name='Bash', input={}),
+            said('user', type='tool_result', tool_use_id='a', is_error=True, content='x'),
+            said('assistant', type='tool_use', id='b', name='mcp__lib__work_read', input={}),
+            said('user', type='tool_result', tool_use_id='b', content='ok'),
+            said('assistant', type='tool_use', id='c', name='mcp__lib__edit_apply', input={}),
+            said('user', type='tool_result', tool_use_id='c', is_error=True, content='refused'),
+            said('assistant', type='text', text='done'), result))
         usage = harness.parse_usage(stream, 'claude-json')
-        self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (900, 80, 300))
+        # Input counts the cached parts, as Codex reports it; cached_input_tokens says how much of it was read back.
+        self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (1250, 80, 300))
         self.assertEqual((usage['num_turns'], usage['total_cost_usd']), (6, 0.42))
-        self.assertEqual(usage['tool_calls'], harness.NOT_RECORDED)
+        self.assertEqual((usage['tool_calls'], usage['mcp_tool_calls'], usage['mcp_tool_calls_failed']), (3, 2, 1))
+        self.assertEqual(harness.parse_usage(json.dumps(result), 'claude-json')['tool_calls'], harness.NOT_RECORDED)
         bare = harness.parse_usage(json.dumps({'result': 'done', 'total_cost_usd': 0.1}), 'claude-json')
         self.assertEqual((bare['total_cost_usd'], bare['input_tokens']), (0.1, harness.NOT_RECORDED))
+
+    def test_a_claude_run_without_its_tools_is_a_host_error(self):
+        def init(status):
+            return json.dumps({'type': 'system', 'subtype': 'init', 'mcp_servers': [{'name': 'lib', 'status': status}]})
+        self.assertEqual(harness.host_fault(init('failed'), 'claude-json'), 'MCP_SERVER_NOT_CONNECTED: lib')
+        self.assertIsNone(harness.host_fault(init('connected'), 'claude-json'))
+        self.assertIsNone(harness.host_fault(init('failed'), 'codex-jsonl'))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'state').mkdir()
+            (root / 'state/a.txt').write_text('a', encoding='utf-8')
+            manifest = {'schema': 'eval-run-manifest/1', 'experiment': 'X', 'repeats': 1, 'fixed': {}, 'arms': [{'id': 'a'}],
+                        'host': {'command': ['echo', init('failed').replace('{', '{{').replace('}', '}}')], 'usage': 'claude-json'},
+                        'tasks': [{'id': 't', 'prompt': 'p', 'initial_state': 'state',
+                                   'tree_sha256': harness.tree_sha256(root / 'state')}]}
+            (root / 'm.json').write_text(json.dumps(manifest), encoding='utf-8')
+            records, _ = harness.run(root / 'm.json', root / 'out')
+            self.assertEqual((records[0]['status'], records[0]['exit_code']), ('host-error', 0))
+            self.assertIn('MCP_SERVER_NOT_CONNECTED', next((root / 'out').rglob('stderr.txt')).read_text(encoding='utf-8'))
 
     def test_generic_hosts_keep_a_fractional_cost(self):
         usage = harness.parse_usage(json.dumps({'usage': {'input_tokens': 120, 'output_tokens': 30, 'total_cost_usd': 0.42}}),
