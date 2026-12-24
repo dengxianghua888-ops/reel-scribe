@@ -395,7 +395,7 @@ _NAMES_LINE = re.compile(
     rf"\s*[这那][1一]?[句条行个](?:话|的)?{_WRITTEN}|\s*的?{_WRITTEN}(?=[改换删去写太有])"
     rf"|\s*(?:[这那][1一]?[句条行])?{_BECOMES}"
 )
-_QUOTE = re.compile(r"\"([^\"]+)\"|「([^」]+)」|『([^』]+)』|(?<![A-Za-z])'([^']+)'(?![A-Za-z])")
+QUOTE = re.compile(r"\"([^\"]+)\"|「([^」]+)」|『([^』]+)』|(?<![A-Za-z])'([^']+)'(?![A-Za-z])")
 
 
 def spoken(text):
@@ -405,7 +405,7 @@ def spoken(text):
     Other quotes stay ("第1段改成“2倍速”", "字幕“别动”"): losing a limit is worse than a question too many.
     """
     text = out = normalize(text)
-    for m in _QUOTE.finditer(text):
+    for m in QUOTE.finditer(text):
         head = re.split(r"[,;.!?]", out[: m.start()].rstrip(" ,"))
         dictated = _WRITES.search(head[-1]) or (
             len(head) > 1 and _ONLY_BECOMES.fullmatch(head[-1]) and re.search(_WRITTEN, head[-2])

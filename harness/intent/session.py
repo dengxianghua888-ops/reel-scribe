@@ -368,25 +368,66 @@ def _options_in(clause, labels):
     return found
 
 
-def read_answer(normalized, options):
+def _clauses_as_said(words):
+    """``[(clause, start)]`` cut where ``rules.clauses`` cuts, in the words as said and never inside a quote.
+
+    The clause is what it asks for (``nz.spoken``), read with what stands before it: "第一句字幕，改成“别动”".
+    """
+    plain = nz.to_halfwidth(words)  # character by character, so places in it are places in ``words``
+    plain = nz.QUOTE.sub(lambda m: "…" * len(m.group(0)), plain)
+    out = []
+    for clause, start in rules.clauses(plain):
+        before = len(nz.normalize(words[:start]))
+        out.append((nz.spoken(words[: start + len(clause)])[before:].strip(), start))
+    return out
+
+
+def _joined_as_said(words, clauses, taken):
+    """The clauses numbered in ``taken`` as said; neighbours stay in one piece, with the marks between them."""
+    ends = [*(start for _, start in clauses[1:]), len(words)]
+    out, last = [], None
+    for n in taken:
+        if last is not None and n == last + 1:
+            out[-1] = (out[-1][0], ends[n])
+        else:
+            out.append((clauses[n][1], ends[n]))
+        last = n
+    return [words[start:end].strip().rstrip(" ,，;；。\n") for start, end in out]
+
+
+def _without_version(words):
+    """The words as said without the version they start from ("在第1版的基础上")."""
+    found = _VERSION_PHRASE.search(nz.spoken(words))
+    if not found:
+        return words
+    read = nz.normalize(words)
+    head, tail = read[: found.start()].strip(), read[found.end() :].strip()
+    before = next((words[:n] for n in range(len(words) + 1) if nz.normalize(words[:n]) == head), head)
+    after = next((words[n:] for n in range(len(words), -1, -1) if nz.normalize(words[n:]) == tail), tail)
+    return before + _without_version(after)
+
+
+def read_answer(words, options):
     """What the words make of the options they were asked to choose from, or ``None`` when they are no answer.
 
     ``open``: the options that are left, the one to take first when they say which. ``settled``: whether they do, by
     naming it (``named``) or by turning down all the others. ``more``: what else they ask for; ``said``: all of it but the refusals.
+    Both are the words as said, not as normalized: they may hold the new text of a caption.
     """
     labels = [_plain(nz.normalize(o.get("label", ""))) for o in options]
     wanted, refused, sure, more, said = [], set(), False, [], []
-    for clause in (clause.strip() for clause, _ in rules.clauses(normalized)):
+    clauses = _clauses_as_said(words)
+    for at, (clause, _) in enumerate(clauses):
         found = _options_in(clause, labels)
         if not found and re.match(r"只(?:要|用)?[改动]", clause):  # "只改第1句" fills in "只改某一处"
             found = [({n}, True, True) for n, label in enumerate(labels) if label.startswith("只改")]
-            more.append(clause)
+            more.append(at)
         elif not found and not _NOTHING_MORE.fullmatch(clause) and not candidates.only_fixes(clause):
-            more.append(clause)
+            more.append(at)
         wanted += [named for named, yes, _ in found if yes]
         refused |= {n for named, yes, _ in found if not yes for n in named}
         sure = sure or any(row[2] for row in found)
-        said += [clause] if not found or any(yes for _, yes, _ in found) else []
+        said += [at] if not found or any(yes for _, yes, _ in found) else []
     if not (wanted or refused) or (more and not sure):
         return None  # "第一，把音乐调小": a new request
     every = set(range(len(options)))
@@ -395,12 +436,13 @@ def read_answer(normalized, options):
     if wanted and not left:  # two of them, or one both wanted and turned down
         left = set.union(*wanted) - refused or every
     left = [options[n] for n in sorted(left)]
+    more, said = (_joined_as_said(words, clauses, taken) for taken in (more, said))
     return {"open": left, "settled": settled, "named": bool(wanted), "more": more, "said": said}
 
 
-def choose_option(normalized, options):
+def choose_option(words, options):
     """The option the words settle on when they say nothing else."""
-    answer = read_answer(normalized, options)
+    answer = read_answer(words, options)
     return answer["open"][0] if answer and answer["settled"] and not answer["more"] else None
 
 
@@ -482,7 +524,7 @@ class Session:
         if which == "change" and (more or self.turns[-1]["spec"]["session"]["relative"]):
             # said again without its version: "再小声一点" goes on from what the current version holds
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
-            before = _VERSION_PHRASE.sub("", nz.normalize(self.turns[-1]["utterance"])).strip(" ,")
+            before = _without_version(self.turns[-1]["utterance"]).strip(" ,，")
             utterance = ",".join([before, *more])
         normalized = nz.spoken(utterance)  # what a caption is to say asks for nothing
         materials = len(brief["assets"]) + len(brief.get("attachments", [])) if brief else 0
@@ -502,7 +544,7 @@ class Session:
 
         said, answer = normalized, None
         if prev and prev["spec"]["ask"] and prev["spec"]["ask"]["options"] and which is None:
-            answer = read_answer(nz.normalize(utterance), prev["spec"]["ask"]["options"])
+            answer = read_answer(utterance, prev["spec"]["ask"]["options"])
         if (
             answer and answer["more"] and self._asks_for_another(answer, prev["spec"]["ask"]["options"])
         ):  # "都不要，做成 vlog"
@@ -650,7 +692,7 @@ class Session:
             return None, []
         if back or _CHANGE_THIS_ONE.fullmatch(said):
             return "restore" if back else "change", []
-        answer = read_answer(said, _WHICH_VERSION)
+        answer = read_answer(utterance, _WHICH_VERSION)
         if answer and answer["settled"]:
             return "restore" if answer["open"][0] is _WHICH_VERSION[0] else "change", answer["more"]
         return ("neither" if answer and not answer["open"] and not answer["more"] else None), []

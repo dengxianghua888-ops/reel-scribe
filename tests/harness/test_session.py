@@ -79,7 +79,7 @@ THREE = [
     ],
 )
 def test_an_answer_turns_options_down_as_well_as_naming_them(said, left, settled):
-    answer = session.read_answer(session.nz.normalize(said), THREE)
+    answer = session.read_answer(said, THREE)
     assert ("".join(o["go_to"] for o in answer["open"]), answer["settled"], answer["more"]) == (left, settled, [])
 
 
@@ -94,7 +94,20 @@ def test_an_answer_turns_options_down_as_well_as_naming_them(said, left, settled
     ],
 )
 def test_a_new_request_is_no_answer(said):
-    assert session.read_answer(session.nz.normalize(said), THREE) is None
+    assert session.read_answer(said, THREE) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "left"),
+    [
+        ("在第二版的基础上把第一句字幕改成第二段好看，欢迎！", "把第一句字幕改成第二段好看，欢迎！"),
+        ("第1版的第一句字幕改成“第2版，来了！”", "第一句字幕改成“第2版，来了！”"),
+        ("把第三版改短一点", "改短一点"),
+        ("再短一点", "再短一点"),
+    ],
+)
+def test_the_version_to_start_from_is_taken_out_and_the_rest_stays_as_said(said, left):
+    assert session._without_version(said) == left
 
 
 WHOLE, PLACE = "raven-pacing-restructure", "raven-local-revision"
@@ -111,9 +124,15 @@ WHOLE, PLACE = "raven-pacing-restructure", "raven-local-revision"
         ("不对，第二个", PLACE, ""),
         ("不是只改某一处，整体节奏都要", WHOLE, ""),
         ("不要第二个", WHOLE, ""),
-        ("只改第一句", PLACE, "，只改第1句"),
-        ("只改某一处，第三段降3dB", PLACE, "，第3段降3dB"),
-        ("不要整体节奏与时长，就改第一句那里", PLACE, "，就改第1句那里"),
+        ("只改第一句", PLACE, "，只改第一句"),
+        ("只改某一处，第三段降3dB", PLACE, "，第三段降3dB"),
+        ("不要整体节奏与时长，就改第一句那里", PLACE, "，就改第一句那里"),
+        # what is asked for along with the answer stays as said: it may be the new text of a caption
+        ("只改这一处，把第一句字幕改成“第二段，欢迎！”", PLACE, "，把第一句字幕改成“第二段，欢迎！”"),
+        ("只改这一处，把第一句字幕改成第二段，欢迎！", PLACE, "，把第一句字幕改成第二段，欢迎！"),
+        ("把第一句字幕改成ＡＢ「三，四」。只改这一处。", PLACE, "，把第一句字幕改成ＡＢ「三，四」"),
+        ("只改这一处，第一句字幕，改成“不要整体节奏”", PLACE, "，第一句字幕，改成“不要整体节奏”"),
+        ("第一句字幕，改成“整体节奏都要”，只改这一处", PLACE, "，第一句字幕，改成“整体节奏都要”"),
     ],
 )
 def test_the_option_turned_down_is_never_the_one_taken(said, scenario, more):
