@@ -1,4 +1,8 @@
-"""Seeking to a clip instead of decoding from the file's start must not change one byte of the render."""
+"""Seeking to a clip instead of decoding from the file's start must not change one frame or sample of the render.
+
+Compared is what the encoder is given, not the encoded file: some x264 builds with several threads (the one in
+Ubuntu 26.04 among them) now and then encode the very same frames into slightly different bytes.
+"""
 
 from pathlib import Path
 import subprocess
@@ -9,6 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import synthetic_media as sm
 import editing_runtime as rt
+import media_tools
 import timeline_render
 
 
@@ -21,14 +26,25 @@ def recording(path, *codec, seconds=16):
     return Path(path)
 
 
-def render(plan, folder):
-    request = {'operation': 'timeline-render', 'plan': plan, 'audio_backend': {'kind': 'ffmpeg-atempo'}}
-    receipt = rt.run(request, folder, sm.tools())
+def frames_and_samples(plan, folder, monkeypatch):
+    """Render for real, then run the same inputs and filters again with a checksum per frame in place of the encoders."""
+    calls, real = [], media_tools.Tools.ff
+    with monkeypatch.context() as patch:
+        patch.setattr(media_tools.Tools, 'ff', lambda self, args, **kw: calls.append(args) or real(self, args, **kw))
+        request = {'operation': 'timeline-render', 'plan': plan, 'audio_backend': {'kind': 'ffmpeg-atempo'}}
+        receipt = rt.run(request, folder, sm.tools())
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
-    return (folder / 'preview.mp4').read_bytes()
+    [args] = [args for args in calls if '-filter_complex' in args]
+    given = folder / 'given.framemd5'
+    to_encoder = args[: args.index('-c:v')]
+    sm.tools().ff([*to_encoder, '-c:v', 'rawvideo', '-c:a', 'pcm_f32le', '-f', 'framemd5', str(given)])
+    rows = [line.split(',') for line in given.read_text().splitlines() if not line.startswith('#')]
+    picture = [row for row in rows if row[0] == '0']
+    assert len(picture) == receipt['result']['decoded_frames'] and len(rows) > len(picture)
+    return rows
 
 
-def test_late_clips_render_to_the_same_bytes_with_and_without_seeking(tmp_path, monkeypatch):
+def test_late_clips_render_the_same_frames_and_samples_with_and_without_seeking(tmp_path, monkeypatch):
     sources = {
         'phone': recording(tmp_path / 'phone.mp4', '-c:a', 'aac'),
         'screen': recording(tmp_path / 'screen.mkv', '-c:a', 'aac', '-output_ts_offset', '1.7'),
@@ -51,10 +67,12 @@ def test_late_clips_render_to_the_same_bytes_with_and_without_seeking(tmp_path, 
     }
     sought, real = [], timeline_render._video_seek
     monkeypatch.setattr(timeline_render, '_video_seek', lambda m, a: sought.append(real(m, a)) or sought[-1])
-    seeking = render(plan, tmp_path / 'seeking')
+    seeking = frames_and_samples(plan, tmp_path / 'seeking', monkeypatch)
     assert [bool(options) for options in sought] == [True, False, True, True, True]
     monkeypatch.setattr(timeline_render, '_video_seek', lambda media, start: [])
-    assert render(plan, tmp_path / 'whole') == seeking
+    assert frames_and_samples(plan, tmp_path / 'whole', monkeypatch) == seeking
+    clips[0].update(start=clips[0]['start'] + 0.04, end=clips[0]['end'] + 0.04)  # one frame later is seen
+    assert frames_and_samples(plan, tmp_path / 'later', monkeypatch) != seeking
 
 
 @pytest.mark.parametrize(
