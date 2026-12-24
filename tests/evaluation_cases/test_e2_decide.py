@@ -36,10 +36,12 @@ DIRECT = [request('work-version', action='read'), request('timeline-revise'), re
 
 @pytest.fixture
 def batch(tmp_path):
-    def build(model, failed=(), violated=(), calls=None, status=None, drop=0):
-        """failed / violated: (arm, task) pairs, wrong in the first repeat; calls: {arm: calls of every run}."""
+    def build(model, failed=(), violated=(), calls=None, status=None, drop=0, tokens=None):
+        """failed / violated: (arm, task) pairs, wrong in the first repeat; calls: {arm: calls of every run};
+        tokens: {arm: tokens of every run}, 400 for direct calls and 200 for the others unless given."""
         folder = tmp_path / model
         calls = {'atomic': DIRECT, 'composite': [READ, EDIT], 'drilldown': [READ, EDIT], **(calls or {})}
+        used = {'atomic': 400, 'composite': 200, 'drilldown': 200, **(tokens or {})}
         runs, verdicts = [], []
         for arm in ARMS:
             for task in decide.TASKS:
@@ -49,6 +51,7 @@ def batch(tmp_path):
                     (run / 'stdout.txt').write_text((claude if model == 'c' else codex)(calls[arm]), encoding='utf-8')
                     first, key = repeat == 1, {'arm': arm, 'task': task, 'repeat': repeat}
                     runs.append({**key, 'status': (status or {}).get((arm, task), 'completed') if first else 'completed',
+                                 'usage': {'input_tokens': used[arm] - 10, 'output_tokens': 10},
                                  'fixed': {'model': model}, 'workdir': str((run / 'work').relative_to(folder))})
                     verdicts.append({**key, 'pass': not (first and (arm, task) in failed),
                                      'locked_violation': first and (arm, task) in violated})
@@ -67,6 +70,75 @@ def test_half_the_calls_and_no_task_lost_adopts_drilldown_on_a_tie(batch):
     row = out['comparisons']['composite']['g']
     assert (row['base_mean_write_calls'], row['mean_write_calls'], row['fewer_calls']) == (2, 1, 0.5)
     assert out['decision'] == 'adopt-drilldown' and out['release_gate']['passed']
+
+
+@pytest.mark.parametrize('used,decision', [(320, 'adopt-drilldown'), (321, 'keep-atomic'), (500, 'keep-atomic')])
+def test_fewer_calls_alone_are_not_enough_the_tokens_must_fall_by_a_fifth(batch, used, decision):
+    spent = {'composite': 500, 'drilldown': used}
+    out = result(batch('g', tokens=spent), batch('c', tokens=spent))
+    row = out['comparisons']['drilldown']['g']
+    assert row['fewer_calls'] == 0.5 and row['fewer_tokens'] == pytest.approx(1 - used / 400)
+    assert out['decision'] == decision and not out['comparisons']['composite']['g']['rule_2']
+
+
+def unrecorded(folder, arm, task, repeats):
+    rows = [json.loads(line) for line in (folder / 'runs.jsonl').read_text(encoding='utf-8').splitlines()]
+    for row in rows:
+        if (row['arm'], row['task']) == (arm, task) and row['repeat'] in repeats:
+            row['usage'] = {'input_tokens': 'NOT_RECORDED', 'output_tokens': 'NOT_RECORDED'}
+    (folder / 'runs.jsonl').write_text('\n'.join(map(json.dumps, rows)), encoding='utf-8')
+    return folder
+
+
+def test_tokens_nobody_recorded_are_not_taken_as_fewer(batch):
+    row = result(unrecorded(batch('g'), 'drilldown', 'T01', (1, 2, 3)), batch('c'))['comparisons']['drilldown']['g']
+    assert row['fewer_tokens'] is None and not row['rule_2'] and row['runs_without_tokens'] == [3, 0]
+    row = result(unrecorded(batch('h'), 'drilldown', 'T01', (1,)), batch('i'))['comparisons']['drilldown']['h']
+    assert row['fewer_tokens'] == 0.5 and row['rule_2'] and row['runs_without_tokens'] == [1, 0]
+
+
+def stage_one(folder):
+    return decide.first_stage(decide.read_model(folder))
+
+
+def test_one_model_that_no_tier_passes_ends_the_experiment(batch):
+    out = stage_one(batch('g', tokens={'composite': 390, 'drilldown': 390}))
+    assert out['next'] == 'stop-and-keep-atomic' and out['tiers_that_pass'] == [] and 'power' not in out
+    out = stage_one(batch('h', violated=[('composite', 'T01')]))
+    assert out['next'] == 'run-the-second-model' and out['tiers_that_pass'] == ['drilldown']
+
+
+def test_stage_one_never_stops_what_two_models_would_adopt(batch):
+    """Whatever the second model shows, a tier stopped here could not have been adopted."""
+    lost = [(arm, 'T04') for arm in ('composite', 'drilldown')]
+    weak, strong = batch('g', failed=lost), batch('c')
+    assert stage_one(weak)['next'] == 'stop-and-keep-atomic' and result(weak, strong)['decision'] == 'keep-atomic'
+    assert stage_one(strong)['next'] == 'run-the-second-model'
+
+
+def test_stage_one_rewords_before_paying_for_a_second_model(batch, monkeypatch):
+    worse = [('atomic', 'T01')] + [(arm, 'X01') for arm in ('composite', 'drilldown')]
+    more = [('atomic', t) for t in decide.REGULAR[:9]] + worse[1:]
+    assert stage_one(batch('g', failed=worse))['next'] == 'stop-and-keep-atomic'  # one lost task already fails rule 2
+    model = decide.read_model(batch('h', failed=more))
+    assert decide.first_stage(model)['next'] == 'recompute-power-first'  # direct calls failed nine tasks
+    monkeypatch.setattr(decide, 'BASE_FAILURES', 9)
+    assert decide.first_stage(model)['next'] == 'reword-tools-and-retest-exceptions'
+
+
+def test_two_failed_tasks_in_direct_calls_ask_for_the_power_again(batch):
+    out = stage_one(batch('g', failed=[('atomic', 'T01'), ('atomic', 'T02')]))
+    assert out['next'] == 'recompute-power-first' and out['base_failed_tasks'] == ['T01', 'T02']
+    assert out['power']['drilldown']['discordance'] == 0.067 and out['power']['drilldown']['30 tasks'] < 0.5
+    assert stage_one(batch('h', failed=[('atomic', 'T01')]))['next'] == 'run-the-second-model'
+
+
+def test_the_command_takes_one_folder_or_two(batch, capsys):
+    one, two = str(batch('g')), str(batch('c'))
+    assert decide.main([one]) == 0 and json.loads(capsys.readouterr().out)['next'] == 'run-the-second-model'
+    assert decide.main([one, two]) == 0 and json.loads(capsys.readouterr().out)['decision'] == 'adopt-drilldown'
+    with pytest.raises(SystemExit):
+        decide.main([one, two, one])
 
 
 def test_a_read_through_invoke_is_not_a_write(batch):

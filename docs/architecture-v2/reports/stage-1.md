@@ -10,7 +10,7 @@
 
 | 条件 | 现在 | 证据 | 还差什么 |
 | --- | --- | --- | --- |
-| 局部修订的写入相关调用不超过 4 次 | 未运行 | 现状（原子档）实测：R0.7 十个任务平均 2.6 次，最多 4 次，全部通过（[报告](../../../evals/reports/baseline-revision.md)）；通道层面：同样十个任务经工具组各一次写入（`tests/runtime/test_tool_groups.py`）；E2 任务集与批跑清单就绪（`evals/tasks/e2-revision/`） | 确认 E2 按 R0.7 结果调整的规则（[预注册](../../../evals/prereg/E2.md) §8）；E2 宿主实测 |
+| 局部修订的写入相关调用不超过 4 次 | 未运行 | 现状（原子档）实测：R0.7 十个任务平均 2.6 次，最多 4 次，全部通过（[报告](../../../evals/reports/baseline-revision.md)）；通道层面：同样十个任务经工具组各一次写入（`tests/runtime/test_tool_groups.py`）；E2 任务集与批跑清单就绪（`evals/tasks/e2-revision/`） | E2 第一段：Codex 一侧 270 次（[预注册](../../../evals/prereg/E2.md) §5 第 7 条） |
 | 锁定对象 180 次运行零违规；重复写入为 0 | 未运行 | 通道设计：同一 `edit_id` 重放返回同一回执、不重复写入；冻结冲突在提议时拒绝（`tests/runtime/test_write_channel.py`） | E2 |
 | E3：瘦身组非劣（下界高于 −5 个百分点） | 未运行 | v2 入口与 E3 对照变体就绪（`skills-v2/`、`evals/variants/`）；预注册草案 `evals/prereg/E3.md` | E1 实测的不一致率；路由测试集（按把握补足）；运行 |
 | 至少 1 个包装包按 v2.1 G2 胜过 B1-P，且对 B1-A 非劣 | 未运行 | 三个包、六个组件、复跑脚本与素材准备脚本（转写、信号、人脸、画像、路由分配）就绪（`evals/e6/`）；E6 预注册草案与两项决定（`evals/prereg/E6.md`）；素材候选合格 90 条，短名单 89 条首段全部下载，E6 单元 44 个（`evals/materials/materials.lock.json`） | 人物层面核对、首段转写与建库（本地）、24 条上的渲染、评审、B1-A 宿主运行 |
