@@ -2,7 +2,7 @@
 
 import pytest
 
-from harness.intent import normalize as nz
+from harness.intent import normalize as nz, time_list
 from harness.intent import rules, task_spec
 
 
@@ -57,6 +57,8 @@ def test_normalize_units_numerals_and_english():
         ("从0:01.2500到0:03.7500提取音频", [1.25, 3.75]),
         ("在00:00:01,500截图", [1.5]),  # as subtitle files write it
         ("在0:00:01,0:00:05截图", [1, 5]),
+        ("截图：0:05、0:10", [5, 10]),  # the colon in front belongs to the words
+        ("截图：1分5秒、1:10", [65, 70]),
     ],
 )
 def test_a_time_is_read_whole(words, seconds):
@@ -81,10 +83,90 @@ def test_a_time_is_read_whole(words, seconds):
         "在0:05和00:01:02:10截图",
         "在0:01.5:30截图",
         "从120:30截图",
+        "在0:05和1:5截图",  # 1:05 or 1:50
+        "在0:05和0:60截图",
+        "在0:05和1:5.5截图",
+        "在0:05和1 :05截图",
     ],
 )
 def test_a_time_that_is_not_read_is_said_to_be_there(words):
     assert nz.analyze(words)["unread_times"]
+
+
+@pytest.mark.parametrize("words", ["裁成4:3", "画面2.39:1", "比例1:5", "要1:2的画幅", "导出16:9和1:1两版"])
+def test_a_shape_is_no_time_left_unread(words):
+    assert not nz.analyze(words)["unread_times"]
+
+
+def times_of(words, **kwargs):
+    """The parameters the words are carried out with at once, or ``None``: ask, or plan in words."""
+    found = rules.apply(words, materials=1, **kwargs)["fast_path"]
+    return found and [op["params"] for op in found]
+
+
+@pytest.mark.parametrize(
+    ("words", "seconds"),
+    [
+        ("在5秒、10秒和15秒截图", [5, 10, 15]),
+        ("在0:05还有0:10截图", [5, 10]),
+        ("抽30秒、3:15两帧出来", [30, 195]),
+        ("在5秒和10秒各截一张", [5, 10]),
+        ("在5秒和10秒这两处截图", [5, 10]),
+        ("截图：0:05、0:10", [5, 10]),
+        ("1、在0:05截图；2、在0:10截图", [5, 10]),
+        ("(1) 5秒截图 (2) 10秒截图", [5, 10]),
+        ("第一步在5秒截图", [5]),
+        ("把clip2.mp4的5秒截图", [5]),
+        ("把素材2的5秒截图", [5]),
+        ("在a.mp4和b.mp4的5秒各截一张", [5]),
+        ("最后在5秒截个图", [5]),
+    ],
+)
+def test_a_list_of_times_that_is_read_whole_is_carried_out(words, seconds):
+    ops = times_of(words)
+    assert ops and sorted({t for op in ops for t in op["times"]}) == seconds
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "在0:05和1:5截图",
+        "在0:05和0:60截图",
+        "在5、10、15秒截图",
+        "在5,10,15秒截图",
+        "在5秒，10秒，15秒截图",
+        "10、15秒截图",
+        "在5-10秒截图",
+        "在5秒和1'30\"截图",
+        "在5秒和1点30截图",
+        "在5秒和第90帧截图",
+        "在5秒和片尾截图",
+        "把片头和5秒的画面截图",
+        "在5秒和主角出场的时候截图",
+        "片尾5秒截图",
+        "在5秒截3帧",
+        "在5秒和10秒各截2张",
+        "在5秒、10秒、15秒截2张图",
+        "在第2段的5秒截图",
+        "把这张海报做成3秒的1080p静帧视频",
+        "从5秒到10秒和15到20提取音频，16k，单声道",
+        "从5秒到10秒和片尾提取音频，16k，单声道",
+        "从5秒到10秒提取第2条音轨的音频，16k，单声道",
+    ],
+)
+def test_part_of_a_list_of_times_is_never_carried_out(words):
+    assert times_of(words) is None
+
+
+@pytest.mark.parametrize("words", ["第一段入点2秒出点1:5", "第一段入点改到2秒，第二段改到0:5", "第一段入点改到2秒5帧"])
+def test_half_a_trim_is_never_written(words):
+    assert times_of("第一段入点改到2秒", work_exists=True) and times_of(words, work_exists=True) is None
+
+
+def test_a_job_of_its_own_beside_a_time_is_no_item_of_the_list():
+    assert times_of("提取5秒到10秒的音频，16k，单声道，再在5秒截图")[-1]["times"] == [5]
+    assert time_list.wholly_read("5秒的画面和音频", other_job=lambda words: "音频" in words)
+    assert not time_list.wholly_read("5秒的画面和音频")
 
 
 def test_a_ratio_is_still_a_ratio():

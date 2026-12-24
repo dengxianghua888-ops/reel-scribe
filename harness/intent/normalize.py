@@ -149,7 +149,7 @@ def _negative(text, start):
 # One part of a spoken time: a number with its unit, and the half that may come before or after the unit.
 # 分 is no minute in 3分屏 or 3分之1, and 半 is no half in 10秒半透明.
 _TIME_PART = re.compile(
-    r"(?<![\d.:])(?:(?P<n>\d+(?:\.\d+)?)\s*(?:个\s*(?P<and_half>半)?\s*(?=小时|钟头))?"
+    r"(?<![\d.])(?<!\d:)(?:(?P<n>\d+(?:\.\d+)?)\s*(?:个\s*(?P<and_half>半)?\s*(?=小时|钟头))?"
     r"|(?<![大小])(?P<only_half>半)\s*(?:个\s*)?(?=小时|钟头))"
     r"(?P<unit>小时|钟头|时(?=[\s零〇]*\d+\s*分)|分钟|分(?![之屏镜段辨割离贝别集类开成组场])|秒钟|秒"
     r"|(?i:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![A-Za-z]))"
@@ -207,9 +207,11 @@ def parse_durations(text):
 
 
 _CLOCK = re.compile(  # with its whole fraction, or not at all; subtitle files write 00:00:01,500
-    r"(?<![\d:])(?<!\d\.)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d+|(?<=:\d\d:\d\d),\d{3}(?!\d))?(?![\d:]|\.\d)"
+    r"(?<!\d)(?<!\d[.:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d+|(?<=:\d\d:\d\d),\d{3}(?!\d))?(?![\d:]|\.\d)"
 )
-_CLOCK_LIKE = re.compile(r"(?<![\d:])(?<!\d\.)(?:\d+:\d+(?:\.\d+)?(?::\d+(?:\.\d+)?)+|\d{3,}:[0-5]\d(?!\d))")
+_COLONS = re.compile(  # any numbers joined by colons, whether a clock can show them or not
+    r"(?<!\d)(?<!\d[.:])(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)((?:\s*:\s*\d+(?:\.\d+)?)*)"
+)
 
 
 def _clock_times(text):
@@ -230,8 +232,8 @@ def unread_times(text):
     left += [span for _, span in _clock_times(text) if _negative(text, span[0])]
     clocks = list(_CLOCK.finditer(text))
     left += [m.span() for m in clocks if not m.group(3) and _clock_or_ratio(text, m) == "open"]
-    read = {m.start() for m in clocks}  # 00:01:02:10 counts frames, and 120:30 or 0:01.5:30 is no clock
-    left += [m.span() for m in _CLOCK_LIKE.finditer(text) if m.start() not in read]
+    read = {m.start() for m in clocks}
+    left += [m.span() for m in _COLONS.finditer(text) if m.start() not in read and not _only_a_ratio(text, m)]
     return left + [span for _, span, kind in _spoken_times(text) if kind != "time"]
 
 
@@ -318,6 +320,21 @@ def _clock_or_ratio(text, match):
         return "time"
     clause = re.split(r"[,;。!?]", before)[-1] + " " + re.split(r"[,;。!?]", after)[0]
     return "open" if _TAKES_A_FRAME.search(clause) else "ratio"
+
+
+def _only_a_ratio(text, match):
+    """Whether numbers no clock shows are a shape (4:3, 2.39:1) and not a time that cannot be read.
+
+    00:01:02:10 counts frames; 1:5, 0:60, 120:30 and 0:01.5:30 are no clock times, and nobody can tell which are meant.
+    """
+    a, b, more = match.groups()
+    if more:
+        return False
+    if _SHAPE_BEFORE.search(text[: match.start()]) or _SHAPE_AFTER.match(text, match.end()):
+        return True
+    if "." in a or "." in b:
+        return "." in a and b == "1"
+    return _clock_or_ratio(text, match) == "ratio"
 
 
 def _looks_like_ratio(text, match):
