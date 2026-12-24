@@ -364,6 +364,7 @@ def caption_options(node, inputs):
         'font_size': params['font_size'],
         'margin_v': params['placements'][0]['margin_v'],
         'color_rgb': params['color_rgb'],
+        **({'outline_px': params['outline_px']} if 'outline_px' in params else {}),
     }
     return {'captions': captions, 'plan': plan, 'caption_style': style, 'placements': params['placements']}
 

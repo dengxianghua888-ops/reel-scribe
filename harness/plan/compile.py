@@ -22,7 +22,7 @@ from pathlib import Path
 from harness import runtime_bridge
 from harness.intent import cards, material_brief, rules, task_spec
 from harness.intent import normalize as nz
-from harness.plan import candidates, named_files
+from harness.plan import beyond, candidates, named_files
 
 LOCAL_REVISION = "raven-local-revision"
 
@@ -487,9 +487,13 @@ def _whole_source(spec, job):
         raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
 
 
-def _within_a_lut(spec):
-    """Ask when the words hold the colours a LUT changes."""
+def _within_a_lut(spec, materials):
+    """Ask when the words hold the colours a LUT changes, or want it on a part of the source."""
     _whole_source(spec, "套 LUT ")
+    part = beyond.bounds_the_source(spec, [m["name"] for m in materials])
+    if part:
+        question = f"套 LUT 是对整条素材做的，还不能只套“{part}”。套整条的话，请去掉这个范围再说一遍。"
+        raise CompileError("PLAN_BEYOND_TEMPLATE", question)
     frozen, but = [k for k in ("video", "color") if k in spec["frozen"]], _all_except(spec)
     if frozen or (but and not but & {"video", "color"}):
         names = "和".join(_KINDS[k] for k in frozen or ["color"])
@@ -500,7 +504,7 @@ def _within_a_lut(spec):
 def _fast_media(b, spec, intent, materials, thresholds):
     op, params = intent["target"], intent["params"]
     if op == "color-lut-apply":
-        _within_a_lut(spec)
+        _within_a_lut(spec, materials)
         lut = _one_file(
             spec,
             materials,
@@ -1463,7 +1467,35 @@ HIGHLIGHT_SCAN = {
 SCAN_ROWS = (200_000, 500_000)  # the row limit of an ordinary scan, and the most that one scan is planned for
 CAPTION_POLICY = {"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_seconds": 0.25, "gap_seconds": 0.04}
 TITLE_BAND = 0.22
-FONT_SIZES = (8, 300)  # what a work accepts
+FONT_SIZES, OUTLINES = (8, 300), (0, 20)  # what a work accepts
+
+
+def _caption_look(spec, materials, width, height):
+    """``(style, characters in a line, notes)`` of the captions: as the words say, or by policy."""
+    asked = beyond.caption_style(spec, [m["name"] for m in materials])
+    size, chars, line = asked.get("font_size"), CAPTION_POLICY["max_chars"], width * 9 / 10
+    if size is None:
+        size = _caption_size(width, height)
+    else:
+        largest = min(FONT_SIZES[1], height, math.floor(line / 4))
+        if not FONT_SIZES[0] <= size <= largest:
+            question = f"字号 {size} 在 {width}×{height} 的画面里用不了，可以用 {FONT_SIZES[0]} 到 {largest}。请换一个大小，把整句再说一遍。"
+            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+        chars = min(chars, math.floor(line / size))
+    style, notes = {"font_size": size, "color_rgb": asked.get("color_rgb", "FFFFFF")}, []
+    if "color_rgb" in asked:
+        notes.append({"field": "caption_color", "value": asked["color_rgb"], "why": "原话说的颜色，按这个色值"})
+    if "outline_px" in asked:
+        style["outline_px"] = asked["outline_px"]
+        if style["outline_px"] is None:
+            style["outline_px"] = min(max(round(size / 18), 1), OUTLINES[1])
+            notes.append(
+                {"field": "caption_outline", "value": style["outline_px"], "why": "原话没说描边多宽，按字号估计"}
+            )
+        if style["outline_px"] > OUTLINES[1]:
+            question = f"描边 {style['outline_px']} 像素太宽，可以用 {OUTLINES[0]} 到 {OUTLINES[1]}。请换一个宽度，把整句再说一遍。"
+            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+    return style, chars, notes
 
 
 def _caption_size(width, height):
@@ -1774,12 +1806,17 @@ def _scan_rows(material, rate):
     return max(usual, math.ceil(duration * per_second * 1.1))
 
 
+_A_HIGHLIGHT = re.compile(r"\s*(?:左右|以内|长)?的?\s*(?:高光|集锦|精彩|highlight)")  # "一条12秒的高光"
+
+
 def _highlights(b, spec, intent, materials, store, thresholds):
     video = _one_material(spec, materials)
     # a scenario settled after compiling (an answer, a model) comes without the parameters of the words
     target = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
     if not target:
-        named = {seconds for seconds, _ in nz.parse_durations(spec["normalized"]) if seconds > 0}
+        words = spec["normalized"]
+        rows = [(seconds, end) for seconds, (_, end) in nz.parse_durations(words) if seconds > 0]
+        named = {seconds for seconds, end in rows if _A_HIGHLIGHT.match(words, end)} or {row[0] for row in rows}
         if len(named) != 1:  # none, or the length of the material as well
             raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
         target = named.pop()
@@ -1907,6 +1944,8 @@ def _captions(b, spec, intent, materials, store, thresholds):
     )
     output = _output_of(video)
     w, h = output["width"], output["height"]
+    look, chars, look_notes = _caption_look(spec, materials, w, h)
+    policy = {**CAPTION_POLICY, "max_chars": chars}
     band = round(h * TITLE_BAND)
     placements = [
         {"id": "bottom", "position": "画面底部", "margin_v": round(h * 0.09)},
@@ -1926,11 +1965,10 @@ def _captions(b, spec, intent, materials, store, thresholds):
         "mechanical",
         intent=intent["id"],
         params={
-            **CAPTION_POLICY,
+            **policy,
             "output": output,
             "font": font["ref"],
-            "font_size": _caption_size(w, h),
-            "color_rgb": "FFFFFF",
+            **look,
             "source_id": _source_id(video),
             "placements": placements,
         },
@@ -1970,10 +2008,11 @@ def _captions(b, spec, intent, materials, store, thresholds):
     assumptions = [
         {
             "field": "cues",
-            "value": {k: CAPTION_POLICY[k] for k in ("phrase_gap", "max_chars", "max_cps")},
+            "value": {k: policy[k] for k in ("phrase_gap", "max_chars", "max_cps")},
             "why": "一屏一句：按停顿分句，过长再按词拆",
         }
     ]
+    assumptions += look_notes
     if TOP_TITLE.search(spec["query"]):
         protected = [{"id": "title", "rect": {"x": 0, "y": 0, "width": w, "height": band}}]
         assumptions.append(
@@ -1996,6 +2035,7 @@ def _captions(b, spec, intent, materials, store, thresholds):
 
 
 NEW_WORK = {"speech-cleanup": _speech_cleanup, "highlights": _highlights, "captions": _captions}
+JOBS = {"speech-cleanup": "口播精剪", "highlights": "剪高光", "captions": "加字幕"}
 
 
 # Said of a cleanup: "画面不要剪", "只剪声音"; "只去掉人声里的停顿" says where the pauses are
@@ -2011,7 +2051,7 @@ def _within_new_work(spec, template):
 
     Nothing later would notice: A3 compares only the source files of a new Work, and those never change.
     """
-    job = {"speech-cleanup": "口播精剪", "highlights": "剪高光", "captions": "加字幕"}[template]
+    job = JOBS[template]
     _whole_source(spec, job)
     frozen, but = set(spec["frozen"]), rules.reached(_all_except(spec))
     if template == "captions":
@@ -2036,6 +2076,20 @@ def _within_new_work(spec, template):
     notes = [("music", "素材里混着的音乐分不开，会跟着画面和人声一起剪")] if "music" in frozen else []
     notes += [(k, "只挑选片段，选中的部分不做别的改动") for k in held]
     return [{"field": "frozen", "value": _KINDS[k], "why": why} for k, why in notes]
+
+
+def _all_of_it(b, spec, template, materials):
+    """Ask about what the words want and the template does not do; note the clauses that told it nothing."""
+    names = [m["name"] for m in materials]
+    params = {n["id"]: n.get("params", {}) for n in b.nodes}
+    read = beyond.caption_style(spec, names)["spans"] if template == "captions" else ()
+    seconds = params["cut"]["target_seconds"] if template == "highlights" else None
+    missed, silent = beyond.passed_over(spec, template, names=names, seconds=seconds, read=read)
+    if missed:
+        said = "”“".join(missed)
+        question = f"这句话里的“{said}”，{JOBS[template]}时还做不到，或者没有看懂。先不管的话，请去掉后再说一遍。"
+        raise CompileError("PLAN_BEYOND_TEMPLATE", question)
+    return [{"field": "unread", "value": c, "why": "没有对应的做法，按默认处理"} for c in silent]
 
 
 # ---------------------------------------------------------------- entry point
@@ -2197,6 +2251,7 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
         intent = next(i for i in spec["intents"] if i["kind"] == "scenario" and i["target"] == spec["scenario"])
         kept = _within_new_work(spec, template)
         assumptions = [*NEW_WORK[template](b, spec, intent, materials, str(store), thresholds), *kept]
+        assumptions += _all_of_it(b, spec, template, materials)
     elif template == "fast-path/timeline-patch":
         if work is None:
             raise CompileError("PLAN_WORK_REQUIRED", "要改哪个作品？请先打开或创建作品。")

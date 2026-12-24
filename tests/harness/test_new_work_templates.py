@@ -11,6 +11,7 @@ import pytest
 
 from harness import runtime_bridge
 from harness.intent import material_brief, session, task_spec
+from harness.intent import normalize as nz
 from harness.plan import compile as plan_compile
 
 bridge = runtime_bridge.load()
@@ -167,7 +168,8 @@ def test_talk_cleanup_hands_a5_the_rule_from_the_phrase_node(tmp_path):
         ("把这段比赛录像剪成十二秒高光，欢呼的地方都要", 12.0),
         ("把20秒的比赛剪成12秒高光", 12.0),  # the length of the material is no target
         ("剪个0.2分钟的高光", 12.0),
-        ("20秒的比赛，要12秒高光", None),
+        ("20秒的比赛，要12秒高光", 12.0),
+        ("20秒的比赛剪个高光，12秒", None),
     ],
 )
 def test_the_length_of_a_highlight_is_read_however_it_is_written(tmp_path, utterance, seconds):
@@ -288,6 +290,125 @@ def test_a_limit_that_held_up_a_new_work_can_be_lifted_in_the_next_turn(tmp_path
             spec = stack.compile(said)
         plan = plan_compile.compile_plan(spec, trace_id="t", materials=TALK, store=tmp_path / "w.sqlite")
         assert plan["template"] == "speech-cleanup"
+
+
+def files_for(job):
+    return TALK[: 1 if job is SHORT else 2] + [FONT] * (job is TITLED)
+
+
+@pytest.mark.parametrize(
+    ("job", "more"),
+    [
+        (SHORT, "只要10秒到20秒之间的"),
+        (SHORT, "只要0:10-0:20的"),
+        (SHORT, "从10秒开始"),
+        (SHORT, "前10秒里选"),
+        (SHORT, "不要10秒到20秒的"),
+        (SHORT, "只要后半场的"),
+        (SHORT, "开头不要"),
+        (SHORT, "剪3条"),
+        (SHORT, "每段2秒"),
+        (SHORT, "竖屏"),
+        (SHORT, "9:16"),
+        (SHORT, "1080p"),
+        (SHORT, "配上音乐"),
+        (SHORT, "加转场"),
+        (SHORT, "进球要配回放"),
+        (SHORT, "去掉声音"),
+        (SHORT, "只保留人声"),
+        (CUT, "只处理前10秒"),
+        (CUT, "停顿超过1秒才剪"),
+        (CUT, "总长20秒"),
+        (CUT, "降噪"),
+        (CUT, "规格表换成红黑风格"),
+        (CUT, "人声大一点"),
+        (CUT, "前面的不要动"),
+        (SHORT, "第一节里面找"),
+        (TITLED, "只给前10秒加"),
+        (TITLED, "只加主持人的"),
+        (TITLED, "前一半加"),
+        (TITLED, "字号改大"),
+        (TITLED, "顺便导出srt"),
+        (TITLED, "加黑色背景"),
+        (TITLED, "加粗"),
+        (TITLED, "放在画面中间"),
+        (TITLED, "每行不超过10个字"),
+        (TITLED, "字大一点"),
+        (TITLED, "字体用思源黑体"),
+        (TITLED, "红色或者黄色"),
+        (TITLED, "淡黄字"),
+        (TITLED, "不要白色"),
+        (TITLED, "白色描边"),
+        (TITLED, "字号从18改成30"),
+        (TITLED, "离底部40像素"),
+        (TITLED, "不要挡住红色衣服的人"),
+    ],
+)
+def test_nothing_a_template_does_not_do_is_left_out_without_asking(tmp_path, job, more):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled(f"{job[1]}，{more}", job[0], files_for(job), tmp_path)
+    assert asked.value.code == "PLAN_BEYOND_TEMPLATE"
+    if len(more) > 3 and "思源" not in more:  # it quotes the words, with their numbers as digits
+        assert nz.normalize(more)[-4:].strip("的") in asked.value.question
+
+
+def test_the_question_quotes_only_the_part_of_a_long_sentence_it_is_about(tmp_path):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled("从这段比赛录像里剪一条12秒带转场的高光", SHORT[0], TALK[:1], tmp_path)
+    assert "“转场”" in asked.value.question
+
+
+@pytest.mark.parametrize(
+    ("job", "said", "noted"),
+    [
+        (SHORT, "从这段竖屏录像里剪12秒高光", []),
+        (SHORT, "把20分钟的比赛剪成12秒高光，欢呼的地方都要，谢谢", []),
+        (SHORT, "把2024年决赛的精彩三分球剪成12秒集锦", []),
+        (SHORT, "十分精彩的地方剪成12秒高光", []),
+        (SHORT, "剪一条12秒的高光，不要配乐和字幕，转场就不用了", []),
+        (SHORT, "剪一条12秒的高光，最后的绝杀要有", ["最后的绝杀要有"]),
+        (SHORT, "剪一条12秒的高光，节奏紧一点", ["节奏紧一点"]),
+        (CUT, "把这段口播精剪一下：去掉口误、语气词和长停顿，同一句说了几遍的只留最后一次完整的。", []),
+        (CUT, "口播里废话太多了，剪得干脆些但别改我的意思", []),
+        (TITLED, "给这段10分钟的英文视频按逐字稿加字幕，不要挡住顶部标题", []),
+        (TITLED, "给这个视频按逐字稿加字幕，不要挡住红色标题，不要背景", []),
+        (TITLED, "给这个视频按逐字稿加字幕，放在底部居中", []),
+        (TITLED, "这个视频10秒，按逐字稿加字幕，字体用我给的，谢谢啦", []),
+        (TITLED, "给这个视频按逐字稿加字幕，每个字跟着蹦", ["每个字跟着蹦"]),
+        (CUT, "这段口播3分钟，精剪一下，去掉嗯啊", []),
+    ],
+)
+def test_words_that_ask_for_nothing_more_hold_nothing_up(tmp_path, job, said, noted):
+    plan = compiled(said, job[0], files_for(job), tmp_path)
+    assert [row["value"] for row in plan["assumptions"] if row["field"] == "unread"] == noted
+
+
+@pytest.mark.parametrize(
+    ("said", "size", "colour", "outline"),
+    [
+        ("", 18, "FFFFFF", None),
+        ("不要挡住顶部标题，字号改成30，字幕用红色", 30, "FF0000", None),
+        ("30号白字", 30, "FFFFFF", None),
+        ("用 28 号、黄色（FFD400）", 28, "FFD400", None),
+        ("颜色#00ff7f", 18, "00FF7F", None),
+        ("不要白色，要黄色", 18, "FFFF00", None),
+        ("不要描边和阴影", 18, "FFFFFF", 0),
+        ("字号36，描边3像素", 36, "FFFFFF", 3),
+        ("白字黑边", 18, "FFFFFF", 1),
+        ("字号36，加描边", 36, "FFFFFF", 2),
+    ],
+)
+def test_captions_look_the_way_the_words_say(tmp_path, said, size, colour, outline):
+    params = nodes(compiled(f"{TITLED[1]}，{said}", TITLED[0], files_for(TITLED), tmp_path))["cues"]["params"]
+    assert (params["font_size"], params["color_rgb"], params.get("outline_px")) == (size, colour, outline)
+    assert params["max_chars"] == min(16, 288 // size)  # a line stays inside a picture 320 wide
+
+
+@pytest.mark.parametrize(("said", "limits"), [("字号300", "8 到 72"), ("字号5", "8 到 72"), ("描边30像素", "0 到 20")])
+def test_a_caption_value_that_cannot_be_used_is_asked_about(tmp_path, said, limits):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled(f"{TITLED[1]}，{said}", TITLED[0], files_for(TITLED), tmp_path)
+    assert asked.value.code == "PLAN_VALUE_OUT_OF_RANGE" and limits in asked.value.question
 
 
 def test_select_answers_are_checked_against_what_was_offered():

@@ -433,16 +433,23 @@ def test_a_no_that_cannot_be_read_is_asked_about(words):
 # ---------------------------------------------------------------- caption times
 
 
-def caption_material(*spans, max_chars=16, max_cps=9, duration=10.0, fps="25"):
+def caption_material(*spans, max_chars=16, max_cps=9, duration=10.0, fps="25", **style):
     params = {"phrase_gap": 0.18, "max_chars": max_chars, "max_cps": max_cps, "hold_seconds": 0.25}
     params |= {"gap_seconds": 0.04, "output": {"fps": fps}, "source_id": "s", "font": {"path": "f"}, "font_size": 20}
-    params |= {"placements": [{"id": "bottom", "margin_v": 10}], "color_rgb": "FFFFFF"}
+    params |= {"placements": [{"id": "bottom", "margin_v": 10}], "color_rgb": "FFFFFF", **style}
     inputs = {"transcript": {"words": words_of(*spans), "source": {}}, "duration": duration}
     return plan_material.caption_options({"params": params}, inputs)
 
 
 def cues(*spans, **options):
     return list(caption_material(*spans, **options)["captions"].values())
+
+
+def test_the_outline_of_captions_is_written_only_when_the_plan_gives_one(monkeypatch):
+    monkeypatch.setattr(plan_material, "_ref", lambda *_: None)
+    monkeypatch.setattr(plan_material, "font_family", lambda _: "Test")
+    assert "outline_px" not in caption_material((1.0, 1.5))["caption_style"]
+    assert caption_material((1.0, 1.5), outline_px=0)["caption_style"]["outline_px"] == 0
 
 
 def test_every_caption_lasts_until_its_words_end(monkeypatch):
@@ -739,6 +746,27 @@ def test_a_named_lut_is_the_one_that_is_put_on():
     ],
 )
 def test_a_lut_never_changes_a_picture_the_words_hold(limit, says):
+    plan, asked = put_on(f"给素材套上a.cube，{limit}")
+    assert plan if says is None else asked.code == "PLAN_CONTRADICTS_FREEZE" and says in asked.question
+
+
+@pytest.mark.parametrize(
+    ("said", "part"),
+    [
+        ("只给前10秒套上a.cube", "10秒"),
+        ("给素材的10秒到20秒套上a.cube", "10秒到20秒"),
+        ("给素材开头套上a.cube", "开头"),
+        ("给这段10秒的视频套上a.cube", None),
+        ("给第1个素材套上a.cube", None),
+    ],
+)
+def test_a_lut_wanted_on_a_part_of_the_source_is_asked_about(said, part):
+    plan, asked = put_on(said)
+    assert plan if part is None else asked.code == "PLAN_BEYOND_TEMPLATE" and f"“{part}”" in asked.question
+
+
+def put_on(said):
+    """``(plan, None)`` or ``(None, what was asked)`` for a LUT put on a film."""
     film, lut = supplied("film.mp4", "video", "audio"), dict(supplied("a.cube"), probe=None, attachment=True)
     film["probe"]["duration"] = 4.0
     film["probe"]["streams"][0].update(
@@ -747,14 +775,12 @@ def test_a_lut_never_changes_a_picture_the_words_hold(limit, says):
         **{"pix_fmt": "yuv420p", "color_range": "tv"},
     )
     brief = material_brief.build([{"name": "film.mp4", "probe": film["probe"]}], attachments=["a.cube"])
-    spec = task_spec.compile_spec(f"给素材套上a.cube，{limit}", brief=brief)
-    if says is None:
-        plan = plan_compile.compile_plan(spec, trace_id="t", materials=[film, lut])
-        assert plan["template"] == "fast-path/color-lut-apply"
-        return
-    with pytest.raises(plan_compile.CompileError) as asked:
-        plan_compile.compile_plan(spec, trace_id="t", materials=[film, lut])
-    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and says in asked.value.question
+    try:
+        plan = plan_compile.compile_plan(task_spec.compile_spec(said, brief=brief), trace_id="t", materials=[film, lut])
+    except plan_compile.CompileError as asked:
+        return None, asked
+    assert plan["template"] == "fast-path/color-lut-apply"
+    return plan, None
 
 
 @pytest.mark.parametrize("rate", ["8k", "96k", "22050Hz"])
