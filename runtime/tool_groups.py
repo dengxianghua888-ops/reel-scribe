@@ -19,6 +19,7 @@ Exposure tiers (07 P13), chosen once per MCP server process:
 
 import copy
 import json
+import math
 import os
 import secrets
 import shutil
@@ -866,7 +867,7 @@ def edit_discard(session, args, **_):
     return _with_preference(session, _receipt_view(receipt), receipt, channel.stored_intent(store, args['edit_id']))
 
 
-def _render(session, store, proposal=None, **run):
+def _render(session, store, proposal=None, changed_only=False, **run):
     head = _read(store)
     request = {'operation': 'work-render', 'store': str(store), 'expected_version': head['version']}
     if proposal is not None:
@@ -875,18 +876,22 @@ def _render(session, store, proposal=None, **run):
                 'WORK_VERSION_CONFLICT', 'the Work moved on since this proposal', 'read again and propose anew'
             )
         request['preview_candidate'] = proposal['candidate']
+    if changed_only:
+        second = math.ceil(Fraction(str(head['document']['plan']['fps'])))
+        request['preview_range'] = {'margin_frames': min(second, 600), 'include_sound': True}
     receipt, directory = _run(session, request, 'render', **run)
     binding = json.loads((directory / 'render-binding.json').read_text(encoding='utf-8'))
     video = binding['video']['path']
     if proposal is None:
         session.renders[(store, head['version'])] = video
-    session.render_bindings[str(Path(video).resolve())] = {
-        **binding,
-        'of': 'candidate ' + proposal['edit_id'] if proposal else 'current version',
-    }
+    of = 'candidate ' + proposal['edit_id'] if proposal else 'current version'
+    if changed_only:
+        of = 'changed parts of ' + of
+    session.render_bindings[str(Path(video).resolve())] = {**binding, 'of': of}
     return {
         'file': session.show(video),
-        'of': 'candidate ' + proposal['edit_id'] if proposal else 'current version',
+        'of': of,
+        **(_changed_parts(binding['changed_range']) if changed_only else {}),
         'version': head['version'][:12],
         'technical_status': binding['technical_status'],
         'not_reviewed': ['content', 'listening'],
@@ -895,11 +900,39 @@ def _render(session, store, proposal=None, **run):
     }
 
 
+def _changed_parts(report):
+    """Where each part of a changed-only preview sits in the whole candidate, in seconds."""
+    fps = Fraction(str(report['fps']))
+
+    def seconds(segment, name):
+        return [round(float(segment[f'{name}_{end}_frame'] / fps), 3) for end in ('start', 'end')]
+
+    parts = [
+        {
+            'in_preview_s': seconds(segment, 'excerpt'),
+            'in_candidate_s': seconds(segment, 'candidate'),
+            'reasons': segment['reasons'],
+            'clips': segment['clip_ids'],
+        }
+        for segment in report['segments']
+    ]
+    notes = {key: report[key] for key in ('retimed_audio_tracks', 'approximations') if report[key]}
+    return {'changed_parts': parts, 'whole_candidate_s': round(float(report['candidate_frames'] / fps), 3), **notes}
+
+
 @op(
     'render_preview',
     'render',
     'Render the current version, or a proposed edit before committing, to a preview video.',
-    {'work': WORK, 'edit_id': {'type': 'string', 'description': 'Render this proposal instead of the current version'}},
+    {
+        'work': WORK,
+        'edit_id': {'type': 'string', 'description': 'Render this proposal instead of the current version'},
+        'changed_only': {
+            'type': 'boolean',
+            'description': 'With edit_id: only what differs from the current version, a second either side. '
+            'Quicker on a long film; never the preview to check or accept',
+        },
+    },
     listed=True,
     access='render',
     backends=['work-render'],
@@ -907,6 +940,8 @@ def _render(session, store, proposal=None, **run):
 def render_preview(session, args, **run):
     store = session.store(args.get('work'))
     proposal = None
+    if args.get('changed_only') and not args.get('edit_id'):
+        raise ToolError('CHANGED_ONLY_NEEDS_PROPOSAL', 'changed_only', 'name the edit_id of an open proposal')
     if args.get('edit_id'):
         proposal = channel.open_proposal(store, args['edit_id'])
         if proposal is None:
@@ -915,7 +950,7 @@ def render_preview(session, args, **run):
                 args['edit_id'],
                 'only open proposals can be previewed; committed edits are the current version',
             )
-    return _render(session, store, proposal, **run)
+    return _render(session, store, proposal, changed_only=bool(args.get('changed_only')), **run)
 
 
 @op(
@@ -988,6 +1023,12 @@ def _reviewed_document(session, head, path, purpose):
         raise ToolError('RENDER_OF_ANOTHER_WORK', session.show(path), 'check a render of this Work')
     if runtime.sha256(path) != binding['video']['sha256']:
         raise ToolError('RENDER_CHANGED', session.show(path) + ' is not the video that was rendered', 'render again')
+    if 'changed_range' in binding:
+        raise ToolError(
+            'PARTIAL_PREVIEW_NOT_CHECKABLE',
+            'this preview holds only the changed parts',
+            'render the whole proposal, or commit and render the current version, then check that',
+        )
     if 'preview_candidate' in binding:
         if purpose == 'release':
             raise ToolError(

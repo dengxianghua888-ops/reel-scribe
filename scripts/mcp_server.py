@@ -55,7 +55,9 @@ def default_exposure():
 
 
 def exposure():
-    tier = os.environ.get('EDITING_SKILL_TOOL_EXPOSURE') or default_exposure()
+    # Typed groups add to the atomic surface, so a client that asks only for them means atomic, whatever the default.
+    default = 'atomic' if os.environ.get(mcp_tools.GROUPS_ENV) else default_exposure()
+    tier = os.environ.get('EDITING_SKILL_TOOL_EXPOSURE') or default
     if tier not in TIERS:
         raise ValueError('TOOL_EXPOSURE_UNKNOWN: set EDITING_SKILL_TOOL_EXPOSURE to atomic, composite or drilldown')
     return tier

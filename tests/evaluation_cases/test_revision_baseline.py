@@ -234,7 +234,11 @@ def test_the_registered_host_command_lets_run_operation_run(tmp_path):
     font = tmp_path / 'font' / 'NotoSansCJKsc-Regular.otf'
     font.parent.mkdir()
     font.symlink_to(setup_state.find_font())
-    manifest['host']['env'] = {'EVAL_CODEX_BIN': str(cli), 'CODEX_HOME': str(codex_home)}
+    manifest['host']['env'] = {
+        'EVAL_CODEX_BIN': str(cli),
+        'CODEX_HOME': str(codex_home),
+        'EDITING_SKILL_TOOL_EXPOSURE': 'atomic',  # fixed.toolset: the tier R0.7 ran on, whatever the default is now
+    }
     manifest['repeats'], manifest['tasks'] = 1, [t for t in manifest['tasks'] if t['id'] == 'T01']
     (tmp_path / 'tasks').symlink_to(TASKDIR.parent, target_is_directory=True)
     path = tmp_path / 'prereg' / 'manifest.json'

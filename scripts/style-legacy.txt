@@ -44,7 +44,6 @@ runtime/style_route.py
 runtime/texture_ops.py
 runtime/tool_identity.py
 runtime/vorbis_group_clock.py
-runtime/work_ops.py
 runtime/write_channel.py
 scripts/drama_tools.py
 scripts/mcp_server.py

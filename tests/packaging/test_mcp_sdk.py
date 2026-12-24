@@ -43,7 +43,7 @@ def test_initialize_and_the_three_base_tools(tmp_path):
         refused = await session.call_tool('run_operation', {'request': {}, 'work_dir': '/outside'})
         assert refused.is_error and 'NEW_WORK_DIR_UNDER_CONFIGURED_ROOT_REQUIRED' in refused.content[0].text
 
-    with_session(tmp_path, scenario)
+    with_session(tmp_path, scenario, EDITING_SKILL_TOOL_EXPOSURE='atomic')
 
 
 def test_every_grouped_tool_lists_and_refuses_an_empty_call_with_a_reason(tmp_path):
@@ -106,4 +106,4 @@ def test_the_slim_entry_arrives_as_server_instructions(tmp_path):
         assert not result.is_error and result.structured_content['next'] == 'read'
         assert result.structured_content['read'][0]['id'] == 'raven-local-revision'
 
-    with_session(tmp_path, scenario, EDITING_HARNESS_CONFIG=str(config))
+    with_session(tmp_path, scenario, EDITING_HARNESS_CONFIG=str(config), EDITING_SKILL_TOOL_EXPOSURE='atomic')

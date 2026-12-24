@@ -34,7 +34,7 @@ python3 -m pip install -e ".[color,still,dev]"   # 再加测试、格式化与�
 
 ### 工具组（可选，默认关闭）
 
-默认只有上面三个工具，已有客户端不受影响。设置环境变量 `EDITING_MCP_GROUPS` 后，每个操作各有一个带参数说明的工具，另有 `describe_tool` 查完整参数：
+默认只有上面三个工具，已有客户端不受影响。设置环境变量 `EDITING_MCP_GROUPS` 后（没有同时设 `EDITING_SKILL_TOOL_EXPOSURE` 时按 `atomic` 档处理），每个操作各有一个带参数说明的工具，另有 `describe_tool` 查完整参数：
 
 | 取值 | 开放的工具 |
 | --- | --- |

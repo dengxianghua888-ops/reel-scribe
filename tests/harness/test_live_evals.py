@@ -8,7 +8,7 @@ import urllib.error
 import pytest
 
 from harness import config as harness_config
-from harness.evals import live, matrix, probes, routing_live, tier_batch
+from harness.evals import entry_choice, live, matrix, probes, routing_live, tier_batch
 from harness.models import client, gateway
 
 FLASH = "deepseek/deepseek-flash"
@@ -299,6 +299,81 @@ def test_asking_is_right_when_nothing_is_at_hand():
     case = {"context": {}, "expect": {"route_any": ["raven-vlog-journey"]}}
     checks = routing_live.grade(case, {"action": "ask", "scenarios": ["raven-vlog-journey"]})
     assert checks == {"scenario": True}
+
+
+# ---------------------------------------------------------------- which entry stays
+
+
+def test_the_v2_entry_answers_the_same_cases_with_its_own_search_result():
+    rows = routing_live.entry_cases()
+    assert len({c["id"] for c in rows}) == len(rows) == entry_choice.CASES
+    seen = {}
+
+    def chat(request):
+        seen.setdefault(group, []).append([m["content"] for m in request.messages])
+        return reply(calls=[("decide", {"action": "ask", "scenarios": []})])
+
+    for group in entry_choice.STAGE_ONE:
+        done = routing_live.run_group(group, rows, chat=chat, model=FLASH, workers=1)
+        assert len(done) == len(rows) and not any(r["error"] for r in done), group
+    system, first = seen["v2"][0]
+    assert "skills-v2/editing-skill-library/SKILL.md" in system and "registry/router.md =====" not in system
+    assert "guide_search 的返回" in first and "route_request 的返回" not in first
+    situation = lambda texts: [user.split("\n")[0:2] for _, user in texts]  # noqa: E731
+    assert situation(seen["v2"]) == situation(seen["slim"]) == situation(seen["long"])
+
+
+def entry_result(errors=0, **passed):
+    """One model's result file; ``passed`` says how many cases each group gets right, from the first on."""
+    row = lambda i, n: {  # noqa: E731
+        "id": f"c{i}",
+        "pass": i < n,
+        "checks": {"scenario": i < n} if i % 2 else {"operations": i < n},
+        "error": "TIMEOUT" if i >= entry_choice.CASES - errors else None,
+    }
+    return {g: {"rows": [row(i, n) for i in range(entry_choice.CASES)]} for g, n in passed.items()}
+
+
+@pytest.mark.parametrize(
+    "flash, pro, expected",
+    [
+        ({"long": 90, "slim": 110, "v2": 110}, None, "keep-slim"),  # a tie keeps the measured entry
+        ({"long": 90, "slim": 110, "v2": 111}, None, "run-the-second-model"),
+        ({"long": 111, "slim": 110, "v2": 120}, None, "find-out-why"),
+        ({"long": 90, "slim": 110, "v2": 120, "errors": 7}, None, "rerun"),  # 5% of 135 is 6.75
+        ({"long": 90, "slim": 110, "v2": 120, "errors": 6}, None, "run-the-second-model"),
+        ({"long": 90, "slim": 110, "v2": 120}, {"slim": 110, "v2": 120}, "adopt-v2"),
+        ({"long": 90, "slim": 110, "v2": 120}, {"slim": 110, "v2": 111}, "keep-slim"),  # ahead, not shown to be
+        ({"long": 90, "slim": 110, "v2": 111}, {"slim": 110, "v2": 120}, "keep-slim"),
+    ],
+)
+def test_v2_must_be_shown_better_on_both_models(flash, pro, expected):
+    found = entry_choice.decide(entry_result(**flash), entry_result(**pro) if pro else None)
+    assert found["next"] == expected, found
+    assert found["flash"]["v2-slim"]["scenario_only"]["n"] == 67
+
+
+def test_a_partial_or_mismatched_result_decides_nothing(tmp_path, capsys):
+    whole = entry_result(long=90, slim=110, v2=120)
+    short = json.loads(json.dumps(whole))
+    short["v2"]["rows"].pop()
+    renamed = json.loads(json.dumps(whole))
+    renamed["v2"]["rows"][0]["id"] = "other"
+    for broken, code in (
+        (short, "CASES_DIFFER"),
+        (renamed, "CASES_DIFFER"),
+        ({"slim": whole["slim"]}, "GROUP_MISSING"),
+    ):
+        with pytest.raises(entry_choice.ResultError, match=code):
+            entry_choice.decide(broken)
+    few = {g: {"rows": r["rows"][:100]} for g, r in whole.items()}
+    with pytest.raises(entry_choice.ResultError, match="CASES_INCOMPLETE"):
+        entry_choice.decide(few)
+    paths = [tmp_path / "flash.json", tmp_path / "few.json"]
+    for path, result in zip(paths, (whole, few), strict=True):
+        path.write_text(json.dumps(result), encoding="utf-8")
+    assert entry_choice.main([str(paths[0])]) == 0 and "run-the-second-model" in capsys.readouterr().out
+    assert entry_choice.main([str(paths[1])]) == 1
 
 
 # ---------------------------------------------------------------- guardrail groups

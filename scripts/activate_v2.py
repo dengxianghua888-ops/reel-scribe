@@ -8,7 +8,8 @@ Driven by skills-v2/activation.json:
      arm and the rollback copy), with relative links rewritten for their new place;
   2. install the v2 entry and cards over them, links rewritten likewise;
   3. set contracts/tool-surface.json default_exposure to drilldown and mark it activated;
-  4. replace the plugin's long description with the v2 one.
+  4. replace the plugin's long description with the v2 one;
+  5. rebuild registry/capability-index.json, which holds the titles of the entry files just replaced.
 
 --check (the default) builds every file in memory and validates it: links resolve from the new
 location, the entry stays within its resident budget, the plugin description agrees with the
@@ -25,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,6 +37,7 @@ import check_plugin_surface  # noqa: E402
 
 LINK = re.compile(r'\[([^\]]*)\]\(([^)\s]+)\)')
 BUDGET = 3000
+INDEX = 'registry/capability-index.json'  # generated; carries each entry file's title
 
 
 class ActivationError(Exception):
@@ -126,7 +129,11 @@ def apply(writes, root=ROOT):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding='utf-8')
-    return sorted(writes)
+    rebuilt = [INDEX] if (root / INDEX).is_file() else []
+    if rebuilt:
+        command = [sys.executable, str(root / 'scripts' / 'build_capability_index.py')]
+        subprocess.run(command, check=True, cwd=root, stdout=subprocess.DEVNULL)
+    return sorted([*writes, *rebuilt])
 
 
 def main(argv=None):
@@ -143,7 +150,7 @@ def main(argv=None):
     problems = validate(writes, root)
     report = {
         'status': 'FAILED' if problems else 'READY' if not args.apply else 'APPLIED',
-        'files': sorted(writes),
+        'files': sorted([*writes, INDEX]),
         'problems': problems,
     }
     if args.apply and not problems:

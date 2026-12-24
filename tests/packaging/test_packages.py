@@ -424,6 +424,7 @@ def test_relocated_output_doctor_stdio_and_real_render(source, tmp_path, builder
     work_root = tmp_path / 'new work'
     work_root.mkdir()
     env['EDITING_SKILL_WORK_ROOT'] = str(work_root)
+    env['EDITING_SKILL_TOOL_EXPOSURE'] = 'atomic'  # the calls below are run_operation's
     doctor = json.loads(
         run(
             sys.executable,

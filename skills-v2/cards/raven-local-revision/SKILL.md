@@ -44,7 +44,7 @@ description: 根据自然语言反馈局部修改或续编已有作品：解释�
    | 用户明说回到某一版 | `edit_apply`：`restore_version` |
 
    “后面不动”至少冻结后段内容；有配乐节拍、字幕绝对位置或用户说了时间时，再加 `positions:`。要缩短又要后段时间不变，两者冲突：优先找等长替换，做不到就把具体取舍交给用户，不静默选一个。
-4. **先看候选**（用户要先看时）。`edit_propose` 加 `preview: true`，或对已有提议用 `render_preview`。候选以最新作品加本轮修改为准，后段的字幕、音乐、叠层都要在。对照原版时再对当前版本 `render_preview`。
+4. **先看候选**（用户要先看时）。`edit_propose` 加 `preview: true`，或对已有提议用 `render_preview`。候选以最新作品加本轮修改为准，后段的字幕、音乐、叠层都要在。长片只改了几处时，可以先用 `render_preview` 加 `changed_only: true` 只看改动的那几段和新的剪接点，再出完整候选；它不能代替完整候选做检查或采用。对照原版时再对当前版本 `render_preview`。
 5. **提交。** `edit_commit` 提交看过的那一个 `edit_id`，不另写一个。版本已变时重新 `work_read`，比较用户新手改与本次意图：不冲突的部分重新提议；冲突时保留用户手改并说明矛盾，不只把基准版本换掉重提。
 6. **检查。** `review_check` 做程序检查；回执里 `frozen:` 各项都应是 `pass`；用 `media_frames` 看改动前后的接点；按 [修改验收](../../../workflows/raven-local-revision/references/evaluation.md) 判断目标是否改善。
 

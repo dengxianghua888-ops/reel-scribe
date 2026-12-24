@@ -256,7 +256,7 @@ class Client:
 
 
 def test_the_server_offers_three_tools_until_groups_are_opened(tmp_path):
-    with Client(tmp_path) as client:
+    with Client(tmp_path, EDITING_SKILL_TOOL_EXPOSURE='atomic') as client:
         names = [t['name'] for t in client.ask('tools/list')['tools']]
         assert names == ['diagnose_installation', 'list_skills', 'run_operation']
         assert 'instructions' not in client.ask('initialize', {'protocolVersion': '2025-11-25'})

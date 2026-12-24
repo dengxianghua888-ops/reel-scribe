@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Measure real models: routing (X1), capability probes, guardrail groups (X2, X3) and whole tasks.
+"""Measure real models: routing (X1), the three entries, capability probes, guardrail groups (X2, X3) and whole tasks.
 
     python3 scripts/run_model_matrix.py --out /tmp/matrix --limit 10 --model deepseek/deepseek-flash --part probes
 
 Every part is resumable: replies are kept in ``--out`` and not asked for twice. ``--limit`` is a hard cap
 in CNY over everything in that folder, counted at the ceiling prices in ``harness/evals/live.py``. Keys
 come from the environment (docs/architecture-v3/07); ``--dry-run`` shows the size of a part and sends
-nothing. Preregistration: evals/prereg/X-batch8.md.
+nothing. Preregistration: evals/prereg/X-batch8.md; for ``--part entries``, evals/prereg/entry-choice.md.
 """
 
 import argparse
@@ -18,17 +18,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from harness import config as harness_config  # noqa: E402
-from harness.evals import live, matrix, probes, routing_live  # noqa: E402
+from harness.evals import entry_choice, live, matrix, probes, routing_live  # noqa: E402
 
-PARTS = ("routing", "probes", "decisions", "tasks")
+PARTS = ("routing", "entries", "probes", "decisions", "tasks")
 
 
 def routing(args, meter, gate, log):
-    rows = routing_live.cases()
+    entries = args.part == "entries"
+    rows = routing_live.entry_cases() if entries else routing_live.cases()
     if args.cases:
         rows = routing_live.fewer(rows, args.cases)
     out = {}
-    for group in args.groups or routing_live.GROUPS:
+    for group in args.groups or (entry_choice.STAGE_ONE if entries else routing_live.GROUPS):
         done = routing_live.run_group(
             group,
             rows,
@@ -78,7 +79,11 @@ def main(argv=None):
     if args.dry_run:
         log(
             json.dumps(
-                {"routing_cases": len(routing_live.cases()), "probes": {k: len(f()) for k, f in probes.SUITE.items()}}
+                {
+                    "routing_cases": len(routing_live.cases()),
+                    "entry_cases": len(routing_live.entry_cases()),
+                    "probes": {k: len(f()) for k, f in probes.SUITE.items()},
+                }
             )
         )
         return 0
@@ -86,7 +91,7 @@ def main(argv=None):
     settings = harness_config.load()
     gate = live.gate(meter, settings)
     before = meter.spent()
-    if args.part == "routing":
+    if args.part in ("routing", "entries"):
         result = routing(args, meter, gate, log)
     elif args.part == "probes":
         result = probes.run(
