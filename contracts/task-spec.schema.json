@@ -357,7 +357,7 @@
      ]
     },
     "applied": {
-     "description": "The part of this turn's totals the Work already holds since the base version; a compiler adds only the rest.",
+     "description": "The part of this turn's totals the Work already holds since the base version; a compiler adds only the rest. Keys are the parameter (gain_db), or intent id and parameter (i2.gain_db) when the turn has several intents.",
      "type": "object",
      "additionalProperties": {
       "type": "number"

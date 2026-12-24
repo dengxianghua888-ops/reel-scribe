@@ -153,11 +153,15 @@
 
 对话里前面说过的位置一直有效。任务单 `session.fixed_places` 按先后列出每次的原话，编译器照这个顺序对着作品的片段读；说“第三段可以动了”“都可以动了”就放开。要改的地方是前面说过别动的，问题里会写明说哪句话可以放开。中间整条重做过，编号可能对不上，编译器先问现在是第几段（`PLAN_FIXED_PLACE_MOVED`）。几轮都说过“除了…以外都别动”时，只有每一轮都放行的才能改；这一轮放行、前面没放行的，按前面说过别动处理，先问再改。
 
-对话里的数值是相对基线版本的总量。任务单 `session.applied` 写明作品已经包含多少，单步改动只补差额；直接设定的音量（`gain_to_db`）不是增减量，“再小声一点”从设定的值接着调，写回的仍是设定值。`session.base_is_older` 表示基线之后还有别的改动，这时编译器先问（`PLAN_BASE_NOT_CURRENT`），不在最新版上直接改。
+对话里的数值是相对基线版本的总量。任务单 `session.applied` 写明作品已经包含多少（一轮有几处改动时按任务编号分开写，如 `i2.gain_db`），单步改动只补差额；直接设定的音量（`gain_to_db`）不是增减量，“再小声一点”从设定的值接着调，写回的仍是设定值。`session.base_is_older` 表示基线之后还有别的改动，这时编译器先问（`PLAN_BASE_NOT_CURRENT`），不在最新版上直接改。
 
 原话点名从第几版改起时（“在第 1 版基础上”），任务单 `session.base_version` 记下这个编号，以及这次对话有没有交付过它（`known`）。编译器拿编号对作品自己的历史：就是当前版本，或后来已经恢复到那一版的，照常编译；是更早的一版就问（`PLAN_BASE_NOT_CURRENT`）；历史里没有这一版，或作品没给出历史、对话也没交付过它，也先问（`PLAN_BASE_UNKNOWN`），不当成没说过。回答“直接在现在这一版上改”，沿用刚才那句的改动；回答“先恢复到那一版”，这一轮只恢复版本，改动恢复好再说一遍。
 
 整句只说恢复版本时，任务单给出一个 `work-version` 单步，`params.version` 是编号，或 `previous`：当前版本的前一版（“恢复到上一版”“撤回刚才的修改”），具体编号由执行的 Agent 从作品历史里读。刚才那个要求还没有执行就说撤回，只取消那个要求，不动作品。只恢复其中一部分（“第一段恢复到第 2 版的音量”）不算恢复版本。恢复版本没有计划模板，由 Agent 按 [work-version](../atomic/work-version/SKILL.md) 执行。
+
+单步改动（`fast-path/timeline-patch`）可以一次改几段，也可以每段各改各的（“第一段降3dB，第二段降6dB”）。改哪几段由 `harness/intent/places.py` 读：并列、范围、“前两段”“每段”“除了第二段”“其他段”“第二段之后的”“第二段的下一段”。任务单里只有一段时 `segment` 写 `index`；多段时 `index` 为空，写 `places`（`[[起, 止], …]`，负数从后往前数）和 `but`（为真表示这些以外的各段）。
+
+编号旁边还有读不懂的话，`segment` 带上原话 `unread`，编译器先问（`PLAN_SEGMENT_UNCLEAR`），不拿编号当答案：“第二段最后1秒降3dB”说的是一段里的一部分，“和第二段一样降3dB”说的不是第二段。点到的段作品里没有时问 `PLAN_SEGMENT_NOT_FOUND`，同一段的同一项说了两个值时问 `PLAN_TWO_VALUES`。几处改动编进同一个 `patch` 节点，节点的 `intent` 这时是任务编号的列表，验收报告逐项判断是否完成。
 
 单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）、只要人声或声音变速而画面不变（`PLAN_SOUND_SPEED_NOT_SEPARATE`）、只要画面变速而自带的声音不变（`PLAN_PICTURE_SPEED_NOT_SEPARATE`，片段已静音时不问）。原话只说“画面”、没说“只”的，整段变速，并在 `assumptions` 里写明声音也一起变（`sound_speed`）。局部修订也按这条规则：只要画面换素材或挪位置而留下原声的先问（`PLAN_PICTURE_SOURCE_NOT_SEPARATE`），只说“画面换成…”的记 `sound_source`。速度超出 0.5–2 倍、增益超出 -120–24 dB 时也先问（`PLAN_VALUE_OUT_OF_RANGE`）；“再快一点”最多走到 2 倍速，已经到头就直接问要改成多少。
 

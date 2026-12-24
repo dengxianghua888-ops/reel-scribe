@@ -47,7 +47,9 @@ _FILE = (  # what a sound file is written as, or changed by, that extracting it 
 )
 _STILL = (
     r"jpe?g|webp|bmp|tiff?|[方竖横圆][形图]|正方|[左右上下]半|宫格|拼[图成]|局部|黑白|放大|缩小|裁[成切剪掉到]|马赛克|打码"
-    r"|[调提变][亮暗]|调色|滤镜|美颜|去(?:掉|除)?(?:字幕|水印|logo)|加上?(?:字幕|水印|标题|文字)|\b(?:cropped|square|vertical)\b"
+    r"|[调提变][亮暗]|调色|滤镜|美颜|去(?:掉|除)?(?:字幕|水印|logo|背景)|加上?(?:字幕|水印|标题|文字)"
+    r"|翻转|镜像|旋转(?!木马|门|楼梯|餐厅)|倒过来|反过来|对调|[转横竖]过来|转\d+度|模糊|虚化|锐化|抠[图像]|边框|圆角|特效"
+    r"|\b(?:cropped|square|vertical|flip(?:ped)?|mirror(?:ed)?|rotated?|upside|blur(?:red)?|sharpen(?:ed)?|gr[ae]yscale)\b"
 )
 _WISHES = {
     "color-lut-apply": re.compile(

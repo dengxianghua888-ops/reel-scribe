@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from harness.intent import normalize as nz
-from harness.intent import time_list
+from harness.intent import places, time_list
 
 ROOT = Path(__file__).resolve().parents[2]
 RULES_PATH = ROOT / "registry" / "intent-rules.json"
@@ -339,6 +339,7 @@ _UP_TO = re.compile(r"(?i)到|至|~|-|结束|终点|\b(?:to|until|till)\b")
 # "每隔2秒", "最后3秒", "第3秒到第5秒之间": the numbers are not the times of the frames
 _NOT_TIMES = re.compile(r"每|隔|之间|均匀|平均|(?:前|后|倒数第?|[片开]头|[片结]尾|末尾)的?\s*\d")
 _TAKES_TIMES = ("op.frame", "op.audio-extract")
+_OVER_CLIPS = ("op.gain", "op.speed")  # one value may go to several clips
 
 
 def _track(text):
@@ -515,13 +516,17 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
     An operation's scope is the clause that triggers it plus following clauses that trigger
     nothing (``提取…音频，16k，单声道``). A segment named in an earlier clause carries forward
     (``第二段降 3dB，再改成 1.5 倍速``). An operation the words forbid is not one of them, and one that
-    rules a value out or names several segments is never complete: reading it takes more than a rule.
+    rules a value out is never complete: reading it takes more than a rule. A change of sound or speed may be
+    about several segments ("除了第二段，其他都降3dB"); ``places`` reads which.
     """
     forbidden = {(n["clause"], n["op"]) for n in negations if n["rule"] == "ng.no-operation"}
-    text = analysis["text"]
+    text = joined_exception(analysis["text"])
     plain = _without_freezes(rules, text)
     parts = clauses(text)
     triggered = [_triggered(rules, c, text) for c, _ in parts]
+    kept = [bool(PLACE_KEPT.fullmatch(c)) or (plain[s : s + len(c)] != c and "partly") for c, s in parts]
+    changing = [any(rule["id"] in _OVER_CLIPS for rule in row) for row in triggered]
+    aims = places.aims([plain[s : s + len(c)] for c, s in parts], changing, kept)
     found, last_segment = [], None
     for i, (clause, start) in enumerate(parts):
         j, scope = i + 1, clause
@@ -529,7 +534,7 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
             scope += "," + parts[j][0]
             j += 1
         ruled_out = _NOT_VALUE.search(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
-        places = {o["index"] for o in nz.analyze(clause)["ordinals"] if o["noun"]}
+        named = {o["index"] for o in nz.analyze(clause)["ordinals"] if o["noun"]}
         sub = nz.analyze(scope)
         # "音乐太大了，第一段降3dB": what the lead-in complains about is what the change is for
         lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k]), 0)
@@ -538,9 +543,16 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
             itself = _track(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
             if itself not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
                 own_segment["track"] = itself
-            last_segment = own_segment
+            if kept[i] is not True or not last_segment:  # "第1段降3dB，第3段别动，再改成1.5倍速"
+                last_segment = own_segment
         elif last_segment and (track := _track(clause)) not in (None, "audio"):
             last_segment = {**last_segment, "track": track}  # "第2段音乐降3dB，人声升2dB"
+        if aim := aims.get(i):
+            over = places.segment(
+                aim, own_segment["track"] if own_segment else _track(plain[start : start + len(clause)])
+            )
+            if not last_segment or places.where(over) != places.where(last_segment):
+                last_segment = over
         for rule in triggered[i]:
             if (start, rule["id"]) in forbidden or _describes(rule["id"], sub, scope):
                 continue
@@ -555,8 +567,8 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
             missing = [r for r in rule["required"] if r not in given]
             if ruled_out and rule["atomic"] not in _NEVER_WRITES:
                 missing.append("ruled-out-value")
-            if "segment" in params and len(places) > 1:
-                missing.append("one-segment")  # "第1段和第2段降3dB" is more than this one change
+            if "segment" in params and len(named) > 1 and rule["id"] not in _OVER_CLIPS:
+                missing.append("one-segment")  # "第1段和第2段入点…" is more than this one change
             found.append(
                 {
                     "rule": rule["id"],
@@ -577,7 +589,7 @@ def _one_value_each(ops):
         for key in {"gain_db", "gain_to_db", "speed", "time"} & set(op["params"]):
             segment = op["params"].get("segment") or {}
             kind = op["params"].get("edge") if key == "time" else key.replace("gain_to_", "gain_")
-            place = (kind, segment.get("index"), segment.get("track") if kind == "gain_db" else None)
+            place = (kind, places.where(segment), segment.get("track") if kind == "gain_db" else None)
             by_place.setdefault(place, []).append((op, key))
     for rows in by_place.values():
         if len(rows) > 1:
@@ -679,7 +691,7 @@ def free_clauses(rules, text, ops, spans):
     """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
     used = {op["clause"] for op in ops}
     out = []
-    for i, (clause, start) in enumerate(clauses(text)):
+    for i, (clause, start) in enumerate(clauses(joined_exception(text))):
         if i in used:
             kept = [(max(s - start, 0), min(e - start, len(clause))) for s, e in spans if s < start + len(clause)]
             kept += [m.span() for m in REST_KEPT.finditer(clause)]
@@ -689,8 +701,11 @@ def free_clauses(rules, text, ops, spans):
             continue
         if any(re.search(r["regex"], clause) for r in rules["confirmation"]):
             continue
+        if any(op["rule"] in _OVER_CLIPS for op in ops) and places.takes_out(clause):
+            continue  # "都降3dB，第2段除外": read with the change it is taken out of
         # what a clause says next to how it is now still asks for something ("现在是2倍速的那段换成产品图")
         wanted = _AS_IT_IS.sub("", clause) if _only_describes(rules, clause, text, ops) else clause
+        wanted = REST_KEPT.sub("", wanted)
         if len(_residue(wanted, ops)) >= 2:
             out.append(clause)
     return out

@@ -567,7 +567,7 @@ def test_a_negation_about_something_else_does_not_stop_the_operation(said, param
     [
         "提取第0秒到第2秒的音频，不要16k，48k单声道",
         "截第3秒的图不要第5秒",
-        "第一段和第二段降3dB",
+        "第一段和第二段入点调到1秒",
         "第一段降3dB第二段降2dB",
     ],
 )

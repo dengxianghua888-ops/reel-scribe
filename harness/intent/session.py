@@ -28,6 +28,7 @@ import json
 import re
 
 from harness.intent import normalize as nz
+from harness.intent import places as clip_places
 from harness.intent import route, rules, task_spec
 from harness.plan import candidates
 
@@ -35,6 +36,7 @@ LOCAL_REVISION = candidates.LOCAL_REVISION
 WRITE_MODES = ("PRODUCE", "REVISION", "EDITABLE")
 NAMED_MIN_SCORE = 0.3  # below this the turn is treated as naming no scenario of its own
 CORRECTION_QUESTION = "哪里不对？可以直接说要改成什么，比如“是第三段”或“我要的是竖版”。"
+WHICH_CHANGE_QUESTION = "上一轮改了不止一处，是哪一处不对？请把对的改法整句再说一遍，比如“第1段降3dB，第3段降6dB”。"
 NOTED_QUESTION = "好，记下了。要做什么改动？"
 DROPPED_QUESTION = "刚才那个要求还没有执行，已经取消，作品没有变。要做什么改动？"
 STEPS = {"target_duration_s": 0.2, "speed": 0.25, "gain_db": 3.0}  # the duration step is a ratio
@@ -118,7 +120,6 @@ _CORRECT = re.compile(
 _MEANT = re.compile(r"^\s*(?:我说的是|我要的是|我指的是|我是说|应该是|i meant|i mean)\s*", re.IGNORECASE)
 _NOT_X_BUT_Y = re.compile(r"^\s*不是(?P<x>[^,]{1,16}?)[,\s]*(?:而)?是(?P<y>.+)$")
 _LEAD = re.compile(r"^[\s,]*(?:而)?是\s*")
-_SEGMENT = re.compile(r"第(\d+)(?:个)?(段|片段|镜头|句|条)")
 _FILLER = re.compile(r"[\s,.!。！~吧啊呀哦的那这个]")
 _REF_LAST = re.compile(
     r"刚才(?:那|这)?1?(?:版|个|条)|上1?版|上1个版本|之前(?:那|的)?1?版|上次(?:那|的)?1?(?:版|个)|"
@@ -201,10 +202,21 @@ def _states(param, params):
 
 
 def _spot(params):
-    """``(segment index, track)`` an atomic change is about; "第一段音量" names no track of its own."""
+    """``(segment index, track)`` an atomic change is about; "第一段音量" names no track of its own.
+
+    For several segments the first is what ``places.where`` makes of them.
+    """
     segment = params.get("segment") or {}
     track = segment.get("track")
-    return segment.get("index"), None if track == "audio" else track
+    return clip_places.where(segment), None if track == "audio" else track
+
+
+def _is_about(params, named):
+    """Whether what ``named_place`` found is, or may be, the place and track an atomic change is about."""
+    if not named:
+        return named is None
+    segment = params.get("segment") or {}
+    return named[0] in (None, clip_places.where(segment)) and named[1] in (None, segment.get("track"))
 
 
 def valued_track(normalized):
@@ -455,17 +467,15 @@ def choose_option(words, options):
 
 
 def _segment_only(text):
-    m = _SEGMENT.search(text)
-    if not m or _FILLER.sub("", _SEGMENT.sub("", text)):
-        return None
-    return int(m.group(1))
+    """What the words name when that is all they do: "第3段吧", "第2段和第3段", "除了第1段"."""
+    aim = clip_places.named_only(_FILLER.sub("", text))
+    return clip_places.segment(aim, None) if aim else None
 
 
 def _place_words(segment):
     """A segment as words the next turn understands: "第1段音乐"."""
-    n = (segment or {}).get("index", 1)
     track = {"music": "音乐", "voice": "人声"}.get((segment or {}).get("track"), "")
-    return (f"第{n}段" if n > 0 else "最后一段" if n == -1 else f"倒数第{-n}段") + track
+    return clip_places.words({} if "unread" in (segment or {}) else segment) + track
 
 
 def _merge_unique(*lists):
@@ -667,7 +677,8 @@ class Session:
     def _already_in_the_work(self, spec, base_turn):
         """``(values, older)``: what of this turn the Work holds since its base, and whether it holds more.
 
-        Values are totals against the base version. When every version since then set the same thing on the same
+        Values are totals against the base version: ``{"gain_db": -3}``, or by intent when there are several
+        (``{"i2.gain_db": -3}``). When every version since then set the same thing on the same
         segment, the last one's values are what is already there; after any other edit the base is out of reach.
         "再紧凑一点" without a number is meant against the current version, so nothing has to be taken back.
         """
@@ -676,16 +687,22 @@ class Session:
         if not later or any("relative" in i["params"] for i in spec["intents"]):
             return {}, False
 
-        def place(intents):
-            if len(intents) != 1 or intents[0]["kind"] != "atomic":
-                return None
-            segment = intents[0]["params"].get("segment") or {}
-            return intents[0]["target"], sorted(intents[0]["params"]), segment.get("index"), segment.get("track")
+        def by_place(intents):
+            rows = {}
+            for i in intents if all(i["kind"] == "atomic" for i in intents) else ():
+                segment = i["params"].get("segment") or {}
+                rows[i["target"], tuple(sorted(i["params"])), clip_places.where(segment), segment.get("track")] = i
+            return rows if len(rows) == len(intents) else {}
 
-        if place(spec["intents"]) and all(place(i) == place(spec["intents"]) for i in later):
-            held = later[-1][0]["params"]
-            return ({"gain_db": held["gain_db"]} if "gain_db" in held else {}), False  # a speed is set, not added
-        return {}, True
+        mine = by_place(spec["intents"])
+        if not mine or any(set(by_place(rows)) != set(mine) for rows in later):
+            return {}, True
+        held, alone = by_place(later[-1]), len(mine) == 1
+        return {  # a speed is set, not added
+            "gain_db" if alone else f"{mine[place]['id']}.gain_db": row["params"]["gain_db"]
+            for place, row in held.items()
+            if "gain_db" in row["params"]
+        }, False
 
     # --- the cases ------------------------------------------------------------------------------
 
@@ -761,7 +778,11 @@ class Session:
         held = {*request["frozen"], *request["protected"]}
         fixed = {k for k in kinds if not k.startswith("range:") and (k in held or (but and k not in but))}
         rows = [i["params"].get("segment") or {} for i in request["intents"]]
-        names = [f"第{r['index']}段" if r["index"] > 0 else "最后1段" for r in rows if "index" in r]
+        names = [f"第{r['index']}段" if r["index"] > 0 else "最后1段" for r in rows if r.get("index")]
+        reach = {n for r in rows if "places" in r for n in clip_places.positions(r, 1000) or ()}
+        for row in self.fixed_places if reach else ():  # "第3段别动", "除了第1段都降3dB", "可以动了"
+            held_there = candidates.places_left_alone(row["said"], 1000)[0] & reach
+            names += [f"第{n}段" if n < 1000 else "最后1段" for n in sorted(held_there)]
         names = list(dict.fromkeys(names + candidates.named_words(request["query"])))
         if not names and self._still_to_do(prev):  # "口播去掉停顿，画面别动" aims at the whole piece
             names = [kinds[k].split("|")[0] for k in sorted(fixed)]
@@ -775,24 +796,21 @@ class Session:
                 if (
                     not named
                     or row["everything"]
-                    or {*row["places"], *row["objects"]} & {*aim["places"], *aim["objects"], *fixed}
+                    or {*row["places"], *row["objects"]} & {*aim["places"], *reach, *aim["objects"], *fixed}
                 ):
                     info["inherited"].append("intents")
                     return said, copy.deepcopy(prev["spec"]), prev["base_turn"]
         return said, self._nothing_to_do(utterance, NOTED_QUESTION, kw), self._last_delivered()
 
     def _elsewhere(self, active, changes, normalized):
-        """Whether a relative change names another place or track than the one the active turn changed."""
+        """Whether a relative change names another place or track than those the active turn changed."""
         named = named_place(normalized)
         if named is None:
             return False
         rows = [r for r in active["spec"]["intents"] if any(_states(param, r["params"]) for param, _ in changes)]
         if not rows:
             return self.work  # the active turn made the whole piece; one place in it is a revision
-        segments = [r["params"].get("segment") or {} for r in rows]
-        return named is False or any(
-            named[0] not in (None, s.get("index")) or named[1] not in (None, s.get("track")) for s in segments
-        )
+        return not any(_is_about(r["params"], named) for r in rows)
 
     def _stated(self, spec, active, changes, normalized):
         """``{param: rows}`` this turn gives a value for where its relative change is aimed: "再大声一点，调大6dB".
@@ -1006,13 +1024,13 @@ class Session:
             rejected["mention"] = mention
         segment = _segment_only(rest)
         atomic = [i for i in old["intents"] if i["kind"] == "atomic"]
-        if segment is not None and atomic:
+        if segment is not None and len({_spot(i["params"])[0] for i in atomic}) == 1:
             intents = copy.deepcopy(old["intents"])
             for row in intents:
                 if row["kind"] == "atomic":
-                    seg = dict(row["params"].get("segment") or {"noun": "段", "track": None})
-                    seg["index"] = segment
-                    row["params"] = dict(row["params"], segment=seg)
+                    was = row["params"].get("segment") or {"noun": "段", "track": None}
+                    now = dict(segment, noun=was["noun"], track=was["track"])
+                    row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"
             spec = dict(copy.deepcopy(old), query=utterance, ask=None)
@@ -1026,10 +1044,11 @@ class Session:
                 materials=materials,
             )
             kind = "segment"
-        elif not _FILLER.sub("", rest):
-            # a bare "不对": say what was understood and ask what to change, do not guess
+        elif segment is not None and atomic or not _FILLER.sub("", rest):
+            wrong = CORRECTION_QUESTION if segment is None else WHICH_CHANGE_QUESTION
+            # a bare "不对", or "不对，是第三段" when two segments changed: ask what to change, do not guess
             spec = dict(copy.deepcopy(old), query=utterance)
-            spec["ask"] = {"reason": "correction", "question": CORRECTION_QUESTION, "options": [], "blocking": True}
+            spec["ask"] = {"reason": "correction", "question": wrong, "options": [], "blocking": True}
             info["correction"] = {"kind": "unspecified", "rejected": rejected}
             self.corrections.append(
                 {"turn": info["turn"], "kind": "unspecified", "rejected": rejected, "replaced_by": None}
@@ -1094,6 +1113,8 @@ class Session:
                     applied = True
                 continue
             stated = [(key, r) for key in _KEYS.get(param, (param,)) for r in intents if key in r["params"]]
+            if len(stated) > 1:  # "第1段降3dB，第2段降6dB", then "第2段再小声一点"
+                stated = [(key, r) for key, r in stated if _is_about(r["params"], named_place(spec["normalized"]))]
             if stated:
                 for key, row in stated:
                     before = row["params"][key]

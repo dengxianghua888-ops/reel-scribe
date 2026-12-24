@@ -518,6 +518,29 @@ def cues(*spans, **options):
     return list(caption_material(*spans, **options)["captions"].values())
 
 
+def test_a_caption_stays_until_the_last_of_its_words_is_over(monkeypatch):
+    monkeypatch.setattr(plan_material, "_ref", lambda *_: None)
+    monkeypatch.setattr(plan_material, "font_family", lambda _: "Test")
+    # two people at once: the word that begins last is over first
+    [cue] = cues((0.1, 2.0), (0.5, 1.0))
+    assert cue["start"] == 0.1 and cue["end"] >= 2.0
+    # nobody has stopped talking at 1.7, so that is no pause, and no caption takes the place of a word still heard
+    [cue] = cues((0.1, 2.0), (0.5, 1.0), (1.7, 2.2))
+    assert cue["end"] >= 2.2
+
+
+def test_a_cut_keeps_the_whole_of_a_word_another_speaker_talks_over():
+    words = words_of((0.1, 2.0), (0.5, 1.0), (3.0, 3.4))
+    [option, _] = plan_material.speech_options(
+        {"params": {"fillers": ["嗯"], "phrase_gap": 0.6, "source_id": "s"}},
+        {"transcript": {"words": words, "source": {}}},
+    )["options"]
+    assert option["end"] == 2.0
+    [first] = cut(words, [["w0", "w1"]], 4.0)
+    [last] = cut(words, [["w2"]], 4.0, pad=1.5)
+    assert first["end"] >= 2.0 and last["start"] >= 2.0
+
+
 @pytest.mark.parametrize("space", ["", " "])
 def test_english_captions_keep_the_spaces_between_their_words(monkeypatch, space):
     monkeypatch.setattr(plan_material, "_ref", lambda *_: None)
@@ -933,6 +956,9 @@ def test_a_lut_strength_that_cannot_be_used_is_asked_about(strength):
         ("在第2秒截一张jpg图", "jpg"),
         ("在第2秒截一张方形图", "方形"),
         ("在第2秒截一张黑白图", "黑白"),
+        ("把第2秒的截图水平翻转", "翻转"),
+        ("在第2秒截一张镜像图", "镜像"),
+        ("把第2秒的截图旋转一下", "旋转"),
         ("从黑白视频第2秒截图", None),
         ("在第2秒转场的地方截图，不要字幕", None),
     ],

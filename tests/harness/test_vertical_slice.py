@@ -1274,11 +1274,7 @@ def test_scripted_agent_naming_a_frozen_target_fails_honestly(fixture, tmp_path)
 
 @pytest.mark.parametrize(
     ("said", "others"),
-    [
-        ("再快一点，第二段换个镜头", "接着上一次的改动再调"),
-        ("第二段再快一点，再出一个竖版", "竖版"),
-        ("再快一点，第一段音量降低3dB", None),
-    ],
+    [("再快一点，第二段换个镜头", "接着上一次的改动再调"), ("第二段再快一点，再出一个竖版", "竖版")],
 )
 def test_a_follow_up_with_a_second_job_never_becomes_a_plan_for_half_of_it(said, others):
     from harness.intent.session import Session
@@ -1289,7 +1285,15 @@ def test_a_follow_up_with_a_second_job_never_becomes_a_plan_for_half_of_it(said,
     spec = stack.compile(said)
     with pytest.raises(plan_compile.CompileError) as asked:
         plan_compile.compile_plan(spec, trace_id="t", work=work(), materials=[material("D.mkv")])
-    if others:
-        assert asked.value.code == "PLAN_SEVERAL_JOBS" and others in asked.value.question
-    else:
-        assert asked.value.code == "PLAN_TEMPLATE_UNAVAILABLE"
+    assert asked.value.code == "PLAN_SEVERAL_JOBS" and others in asked.value.question
+
+
+def test_a_follow_up_with_another_change_of_the_segment_does_both():
+    from harness.intent.session import Session
+
+    stack = Session(work_exists=True)
+    stack.compile("第一段改成1.5倍速")
+    stack.delivered()
+    plan = plan_compile.compile_plan(stack.compile("再快一点，第一段音量降低3dB"), trace_id="t", work=work())
+    [change] = next(n for n in plan["nodes"] if n["id"] == "patch")["params"]["changes"]
+    assert change == {"clip_id": "a", "set": {"speed": "7/4", "gain_db": -3.0}}
