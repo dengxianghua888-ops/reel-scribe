@@ -171,48 +171,70 @@ def _clip_spans(document):
     return spans
 
 
-def _fixed_by(row, spans, earlier):
-    """The ids of the clips one turn's words put out of reach.
+def _halves(spans):
+    """``{(clip id, half)}`` for the clips given: one that crosses the middle of the picture has a piece in both.
 
-    How far "开头" and "前半" reach is read on the careful side: a clip that is partly in the first half counts
-    when that half is to stay, and does not when it is all that may change. "前面别动" means before whatever that
-    turn changes: in the turn itself it rules out no clip, later on the clips before that place.
+    Words fix and free pieces, and a clip may change only when none of its pieces is fixed, because an edit
+    changes the whole clip.
     """
-    ids, middle = list(spans), max(end for _, end in spans.values()) / 2
-    fixed, only = candidates.places_left_alone(row["said"], len(ids))
-    fixed, only = {ids[i - 1] for i in fixed}, {ids[i - 1] for i in only}
+    middle = max(end for _, end in spans.values()) / 2
+    return {(i, 0) for i, (start, _) in spans.items() if start < middle} | {
+        (i, 1) for i, (_, end) in spans.items() if end > middle
+    }
+
+
+def _fixed_by(row, spans, earlier):
+    """The pieces of the clips one turn's words put out of reach.
+
+    "前半" is the half by time, "开头" the first clip. "前面别动" means before whatever that turn changes: in the
+    turn itself it rules out no clip, later on the clips before that place. When what alone may change is not
+    there ("除了第9段以外都别动" with three clips), nothing may.
+    """
+    pieces, at = _halves(spans), {i: n for n, i in enumerate(spans, 1)}
+    first_half = {p for p in pieces if p[1] == 0}
+    begin = {p for p in pieces if at[p[0]] == 1}
+    finish = {p for p in pieces if at[p[0]] == len(at)}
+    said_fixed, said_only = candidates.places_left_alone(row["said"], len(at))
+    fixed = {p for p in pieces if at[p[0]] in said_fixed}
+    only, excepts = {p for p in pieces if at[p[0]] in said_only}, bool(said_only)
     words = candidates.freeze_words(row["said"])
     opening, front = "开头" in words, bool(re.search(r"前半|前段", words))
     if "range:end" in row["frozen"]:
-        fixed.add(ids[-1])
+        fixed |= finish
     if "range:before-target" in row["frozen"]:
+        ahead, near = opening, front
         if "前面" in words and earlier:
-            places = [i for i in candidates.places_named(row["said"], len(ids)) if 1 <= i <= len(ids)]
-            fixed |= set(ids[: min(places) - 1]) if places else set()
-            opening = front = opening or not places
-        fixed |= {ids[0]} if opening else set()
-        fixed |= {i for i in ids if spans[i][0] < middle} if front else set()
+            places = [i for i in candidates.places_named(row["said"], len(at)) if 1 <= i <= len(at)]
+            fixed |= {p for p in pieces if at[p[0]] < min(places)} if places else set()
+            ahead = near = opening or not places
+        fixed |= (begin if ahead else set()) | (first_half if near else set())
     if "range:end" in row["frozen_all_except"]:
-        only.add(ids[-1])
+        only, excepts = only | finish, True
     if "range:before-target" in row["frozen_all_except"]:
-        only |= {ids[0]} | ({i for i in ids if spans[i][1] <= middle} if not opening else set())
-    return fixed | (set(ids) - only if only else set())
+        only |= (begin if opening else set()) | (first_half if front or not opening else set())
+        excepts = True
+    return fixed | (pieces - only if excepts else set())
 
 
 def _freed_by(said, spans):
-    """The ids of the clips "第3段可以动了" or "都可以动了" sets free."""
-    ids, middle = list(spans), max(end for _, end in spans.values()) / 2
-    free = set()
-    for row in candidates.lifts(said, len(ids)):
-        free |= set(ids) if row["everything"] else {ids[i - 1] for i in row["places"] if 1 <= i <= len(ids)}
-        free |= {ids[-1]} if "range:end" in row["objects"] else set()
+    """The pieces of the clips "第3段可以动了", "前半段可以动了" or "都可以动了" sets free."""
+    pieces, at, free = _halves(spans), {i: n for n, i in enumerate(spans, 1)}, set()
+    first_half = {p for p in pieces if p[1] == 0}
+    for row in candidates.lifts(said, len(at)):
+        free |= {p for p in pieces if row["everything"] or at[p[0]] in row["places"]}
+        free |= {p for p in pieces if at[p[0]] == len(at)} if "range:end" in row["objects"] else set()
         if "range:before-target" in row["objects"]:
-            free |= {ids[0]} | ({i for i in ids if spans[i][0] < middle} if "开头" not in said else set())
+            if "开头" in said:
+                free |= {p for p in pieces if at[p[0]] == 1}
+            elif re.search(r"前半|前段", said):
+                free |= first_half
+            else:  # "前面" is no exact place: every clip that begins in the first half
+                free |= {p for p in pieces if (p[0], 0) in first_half}
     return free
 
 
-def _clips_left_alone(spec, document, earlier=False):
-    """The ids of the clips the words put out of reach: "结尾别动", "第3段别动", "除了结尾以外都别动".
+def _pieces_left_alone(spec, document, earlier=False):
+    """What the words put out of reach ("结尾别动", "第3段别动", "除了前半段以外都别动"), as ``_halves``.
 
     In a conversation what earlier turns fixed still counts until the user frees it; ``earlier=True`` leaves out
     what this turn's own words fix.
@@ -227,6 +249,11 @@ def _clips_left_alone(spec, document, earlier=False):
         fixed |= set() if now and earlier else _fixed_by(row, spans, not now)
         fixed -= _freed_by(row["said"], spans)
     return fixed
+
+
+def _clips_left_alone(spec, document, earlier=False):
+    """The ids of the clips that have a piece out of reach."""
+    return {i for i, _ in _pieces_left_alone(spec, document, earlier)}
 
 
 def _kept_apart(spec, document):
@@ -357,7 +384,13 @@ def _check_reach(spec, document, frozen, writes):
         kinds.add("music" if _is_music(track_id, row) else "voice" if _is_spoken(track_id, row) else "sound")
     for kind in sorted(kinds):
         names += [n for n in _fixed_earlier(spec, "sound", *({kind} - {"sound"})) if n not in names]
-    raise _contradiction("原话要改的地方，也在原话说不动的范围里。到底要改哪里？", names)
+    spans, kept = _clip_spans(document), _pieces_left_alone(spec, document)
+    loose = {i for i, half in _halves(spans) if (i, half) not in kept}
+    partly = [f"第{n}段" for n, i in enumerate(spans, 1) if i in hit["clip_ids"] and i in loose]
+    question = "原话要改的地方，也在原话说不动的范围里。到底要改哪里？"
+    if partly:
+        question = f"{'、'.join(partly)}跨着前后两半，整段一起改会动到原话说不动的那一半。到底要改哪里？"
+    raise _contradiction(question, names)
 
 
 # ---------------------------------------------------------------- media fast paths

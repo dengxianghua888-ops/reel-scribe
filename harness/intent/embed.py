@@ -166,8 +166,10 @@ class VectorCache:
         except (OSError, ValueError, KeyError, TypeError, AttributeError, struct.error, EmbedError):
             return {}
 
-    def embed(self, texts):
+    def embed(self, texts, size=None):
+        """The vectors of the texts; kept ones that do not have ``size`` numbers are embedded again."""
         texts, held = list(texts), self._load()
+        held = {k: v for k, v in held.items() if size in (None, len(v))}
         missing = [t for t in dict.fromkeys(texts) if text_key(t) not in held]
         if missing:
             fresh = _checked(self.embedder.embed(missing), len(missing))

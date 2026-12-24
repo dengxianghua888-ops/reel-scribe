@@ -274,10 +274,11 @@ def test_a_place_the_words_leave_alone_is_out_of_reach_with_all_that_lies_over_i
         assert not any(n["resolved"] for n in places)
 
 
-def conversation(turns, gains=None, *, versions=0, same_as_now=()):
+def conversation(turns, gains=None, *, seconds=(), versions=0, same_as_now=()):
     """The plan (or the question) for the last of ``(words, delivered)`` turns on the Work as it is by then.
 
-    ``versions`` gives the Work a history of that many; those in ``same_as_now`` hold what the last one holds.
+    ``seconds`` are the lengths of its clips, two each when not given. ``versions`` gives the Work a history of
+    that many; those in ``same_as_now`` hold what the last one holds.
     """
     stack = session.Session(work_exists=True)
     for said, delivered in turns:
@@ -287,6 +288,8 @@ def conversation(turns, gains=None, *, versions=0, same_as_now=()):
     w = work()
     for clip in w["state"]["document"]["plan"]["clips"]:
         clip["gain_db"] = (gains or {}).get(clip["id"], 0)
+    for clip, length in zip(w["state"]["document"]["plan"]["clips"], seconds, strict=False):
+        clip["end"] = clip["start"] + length
     now = w["state"]["document_sha256"] = bridge.rt.fingerprint(w["state"]["document"])
     if versions:
         past = [(n, now if n == versions or n in same_as_now else f"{n:064d}") for n in range(1, versions + 1)]
@@ -421,6 +424,41 @@ def test_what_an_earlier_turn_fixed_is_asked_about_with_the_words_that_free_it(t
 )
 def test_a_place_can_change_once_the_words_free_it(turns, clip):
     assert conversation(turns) == [{"clip_id": clip, "set": {"gain_db": -3.0}}]
+
+
+ONLY_THE_FRONT = ("第二段降3dB，除了前半段以外都别动", True)
+
+
+@pytest.mark.parametrize(
+    "turns, seconds, says",
+    [
+        ([("第一段降3dB，除了前半段以外都别动", False)], (8, 1, 1), "第1段跨着前后两半"),
+        ([("第二段降3dB，除了前半段以外都别动", False)], (8, 1, 1), "也在原话说不动的范围里"),
+        ([("第三段降3dB，前半段别动", False)], (1, 1, 8), "第3段跨着前后两半"),
+        ([("第一段降3dB，除了第九段以外都别动", False)], (), "也在原话说不动的范围里"),
+        ([ONLY_THE_FRONT, ("第三段降3dB", False)], (1, 1, 8), "“第3段可以动了”"),
+        ([ONLY_THE_FRONT, ("前半段可以动了，第三段降3dB", False)], (1, 1, 8), "“第3段可以动了”"),
+    ],
+)
+def test_a_clip_that_reaches_into_what_the_words_protect_is_asked_about(turns, seconds, says):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        conversation(turns, seconds=seconds)
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and says in asked.value.question
+
+
+@pytest.mark.parametrize(
+    "turns, seconds, clip",
+    [
+        ([("第二段降3dB，除了前半段以外都别动", False)], (2, 2, 8), "b"),
+        ([("第一段降3dB，除了开头以外都别动", False)], (8, 1, 1), "a"),  # "开头" is the first clip, however long
+        ([("第一段降3dB，除了第一段和第九段以外都别动", False)], (), "a"),
+        ([("第三段降3dB，前半段别动", True), ("前半段可以动了，第二段降3dB", False)], (), "b"),
+        ([("第三段降3dB，前面别动", True), ("前面可以动了，第二段降3dB", False)], (), "b"),
+        ([ONLY_THE_FRONT, ("第三段可以动了，降3dB", False)], (1, 1, 8), "c"),
+    ],
+)
+def test_a_clip_wholly_inside_what_may_change_is_changed(turns, seconds, clip):
+    assert conversation(turns, seconds=seconds) == [{"clip_id": clip, "set": {"gain_db": -3.0}}]
 
 
 def test_places_named_before_the_piece_was_made_anew_are_asked_about_again():

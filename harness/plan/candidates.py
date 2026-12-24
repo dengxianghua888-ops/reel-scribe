@@ -125,19 +125,18 @@ def _place_freezes(text, count):
         if said:
             where, rest = _places(said.group("where"), count)
             if where and not _left(rest, _JOIN):
-                yield (
-                    clause.span(),
-                    {i for i in where if 1 <= i <= count},
-                    bool(said.group("but") or said.groupdict().get("beyond")),
-                )
+                yield clause.span(), set(where), bool(said.group("but") or said.groupdict().get("beyond"))
 
 
 def places_left_alone(words, count):
-    """``(positions named as fixed, positions named as the only ones to change)`` among ``count`` segments."""
+    """``(positions named as fixed, positions named as the only ones to change)`` among ``count`` segments.
+
+    A position the Work does not have stays in the second set: then nothing it has may change.
+    """
     fixed, only = set(), set()
     for _, where, but in _place_freezes(nz.normalize(words or ""), count):
         (only if but else fixed).update(where)
-    return fixed, only
+    return {i for i in fixed if 1 <= i <= count}, only
 
 
 _MAY = r"(?:可以|能)(?:再)?(?:动|改|调|换|碰)"

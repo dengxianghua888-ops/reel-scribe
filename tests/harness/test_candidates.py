@@ -400,6 +400,8 @@ def test_what_the_cleanup_rule_removes_by_itself_is_no_choice_of_content(said):
         ("除了第一段和第二段以外，剩下的地方都不要动", (set(), {1, 2})),
         ("第二段都别动", ({2}, set())),
         ("除了第二段，其他都小声点", (set(), set())),
+        ("第九段别动", (set(), set())),
+        ("除了第九段以外都别动", (set(), {9})),  # not there: nothing the Work has may change
     ],
 )
 def test_the_place_an_exception_names_is_the_one_that_may_change(said, places):
