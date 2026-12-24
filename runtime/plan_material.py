@@ -17,6 +17,7 @@ import shutil
 
 from contract_core import ContractError, sha256
 from process_core import exec_tool
+from word_text import joiner, width
 
 
 class MaterialError(ContractError):
@@ -75,14 +76,15 @@ def speech_options(node, inputs):
     last); ``must_keep`` and ``expected_text`` are that rule's result, for A5.
     """
     params, transcript = node['params'], inputs['transcript']
-    fillers = set(params['fillers'])
+    fillers, join = set(params['fillers']), joiner(transcript['words'], transcript.get('language', ''))
+    groups = {f'p{n + 1}': g for n, g in enumerate(phrases(transcript['words'], float(params['phrase_gap'])))}
     options = []
-    for n, group in enumerate(phrases(transcript['words'], float(params['phrase_gap']))):
+    for option_id, group in groups.items():
         options.append(
             {
-                'id': f'p{n + 1}',
+                'id': option_id,
                 'word_ids': [w['id'] for w in group],
-                'text': ''.join(w['text'] for w in group),
+                'text': join(group),
                 'first_word': group[0]['text'],
                 'start': group[0]['start'],
                 'end': group[-1]['end'],
@@ -98,7 +100,7 @@ def speech_options(node, inputs):
         'options': options,
         'suggested': [o['id'] for o in suggested],
         'must_keep': [{'id': f'rule-{n + 1}', 'word_ids': o['word_ids']} for n, o in enumerate(suggested)],
-        'expected_text': ''.join(o['text'] for o in suggested),
+        'expected_text': join([w for o in suggested for w in groups[o['id']]]),
         'transcripts': {params['source_id']: transcript},
     }
 
@@ -305,16 +307,19 @@ def font_family(path):
     return family
 
 
-def caption_cues(words, gap, max_chars, max_cps):
-    """One cue per phrase; a phrase too long to read is split at a word boundary where time moves on."""
-    cues = []
+def caption_cues(words, gap, max_chars, max_cps, join=None):
+    """One cue per phrase; a phrase too long to read is split at a word boundary where time moves on.
+
+    ``max_chars`` and ``max_cps`` count full-width characters; ``join`` puts words together as they are shown.
+    """
+    cues, join = [], join or joiner(words)
     for phrase in phrases(words, gap):
         parts, current = [], []
         for word in phrase:
-            text = ''.join(w['text'] for w in current + [word])
+            size = width(join([*current, word]))
             span = word['end'] - (current[0]['start'] if current else word['start'])
             later = current and round(word['start'], 3) > round(current[0]['start'], 3)
-            if later and (len(text) > max_chars or len(text) / max(span, 1e-3) > max_cps):
+            if later and (size > max_chars or size / max(span, 1e-3) > max_cps):
                 parts.append(current)
                 current = []
             current.append(word)
@@ -331,7 +336,8 @@ def caption_options(node, inputs):
     # The picture holds whole frames only, so speech in the last part of a frame belongs to the last frame.
     shown, last = math.floor(whole / fps * 1000) / 1000, max(0, whole - 1) / fps
     words = [{**w, 'start': min(w['start'], last), 'end': min(w['end'], shown)} for w in transcript['words']]
-    groups = caption_cues(words, float(params['phrase_gap']), params['max_chars'], params['max_cps'])
+    join = joiner(words, transcript.get('language', ''))
+    groups = caption_cues(words, float(params['phrase_gap']), params['max_chars'], params['max_cps'], join)
     captions = {}
     for n, group in enumerate(groups):
         following = groups[n + 1][0]['start'] if n + 1 < len(groups) else shown
@@ -340,7 +346,7 @@ def caption_options(node, inputs):
             'clip_id': 'all',
             'start': round(group[0]['start'], 3),
             'end': round(max(spoken, min(spoken + params['hold_seconds'], following - params['gap_seconds'])), 3),
-            'text': ''.join(w['text'] for w in group),
+            'text': join(group),
         }
     font = params['font']
     _ref(font, 'CAPTION_FONT')

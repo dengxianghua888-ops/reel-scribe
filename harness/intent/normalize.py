@@ -84,6 +84,7 @@ _CN_DECIMAL = re.compile(
     + CN_NUM
     + r")点([零〇一二三四五六七八九]+|\d+)(?=\s*(?:倍|秒|分钟|个?小时|dB))"
 )
+_PERCENT = re.compile(rf"百分之(\d+(?:\.\d+)?|{CN_NUM})(?:点([零〇一二三四五六七八九]+))?")
 _A_BIT = tuple("小大高低快慢轻响长短亮暗多少")  # 快一点五倍 may be "a bit faster, 5x": neither is taken
 _HALF_MORE = re.compile(
     r"(?<![\d.])(\d+)(?:\s*个\s*半\s*(?=dB)|\s*(倍|dB)\s*半(?![透身屏幅价成圆边段个分秒程夜天路句场]))"
@@ -101,6 +102,14 @@ def _decimal(match):
     return whole + "." + "".join(str(CN_DIGITS.get(ch, ch)) for ch in digits)
 
 
+def _percent(match):
+    try:
+        whole = match.group(1) if match.group(1)[0].isdigit() else str(cn_to_int(match.group(1)))
+    except ValueError:
+        return match.group(0)
+    return whole + ("." + "".join(str(CN_DIGITS[ch]) for ch in match.group(2)) if match.group(2) else "") + "%"
+
+
 def normalize(text):
     """Half-width punctuation, known speech-input homophones and Chinese numerals next to units."""
     text = re.sub(r"(?<=\d)。(?=[\d零〇一二两三四五六七八九十])", "。 ", text)  # "0:05。2倍速" is no 5.2 seconds
@@ -109,7 +118,7 @@ def normalize(text):
         text = text.replace(wrong, right)
     text = re.sub(r"(?i)(?<![A-Za-z])db(?![A-Za-z])|分贝", "dB", text)
 
-    text = _CN_DECIMAL.sub(_decimal, text)
+    text = _CN_DECIMAL.sub(_decimal, _PERCENT.sub(_percent, text))
 
     def numeral(match):
         if re.search(r"(?:[\d零〇一二两三四五六七八九十百千]点|分之)$", text[: match.start()]):

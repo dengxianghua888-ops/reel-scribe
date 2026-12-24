@@ -100,6 +100,10 @@ def test_rerunning_a_revision_reuses_its_read_only_producers_and_runs_every_gate
     again = vertical.run_attempt(task("L01"), fixture, tmp_path / "2", tools, trace_id="t-r2", executor=run)
     assert first["passed"] and again["passed"], (first, again)
     assert first["replay_digest"] == again["replay_digest"] and again["linkage"]["status"] == "passed"
+    for folder in ("1", "2"):  # the report counts what the run took over
+        report = json.loads((tmp_path / folder / "acceptance-report.json").read_text(encoding="utf-8"))
+        reused = plan_run(tmp_path / folder)["counts"]["reused"]
+        assert report["cost"]["cache_hits"] == reused["memo"] + reused["render"] > 0
     nodes = {n["id"]: n for n in plan_run(tmp_path / "2")["nodes"]}
     producers = ("render_base", "propose", "revise", "preview", "render_head")
     assert {k: nodes[k].get("reuse") for k in producers} == {

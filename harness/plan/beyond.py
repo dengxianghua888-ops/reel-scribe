@@ -1,6 +1,6 @@
 """What a request says that the template carrying it out would pass over.
 
-A template that makes a new work reads a few things (a length, which moments, a caption's size and colour) and
+A template that makes a new work, or an operation on a file, reads a few things (a length, which moments, a caption's size and colour) and
 settles the rest by policy. Nothing later notices words it did not read: each judgment picks from one list, and
 the gates check what the plan says. So the words are looked at again here. Every number has to be one that was
 read, whatever is known not to be done is asked about, and a clause that says nothing to the template is noted.
@@ -38,7 +38,23 @@ _LOOK = (  # how captions look, past their size and one colour
     r"|\b(?:red|white|yellow|blue|green|black|orange|purple|pink|gr[ae]y|bold|italics?|outlined?|shadows?|background|font"
     r"|bigger|smaller|larger|left|right|cent(?:er|re)(?:ed|d)?|bilingual|translated?|english|chinese)\b"
 )
+_STRONG = (  # how strong a LUT is, in words that give no value
+    r"强度|浓度|力度|透明|opacity|strength|intensity|插值|叠加|[2-9]\d*[遍次]|\0\s*[%遍次]|微微|轻微|稍微|略微|柔和"
+    r"|([淡轻弱浅])\1|[淡轻弱浅浓重强][一1]?[点些]"
+)
+_FILE = (  # what a sound file is written as, or changed by, that extracting it does not do
+    r"mp3|aac|m4a|flac|ogg|opus|wma|[左右]边?声道|\d+\s*(?:bit|位)|人声|伴奏|分离|响度|lufs|\b(?:left|right) channel|vocals?"
+)
+_STILL = (
+    r"jpe?g|webp|bmp|tiff?|[方竖横圆][形图]|正方|[左右上下]半|宫格|拼[图成]|局部|黑白|放大|缩小|裁[成切剪掉到]|马赛克|打码"
+    r"|[调提变][亮暗]|调色|滤镜|美颜|去(?:掉|除)?(?:字幕|水印|logo)|加上?(?:字幕|水印|标题|文字)|\b(?:cropped|square|vertical)\b"
+)
 _WISHES = {
+    "color-lut-apply": re.compile(
+        "|".join([_STRONG, _SHAPE, _SOUND, _EFFECT.replace("|滤镜|调色", "").replace("|换[成掉]", ""), _TEXT])
+    ),
+    "audio-extract": re.compile("|".join([_FILE, _SOUND, _EFFECT])),
+    "frame-extract": re.compile(_STILL),
     "highlights": re.compile("|".join([_SHAPE, _SOUND, _EFFECT, _TEXT, _ENGLISH])),
     "speech-cleanup": re.compile("|".join([_SHAPE, _SOUND, _EFFECT, _TEXT, _ENGLISH])),
     "captions": re.compile("|".join([_SHAPE, _SOUND, _EFFECT, _LOOK, _ENGLISH])),
@@ -48,6 +64,7 @@ _PART = (
     r"|第[一二三四五六七八九十\d]+[节场局盘]|[前后]面的?(?=都?(?:不|别))"
 )
 _PARTS = {  # words for a part of the source; the plans go over all of it
+    "color-lut-apply": re.compile(_PART),
     "highlights": re.compile(  # a place alone may say which moment ("最后的绝杀要有"); with these it is a limit
         r"(?=[^,;。!?]*(?:[只仅]|不要|不用|别|去掉|跳过|略过|除了|之间|以内|范围|[里中]面?[挑选找剪截取]))"
         rf"[^,;。!?]*?(?:{_PART}|中间|前面|后面|最后(?=[的几一1]))"
@@ -59,12 +76,18 @@ _PARTS = {  # words for a part of the source; the plans go over all of it
 }
 # What a clause says to its template: a clause without any of it did nothing.
 _OWN = {
+    "color-lut-apply": re.compile(""),  # the rules have read every clause of a request for one operation
+    "audio-extract": re.compile(""),
+    "frame-extract": re.compile(""),
     "highlights": re.compile(r"高光|集锦|精彩|欢呼|掌声|尖叫|闪[光白]|highlight|响"),
     "speech-cleanup": re.compile(r"精剪|口误|语气词|停顿|[遍重]|废话|卡壳|嗯|啊|说错|口头禅|剪|口播|去掉|干净"),
     "captions": re.compile(r"字幕|逐字稿|文字|字体用|标题|挡|遮|[顶底]部|[上下][方面]|底下|caption|subtitle"),
 }
 # The clause that names the job: of this one the question quotes only the words it is about.
 _JOB = {
+    "color-lut-apply": re.compile(""),
+    "audio-extract": re.compile(""),
+    "frame-extract": re.compile(""),
     "highlights": re.compile(r"高光|集锦|精彩|highlight"),
     "speech-cleanup": re.compile(r"精剪|口播|口误|去掉|剪干净"),
     "captions": re.compile(r"逐字稿|[加配上烧]字幕|(?:add|with) (?:captions?|subtitles?)"),
@@ -79,13 +102,15 @@ _TURNED_DOWN = re.compile(rf"{_NO}{_TO_ADD}(?:[^,;。!?要加配做换但]{{1,6}
 _NOT_NEEDED = re.compile(rf"\s*(?:效果|什么的?|就|都|也|先|的)*{_NO}(?:加|配|了|吧|做)*(?=\s*(?:$|[,;。!?]))")
 
 _KIND = r"素材|视频|录像|录屏|片子|原片|采访|访谈|口播|讲解|比赛|球赛|直播|课程"
-_SORT = r"(?:[竖横方][屏版]|[英日韩法德俄][文语]|双语|中英|黑白|\d+[pk])"
+_SORT = (
+    r"(?:[竖横方][屏版]|[英日韩法德俄][文语]|双语|中英|黑白|音乐|\d+(?:[pk位帧]|fps|bit)|(?:[a-z]-?)?log-?\d?|[hs]dr)"
+)
 _OF_THE_MATERIAL = re.compile(  # "把这段竖屏录像…", "给20分钟的口播…"
     rf"(?:这|那|从|把|给|对|拿|用|原)[^,;。我]{{0,3}}?{_SORT}的?(?={_KIND})"
     r"|\d+(?:\.\d+)?\s*(?:秒钟?|分钟?|小时|个小时)(?:\d+秒)?(?:多|左右)?长?的(?:这|那)?[段条个]?"
     + rf"{_SORT}?(?=[^,;。]{{0,4}}(?:{_KIND}))"
     rf"|(?:{_KIND})(?:有|是|长|1共|总共|时长|大概|差不多)*\d+(?:\.\d+)?\s*(?:秒钟?|分钟?|小时)(?:\d+秒)?"
-    r"|[红白黑黄蓝绿]色的?(?=标题|台标|logo|水印)"
+    rf"|[带有][^,;。有带]{{1,6}}的(?=(?:这|那)?[段条个]?(?:{_KIND}))|[红白黑黄蓝绿]色的?(?=标题|台标|logo|水印)"
 )
 _NO_VALUE = re.compile(  # numbers that name something, and "1" where it only means "a"
     r"(?<!\d)(?:19|20)\d\d(?!\d|\s*(?:秒|帧|p|px|像素|[x×*]))年?|\d{1,2}月(?:\d{1,2}[日号])?|第?\d+[届季集期]"
@@ -120,6 +145,22 @@ _OUTLINE = re.compile(  # captions have a thin black one unless it is turned dow
 )
 
 
+_LABEL = r"(?:不透明度|强度|浓度|力度|opacity|strength|intensity)"
+_DOWN_TO = r"(?:(?:降低?|减[少弱低]?|下调|调低|提高|升高?)(?:到|至|成|为))?"
+_STRENGTH = re.compile(
+    rf"(?:{_LABEL}{_SET_TO}{_DOWN_TO})?(?:(?P<percent>\d+(?:\.\d+)?)\s*%|(?P<tenth>\d)成(?P<more>[半1-9一二三四五六七八九])?"
+    rf"|(?P<half>减半|[一1]半|半(?=强度)|\bhalf\b))(?:\s*的?{_LABEL})?"
+    rf"|{_LABEL}{_SET_TO}{_DOWN_TO}(?P<after>\d+(?:\.\d+)?)(?![\d.]|\s*(?:(?:到|至|-|~)\s*\d|%|成|倍))"
+    rf"|(?P<before>\d*\.\d+)\s*的?{_LABEL}|(?<![\d.])(?P<bare>0\.\d+)(?!\d|\s*(?:到|至|-|~|%|成|倍|秒|分|小时|帧|db))"
+)
+# Less or more by that much, or up to it; without "强度" also that much of the picture or the source.
+_BY = re.compile(r"(?:降低?|减[少弱低]?|下调|调低|弱|提高|增加?|加强?|升高?|多|少|再|\d\s*%?\s*(?:到|至|-|~))\s*$")
+_OF_IT = re.compile(r"(?:[前后剩]|(?:素材|视频|画面|片子|时长)的?)\s*$")
+_INTERPOLATION = re.compile(
+    r"(?:用|按|以)?(?:(?P<trilinear>[三3]线性|trilinear)|(?P<tetrahedral>四面体|tetrahedral))(?:插值)?"
+)
+
+
 def _blank(text, spans):
     for a, b in spans:
         text = text[:a] + _READ * (b - a) + text[b:]
@@ -135,7 +176,7 @@ def _words(spec, names):
     )  # "只保留人声" drops the rest
     text = rules.REST_KEPT.sub(lambda m: " " * len(m.group(0)), text)
     colours = [m.span() for m in re.finditer(r"(?<![0-9a-z])[0-9a-f]{6}(?![0-9a-z])", text)]
-    named = [m.span() for m in time_list._NAME.finditer(text)]
+    named = [m.span() for m in time_list._NAME.finditer(text) if m.group(0) not in ("mp3", "m4a")]
     return _blank(text, [(a, b) for a, b in named if not any(x <= a and b <= y for x, y in colours)])
 
 
@@ -174,6 +215,38 @@ def caption_style(spec, names=()):
     return found
 
 
+def _share(match):
+    """The strength a match of ``_STRENGTH`` gives, 1 for all of the LUT."""
+    if match.group("half"):
+        return 0.5
+    if match.group("tenth"):
+        more = match.group("more") or "0"  # 七成五 is 75%, 三成半 is 35%
+        return (int(match.group("tenth")) * 10 + int({"半": 5, **nz.CN_DIGITS}.get(more, more))) / 100
+    if match.group("percent"):
+        return round(float(match.group("percent")) / 100, 6)
+    return float(match.group("after") or match.group("before") or match.group("bare"))
+
+
+def lut_settings(spec, names=()):
+    """``{"strength", "interpolation", "spans"}`` the words give a LUT; what they leave open, or say two ways, is missing."""
+    text, found = _words(spec, names), {"spans": []}
+    rows = list(_STRENGTH.finditer(text))
+    unclear = [
+        m
+        for m in rows
+        if not m.group("half")
+        and (_BY.search(text[: m.start()]) or (not re.match(_LABEL, m.group(0)) and _OF_IT.search(text[: m.start()])))
+    ]
+    if len({_share(m) for m in rows}) == 1 and not unclear:
+        found["strength"] = _share(rows[0])
+        found["spans"] += [m.span() for m in rows]
+    ways = list(_INTERPOLATION.finditer(text))
+    if len({m.lastgroup for m in ways}) == 1:
+        found["interpolation"] = ways[0].lastgroup
+        found["spans"] += [m.span() for m in ways]
+    return found
+
+
 def _target(text, seconds):
     """The spans of the length a highlight is to have."""
     named = [span for value, span in task_spec.target_lengths(text) if value == seconds]
@@ -198,9 +271,16 @@ def passed_over(spec, template, *, names=(), seconds=None, read=(), default_colo
         rows += [
             m for m in _COLOUR.finditer(text, start, end) if template == "captions" and _colour(m) == default_colour
         ]
-        rows += [*_PARTS[template].finditer(text, start, end), *_BOUNDS.finditer(text, start, end)]
-        rows += _NUMBER.finditer(bare, start, end)
+        if template in _PARTS:
+            rows += [*_PARTS[template].finditer(text, start, end), *_NUMBER.finditer(bare, start, end)]
+        if seconds:  # a length that was read may be a limit after all: "前10秒"
+            rows += _BOUNDS.finditer(text, start, end)
         said = as_said[start:end].strip()
+        rows = [
+            m
+            for m in rows
+            if not any(o.start() <= m.start() and m.end() <= o.end() and o.span() != m.span() for o in rows)
+        ]
         if rows and (_JOB[template].search(clause) or len(said) > 20):
             missed += [as_said[m.start() : m.end()].strip() for m in rows]
         elif rows:
@@ -210,9 +290,9 @@ def passed_over(spec, template, *, names=(), seconds=None, read=(), default_colo
     return list(dict.fromkeys(missed)), silent
 
 
-def bounds_the_source(spec, names=()):
+def bounds_the_source(spec, names=(), read=()):
     """What of the words names a part of the source ("前10秒", "10秒到20秒", "开头"), or None."""
-    text = _words(spec, names)
+    text = _blank(_words(spec, names), read)
     text = _blank(text, [m.span() for m in _OF_THE_MATERIAL.finditer(text)])
     times = [span for _, span in nz.parse_durations(text)] + [m.span() for m in re.finditer(_PART, text)]
     return text[min(a for a, _ in times) : max(b for _, b in times)] if times else None

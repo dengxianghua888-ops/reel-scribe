@@ -140,6 +140,11 @@ def test_caption_timing_overlap_speed_line_length_and_punctuation():
     assert ids == {'a5.caption-cps:f'}
     long_line = [{'id': 'l', 'start': 0, 'end': 4.0, 'text': '这一句字幕特别长而且没有任何断行所以会越出'}]
     assert {r['id'] for r in cc.caption_timing(long_line, TH)} == {'a5.caption-cpl:l'}
+    # letters are read about twice as fast as Chinese characters and take half their room
+    english = [{'id': 'e', 'start': 0, 'end': 2.0, 'text': 'Today we are going to look at'}]
+    assert cc.caption_timing(english, TH)[0]['status'] == 'passed'
+    english[0]['end'] = 1.0
+    assert {r['id'] for r in cc.caption_timing(english, TH)} == {'a5.caption-cps:e'}
     punct = [{'id': 'p', 'start': 0, 'end': 3.0, 'text': '第一行\n，第二行'}]
     assert [r['id'] for r in cc.caption_timing(punct, TH)] == ['a5.caption-punctuation:p']
     # scoped to the edited cue only

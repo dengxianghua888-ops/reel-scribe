@@ -14,6 +14,7 @@ def test_normalize_units_numerals_and_english():
     assert nz.analyze("make clip 3 play at 1.5x")["speeds"][0][0] == 1.5
     assert [d for d, _ in nz.analyze("1分20秒、02:30")["durations"]] == [80, 150]
     assert "1点" not in nz.normalize("再短一点")
+    assert nz.normalize("强度百分之五十，百分之七点五，百分之80，百分之百") == "强度50%,7.5%,80%,100%"
 
 
 @pytest.mark.parametrize(

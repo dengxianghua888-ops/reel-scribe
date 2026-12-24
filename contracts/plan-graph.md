@@ -76,7 +76,7 @@
   - `commit`：作品头仍是基线就正常提交；作品头恰好是基线的下一个版本、父版本是基线、文档指纹等于候选，算已提交；其他情况报 `COMMIT_OUTCOME_CONFLICT` 并停下。
   - `init`：作品库文件不存在就正常创建；库里只有一个 `init` 版本，且作品编号与文档指纹都与请求一致，算已创建；其他情况报 `INIT_OUTCOME_CONFLICT`，读不出来（例如创建到一半的空文件）报 `INIT_READBACK_FAILED`，都停下，不删除也不覆盖那个文件。
   - 其他写操作没有读回规则，报 `WRITE_OUTCOME_UNKNOWN` 并停下。
-- `plan-run.json` 增加 `counts.reused`（`memo`、`render`、`recovered`）、`counts.restored` 与 `scheduler`（种类、优先级、各类槽数、会话序号、复用索引）；`trace.jsonl` 的节点事件带资源类与排队秒数，续跑写 `plan-resumed`。
+- `plan-run.json` 增加 `counts.reused`（`memo`、`render`、`recovered`）、`counts.restored` 与 `scheduler`（种类、优先级、各类槽数、会话序号、复用索引）；`trace.jsonl` 的节点事件带资源类与排队秒数，续跑写 `plan-resumed`。验收报告的 `cost.cache_hits` 是各次运行 `memo` 与 `render` 之和；`recovered` 是认定已经写过的，不算复用。
 
 ## 复用
 
@@ -145,9 +145,11 @@
 
 新建作品的三个模板和套 LUT 没有作品可以比对，A3 只核对源文件，所以原话的限制在编译时就检查：它们都处理整条素材，点名某一处不动时先问；口播精剪和剪高光会把画面和声音一起剪短，“除了声音以外都别动”“只剪声音”先问，口播精剪遇到“画面别动”“声音别动”也先问（“音量别动”不算，音量本来就不变）；加字幕遇到“字幕别动”、套 LUT 遇到“画面别动”“调色别动”先问。剪高光时说“画面别动”，按只挑选、不做别的改动理解，写进 `assumptions`；素材里混着的音乐分不开，“音乐别动”也写明会跟着一起剪。
 
-这三个模板只读得懂原话的一部分（总长、要哪些时刻、字幕样式），其余按默认做法处理，后面的判断和关卡都发现不了漏读。所以编译器在模板编好后再把原话核对一遍（`harness/plan/beyond.py`）：每个数字都要有出处，否则先问；说到只用素材的一部分（“只要10秒到20秒之间的”“只给前10秒加”），或者已知这个模板不做的事（改画幅、配乐、转场、降噪、背景框等），报 `PLAN_BEYOND_TEMPLATE` 并引用那几个字；没有对应做法的其他分句（“节奏紧一点”）写进 `assumptions` 的 `unread`。套 LUT 也不能只套一段，说了范围就先问。已知这些事靠词表，词表外的说法只会出现在 `unread` 里，不会提问。
+这三个模板只读得懂原话的一部分（总长、要哪些时刻、字幕样式），其余按默认做法处理，后面的判断和关卡都发现不了漏读。所以编译器在模板编好后再把原话核对一遍（`harness/plan/beyond.py`）：每个数字都要有出处，否则先问；说到只用素材的一部分（“只要10秒到20秒之间的”“只给前10秒加”），或者已知这个模板不做的事（改画幅、配乐、转场、降噪、背景框等），报 `PLAN_BEYOND_TEMPLATE` 并引用那几个字；没有对应做法的其他分句（“节奏紧一点”）写进 `assumptions` 的 `unread`。套 LUT、抽帧和提取音频是单步操作，用同一份核对：套 LUT 说了范围、遍数或看不出多强（“淡淡地套上”），抽帧要 jpg、方图或黑白，提取音频要 mp3、单边声道或只要人声，都先问。已知这些事靠词表，词表外的说法只会出现在 `unread` 里，不会提问。
 
 字幕样式按原话：字号、一种颜色（色名按固定色值，写了 `#RRGGBB` 就用它）、黑色描边的宽度（“不要描边”是 0，没说宽度时按字号估计）。字号变大时每行字数跟着减少；画面放不下的值报 `PLAN_VALUE_OUT_OF_RANGE`。同一项说了两个值先问。
+
+逐字稿的词按所用语言拼成文字（`runtime/word_text.py`）：英文等用空格分词的语言补上词间空格，稿子自带空格的不重复加，中文、日文、泰文不加。每行字数和阅读速度按全角字数算，两个字母或数字算一个字；字幕模板和 A5 用同一种算法。
 
 对话里前面说过的位置一直有效。任务单 `session.fixed_places` 按先后列出每次的原话，编译器照这个顺序对着作品的片段读；说“第三段可以动了”“都可以动了”就放开。要改的地方是前面说过别动的，问题里会写明说哪句话可以放开。中间整条重做过，编号可能对不上，编译器先问现在是第几段（`PLAN_FIXED_PLACE_MOVED`）。几轮都说过“除了…以外都别动”时，只有每一轮都放行的才能改；这一轮放行、前面没放行的，按前面说过别动处理，先问再改。
 
@@ -159,7 +161,7 @@
 
 单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）、只要人声或声音变速而画面不变（`PLAN_SOUND_SPEED_NOT_SEPARATE`）、只要画面变速而自带的声音不变（`PLAN_PICTURE_SPEED_NOT_SEPARATE`，片段已静音时不问）。原话只说“画面”、没说“只”的，整段变速，并在 `assumptions` 里写明声音也一起变（`sound_speed`）。局部修订也按这条规则：只要画面换素材或挪位置而留下原声的先问（`PLAN_PICTURE_SOURCE_NOT_SEPARATE`），只说“画面换成…”的记 `sound_source`。速度超出 0.5–2 倍、增益超出 -120–24 dB 时也先问（`PLAN_VALUE_OUT_OF_RANGE`）；“再快一点”最多走到 2 倍速，已经到头就直接问要改成多少。
 
-套 LUT（`fast-path/color-lut-apply`）的 `input_color` 照素材自己的标记填写：`iec61966-2-1` 是 `srgb-sdr`，`pc` 是全范围。素材没标的几项按 BT.709 有限范围补上，写进 `assumptions` 并注明缺了哪几项；标的是别的色域、矩阵或传递特性（BT.2020、PQ、HLG、BT.601），编译器报 `PLAN_COLOR_UNSUPPORTED` 并提问，不编出执行时必被拒绝的计划。画面本身套不了 LUT 时（像素格式、奇数尺寸、旋转标记、帧率不固定或超过 120），报 `PLAN_LUT_SOURCE_UNSUPPORTED`；判断用的是 `runtime/color_ops.py` 执行时的同一组函数。抽帧和提取音频的时间超出素材长度，报 `PLAN_TIME_OUT_OF_RANGE`；提取音频的采样率不在执行时接受的几种里（`runtime/media_ops.py` 的 `EXTRACT_SAMPLE_RATES`），报 `PLAN_VALUE_OUT_OF_RANGE` 并列出可选的值。要解码才知道的（声音实际从哪里开始、到哪里结束，画面时钟是否从 0 开始）仍由执行步骤检查。
+套 LUT（`fast-path/color-lut-apply`）的 `input_color` 照素材自己的标记填写：`iec61966-2-1` 是 `srgb-sdr`，`pc` 是全范围。素材没标的几项按 BT.709 有限范围补上，写进 `assumptions` 并注明缺了哪几项；标的是别的色域、矩阵或传递特性（BT.2020、PQ、HLG、BT.601），编译器报 `PLAN_COLOR_UNSUPPORTED` 并提问，不编出执行时必被拒绝的计划。原话说的强度写进 `strength`（“50%”“0.5”“七成五”“一半”都认，100% 时不写这一项），“三线性”“四面体”写进 `interpolation`；强度不在 0% 到 100% 之间报 `PLAN_VALUE_OUT_OF_RANGE`，说了两个强度或只说“降低 30%”不猜。画面本身套不了 LUT 时（像素格式、奇数尺寸、旋转标记、帧率不固定或超过 120），报 `PLAN_LUT_SOURCE_UNSUPPORTED`；判断用的是 `runtime/color_ops.py` 执行时的同一组函数。抽帧和提取音频的时间超出素材长度，报 `PLAN_TIME_OUT_OF_RANGE`；提取音频的采样率不在执行时接受的几种里（`runtime/media_ops.py` 的 `EXTRACT_SAMPLE_RATES`），报 `PLAN_VALUE_OUT_OF_RANGE` 并列出可选的值。要解码才知道的（声音实际从哪里开始、到哪里结束，画面时钟是否从 0 开始）仍由执行步骤检查。
 
 用哪个素材先看原话点的文件名（`harness/plan/named_files.py`）：先认完整的文件名，再认不带后缀的名字；“存成 voice.wav”说的是结果，不算素材。没点名时用能处理的那一个，视频排在一起给的录音前面，两个以上视频就问（`PLAN_MATERIAL_AMBIGUOUS`）。单步操作里点名的文件没有给（`PLAN_MATERIAL_NOT_SUPPLIED`）或没有需要的画面、声音（`PLAN_MATERIAL_UNREADABLE`）时先问，不换成别的文件，LUT、字体和逐字稿也一样；没点名而另有可用的素材时，用的是哪一个写进 `assumptions`（`source`）。局部修订“换成 c.mp4”而没有收到 c.mp4 时同样先问。同一个素材里别的片段已经用过的部分，默认不能再用（`EDIT_MATERIAL_ALREADY_USED`），一次回答里也不能把同一部分放进两个片段；作品自己设了 `allow_source_reuse` 时可以，编号候选里先列没用过的部分。
 

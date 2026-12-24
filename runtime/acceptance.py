@@ -840,7 +840,8 @@ def build_report(
         'runtime_operations': sum(r.get('counts', {}).get('runtime_operations', 0) for r in runs),
         'tool_calls': sum(r.get('counts', {}).get('tool_calls', 0) for r in runs),
         'wall_seconds': round(sum(r['wall_seconds'] for r in runs), 6) if runs else None,
-        'cache_hits': 0,
+        # taken over instead of being made again; a write found already done is a recovery, not a hit
+        'cache_hits': sum(r.get('counts', {}).get('reused', {}).get(k, 0) for r in runs for k in ('memo', 'render')),
         'paid_credits': 0,
     }
     a5 = gates['A5']

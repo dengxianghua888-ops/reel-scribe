@@ -588,8 +588,17 @@ def _one_value_each(ops):
     return ops
 
 
+# How strong a LUT is and how it reads between its points: "强度50%", "用四面体插值"
+_LUT_SETTING = re.compile(
+    r"不透明度|强度|浓度|插值(?:方式)?|[三3]线性|四面体|减半|[一1]半|\d成[半一二三四五六七八九]?|[%用按以设调改为成是到]"
+    r"|(?i:\b(?:opacity|strength|intensity|trilinear|tetrahedral)\b)"
+)
+
+
 def _residue(words, ops):
     """``words`` without values, politeness and the symptom an operation of the same kind fixes."""
+    if any(op["rule"] == "op.lut" for op in ops):
+        words = _LUT_SETTING.sub("", words)
     words = _FILLER.sub("", _PARAM.sub("", words))
     for param, pattern in _SYMPTOM.items():
         if any({param, param.replace("gain_", "gain_to_")} & set(op["params"]) for op in ops):

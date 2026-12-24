@@ -31,6 +31,7 @@ from pathlib import Path
 from color_numerics import ciede2000, lab_from_rgb01, numpy
 from contract_core import ContractError
 from media_tools import canvas_filter, display_size
+from word_text import width
 
 DEFAULTS = {
     'word_interior_margin_seconds': 0.03,
@@ -789,7 +790,10 @@ def document_cues(document, norm):
 
 
 def caption_timing(cues, thresholds, *, only=None):
-    """Overlap, characters per second and per line, and Chinese line-start/line-end punctuation."""
+    """Overlap, characters per second and per line, and Chinese line-start/line-end punctuation.
+
+    Characters are full-width ones: two letters or digits count as one.
+    """
     if not cues:
         return [_row('a5.caption-timing', 'not_applicable', reason='no captions')]
     rows = []
@@ -804,14 +808,14 @@ def caption_timing(cues, thresholds, *, only=None):
         if only is not None and cue['id'] not in only:
             continue
         lines = cue['text'].replace('\\N', '\n').split('\n')
-        chars = len(_plain(cue['text']))
+        chars = width(_plain(cue['text']))
         length = max(cue['end'] - cue['start'], 1e-3)
         cps = chars / length
         if cps > thresholds['caption_max_cps']:
             rows.append(
                 _row('a5.caption-cps:' + cue['id'], 'failed', cps=round(cps, 2), limit=thresholds['caption_max_cps'])
             )
-        longest = max(len(_plain(line)) for line in lines)
+        longest = max(width(_plain(line)) for line in lines)
         if longest > thresholds['caption_max_cpl']:
             rows.append(_row('a5.caption-cpl:' + cue['id'], 'failed', cpl=longest, limit=thresholds['caption_max_cpl']))
         bad = [

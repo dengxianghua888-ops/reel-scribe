@@ -433,16 +433,39 @@ def test_a_no_that_cannot_be_read_is_asked_about(words):
 # ---------------------------------------------------------------- caption times
 
 
-def caption_material(*spans, max_chars=16, max_cps=9, duration=10.0, fps="25", **style):
-    params = {"phrase_gap": 0.18, "max_chars": max_chars, "max_cps": max_cps, "hold_seconds": 0.25}
-    params |= {"gap_seconds": 0.04, "output": {"fps": fps}, "source_id": "s", "font": {"path": "f"}, "font_size": 20}
-    params |= {"placements": [{"id": "bottom", "margin_v": 10}], "color_rgb": "FFFFFF", **style}
+PLAIN = {
+    **{"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_seconds": 0.25, "gap_seconds": 0.04},
+    **{"output": {"fps": "25"}, "source_id": "s", "font": {"path": "f"}, "font_size": 20, "color_rgb": "FFFFFF"},
+    "placements": [{"id": "bottom", "margin_v": 10}],
+}
+
+
+def caption_material(*spans, duration=10.0, fps="25", **settings):
+    params = {**PLAIN, "output": {"fps": fps}, **settings}
     inputs = {"transcript": {"words": words_of(*spans), "source": {}}, "duration": duration}
     return plan_material.caption_options({"params": params}, inputs)
 
 
 def cues(*spans, **options):
     return list(caption_material(*spans, **options)["captions"].values())
+
+
+@pytest.mark.parametrize("space", ["", " "])
+def test_english_captions_keep_the_spaces_between_their_words(monkeypatch, space):
+    monkeypatch.setattr(plan_material, "_ref", lambda *_: None)
+    monkeypatch.setattr(plan_material, "font_family", lambda _: "Test")
+    said = "Today we are going to look at how a video gets edited".split()
+    words = words_of(*[(0.1 + n * 0.34, 0.42 + n * 0.34) for n in range(len(said))])
+    words = [{**w, "text": space + text} for w, text in zip(words, said, strict=True)]
+    transcript = {"words": words, "source": {}, "language": "en"}
+    params = {**PLAIN, "fillers": ["um"]}
+    found = plan_material.caption_options({"params": params}, {"transcript": transcript, "duration": 10.0})
+    assert [c["text"] for c in found["captions"].values()] == [
+        "Today we are going to look at",
+        "how a video gets edited",
+    ]
+    offered = plan_material.speech_options({"params": params}, {"transcript": transcript})
+    assert offered["expected_text"] == offered["options"][0]["text"] == " ".join(said)
 
 
 def test_the_outline_of_captions_is_written_only_when_the_plan_gives_one(monkeypatch):
@@ -763,6 +786,77 @@ def test_a_lut_never_changes_a_picture_the_words_hold(limit, says):
 def test_a_lut_wanted_on_a_part_of_the_source_is_asked_about(said, part):
     plan, asked = put_on(said)
     assert plan if part is None else asked.code == "PLAN_BEYOND_TEMPLATE" and f"“{part}”" in asked.question
+
+
+@pytest.mark.parametrize(
+    ("said", "strength", "interpolation"),
+    [
+        ("给素材套上a.cube", None, "tetrahedral"),
+        ("给素材以50%强度套上a.cube", 0.5, "tetrahedral"),
+        ("给素材套上a.cube，强度百分之七十五", 0.75, "tetrahedral"),
+        ("给素材套上a.cube，强度0.05，用三线性插值", 0.05, "trilinear"),
+        ("按七成五给素材套上a.cube", 0.75, "tetrahedral"),
+        ("给素材套上a.cube，强度减半", 0.5, "tetrahedral"),
+        ("给素材套上a.cube，强度降到30%", 0.3, "tetrahedral"),
+        ("给素材套上a.cube，强度100%", None, "tetrahedral"),
+        ("apply a.cube to film.mp4 at 40% strength", 0.4, "tetrahedral"),
+        ("给1080p的素材套上a.cube，声音别动", None, "tetrahedral"),
+    ],
+)
+def test_a_lut_is_as_strong_as_the_words_say(said, strength, interpolation):
+    plan, asked = put_on(said)
+    assert asked is None, asked.question
+    params = next(n for n in plan["nodes"] if n["op"] == "color-lut-apply")["params"]
+    assert (params.get("strength"), params["interpolation"]) == (strength, interpolation)
+
+
+@pytest.mark.parametrize(
+    ("said", "quoted"),
+    [
+        ("给素材淡淡地套上a.cube", "淡淡"),
+        ("强度从30%到50%给素材套上a.cube", "30%到50%"),
+        ("给素材的50%套上a.cube", "50%"),
+        ("给素材以50%透明度套上a.cube", "透明"),
+        ("给素材套两遍a.cube", "2遍"),
+        ("给素材套上a.cube并导出1080p", "1080p"),
+        ("给素材套上a.cube，强度50%，再调到70%", "70%"),
+    ],
+)
+def test_what_a_lut_step_would_leave_out_is_asked_about(said, quoted):
+    _, asked = put_on(said)
+    assert asked.code == "PLAN_BEYOND_TEMPLATE" and quoted in asked.question
+
+
+@pytest.mark.parametrize("strength", ["0%", "150%", "50"])
+def test_a_lut_strength_that_cannot_be_used_is_asked_about(strength):
+    _, asked = put_on(f"给素材套上a.cube，强度{strength}")
+    assert asked.code == "PLAN_VALUE_OUT_OF_RANGE"
+
+
+@pytest.mark.parametrize(
+    ("said", "quoted"),
+    [
+        ("提取0秒到1秒的16k单声道mp3音频", "mp3"),
+        ("提取0秒到1秒的48k立体声左声道音频", "左声道"),
+        ("提取0秒到1秒的人声音轨，48k，立体声", "人声"),
+        ("从音乐视频里提取0秒到1秒的音频，48k，立体声", None),
+        ("在第2秒截一张jpg图", "jpg"),
+        ("在第2秒截一张方形图", "方形"),
+        ("在第2秒截一张黑白图", "黑白"),
+        ("从黑白视频第2秒截图", None),
+        ("在第2秒转场的地方截图，不要字幕", None),
+    ],
+)
+def test_what_a_still_or_a_sound_file_would_leave_out_is_asked_about(said, quoted):
+    film = supplied("film.mp4", "video", "audio")
+    film["probe"]["duration"] = 4.0
+    spec = task_spec.compile_spec(said, brief=material_brief.build([{"name": "film.mp4", "probe": film["probe"]}]))
+    if quoted is None:
+        assert plan_compile.compile_plan(spec, trace_id="t", materials=[film])
+        return
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec, trace_id="t", materials=[film])
+    assert asked.value.code == "PLAN_BEYOND_TEMPLATE" and f"“{quoted}”" in asked.value.question
 
 
 def put_on(said):

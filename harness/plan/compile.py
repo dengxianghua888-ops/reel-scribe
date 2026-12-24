@@ -488,9 +488,11 @@ def _whole_source(spec, job):
 
 
 def _within_a_lut(spec, materials):
-    """Ask when the words hold the colours a LUT changes, or want it on a part of the source."""
+    """The settings the words give a LUT. Ask when they hold the colours it changes, or want it on a part."""
     _whole_source(spec, "套 LUT ")
-    part = beyond.bounds_the_source(spec, [m["name"] for m in materials])
+    names = [m["name"] for m in materials]
+    settings = beyond.lut_settings(spec, names)
+    part = beyond.bounds_the_source(spec, names, settings["spans"])
     if part:
         question = f"套 LUT 是对整条素材做的，还不能只套“{part}”。套整条的话，请去掉这个范围再说一遍。"
         raise CompileError("PLAN_BEYOND_TEMPLATE", question)
@@ -499,12 +501,16 @@ def _within_a_lut(spec, materials):
         names = "和".join(_KINDS[k] for k in frozen or ["color"])
         question = f"套 LUT 会改整条画面的颜色，原话说{names}别动。要套的话，回我“{names}可以动了”。"
         raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    if not 0 < settings.get("strength", 1) <= 1:
+        question = "LUT 的强度要大于 0%、不超过 100%。请换一个强度，把整句再说一遍。"
+        raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+    return settings
 
 
 def _fast_media(b, spec, intent, materials, thresholds):
-    op, params = intent["target"], intent["params"]
+    op, params, settings = intent["target"], intent["params"], {}
     if op == "color-lut-apply":
-        _within_a_lut(spec, materials)
+        settings = _within_a_lut(spec, materials)
         lut = _one_file(
             spec,
             materials,
@@ -512,6 +518,8 @@ def _fast_media(b, spec, intent, materials, thresholds):
             "PLAN_LUT_FILE_REQUIRED",
             "请提供一个 .cube LUT 文件。",
         )
+    if op in JOBS:
+        _ask_what_is_missed(spec, op, materials, read=settings.get("spans", ()))
     streams = READS.get(op, ("video",))
     _check_named_source(spec, materials, streams)
     material = _one_material(spec, materials, streams)
@@ -639,14 +647,17 @@ def _fast_media(b, spec, intent, materials, thresholds):
             assumed = f"{COLOR_SPACES[color['space']]} {COLOR_RANGES[color['range']]}"
             why = f"素材没有标明{'、'.join(missing)}，按 {assumed}处理"
             assumptions.append({"field": "input_color", "value": color, "why": why})
-        assumptions.append({"field": "interpolation", "value": "tetrahedral", "why": "原话没有指定插值方式"})
+        how = settings.get("interpolation", "tetrahedral")
+        if "interpolation" not in settings:
+            assumptions.append({"field": "interpolation", "value": how, "why": "原话没有指定插值方式"})
+        share = {"strength": settings["strength"]} if settings.get("strength", 1) < 1 else {}  # 1 is the LUT as it is
         b.add(
             "grade",
             "color-lut-apply",
             "mechanical",
             role="deliverable",
             intent=intent["id"],
-            params={"source": source, "lut": lut["ref"], "input_color": color, "interpolation": "tetrahedral"},
+            params={"source": source, "lut": lut["ref"], "input_color": color, "interpolation": how, **share},
             outputs={"output": _out("artifact:graded.mp4", "media-ref")},
         )
         b.gate(
@@ -2035,7 +2046,10 @@ def _captions(b, spec, intent, materials, store, thresholds):
 
 
 NEW_WORK = {"speech-cleanup": _speech_cleanup, "highlights": _highlights, "captions": _captions}
-JOBS = {"speech-cleanup": "口播精剪", "highlights": "剪高光", "captions": "加字幕"}
+JOBS = {
+    **{"speech-cleanup": "口播精剪", "highlights": "剪高光", "captions": "加字幕"},
+    **{"color-lut-apply": "套 LUT ", "audio-extract": "提取音频", "frame-extract": "截图"},
+}
 
 
 # Said of a cleanup: "画面不要剪", "只剪声音"; "只去掉人声里的停顿" says where the pauses are
@@ -2078,17 +2092,25 @@ def _within_new_work(spec, template):
     return [{"field": "frozen", "value": _KINDS[k], "why": why} for k, why in notes]
 
 
+def _ask_what_is_missed(spec, job, materials, **read):
+    """Ask about what the words want and ``job`` does not do; return the clauses that told it nothing."""
+    missed, silent = beyond.passed_over(spec, job, names=[m["name"] for m in materials], **read)
+    if missed:
+        said = "”“".join(missed)
+        question = f"这句话里的“{said}”，{JOBS[job]}时还做不到，或者没有看懂。先不管的话，请去掉后再说一遍。"
+        if job == "color-lut-apply":
+            question += "要调强度的话，请说百分比，例如“以50%强度套上”。"
+        raise CompileError("PLAN_BEYOND_TEMPLATE", question)
+    return silent
+
+
 def _all_of_it(b, spec, template, materials):
     """Ask about what the words want and the template does not do; note the clauses that told it nothing."""
     names = [m["name"] for m in materials]
     params = {n["id"]: n.get("params", {}) for n in b.nodes}
     read = beyond.caption_style(spec, names)["spans"] if template == "captions" else ()
     seconds = params["cut"]["target_seconds"] if template == "highlights" else None
-    missed, silent = beyond.passed_over(spec, template, names=names, seconds=seconds, read=read)
-    if missed:
-        said = "”“".join(missed)
-        question = f"这句话里的“{said}”，{JOBS[template]}时还做不到，或者没有看懂。先不管的话，请去掉后再说一遍。"
-        raise CompileError("PLAN_BEYOND_TEMPLATE", question)
+    silent = _ask_what_is_missed(spec, template, materials, seconds=seconds, read=read)
     return [{"field": "unread", "value": c, "why": "没有对应的做法，按默认处理"} for c in silent]
 
 
