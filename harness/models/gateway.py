@@ -5,7 +5,8 @@ overload and network errors with exponential backoff, and keeps a small health r
 a provider that is down is skipped instead of hammered. Choosing another model is the caller's job:
 the next model may sit in another tier and need other knobs.
 
-Every request sent is counted, a timed-out one too: the provider may have run and billed it.
+Every request sent is counted, a timed-out one too: the provider may have run and billed it. One that
+never left, because its credential is missing, is not.
 """
 
 import random
@@ -135,9 +136,10 @@ class Gateway:
         http = client.build(self.doc, request)
         code = None
         for attempt in range(self.retries + 1):
-            self.ledger.sent(provider, classes)
             try:
-                payload = client.send(http, self.transport, environ=self.environ)
+                payload = client.send(
+                    http, self.transport, environ=self.environ, sending=lambda: self.ledger.sent(provider, classes)
+                )
                 answer = client.parse(http.protocol, payload)
             except Exception as exc:
                 code, again, after = classify(exc)

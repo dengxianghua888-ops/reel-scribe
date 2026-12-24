@@ -264,11 +264,12 @@ def urllib_transport(timeout=120):
     return transport
 
 
-def send(http, transport, *, environ=None, cassette=None, record=False):
+def send(http, transport, *, environ=None, cassette=None, record=False, sending=None):
     """Send through ``transport``; with a cassette, replay first and optionally record misses.
 
     ``transport`` is called as ``transport(http, secret)`` for live transports or ``transport(http)``
-    for a ``FakeModel``. Credentials are looked up by variable name at call time only.
+    for a ``FakeModel``. Credentials are looked up by variable name at call time only. ``sending()`` is
+    called when a request goes out: not for a replay, and not when the credential is missing.
     """
     if cassette is not None:
         try:
@@ -276,11 +277,12 @@ def send(http, transport, *, environ=None, cassette=None, record=False):
         except CassetteMiss:
             if not record:
                 raise
-    if isinstance(transport, FakeModel):
-        payload = transport(http)
-    else:
-        secret = api_keys.require(http.credential_env, environ) if http.credential_env else None
-        payload = transport(http, secret)
+    args = (http,)
+    if not isinstance(transport, FakeModel):
+        args += (api_keys.require(http.credential_env, environ) if http.credential_env else None,)
+    if sending is not None:
+        sending()
+    payload = transport(*args)
     if cassette is not None and record:
         cassette.record(http, payload)
     return payload

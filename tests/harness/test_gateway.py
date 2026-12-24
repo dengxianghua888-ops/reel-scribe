@@ -107,6 +107,23 @@ def test_a_missing_key_is_reported_without_any_request():
     g = gateway.Gateway(transport, doc=DOC, settings=harness_config.load(environ={}), environ={})
     with pytest.raises(gateway.ProviderUnavailable, match="CREDENTIAL_MISSING"):
         ask(g)
+    assert g.ledger.rows() == [], "nothing left the machine, so nothing is counted"
+
+
+def test_a_live_request_is_counted_when_it_goes_out_even_if_no_answer_comes():
+    def transport(http, secret):
+        assert g.ledger.rows()[0]["calls"] == len(calls) + 1
+        calls.append(1)
+        raise TimeoutError
+
+    calls, clock = [], Clock()
+    settings, key = harness_config.load(environ={}), {"DEEPSEEK_API_KEY": "not-a-key"}
+    g = gateway.Gateway(
+        transport, doc=DOC, settings=settings, environ=key, clock=clock, sleep=clock.sleep, jitter=lambda: 0.0
+    )
+    with pytest.raises(gateway.ProviderUnavailable, match="PROVIDER_UNREACHABLE"):
+        ask(g)
+    assert g.ledger.rows()[0]["calls"] == len(calls) == 3
 
 
 def test_errors_never_carry_headers_or_bodies():

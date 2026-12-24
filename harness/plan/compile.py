@@ -1449,12 +1449,43 @@ CAPTION_POLICY = {"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_secon
 TITLE_BAND = 0.22
 
 
-def _output_of(material):
+def _picture_of(material):
+    """``(frame rate, width, height)`` of the picture as it is shown."""
     video = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
-    rate = Fraction(video.get("avg_frame_rate") or video["r_frame_rate"])
-    fps = str(rate.numerator) if rate.denominator == 1 else f"{rate.numerator}/{rate.denominator}"
+    for value in (video.get("avg_frame_rate"), video.get("r_frame_rate")):
+        rate = Fraction(value) if value and not value.endswith("/0") else Fraction(0)
+        if rate:
+            break
     width, height = material_brief.display_size(video)
-    return {"fps": fps, "width": width, "height": height, "fit": "contain"}
+    if rate < 1 or min(width, height) < 2:
+        raise CompileError(
+            "PLAN_MATERIAL_UNREADABLE",
+            f"{material['name']} 的画面是 {width}×{height}、每秒 {float(rate):g} 帧，剪不了。能换一个文件吗？",
+        )
+    return rate, width, height
+
+
+def _output_of(material):
+    """The canvas of a new Work: the material's own, or the nearest one that can be rendered."""
+    rate, w, h = _picture_of(material)
+    rate /= math.ceil(rate / 120)
+    shrink = min(Fraction(1), Fraction(8192, max(w, h)))
+    width, height = (max(2, math.floor(side * shrink / 2) * 2) for side in (w, h))
+    fps = str(rate.numerator) if rate.denominator == 1 else f"{rate.numerator}/{rate.denominator}"
+    # cropping the odd line shows nothing; a bar one line wide does
+    return {"fps": fps, "width": width, "height": height, "fit": "contain" if width * h == height * w else "cover"}
+
+
+def _output_notes(material, output):
+    """What of the material's picture the output does not keep."""
+    (rate, w, h), notes = _picture_of(material), []
+    if (w, h) != (output["width"], output["height"]):
+        why = f"素材是 {w}×{h}；成片的宽高要是偶数，最大 8192"
+        notes.append({"field": "output_size", "value": f"{output['width']}x{output['height']}", "why": why})
+    if rate != Fraction(output["fps"]):
+        why = f"素材每秒 {float(rate):g} 帧；成片每秒最多 120 帧"
+        notes.append({"field": "output_fps", "value": output["fps"], "why": why})
+    return notes
 
 
 def _source_id(material):
@@ -1685,7 +1716,7 @@ def _speech_cleanup(b, spec, intent, materials, store, thresholds):
             "expected_text": _in("phrases.expected_text", "text"),
         },
     )
-    return [
+    return _output_notes(video, output) + [
         {"field": "phrases", "value": SPEECH_POLICY["phrase_gap"], "why": "停顿不短于这个秒数就当作两句之间"},
         {"field": "fillers", "value": SPEECH_POLICY["fillers"], "why": "按常见语气词表标出只有语气词的句子"},
         {
@@ -1705,10 +1736,10 @@ def _assembled():
     }
 
 
-def _scan_rows(material, fps):
+def _scan_rows(material, rate):
     """The row limit for scanning a whole recording: its frames or sound windows, whichever are more, and a tenth."""
     duration, audio = float(material["probe"]["duration"]), HIGHLIGHT_SCAN["audio"]
-    per_second = max(Fraction(fps), Fraction(audio["sample_rate"], audio["window_samples"]))
+    per_second = max(rate, Fraction(audio["sample_rate"], audio["window_samples"]))
     usual, most = SCAN_ROWS
     if duration * per_second > most:
         whole, piece = f"{duration / 3600:.1f}", math.floor(most / per_second / 360) / 10
@@ -1737,7 +1768,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
     if wish["unclear"]:
         asked = f"“{wish['unclear']}”没有看明白：欢呼和闪光的地方，哪些要放进高光，哪些不要？"
         raise CompileError("PLAN_MOMENTS_UNCLEAR", asked)
-    rows = _scan_rows(video, output["fps"])
+    rows = _scan_rows(video, _picture_of(video)[0])
     b.add(
         "snapshot",
         "source-snapshot",
@@ -1821,7 +1852,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
         ],
         {"segments": _in("cut.segments", "json"), "peaks": _in("cut.peaks", "json")},
     )
-    return [
+    return _output_notes(video, output) + [
         {
             "field": "moments",
             "value": {"white_luma": HIGHLIGHT_POLICY["flash_luma"], "loud_dbfs": HIGHLIGHT_POLICY["loud_dbfs"]},
@@ -1938,7 +1969,7 @@ def _captions(b, spec, intent, materials, store, thresholds):
         [{"kind": "caption-layout", "protected_regions": protected}, {"kind": "picture-defects"}],
         {},
     )
-    return assumptions
+    return _output_notes(video, output) + assumptions
 
 
 NEW_WORK = {"speech-cleanup": _speech_cleanup, "highlights": _highlights, "captions": _captions}

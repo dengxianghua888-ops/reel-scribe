@@ -206,14 +206,17 @@ def parse_durations(text):
     return sorted(found, key=lambda row: row[1][0])
 
 
-_CLOCK = re.compile(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d{1,3}(?!\d))?(?![\d:])")
+_CLOCK = re.compile(  # with its whole fraction, or not at all; subtitle files write 00:00:01,500
+    r"(?<![\d:])(?<!\d\.)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d+|(?<=:\d\d:\d\d),\d{3}(?!\d))?(?![\d:]|\.\d)"
+)
+_CLOCK_LIKE = re.compile(r"(?<![\d:])(?<!\d\.)(?:\d+:\d+(?:\.\d+)?(?::\d+(?:\.\d+)?)+|\d{3,}:[0-5]\d(?!\d))")
 
 
 def _clock_times(text):
     found = []
     for m in _CLOCK.finditer(text):
         a, b, c = m.group(1), m.group(2), m.group(3)
-        rest = float(m.group(4) or 0)
+        rest = float((m.group(4) or "0").replace(",", "."))
         if c is not None:
             found.append((round(int(a) * 3600 + int(b) * 60 + int(c) + rest, 3), m.span()))
         elif _clock_or_ratio(text, m) == "time":
@@ -225,7 +228,10 @@ def unread_times(text):
     """Spans that name a time ``parse_durations`` does not give: whoever takes its list as all there is must ask."""
     left = [m.span() for m in re.finditer(CN_NUM + r"\s*(?:小时|钟头|分钟|秒)", text)]  # 二三十秒 stays in words
     left += [span for _, span in _clock_times(text) if _negative(text, span[0])]
-    left += [m.span() for m in _CLOCK.finditer(text) if not m.group(3) and _clock_or_ratio(text, m) == "open"]
+    clocks = list(_CLOCK.finditer(text))
+    left += [m.span() for m in clocks if not m.group(3) and _clock_or_ratio(text, m) == "open"]
+    read = {m.start() for m in clocks}  # 00:01:02:10 counts frames, and 120:30 or 0:01.5:30 is no clock
+    left += [m.span() for m in _CLOCK_LIKE.finditer(text) if m.start() not in read]
     return left + [span for _, span, kind in _spoken_times(text) if kind != "time"]
 
 

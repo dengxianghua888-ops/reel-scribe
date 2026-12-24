@@ -468,6 +468,62 @@ def test_cuts_of_a_source_that_ends_inside_a_frame_are_accepted_by_the_runtime(t
         assert abs(timeline_render.normalize_plan(plan, tools)["duration"] - target) <= 0.05
 
 
+# ---------------------------------------------------------------- pictures that cannot be rendered as they are
+
+
+@pytest.mark.parametrize(
+    ("size", "rate", "output"),
+    [
+        ((1920, 1080), "30000/1001", ("30000/1001", 1920, 1080, "contain")),
+        ((853, 480), "25/1", ("25", 852, 480, "cover")),
+        ((480, 853), "25/1", ("25", 480, 852, "cover")),
+        ((10000, 5000), "25/1", ("25", 8192, 4096, "contain")),
+        ((1920, 1080), "240/1", ("120", 1920, 1080, "contain")),
+        ((1920, 1080), "240000/1001", ("120000/1001", 1920, 1080, "contain")),
+    ],
+)
+def test_a_new_work_gets_a_canvas_that_can_be_rendered(size, rate, output):
+    film = supplied("film.mp4", "video")
+    film["probe"]["streams"][0] |= {"width": size[0], "height": size[1], "avg_frame_rate": rate}
+    made = plan_compile._output_of(film)
+    assert tuple(made.values()) == output
+    changed = {n["field"] for n in plan_compile._output_notes(film, made)}
+    assert changed == {
+        f for f, kept in (("output_size", size == output[1:3]), ("output_fps", "240" not in rate)) if not kept
+    }
+
+
+@pytest.mark.parametrize(("size", "rate"), [((640, 360), "0/0"), ((640, 360), "1/2"), ((640, 1), "25/1")])
+def test_a_picture_no_canvas_fits_is_asked_about(size, rate):
+    film = supplied("film.mp4", "video")
+    film["probe"]["streams"][0] |= {"width": size[0], "height": size[1], "avg_frame_rate": rate, "r_frame_rate": rate}
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile._output_of(film)
+    assert info.value.code == "PLAN_MATERIAL_UNREADABLE" and "film.mp4" in info.value.question
+
+
+@needs_media
+@pytest.mark.parametrize(("size", "rate", "output"), [("171x97", "240", "170x96"), ("97x171", "25", "96x170")])
+def test_highlights_of_an_odd_picture_are_rendered(tmp_path, size, rate, output):
+    tools, path = runtime_bridge.tools(), tmp_path / "match.mkv"
+    lights = "if(between(T,1,1.2)+between(T,3,3.2),250,60+3*mod(X+N,8))"
+    cheers = "if(between(t,1,1.4)+between(t,3,3.4),0.5,0.01)*sin(2*PI*440*t)"
+    picture = f"color=gray:size={size}:rate={rate}:duration=5,format=yuv444p,geq=lum='{lights}':cb=128:cr=128"
+    sound = f"aevalsrc='{cheers}':s=48000:d=5"
+    tools.ff(["-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", sound, "-c:v", "ffv1", "-c:a", "pcm_s16le", str(path)])
+    brief, materials = material_files.from_files([path], tmp_path / "brief")
+    spec = task_spec.compile_spec("把比赛录像剪成2秒高光集锦", brief=brief)
+    plan = plan_compile.compile_plan(spec, trace_id="t", materials=materials, store=tmp_path / "work.sqlite")
+    assert bridge.plan_check.check(plan) == []
+    note = next(a for a in plan["assumptions"] if a["field"] == "output_size")
+    assert note["value"] == output and size.replace("x", "×") in note["why"]
+    done = bridge.executor.execute(plan, tmp_path / "run", tools, judge=candidates.program_answer)
+    assert done["status"] == "SUCCEEDED", [n.get("error") for n in done["nodes"]]
+    (film,) = (tmp_path / "run" / "nodes" / "render_head").rglob("preview.mp4")
+    video = next(s for s in tools.probe(str(film))["streams"] if s["codec_type"] == "video")
+    assert f"{video['width']}x{video['height']}" == output
+
+
 # ---------------------------------------------------------------- sound files
 
 

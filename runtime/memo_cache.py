@@ -146,27 +146,36 @@ def _artifacts(folder):
     return rows
 
 
-def _holds(path, marker, chunk=1 << 20):
-    """Whether a file holds these bytes, read a piece at a time: an artifact can be hours of sound or picture."""
+def _holds(path, markers, chunk=1 << 20):
+    """Whether a file holds any of these bytes, read a piece at a time: it can be hours of sound or picture."""
+    keep = max(map(len, markers)) - 1
     with open(path, 'rb') as f:
         tail = b''
         while piece := f.read(chunk):
-            if marker in tail + piece:
+            piece = tail + piece
+            if any(marker in piece for marker in markers):
                 return True
-            tail = (tail + piece)[-(len(marker) - 1) :] if len(marker) > 1 else b''
+            tail = piece[-keep:] if keep else b''
     return False
 
 
-def unsuitable(node_dir, result):
-    """Why a finished node cannot be an entry, or None."""
+def unsuitable(node_dir, result, run_dir):
+    """Why a finished node cannot be an entry, or None.
+
+    A file is copied byte for byte, so one that names a path of its run (its own folder, or what another node
+    made there) would lead the next run back into this one. Only the paths of the receipt's result are moved.
+    """
     folder = Path(node_dir)
     nested = [p for p in folder.rglob('receipt.json') if p.parent != folder]
     if nested:
         return 'NESTED_RECEIPTS'
-    marker = str(folder).encode('utf-8')
+    run = str(run_dir)
+    markers = {run.encode('utf-8'), json.dumps(run)[1:-1].encode('ascii')}  # as text, and as escaped in JSON
     for p in folder.rglob('*'):
-        if p.is_file() and p.name not in ('receipt.json', 'request.json') and _holds(p, marker):
-            return 'ARTIFACT_NAMES_ITS_FOLDER: ' + str(p.relative_to(folder))
+        if p.is_file() and p.name not in ('receipt.json', 'request.json') and _holds(p, markers):
+            return 'ARTIFACT_NAMES_ITS_RUN: ' + str(p.relative_to(folder))
+    if run in json.dumps(relocate(result, run, '@run'), ensure_ascii=False):
+        return 'RESULT_NAMES_ITS_RUN'
     for ref in file_refs(result):
         if Path(ref['path']).is_relative_to(folder) and not Path(ref['path']).is_file():
             return 'RESULT_NAMES_MISSING_FILE'

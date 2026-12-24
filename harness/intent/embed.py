@@ -96,8 +96,12 @@ class EndpointEmbedder:
         body = {"model": self.model, "input": texts}
         headers = {"content-type": "application/json", **self.provider.get("extra_headers", {})}
         http = client.HttpRequest(self.url, headers, body, "openai-chat", self.provider.get("credential_env"), [])
-        self.ledger.sent(self.provider, ("utterance",))
-        payload = client.send(http, self.transport, environ=self.environ)
+        payload = client.send(
+            http,
+            self.transport,
+            environ=self.environ,
+            sending=lambda: self.ledger.sent(self.provider, ("utterance",)),
+        )
         rows = sorted(payload["data"], key=lambda r: r["index"])
         if [r["index"] for r in rows] != list(range(len(texts))):
             raise EmbedError("EMBEDDING_SHAPE_INVALID")

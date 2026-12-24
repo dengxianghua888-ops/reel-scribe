@@ -875,7 +875,7 @@ def _choice(n, label, answer):
 
 
 def _windows(length, info, change, limit=5):
-    """Equal-length stretches of a material that nothing else in the Work uses, earliest first."""
+    """Equal-length stretches of a material, earliest first; those another segment uses last, if at all."""
     total = info["duration_seconds"]
     if change["span"]:
         a, b = (Fraction(str(x)) for x in change["span"])
@@ -899,7 +899,9 @@ def _windows(length, info, change, limit=5):
             starts = [s for s in starts if s >= total / 2] or starts[-1:]
         spans = [(s, s + length) for s in starts]
     spans = [(_plain(a), _plain(b)) for a, b in spans]
-    return [[a, b] for a, b in spans if not any(a < y and x < b for x, y in info["used"])][:limit]
+    free = [[a, b] for a, b in spans if not any(a < y and x < b for x, y in info["used"])]
+    again = [[a, b] for a, b in spans if [a, b] not in free] if info.get("reuse_allowed") else []
+    return (free + again)[:limit]
 
 
 def _plain(value):

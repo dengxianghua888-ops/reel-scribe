@@ -52,6 +52,11 @@ def test_normalize_units_numerals_and_english():
         ("裁成9:16，16:9的也要一版", []),
         ("竖版9:16，画面截到人物", []),
         ("要竖版，1:20截图", [80]),
+        ("在0:01.5000截图", [1.5]),  # a fraction is read whole, however long
+        ("在1:02:03.123456截图", [3723.123]),
+        ("从0:01.2500到0:03.7500提取音频", [1.25, 3.75]),
+        ("在00:00:01,500截图", [1.5]),  # as subtitle files write it
+        ("在0:00:01,0:00:05截图", [1, 5]),
     ],
 )
 def test_a_time_is_read_whole(words, seconds):
@@ -72,6 +77,10 @@ def test_a_time_is_read_whole(words, seconds):
         "从-5秒到10秒提取音频",
         "抽一张9:16的截图",
         "9:16截图",
+        "在00:01:02:10截图",  # counts frames
+        "在0:05和00:01:02:10截图",
+        "在0:01.5:30截图",
+        "从120:30截图",
     ],
 )
 def test_a_time_that_is_not_read_is_said_to_be_there(words):
