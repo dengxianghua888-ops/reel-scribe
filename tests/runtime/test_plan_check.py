@@ -318,17 +318,30 @@ def test_every_operation_that_writes_a_store_or_costs_money_is_known_to_the_chec
     stores = {o.name for o in operations.OPERATIONS if 'writes-store' in o.effects}
     assert stores - ledgers == set(plan_check.WORK_WRITES) | plan_check.NEW_WORKS
 
+
 @pytest.mark.parametrize('mode', ['ANALYZE', 'PLAN', 'PRODUCE'])
 @pytest.mark.parametrize(
     'op,action',
     [
         ('generation-task', action)
         for action in (
-            'budget-create', 'task-create', 'task-read', 'task-events', 'billing-events', 'billing-record',
-            'output-attempts', 'output-attempt-begin', 'output-attempt-fail', 'poll', 'cancel',
-            'result-record', 'review-record', 'adoption-gate',
+            'budget-create',
+            'task-create',
+            'task-read',
+            'task-events',
+            'billing-events',
+            'billing-record',
+            'output-attempts',
+            'output-attempt-begin',
+            'output-attempt-fail',
+            'poll',
+            'cancel',
+            'result-record',
+            'review-record',
+            'adoption-gate',
         )
-    ] + [
+    ]
+    + [
         (op, action)
         for op in ('model-text', 'model-text-deepseek')
         for action in ('budget-create', 'prepare', 'read', 'result', 'settle-cost')
