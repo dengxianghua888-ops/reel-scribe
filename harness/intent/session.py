@@ -752,7 +752,8 @@ class Session:
         """
         request, kinds = prev["spec"], rules.default_rules()["freeze"]["objects"]
         but = {k for k in request["frozen_all_except"] if not k.startswith("range:")}
-        fixed = {k for k in kinds if not k.startswith("range:") and (k in request["frozen"] or (but and k not in but))}
+        held = {*request["frozen"], *request["protected"]}
+        fixed = {k for k in kinds if not k.startswith("range:") and (k in held or (but and k not in but))}
         rows = [i["params"].get("segment") or {} for i in request["intents"]]
         names = [f"第{r['index']}段" if r["index"] > 0 else "最后1段" for r in rows if "index" in r]
         names = list(dict.fromkeys(names + candidates.named_words(request["query"])))

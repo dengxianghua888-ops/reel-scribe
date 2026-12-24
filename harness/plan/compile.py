@@ -365,6 +365,12 @@ def _fixed_earlier(spec, *keys):
     return [_KINDS[keys[-1]]] if unnamed else found
 
 
+def _may_change(spec, *keys):
+    """The end of a question about what this turn's own words hold: the answer that frees it."""
+    held = [_KINDS[k] for k in keys if k in (*spec["frozen"], *spec["protected"])] or [_KINDS[keys[-1]]]
+    return f"可以的话，回我“{'和'.join(held)}可以动了”。"
+
+
 def _contradiction(question, names):
     """``names``: what earlier turns fixed. The question then says which words free it."""
     if names:
@@ -933,17 +939,50 @@ def _captions_over(document, clip_id):
     }
 
 
-_SOUND_IS = (  # the sound itself is what gets a speed: "人声改成", "声音的速度再"
-    r"(?:人声|原声|对白|旁白|解说|口播|声音|音频|(?i:\b(?:voice|sound|audio)))"
-    r"(?:的?(?:速度|语速|倍速))?(?:也|都|再|稍微|稍|单独|给我|要|能|可以|\s)*"
-)
+_SOUND = r"(?:人声|原声|对白|旁白|解说|口播|声音|音频|(?i:\b(?:voice|sound|audio)))"
+_PICTURE = r"(?:画面|影像|图像)"
+_ITS_SPEED = r"(?:的?(?:播放)?(?:速度|语速|倍速))?(?:也|都|再|稍微|稍|单独|给我|要|能|可以|\s)*"
 _FASTER = r"(?:加速|减速|加快|放慢|提速|变速|快进|调快|调慢|变快|变慢)"
-_SOUND_RETIMED = re.compile(  # not "人声太慢了，改成1.5倍速": how fast somebody talks is about the whole segment
-    _SOUND_IS + rf"(?:改|调|设|变|{_FASTER}|(?i:to|at|play))?(?:成|为|到|至)?\s*\d+(?:\.\d+)?\s*(?:倍|[x×])"
-    rf"|{_SOUND_IS}(?:{_FASTER}|[快慢](?:一|1)?[点些])(?!了)"
-    r"|(?i:\b(?:speed|slow)\b[^,;.!?]{0,16}\b(?:voice|sound|audio)\b)"
+_GETS_A_SPEED = (  # "人声改成1.5倍", "声音的速度再快点"; not "人声太慢了，改成1.5倍速": that is about the whole segment
+    rf"{_ITS_SPEED}(?:(?:改|调|设|变|用|以|按|{_FASTER}|(?i:to|at|play))?(?:成|为|到|至)?\s*\d+(?:\.\d+)?\s*(?:倍|[x×])"
+    rf"|(?:{_FASTER}|[快慢](?:一|1)?[点些])(?!了))"
 )
-_WITH_PICTURE = re.compile(r"(?:画面|视频|镜头|整段)[^,;.!?]{0,6}" + _SOUND_IS + r"|[连同]画面|画面(?:也|一起|同步)")
+_SOUND_RETIMED = re.compile(
+    rf"{_SOUND}{_GETS_A_SPEED}|(?i:\b(?:speed|slow)\b[^,;.!?]{{0,16}}\b(?:voice|sound|audio)\b)"
+)
+_WITH_PICTURE = re.compile(
+    rf"(?:画面|视频|镜头|整段)[^,;.!?]{{0,6}}{_SOUND}{_ITS_SPEED}|[连同]画面|画面(?:也|一起|同步)"
+)
+# Not "一只猫的画面", "灯光画面".
+_ONLY = (
+    r"(?:(?<![一二两三四五六七八九十几每这那半不\d])[只仅]|(?<![灯阳日月逆背侧闪曝])光(?=[把将让给改调动变第画])|单独)"
+)
+_PICTURE_RETIMED_ALONE = re.compile(
+    rf"{_ONLY}[^,;.!?换留删剪裁]{{0,20}}?(?:{_PICTURE}{_GETS_A_SPEED}|{_FASTER}[^,;.!?]{{0,10}}?{_PICTURE})"
+    rf"|{_PICTURE}\s*(?:单独|自己){_GETS_A_SPEED}"
+)
+_PICTURE_ONLY = re.compile(  # said beside the speed: "第一段改成1.5倍速，只变画面"
+    rf"(?:^|[,;.!?])\s*(?:但|就)?{_ONLY}(?:[是要让]|[改变动调]的?)?{_PICTURE}(?:[改变动]|就?[行好])?\s*(?:$|[,;.!?])"
+    r"|(?i:\b(?:only|just)\s+(?:the\s+)?(?:picture|visuals?|image)\b|\b(?:picture|visuals?|image)\s+only\b)"
+)
+_SOUND_NOT_RETIMED = re.compile(  # "声音保持原速", "人声别变速"; "声音不变" is frozen by the intent rules
+    rf"{_SOUND}(?:的?(?:速度|语速))?(?:还是|还|仍然?|依然|就|要)?(?:保持|维持|用|按)?"
+    r"(?:原速|原来的?(?:速度|语速|倍速)|正常(?:速度|语速|倍速))"
+    rf"|{_SOUND}的?(?:速度|语速)不变|{_SOUND}(?!不变)[不别][要用能]?(?:跟着|变速|加速|减速|加快|放慢)|[不别][要能]?影响{_SOUND}"
+)
+_PICTURE_SWAPPED_ALONE = re.compile(
+    rf"{_ONLY}[^,;.!?留删剪裁]{{0,20}}?(?:{_PICTURE}(?:给我|\s)*(?:替换|换|[往向][前后]|提前|推后|推迟|延后)|(?:替换|换)(?!成)[^,;.!?]{{0,14}}?{_PICTURE})"
+    r"|(?i:\b(?:replace|swap)\s+(?:only|just)\s+(?:the\s+)?(?:picture|visuals?|image)\b)"
+)
+_SOUND_NOT_SWAPPED = re.compile(  # "声音还用原来的", "换画面不换声音"
+    rf"{_SOUND}(?:还是|还|仍然?|依然|就|继续)?(?:保持|保留|维持|用|是)?(?:原来的|原样|原声)"
+    rf"|{_SOUND}[不别][要用能]?换|[不别][要用能]?换{_SOUND}"
+)
+_ANY_SPEED = re.compile(rf"\d\s*(?:倍|[x×])|{_FASTER}|(?i:\b(?:speed|slow|faster|slower)\b)")
+_WITH_SOUND = re.compile(
+    rf"{_SOUND}(?:也|都|跟着|跟随|随着|一起|同步|一并)(?!不|别|保持)|(?<!不)[连带含][同着上]?{_SOUND}"
+    rf"|{_SOUND}[^,;.!?]{{0,3}}{_PICTURE}|{_PICTURE}\s*(?:和|跟|与|及|、|以及|加)\s*{_SOUND}"
+)
 
 
 def _sound_alone_retimed(words, frozen, place):
@@ -954,6 +993,52 @@ def _sound_alone_retimed(words, frozen, place):
             f"{place}的声音不能单独变速，画面会跟着一起变。要整段一起变速的话，请连位置和倍速一起说，"
             "比如“第2段整段改成1.5倍速”。",
         )
+
+
+def _sound_held(spec):
+    return bool({"voice", "sound"} & {*spec["frozen"], *spec["protected"]})
+
+
+def _sound_freed(spec):
+    """Whether these words held the sound and the user has since said that it may change ("声音可以动了")."""
+    return not _sound_held(spec) and _sound_held(rules.extract_freeze(rules.default_rules(), spec["normalized"]))
+
+
+def _picture_alone_retimed(spec, words, place):
+    """Ask when the words want only the picture of a segment that is heard faster or slower."""
+    beside = _PICTURE_ONLY.search(words) or _SOUND_NOT_RETIMED.search(words)
+    alone = _PICTURE_RETIMED_ALONE.search(words) or (beside and _ANY_SPEED.search(words))
+    if not alone or _WITH_SOUND.search(words) or _sound_freed(spec):
+        return
+    why = f"{place}的画面不能单独变速，自带的声音会跟着一起变。"
+    if {"voice", "sound"} & set(spec["frozen"]):
+        raise _contradiction(why + _may_change(spec, "voice", "sound"), _fixed_earlier(spec, "voice", "sound"))
+    raise CompileError(
+        "PLAN_PICTURE_SPEED_NOT_SEPARATE",
+        f"{why}要整段一起变速的话，请连位置和倍速一起说，比如“第2段整段改成1.5倍速”。",
+    )
+
+
+def _picture_alone_swapped(spec, words):
+    """Ask when the words want other footage under the sound a segment has: a clip has one source and place for both."""
+    beside = _PICTURE_ONLY.search(words) or _SOUND_NOT_SWAPPED.search(words)
+    alone = _PICTURE_SWAPPED_ALONE.search(words) or (beside and candidates.replaces_picture(words))
+    if alone and not _WITH_SOUND.search(words) and not _sound_held(spec) and not _sound_freed(spec):
+        raise CompileError(
+            "PLAN_PICTURE_SOURCE_NOT_SEPARATE",
+            "画面和自带的声音在同一个片段里，换素材或挪位置时会一起变，现在还不能只动画面、留下原声。"
+            "要整段一起改的话，请连位置和改法一起说，比如“第2段整段换成 b.mp4”。",
+        )
+
+
+def _only_picture_named(words):
+    """Whether the words say "画面" and nothing of the sound that comes with it: the plan then says so."""
+    return bool(re.search(_PICTURE, words)) and not _WITH_SOUND.search(words)
+
+
+def _is_heard(clip):
+    """Whether a clip's own sound may be heard: a render leaves out a muted one and one at -120 dB."""
+    return not clip.get("mute") and float(clip.get("gain_db", 0)) > -120
 
 
 def _patched_track(spec, document, position, clip, params):
@@ -995,11 +1080,16 @@ def _patched_track(spec, document, position, clip, params):
         question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(others)}。要改原声还是音轨？"
         raise CompileError("PLAN_VOICE_AMBIGUOUS", question)
     kept = _kept_in_clips(spec, document)
-    if "sound" in kept and not (clip.get("mute") and "speed" in params):  # a muted clip has no sound to retime
+    if "sound" in kept and "speed" in params and _is_heard(clip):
+        question = f"原话说声音不动，可变速会连第 {position} 段自带的声音一起变。" + _may_change(spec, "voice", "sound")
+        raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
+    if "speed" in params and _is_heard(clip):
+        _picture_alone_retimed(spec, spec["normalized"], f"第 {position} 段")
+    if "sound" in kept and "speed" not in params:
         question = f"原话说声音不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
         raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
     if "picture" in kept and "speed" in params:
-        question = f"原话说画面不动，可变速会改动第 {position} 段画面。还要变速吗？"
+        question = f"原话说画面不动，可变速会改动第 {position} 段画面。" + _may_change(spec, "video")
         raise _contradiction(question, _fixed_earlier(spec, "video"))
     return None
 
@@ -1123,7 +1213,11 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     changed = ["patch"] if track is None else []
     _work_tail(b, store, spec, writes, frozen, thresholds, changed, intent["id"], audio_backend=after)
     if "gain_db" not in change:
-        return [timing] if timing else []
+        words, notes = spec["normalized"], [timing] if timing else []
+        if _is_heard(clip) and _only_picture_named(words):
+            why = "一个片段只有一个速度：画面变速时，这一段自带的声音也一起变"
+            notes.append({"field": "sound_speed", "value": change["speed"], "why": why})
+        return notes
     relative, level = "“降/提高 N dB”按当前增益的相对变化计算", "原话给的是目标值，直接设成这个增益"
     if applied:
         relative += f"；共 {float(params['gain_db']):+g} dB，其中 {float(applied):+g} dB 前面已经写入"
@@ -1136,14 +1230,20 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
 _TEXT_UNQUOTED = re.compile(rf"(?:{candidates.TEXT_VERB.pattern})(?!\s*:?\s*[\"「『']).*")
 
 
-def _within_a_revision(spec, materials):
-    """Ask when the words want what no edit of a segment gives, before anything is judged or written."""
+def _within_a_revision(spec, materials, heard=True):
+    """Ask when the words want what no edit of a segment gives, before anything is judged or written.
+
+    ``heard``: whether any clip of the Work has a sound of its own to hear.
+    """
     words = spec["normalized"]
     for m in materials:  # "换成淡入淡出.mp4" names a file
         words = re.sub(re.escape(nz.normalize(Path(m["name"]).stem)), " ", words, flags=re.I)
     if candidates.CAPTION.search(words):
         words = _TEXT_UNQUOTED.sub("", words)  # what a caption is to say asks for nothing; quoted, it is blank here
     _sound_alone_retimed(words, spec["frozen"], "这一段")
+    if heard:
+        _picture_alone_retimed(spec, words, "这一段")
+        _picture_alone_swapped(spec, words)
     found = rules.effect_asked(words)
     if found:
         raise CompileError(
@@ -1154,8 +1254,9 @@ def _within_a_revision(spec, materials):
 
 
 def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):
-    _within_a_revision(spec, materials)
     document, store = work["state"]["document"], work["store"]
+    heard = any(_is_heard(c) for c in document["plan"]["clips"])
+    _within_a_revision(spec, materials, heard)
     media = {}
     for m in _media(materials):
         if media.setdefault(m["name"], m["ref"])["sha256"] != m["ref"]["sha256"]:
@@ -1165,7 +1266,8 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
         question = (
             "原话说画面不动，又要换画面。到底要改什么？"
             if "picture" in kept
-            else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。声音也一起换吗？"
+            else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。"
+            + _may_change(spec, "voice", "sound")
         )
         names = _fixed_earlier(spec, "video") if "picture" in kept else []
         names += _fixed_earlier(spec, "voice", "sound") if {"sound", "recording"} & set(kept) else []
@@ -1236,7 +1338,11 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
         content=content,
         candidate=candidate,
     )
-    return [{"field": "freeze", "value": "others", "why": "局部修订默认只改点名的目标，其他片段的位置和时长保持不变"}]
+    notes = [{"field": "freeze", "value": "others", "why": "局部修订默认只改点名的目标，其他片段的位置和时长保持不变"}]
+    if heard and candidates.replaces_picture(spec["query"]) and _only_picture_named(spec["normalized"]):
+        why = "一个片段的画面和声音来自同一个素材：换素材时，这一段自带的声音也一起换"
+        notes.append({"field": "sound_source", "value": "new material", "why": why})
+    return notes
 
 
 # ---------------------------------------------------------------- new Works from material (batch 6)

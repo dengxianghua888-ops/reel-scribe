@@ -213,6 +213,11 @@ def test_music_named_in_a_segment_is_changed_on_its_own_track():
         ("第二段人声加速到1.5倍", {"narration": ("b", 0, 2)}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
         ("第一段人声加快一点", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
         ("speed up the voice of clip 1 to 1.5x", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("只把第一段画面改成1.5倍速", {}, "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("第一段画面单独1.5倍速", {}, "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("只加速第一段的画面到1.5倍", {}, "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("speed up only the picture of clip 1 to 1.5x", {}, "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("第一段画面改成1.5倍速，声音不变", {}, "PLAN_CONTRADICTS_FREEZE"),
         ("第一段降低3dB并淡入淡出", {}, "PLAN_EFFECT_UNSUPPORTED"),
         ("第一段降低3dB，淡入淡出", {}, "PLAN_EFFECT_UNSUPPORTED"),
         ("第二段人声降低3dB", {"narration": ("b", 0, 2)}, "PLAN_VOICE_AMBIGUOUS"),
@@ -239,12 +244,106 @@ def test_a_sound_that_cannot_be_changed_alone_is_asked_about(said, tracks, code)
 
 @pytest.mark.parametrize(
     "said",
-    ["第一段画面和声音都改成1.5倍速", "第一段整段改成1.5倍速", "第一段人声太慢了改成1.5倍速", "第一段改成1.5倍速"],
+    [
+        "第一段画面和声音都改成1.5倍速",
+        "第一段整段改成1.5倍速",
+        "第一段人声太慢了改成1.5倍速",
+        "第一段改成1.5倍速",
+        "只把第一段改成1.5倍速",
+        "只把第一段声音和画面改成1.5倍速",
+        "第一段那只猫的画面改成1.5倍速",
+        "第一段灯光画面改成1.5倍速",
+        "只把画面太慢的第一段改成1.5倍速",
+    ],
 )
 def test_a_segment_may_get_another_speed_as_a_whole(said):
     plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding())
     patch = next(n for n in plan["nodes"] if n["id"] == "patch")
     assert patch["params"]["changes"] == [{"clip_id": "a", "set": {"speed": "3/2"}}]
+
+
+def test_the_plan_says_that_the_sound_gets_the_speed_of_the_picture():
+    def notes(said, **clip):
+        held = sounding()
+        held["state"]["document"]["plan"]["clips"][0].update(clip)
+        plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=held)
+        return [a["field"] for a in plan["assumptions"]]
+
+    assert "sound_speed" in notes("第一段画面改成1.5倍速")
+    assert "sound_speed" not in notes("第一段画面和声音都改成1.5倍速")
+    for silent in ({"mute": True}, {"gain_db": -120}):  # nothing to hear: the picture alone is what changes
+        assert "sound_speed" not in notes("只把第一段画面改成1.5倍速", **silent)
+
+
+@pytest.mark.parametrize(
+    ("said", "asked"),
+    [
+        ("只把说价格那句的画面加快一点", "SPEED"),
+        ("说价格那句改成1.5倍速，只变画面", "SPEED"),
+        ("说价格那句的画面改成1.5倍速，声音保持原速", "SPEED"),
+        ("说价格那句的画面改成1.5倍速，别影响声音", "SPEED"),
+        ("只把说价格那句的画面改成1.5倍速，声音跟着变", False),
+        ("说价格那句加速到1.5倍，把灯光画面放在开头", False),
+        ("只把说价格那句的画面换成b.mp4", "SOURCE"),
+        ("只换快进那段的画面", "SOURCE"),
+        ("说价格那句换成b.mp4，只换画面", "SOURCE"),
+        ("说价格那句换成b.mp4，声音还用原来的", "SOURCE"),
+        ("只把说价格那句的画面往后挪1秒", "SOURCE"),
+        ("replace only the picture of the price line with b.mp4", "SOURCE"),
+        ("只把说价格那句换成画面.mp4", False),
+        ("说价格那句的画面换成b.mp4，声音也一起换", False),
+        ("只把说价格那句的字幕改成“只换画面”", False),
+        ("只把说价格那句的画面换成b.mp4，声音不变", False),  # what the words hold is asked about as a contradiction
+    ],
+)
+def test_a_place_found_by_its_words_keeps_picture_and_sound_together_too(said, asked):
+    files = [material(name) for name in ("b.mp4", "画面.mp4") if name in said]
+    asks = plan_compile._within_a_revision
+    asks(spec_for(said), files, heard=False)
+    if not asked:
+        return asks(spec_for(said), files)
+    with pytest.raises(plan_compile.CompileError) as info:
+        asks(spec_for(said), files)
+    assert info.value.code == f"PLAN_PICTURE_{asked}_NOT_SEPARATE" and info.value.question
+
+
+def test_new_footage_brings_its_own_sound_and_the_plan_says_so():
+    def compiled(said):
+        spec = {**spec_for(said), "scenario": "raven-local-revision"}
+        spec["intents"] = [{**spec["intents"][0], "target": "raven-local-revision", "candidates": []}]
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding(), materials=[material("b.mp4")])
+        return [a["field"] for a in plan["assumptions"]]
+
+    assert "sound_source" in compiled("第一段画面换成b.mp4")
+    assert "sound_source" not in compiled("第一段画面换成b.mp4，声音也换")
+    with pytest.raises(plan_compile.CompileError) as info:
+        compiled("只把第一段画面换成b.mp4，声音不变")
+    assert info.value.code == "PLAN_CONTRADICTS_FREEZE" and "声音可以动了" in info.value.question
+
+
+@pytest.mark.parametrize(
+    ("said", "answer"),
+    [
+        ("只把第一段画面改成1.5倍速，声音不变", "声音可以动了"),
+        ("第一段改成1.5倍速，原声不变", "人声可以动了"),
+        ("第一段改成1.5倍速，画面别动", "画面可以动了"),
+        ("第一段改成1.5倍速，除了画面以外都别动", "声音可以动了"),
+        ("第一段换成b.mp4，声音不变", "声音可以动了"),
+        ("第一段换成b.mp4，保留原声", "人声可以动了"),
+    ],
+)
+def test_the_answer_a_question_suggests_settles_it(said, answer):
+    def compiled(spec):
+        if "换成" in said:
+            spec = {**spec, "scenario": "raven-local-revision"}
+            spec["intents"] = [{**spec["intents"][0], "target": "raven-local-revision", "candidates": []}]
+        return plan_compile.compile_plan(spec, trace_id="t", work=sounding(), materials=[material("b.mp4")])
+
+    talk = session.Session(work_exists=True)
+    with pytest.raises(plan_compile.CompileError) as info:
+        compiled(talk.compile(said))
+    assert info.value.code == "PLAN_CONTRADICTS_FREEZE" and f"回我“{answer}”" in info.value.question
+    assert compiled(talk.compile(answer))["template"].split("/")[0] in ("fast-path", "local-revision")
 
 
 def test_a_caption_may_say_what_would_otherwise_be_a_limit():
