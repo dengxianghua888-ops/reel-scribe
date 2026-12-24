@@ -161,7 +161,7 @@ flowchart LR
 **阶段 0（M1，2026-12-25）**
 
 - [ ] E1 报告：路由层 Hit@1、多技能完整率、弃权 F1 及区间；端到端三组的方向
-- [ ] 现状 pass^3、每任务调用数与 token 有实测；每次失败都已归类
+- [x] 现状 pass^3、每任务调用数与 token 有实测；每次失败都已归类（2026-12-24：10/10，无失败）
 - [ ] 交换文件补齐并冻结为 `/1`，两仓示例通过校验
 - [ ] 采用路径与新增合同测试清单定稿
 - [ ] 即梦适配器能力表填完，未核项写明
@@ -270,7 +270,7 @@ token 按“运行次数 × E0 实测的每次 token”计算，在阶段 0 放�
 | R0.4 | 进行中 | [evals/telemetry.md](../../evals/telemetry.md)、[summarize.py](../../evals/harness/summarize.py) | 2026-11-30：Codex `exec --json` 的用量按其源码核对并接入；汇总脚本给出通过率、pass@k / pass^k、按运行计的违规上界与成本分母；Claude Code 结果对象的用量子字段待首个真实输出核对 |
 | R0.5 | 进行中 | [evals/query-cases.jsonl](../../evals/query-cases.jsonl)、[标注说明](../../evals/routing/ANNOTATION.md) | 开发集 160 条与盲标、κ 工具完成；待两名标注员；测试集 80 条待非作者编写 |
 | R0.6 | 进行中 | [E1 预注册草案](../../evals/prereg/E1.md) | 待标注、模型版本与预算 |
-| R0.7 | 进行中 | [evals/tasks/revision-baseline/](../../evals/tasks/revision-baseline/README.md)、[预注册草案](../../evals/prereg/R0.7.md) | 2026-11-30：10 个任务、每次运行现场生成的三版本作品、程序判定与运行清单已就绪；不调用模型的整条管线测试通过。待宿主环境、模型版本与预算 |
+| R0.7 | 完成（2026-12-24） | [基线报告](../../evals/reports/baseline-revision.md)、[预注册](../../evals/prereg/R0.7.md) | 10 个任务 × 3 次全部通过，锁定对象零违规；Codex 在 Mac 上运行，云端会话独立重判一致。复核与局限见[阶段 0 报告](reports/stage-0.md) §五 |
 | R0.8 | 完成 | `docs/multi-style/schemas/`、`examples/` | 三份交换文件补齐冻结为 `/1`，新增 `preference-event/1`；交接与选片样例取自首次付费试拍 |
 | R0.9 | 完成 | `contracts/generation-task-contract.md`；`tests/runtime/test_generation_moved_work.py` | 作品前进时的采用路径与状态对照；G5–G7 在真实 Work SQLite 上通过 |
 | R0.10 | 进行中 | [即梦能力表](reports/jimeng-capabilities.md) | 按文档与试拍记录整理；`--credit-ceiling` 是否为服务端硬封顶等 4 项待实机核对 |

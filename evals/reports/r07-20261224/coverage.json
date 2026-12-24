@@ -1,0 +1,53 @@
+{
+  "usage": {
+    "input_tokens": 13233900,
+    "output_tokens": 70238,
+    "cached_input_tokens": 12131914,
+    "reasoning_output_tokens": 2450,
+    "tool_calls": 549,
+    "mcp_tool_calls": 150,
+    "mcp_tool_calls_failed": 4
+  },
+  "tokens_including_cache": 13304138,
+  "coverage": {
+    "entry_command_mentions": 30,
+    "router_command_mentions": 30,
+    "registry_command_mentions": 30,
+    "run_operation_used": 30,
+    "run_operation_calls": 150,
+    "matched_receipts": 150,
+    "disk_success": 146,
+    "disk_failed": 4,
+    "disk_absent": 0,
+    "commit_receipt_head_matches": 30,
+    "general_tool_events": 398,
+    "deprecation_warnings": 60
+  },
+  "checked_work_states": 30,
+  "completed_attempts": 30,
+  "planned_attempts": 30,
+  "intermediate": {
+    "events": 33,
+    "by_category": {
+      "sandbox": 18,
+      "devtools": 9,
+      "search": 1,
+      "audio": 4,
+      "missingfile": 1
+    },
+    "cases_with_event": 21,
+    "cases_with_shell_event": 20,
+    "commands": 399,
+    "command_nonzero": 29
+  },
+  "command_output_markers": {
+    "entry": 30,
+    "router": 30,
+    "registry_schema": 30,
+    "registry_work": 30
+  },
+  "after_run": {
+    "temporary_run_operation_approval_removed": true,
+    "dedicated_config_sha256_after_restore": "d85a61d986b80bd98d9c32403248728d7477d70c1140737edde0ef02a53cbd32"
+  }
+}

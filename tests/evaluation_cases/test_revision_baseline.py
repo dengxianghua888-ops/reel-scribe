@@ -202,7 +202,11 @@ def test_the_registered_host_command_lets_run_operation_run(tmp_path):
     base = ROOT / 'evals' / 'prereg'
     manifest = json.loads((base / 'R0.7.manifest.json').read_text(encoding='utf-8'))
     manifest['host']['env'] = {'EVAL_CODEX_BIN': str(cli), 'CODEX_HOME': str(tmp_path / 'codex-home')}
-    manifest['host']['setup'][1] = str(TASKDIR / 'setup_state.py')
+    script = [i for i, part in enumerate(manifest['host']['setup']) if part.endswith('/setup_state.py')]
+    assert len(script) == 1
+    manifest['host']['setup'][script[0]] = str(TASKDIR / 'setup_state.py')
+    (tmp_path / 'font').mkdir()  # the machine that ran the baseline keeps its font beside CODEX_HOME
+    (tmp_path / 'font' / 'NotoSansCJKsc-Regular.otf').symlink_to(setup_state.find_font())
     manifest['repeats'], manifest['tasks'] = 1, [t for t in manifest['tasks'] if t['id'] == 'T01']
     manifest['tasks'][0].update(initial_state=str(TASKDIR / 'state'), tree_sha256=harness.tree_sha256(TASKDIR / 'state'))
     path = tmp_path / 'manifest.json'
