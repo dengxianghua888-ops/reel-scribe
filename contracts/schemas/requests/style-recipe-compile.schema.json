@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:style-recipe-compile",
+  "title": "style-recipe-compile request",
+  "description": "Request for the style-recipe-compile runtime operation, defined by contracts/style-recipe-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "style-recipe-compile"
+    },
+    "base_version": {
+      "type": "string"
+    },
+    "document": {
+      "type": "object"
+    },
+    "expected_document_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "recipe": {
+      "type": "object"
+    },
+    "expected_recipe_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "capabilities": {
+      "type": "array"
+    },
+    "scope": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "operation",
+    "base_version",
+    "document",
+    "expected_document_sha256",
+    "recipe",
+    "expected_recipe_sha256",
+    "capabilities",
+    "scope"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

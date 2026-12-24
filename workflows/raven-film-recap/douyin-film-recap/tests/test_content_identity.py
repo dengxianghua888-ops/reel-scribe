@@ -23,7 +23,8 @@ def test_middle_change_with_restored_mtime_invalidates_complete_identity(tmp_pat
     assert utils.sampled_fingerprint_hint(source) == hint
     assert utils.file_fingerprint(source) != before["sha256"]
     assert utils.content_identity(source) == {
-        "schema": "sha256-full/2", "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "schema": "sha256-full/2",
+        "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
         "bytes": 4 * 1024 * 1024,
     }
 
@@ -77,24 +78,44 @@ def test_hashing_rejects_observed_source_changes(tmp_path, monkeypatch, mutation
 @pytest.mark.parametrize("version", [0, 1, 3, 999, "2"])
 def test_production_state_and_manifest_reject_unsupported_versions(version):
     with pytest.raises(ValidationError):
-        PipelineState(schema_version=version, project_name="p", input_paths=[],
-                      config_fingerprint="c", stages={})
+        PipelineState(
+            schema_version=version,
+            project_name="p",
+            input_paths=[],
+            config_fingerprint="c",
+            stages={},
+        )
     with pytest.raises(ValidationError):
         SourceManifest(schema_version=version, sources=[], config_fingerprint="c")
 
 
 def test_new_records_declare_content_identity_version():
-    assert PipelineState(project_name="p", input_paths=[], config_fingerprint="c", stages={}).schema_version == 2
+    assert (
+        PipelineState(
+            project_name="p", input_paths=[], config_fingerprint="c", stages={}
+        ).schema_version
+        == 2
+    )
     assert SourceManifest(sources=[], config_fingerprint="c").schema_version == 2
-    source = SourceInfo(source_id="s", path="movie.mp4", fingerprint="f", filename="movie.mp4",
-                        duration=1, width=16, height=16, fps=24)
+    source = SourceInfo(
+        source_id="s",
+        path="movie.mp4",
+        fingerprint="f",
+        filename="movie.mp4",
+        duration=1,
+        width=16,
+        height=16,
+        fps=24,
+    )
     assert source.identity_schema == "sha256-full/2"
     with pytest.raises(ValidationError):
         SourceInfo.model_validate({**source.model_dump(), "identity_schema": "sampled/1"})
 
 
 @pytest.mark.parametrize("change_during_probe", [False, True])
-def test_manifest_binds_full_content_and_refuses_probe_drift(tmp_path, app_config, monkeypatch, change_during_probe):
+def test_manifest_binds_full_content_and_refuses_probe_drift(
+    tmp_path, app_config, monkeypatch, change_during_probe
+):
     source = tmp_path / "source.mp4"
     source.write_bytes(b"original source fixture")
     app_config.asr.prefer_sidecar_subtitle = False
@@ -103,8 +124,12 @@ def test_manifest_binds_full_content_and_refuses_probe_drift(tmp_path, app_confi
     def probe(_):
         if change_during_probe:
             source.write_bytes(b"different source fixture")
-        return {"streams": [{"codec_type": "video", "width": 16, "height": 16,
-                             "avg_frame_rate": "24/1"}], "format": {"duration": "1"}}
+        return {
+            "streams": [
+                {"codec_type": "video", "width": 16, "height": 16, "avg_frame_rate": "24/1"}
+            ],
+            "format": {"duration": "1"},
+        }
 
     monkeypatch.setattr(media, "ffprobe_json", probe)
     if change_during_probe:

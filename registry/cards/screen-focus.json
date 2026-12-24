@@ -1,0 +1,34 @@
+{
+ "schema": "capability-card/1",
+ "id": "screen-focus",
+ "card_version": "0.1.0",
+ "summary": "按明确矩形裁切录屏并缩放，在指定时间画高亮框",
+ "use_when": [
+  "把录屏里左上角这块放大",
+  "00:12 到 00:18 给这个按钮画个高亮框",
+  "录屏裁到 x=100,y=200 的区域",
+  "放大菜单栏区域，保留原音"
+ ],
+ "not_when": [
+  {
+   "pattern": "做完整的软件教程",
+   "go_to": "raven-software-tutorial",
+   "why": "需要教学步骤"
+  },
+  {
+   "pattern": "普通视频改画幅",
+   "go_to": "video-reframe",
+   "why": "画幅适配"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video",
+  "screen_recording"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

@@ -3,6 +3,7 @@
 Proves the statistics, the fit and the reported distances; it does not show that
 any fitted grade looks good or "like" a reference.
 """
+
 import hashlib
 from pathlib import Path
 import sys
@@ -36,15 +37,21 @@ def mosaic(seed=7):
 
 def video(tmp_path, name, rgb01, transfer='bt709'):
     from PIL import Image
+
     png = tmp_path / f'{name}.png'
     Image.fromarray(np.round(np.clip(rgb01, 0, 1) * 255).astype(np.uint8)).save(png)
     return cm.encode_sdr(png, tmp_path / f'{name}.mp4', seconds=0.4, transfer=transfer)  # 10 frames
 
 
 def run_fit(tmp_path, reference, target, method, name, reference_color=BT709, **extra):
-    request = {'operation': 'color-reference-fit', 'method': method, 'grade_id': 'match',
-               'reference': {'source': ref(reference), 'input_color': reference_color, 'frames': [2, 7]},
-               'target': {'source': ref(target), 'input_color': BT709, 'frames': [2, 7]}, **extra}
+    request = {
+        'operation': 'color-reference-fit',
+        'method': method,
+        'grade_id': 'match',
+        'reference': {'source': ref(reference), 'input_color': reference_color, 'frames': [2, 7]},
+        'target': {'source': ref(target), 'input_color': BT709, 'frames': [2, 7]},
+        **extra,
+    }
     return rt.run(request, tmp_path / f'fit-{name}', rt.Tools())
 
 
@@ -94,9 +101,9 @@ def test_histogram_matching_fits_monotone_channel_curves(tmp_path, target):
     assert op['type'] == 'curves' and set(op) == {'type', 'red', 'green', 'blue'}
     for name in ('red', 'green', 'blue'):
         ys = [y for _, y in op[name]]
-        assert all(a <= b for a, b in zip(ys, ys[1:]))
+        assert all(a <= b for a, b in zip(ys, ys[1:], strict=False))
     mid = dict((x, y) for x, y in op['red'])[0.5]
-    assert abs(mid - 0.5 ** 0.8) < 0.005  # red lifted like the reference's x**0.8
+    assert abs(mid - 0.5**0.8) < 0.005  # red lifted like the reference's x**0.8
     distances = result['distances_to_reference']
     assert distances['fitted_grade']['sliced_wasserstein_lab'] < 0.1 * distances['before']['sliced_wasserstein_lab']
     # 96 flat color blocks give a sparse histogram, so JS is a coarse measure here.
@@ -109,27 +116,39 @@ def test_fitted_grade_compiles_and_an_srgb_reference_is_converted_first(tmp_path
     receipt = run_fit(tmp_path, reference, target_video, 'mvgd', 'cross', reference_color=SRGB)
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
     result = receipt['result']
-    assert result['domain'].startswith('reference converted') and result['grade']['interpretation'] == 'bt709-sdr-display'
-    compiled = rt.run({'operation': 'color-grade-compile', 'grade': result['grade'], 'lut_size': 33, 'exports': ['cube']},
-                      tmp_path / 'compile', rt.Tools())
+    assert (
+        result['domain'].startswith('reference converted') and result['grade']['interpretation'] == 'bt709-sdr-display'
+    )
+    compiled = rt.run(
+        {'operation': 'color-grade-compile', 'grade': result['grade'], 'lut_size': 33, 'exports': ['cube']},
+        tmp_path / 'compile',
+        rt.Tools(),
+    )
     assert compiled['status'] == 'SUCCEEDED', compiled.get('error')
     repeat = run_fit(tmp_path, reference, target_video, 'mvgd', 'repeat', reference_color=SRGB)['result']
     assert repeat['grade'] == result['grade'] and repeat['distances_to_reference'] == result['distances_to_reference']
 
 
-@pytest.mark.parametrize('change,error', [
-    (lambda r: r.update(method='neural'), 'COLOR_FIT_METHOD_UNSUPPORTED'),
-    (lambda r: r.update(grade_id='a#b'), 'COLOR_GRADE_ID_INVALID'),
-    (lambda r: r['target'].update(frames=[2, 2]), 'COLOR_FIT_FRAMES_INVALID: target'),
-    (lambda r: r['reference'].update(frames=[10]), 'COLOR_FIT_FRAMES_INVALID: reference'),
-    (lambda r: r['reference'].update(frames=[]), 'COLOR_FIT_FRAMES_INVALID: reference'),
-    (lambda r: r['target'].update(input_color=SRGB), 'METADATA'),
-])
+@pytest.mark.parametrize(
+    'change,error',
+    [
+        (lambda r: r.update(method='neural'), 'COLOR_FIT_METHOD_UNSUPPORTED'),
+        (lambda r: r.update(grade_id='a#b'), 'COLOR_GRADE_ID_INVALID'),
+        (lambda r: r['target'].update(frames=[2, 2]), 'COLOR_FIT_FRAMES_INVALID: target'),
+        (lambda r: r['reference'].update(frames=[10]), 'COLOR_FIT_FRAMES_INVALID: reference'),
+        (lambda r: r['reference'].update(frames=[]), 'COLOR_FIT_FRAMES_INVALID: reference'),
+        (lambda r: r['target'].update(input_color=SRGB), 'METADATA'),
+    ],
+)
 def test_request_validation(tmp_path, target, change, error):
     _, target_video = target
-    request = {'operation': 'color-reference-fit', 'method': 'mvgd', 'grade_id': 'match',
-               'reference': {'source': ref(target_video), 'input_color': BT709, 'frames': [1]},
-               'target': {'source': ref(target_video), 'input_color': BT709, 'frames': [1]}}
+    request = {
+        'operation': 'color-reference-fit',
+        'method': 'mvgd',
+        'grade_id': 'match',
+        'reference': {'source': ref(target_video), 'input_color': BT709, 'frames': [1]},
+        'target': {'source': ref(target_video), 'input_color': BT709, 'frames': [1]},
+    }
     change(request)
     receipt = rt.run(request, tmp_path / 'invalid', rt.Tools())
     assert receipt['status'] == 'FAILED' and error in receipt['error'], receipt.get('error')
@@ -137,6 +156,7 @@ def test_request_validation(tmp_path, target, change, error):
 
 def test_mvgd_map_is_the_symmetric_monge_kantorovich_solution():
     import color_fit_ops
+
     rng = np.random.default_rng(3)
     mix = np.array([[0.20, 0.08, 0.02], [0.05, 0.15, 0.06], [0.01, 0.07, 0.18]])
     target = np.clip(0.45 + rng.normal(size=(4000, 3)) @ mix.T * 0.5, 0, 1)
@@ -152,6 +172,7 @@ def test_mvgd_map_is_the_symmetric_monge_kantorovich_solution():
 
 def test_cdl_fit_separates_saturation_from_slope():
     import color_fit_ops
+
     pixels = mosaic().reshape(-1, 3)
     luma = (pixels @ np.array(cn.LUMA_709))[:, None]
     op, _, _ = color_fit_ops._fit_cdl(pixels, np.clip(luma + 1.3 * (pixels - luma), 0, 1), 'bt1886')
@@ -173,8 +194,14 @@ def test_bounds_keep_cdl_and_curves_inside_a_template(tmp_path, target):
     pixels, target_video = target
     reference = video(tmp_path, 'affine', pixels * np.array([1.12, 1.0, 0.88]) + np.array([0.03, 0.0, -0.02]))
     free = run_fit(tmp_path, reference, target_video, 'mvgd', 'free')['result']
-    bounded = run_fit(tmp_path, reference, target_video, 'mvgd', 'bounded',
-                      bounds={'slope': [0.95, 1.05], 'saturation': [0.9, 1.1], 'curve_max_shift': 0.02})['result']
+    bounded = run_fit(
+        tmp_path,
+        reference,
+        target_video,
+        'mvgd',
+        'bounded',
+        bounds={'slope': [0.95, 1.05], 'saturation': [0.9, 1.1], 'curve_max_shift': 0.02},
+    )['result']
     op = bounded['grade']['ops'][0]
     assert op['slope'][0] == 1.05 and op['slope'][2] == 0.95 and 0.9 <= op['saturation'] <= 1.1
     assert bounded['bounds']['hit']['slope'] == [True, False, True]
@@ -182,15 +209,18 @@ def test_bounds_keep_cdl_and_curves_inside_a_template(tmp_path, target):
     assert bounded['bounds']['ignored'] == ['curve_max_shift']
     distance = lambda r, k: r['distances_to_reference'][k]['sliced_wasserstein_lab']  # noqa: E731
     assert distance(free, 'fitted_grade') < distance(bounded, 'fitted_grade') < distance(bounded, 'before')
-    curved = video(tmp_path, 'curved', np.stack([pixels[..., 0] ** 0.8, pixels[..., 1], pixels[..., 2] ** 1.25], axis=-1))
+    curved = video(
+        tmp_path, 'curved', np.stack([pixels[..., 0] ** 0.8, pixels[..., 1], pixels[..., 2] ** 1.25], axis=-1)
+    )
     result = run_fit(tmp_path, curved, target_video, 'histogram', 'shift', bounds={'curve_max_shift': 0.02})['result']
     curves = result['grade']['ops'][0]
     assert all(abs(y - x) <= 0.02 + 1e-9 for name in ('red', 'green', 'blue') for x, y in curves[name])
     assert result['bounds']['hit']['points_clamped']['red'] > 0
 
 
-@pytest.mark.parametrize('bounds', [{'slope': [1.2, 1.1]}, {'saturation': [0, 3]}, {'contrast': [0, 1]}, {},
-                                    {'curve_max_shift': 0}])
+@pytest.mark.parametrize(
+    'bounds', [{'slope': [1.2, 1.1]}, {'saturation': [0, 3]}, {'contrast': [0, 1]}, {}, {'curve_max_shift': 0}]
+)
 def test_bounds_validation(tmp_path, target, bounds):
     _, target_video = target
     receipt = run_fit(tmp_path, target_video, target_video, 'mvgd', 'bad-bounds', bounds=bounds)
@@ -199,6 +229,7 @@ def test_bounds_validation(tmp_path, target, bounds):
 
 def test_histogram_curve_maps_tied_source_values_to_their_mean_target():
     import color_fit_ops
+
     target = np.full((4000, 3), 0.5)  # one quantized value per channel: every sample ties
     reference = np.repeat(np.linspace(0.0, 1.0, 4000)[:, None], 3, axis=1)
     ideal, _ = color_fit_ops._ideal('histogram', target, reference, 'bt1886')
@@ -209,6 +240,7 @@ def test_histogram_curve_maps_tied_source_values_to_their_mean_target():
 
 def test_js_histograms_keep_saturated_blue():
     import color_fit_ops
+
     blue = cn.lab_from_rgb01(np.array([[0.0, 0.0, 1.0]] * 1000), 'bt1886')[0]
     gray = cn.lab_from_rgb01(np.array([[0.5, 0.5, 0.5]] * 1000), 'bt1886')[0]
     assert blue[0, 2] < -100  # BT.709 blue lies outside a +/-100 b* range

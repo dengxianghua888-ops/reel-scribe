@@ -1,0 +1,49 @@
+{
+  "schema": "request-examples/1",
+  "operation": "still-image-render",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "allow_upscale": false,
+        "background_rgb": [
+          0,
+          0,
+          0
+        ],
+        "crop_keyframes": [
+          {
+            "frame": 0,
+            "rect": [
+              0,
+              0,
+              64,
+              48
+            ]
+          },
+          {
+            "frame": 2,
+            "rect": [
+              0,
+              0,
+              64,
+              48
+            ]
+          }
+        ],
+        "fps": "24",
+        "frames": 3,
+        "height": 24,
+        "input_color": "srgb",
+        "interpolation": "linear",
+        "operation": "still-image-render",
+        "source": {
+          "path": "/work/test_still_render_tags_reach_t0/still.png",
+          "sha256": "92e8d27eedc1582e923d61074abcb40e8777da3a8008c924275eb942d40cface"
+        },
+        "width": 32
+      }
+    }
+  ],
+  "invalid": []
+}

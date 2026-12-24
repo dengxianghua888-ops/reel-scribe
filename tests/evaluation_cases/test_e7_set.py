@@ -1,4 +1,5 @@
 """E7 programme parts: defect injection, the item set, and scoring. Synthetic clips; no model, no labellers."""
+
 import csv
 import hashlib
 import importlib.util
@@ -25,32 +26,72 @@ inject = _load('e7_inject', ROOT / 'evals' / 'e7' / 'inject.py')
 items_mod = _load('e7_build', ROOT / 'evals' / 'e7' / 'build_items.py')
 score_mod = _load('e7_score', ROOT / 'evals' / 'e7' / 'score.py')
 np = pytest.importorskip('numpy')
-pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='ffmpeg and ffprobe required')
+pytestmark = pytest.mark.skipif(
+    not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='ffmpeg and ffprobe required'
+)
 
 
 def clip(path, colour='0x336699', beep_at=1.0, seconds=4):
     """Picture of one colour; silence, then a 440 Hz beep from beep_at to the end."""
-    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=c={colour}:s=320x180:r=25:d={seconds}',
-                    '-f', 'lavfi', '-i', f"aevalsrc='if(gte(t,{beep_at}),0.1*sin(2*PI*440*t),0)':s=48000:d={seconds}",
-                    '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', str(path)], check=True)
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-nostdin',
+            '-v',
+            'error',
+            '-y',
+            '-f',
+            'lavfi',
+            '-i',
+            f'color=c={colour}:s=320x180:r=25:d={seconds}',
+            '-f',
+            'lavfi',
+            '-i',
+            f"aevalsrc='if(gte(t,{beep_at}),0.1*sin(2*PI*440*t),0)':s=48000:d={seconds}",
+            '-map',
+            '0:v',
+            '-map',
+            '1:a',
+            '-c:v',
+            'libx264',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:a',
+            'pcm_s16le',
+            str(path),
+        ],
+        check=True,
+    )
     return path
 
 
 def frame(path, t, out):
     from PIL import Image
-    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', str(t), '-i', str(path), '-frames:v', '1', str(out)], check=True)
+
+    subprocess.run(
+        ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', str(t), '-i', str(path), '-frames:v', '1', str(out)],
+        check=True,
+    )
     return Image.open(out).convert('RGB')
 
 
 def samples(path):
-    raw = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-f', 's16le', '-ac', '1', '-ar', '48000', '-'],
-                         capture_output=True, check=True).stdout
+    raw = subprocess.run(
+        ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-f', 's16le', '-ac', '1', '-ar', '48000', '-'],
+        capture_output=True,
+        check=True,
+    ).stdout
     return np.frombuffer(raw, dtype='<i2').astype('float64') / 32768
 
 
 def duration(path):
-    return float(json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_format', '-of', 'json', str(path)],
-                                           capture_output=True, text=True).stdout)['format']['duration'])
+    return float(
+        json.loads(
+            subprocess.run(
+                ['ffprobe', '-v', 'error', '-show_format', '-of', 'json', str(path)], capture_output=True, text=True
+            ).stdout
+        )['format']['duration']
+    )
 
 
 @pytest.fixture(scope='module')
@@ -70,7 +111,9 @@ def test_each_defect_lands_where_the_record_says(source, tmp_path, defect):
     if defect.startswith('caption') and not _has_cjk_font():
         pytest.skip('caption defects need a CJK font (Noto Sans CJK, a macOS Chinese system font, or E7_CAPTION_FONT)')
     out = tmp_path / f'{defect}.mov'
-    record = inject.inject(source, out, defect, rect=[90, 30, 70, 80], t=2.0, text='这台手机续航很长', typo='这台手机续肮很长')
+    record = inject.inject(
+        source, out, defect, rect=[90, 30, 70, 80], t=2.0, text='这台手机续航很长', typo='这台手机续肮很长'
+    )
     assert record['defect'] == defect and record['output']['sha256'] and abs(duration(out) - duration(source)) < 0.05
     before, after = frame(source, 2.0, tmp_path / 'b.png'), frame(out, 2.0, tmp_path / 'a.png')
     if defect == 'component-over-face':
@@ -78,11 +121,15 @@ def test_each_defect_lands_where_the_record_says(source, tmp_path, defect):
         assert r > 180 and g < 90 and record['rect_source'] == 'given'
     elif defect == 'caption-over-face':
         assert record['rect'] == [90, 30, 70, 80]
-        diff = sum(abs(x - y) for x, y in zip(before.getpixel((100, 70)), after.getpixel((100, 70))))
+        diff = sum(abs(x - y) for x, y in zip(before.getpixel((100, 70)), after.getpixel((100, 70)), strict=True))
         assert diff > 30, 'the caption box covers the face box'
     elif defect in ('caption-outside-safe', 'caption-typo'):
         row = 178 if defect == 'caption-outside-safe' else 160
-        changed = sum(1 for x in range(0, 320, 4) if sum(abs(p - q) for p, q in zip(before.getpixel((x, row)), after.getpixel((x, row)))) > 30)
+        changed = sum(
+            1
+            for x in range(0, 320, 4)
+            if sum(abs(p - q) for p, q in zip(before.getpixel((x, row)), after.getpixel((x, row)), strict=True)) > 30
+        )
         assert changed > 5
         if defect == 'caption-typo':
             assert record['intended_text'] != record['text_shown'] and record['typo_index'] == 5
@@ -104,11 +151,37 @@ def test_typos_must_be_real_typos(source, tmp_path):
 
 def _arms(folder, material, pack_clip, base_clip):
     folder.mkdir(parents=True)
-    (folder / 'arms.json').write_text(json.dumps({'material': material, 'arms': {
-        'B1-P': {'delivered': {'path': str(base_clip), 'sha256': hashlib.sha256(base_clip.read_bytes()).hexdigest()}, 'events': None},
-        'speech-spec-redline@0.1.0': {'delivered': {'path': str(pack_clip), 'sha256': hashlib.sha256(pack_clip.read_bytes()).hexdigest()}, 'events': {'SCHEDULED': 3}},
-        'speech-notebook-companion@0.1.0': {'delivered': {'path': str(base_clip), 'sha256': hashlib.sha256(base_clip.read_bytes()).hexdigest()}, 'events': {'SCHEDULED': 0}}}}),
-        encoding='utf-8')
+    (folder / 'arms.json').write_text(
+        json.dumps(
+            {
+                'material': material,
+                'arms': {
+                    'B1-P': {
+                        'delivered': {
+                            'path': str(base_clip),
+                            'sha256': hashlib.sha256(base_clip.read_bytes()).hexdigest(),
+                        },
+                        'events': None,
+                    },
+                    'speech-spec-redline@0.1.0': {
+                        'delivered': {
+                            'path': str(pack_clip),
+                            'sha256': hashlib.sha256(pack_clip.read_bytes()).hexdigest(),
+                        },
+                        'events': {'SCHEDULED': 3},
+                    },
+                    'speech-notebook-companion@0.1.0': {
+                        'delivered': {
+                            'path': str(base_clip),
+                            'sha256': hashlib.sha256(base_clip.read_bytes()).hexdigest(),
+                        },
+                        'events': {'SCHEDULED': 0},
+                    },
+                },
+            }
+        ),
+        encoding='utf-8',
+    )
     return folder
 
 
@@ -121,16 +194,32 @@ def built(tmp_path_factory, source):
     # operator lists its files as approved
     arms.append(_arms(root / 'self', 'self-sr-001', clips[0], clips[1]))
     lock = root / 'lock.json'
-    lock.write_text(json.dumps({'files': [{'id': f'm{i}'} for i in range(4)] +
-                                         [{'id': 'self-sr-001', 'channel': 'self-recorded'}]}), encoding='utf-8')
-    approved = {f'm{i}': [hashlib.sha256(c.read_bytes()).hexdigest() for c in clips[i:i + 2]] for i in range(4)}
+    lock.write_text(
+        json.dumps(
+            {'files': [{'id': f'm{i}'} for i in range(4)] + [{'id': 'self-sr-001', 'channel': 'self-recorded'}]}
+        ),
+        encoding='utf-8',
+    )
+    approved = {f'm{i}': [hashlib.sha256(c.read_bytes()).hexdigest() for c in clips[i : i + 2]] for i in range(4)}
     approved['self-sr-001'] = approved['m0']
-    config = {'schema': 'e7-build/1', 'seed': 3, 'e6_arms': [str(a) for a in arms], 'material_locks': [str(lock)],
-              'approved_ab': approved,
-              'clean_clips': [{'path': str(c)} for c in clips[:6]] + [{'path': str(clips[6]), 'face_rect': [90, 30, 70, 80]}],
-              'content': [{'path': str(clips[7]), 'questions': [{'id': 'q1', 'q': '续航多久？', 'choices': ['8 小时', '12 小时'], 'answer': '12 小时'},
-                                                                 {'id': 'q2', 'q': '重多少？', 'choices': ['187 克', '200 克'], 'answer': '187 克'}]}],
-              'counts': {'ab': 3, 'deliverable': 8, 'content': 2}}
+    config = {
+        'schema': 'e7-build/1',
+        'seed': 3,
+        'e6_arms': [str(a) for a in arms],
+        'material_locks': [str(lock)],
+        'approved_ab': approved,
+        'clean_clips': [{'path': str(c)} for c in clips[:6]] + [{'path': str(clips[6]), 'face_rect': [90, 30, 70, 80]}],
+        'content': [
+            {
+                'path': str(clips[7]),
+                'questions': [
+                    {'id': 'q1', 'q': '续航多久？', 'choices': ['8 小时', '12 小时'], 'answer': '12 小时'},
+                    {'id': 'q2', 'q': '重多少？', 'choices': ['187 克', '200 克'], 'answer': '187 克'},
+                ],
+            }
+        ],
+        'counts': {'ab': 3, 'deliverable': 8, 'content': 2},
+    }
     summary = items_mod.build(config, root / 'out')
     return root / 'out', summary
 
@@ -144,9 +233,13 @@ def test_the_set_is_built_blind_and_reports_shortfalls(built):
     assert summary['self_recorded_skipped'] == 1
     assert all(v.get('material') != 'self-sr-001' for v in key.values())
     for item in items:
-        assert all('redline' not in f and 'B1' not in f for f in item['files'].values()), 'no arm names in what reviewers see'
+        assert all('redline' not in f and 'B1' not in f for f in item['files'].values()), (
+            'no arm names in what reviewers see'
+        )
         if item['category'] == 'ab':
-            assert [a['order'] for a in item['asks']] == [['A', 'B'], ['B', 'A']] and key[item['item_id']]['pack_side'] in 'AB'
+            assert [a['order'] for a in item['asks']] == [['A', 'B'], ['B', 'A']] and key[item['item_id']][
+                'pack_side'
+            ] in 'AB'
     injected = [v['defect']['defect'] for v in key.values() if v.get('defect')]
     assert len(injected) == 3 and len(set(injected)) == 3, 'seven clean clips: four stay clean, three are injected'
     with (out / 'labeler.csv').open(encoding='utf-8') as handle:
@@ -163,7 +256,10 @@ def test_a_filled_in_labeler_sheet_is_scored_as_it_comes_back(built):
     with (out / 'labeler.csv').open(encoding='utf-8') as handle:
         rows = list(csv.DictReader(handle))
     content = [r for r in rows if r['category'] == 'content']
-    assert [(r['question_id'], r['choices']) for r in content] == [('q1', '8 小时 | 12 小时'), ('q2', '187 克 | 200 克')]
+    assert [(r['question_id'], r['choices']) for r in content] == [
+        ('q1', '8 小时 | 12 小时'),
+        ('q2', '187 克 | 200 克'),
+    ]
     assert all(r['question_id'] == '' and r['choices'] for r in rows if r['category'] != 'content')
     requests = [json.loads(line) for line in (out / 'model_requests.jsonl').read_text(encoding='utf-8').splitlines()]
     assert all('question id' in r['answer_format'] for r in requests if r['category'] == 'content')
@@ -197,7 +293,12 @@ def test_a_material_without_a_known_consent_is_refused(tmp_path):
     for name in ('p.mp4', 'b.mp4'):
         (tmp_path / name).write_bytes(name.encode())  # stand-ins: refused before any media is read
     arms = _arms(tmp_path / 'm01', 'm01', tmp_path / 'p.mp4', tmp_path / 'b.mp4')
-    base = {'schema': 'e7-build/1', 'seed': 1, 'e6_arms': [str(arms)], 'counts': {'ab': 1, 'deliverable': 0, 'content': 0}}
+    base = {
+        'schema': 'e7-build/1',
+        'seed': 1,
+        'e6_arms': [str(arms)],
+        'counts': {'ab': 1, 'deliverable': 0, 'content': 0},
+    }
     with pytest.raises(items_mod.BuildError, match='E7_MATERIAL_LOCKS_REQUIRED'):
         items_mod.build(base, tmp_path / 'out')
     lock = tmp_path / 'lock.json'
@@ -217,8 +318,10 @@ def _answers(items, key, policy, always_pack=False):
         if item['category'] == 'ab':
             right = truth['pack_side'] if always_pack or ab_seen % 2 == 0 else other[truth['pack_side']]
             ab_seen += 1
-            model += [{'ask_id': f'{item["item_id"]}-1', 'answer': policy(right, 1)},
-                      {'ask_id': f'{item["item_id"]}-2', 'answer': policy(right, 2)}]
+            model += [
+                {'ask_id': f'{item["item_id"]}-1', 'answer': policy(right, 1)},
+                {'ask_id': f'{item["item_id"]}-2', 'answer': policy(right, 2)},
+            ]
             l1[item['item_id']] = right
         elif item['category'] == 'deliverable':
             say = '不能' if truth['defect'] else '能'
@@ -246,7 +349,10 @@ def test_scoring_rewards_agreement_and_catches_position_bias(built):
     bad = score_mod.score(items, key, labels, labels, {}, biased, rounds=200)
     assert bad['flip']['rate'] == 1.0 and not bad['decision']['prescreen_allowed']
     # labellers who disagree on deliverability make that category unusable (E7 §5 rule 4), even with a perfect model
-    flipped = {i: ({'能': '不能', '不能': '能'}[v] if key['items'][i]['category'] == 'deliverable' else v) for i, v in labels.items()}
+    flipped = {
+        i: ({'能': '不能', '不能': '能'}[v] if key['items'][i]['category'] == 'deliverable' else v)
+        for i, v in labels.items()
+    }
     unreliable = score_mod.score(items, key, labels, flipped, labels, model, rounds=200)
     assert unreliable['categories']['deliverable']['kappa'] == 1.0 and unreliable['human_human']['deliverable'] < 0.6
     assert not unreliable['decision']['prescreen_allowed'] and not unreliable['decision']['labels_reliable']
@@ -278,19 +384,30 @@ def test_clean_clips_are_cut_from_the_lock_and_carry_their_face_source(tmp_path,
     cache = tmp_path / 'cache'
     cache.mkdir()
     clip(cache / 'm1.open60.mp4', seconds=8)
-    lock = {'files': [{'id': 'commons-009', 'segment': {'file': 'm1.open60.mp4'}},
-                      {'id': 'commons-010', 'segment': {'file': 'missing.mp4'}},
-                      # consent for a self-recording covers E6 only
-                      {'id': 'self-sr-001', 'channel': 'self-recorded', 'segment': {'file': 'm1.open60.mp4'}}]}
+    lock = {
+        'files': [
+            {'id': 'commons-009', 'segment': {'file': 'm1.open60.mp4'}},
+            {'id': 'commons-010', 'segment': {'file': 'missing.mp4'}},
+            # consent for a self-recording covers E6 only
+            {'id': 'self-sr-001', 'channel': 'self-recorded', 'segment': {'file': 'm1.open60.mp4'}},
+        ]
+    }
     clips, no_face = clips_mod.build(lock, cache, tmp_path / 'clips', seconds=3, per_material=2)
     assert {c['material'] for c in clips} == {'commons-009'}
     assert [c['window_s'] for c in clips] == [[0, 3], [3, 6]] and all(abs(duration(c['path']) - 3) < 0.1 for c in clips)
-    assert len(no_face) == 2 and 'face_rect' not in clips[0], 'a flat picture has no face; the box is left to the injector default'
+    assert len(no_face) == 2 and 'face_rect' not in clips[0], (
+        'a flat picture has no face; the box is left to the injector default'
+    )
     monkeypatch.setattr(clips_mod, 'face_box', lambda path, samples=5: [100, 20, 80, 100])
     clips, no_face = clips_mod.build(lock, cache, tmp_path / 'clips', seconds=3, per_material=1)
     assert no_face == [] and clips[0]['face_source'] == 'detected-haar'
-    record = inject.inject(clips[0]['path'], tmp_path / 'x.mp4', 'component-over-face', rect=clips[0]['face_rect'],
-                           rect_source=clips[0]['face_source'])
+    record = inject.inject(
+        clips[0]['path'],
+        tmp_path / 'x.mp4',
+        'component-over-face',
+        rect=clips[0]['face_rect'],
+        rect_source=clips[0]['face_source'],
+    )
     assert record['rect'] == [100, 20, 80, 100] and record['rect_source'] == 'detected-haar'
 
 
@@ -325,7 +442,9 @@ def test_the_caption_font_can_be_any_cjk_file_even_with_spaces_in_its_path(sourc
     odd.parent.mkdir()
     shutil.copyfile(real, odd)
     monkeypatch.setenv('E7_CAPTION_FONT', str(odd))
-    record = inject.inject(source, tmp_path / 'typo.mov', 'caption-typo', text='这台手机续航很长', typo='这台手机续肮很长')
+    record = inject.inject(
+        source, tmp_path / 'typo.mov', 'caption-typo', text='这台手机续航很长', typo='这台手机续肮很长'
+    )
     assert record['font'] == 'Hiragino Sans GB.ttc'
     monkeypatch.setenv('E7_CAPTION_FONT', str(tmp_path / 'missing.ttc'))
     with pytest.raises(inject.InjectError, match='FONT_MISSING'):
@@ -342,8 +461,18 @@ def _deliverable_config(root, faces, plain_clips, n):
     for i in range(faces + plain_clips):
         path = root / f'k{i}.mp4'
         path.write_bytes(b'x')
-        clips.append({'path': str(path), **({'face_rect': [10, 10, 40, 50], 'face_source': 'detected-haar'} if i < faces else {})})
-    return {'schema': 'e7-build/1', 'seed': 5, 'clean_clips': clips, 'counts': {'ab': 0, 'deliverable': n, 'content': 0}}
+        clips.append(
+            {
+                'path': str(path),
+                **({'face_rect': [10, 10, 40, 50], 'face_source': 'detected-haar'} if i < faces else {}),
+            }
+        )
+    return {
+        'schema': 'e7-build/1',
+        'seed': 5,
+        'clean_clips': clips,
+        'counts': {'ab': 0, 'deliverable': n, 'content': 0},
+    }
 
 
 def test_face_defects_only_go_to_clips_with_a_face_box(tmp_path):
@@ -351,7 +480,9 @@ def test_face_defects_only_go_to_clips_with_a_face_box(tmp_path):
     summary = items_mod.build(config, tmp_path / 'out', inject_fn=_stub_inject)
     key = json.loads((tmp_path / 'out' / 'key.json').read_text(encoding='utf-8'))['items']
     records = [v['defect'] for v in key.values() if v.get('defect')]
-    assert len(records) == 12 and summary['clean_clips_without_face'] == 18 and 'face_defects' not in summary['shortfalls']
+    assert (
+        len(records) == 12 and summary['clean_clips_without_face'] == 18 and 'face_defects' not in summary['shortfalls']
+    )
     face = [r for r in records if r['defect'] in items_mod.FACE_DEFECTS]
     assert len(face) == 4 and all(r['rect'] for r in face), 'each face defect sits on a detected face box'
     assert sorted({r['defect'] for r in records}) == sorted(inject.DEFECTS), 'all six kinds still appear'
@@ -364,6 +495,10 @@ def test_too_few_face_clips_turns_face_defects_into_other_kinds(tmp_path):
     records = [v['defect'] for v in key.values() if v.get('defect')]
     face = [r for r in records if r['defect'] in items_mod.FACE_DEFECTS]
     assert len(records) == 12 and len(face) == 1 and face[0]['rect'], 'the count stays; only one face defect has a face'
-    assert summary['shortfalls']['face_defects'].startswith('1 clean clips with a face box, 4 face defects wanted; 3 became')
+    assert summary['shortfalls']['face_defects'].startswith(
+        '1 clean clips with a face box, 4 face defects wanted; 3 became'
+    )
     others = [r['defect'] for r in records if r['defect'] not in items_mod.FACE_DEFECTS]
-    assert max(others.count(k) for k in set(others)) - min(others.count(k) for k in set(others)) <= 1, 'still as even as possible'
+    assert max(others.count(k) for k in set(others)) - min(others.count(k) for k in set(others)) <= 1, (
+        'still as even as possible'
+    )

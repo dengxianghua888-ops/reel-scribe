@@ -5,6 +5,7 @@ The default surface comes from contracts/tool-surface.json (atomic until M1). Th
 plan is validated in memory against this repository and then applied to a copy of the files it
 touches; a second activation is refused.
 """
+
 import json
 import os
 from pathlib import Path
@@ -37,19 +38,27 @@ def test_the_check_catches_drift():
 def test_readme_maturity_and_scenario_status_follow_the_registry_and_chapter_03():
     zh = (ROOT / 'README.md').read_text(encoding='utf-8')
     en = (ROOT / 'README.en.md').read_text(encoding='utf-8')
-    rows = check_plugin_surface.scenario_problems('README.md', zh, check_plugin_surface.counts(ROOT)['complex_ids'],
-                                                  check_plugin_surface.scenario_status(ROOT))
+    rows = check_plugin_surface.scenario_problems(
+        'README.md', zh, check_plugin_surface.counts(ROOT)['complex_ids'], check_plugin_surface.scenario_status(ROOT)
+    )
     assert rows == [], 'all 17 workflows appear once with their chapter 03 status'
 
     def problems(**texts):
         return check_plugin_surface.check(readme_texts={'README.md': zh, 'README.en.md': en, **texts})
-    assert any('says 44 synthetic-tested' in p for p in problems(**{'README.md': zh.replace('43 个在注册表中标为', '44 个在注册表中标为')}))
-    assert any('says 9 experimental' in p for p in problems(**{'README.en.md': en.replace('8 are still experimental', '9 are still experimental')}))
-    promoted = zh.replace('[本地化](workflows/raven-localization/SKILL.md) | 暂停投入', '[本地化](workflows/raven-localization/SKILL.md) | 阶段 1 主线')
-    assert promoted != zh
+
+    assert any(
+        'says 44 synthetic-tested' in p
+        for p in problems(**{'README.md': zh.replace('43 个在注册表中标为', '44 个在注册表中标为')})
+    )
+    assert any(
+        'says 9 experimental' in p
+        for p in problems(**{'README.en.md': en.replace('8 are still experimental', '9 are still experimental')})
+    )
+    row = next(line for line in zh.splitlines() if '](workflows/raven-localization/SKILL.md)' in line)
+    assert row.endswith('| 暂停投入 |')
+    promoted = zh.replace(row, row.replace('| 暂停投入 |', '| 阶段 1 主线 |'))
     assert any('raven-localization is marked "阶段 1 主线"' in p for p in problems(**{'README.md': promoted}))
-    dropped = en.replace(' · [Localization](workflows/raven-localization/SKILL.md)', '')
-    assert dropped != en
+    dropped = '\n'.join(line for line in en.splitlines() if '](workflows/raven-localization/SKILL.md)' not in line)
     assert any('leaves out raven-localization' in p for p in problems(**{'README.en.md': dropped}))
 
 
@@ -57,12 +66,15 @@ def test_every_synthetic_tested_operation_is_named_by_a_test(tmp_path):
     assert check_plugin_surface.untested_operations(ROOT) == []
     (tmp_path / 'registry').mkdir()
     (tmp_path / 'tests').mkdir()
-    rows = [{'id': 'audio-extract', 'layer': 'atomic', 'status': 'local-synthetic-tested'},
-            {'id': 'frame-extract', 'layer': 'atomic', 'status': 'local-synthetic-tested'},
-            {'id': 'speech-transcribe-local', 'layer': 'atomic', 'status': 'experimental'}]
+    rows = [
+        {'id': 'audio-extract', 'layer': 'atomic', 'status': 'local-synthetic-tested'},
+        {'id': 'frame-extract', 'layer': 'atomic', 'status': 'local-synthetic-tested'},
+        {'id': 'speech-transcribe-local', 'layer': 'atomic', 'status': 'experimental'},
+    ]
     (tmp_path / 'registry' / 'skills.json').write_text(json.dumps({'entries': rows}), encoding='utf-8')
-    (tmp_path / 'tests' / 'test_x.py').write_text("run({'operation': 'audio-extract'})  # frame-extract only in prose\n",
-                                                  encoding='utf-8')
+    (tmp_path / 'tests' / 'test_x.py').write_text(
+        "run({'operation': 'audio-extract'})  # frame-extract only in prose\n", encoding='utf-8'
+    )
     assert check_plugin_surface.untested_operations(tmp_path) == ['frame-extract']
     shutil.rmtree(tmp_path / 'tests')
     assert check_plugin_surface.untested_operations(tmp_path) == [], 'packaged copies carry no tests'
@@ -71,8 +83,15 @@ def test_every_synthetic_tested_operation_is_named_by_a_test(tmp_path):
 def test_server_uses_the_configured_default_without_the_variable():
     default = json.loads((ROOT / 'contracts' / 'tool-surface.json').read_text(encoding='utf-8'))['default_exposure']
     env = {k: v for k, v in os.environ.items() if not k.startswith('EDITING_')}
-    result = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'mcp_server.py')], text=True, capture_output=True,
-                            input=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}) + '\n', env=env, timeout=60, check=True)
+    result = subprocess.run(
+        [sys.executable, str(ROOT / 'scripts' / 'mcp_server.py')],
+        text=True,
+        capture_output=True,
+        input=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}) + '\n',
+        env=env,
+        timeout=60,
+        check=True,
+    )
     names = [t['name'] for t in json.loads(result.stdout.splitlines()[0])['result']['tools']]
     assert names == check_plugin_surface.surface(ROOT, default)
 
@@ -91,11 +110,16 @@ def test_activation_plan_is_valid_and_touches_only_the_listed_files():
         return
     writes = activate_v2.plan()
     assert activate_v2.validate(writes) == []
-    assert sorted(writes) == ['.codex-plugin/plugin.json', 'contracts/tool-surface.json',
-                              'evals/variants/cards-v1/raven-local-revision/SKILL.md',
-                              'evals/variants/cards-v1/raven-speech-edit/SKILL.md',
-                              'evals/variants/entry-long-router/SKILL.md', 'skills/editing-skill-library/SKILL.md',
-                              'workflows/raven-local-revision/SKILL.md', 'workflows/raven-speech-edit/SKILL.md']
+    assert sorted(writes) == [
+        '.codex-plugin/plugin.json',
+        'contracts/tool-surface.json',
+        'evals/variants/cards-v1/raven-local-revision/SKILL.md',
+        'evals/variants/cards-v1/raven-speech-edit/SKILL.md',
+        'evals/variants/entry-long-router/SKILL.md',
+        'skills/editing-skill-library/SKILL.md',
+        'workflows/raven-local-revision/SKILL.md',
+        'workflows/raven-speech-edit/SKILL.md',
+    ]
     assert json.loads(writes['contracts/tool-surface.json'])['default_exposure'] == 'drilldown'
     # The archived long-router entry keeps working from its new folder.
     assert '](../../../registry/router.md)' in writes['evals/variants/entry-long-router/SKILL.md']
@@ -127,10 +151,17 @@ def test_apply_writes_the_plan_once(tmp_path):
     if _activated():
         return  # covered by the invariant above
     writes = activate_v2.plan()
-    for rel in ['skills-v2/activation.json', 'contracts/tool-surface.json', '.codex-plugin/plugin.json',
-                'skills/editing-skill-library/SKILL.md', 'skills-v2/editing-skill-library/SKILL.md',
-                'workflows/raven-speech-edit/SKILL.md', 'workflows/raven-local-revision/SKILL.md',
-                'skills-v2/cards/raven-speech-edit/SKILL.md', 'skills-v2/cards/raven-local-revision/SKILL.md']:
+    for rel in [
+        'skills-v2/activation.json',
+        'contracts/tool-surface.json',
+        '.codex-plugin/plugin.json',
+        'skills/editing-skill-library/SKILL.md',
+        'skills-v2/editing-skill-library/SKILL.md',
+        'workflows/raven-speech-edit/SKILL.md',
+        'workflows/raven-local-revision/SKILL.md',
+        'skills-v2/cards/raven-speech-edit/SKILL.md',
+        'skills-v2/cards/raven-local-revision/SKILL.md',
+    ]:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, tmp_path / rel)
     assert activate_v2.apply(writes, tmp_path) == sorted(writes)

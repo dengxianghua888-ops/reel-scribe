@@ -1,0 +1,25 @@
+{
+  "schema": "request-examples/1",
+  "operation": "audio-envelope",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "channels": 2,
+        "curve": "tri",
+        "end": 1,
+        "fade_in": 0.1,
+        "fade_out": 0.2,
+        "gain_db": -6,
+        "operation": "audio-envelope",
+        "sample_rate": 48000,
+        "source": {
+          "path": "/work/audio0/tone.mkv",
+          "sha256": "493ef00ce99467de0dc10be130622756cfee4c98c84c12183214a855d433bf64"
+        },
+        "start": 0
+      }
+    }
+  ],
+  "invalid": []
+}

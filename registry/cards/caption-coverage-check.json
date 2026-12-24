@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "caption-coverage-check",
+ "card_version": "0.1.0",
+ "summary": "按明确文字、字幕 ID 和时间窗核对作品里的字幕覆盖",
+ "use_when": [
+  "检查这几句字幕在成片里都出现了",
+  "核对 00:10 到 00:20 有没有字幕",
+  "看看字幕 ID 12 到 20 有没有漏",
+  "确认关键台词都有字幕"
+ ],
+ "not_when": [
+  {
+   "pattern": "字幕翻译得对不对",
+   "go_to": "raven-localization",
+   "why": "需要语言判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

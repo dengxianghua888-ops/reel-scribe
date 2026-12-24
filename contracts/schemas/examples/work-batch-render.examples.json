@@ -1,0 +1,49 @@
+{
+  "schema": "request-examples/1",
+  "operation": "work-batch-render",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "prepare",
+        "batch_dir": "/work/test_work_and_batch_propagate_0/batch",
+        "batch_id": "synthetic",
+        "jobs": [
+          {
+            "expected_version": "c44461df1b363f6a9b216f1589f15c064168bc5055a1ec4d20c388a04ef332ea",
+            "id": "one",
+            "source_consumption": {
+              "mode": "snapshot",
+              "schema": "source-consumption/1"
+            },
+            "store": "/work/test_work_and_batch_propagate_0/work.sqlite"
+          }
+        ],
+        "operation": "work-batch-render"
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "action": "run",
+        "batch_dir": "/work/test_work_and_batch_propagate_0/batch",
+        "job_ids": [
+          "one"
+        ],
+        "manifest_sha256": "cda7cb84e5044ea6b0fd0660eaef29c29005f8fec67b2d635b20a9a6467893f3",
+        "operation": "work-batch-render",
+        "retry_failed": false
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "work-batch-render",
+        "action": "status",
+        "batch_dir": "/work/batch",
+        "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "invalid": []
+}

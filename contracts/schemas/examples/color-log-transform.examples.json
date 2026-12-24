@@ -1,0 +1,59 @@
+{
+  "schema": "request-examples/1",
+  "operation": "color-log-transform",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "color-log-transform",
+        "source": {
+          "path": "/work/clip-log.mov",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "input": {
+          "colorspace": "Apple Log",
+          "matrix": "bt2020nc",
+          "code_values": "full"
+        },
+        "ocio": {
+          "config": "ocio://studio-config-v5.0.0_aces-v2.1_ocio-v2.6",
+          "display": "Rec.1886 Rec.709 - Display",
+          "view": "ACES 2.0 - SDR 100 nits (Rec.709)"
+        },
+        "lut_size": 65,
+        "output_pix_fmt": "yuv420p10le",
+        "sample_frames": [
+          2,
+          7
+        ]
+      }
+    },
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "color-log-transform",
+        "source": {
+          "path": "/work/clip-log.mov",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "input": {
+          "colorspace": "Vendor Log",
+          "matrix": "bt709",
+          "code_values": "full"
+        },
+        "lut": {
+          "cube": {
+            "path": "/work/luts/vendor-log-to-709.cube",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "display": "Rec.1886 Rec.709 - Display"
+        },
+        "output_pix_fmt": "yuv420p10le",
+        "sample_frames": [
+          0
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

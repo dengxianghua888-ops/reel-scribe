@@ -12,15 +12,22 @@ from douyin_film_recap.cli import app
 from douyin_film_recap.pipeline import FilmRecapPipeline
 
 REPO = Path(__file__).resolve().parents[4]
-BINDING = {"input_paths": ["/synthetic/source.mp4"], "input_fingerprint": "full-source-v2",
-           "config_fingerprint": "runtime-v2"}
+BINDING = {
+    "input_paths": ["/synthetic/source.mp4"],
+    "input_fingerprint": "full-source-v2",
+    "config_fingerprint": "runtime-v2",
+}
 
 
 @pytest.fixture
 def recovery_bundle(tmp_path):
     out = tmp_path / "只读 B package"
-    result = subprocess.run([sys.executable, str(REPO / "scripts/build_film_recovery_bundle.py"),
-                             "--out", str(out)], text=True, capture_output=True, check=True)
+    result = subprocess.run(
+        [sys.executable, str(REPO / "scripts/build_film_recovery_bundle.py"), "--out", str(out)],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
     return out, json.loads(result.stdout)["package_sha256"]
 
 
@@ -29,15 +36,30 @@ def legacy(tmp_path):
     root.mkdir()
     hand = root / "09_storyboard.json"
     hand.write_bytes(b'{"manual":"keep these exact bytes"}\n')
-    w.atomic(root / "state.json", {"schema_version": 1, "project_name": "fixture",
-        "input_fingerprint": "sampled-old", "config_fingerprint": "old-config",
-        "stages": {"storyboard": {"status": "passed", "artifacts": {str(hand): "old-recorded-sha"}}}})
+    w.atomic(
+        root / "state.json",
+        {
+            "schema_version": 1,
+            "project_name": "fixture",
+            "input_fingerprint": "sampled-old",
+            "config_fingerprint": "old-config",
+            "stages": {
+                "storyboard": {"status": "passed", "artifacts": {str(hand): "old-recorded-sha"}}
+            },
+        },
+    )
     return root, hand
 
 
 def migrate(root, bundle, **kwargs):
-    return w.prepare(root, BINDING, allow_legacy=True, recovery_bundle=bundle[0],
-                     recovery_bundle_sha256=bundle[1], **kwargs)
+    return w.prepare(
+        root,
+        BINDING,
+        allow_legacy=True,
+        recovery_bundle=bundle[0],
+        recovery_bundle_sha256=bundle[1],
+        **kwargs,
+    )
 
 
 def test_hand_bytes_original_receipt_and_external_final_preserved(tmp_path, recovery_bundle):
@@ -67,9 +89,11 @@ def test_hand_bytes_original_receipt_and_external_final_preserved(tmp_path, reco
 def test_interruption_and_repeat_are_idempotent(tmp_path, recovery_bundle, point):
     root, hand = legacy(tmp_path)
     original = hand.read_bytes()
+
     def interrupt(name):
         if name == point:
             raise RuntimeError("controlled interruption")
+
     with pytest.raises(RuntimeError, match="controlled"):
         migrate(root, recovery_bundle, interrupt=interrupt)
     _, active, _ = migrate(root, recovery_bundle)
@@ -80,10 +104,17 @@ def test_interruption_and_repeat_are_idempotent(tmp_path, recovery_bundle, point
     assert w.read(complete[0] / "migration-status.json")["status"] == "SWITCHED"
 
 
-@pytest.mark.parametrize("mutation,error", [("manual", "MIGRATION_INPUT_CHANGED"),
-    ("pointer", "MIGRATION_POINTER_CHANGED"), ("candidate", "PREPARED_GENERATION_CHANGED")])
+@pytest.mark.parametrize(
+    "mutation,error",
+    [
+        ("manual", "MIGRATION_INPUT_CHANGED"),
+        ("pointer", "MIGRATION_POINTER_CHANGED"),
+        ("candidate", "PREPARED_GENERATION_CHANGED"),
+    ],
+)
 def test_compare_all_members_before_switch(tmp_path, recovery_bundle, mutation, error):
     root, hand = legacy(tmp_path)
+
     def change(name):
         if name != "prepared":
             return
@@ -93,7 +124,10 @@ def test_compare_all_members_before_switch(tmp_path, recovery_bundle, mutation, 
             w.atomic(root / w.POINTER, {"schema": "future/999"})
         else:
             path = next((root / ".generations").glob("*/state.json"))
-            data = w.read(path); data["schema_version"] = 999; w.atomic(path, data)
+            data = w.read(path)
+            data["schema_version"] = 999
+            w.atomic(path, data)
+
     with pytest.raises(w.WorkspaceError, match=error):
         migrate(root, recovery_bundle, interrupt=change)
     if mutation != "pointer":
@@ -104,9 +138,11 @@ def test_compare_all_members_before_switch(tmp_path, recovery_bundle, mutation, 
 
 def test_reentry_rejects_self_consistent_archive_tamper(tmp_path, recovery_bundle):
     root, _ = legacy(tmp_path)
+
     def interrupt(name):
         if name == "archived":
             raise RuntimeError("stop")
+
     with pytest.raises(RuntimeError):
         migrate(root, recovery_bundle, interrupt=interrupt)
     archive = next((root / ".migrations").iterdir())
@@ -143,10 +179,18 @@ def test_recovery_cannot_pollute_original_or_overwrite_member(tmp_path, recovery
 def test_fixed_b_entry_schema_and_production_matrix(tmp_path, recovery_bundle):
     root, _ = legacy(tmp_path)
     entry = recovery_bundle[0] / "recover.py"
-    env = dict(os.environ); env.pop("PYTHONPATH", None)
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+
     def run(*args):
-        return subprocess.run([sys.executable, "-B", str(entry), *args], env=env,
-            cwd=tmp_path, capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, "-B", str(entry), *args],
+            env=env,
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+
     assert json.loads(run("inspect", "--work-dir", str(root)).stdout)["status"] == "READ_ONLY"
     migrate(root, recovery_bundle)
     assert json.loads(run("inspect", "--work-dir", str(root)).stdout)["status"] == "READ_ONLY"
@@ -154,7 +198,8 @@ def test_fixed_b_entry_schema_and_production_matrix(tmp_path, recovery_bundle):
         result = run(operation, "--work-dir", str(root))
         assert result.returncode == 2 and "PRODUCTION_DISABLED" in result.stdout
     pointer = root / w.POINTER
-    raw = pointer.read_bytes(); pointer.write_text('{"schema":"future/999"}')
+    raw = pointer.read_bytes()
+    pointer.write_text('{"schema":"future/999"}')
     before = pointer.read_bytes()
     result = run("inspect", "--work-dir", str(root))
     assert result.returncode == 2 and "UNSUPPORTED" in result.stdout
@@ -166,11 +211,16 @@ def test_fixed_b_entry_schema_and_production_matrix(tmp_path, recovery_bundle):
     assert result.returncode == 0 and json.loads(result.stdout)["status"] == "RECOVERED_BYTES_ONLY"
 
 
-def test_unknown_rejected_by_real_cli_and_direct_constructor_before_writes(tmp_path, app_config, monkeypatch):
-    root = tmp_path / "future"; root.mkdir()
+def test_unknown_rejected_by_real_cli_and_direct_constructor_before_writes(
+    tmp_path, app_config, monkeypatch
+):
+    root = tmp_path / "future"
+    root.mkdir()
     (root / "state.json").write_text('{"schema_version":999}')
     before = (root / "state.json").read_bytes()
-    monkeypatch.setattr("douyin_film_recap.pipeline.OpenAICompatibleClient", lambda _: pytest.fail("provider init"))
+    monkeypatch.setattr(
+        "douyin_film_recap.pipeline.OpenAICompatibleClient", lambda _: pytest.fail("provider init")
+    )
     with pytest.raises(w.WorkspaceError, match="UNSUPPORTED"):
         FilmRecapPipeline(input_path=tmp_path / "missing.mp4", work_dir=root, config=app_config)
     result = CliRunner().invoke(app, ["run", "missing.mp4", "-w", str(root), "-c", "missing.yaml"])
@@ -179,13 +229,18 @@ def test_unknown_rejected_by_real_cli_and_direct_constructor_before_writes(tmp_p
     assert list(root.iterdir()) == [root / "state.json"]
 
 
-def test_source_drift_preserves_old_generation_and_requires_new_binding(tmp_path, app_config, monkeypatch):
-    source = tmp_path / "source.mp4"; source.write_bytes(b"AAA")
+def test_source_drift_preserves_old_generation_and_requires_new_binding(
+    tmp_path, app_config, monkeypatch
+):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"AAA")
     p = FilmRecapPipeline(input_path=source, work_dir=tmp_path / "run", config=app_config)
+
     def ingest():
         p.paths["manifest"].write_text('{"generated":"keep"}')
         source.write_bytes(b"BBB")
         return p.paths["manifest"]
+
     monkeypatch.setattr(p, "_stage_ingest", ingest)
     with pytest.raises(w.WorkspaceError, match="SOURCE_BINDING_CHANGED"):
         p.run(until="ingest")
@@ -198,22 +253,29 @@ def test_source_drift_preserves_old_generation_and_requires_new_binding(tmp_path
         p.run(until="ingest")
 
 
-def test_cfr_pipeline_revision_preserves_prior_generation_and_invalidates_cache(tmp_path, app_config, monkeypatch):
+def test_cfr_pipeline_revision_preserves_prior_generation_and_invalidates_cache(
+    tmp_path, app_config, monkeypatch
+):
     from douyin_film_recap import pipeline as module
+
     revision = module.PIPELINE_REVISION
-    source = tmp_path/'source.mp4'; source.write_bytes(b'unchanged synthetic source')
-    monkeypatch.setattr(module, 'PIPELINE_REVISION', '0.3.0-workspace-2')
-    old = FilmRecapPipeline(input_path=source, work_dir=tmp_path/'task', config=app_config)
-    artifact = old.paths['manifest']; artifact.write_text('{"prior":"preserve"}')
-    old.store.pass_stage(old.state, 'ingest', artifact=str(artifact), artifacts={str(artifact):w.sha(artifact)})
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"unchanged synthetic source")
+    monkeypatch.setattr(module, "PIPELINE_REVISION", "0.3.0-workspace-2")
+    old = FilmRecapPipeline(input_path=source, work_dir=tmp_path / "task", config=app_config)
+    artifact = old.paths["manifest"]
+    artifact.write_text('{"prior":"preserve"}')
+    old.store.pass_stage(
+        old.state, "ingest", artifact=str(artifact), artifacts={str(artifact): w.sha(artifact)}
+    )
     old_bytes = artifact.read_bytes()
-    monkeypatch.setattr(module, 'PIPELINE_REVISION', revision)
+    monkeypatch.setattr(module, "PIPELINE_REVISION", revision)
     current = FilmRecapPipeline(input_path=source, work_dir=old.task_root, config=app_config)
     assert current.state.config_fingerprint != old.state.config_fingerprint
-    assert current.work_dir != old.work_dir and current.state.stages['ingest'].status == 'pending'
+    assert current.work_dir != old.work_dir and current.state.stages["ingest"].status == "pending"
     assert artifact.read_bytes() == old_bytes
-    with pytest.raises(w.WorkspaceError, match='STALE'):
-        old.run(until='ingest')
+    with pytest.raises(w.WorkspaceError, match="STALE"):
+        old.run(until="ingest")
 
 
 def test_other_process_cannot_write_during_migration(tmp_path, recovery_bundle):
@@ -222,7 +284,9 @@ def test_other_process_cannot_write_during_migration(tmp_path, recovery_bundle):
     with w.work_lock(root):
         code = "from douyin_film_recap.workspace import work_lock\nfrom pathlib import Path\nwith work_lock(Path(__import__('sys').argv[1])): pass"
         env = dict(os.environ, PYTHONPATH=str(source_dir))
-        result = subprocess.run([sys.executable, "-c", code, str(root)], env=env, capture_output=True, text=True)
+        result = subprocess.run(
+            [sys.executable, "-c", code, str(root)], env=env, capture_output=True, text=True
+        )
         assert result.returncode != 0 and "WORKSPACE_BUSY" in result.stderr
 
 
@@ -243,20 +307,34 @@ def test_original_u_cli_is_not_a_supported_rollback(tmp_path):
     prefix = "workflows/raven-film-recap/douyin-film-recap/src"
     fixture = Path(__file__).parent / "fixtures/original_u_cli.py"
     assert w.sha(fixture) == "ac1cc9f028ccf2c0a3b2a3116219cf3e6ef7d123c390d5abc60b09d24098a35f"
-    synthetic = tmp_path / "v2-copy"; synthetic.mkdir()
-    w.atomic(synthetic / "state.json", {"schema_version": 2, "project_name": "synthetic only",
-                                         "stages": {"ingest": {"status": "pending"}}})
+    synthetic = tmp_path / "v2-copy"
+    synthetic.mkdir()
+    w.atomic(
+        synthetic / "state.json",
+        {
+            "schema_version": 2,
+            "project_name": "synthetic only",
+            "stages": {"ingest": {"status": "pending"}},
+        },
+    )
     env = dict(os.environ, PYTHONPATH=str(REPO / prefix), PYTHONDONTWRITEBYTECODE="1")
     code = "import importlib.util,sys; spec=importlib.util.spec_from_file_location('douyin_film_recap.original_u_cli',sys.argv.pop(1)); module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module); module.app()"
-    result = subprocess.run([sys.executable, "-c", code, str(fixture), "status", str(synthetic)],
-                            env=env, cwd=tmp_path, capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(fixture), "status", str(synthetic)],
+        env=env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
     assert result.returncode == 0 and "UNSUPPORTED" not in result.stdout
     # U accepts the synthetic v2 header; it is explicitly not certified for rollback.
     assert not (synthetic / ".film-write.lock").exists()
 
 
 @pytest.mark.parametrize("mutation", ["missing", "duplicate", "traversal", "symlink", "extra"])
-def test_invalid_recovery_members_rejected_before_destination_creation(tmp_path, recovery_bundle, mutation):
+def test_invalid_recovery_members_rejected_before_destination_creation(
+    tmp_path, recovery_bundle, mutation
+):
     root, _ = legacy(tmp_path)
     _, active, _ = migrate(root, recovery_bundle)
     archive = Path(w.read(active / "state.json")["recovery_manifest"]).parent
@@ -272,8 +350,10 @@ def test_invalid_recovery_members_rejected_before_destination_creation(tmp_path,
         row["path"] = "../outside.json"
         w.atomic(archive / "recovery-manifest.json", manifest)
     elif mutation == "symlink":
-        outside = tmp_path / "outside.json"; outside.write_bytes(path.read_bytes())
-        path.unlink(); path.symlink_to(outside)
+        outside = tmp_path / "outside.json"
+        outside.write_bytes(path.read_bytes())
+        path.unlink()
+        path.symlink_to(outside)
     else:
         (archive / "files/extra").write_text("undeclared")
     destination = tmp_path / "must-not-exist"

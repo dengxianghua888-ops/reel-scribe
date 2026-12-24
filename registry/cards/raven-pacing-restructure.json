@@ -1,0 +1,51 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-pacing-restructure",
+ "card_version": "0.1.0",
+ "summary": "已有作品按紧凑、舒展、压缩时长或重新分配节奏的要求重构",
+ "use_when": [
+  "整体太拖了，压到一分钟以内",
+  "前半段节奏太慢，后半段可以舒展些",
+  "这版太赶了，给画面留点呼吸",
+  "保持内容不变，把时长从三分钟改成九十秒",
+  "重新分配一下各部分的时长"
+ ],
+ "not_when": [
+  {
+   "pattern": "明确切点或音量队列",
+   "go_to": "timeline-patch",
+   "why": "参数明确直接走原子"
+  },
+  {
+   "pattern": "从零制作",
+   "go_to": "raven-speech-edit",
+   "why": "由题材入口主导"
+  },
+  {
+   "pattern": "按参考片改变节奏",
+   "go_to": "raven-reference-style",
+   "why": "参考适配"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "是调整整体节奏和时长，还是只改某一处？",
+  "options": [
+   {
+    "label": "整体节奏与时长",
+    "go_to": "raven-pacing-restructure"
+   },
+   {
+    "label": "只改某一处",
+    "go_to": "raven-local-revision"
+   }
+  ]
+ },
+ "material_predicates": [],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

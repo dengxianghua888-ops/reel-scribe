@@ -1,0 +1,31 @@
+{
+ "schema": "capability-card/1",
+ "id": "cue-alignment-check",
+ "card_version": "0.1.0",
+ "summary": "按给定音乐标记检查画面切点的提前或延后量与容差",
+ "use_when": [
+  "检查切点有没有卡在鼓点上",
+  "这些画面切换和音乐标记差多少帧",
+  "核对卡点误差在两帧以内",
+  "看看第 3 个切点是不是晚了"
+ ],
+ "not_when": [
+  {
+   "pattern": "按音乐节奏剪辑",
+   "go_to": "raven-music-montage",
+   "why": "需要节奏判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists",
+  "has_audio"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

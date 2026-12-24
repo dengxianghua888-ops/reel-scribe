@@ -1,0 +1,1 @@
+ffmpeg fontconfig fonts-noto-cjk

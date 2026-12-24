@@ -17,6 +17,7 @@
   python3 docs/architecture-v2/tools/gate_power.py            # 全部小节，约 1–2 分钟
   python3 docs/architecture-v2/tools/gate_power.py --quick    # 只跑闭式小节
 """
+
 import argparse
 import math
 
@@ -103,8 +104,7 @@ def two_stage_section(sims, boot):
                 ok += boot_lower(rng, s2, 2.5, boot) > 0.55
             cells.append(f"{ok / sims:.0%}")
             used_at[w] = used / sims
-        print(f"| {rho} | {k} | {m2} | " + " | ".join(cells) +
-              f" | {used_at[0.50]:.0f} / {used_at[0.65]:.0f} |")
+        print(f"| {rho} | {k} | {m2} | " + " | ".join(cells) + f" | {used_at[0.50]:.0f} / {used_at[0.65]:.0f} |")
     print()
 
 
@@ -141,7 +141,7 @@ def cp_lower(x, n, alpha=0.05):
         return 0.0
 
     def tail(p):
-        return sum(math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(x, n + 1))
+        return sum(math.comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(x, n + 1))
 
     lo, hi = 0.0, 1.0
     for _ in range(80):
@@ -185,14 +185,20 @@ def batching_section():
     print("候选之间独立，每个镜头条件最多 3 条；两种发法的成功率相同。\n")
     print("| 单条可用概率 p | 一次发齐 | 分批期望 | 成功率 | 每个成功镜头条件的积分下降 |")
     print("| --- | --- | --- | --- | --- |")
-    for p, label in ((0.25, "0.25（交石、问剑均 2/8）"), (0.375, "0.375（全场 9/24）"),
-                     (0.5, "0.50"), (0.625, "0.625（旧锔 5/8）")):
+    for p, label in (
+        (0.25, "0.25（交石、问剑均 2/8）"),
+        (0.375, "0.375（全场 9/24）"),
+        (0.5, "0.50"),
+        (0.625, "0.625（旧锔 5/8）"),
+    ):
         b = 2.0 + (1 - p) ** 2
         print(f"| {label} | 3.00 条 | {b:.2f} 条 | {1 - (1 - p) ** 3:.0%} | {1 - b / 3:.0%} |")
-    a = 3.0 / (1 - 0.75 ** 3)
-    b = (2.0 + 0.625 ** 2) / (1 - 0.625 ** 3)
-    print(f"\n若发单前检查把 p 从 0.25 提到 0.375，再改为分批：每个成功镜头条件 {a:.2f} → {b:.2f} 条，"
-          f"下降 {1 - b / a:.0%}。\n")
+    a = 3.0 / (1 - 0.75**3)
+    b = (2.0 + 0.625**2) / (1 - 0.625**3)
+    print(
+        f"\n若发单前检查把 p 从 0.25 提到 0.375，再改为分批：每个成功镜头条件 {a:.2f} → {b:.2f} 条，"
+        f"下降 {1 - b / a:.0%}。\n"
+    )
 
 
 def wilson(x, n, z=1.96):

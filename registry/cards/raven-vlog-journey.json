@@ -1,0 +1,53 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-vlog-journey",
+ "card_version": "0.1.0",
+ "summary": "生活、旅行或活动实拍组织成有视角、空间关系与体验变化的短片",
+ "use_when": [
+  "这次出去玩拍的素材剪个旅行记录",
+  "周末带娃的日常剪成生活短片",
+  "毕业典礼活动做个回顾",
+  "按行程顺序剪一个城市漫游",
+  "还没拍，先给我一个旅拍清单"
+ ],
+ "not_when": [
+  {
+   "pattern": "以音乐视觉结构为主的混剪",
+   "go_to": "raven-music-montage",
+   "why": "音乐混剪"
+  },
+  {
+   "pattern": "商品效果或购买转化",
+   "go_to": "raven-commerce-story",
+   "why": "商品叙事"
+  },
+  {
+   "pattern": "已有片子的局部修改",
+   "go_to": "raven-local-revision",
+   "why": "同一作品的局部修改"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "想突出经历和路线，还是跟着音乐的视觉节奏？",
+  "options": [
+   {
+    "label": "经历与路线",
+    "go_to": "raven-vlog-journey"
+   },
+   {
+    "label": "音乐视觉混剪",
+    "go_to": "raven-music-montage"
+   }
+  ]
+ },
+ "material_predicates": [
+  "video_count>=3"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

@@ -64,3 +64,8 @@ addopts = "-q"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.format]
+# tests/fixtures/original_u_cli.py is the exact original CLI, pinned by SHA-256 in
+# tests/test_workspace_migration.py; formatting must never rewrite it. Markdown stays as written.
+exclude = ["tests/fixtures/*", "*.md"]

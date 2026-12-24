@@ -44,10 +44,15 @@ def resolved_visual_spans(segment: StoryboardSegment) -> list[VisualReference]:
     return resolved
 
 
-def output_timeline(storyboard: Storyboard, *, realized_timeline: list[dict] | None = None) -> list[dict[str, float | str]]:
+def output_timeline(
+    storyboard: Storyboard, *, realized_timeline: list[dict] | None = None
+) -> list[dict[str, float | str]]:
     if realized_timeline is not None:
         from .render_contracts import RenderContractError, rational
-        if [entry.get("segment_id") for entry in realized_timeline] != [s.segment_id for s in storyboard.segments]:
+
+        if [entry.get("segment_id") for entry in realized_timeline] != [
+            s.segment_id for s in storyboard.segments
+        ]:
             raise RenderContractError("REALIZED_TIMELINE_SEGMENT_MISMATCH")
         result = []
         end = rational(0)
@@ -55,8 +60,14 @@ def output_timeline(storyboard: Storyboard, *, realized_timeline: list[dict] | N
             start, next_end = rational(entry["start"]), rational(entry["end"])
             if start != end or next_end <= start:
                 raise RenderContractError("REALIZED_TIMELINE_NOT_CONTIGUOUS")
-            result.append({"segment_id": entry["segment_id"], "start": float(start),
-                           "end": float(next_end), "duration": float(next_end - start)})
+            result.append(
+                {
+                    "segment_id": entry["segment_id"],
+                    "start": float(start),
+                    "end": float(next_end),
+                    "duration": float(next_end - start),
+                }
+            )
             end = next_end
         return result
     cursor = 0.0
@@ -125,9 +136,7 @@ def _split_text(text: str, max_chars: int) -> list[str]:
     if re.search(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9]", cleaned):
         return _wrap_latin_words(cleaned, max_chars)
     sentences = [
-        item.strip()
-        for item in re.split(r"(?<=[。！？!?；;，,])", cleaned)
-        if item.strip()
+        item.strip() for item in re.split(r"(?<=[。！？!?；;，,])", cleaned) if item.strip()
     ]
     chunks: list[str] = []
     current = ""
@@ -162,9 +171,13 @@ def _cues_from_boundaries(
     boundaries = segment.tts_word_boundaries
     if not boundaries:
         return []
+
     def meaningful(value: str) -> str:
-        return "".join(ch for ch in unicodedata.normalize("NFKC", value).casefold()
-                       if not ch.isspace() and not unicodedata.category(ch).startswith("P"))
+        return "".join(
+            ch
+            for ch in unicodedata.normalize("NFKC", value).casefold()
+            if not ch.isspace() and not unicodedata.category(ch).startswith("P")
+        )
 
     expected = meaningful(segment.text)
     actual = meaningful("".join(str(item.get("text", "")) for item in boundaries))
@@ -174,7 +187,13 @@ def _cues_from_boundaries(
     for boundary in boundaries:
         start = float(boundary.get("start", 0.0))
         duration = float(boundary.get("duration", 0.0))
-        if not math.isfinite(start) or not math.isfinite(duration) or start < previous or start < 0 or duration <= 0:
+        if (
+            not math.isfinite(start)
+            or not math.isfinite(duration)
+            or start < previous
+            or start < 0
+            or duration <= 0
+        ):
             raise ValueError(f"TTS_BOUNDARY_TIMING_INVALID: {segment.segment_id}")
         previous = start
     groups: list[list[dict]] = []
@@ -188,14 +207,9 @@ def _cues_from_boundaries(
         duration = max(0.04, float(boundary.get("duration", 0.0)))
         normalized = {"text": token, "start": start, "duration": duration}
         proposed = current_text + token
-        current_duration = (
-            start + duration - float(current[0]["start"]) if current else duration
-        )
+        current_duration = start + duration - float(current[0]["start"]) if current else duration
         punctuation_break = bool(re.search(r"[。！？!?；;]$", token))
-        if current and (
-            _visible_units(proposed) > max_chars
-            or current_duration > 3.2
-        ):
+        if current and (_visible_units(proposed) > max_chars or current_duration > 3.2):
             groups.append(current)
             current = []
             current_text = ""
@@ -273,25 +287,33 @@ def _original_cues(
             if source_cue.start >= visual.start - 0.001 and source_cue.end <= visual.end + 0.001:
                 pieces = [(source_cue.start, source_cue.end, source_cue.text)]
             else:
-                words = [word for word in getattr(source_cue, "words", [])
-                         if word.timing_source in {"asr", "aligned"}
-                         and word.start >= visual.start - 0.001 and word.end <= visual.end + 0.001]
+                words = [
+                    word
+                    for word in getattr(source_cue, "words", [])
+                    if word.timing_source in {"asr", "aligned"}
+                    and word.start >= visual.start - 0.001
+                    and word.end <= visual.end + 0.001
+                ]
                 if words:
                     pieces = [(words[0].start, words[-1].end, "".join(word.text for word in words))]
             for start, end, text in pieces:
                 if not text.strip():
                     continue
                 wrapped = "\n".join(_split_text(text, config.render.subtitle_max_chars_per_line))
-                cues.append(SubtitleCue(
-                    start=cursor + max(0.0, start - visual.start),
-                    end=cursor + min(visual.end, end) - visual.start,
-                    text=wrapped,
-                ))
+                cues.append(
+                    SubtitleCue(
+                        start=cursor + max(0.0, start - visual.start),
+                        end=cursor + min(visual.end, end) - visual.start,
+                        text=wrapped,
+                    )
+                )
         cursor += visual.end - visual.start
     return sorted(cues, key=lambda cue: (cue.start, cue.end))
 
 
-def build_cues(storyboard: Storyboard, config: AppConfig, *, realized_timeline: list[dict] | None = None) -> list[SubtitleCue]:
+def build_cues(
+    storyboard: Storyboard, config: AppConfig, *, realized_timeline: list[dict] | None = None
+) -> list[SubtitleCue]:
     max_chars = config.render.subtitle_max_chars_per_line * config.render.subtitle_max_lines
     cues: list[SubtitleCue] = []
     timeline = output_timeline(storyboard, realized_timeline=realized_timeline)
@@ -301,16 +323,19 @@ def build_cues(storyboard: Storyboard, config: AppConfig, *, realized_timeline: 
         if segment.mode == "voiceover":
             segment_cues = _cues_from_boundaries(segment, cursor, max_chars)
             if not segment_cues:
-                segment_cues = _distributed_cues(
-                    segment.text, cursor, duration, max_chars
-                )
+                segment_cues = _distributed_cues(segment.text, cursor, duration, max_chars)
             for cue in segment_cues:
-                cue.text = "\n".join(_split_text(cue.text, config.render.subtitle_max_chars_per_line))
+                cue.text = "\n".join(
+                    _split_text(cue.text, config.render.subtitle_max_chars_per_line)
+                )
         else:
             segment_cues = _original_cues(segment, cursor, config)
         if realized_timeline is not None and any(
-                cue.start < cursor - 0.001 or cue.end > cursor + duration + 0.001 for cue in segment_cues):
+            cue.start < cursor - 0.001 or cue.end > cursor + duration + 0.001
+            for cue in segment_cues
+        ):
             from .render_contracts import RenderContractError
+
             raise RenderContractError(f"CUE_OUTSIDE_REALIZED_SEGMENT: {segment.segment_id}")
         cues.extend(segment_cues)
     return cues
@@ -329,8 +354,6 @@ def write_srt(cues: Iterable[SubtitleCue], output_path: str | Path) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     blocks: list[str] = []
     for index, cue in enumerate(cues, start=1):
-        blocks.append(
-            f"{index}\n{_srt_time(cue.start)} --> {_srt_time(cue.end)}\n{cue.text}"
-        )
+        blocks.append(f"{index}\n{_srt_time(cue.start)} --> {_srt_time(cue.end)}\n{cue.text}")
     target.write_text("\n\n".join(blocks) + ("\n" if blocks else ""), encoding="utf-8")
     return target

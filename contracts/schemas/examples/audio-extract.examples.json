@@ -1,0 +1,21 @@
+{
+  "schema": "request-examples/1",
+  "operation": "audio-extract",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "channels": 1,
+        "end": 1.5,
+        "operation": "audio-extract",
+        "sample_rate": 16000,
+        "source": {
+          "path": "/work/audio0/tone.mkv",
+          "sha256": "493ef00ce99467de0dc10be130622756cfee4c98c84c12183214a855d433bf64"
+        },
+        "start": 0.5
+      }
+    }
+  ],
+  "invalid": []
+}

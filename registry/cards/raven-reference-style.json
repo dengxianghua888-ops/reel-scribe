@@ -1,0 +1,39 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-reference-style",
+ "card_version": "0.1.0",
+ "summary": "分析参考片的叙事、节奏、声画、构图、色彩与文字机制并迁移到当前作品",
+ "use_when": [
+  "照着这条参考视频的风格剪我的素材",
+  "分析一下这个参考片为什么好看",
+  "学这个博主的字幕和转场方式",
+  "把参考片的色调用到我的片子上",
+  "结合两条参考，一条学节奏一条学色彩"
+ ],
+ "not_when": [
+  {
+   "pattern": "参数完整的 LUT 应用",
+   "go_to": "color-lut-apply",
+   "why": "参数明确直接走原子"
+  },
+  {
+   "pattern": "只是缩短或舒展",
+   "go_to": "raven-pacing-restructure",
+   "why": "节奏重构"
+  },
+  {
+   "pattern": "已给参考帧的色彩统计迁移",
+   "go_to": "color-reference-fit",
+   "why": "原子色彩拟合"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

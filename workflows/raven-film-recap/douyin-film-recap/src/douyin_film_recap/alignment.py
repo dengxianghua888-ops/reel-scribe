@@ -2,6 +2,7 @@
 
 Independently implemented. No optional ML imports, model downloads or inference.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -79,8 +80,9 @@ def read_result(path: str | Path) -> tuple[AlignmentResult, dict]:
     return result, before
 
 
-def import_alignment(path: str | Path, source: SourceInfo,
-                     segments: list[TranscriptSegment]) -> list[TranscriptSegment]:
+def import_alignment(
+    path: str | Path, source: SourceInfo, segments: list[TranscriptSegment]
+) -> list[TranscriptSegment]:
     """Replace only complete observed cue word timings, never subtitle text/bounds.
 
     Bad identities/text/times abort. Missing or inferred evidence retains the entire
@@ -91,11 +93,16 @@ def import_alignment(path: str | Path, source: SourceInfo,
         raise ValueError("Alignment import requires audio and existing subtitles")
     media = content_identity(source.path)
     subtitle = content_identity(source.subtitle_path)
-    if (result.source_id != source.source_id or result.media_sha256 != media["sha256"]
-            or result.subtitle_sha256 != subtitle["sha256"]
-            or source.fingerprint != media["sha256"]
-            or (source.subtitle_fingerprint is not None
-                and source.subtitle_fingerprint != subtitle["sha256"])):
+    if (
+        result.source_id != source.source_id
+        or result.media_sha256 != media["sha256"]
+        or result.subtitle_sha256 != subtitle["sha256"]
+        or source.fingerprint != media["sha256"]
+        or (
+            source.subtitle_fingerprint is not None
+            and source.subtitle_fingerprint != subtitle["sha256"]
+        )
+    ):
         raise ValueError("Alignment input identity mismatch")
     if any(segment.source_id != source.source_id for segment in segments):
         raise ValueError("Subtitle segment source identity mismatch")
@@ -106,7 +113,7 @@ def import_alignment(path: str | Path, source: SourceInfo,
         if cue.cue_index >= len(output):
             raise ValueError("Alignment cue_index outside subtitle")
         segment = output[cue.cue_index]
-        if (cue.text != segment.text or cue.start != segment.start or cue.end != segment.end):
+        if cue.text != segment.text or cue.start != segment.start or cue.end != segment.end:
             raise ValueError("Alignment cue text/bounds mismatch")
         if cue.end > source.duration:
             raise ValueError("Alignment cue exceeds media duration")
@@ -121,22 +128,38 @@ def import_alignment(path: str | Path, source: SourceInfo,
                     raise ValueError("Alignment token overlap or outside cue")
                 previous_end = token.end
         missing = [i for i, token in enumerate(cue.tokens) if token.status != "observed"]
-        overlapping = any(i != cue.cue_index and other.start < cue.end
-                          and cue.start < other.end for i, other in enumerate(segments))
-        fallback = "overlapping_subtitle_cues" if overlapping else (
-            "incomplete_or_inferred_tokens" if missing or not cue.tokens else None)
-        segment.alignment = {**provenance, "cue_index": cue.cue_index,
-                             "status": "estimated" if fallback else "aligned",
-                             "fallback_reason": fallback, "unobserved_token_indices": missing,
-                             "tokens": [token.model_dump() for token in cue.tokens]}
+        overlapping = any(
+            i != cue.cue_index and other.start < cue.end and cue.start < other.end
+            for i, other in enumerate(segments)
+        )
+        fallback = (
+            "overlapping_subtitle_cues"
+            if overlapping
+            else ("incomplete_or_inferred_tokens" if missing or not cue.tokens else None)
+        )
+        segment.alignment = {
+            **provenance,
+            "cue_index": cue.cue_index,
+            "status": "estimated" if fallback else "aligned",
+            "fallback_reason": fallback,
+            "unobserved_token_indices": missing,
+            "tokens": [token.model_dump() for token in cue.tokens],
+        }
         if fallback:
             for word in segment.words:
                 word.timing_source = "estimated"
                 word.alignment_score = None
         else:
-            segment.words = [TranscriptWord(text=token.text, start=token.start, end=token.end,
-                                           timing_source="aligned", alignment_score=token.score)
-                             for token in cue.tokens]
+            segment.words = [
+                TranscriptWord(
+                    text=token.text,
+                    start=token.start,
+                    end=token.end,
+                    timing_source="aligned",
+                    alignment_score=token.score,
+                )
+                for token in cue.tokens
+            ]
     if content_identity(source.path) != media or content_identity(source.subtitle_path) != subtitle:
         raise SourceChangedDuringRead("Alignment inputs changed while importing")
     if content_identity(path) != identity:
@@ -161,14 +184,19 @@ def convert_whisperx(receipt: dict) -> AlignmentResult:
     raw_cues = header.pop("whisperx_cues")
     dictionary = header.pop("dictionary")
     interpolation = header.pop("interpolate_method")
-    if (header.get("producer") != "whisperx"
-            or header.get("producer_revision") != WHISPERX_REVISION
-            or interpolation != "ignore"
-            or not isinstance(dictionary, list) or not dictionary
-            or not all(isinstance(char, str) and char for char in dictionary)):
+    if (
+        header.get("producer") != "whisperx"
+        or header.get("producer_revision") != WHISPERX_REVISION
+        or interpolation != "ignore"
+        or not isinstance(dictionary, list)
+        or not dictionary
+        or not all(isinstance(char, str) and char for char in dictionary)
+    ):
         raise ValueError("Unsupported WhisperX receipt/revision/dictionary/interpolation")
     header["method"] = "whisperx-native-char-token-span/1"
-    header["score_semantics"] = "arithmetic mean of native character CTC scores; not accuracy probability"
+    header["score_semantics"] = (
+        "arithmetic mean of native character CTC scores; not accuracy probability"
+    )
     vocab = set(dictionary)
     cues = []
     for entry in raw_cues:
@@ -186,17 +214,33 @@ def convert_whisperx(receipt: dict) -> AlignmentResult:
             raise ValueError("One native record per character required")
         tokens = []
         for match in _TOKEN_RE.finditer(cue["text"]):
-            selected = chars[match.start():match.end()]
-            native = all(c["char"].lower() in vocab and all(k in c for k in ("start", "end", "score"))
-                         for c in selected)
+            selected = chars[match.start() : match.end()]
+            native = all(
+                c["char"].lower() in vocab and all(k in c for k in ("start", "end", "score"))
+                for c in selected
+            )
             if native:
-                validated = [AlignmentToken(text=c["char"], status="observed", start=c["start"],
-                                            end=c["end"], score=c["score"]) for c in selected]
+                validated = [
+                    AlignmentToken(
+                        text=c["char"],
+                        status="observed",
+                        start=c["start"],
+                        end=c["end"],
+                        score=c["score"],
+                    )
+                    for c in selected
+                ]
                 if any(a.end > b.start for a, b in zip(validated, validated[1:])):
                     raise ValueError("Overlapping native characters")
-                tokens.append(AlignmentToken(text=match.group(), status="observed",
-                                             start=validated[0].start, end=validated[-1].end,
-                                             score=sum(c.score for c in validated) / len(validated)))
+                tokens.append(
+                    AlignmentToken(
+                        text=match.group(),
+                        status="observed",
+                        start=validated[0].start,
+                        end=validated[-1].end,
+                        score=sum(c.score for c in validated) / len(validated),
+                    )
+                )
             else:
                 tokens.append(AlignmentToken(text=match.group(), status="missing"))
         cues.append(AlignmentCue(**cue, tokens=tokens))

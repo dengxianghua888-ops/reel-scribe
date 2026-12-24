@@ -1,0 +1,48 @@
+{
+  "schema": "request-examples/1",
+  "operation": "creation-brief-prepare",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "brief": {
+          "intent": "speech-tighten",
+          "mode": "REVISION",
+          "provenance": {
+            "intent": {
+              "end": 19,
+              "kind": "query",
+              "quote": "只检查这个软件教程的步骤，不要改内容。",
+              "start": 0
+            },
+            "mode": {
+              "end": 19,
+              "kind": "query",
+              "quote": "只检查这个软件教程的步骤，不要改内容。",
+              "start": 0
+            },
+            "parameters": {
+              "end": 19,
+              "kind": "query",
+              "quote": "只检查这个软件教程的步骤，不要改内容。",
+              "start": 0
+            },
+            "scene": {
+              "end": 19,
+              "kind": "query",
+              "quote": "只检查这个软件教程的步骤，不要改内容。",
+              "start": 0
+            }
+          },
+          "scene": "software"
+        },
+        "expected_version": "dcd721f0d8ad2f1ff69017e8ec0e60826c8429e4df447d52d8e7710e40553536",
+        "operation": "creation-brief-prepare",
+        "parameters": {},
+        "query": "只检查这个软件教程的步骤，不要改内容。",
+        "store": "/work/test_missing_inputs_not_fabric2/work.sqlite"
+      }
+    }
+  ],
+  "invalid": []
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:tts-macos",
+  "title": "tts-macos request",
+  "description": "Request for the tts-macos runtime operation, defined by contracts/operation-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "tts-macos"
+    },
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "voice": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rate": {
+      "type": "integer",
+      "minimum": 80,
+      "maximum": 400
+    }
+  },
+  "required": [
+    "operation",
+    "text",
+    "voice",
+    "rate"
+  ],
+  "additionalProperties": false
+}

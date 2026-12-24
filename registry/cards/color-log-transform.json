@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "color-log-transform",
+ "card_version": "0.1.0",
+ "summary": "把声明的相机 Log 视频经 OpenColorIO 转换为 BT.709 SDR",
+ "use_when": [
+  "S-Log3 素材还原成正常色彩",
+  "Apple Log 转 709",
+  "把 V-Log 素材做技术还原",
+  "LogC 素材转成 Rec.709"
+ ],
+ "not_when": [
+  {
+   "pattern": "HDR 转 SDR",
+   "go_to": "color-input-transform",
+   "why": "HLG 或 PQ"
+  },
+  {
+   "pattern": "套风格 LUT",
+   "go_to": "color-lut-apply",
+   "why": "创意调色"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

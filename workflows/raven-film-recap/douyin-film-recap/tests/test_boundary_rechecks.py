@@ -1,4 +1,5 @@
 """Local contracts only: fake transports and inert recovery bytes, no providers."""
+
 import asyncio
 from pathlib import Path
 import sys
@@ -38,9 +39,17 @@ class SendAuthorizationRecheckTests(unittest.TestCase):
                     return {"synthetic": True}
 
                 with guard.send_session(root, {}, authorized=True, grant=grant) as session:
-                    with self.assertRaisesRegex(guard.SendBlocked, "AUTHORIZATION_REVOKED_OR_CHANGED"):
-                        asyncio.run(session.perform_async("edge_tts", {}, send,
-                            prepare=lambda: self._mutate(root, grant, mutation)))
+                    with self.assertRaisesRegex(
+                        guard.SendBlocked, "AUTHORIZATION_REVOKED_OR_CHANGED"
+                    ):
+                        asyncio.run(
+                            session.perform_async(
+                                "edge_tts",
+                                {},
+                                send,
+                                prepare=lambda: self._mutate(root, grant, mutation),
+                            )
+                        )
                     self.assertEqual(session.sent, 0)
                 self.assertEqual(calls, [])
                 self.assertEqual(list((root / ".remote-intents").glob("*.json")), [])
@@ -56,7 +65,9 @@ class SendAuthorizationRecheckTests(unittest.TestCase):
             class Communicate:
                 def __init__(self, **kwargs):
                     calls.append("local-prepare")
-                    workspace.atomic(root / ".remote-authorization.json", {**grant, "id": "revoked"})
+                    workspace.atomic(
+                        root / ".remote-authorization.json", {**grant, "id": "revoked"}
+                    )
 
                 async def stream(self):
                     calls.append("transport")
@@ -64,9 +75,19 @@ class SendAuthorizationRecheckTests(unittest.TestCase):
 
             with patch.dict(sys.modules, {"edge_tts": SimpleNamespace(Communicate=Communicate)}):
                 with guard.send_session(root, {}, authorized=True, grant=grant) as session:
-                    with self.assertRaisesRegex(guard.SendBlocked, "AUTHORIZATION_REVOKED_OR_CHANGED"):
-                        asyncio.run(_edge_tts_stream(text="synthetic", output_path=root / "out.mp3",
-                            voice="zh-CN-XiaoxiaoNeural", rate="+0%", pitch="+0Hz", volume="+0%"))
+                    with self.assertRaisesRegex(
+                        guard.SendBlocked, "AUTHORIZATION_REVOKED_OR_CHANGED"
+                    ):
+                        asyncio.run(
+                            _edge_tts_stream(
+                                text="synthetic",
+                                output_path=root / "out.mp3",
+                                voice="zh-CN-XiaoxiaoNeural",
+                                rate="+0%",
+                                pitch="+0Hz",
+                                volume="+0%",
+                            )
+                        )
                     self.assertEqual(session.sent, 0)
             self.assertEqual(calls, ["local-prepare"])
             self.assertFalse((root / "out.mp3").exists())
@@ -88,18 +109,36 @@ class SendAuthorizationRecheckTests(unittest.TestCase):
                                 return result
 
                             with patch.object(session, "_reserve", side_effect=reserve):
-                                with self.assertRaisesRegex(guard.SendBlocked, "AUTHORIZATION_REVOKED_OR_CHANGED"):
+                                with self.assertRaisesRegex(
+                                    guard.SendBlocked, "AUTHORIZATION_REVOKED_OR_CHANGED"
+                                ):
                                     if asynchronous:
-                                        asyncio.run(session.perform_async("chat", {},
-                                            lambda: calls.append("transport"), "reserved"))
+                                        asyncio.run(
+                                            session.perform_async(
+                                                "chat",
+                                                {},
+                                                lambda: calls.append("transport"),
+                                                "reserved",
+                                            )
+                                        )
                                     else:
-                                        session.perform("chat", {}, lambda: calls.append("transport"), "reserved")
+                                        session.perform(
+                                            "chat",
+                                            {},
+                                            lambda: calls.append("transport"),
+                                            "reserved",
+                                        )
                             self.assertEqual(session.sent, 1)
                         self.assertEqual(calls, [])
-                        records = [workspace.read(p) for p in (root / ".remote-intents").glob("*.json")]
+                        records = [
+                            workspace.read(p) for p in (root / ".remote-intents").glob("*.json")
+                        ]
                         self.assertEqual(len(records), 1)
                         self.assertEqual(records[0]["status"], "NOT_SUBMITTED_CONFIRMED")
-                        self.assertEqual(records[0]["cancellation"]["reason"], "authorization_revoked_before_transport")
+                        self.assertEqual(
+                            records[0]["cancellation"]["reason"],
+                            "authorization_revoked_before_transport",
+                        )
                         self.assertEqual(len(records[0]["send_attempts"]), 1)
 
     def test_revoked_grant_blocks_before_local_preparation(self):
@@ -110,8 +149,14 @@ class SendAuthorizationRecheckTests(unittest.TestCase):
             calls = []
             with guard.send_session(root, {}, authorized=True, grant=grant) as session:
                 with self.assertRaisesRegex(guard.SendBlocked, "AUTHORIZATION_REVOKED_OR_CHANGED"):
-                    asyncio.run(session.perform_async("chat", {}, lambda: calls.append("send"),
-                        prepare=lambda: calls.append("prepare")))
+                    asyncio.run(
+                        session.perform_async(
+                            "chat",
+                            {},
+                            lambda: calls.append("send"),
+                            prepare=lambda: calls.append("prepare"),
+                        )
+                    )
                 self.assertEqual(session.sent, 0)
             self.assertEqual(calls, [])
 
@@ -120,12 +165,20 @@ class SendAuthorizationRecheckTests(unittest.TestCase):
             root = Path(directory)
             grant = self._grant(root)
             with guard.send_session(root, {}, authorized=True, grant=grant) as session:
-                self.assertEqual(session.perform("chat", {}, lambda: {"reply": "local"}), {"reply": "local"})
+                self.assertEqual(
+                    session.perform("chat", {}, lambda: {"reply": "local"}), {"reply": "local"}
+                )
             records = {p: p.read_bytes() for p in (root / ".remote-intents").glob("*.json")}
             self._mutate(root, grant, "changed")
             with guard.send_session(root, {}, authorized=False, grant=grant) as session:
-                value = asyncio.run(session.perform_async("chat", {}, lambda: self.fail("transport"),
-                    prepare=lambda: self.fail("prepare")))
+                value = asyncio.run(
+                    session.perform_async(
+                        "chat",
+                        {},
+                        lambda: self.fail("transport"),
+                        prepare=lambda: self.fail("prepare"),
+                    )
+                )
                 self.assertEqual(value, {"reply": "local"})
                 self.assertEqual(session.sent, 0)
             self.assertEqual({p: p.read_bytes() for p in records}, records)
@@ -159,8 +212,13 @@ class RecoveryManifestRecheckTests(unittest.TestCase):
         data = archive / "files" / "data.bin"
         data.parent.mkdir(parents=True)
         data.write_bytes(b"inert original recovery bytes")
-        manifest = {"schema": workspace.RECOVERY_SCHEMA, "source_identity": {"input_fingerprint": "original"},
-            "files": [{"path": "data.bin", "bytes": data.stat().st_size, "sha256": workspace.sha(data)}]}
+        manifest = {
+            "schema": workspace.RECOVERY_SCHEMA,
+            "source_identity": {"input_fingerprint": "original"},
+            "files": [
+                {"path": "data.bin", "bytes": data.stat().st_size, "sha256": workspace.sha(data)}
+            ],
+        }
         workspace.atomic(archive / "recovery-manifest.json", manifest)
         return archive, manifest
 
@@ -173,7 +231,9 @@ class RecoveryManifestRecheckTests(unittest.TestCase):
             self.assertEqual(result["manifest_sha256"], expected)
             self.assertEqual(result["status"], "RECOVERED_BYTES_ONLY")
             self.assertFalse(result["production_authorized"])
-            self.assertEqual((root / "restored/data.bin").read_bytes(), (archive / "files/data.bin").read_bytes())
+            self.assertEqual(
+                (root / "restored/data.bin").read_bytes(), (archive / "files/data.bin").read_bytes()
+            )
             self.assertEqual(workspace.verify_archive(archive), manifest)
 
     def test_manifest_identity_drift_after_copy_rejects_and_preserves_partial_target(self):
@@ -184,16 +244,22 @@ class RecoveryManifestRecheckTests(unittest.TestCase):
 
             def copy_then_change(*args):
                 copied(*args)
-                workspace.atomic(archive / "recovery-manifest.json", {**manifest,
-                    "source_identity": {"input_fingerprint": "changed while copying"}})
+                workspace.atomic(
+                    archive / "recovery-manifest.json",
+                    {**manifest, "source_identity": {"input_fingerprint": "changed while copying"}},
+                )
 
             with patch.object(workspace, "checked_copy", side_effect=copy_then_change):
                 with self.assertRaisesRegex(workspace.WorkspaceError, "RECOVERY_MANIFEST_DRIFTED"):
                     workspace.recover(archive, root / "restored")
             self.assertTrue((root / "restored/data.bin").exists())
-            self.assertEqual((root / "restored/data.bin").read_bytes(), (archive / "files/data.bin").read_bytes())
-            self.assertEqual(workspace.read(archive / "recovery-manifest.json")["source_identity"],
-                {"input_fingerprint": "changed while copying"})
+            self.assertEqual(
+                (root / "restored/data.bin").read_bytes(), (archive / "files/data.bin").read_bytes()
+            )
+            self.assertEqual(
+                workspace.read(archive / "recovery-manifest.json")["source_identity"],
+                {"input_fingerprint": "changed while copying"},
+            )
 
     def test_valid_replacement_archive_cannot_certify_old_restored_members(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -208,15 +274,28 @@ class RecoveryManifestRecheckTests(unittest.TestCase):
                 new = archive / "files/replacement.bin"
                 old.rename(new)
                 new.write_bytes(b"different inert recovery bytes")
-                workspace.atomic(archive / "recovery-manifest.json", {**manifest, "files": [
-                    {"path": "replacement.bin", "bytes": new.stat().st_size, "sha256": workspace.sha(new)}]})
+                workspace.atomic(
+                    archive / "recovery-manifest.json",
+                    {
+                        **manifest,
+                        "files": [
+                            {
+                                "path": "replacement.bin",
+                                "bytes": new.stat().st_size,
+                                "sha256": workspace.sha(new),
+                            }
+                        ],
+                    },
+                )
 
             with patch.object(workspace, "checked_copy", side_effect=copy_then_replace):
                 with self.assertRaisesRegex(workspace.WorkspaceError, "RECOVERY_MANIFEST_DRIFTED"):
                     workspace.recover(archive, root / "restored")
             self.assertEqual((root / "restored/data.bin").read_bytes(), original)
             self.assertFalse((root / "restored/replacement.bin").exists())
-            self.assertEqual(workspace.verify_archive(archive)["files"][0]["path"], "replacement.bin")
+            self.assertEqual(
+                workspace.verify_archive(archive)["files"][0]["path"], "replacement.bin"
+            )
 
     def test_verify_checks_manifest_again_after_member_validation(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -227,7 +306,9 @@ class RecoveryManifestRecheckTests(unittest.TestCase):
             def hash_then_change(path):
                 value = original(path)
                 if Path(path).name == "data.bin":
-                    workspace.atomic(archive / "recovery-manifest.json", {**manifest, "note": "changed"})
+                    workspace.atomic(
+                        archive / "recovery-manifest.json", {**manifest, "note": "changed"}
+                    )
                 return value
 
             with patch.object(workspace, "sha", side_effect=hash_then_change):
@@ -244,7 +325,9 @@ class RecoveryManifestRecheckTests(unittest.TestCase):
             def hash_then_change(path):
                 value = original(path)
                 if Path(path).is_relative_to(destination):
-                    workspace.atomic(archive / "recovery-manifest.json", {**manifest, "note": "last read drift"})
+                    workspace.atomic(
+                        archive / "recovery-manifest.json", {**manifest, "note": "last read drift"}
+                    )
                 return value
 
             with patch.object(workspace, "sha", side_effect=hash_then_change):

@@ -11,7 +11,11 @@ def test_explicit_font_requires_matching_family(tmp_path, app_config, monkeypatc
     font_file.write_bytes(b"fixture")
     app_config.render.subtitle_font_file = str(font_file)
     app_config.render.subtitle_font = "Requested Family"
-    monkeypatch.setattr(render.ImageFont, "truetype", lambda *args: SimpleNamespace(getname=lambda: ("Different Family", "Regular")))
+    monkeypatch.setattr(
+        render.ImageFont,
+        "truetype",
+        lambda *args: SimpleNamespace(getname=lambda: ("Different Family", "Regular")),
+    )
     with pytest.raises(ValueError, match="does not match"):
         with render._subtitle_font_source(app_config):
             pass
@@ -37,9 +41,15 @@ def test_ffmpeg_success_with_missing_glyphs_is_not_applied(tmp_path, app_config,
     subtitle = tmp_path / "caption.srt"
     subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\n中文\n", encoding="utf-8")
     final = tmp_path / "final.mp4"
+
     def fake_render(args, **kwargs):
         Path(args[-1]).write_bytes(b"unacceptable tofu render")
-        return SimpleNamespace(stdout="", stderr="fontselect: failed to find any fallback with glyph 0x4E2D for font: (Missing, 700, 0)", returncode=0)
+        return SimpleNamespace(
+            stdout="",
+            stderr="fontselect: failed to find any fallback with glyph 0x4E2D for font: (Missing, 700, 0)",
+            returncode=0,
+        )
+
     monkeypatch.setattr(render, "run_command", fake_render)
     with pytest.raises(ValueError, match="tofu-caption"):
         render._finalize(tmp_path / "base.mp4", subtitle, final, app_config)

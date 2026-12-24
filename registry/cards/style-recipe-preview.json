@@ -1,0 +1,29 @@
+{
+ "schema": "capability-card/1",
+ "id": "style-recipe-preview",
+ "card_version": "0.1.0",
+ "summary": "对同一作品的二到四份包装配方生成隔离预览与参数对照",
+ "use_when": [
+  "这三种字幕风格各出个预览看看",
+  "两套包装配方对比一下",
+  "先预览几种样式再定",
+  "给我看看 A 和 B 两种包装的效果"
+ ],
+ "not_when": [
+  {
+   "pattern": "已经选好，直接应用",
+   "go_to": "style-recipe-compile",
+   "why": "编译而非预览"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

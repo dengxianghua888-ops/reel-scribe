@@ -1,4 +1,5 @@
 """Minimal repository-local validation for the SKILL.md entrypoint."""
+
 from pathlib import Path
 import re
 

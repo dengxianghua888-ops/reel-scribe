@@ -6,16 +6,13 @@ import pytest
 
 spec = importlib.util.spec_from_file_location(
     "flattened",
-    Path(__file__).resolve().parents[2]
-    / "tools/editor-adapters/flattened_review_export.py",
+    Path(__file__).resolve().parents[2] / "tools/editor-adapters/flattened_review_export.py",
 )
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 
-@pytest.mark.parametrize(
-    "frames,target", [(1, 3), (2, 3), (3, 3), (973, 975), (974, 975), (975, 975)]
-)
+@pytest.mark.parametrize("frames,target", [(1, 3), (2, 3), (3, 3), (973, 975), (974, 975), (975, 975)])
 def test_clock_is_explicit_append_only(frames, target):
     n, extra, duration = m.review_clock(frames, 24)
     assert n == target and n - frames == extra and 0 <= extra <= 2
@@ -43,9 +40,7 @@ def test_guard_not_assert():
 
 
 def test_pcm_prefix_and_silence():
-    assert m.verify_pcm_prefix(
-        b"\x01\x00\x02\x00", b"\x01\x00\x02\x00" + b"\0" * 8
-    ) == {
+    assert m.verify_pcm_prefix(b"\x01\x00\x02\x00", b"\x01\x00\x02\x00" + b"\0" * 8) == {
         "source_decoded_samples": 1,
         "derivative_samples": 3,
         "appended_silent_samples": 2,

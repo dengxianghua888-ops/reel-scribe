@@ -5,6 +5,7 @@ renderer is replaced by FFmpeg: an opaque box in the component's slot whose colo
 props, transparent elsewhere, so a rendered Work shows which props each instance has. With the
 HTML renderer installed, one test also applies a plan with real components.
 """
+
 import copy
 import hashlib
 import importlib.util
@@ -45,22 +46,37 @@ def _font_available():
         return False
 
 
-pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe') and _font_available()),
-                                reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
+pytestmark = pytest.mark.skipif(
+    not (shutil.which('ffmpeg') and shutil.which('ffprobe') and _font_available()),
+    reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)',
+)
 
 
 def sig(sid, kind, source, span, **extra):
-    return {'id': sid, 'type': kind, 'text': extra.pop('text', sid), 'source': 'rule', 'confidence': 0.95,
-            'evidence': {'source_id': source, 'word_ids': [sid + '-w'], 'source_range_ms': span}, **extra}
+    return {
+        'id': sid,
+        'type': kind,
+        'text': extra.pop('text', sid),
+        'source': 'rule',
+        'confidence': 0.95,
+        'evidence': {'source_id': source, 'word_ids': [sid + '-w'], 'source_range_ms': span},
+        **extra,
+    }
 
 
 PROFILE = {
     'schema': 'material-profile/1',
     'sources': [{'source_id': f's{i}', 'kind': 'video', 'spec': {'width': 320, 'height': 180}} for i in range(1, 6)],
-    'signals': [sig('n1', 'numeric', 's1', [500, 1100], fields={'value': 40, 'unit': '℃', 'label': '机身温度'}),
-                sig('p1', 'spec_pair', 's2', [200, 1200], fields={'label': '电池', 'value': '5000', 'unit': 'mAh', 'index': 0}),
-                sig('p2', 'spec_pair', 's4', [100, 1100], fields={'label': '重量', 'value': '500', 'unit': 'g', 'index': 1})],
-    'visual': {'subject_tracks': [{'source_id': 's2', 'kind': 'face', 'boxes': [{'x': 30, 'y': 30, 'width': 60, 'height': 90}]}]},
+    'signals': [
+        sig('n1', 'numeric', 's1', [500, 1100], fields={'value': 40, 'unit': '℃', 'label': '机身温度'}),
+        sig('p1', 'spec_pair', 's2', [200, 1200], fields={'label': '电池', 'value': '5000', 'unit': 'mAh', 'index': 0}),
+        sig('p2', 'spec_pair', 's4', [100, 1100], fields={'label': '重量', 'value': '500', 'unit': 'g', 'index': 1}),
+    ],
+    'visual': {
+        'subject_tracks': [
+            {'source_id': 's2', 'kind': 'face', 'boxes': [{'x': 30, 'y': 30, 'width': 60, 'height': 90}]}
+        ]
+    },
 }
 
 
@@ -71,12 +87,31 @@ def colour(props):
 def fake_renderer(calls):
     def render(job, fps, output, tools, workdir):
         calls.append(job)
-        x, y, w, h = dt.resolve(dt.load_design_system(job['design_system']), job['width'], job['height'])['slots'][job['slot']]
+        x, y, w, h = dt.resolve(dt.load_design_system(job['design_system']), job['width'], job['height'])['slots'][
+            job['slot']
+        ]
         frames = round(job['duration_s'] * fps)
         alpha = f"if(between(X,{x},{x + w - 1})*between(Y,{y},{y + h - 1}),255,0)"
-        tools.ff(['-f', 'lavfi', '-i', f'color=c=0x{colour(job["props"])}:s={job["width"]}x{job["height"]}:r={fps}',
-                  '-frames:v', str(frames), '-vf', f"format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='{alpha}'",
-                  '-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p12le', str(output)])
+        tools.ff(
+            [
+                '-f',
+                'lavfi',
+                '-i',
+                f'color=c=0x{colour(job["props"])}:s={job["width"]}x{job["height"]}:r={fps}',
+                '-frames:v',
+                str(frames),
+                '-vf',
+                f"format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='{alpha}'",
+                '-c:v',
+                'prores_ks',
+                '-profile:v',
+                '4444',
+                '-pix_fmt',
+                'yuva444p12le',
+                str(output),
+            ]
+        )
+
     return render
 
 
@@ -107,13 +142,22 @@ def plan_file(store, doc, pack='speech-spec-redline', size=(320, 180), name='pla
 
 
 def intent(initial, op, params, edit_id, base_version=None, frozen=('captions', 'audio_tracks', 'caption_style')):
-    return {'schema': 'edit-intent/1', 'edit_id': edit_id, 'work_id': initial['work_id'],
-            'base_version': base_version or initial['head_version'], 'op': op, 'params': params, 'frozen': list(frozen)}
+    return {
+        'schema': 'edit-intent/1',
+        'edit_id': edit_id,
+        'work_id': initial['work_id'],
+        'base_version': base_version or initial['head_version'],
+        'op': op,
+        'params': params,
+        'frozen': list(frozen),
+    }
 
 
 def apply(store, initial, ref, edit_id='style-apply-0001', base_version=None):
     lease = channel.open_lease(store, 'test-host')['lease_id']
-    receipt = channel.submit(store, intent(initial, 'apply_style_plan', {'style_plan': ref}, edit_id, base_version), lease, TOOLS)
+    receipt = channel.submit(
+        store, intent(initial, 'apply_style_plan', {'style_plan': ref}, edit_id, base_version), lease, TOOLS
+    )
     channel.release_lease(store, lease)
     return receipt
 
@@ -124,7 +168,11 @@ def test_a_plan_becomes_style_layers_and_nothing_else_changes(work):
     assert [e['status'] for e in plan['events']] == ['SCHEDULED'] * 3
     receipt = apply(store, initial, ref)
     assert (receipt['outcome'], receipt['readback']['status']) == ('committed', 'verified'), receipt
-    assert receipt['actual_diff']['components'] == ['style.inst-single-value-1', 'style.inst-spec-row-1', 'style.inst-spec-row-2']
+    assert receipt['actual_diff']['components'] == [
+        'style.inst-single-value-1',
+        'style.inst-spec-row-1',
+        'style.inst-spec-row-2',
+    ]
     document, _, _ = judge.read_store(store)
     head = initial['head_document']
     for key in ('plan', 'captions', 'audio_tracks', 'caption_style', 'style_bindings'):
@@ -132,7 +180,10 @@ def test_a_plan_becomes_style_layers_and_nothing_else_changes(work):
     layers = document['visual_layers']
     first = layers['style.inst-single-value-1']
     assert (first['anchor_clip_id'], first['offset_frames']) == ('c1', 11)  # 420 ms at 25 fps
-    assert layers['style.inst-spec-row-1']['anchor_clip_id'] == 'c2' and layers['style.inst-spec-row-2']['anchor_clip_id'] == 'c4'
+    assert (
+        layers['style.inst-spec-row-1']['anchor_clip_id'] == 'c2'
+        and layers['style.inst-spec-row-2']['anchor_clip_id'] == 'c4'
+    )
     assert all(layer['rect'] == [0, 0, 320, 180] for layer in layers.values())
     note = document['notes']['style_plan']
     assert note['plan_sha256'] == ref['sha256'] and note['pack'] == 'speech-spec-redline@0.1.0'
@@ -155,7 +206,10 @@ def test_reapplying_a_changed_plan_replaces_layers_that_keep_their_ids(work):
     assert (receipt['outcome'], receipt['readback']['status']) == ('committed', 'verified'), receipt.get('readback')
     after, _, _ = judge.read_store(store)
     hit = 'style.inst-single-value-1'
-    assert hit in after['visual_layers'] and after['visual_layers'][hit]['source'] != before['visual_layers'][hit]['source']
+    assert (
+        hit in after['visual_layers']
+        and after['visual_layers'][hit]['source'] != before['visual_layers'][hit]['source']
+    )
     assert sorted(after['visual_layers']) == sorted(before['visual_layers'])
 
 
@@ -176,8 +230,13 @@ def test_changing_one_instance_rerenders_only_that_one(work, tmp_path):
     rows = before['notes']['style_plan']['instances']['inst-spec-row-2']['props']['rows']
     rows[1] = {**rows[1], 'value': '0.5', 'unit': 'kg'}
     lease = channel.open_lease(store, 'test-host')['lease_id']
-    change = intent(initial, 'set_component_props', {'instance_id': 'inst-spec-row-2', 'props': {'rows': rows}},
-                    'style-props-0001', applied['new_version'])
+    change = intent(
+        initial,
+        'set_component_props',
+        {'instance_id': 'inst-spec-row-2', 'props': {'rows': rows}},
+        'style-props-0001',
+        applied['new_version'],
+    )
     receipt = channel.submit(store, change, lease, TOOLS)
     assert (receipt['outcome'], receipt['readback']['status']) == ('committed', 'verified'), receipt
     assert receipt['actual_diff']['components'] == ['style.inst-spec-row-2']
@@ -186,12 +245,16 @@ def test_changing_one_instance_rerenders_only_that_one(work, tmp_path):
         assert after['visual_layers'][lid] == before['visual_layers'][lid]
     changed = after['visual_layers']['style.inst-spec-row-2']
     assert changed['source'] != before['visual_layers']['style.inst-spec-row-2']['source']
-    assert {k: v for k, v in changed.items() if k != 'source'} == \
-        {k: v for k, v in before['visual_layers']['style.inst-spec-row-2'].items() if k != 'source'}
+    assert {k: v for k, v in changed.items() if k != 'source'} == {
+        k: v for k, v in before['visual_layers']['style.inst-spec-row-2'].items() if k != 'source'
+    }
     assert after['notes']['style_plan']['instances']['inst-spec-row-1']['props']['rows'][1]['value'] == '500'
     # The exported Work shows the new value in the second table only.
-    render = runtime.run({'operation': 'work-render', 'store': str(store), 'expected_version': receipt['new_version']},
-                         tmp_path / 'render', TOOLS)
+    render = runtime.run(
+        {'operation': 'work-render', 'store': str(store), 'expected_version': receipt['new_version']},
+        tmp_path / 'render',
+        TOOLS,
+    )
     assert render['status'] == 'SUCCEEDED', render.get('error')
     video = Path(render['result']['video']['path'])
     first_props = after['notes']['style_plan']['instances']['inst-spec-row-1']['props']
@@ -203,14 +266,15 @@ def test_changing_one_instance_rerenders_only_that_one(work, tmp_path):
 
 def pixel(video, x, y, t, tmp_path):
     from PIL import Image
+
     frame = tmp_path / f'px-{t}.png'
     TOOLS.ff(['-ss', str(t), '-i', str(video), '-frames:v', '1', str(frame)])
     return Image.open(frame).convert('RGB').getpixel((x, y))
 
 
 def near(rgb, hexcolour, tol=24):
-    want = tuple(int(hexcolour[i:i + 2], 16) for i in (0, 2, 4))
-    return all(abs(a - b) <= tol for a, b in zip(rgb, want))
+    want = tuple(int(hexcolour[i : i + 2], 16) for i in (0, 2, 4))
+    return all(abs(a - b) <= tol for a, b in zip(rgb, want, strict=True))
 
 
 def test_bad_plans_and_props_are_rejected_with_reasons(work):
@@ -226,15 +290,26 @@ def test_bad_plans_and_props_are_rejected_with_reasons(work):
     assert again['rejection']['code'] == 'NO_CHANGE'
     lease = channel.open_lease(store, 'test-host')['lease_id']
     for n, (props, code) in enumerate((({'active_row': 7}, 'PROPS_INVALID'), ({'colour': 'red'}, 'PROPS_INVALID'))):
-        bad = intent(initial, 'set_component_props', {'instance_id': 'inst-spec-row-1', 'props': props},
-                     f'style-props-bad-{n:04d}', applied['new_version'])
+        bad = intent(
+            initial,
+            'set_component_props',
+            {'instance_id': 'inst-spec-row-1', 'props': props},
+            f'style-props-bad-{n:04d}',
+            applied['new_version'],
+        )
         assert channel.submit(store, bad, lease, TOOLS)['rejection']['code'] == code
-    unknown = intent(initial, 'set_component_props', {'instance_id': 'inst-nope', 'props': {'title': 'x'}},
-                     'style-props-unknown', applied['new_version'])
+    unknown = intent(
+        initial,
+        'set_component_props',
+        {'instance_id': 'inst-nope', 'props': {'title': 'x'}},
+        'style-props-unknown',
+        applied['new_version'],
+    )
     assert channel.submit(store, unknown, lease, TOOLS)['rejection']['code'] == 'COMPONENT_INSTANCE_UNKNOWN'
     # After a cut the plan no longer matches the Work.
-    trim = intent(initial, 'trim_clip', {'clip_id': 'c1', 'end': 1.5}, 'style-trim-0001', applied['new_version'],
-                  frozen=())
+    trim = intent(
+        initial, 'trim_clip', {'clip_id': 'c1', 'end': 1.5}, 'style-trim-0001', applied['new_version'], frozen=()
+    )
     trimmed = channel.submit(store, trim, lease, TOOLS)
     assert trimmed['outcome'] == 'committed', trimmed
     channel.release_lease(store, lease)
@@ -257,7 +332,9 @@ def test_renders_are_reused_and_renderer_failures_are_named(work, monkeypatch):
     store, initial, calls = work
     _, ref = plan_file(store, initial['head_document'])
     lease = channel.open_lease(store, 'test-host')['lease_id']
-    proposal = channel.propose(store, intent(initial, 'apply_style_plan', {'style_plan': ref}, 'style-apply-p1'), lease, TOOLS)
+    proposal = channel.propose(
+        store, intent(initial, 'apply_style_plan', {'style_plan': ref}, 'style-apply-p1'), lease, TOOLS
+    )
     assert proposal['outcome'] == 'proposed', proposal
     channel.discard(store, 'style-apply-p1', lease)
     channel.release_lease(store, lease)
@@ -267,7 +344,11 @@ def test_renders_are_reused_and_renderer_failures_are_named(work, monkeypatch):
 
     def broken(job, fps, output, tools, workdir):
         import html_render
-        raise html_render.RenderError('HTML_RENDERER_UNAVAILABLE: install with (cd tools/html-render && npm ci --ignore-scripts)')
+
+        raise html_render.RenderError(
+            'HTML_RENDERER_UNAVAILABLE: install with (cd tools/html-render && npm ci --ignore-scripts)'
+        )
+
     monkeypatch.setattr(style_apply, 'RENDERER', broken)
     document, _, _ = judge.read_store(store)
     _, other = plan_file(store, document, pack='speech-bold-statement', name='bold.json')
@@ -287,16 +368,26 @@ def test_switching_packs_replaces_the_style_layers(work):
     after, _, _ = judge.read_store(store)
     assert sorted(after['visual_layers']) == ['style.inst-number-hit-1']
     assert after['notes']['style_plan']['pack'] == 'speech-bold-statement@0.1.0'
-    assert sorted(second['actual_diff']['components']) == ['style.inst-number-hit-1', 'style.inst-single-value-1',
-                                                    'style.inst-spec-row-1', 'style.inst-spec-row-2']
+    assert sorted(second['actual_diff']['components']) == [
+        'style.inst-number-hit-1',
+        'style.inst-single-value-1',
+        'style.inst-spec-row-1',
+        'style.inst-spec-row-2',
+    ]
 
 
 def test_components_added_directly_go_through_the_same_checks(work):
     """E6 decision D2: add_component without a pack; set_component_props and remove_component on the instance."""
     store, initial, calls = work
     lease = channel.open_lease(store, 'test-host')['lease_id']
-    params = {'component': 'value-callout', 'design_system': 'tech-redblack', 'slot': 'lower-third', 'start': 1.0,
-              'duration': 3.0, 'props': {'value': '67', 'unit': 'W', 'label': '有线快充'}}
+    params = {
+        'component': 'value-callout',
+        'design_system': 'tech-redblack',
+        'slot': 'lower-third',
+        'start': 1.0,
+        'duration': 3.0,
+        'props': {'value': '67', 'unit': 'W', 'label': '有线快充'},
+    }
     added = channel.submit(store, intent(initial, 'add_component', params, 'style-add-0001'), lease, TOOLS)
     assert (added['outcome'], added['readback']['status']) == ('committed', 'verified'), added
     assert added['actual_diff']['components'] == ['style.adhoc-value-callout-1']
@@ -304,23 +395,53 @@ def test_components_added_directly_go_through_the_same_checks(work):
     layer = document['visual_layers']['style.adhoc-value-callout-1']
     assert (layer['anchor_clip_id'], layer['offset_frames'], layer['duration_frames']) == ('c1', 25, 75)
     note = document['notes']['style_plan']
-    assert note['pack'] == 'adhoc' and note['instances']['adhoc-value-callout-1']['design_system'] == 'ds/tech-redblack@0.1.0'
+    assert (
+        note['pack'] == 'adhoc'
+        and note['instances']['adhoc-value-callout-1']['design_system'] == 'ds/tech-redblack@0.1.0'
+    )
     assert note['instances']['adhoc-value-callout-1']['props']['trend'] == 'none', 'defaults filled in'
-    changed = channel.submit(store, intent(initial, 'set_component_props', {'instance_id': 'adhoc-value-callout-1',
-                                                                             'props': {'value': '100'}},
-                                           'style-add-props-1', added['new_version']), lease, TOOLS)
+    changed = channel.submit(
+        store,
+        intent(
+            initial,
+            'set_component_props',
+            {'instance_id': 'adhoc-value-callout-1', 'props': {'value': '100'}},
+            'style-add-props-1',
+            added['new_version'],
+        ),
+        lease,
+        TOOLS,
+    )
     assert changed['outcome'] == 'committed', changed
-    for n, (change, code) in enumerate(((dict(slot='fullscreen'), 'SLOT_NOT_ALLOWED'),
-                                        (dict(design_system='paper-highlighter'), 'MOTION_NOT_ALLOWED'),
-                                        (dict(start=9.0), 'STYLE_EVENT_OUTSIDE_WORK'),
-                                        (dict(duration=1.0), 'DURATION_TOO_SHORT'),
-                                        (dict(props={'value': '67', 'colour': 'red'}), 'PROPS_INVALID'),
-                                        (dict(component='nope'), 'COMPONENT_UNKNOWN'))):
-        bad = channel.submit(store, intent(initial, 'add_component', {**params, **change}, f'style-add-bad-{n:04d}',
-                                           changed['new_version']), lease, TOOLS)
+    for n, (change, code) in enumerate(
+        (
+            (dict(slot='fullscreen'), 'SLOT_NOT_ALLOWED'),
+            (dict(design_system='paper-highlighter'), 'MOTION_NOT_ALLOWED'),
+            (dict(start=9.0), 'STYLE_EVENT_OUTSIDE_WORK'),
+            (dict(duration=1.0), 'DURATION_TOO_SHORT'),
+            (dict(props={'value': '67', 'colour': 'red'}), 'PROPS_INVALID'),
+            (dict(component='nope'), 'COMPONENT_UNKNOWN'),
+        )
+    ):
+        bad = channel.submit(
+            store,
+            intent(initial, 'add_component', {**params, **change}, f'style-add-bad-{n:04d}', changed['new_version']),
+            lease,
+            TOOLS,
+        )
         assert bad['rejection']['code'] == code, (change, bad['rejection'])
-    removed = channel.submit(store, intent(initial, 'remove_component', {'instance_id': 'adhoc-value-callout-1'},
-                                           'style-remove-0001', changed['new_version']), lease, TOOLS)
+    removed = channel.submit(
+        store,
+        intent(
+            initial,
+            'remove_component',
+            {'instance_id': 'adhoc-value-callout-1'},
+            'style-remove-0001',
+            changed['new_version'],
+        ),
+        lease,
+        TOOLS,
+    )
     assert (removed['outcome'], removed['readback']['status']) == ('committed', 'verified'), removed
     document, _, _ = judge.read_store(store)
     assert 'visual_layers' not in document and 'style_plan' not in document['notes']
@@ -330,6 +451,7 @@ def test_components_added_directly_go_through_the_same_checks(work):
 
 def test_real_components_apply_when_the_renderer_is_installed(baseline, tmp_path):
     import html_render
+
     pytest.importorskip('fontTools')
     if not html_render.available():
         pytest.skip('needs the HTML renderer: (cd tools/html-render && npm ci --ignore-scripts)')

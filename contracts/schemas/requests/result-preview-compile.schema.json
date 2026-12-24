@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:result-preview-compile",
+  "title": "result-preview-compile request",
+  "description": "Request for the result-preview-compile runtime operation, defined by contracts/result-preview-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "result-preview-compile"
+    },
+    "store": {
+      "$ref": "#/$defs/absolute_path"
+    },
+    "expected_version": {
+      "type": "string"
+    },
+    "mechanism_card": {
+      "$ref": "#/$defs/file_ref"
+    },
+    "tutorial": {
+      "type": "object"
+    },
+    "preview": {
+      "type": "object"
+    },
+    "shift_clip_ids": {
+      "type": "array"
+    },
+    "scope": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "operation",
+    "store",
+    "expected_version",
+    "mechanism_card",
+    "tutorial",
+    "preview",
+    "shift_clip_ids",
+    "scope"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

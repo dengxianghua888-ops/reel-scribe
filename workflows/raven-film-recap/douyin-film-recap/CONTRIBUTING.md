@@ -16,7 +16,10 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q
 python -m ruff check src tests scripts --select F821,F822,F823,E9
+python -m ruff format --check .
 ```
+
+代码格式按本目录 `pyproject.toml` 的 Ruff 设置（行宽 100）；`tests/fixtures/` 与 Markdown 不参与格式化。仓库 CI 用 Ruff 0.16.8 检查格式，其他版本的排版结果可能略有不同。
 
 涉及真实渲染的测试需要 FFmpeg / ffprobe；中文字幕测试还需要 libass 和可读取的 CJK 字体。
 

@@ -1,0 +1,41 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-commerce-story",
+ "card_version": "0.1.0",
+ "summary": "商品实拍、真实使用体验或品牌资料剪成产品、UGC 或品牌视频",
+ "use_when": [
+  "这款耳机的开箱素材剪成带货短视频",
+  "做一条种草视频，讲清楚卖点",
+  "品牌故事片，用这些门店实拍",
+  "真实用户试用反馈剪成 UGC 风格",
+  "商品详情页要一条30秒介绍"
+ ],
+ "not_when": [
+  {
+   "pattern": "软件录屏教学",
+   "go_to": "raven-software-tutorial",
+   "why": "以操作步骤为主"
+  },
+  {
+   "pattern": "只改明确价格字段",
+   "go_to": "raven-local-revision",
+   "why": "局部修改"
+  },
+  {
+   "pattern": "旅行或生活记录",
+   "go_to": "raven-vlog-journey",
+   "why": "非商品目标"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

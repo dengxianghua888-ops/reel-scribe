@@ -1,0 +1,51 @@
+{
+ "schema": "capability-card/1",
+ "id": "raven-multiplatform-batch",
+ "card_version": "0.1.0",
+ "summary": "已有作品改编为不同用途、时长或画幅的版本家族并批量导出",
+ "use_when": [
+  "抖音、B站、视频号各出一版",
+  "同一条片子出竖版和横版",
+  "剪一个15秒和一个60秒的版本",
+  "长视频拆成几条主题短视频",
+  "把竖版做得更适合手机看"
+ ],
+ "not_when": [
+  {
+   "pattern": "明确矩形裁切",
+   "go_to": "video-reframe",
+   "why": "参数明确直接走原子"
+  },
+  {
+   "pattern": "已确定版本列表的批量导出",
+   "go_to": "work-batch-render",
+   "why": "纯导出走原子"
+  },
+  {
+   "pattern": "多语言表达",
+   "go_to": "raven-localization",
+   "why": "本地化负责每语种内容"
+  }
+ ],
+ "disambiguation_question": {
+  "text": "各版本只换画幅，还是内容也要按平台重组？",
+  "options": [
+   {
+    "label": "只换画幅",
+    "go_to": "video-reframe"
+   },
+   {
+    "label": "按平台重组内容",
+    "go_to": "raven-multiplatform-batch"
+   }
+  ]
+ },
+ "material_predicates": [],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

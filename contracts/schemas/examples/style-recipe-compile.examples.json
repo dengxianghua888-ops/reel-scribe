@@ -1,0 +1,101 @@
+{
+  "schema": "request-examples/1",
+  "operation": "style-recipe-compile",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "base_version": "3f4c0dbc880092dc2068e3014528037283140e46b276f8a6e72f87579e8d6878",
+        "capabilities": [
+          "audio-track-gain"
+        ],
+        "document": {
+          "audio_tracks": {
+            "voice": {
+              "anchor_clip_id": "one",
+              "end": 0.4,
+              "gain_db": 0,
+              "offset": 0,
+              "source": {
+                "path": "/work/test_real_audio_recipe_preview0/voice.wav",
+                "sha256": "e6d69231fc4e2e48d148e0f56ba246d36d96d460b77f1dddfb9643c823d6a41e"
+              },
+              "start": 0
+            }
+          },
+          "caption_style": null,
+          "captions": {},
+          "notes": {},
+          "plan": {
+            "allow_source_reuse": false,
+            "clips": [
+              {
+                "end": 0.4,
+                "gain_db": 0,
+                "id": "one",
+                "mute": true,
+                "source_id": "main",
+                "speed": "1",
+                "start": 0
+              }
+            ],
+            "fit": "contain",
+            "fps": "25",
+            "height": 64,
+            "schema": "execution-plan/1",
+            "sources": {
+              "main": {
+                "path": "/work/test_real_audio_recipe_preview0/red.mp4",
+                "sha256": "4a560ebb2fbdfc3ef0709d3923ae31e72e3d11bf2a46031b80e57136f899501d"
+              }
+            },
+            "width": 64
+          },
+          "schema": "work-document/1",
+          "style_bindings": {}
+        },
+        "expected_document_sha256": "899ad23b4048babf54ca4cc5abb20137090ef5a31e54fd07a9a791cbcab2a5b7",
+        "expected_recipe_sha256": "e5806b8d13a42aa33a7f1b128f143f42686a290016f636eb1cb1975acc8f038f",
+        "operation": "style-recipe-compile",
+        "recipe": {
+          "id": "gain",
+          "parameters": {
+            "audio_gain_db": {
+              "voice": -12
+            }
+          },
+          "schema": "style-recipe/1",
+          "style": {
+            "card": {
+              "path": "/work/test_real_audio_recipe_preview0/card.md",
+              "sha256": "646377ec9ec1cf6cd6faa7cae15bc28b3c3364be56717798fe7c8d47a60886b2"
+            },
+            "family": "test",
+            "style_id": "gain",
+            "version": "1"
+          },
+          "version": "1"
+        },
+        "scope": {
+          "audio_ids": [
+            "voice"
+          ],
+          "caption_ids": [],
+          "caption_style": false,
+          "clip_ids": [],
+          "freeze_duration": true,
+          "freeze_positions": [
+            "one"
+          ],
+          "note_keys": [],
+          "output_fields": [],
+          "source_ids": [],
+          "style_keys": [
+            "*"
+          ]
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

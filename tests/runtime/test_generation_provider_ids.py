@@ -1,4 +1,5 @@
 """Offline adapter-contract tests: no network, provider, or real spend."""
+
 from pathlib import Path
 import sys
 
@@ -30,14 +31,21 @@ class TaskIdOnlyAdapter:
 
 def create(store):
     store.create_budget("b", "USD", 100)
-    return store.create_task(idempotency_key="one", provider_id="fixture", model="model",
-                             kind="video", payload={"prompt": "synthetic"}, budget_key="b",
-                             max_cost_micros=50, work_binding={"work_id": "work",
-                             "version": "a" * 64, "document_sha256": "b" * 64})
+    return store.create_task(
+        idempotency_key="one",
+        provider_id="fixture",
+        model="model",
+        kind="video",
+        payload={"prompt": "synthetic"},
+        budget_key="b",
+        max_cost_micros=50,
+        work_binding={"work_id": "work", "version": "a" * 64, "document_sha256": "b" * 64},
+    )
 
 
-@pytest.mark.parametrize("provider_id", ["operations/task-123", "projects/p/locations/r/operations/t",
-                                         "x" * 129, "x" * 512, "simple-task"])
+@pytest.mark.parametrize(
+    "provider_id", ["operations/task-123", "projects/p/locations/r/operations/t", "x" * 129, "x" * 512, "simple-task"]
+)
 def test_ack_preserves_external_id_for_task_id_only_recovery(tmp_path, provider_id):
     store = GenerationStore(tmp_path / "tasks.sqlite")
     task = create(store)

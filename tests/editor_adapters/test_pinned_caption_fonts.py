@@ -1,4 +1,5 @@
 """Actual Pillow font bytes; atomic replacement never modifies an open inode."""
+
 import hashlib
 import importlib.util
 import io
@@ -26,10 +27,13 @@ def tool(request):
 
 @pytest.fixture
 def fonts():
-    pairs = [('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-              '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'),
-             ('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
-              '/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc')]
+    pairs = [
+        ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'),
+        (
+            '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+            '/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc',
+        ),
+    ]
     for first, second in pairs:
         if Path(first).is_file() and Path(second).is_file():
             return Path(first).read_bytes(), Path(second).read_bytes()
@@ -39,23 +43,57 @@ def fonts():
 def arguments(tool, tmp_path, fonts):
     font = tmp_path / 'font.ttf'
     font.write_bytes(fonts[0])
-    row = {'id': 'one', 'text': 'iiiiiiiiiiiiiiiiiiiiiiii', 'start_frame': 0,
-           'end_frame': 72, 'declared_start_sec': 0, 'declared_end_sec': 3,
-           'start_delta_sec': 0, 'end_delta_sec': 0}
+    row = {
+        'id': 'one',
+        'text': 'iiiiiiiiiiiiiiiiiiiiiiii',
+        'start_frame': 0,
+        'end_frame': 72,
+        'declared_start_sec': 0,
+        'declared_end_sec': 3,
+        'start_delta_sec': 0,
+        'end_delta_sec': 0,
+    }
     source = tmp_path / 'map.json'
     source.write_text(json.dumps({'rows': [row]}))
-    common = dict(font=font, font_sha256=tool.contract.digest(font), fps=24,
-                  frame_end=72, minimum_size=32, maximum_size=40, output=tmp_path / 'out.json')
+    common = dict(
+        font=font,
+        font_sha256=tool.contract.digest(font),
+        fps=24,
+        frame_end=72,
+        minimum_size=32,
+        maximum_size=40,
+        output=tmp_path / 'out.json',
+    )
     if hasattr(tool, 'fit'):
         draft = tmp_path / 'draft.json'
-        draft.write_text(json.dumps({'schema': 'caption-translation-draft/1', 'entries': [
-            {'id': 'one', 'source_text': row['text'], 'target_text': row['text'],
-             'target_language': 'zh-CN', 'context_ids': [], 'fidelity_notes': [],
-             'omitted_information': []}]}))
-        return SimpleNamespace(**common, source_map=source, source_sha256=tool.contract.digest(source),
-                               draft=draft, draft_sha256=tool.contract.digest(draft))
-    return SimpleNamespace(**common, caption_map=source, map_sha256=tool.contract.digest(source),
-                           acknowledge_reflow=True)
+        draft.write_text(
+            json.dumps(
+                {
+                    'schema': 'caption-translation-draft/1',
+                    'entries': [
+                        {
+                            'id': 'one',
+                            'source_text': row['text'],
+                            'target_text': row['text'],
+                            'target_language': 'zh-CN',
+                            'context_ids': [],
+                            'fidelity_notes': [],
+                            'omitted_information': [],
+                        }
+                    ],
+                }
+            )
+        )
+        return SimpleNamespace(
+            **common,
+            source_map=source,
+            source_sha256=tool.contract.digest(source),
+            draft=draft,
+            draft_sha256=tool.contract.digest(draft),
+        )
+    return SimpleNamespace(
+        **common, caption_map=source, map_sha256=tool.contract.digest(source), acknowledge_reflow=True
+    )
 
 
 def replace_bytes(path, payload):
@@ -193,9 +231,8 @@ def test_existing_direct_path_api_matches_snapshot(fonts, tmp_path):
     assert module.load_font(path, 40).getlength('Width') == module.load_font(fonts[0], 40).getlength('Width')
 
 
-def test_cjk_font_build(tool, tmp_path, fonts):
-    path = Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
-    assert path.is_file(), 'Runtime/CI setup includes fonts-noto-cjk'
+def test_cjk_font_build(tool, tmp_path, fonts, cjk_font):
+    path = cjk_font
     args = arguments(tool, tmp_path, fonts)
     replace_bytes(args.font, path.read_bytes())
     args.font_sha256 = tool.contract.digest(args.font)

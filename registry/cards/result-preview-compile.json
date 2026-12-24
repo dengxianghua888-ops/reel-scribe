@@ -1,0 +1,28 @@
+{
+ "schema": "capability-card/1",
+ "id": "result-preview-compile",
+ "card_version": "0.1.0",
+ "summary": "把教程结果画面前置为标注预览，保留完整原流程",
+ "use_when": [
+  "把教程最后的效果放到开头先展示",
+  "结果先行，片头放成品画面",
+  "开头加一个效果预告，后面完整流程不变",
+  "先给观众看结果再讲步骤"
+ ],
+ "not_when": [
+  {
+   "pattern": "整个教程怎么剪",
+   "go_to": "raven-software-tutorial",
+   "why": "需要教学判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

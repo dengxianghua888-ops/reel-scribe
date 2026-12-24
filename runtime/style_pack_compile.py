@@ -26,6 +26,7 @@ v0 rules, all from the packs in styles/packs/:
   - `<slot>-opposite` means the side away from the face; rules that avoid the face and have no
     face boxes (none in the profile, or the canvas reframes the source) may use full-screen slots only.
 """
+
 import copy
 import hashlib
 import json
@@ -37,8 +38,12 @@ import component_render as cr
 from design_tokens import ROOT, TokenError, load_design_system, resolve
 
 SCHEMA = 'style-plan/1'
-UNBUILT = {'rhythm': '节奏刻面未建：不调整剪辑节奏', 'caption_style': '字幕刻面未建：只记录强调词与让位区间，不出字幕轨',
-           'look': '影调刻面未建：不生成调色层', 'sound': '声音刻面未建：不放音效与音乐'}
+UNBUILT = {
+    'rhythm': '节奏刻面未建：不调整剪辑节奏',
+    'caption_style': '字幕刻面未建：只记录强调词与让位区间，不出字幕轨',
+    'look': '影调刻面未建：不生成调色层',
+    'sound': '声音刻面未建：不放音效与音乐',
+}
 WHERE = re.compile(r'^(?:length_chars\s*(<=|<|>=|>|==)\s*(\d+)|(not\s+)?part_of\((\w+)\))$')
 MAX_CONCURRENT = 1
 
@@ -62,6 +67,7 @@ def dumps(plan):
 
 
 # ---------------------------------------------------------------- packs and facets
+
 
 def load_pack(ref, root=ROOT):
     """styles/packs/<id>.json, with `extends` merged: facets by key (the skin wins), rules, checks and
@@ -113,6 +119,7 @@ def _component_digest(ref, root):
 
 # ---------------------------------------------------------------- edit map
 
+
 def edit_map_from_document(document):
     """Kept source ranges in output order from a Work document: clips play back to back. Each range names the
     digest of the media it cuts from, so a plan compiled for other bytes under the same source id is stale.
@@ -123,8 +130,14 @@ def edit_map_from_document(document):
     out, cursor = [], Fraction(0)
     for clip in document['plan']['clips']:
         start, end = Fraction(str(clip['start'])), Fraction(str(clip['end']))
-        out.append({'source_id': clip['source_id'], 'source_sha256': sources.get(clip['source_id'], {}).get('sha256'),
-                    'source_range_ms': [round(start * 1000), round(end * 1000)], 'output_start_ms': round(cursor * 1000)})
+        out.append(
+            {
+                'source_id': clip['source_id'],
+                'source_sha256': sources.get(clip['source_id'], {}).get('sha256'),
+                'source_range_ms': [round(start * 1000), round(end * 1000)],
+                'output_start_ms': round(cursor * 1000),
+            }
+        )
         cursor += (end - start) if fps is None else Fraction(round((end - start) * fps)) / fps
     return out
 
@@ -134,8 +147,15 @@ def source_mismatches(profile, edit_map):
     and time, so a profile of another recording under the same id (E6 names every source talk) would put that
     recording's claims on this footage. Compared only where both sides know the byte hash."""
     known = {s.get('source_id'): (s.get('identity') or {}).get('sha256') for s in profile.get('sources', [])}
-    return sorted({seg['source_id'] for seg in edit_map
-                   if known.get(seg['source_id']) and seg.get('source_sha256') and seg['source_sha256'] != known[seg['source_id']]})
+    return sorted(
+        {
+            seg['source_id']
+            for seg in edit_map
+            if known.get(seg['source_id'])
+            and seg.get('source_sha256')
+            and seg['source_sha256'] != known[seg['source_id']]
+        }
+    )
 
 
 def _remap(signal, edit_map):
@@ -158,6 +178,7 @@ def _remap(signal, edit_map):
 
 # ---------------------------------------------------------------- matching
 
+
 def _length(text):
     return len(re.sub(r'\s', '', text or ''))
 
@@ -176,9 +197,13 @@ def _where_ok(rule, signal, signals):
                 return False
         else:
             span = signal['evidence'].get('source_range_ms', [0, 0])
-            inside = any(s['type'] == m.group(4) and s['id'] != signal['id']
-                         and s['evidence'].get('source_id') == signal['evidence'].get('source_id')
-                         and _overlaps(span, s['evidence'].get('source_range_ms', [0, 0])) for s in signals)
+            inside = any(
+                s['type'] == m.group(4)
+                and s['id'] != signal['id']
+                and s['evidence'].get('source_id') == signal['evidence'].get('source_id')
+                and _overlaps(span, s['evidence'].get('source_range_ms', [0, 0]))
+                for s in signals
+            )
             if inside == bool(m.group(3)):
                 return False
     return True
@@ -186,8 +211,11 @@ def _where_ok(rule, signal, signals):
 
 def _groups(signals):
     """chapter index for each signal id: signals before the first chapter boundary are chapter 0."""
-    bounds = sorted(s['evidence']['source_range_ms'][0] for s in signals
-                    if s['type'] == 'chapter_boundary' and s['evidence'].get('source_range_ms'))
+    bounds = sorted(
+        s['evidence']['source_range_ms'][0]
+        for s in signals
+        if s['type'] == 'chapter_boundary' and s['evidence'].get('source_range_ms')
+    )
     return {s['id']: sum(1 for b in bounds if b <= s['evidence'].get('source_range_ms', [0])[0]) for s in signals}
 
 
@@ -200,21 +228,25 @@ def _resolve_props(template, signal, group_pairs):
         if not (isinstance(value, str) and value.startswith('$')):
             return value
         if value == '$group.spec_pairs':
-            return [{k: str(p['fields'][k]) for k in ('label', 'value', 'unit') if p.get('fields', {}).get(k) is not None}
-                    for p in group_pairs]
+            return [
+                {k: str(p['fields'][k]) for k in ('label', 'value', 'unit') if p.get('fields', {}).get(k) is not None}
+                for p in group_pairs
+            ]
         if value == '$group.position':
             ids = [p['id'] for p in group_pairs]
             return ids.index(signal['id']) if signal['id'] in ids else None
         if value.startswith('$signal.'):
             node = signal
-            for part in value[len('$signal.'):].split('.'):
+            for part in value[len('$signal.') :].split('.'):
                 node = node.get(part) if isinstance(node, dict) else None
             return str(node) if isinstance(node, (int, float)) and not isinstance(node, bool) else node
         raise PackError('PACK_PROP_REFERENCE: ' + value)
+
     return lookup(template)
 
 
 # ---------------------------------------------------------------- placement
+
 
 def _intersects(r1, r2):
     return r1[0] < r2[0] + r2[2] and r2[0] < r1[0] + r1[2] and r1[1] < r2[1] + r2[3] and r2[1] < r1[1] + r1[3]
@@ -231,7 +263,10 @@ def face_boxes(profile, width, height):
         if not spec.get('width') or Fraction(spec['width'], spec['height']) != Fraction(width, height):
             return None
         k = Fraction(width, spec['width'])
-        boxes += [[round(b['x'] * k), round(b['y'] * k), round(b['width'] * k), round(b['height'] * k)] for b in track['boxes']]
+        boxes += [
+            [round(b['x'] * k), round(b['y'] * k), round(b['width'] * k), round(b['height'] * k)]
+            for b in track['boxes']
+        ]
     return boxes or None
 
 
@@ -239,7 +274,7 @@ def _slot_order(prefer, faces, width):
     order = []
     for name in prefer:
         if name.endswith('-opposite'):
-            stem = name[:-len('-opposite')]
+            stem = name[: -len('-opposite')]
             if faces:
                 centre = sum(x + w / 2 for x, _, w, _ in faces) / len(faces)
                 order += [stem + ('-right' if centre < width / 2 else '-left')]
@@ -251,6 +286,7 @@ def _slot_order(prefer, faces, width):
 
 
 # ---------------------------------------------------------------- compile
+
 
 def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_band=None, root=ROOT):
     """Compile one pack for one canvas. Returns style-plan/1. Refuses (PackError) on a bad pack,
@@ -272,29 +308,50 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
             raise PackError(str(exc)) from exc
         motion = facet['body'].get('motion')
         if motion and tokens['motion']['allowed'] and motion not in tokens['motion']['allowed']:
-            raise PackError(f'MOTION_NOT_ALLOWED: {ref} uses {motion}; {tokens["design_system"]["id"]} allows '
-                            f'{tokens["motion"]["allowed"]}')
+            raise PackError(
+                f'MOTION_NOT_ALLOWED: {ref} uses {motion}; {tokens["design_system"]["id"]} allows '
+                f'{tokens["motion"]["allowed"]}'
+            )
         components[ref], digests[ref] = facet, digest
-    degrades = [{'facet': kind, 'missing': facets[kind], 'fallback': UNBUILT[kind]}
-                for kind in sorted(UNBUILT) if facets.get(kind)]
+    degrades = [
+        {'facet': kind, 'missing': facets[kind], 'fallback': UNBUILT[kind]}
+        for kind in sorted(UNBUILT)
+        if facets.get(kind)
+    ]
     mismatched = source_mismatches(profile, edit_map)
     if mismatched:
-        raise PackError('PROFILE_SOURCE_MISMATCH: ' + ', '.join(mismatched) + ': the profile describes other bytes '
-                        'than the Work cuts from; build the profile again from this media')
+        raise PackError(
+            'PROFILE_SOURCE_MISMATCH: ' + ', '.join(mismatched) + ': the profile describes other bytes '
+            'than the Work cuts from; build the profile again from this media'
+        )
     signals = sorted(profile.get('signals', []), key=lambda s: s['id'])
     timeline = {}
     for signal in signals:
         timeline[signal['id']] = _remap(signal, edit_map)
-    total_ms = max([seg['output_start_ms'] + seg['source_range_ms'][1] - seg['source_range_ms'][0] for seg in edit_map] or [0])
+    total_ms = max(
+        [seg['output_start_ms'] + seg['source_range_ms'][1] - seg['source_range_ms'][0] for seg in edit_map] or [0]
+    )
     chapters = _groups(signals)
     boundaries = sorted(r[0] for sid, (r, _) in timeline.items() if r and _type(signals, sid) == 'chapter_boundary')
     faces = face_boxes(profile, width, height)
     if faces is None and any('face' in r.get('placement', {}).get('avoid', []) for r in pack.get('binding_rules', [])):
-        degrades.append({'facet': 'placement', 'missing': 'face boxes for this canvas',
-                         'fallback': 'rules that avoid the face use full-screen slots only'})
-    if caption_band is None and any('caption-band' in r.get('placement', {}).get('avoid', []) for r in pack.get('binding_rules', [])):
-        degrades.append({'facet': 'placement', 'missing': 'caption band',
-                         'fallback': 'caption-band avoidance not checked; declare caption_band to check it'})
+        degrades.append(
+            {
+                'facet': 'placement',
+                'missing': 'face boxes for this canvas',
+                'fallback': 'rules that avoid the face use full-screen slots only',
+            }
+        )
+    if caption_band is None and any(
+        'caption-band' in r.get('placement', {}).get('avoid', []) for r in pack.get('binding_rules', [])
+    ):
+        degrades.append(
+            {
+                'facet': 'placement',
+                'missing': 'caption band',
+                'fallback': 'caption-band avoidance not checked; declare caption_band to check it',
+            }
+        )
     enter_ms, exit_ms = round(tokens['motion']['enter_s'] * 1000), round(tokens['motion']['exit_s'] * 1000)
     max_hold = round(tokens['motion']['max_hold_s'] * 1000) or None
 
@@ -302,7 +359,9 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
     for rule in pack.get('binding_rules', []):
         component = components[rule['do']['component']]
         for signal in signals:
-            if signal['type'] != rule['on']['signal'] or signal.get('confidence', 0) < rule['on'].get('min_confidence', 0):
+            if signal['type'] != rule['on']['signal'] or signal.get('confidence', 0) < rule['on'].get(
+                'min_confidence', 0
+            ):
                 continue
             if not _where_ok(rule, signal, signals):
                 continue
@@ -310,9 +369,17 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
             if out is None:
                 voided.append({'rule_id': rule['id'], 'signal_id': signal['id'], 'reason': why})
                 continue
-            pairs = sorted((s for s in signals if s['type'] == 'spec_pair' and chapters[s['id']] == chapters[signal['id']]
-                            and timeline[s['id']][0] is not None and s.get('confidence', 0) >= rule['on'].get('min_confidence', 0)),
-                           key=lambda s: (s.get('fields', {}).get('index', 0), s['id']))
+            pairs = sorted(
+                (
+                    s
+                    for s in signals
+                    if s['type'] == 'spec_pair'
+                    and chapters[s['id']] == chapters[signal['id']]
+                    and timeline[s['id']][0] is not None
+                    and s.get('confidence', 0) >= rule['on'].get('min_confidence', 0)
+                ),
+                key=lambda s: (s.get('fields', {}).get('index', 0), s['id']),
+            )
             props = _resolve_props(rule['do'].get('props', {}), signal, pairs)
             timing = rule.get('timing', {})
             lead = timing.get('lead_ms', 0)
@@ -320,8 +387,11 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
             exit_kind = timing.get('exit', 'end-of-sentence')
             # the next trigger of this rule takes over where it starts, so a table can light its next row; the next
             # one in output time, since signal ids need not be chronological (an edit map can reorder them)
-            later = [timeline[s['id']][0][0] for s in signals if s['type'] == signal['type']
-                     and timeline[s['id']][0] and timeline[s['id']][0][0] > out[0]]
+            later = [
+                timeline[s['id']][0][0]
+                for s in signals
+                if s['type'] == signal['type'] and timeline[s['id']][0] and timeline[s['id']][0][0] > out[0]
+            ]
             following = min(later) - lead if later else None
             if exit_kind == 'on-topic-change':
                 until = min([b for b in boundaries if b > out[1]][:1] + ([following] if following else []) + [total_ms])
@@ -335,8 +405,17 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
             if max_hold:
                 hold = min(hold, max_hold)
             hold = min(hold, total_ms - start - enter_ms - exit_ms)
-            candidates.append({'rule': rule, 'signal': signal, 'props': props, 'hold': hold, 'min_hold': min_hold,
-                               'range': [start, start + enter_ms + hold + exit_ms], 'source': signal['evidence'].get('source_range_ms')})
+            candidates.append(
+                {
+                    'rule': rule,
+                    'signal': signal,
+                    'props': props,
+                    'hold': hold,
+                    'min_hold': min_hold,
+                    'range': [start, start + enter_ms + hold + exit_ms],
+                    'source': signal['evidence'].get('source_range_ms'),
+                }
+            )
 
     candidates.sort(key=lambda c: (c['range'][0], c['rule']['id'], c['signal']['id']))
     for n, c in enumerate(candidates, 1):
@@ -385,7 +464,9 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
                     c['slot'] = slot
                     break
             if c['slot'] is None:
-                c['reason'] = 'NO_SLOT: ' + ('; '.join(blocked) if blocked else 'no slot shared by rule, component and canvas')
+                c['reason'] = 'NO_SLOT: ' + (
+                    '; '.join(blocked) if blocked else 'no slot shared by rule, component and canvas'
+                )
         if c['reason'] is None:
             scheduled.append(c)
 
@@ -394,15 +475,27 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
     for c in candidates:
         rule, signal = c['rule'], c['signal']
         instances[rule['id']] = instances.get(rule['id'], 0) + (1 if c['reason'] is None else 0)
-        event = {'event_id': c['event_id'], 'rule_id': rule['id'], 'signal_id': signal['id'], 'component': rule['do']['component'],
-                 'instance_id': f'inst-{rule["id"]}-{instances[rule["id"]]}' if c['reason'] is None else '',
-                 'anchor_word_ids': list(signal['evidence'].get('word_ids', [])),
-                 'source_range_ms': list(c['source'] or []), 'output_range_ms': c['range'], 'props': c['props'],
-                 'placement': {}, 'z': 10, 'status': 'SCHEDULED'}
+        event = {
+            'event_id': c['event_id'],
+            'rule_id': rule['id'],
+            'signal_id': signal['id'],
+            'component': rule['do']['component'],
+            'instance_id': f'inst-{rule["id"]}-{instances[rule["id"]]}' if c['reason'] is None else '',
+            'anchor_word_ids': list(signal['evidence'].get('word_ids', [])),
+            'source_range_ms': list(c['source'] or []),
+            'output_range_ms': c['range'],
+            'props': c['props'],
+            'placement': {},
+            'z': 10,
+            'status': 'SCHEDULED',
+        }
         if signal.get('protected'):
             protections.add(signal['id'])
         if c['reason'] is None:
-            event['placement'] = {'slot': c['slot'], 'rect_px': dict(zip(('x', 'y', 'width', 'height'), tokens['slots'][c['slot']]))}
+            event['placement'] = {
+                'slot': c['slot'],
+                'rect_px': dict(zip(('x', 'y', 'width', 'height'), tokens['slots'][c['slot']], strict=True)),
+            }
             if c['slot'] == 'fullscreen':
                 suppressed.append(list(c['range']))
         else:
@@ -419,17 +512,33 @@ def compile_pack(pack_ref, profile, edit_map, width, height, work=None, caption_
     plan = {
         'schema': SCHEMA,
         'work': work or {'work_id': '', 'base_version': '', 'expected_document_sha256': ''},
-        'pack': f'{pack["id"]}@{pack["version"]}', 'pack_sha256': _sha(pack), 'facet_digests': digests,
-        'edit_map_sha256': _sha(edit_map), 'profile_sha256': _sha(profile),
+        'pack': f'{pack["id"]}@{pack["version"]}',
+        'pack_sha256': _sha(pack),
+        'facet_digests': digests,
+        'edit_map_sha256': _sha(edit_map),
+        'profile_sha256': _sha(profile),
         'resolved_tokens_sha256': _sha({k: v for k, v in tokens.items() if k != 'css'}),
-        'aspect': tokens['canvas']['aspect'], 'canvas': {'width': width, 'height': height}, 'output_duration_ms': total_ms,
-        'events': events, 'voided_signals': voided,
-        'captions': {'style': facets.get('caption_style', ''), 'emphasis_word_ids': list(dict.fromkeys(emphasis)),
-                     'suppressed_ranges_ms': suppressed, 'caption_band_px': caption_band},
-        'look': {}, 'sound': {},
+        'aspect': tokens['canvas']['aspect'],
+        'canvas': {'width': width, 'height': height},
+        'output_duration_ms': total_ms,
+        'events': events,
+        'voided_signals': voided,
+        'captions': {
+            'style': facets.get('caption_style', ''),
+            'emphasis_word_ids': list(dict.fromkeys(emphasis)),
+            'suppressed_ranges_ms': suppressed,
+            'caption_band_px': caption_band,
+        },
+        'look': {},
+        'sound': {},
         'signature_occurrences': sum(1 for c in scheduled if c['rule']['id'] == signature_rule),
-        'intensity_profile': windows, 'degrades': degrades, 'protections_read': sorted(protections),
-        'status': 'CANDIDATE_COMPILED', 'render': 'NOT_RUN', 'style_effect': 'NOT_VERIFIED', 'applied_to_work': False,
+        'intensity_profile': windows,
+        'degrades': degrades,
+        'protections_read': sorted(protections),
+        'status': 'CANDIDATE_COMPILED',
+        'render': 'NOT_RUN',
+        'style_effect': 'NOT_VERIFIED',
+        'applied_to_work': False,
     }
     return plan
 
@@ -444,7 +553,9 @@ def stale_facets(digests, canvas, root=ROOT):
     for ref, digest in sorted(digests.items()):
         try:
             if ref.startswith('ds/'):
-                now = resolve(load_design_system(ref, root), canvas['width'], canvas['height'])['design_system']['sha256']
+                now = resolve(load_design_system(ref, root), canvas['width'], canvas['height'])['design_system'][
+                    'sha256'
+                ]
             elif ref.startswith('cmp/'):
                 now = _component_digest(ref, root)[1]
             else:
@@ -470,8 +581,19 @@ def render_jobs(plan):
     """One component render per scheduled event: the arguments for component_render.render(alpha=True)
     and where the layer starts on the output timeline."""
     design = next(ref for ref in plan['facet_digests'] if ref.startswith('ds/'))
-    return [{'event_id': e['event_id'], 'instance_id': e['instance_id'], 'component_id': e['component'], 'props': e['props'],
-             'design_system': design, 'width': plan['canvas']['width'], 'height': plan['canvas']['height'],
-             'slot': e['placement']['slot'], 'start_ms': e['output_range_ms'][0],
-             'duration_s': (e['output_range_ms'][1] - e['output_range_ms'][0]) / 1000}
-            for e in plan['events'] if e['status'] == 'SCHEDULED']
+    return [
+        {
+            'event_id': e['event_id'],
+            'instance_id': e['instance_id'],
+            'component_id': e['component'],
+            'props': e['props'],
+            'design_system': design,
+            'width': plan['canvas']['width'],
+            'height': plan['canvas']['height'],
+            'slot': e['placement']['slot'],
+            'start_ms': e['output_range_ms'][0],
+            'duration_s': (e['output_range_ms'][1] - e['output_range_ms'][0]) / 1000,
+        }
+        for e in plan['events']
+        if e['status'] == 'SCHEDULED'
+    ]

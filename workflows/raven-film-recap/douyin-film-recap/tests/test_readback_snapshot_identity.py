@@ -1,4 +1,5 @@
 """Byte-only readback race fixtures; no NLE, media interpretation or adoption."""
+
 import hashlib
 import json
 from pathlib import Path
@@ -17,8 +18,14 @@ class ReadbackSnapshotIdentityTests(unittest.TestCase):
         self.addCleanup(self.fixture.tearDown)
         self.fixture.capture(captions=self.fixture.captions)
         self.snapshot = self.fixture.root / "snapshot"
-        self.before = {p: p.read_bytes() for p in (self.fixture.work / "09_storyboard.json",
-            self.fixture.work / "state.json", self.fixture.host)}
+        self.before = {
+            p: p.read_bytes()
+            for p in (
+                self.fixture.work / "09_storyboard.json",
+                self.fixture.work / "state.json",
+                self.fixture.host,
+            )
+        }
 
     def unchanged_authority(self):
         self.assertEqual(self.before, {p: p.read_bytes() for p in self.before})
@@ -26,7 +33,9 @@ class ReadbackSnapshotIdentityTests(unittest.TestCase):
     def replace_saved_branch(self):
         path = self.snapshot / "saved.otio"
         document = json.loads(path.read_bytes())
-        clip = next(t for t in document["tracks"]["children"] if t["kind"] == "Video")["children"][0]
+        clip = next(t for t in document["tracks"]["children"] if t["kind"] == "Video")["children"][
+            0
+        ]
         clip["source_range"]["start_time"]["value"] += 30
         path.write_bytes(x.canonical(document))
         manifest_path = self.snapshot / "snapshot-manifest.json"
@@ -81,8 +90,11 @@ class ReadbackSnapshotIdentityTests(unittest.TestCase):
         def change_before_read(path):
             if Path(path) == target and not changed:
                 changed.append(True)
-                target.write_bytes(x.canonical({"captions": [dict(self.fixture.captions[0],
-                    text="Unsealed caption text")]}))
+                target.write_bytes(
+                    x.canonical(
+                        {"captions": [dict(self.fixture.captions[0], text="Unsealed caption text")]}
+                    )
+                )
             return read_stable(path)
 
         with patch.object(x, "read_stable", side_effect=change_before_read):
@@ -146,9 +158,14 @@ class ReadbackSnapshotIdentityTests(unittest.TestCase):
     def reseal_files(self):
         path = self.snapshot / "checksums.json"
         seal = json.loads(path.read_bytes())
-        seal["files"] = {p.relative_to(self.snapshot).as_posix(): {
-            "sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "bytes": p.stat().st_size}
-            for p in self.snapshot.rglob("*") if p.is_file() and p != path}
+        seal["files"] = {
+            p.relative_to(self.snapshot).as_posix(): {
+                "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+                "bytes": p.stat().st_size,
+            }
+            for p in self.snapshot.rglob("*")
+            if p.is_file() and p != path
+        }
         path.write_bytes(x.canonical(seal))
 
     def test_resource_manifest_identity_must_match_sealed_media_bytes(self):
@@ -170,8 +187,10 @@ class ReadbackSnapshotIdentityTests(unittest.TestCase):
                     target.write_bytes(b"Original opaque evidence")
                     manifest_path = self.snapshot / "snapshot-manifest.json"
                     manifest = json.loads(manifest_path.read_bytes())
-                    manifest["companions"]["opaque"] = {"snapshot_path": "companions/opaque.txt",
-                        "sha256": hashlib.sha256(target.read_bytes()).hexdigest()}
+                    manifest["companions"]["opaque"] = {
+                        "snapshot_path": "companions/opaque.txt",
+                        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+                    }
                     manifest_path.write_bytes(x.canonical(manifest))
                 else:
                     target = self.snapshot / "captions.saved.json"
@@ -191,8 +210,10 @@ class ReadbackSnapshotIdentityTests(unittest.TestCase):
         proposal = self.fixture.propose()
         self.assertEqual(proposal["status"], "NO_CHANGES")
         self.assertEqual(proposal["claims"]["saved_snapshot_bytes"], "VERIFIED")
-        self.assertEqual(proposal["saved_file_sha256"], hashlib.sha256(
-            (self.snapshot / "saved.otio").read_bytes()).hexdigest())
+        self.assertEqual(
+            proposal["saved_file_sha256"],
+            hashlib.sha256((self.snapshot / "saved.otio").read_bytes()).hexdigest(),
+        )
         self.assertFalse(proposal["adoption_performed"])
         self.assertFalse(proposal["active_host_write"])
         self.assertEqual(archived, {p: p.read_bytes() for p in archived})

@@ -3,6 +3,7 @@
 This is deliberately not a JavaScript dependency analyzer. Only literal forms below
 are recognized; dynamic calls fail closed and other runtime loads need review.
 """
+
 import hashlib
 import json
 from html.parser import HTMLParser
@@ -22,7 +23,11 @@ def sha(path):
 
 class HTMLRefs(HTMLParser):
     def __init__(self):
-        super().__init__(); self.refs = []; self.scripts = []; self.styles = []; self.active = None
+        super().__init__()
+        self.refs = []
+        self.scripts = []
+        self.styles = []
+        self.active = None
 
     def handle_starttag(self, tag, attrs):
         if tag in ('script', 'style'):
@@ -36,11 +41,14 @@ class HTMLRefs(HTMLParser):
                 self.refs.extend(part.strip().split()[0] for part in value.split(',') if part.strip())
 
     def handle_data(self, data):
-        if self.active == 'script': self.scripts.append(data)
-        elif self.active == 'style': self.styles.append(data)
+        if self.active == 'script':
+            self.scripts.append(data)
+        elif self.active == 'style':
+            self.styles.append(data)
 
     def handle_endtag(self, tag):
-        if tag == self.active: self.active = None
+        if tag == self.active:
+            self.active = None
 
 
 def css_references(text):
@@ -72,7 +80,8 @@ def dynamic_expressions(text):
 def source_dynamic_expressions(path):
     text = path.read_text(encoding='utf-8')
     if path.suffix in ('.html', '.htm'):
-        parser = HTMLRefs(); parser.feed(text)
+        parser = HTMLRefs()
+        parser.feed(text)
         result = set()
         for script in parser.scripts:
             result.update(dynamic_expressions(script))
@@ -83,7 +92,8 @@ def source_dynamic_expressions(path):
 def references(path, reject_dynamic=True):
     text = path.read_text(encoding='utf-8')
     if path.suffix in ('.html', '.htm'):
-        parser = HTMLRefs(); parser.feed(text)
+        parser = HTMLRefs()
+        parser.feed(text)
         refs = {ref for ref in parser.refs if not ref.startswith(('#', 'data:'))}
         for script in parser.scripts:
             refs.update(js_references(script, path, reject_dynamic))
@@ -144,32 +154,32 @@ def checked_dynamic_proof(root, source, call):
         data = json.loads(binding.read_text(encoding='utf-8'))
         if (source.parent / data.get('root_from_pack', '')).resolve() != root.resolve():
             raise ValueError('DYNAMIC_BINDING_ROOT_MISMATCH')
-        expected = set(); expected_hashes = {}
+        expected = set()
+        expected_hashes = {}
         for key in proof.get('collections', []):
             for record in data.get(key, []):
                 target = (root / record['path']).resolve()
-                expected.add(target); expected_hashes[target] = record['sha256']
+                expected.add(target)
+                expected_hashes[target] = record['sha256']
         for key in proof.get('singletons', []):
-            record = data[key]; target = (root / record['path']).resolve()
-            expected.add(target); expected_hashes[target] = record['sha256']
+            record = data[key]
+            target = (root / record['path']).resolve()
+            expected.add(target)
+            expected_hashes[target] = record['sha256']
     else:
         raise ValueError('DYNAMIC_PROOF_KIND_UNSUPPORTED')
     declared = {checked(root, row['target']) for row in targets}
     if len(declared) != len(targets) or declared != expected:
         raise ValueError('DYNAMIC_TARGET_SET_MISMATCH')
-    if expected_hashes and any(row['target']['sha256'] != expected_hashes[checked(root, row['target'])]
-                           for row in targets):
+    if expected_hashes and any(
+        row['target']['sha256'] != expected_hashes[checked(root, row['target'])] for row in targets
+    ):
         raise ValueError('DYNAMIC_BINDING_HASH_MISMATCH')
     return targets
 
 
-def closure(root, files, declaration):
-    """Return (files, edges); every supported source and observed literal needs a bound row."""
-    files = set(files)
-    if declaration is None:
-        if any(p.suffix in RESOURCE_TYPES for p in files):
-            raise ValueError('RESOURCE_DECLARATION_REQUIRED')
-        return files, []
+def _declared_sources(root, declaration):
+    """Bound source rows of a resource declaration, keyed by resolved path."""
     if declaration.get('schema') != 'portable-resource-edges/1':
         raise ValueError('INVALID_RESOURCE_SCHEMA')
     rows = declaration.get('sources')
@@ -181,80 +191,131 @@ def closure(root, files, declaration):
         if source in sources or source.suffix not in RESOURCE_TYPES:
             raise ValueError('DUPLICATE_OR_INVALID_RESOURCE_SOURCE')
         sources[source] = row
-    seen = set(); edges = []; queue = sorted(p for p in files if p.suffix in RESOURCE_TYPES)
+    return sources
+
+
+def _closed_row(root, source, sources):
+    """The declared row of a reachable source; it is closed and names exactly its dynamic calls."""
+    if source not in sources:
+        raise ValueError('RESOURCE_SOURCE_UNDECLARED: ' + str(source.relative_to(root)))
+    row = sources[source]
+    if row.get('closure_status') == 'unclosed':
+        if not str(row.get('unclosed_reason', '')).strip():
+            raise ValueError('RESOURCE_UNCLOSED_REASON_REQUIRED')
+        raise ValueError('RESOURCE_SOURCE_UNCLOSED: ' + str(source.relative_to(root)))
+    if row.get('closure_status') not in (None, 'closed'):
+        raise ValueError('RESOURCE_CLOSURE_STATUS_INVALID')
+    dynamic = source_dynamic_expressions(source)
+    calls = row.get('dynamic_calls', [])
+    if not isinstance(calls, list) or {x.get('expression') for x in calls} != dynamic or len(calls) != len(dynamic):
+        raise ValueError('DYNAMIC_CALL_SET_MISMATCH: ' + str(source.relative_to(root)))
+    return row, calls
+
+
+def _decision(item):
+    """An edge decision; anything but bundling needs a stated reason."""
+    decision = item.get('decision')
+    if decision not in ('bundle', 'external', 'forbidden'):
+        raise ValueError('RESOURCE_DECISION_REQUIRED')
+    if decision != 'bundle' and not str(item.get('reason', '')).strip():
+        raise ValueError('RESOURCE_REASON_REQUIRED')
+    return decision
+
+
+def _admit(target, decision, files, queue):
+    """Bundle a local target (queueing new resource sources); a non-bundled target is never copied."""
+    if decision == 'bundle':
+        if target not in files:
+            files.add(target)
+            if target.suffix in RESOURCE_TYPES:
+                queue.append(target)
+    elif target in files:
+        raise ValueError('RESOURCE_NONBUNDLE_TARGET_COPIED')
+
+
+def _literal_edges(root, source, row, files, queue):
+    """Decide every literal reference of one source; declared and observed sets must agree."""
+    observed = references(source, reject_dynamic=False)
+    declared = row.get('edges')
+    if not isinstance(declared, list):
+        raise ValueError('RESOURCE_EDGES_REQUIRED')
+    by_ref = {}
+    for edge in declared:
+        ref = edge.get('reference')
+        if not isinstance(ref, str) or ref in by_ref:
+            raise ValueError('DUPLICATE_OR_INVALID_RESOURCE_EDGE')
+        by_ref[ref] = edge
+    if observed != set(by_ref):
+        raise ValueError('RESOURCE_EDGE_SET_MISMATCH: ' + str(source.relative_to(root)))
+    edges = []
+    for ref, edge in by_ref.items():
+        decision = _decision(edge)
+        parsed = urlsplit(ref)
+        if parsed.scheme or parsed.netloc or ref.startswith('//'):
+            if decision != 'external' or edge.get('target') != {'url': ref}:
+                raise ValueError('REMOTE_RESOURCE_MUST_BE_EXTERNAL')
+        else:
+            target = checked(root, edge.get('target'))
+            expected = (source.parent / unquote(parsed.path)).resolve()
+            if target != expected:
+                raise ValueError('RESOURCE_EDGE_TARGET_MISMATCH')
+            _admit(target, decision, files, queue)
+        edges.append(
+            {
+                'from': str(source.relative_to(root)),
+                'reference': ref,
+                'decision': decision,
+                'target': edge['target'],
+                'reason': edge.get('reason'),
+            }
+        )
+    return edges
+
+
+def _dynamic_edges(root, source, calls, files, queue):
+    """Decide every target a dynamic call proves; the proof travels with each edge."""
+    edges = []
+    for call in calls:
+        for item in checked_dynamic_proof(root, source, call):
+            decision = _decision(item)
+            target = checked(root, item['target'])
+            _admit(target, decision, files, queue)
+            edges.append(
+                {
+                    'from': str(source.relative_to(root)),
+                    'reference': 'dynamic:' + call['expression'],
+                    'decision': decision,
+                    'target': item['target'],
+                    'reason': item.get('reason'),
+                    'proof': call['proof'],
+                }
+            )
+    return edges
+
+
+def closure(root, files, declaration):
+    """Return (files, edges); every supported source and observed literal needs a bound row.
+
+    Traversal is breadth-first from the selected resource sources; each reached
+    source contributes its literal edges, then its dynamic edges, in that order.
+    """
+    files = set(files)
+    if declaration is None:
+        if any(p.suffix in RESOURCE_TYPES for p in files):
+            raise ValueError('RESOURCE_DECLARATION_REQUIRED')
+        return files, []
+    sources = _declared_sources(root, declaration)
+    seen = set()
+    edges = []
+    queue = sorted(p for p in files if p.suffix in RESOURCE_TYPES)
     while queue:
         source = queue.pop(0)
         if source in seen:
             continue
         seen.add(source)
-        if source not in sources:
-            raise ValueError('RESOURCE_SOURCE_UNDECLARED: ' + str(source.relative_to(root)))
-        row = sources[source]
-        if row.get('closure_status') == 'unclosed':
-            if not str(row.get('unclosed_reason', '')).strip():
-                raise ValueError('RESOURCE_UNCLOSED_REASON_REQUIRED')
-            raise ValueError('RESOURCE_SOURCE_UNCLOSED: ' + str(source.relative_to(root)))
-        if row.get('closure_status') not in (None, 'closed'):
-            raise ValueError('RESOURCE_CLOSURE_STATUS_INVALID')
-        dynamic = source_dynamic_expressions(source)
-        calls = row.get('dynamic_calls', [])
-        if not isinstance(calls, list) or {x.get('expression') for x in calls} != dynamic or len(calls) != len(dynamic):
-            raise ValueError('DYNAMIC_CALL_SET_MISMATCH: ' + str(source.relative_to(root)))
-        observed = references(source, reject_dynamic=False)
-        declared = row.get('edges')
-        if not isinstance(declared, list):
-            raise ValueError('RESOURCE_EDGES_REQUIRED')
-        by_ref = {}
-        for edge in declared:
-            ref = edge.get('reference')
-            if not isinstance(ref, str) or ref in by_ref:
-                raise ValueError('DUPLICATE_OR_INVALID_RESOURCE_EDGE')
-            by_ref[ref] = edge
-        if observed != set(by_ref):
-            raise ValueError('RESOURCE_EDGE_SET_MISMATCH: ' + str(source.relative_to(root)))
-        for ref, edge in by_ref.items():
-            decision = edge.get('decision')
-            if decision not in ('bundle', 'external', 'forbidden'):
-                raise ValueError('RESOURCE_DECISION_REQUIRED')
-            if decision != 'bundle' and not str(edge.get('reason', '')).strip():
-                raise ValueError('RESOURCE_REASON_REQUIRED')
-            parsed = urlsplit(ref)
-            if parsed.scheme or parsed.netloc or ref.startswith('//'):
-                if decision != 'external' or edge.get('target') != {'url': ref}:
-                    raise ValueError('REMOTE_RESOURCE_MUST_BE_EXTERNAL')
-                target = None
-            else:
-                target = checked(root, edge.get('target'))
-                expected = (source.parent / unquote(parsed.path)).resolve()
-                if target != expected:
-                    raise ValueError('RESOURCE_EDGE_TARGET_MISMATCH')
-                if decision == 'bundle':
-                    if target not in files:
-                        files.add(target)
-                        if target.suffix in RESOURCE_TYPES:
-                            queue.append(target)
-                elif target in files:
-                    raise ValueError('RESOURCE_NONBUNDLE_TARGET_COPIED')
-            edges.append({'from': str(source.relative_to(root)), 'reference': ref,
-                          'decision': decision, 'target': edge['target'], 'reason': edge.get('reason')})
-        for call in calls:
-            for item in checked_dynamic_proof(root, source, call):
-                decision = item.get('decision')
-                if decision not in ('bundle', 'external', 'forbidden'):
-                    raise ValueError('RESOURCE_DECISION_REQUIRED')
-                if decision != 'bundle' and not str(item.get('reason', '')).strip():
-                    raise ValueError('RESOURCE_REASON_REQUIRED')
-                target = checked(root, item['target'])
-                if decision == 'bundle':
-                    if target not in files:
-                        files.add(target)
-                        if target.suffix in RESOURCE_TYPES: queue.append(target)
-                elif target in files:
-                    raise ValueError('RESOURCE_NONBUNDLE_TARGET_COPIED')
-                edges.append({'from': str(source.relative_to(root)),
-                              'reference': 'dynamic:' + call['expression'],
-                              'decision': decision, 'target': item['target'],
-                              'reason': item.get('reason'), 'proof': call['proof']})
+        row, calls = _closed_row(root, source, sources)
+        edges += _literal_edges(root, source, row, files, queue)
+        edges += _dynamic_edges(root, source, calls, files, queue)
     if seen != set(sources):
         raise ValueError('UNUSED_RESOURCE_SOURCE_DECLARATION')
     return files, edges

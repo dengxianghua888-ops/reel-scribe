@@ -1,0 +1,36 @@
+{
+ "schema": "capability-card/1",
+ "id": "transcript-import",
+ "card_version": "0.1.0",
+ "summary": "校验并登记与素材哈希绑定的逐词转写，保留词 ID、说话人和时间",
+ "use_when": [
+  "导入我已有的逐词字幕",
+  "这是转写好的 json，登记到这条素材上",
+  "用我提供的文稿时间轴",
+  "把外部识别结果绑到这个视频",
+  "用现成的逐字稿，不用再识别"
+ ],
+ "not_when": [
+  {
+   "pattern": "需要从语音识别",
+   "go_to": "speech-transcribe-local",
+   "why": "识别而非导入"
+  },
+  {
+   "pattern": "比较两份稿子",
+   "go_to": "transcript-reference-compare",
+   "why": "比较而非登记"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_transcript"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

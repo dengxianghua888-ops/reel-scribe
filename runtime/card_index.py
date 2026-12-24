@@ -16,6 +16,7 @@ compare against the long router on the same labels.
   python3 runtime/card_index.py tokens skills-v2/editing-skill-library/SKILL.md
   python3 runtime/card_index.py evaluate sheet.csv [--split dev]   # Recall@k against routing labels
 """
+
 import csv
 import argparse
 import hashlib
@@ -27,8 +28,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIO_STATUS = {  # chapter 03 §三; every other workflow is dormant
-    'raven-speech-edit': 'active', 'raven-local-revision': 'active',
-    'raven-commerce-story': 'dormant (active from stage 2)', 'raven-drama-production': 'dormant (merged)',
+    'raven-speech-edit': 'active',
+    'raven-local-revision': 'active',
+    'raven-commerce-story': 'dormant (active from stage 2)',
+    'raven-drama-production': 'dormant (merged)',
     'raven-film-recap': 'isolated',
 }
 CJK = re.compile(r'[㐀-䶿一-鿿豈-﫿]+')
@@ -37,14 +40,39 @@ K_MIN, K_MAX = 3, 7
 FIELD_WEIGHTS = {'description': 2.0, 'router': 1.0, 'body': 0.4}
 # Everyday wording -> the terms the cards use. Query-side only; tune on the dev split, never on test.
 SYNONYMS = {
-    '分辨率': '规格', '帧率': '规格', '码率': '规格', '编码': '规格', '多大': '规格',
-    '截图': '截图 画面', '截一张': '截图', '慢放': '速度 恒定', '快放': '速度 恒定', '倍速': '速度',
-    '音量': '增益', '声音小': '增益', '声音大': '增益', '降': '增益', 'db': '增益',
-    '换掉': '替换 局部 修改', '换成': '替换', '别动': '冻结 保持', '不要动': '冻结 保持', '保留': '保持',
-    '字号': '字幕 样式 烧录', '白色': '颜色', '字体': '字幕 样式',
-    '剪紧': '精剪 节奏', '重复': 'take 取舍', '口误': '口播 精剪', '风格': '风格',
-    '裁成': '裁切 画幅', '竖版': '画幅', '横版': '画幅',
-    '撤销': '恢复 回退', '撤掉': '恢复 回退', '改回': '恢复',
+    '分辨率': '规格',
+    '帧率': '规格',
+    '码率': '规格',
+    '编码': '规格',
+    '多大': '规格',
+    '截图': '截图 画面',
+    '截一张': '截图',
+    '慢放': '速度 恒定',
+    '快放': '速度 恒定',
+    '倍速': '速度',
+    '音量': '增益',
+    '声音小': '增益',
+    '声音大': '增益',
+    '降': '增益',
+    'db': '增益',
+    '换掉': '替换 局部 修改',
+    '换成': '替换',
+    '别动': '冻结 保持',
+    '不要动': '冻结 保持',
+    '保留': '保持',
+    '字号': '字幕 样式 烧录',
+    '白色': '颜色',
+    '字体': '字幕 样式',
+    '剪紧': '精剪 节奏',
+    '重复': 'take 取舍',
+    '口误': '口播 精剪',
+    '风格': '风格',
+    '裁成': '裁切 画幅',
+    '竖版': '画幅',
+    '横版': '画幅',
+    '撤销': '恢复 回退',
+    '撤掉': '恢复 回退',
+    '改回': '恢复',
 }
 _CACHE = {}
 
@@ -61,7 +89,7 @@ def tokens(text):
     text = text.lower()
     out = []
     for run in CJK.findall(text):
-        out += [run] if len(run) == 1 else [run[i:i + 2] for i in range(len(run) - 1)]
+        out += [run] if len(run) == 1 else [run[i : i + 2] for i in range(len(run) - 1)]
     for word in WORD.findall(text):
         out.append(word)
         if '-' in word or '.' in word:
@@ -95,7 +123,9 @@ def _paragraphs(markdown):
 
 def _notes(router_text, ids):
     """(section, note text, ids named) for each bullet or paragraph of router.md."""
-    pattern = re.compile(r'(?<![a-z0-9-])(' + '|'.join(sorted(map(re.escape, ids), key=len, reverse=True)) + r')(?![a-z0-9-])')
+    pattern = re.compile(
+        r'(?<![a-z0-9-])(' + '|'.join(sorted(map(re.escape, ids), key=len, reverse=True)) + r')(?![a-z0-9-])'
+    )
     rows = []
     for block in re.split(r'\n(?=## )', router_text):
         lines = block.strip().splitlines()
@@ -136,31 +166,50 @@ def build(root=ROOT):
     cards = {}
     for row in registry['entries']:
         kind = {'complex': 'scenario', 'atomic': 'method'}.get(row['layer'], 'adapter')
-        cards[row['id']] = {'id': row['id'], 'kind': kind, 'layer': row['layer'], 'entry': row['entry'],
-                            'description': row['description'], 'status': row.get('status'), 'notes': [],
-                            **({'scenario_status': SCENARIO_STATUS.get(row['id'], 'dormant')} if kind == 'scenario' else {})}
+        cards[row['id']] = {
+            'id': row['id'],
+            'kind': kind,
+            'layer': row['layer'],
+            'entry': row['entry'],
+            'description': row['description'],
+            'status': row.get('status'),
+            'notes': [],
+            **({'scenario_status': SCENARIO_STATUS.get(row['id'], 'dormant')} if kind == 'scenario' else {}),
+        }
     for section, text, named in _notes(router, list(cards)):
         for cid in named:
             cards[cid]['notes'].append({'section': 'router.md · ' + section, 'text': text.lstrip('- ').strip()})
     for cid, card in cards.items():
         entry = root / card['entry']
         if entry.is_file():
-            card['notes'] += [{'section': card['entry'], 'text': text}
-                              for text in _paragraphs(entry.read_text(encoding='utf-8'))]
+            card['notes'] += [
+                {'section': card['entry'], 'text': text} for text in _paragraphs(entry.read_text(encoding='utf-8'))
+            ]
     fields = {}
     for cid, card in cards.items():
         router_text = ' '.join(n['text'] for n in card['notes'] if n['section'].startswith('router.md'))
         body_text = ' '.join(n['text'] for n in card['notes'] if not n['section'].startswith('router.md'))
-        fields[cid] = {'description': tokens(cid.replace('-', ' ') + ' ' + card['description']),
-                       'router': tokens(router_text), 'body': tokens(body_text)}
+        fields[cid] = {
+            'description': tokens(cid.replace('-', ' ') + ' ' + card['description']),
+            'router': tokens(router_text),
+            'body': tokens(body_text),
+        }
     frequency = {}
     for cid, parts in fields.items():
         for tok in set().union(*map(set, parts.values())):
             frequency[tok] = frequency.get(tok, 0) + 1
     averages = {f: sum(len(parts[f]) for parts in fields.values()) / max(1, len(fields)) for f in FIELD_WEIGHTS}
-    index = {'cards': cards, 'fields': fields, 'averages': averages, 'df': frequency, 'n': len(fields),
-             'sources': {'registry_sha256': hashlib.sha256(registry_path.read_bytes()).hexdigest(),
-                         'router_sha256': hashlib.sha256(router.encode('utf-8')).hexdigest()}}
+    index = {
+        'cards': cards,
+        'fields': fields,
+        'averages': averages,
+        'df': frequency,
+        'n': len(fields),
+        'sources': {
+            'registry_sha256': hashlib.sha256(registry_path.read_bytes()).hexdigest(),
+            'router_sha256': hashlib.sha256(router.encode('utf-8')).hexdigest(),
+        },
+    }
     _CACHE.clear()
     _CACHE[key] = index
     return index
@@ -199,15 +248,32 @@ def search(query, root=ROOT, k=5):
     candidates = []
     for score, cid in ranked[:k]:
         card = index['cards'][cid]
-        overlap = [(sum(weight.get(t, 0) for t in set(tokens(n['text'])) & set(wanted)), i) for i, n in enumerate(card['notes'])]
+        overlap = [
+            (sum(weight.get(t, 0) for t in set(tokens(n['text'])) & set(wanted)), i)
+            for i, n in enumerate(card['notes'])
+        ]
         best = [card['notes'][i] for w, i in sorted(overlap, key=lambda pair: (-pair[0], pair[1])) if w > 0][:2]
-        hits = [{'section': n['section'], 'text': n['text'][:240] + ('…' if len(n['text']) > 240 else '')} for n in best]
-        candidates.append({'id': cid, 'kind': card['kind'], 'score': round(score, 3), 'entry': card['entry'],
-                           'description': card['description'], 'hits': hits,
-                           **({'scenario_status': card['scenario_status']} if 'scenario_status' in card else {})})
-    return {'query': query, 'candidates': candidates, 'index': {'cards': index['n'], **index['sources']},
-            'gate': 'Read only these hits. Open a card in full (its entry) only when the task needs judgment, '
-                    'several steps, or a rule shown in its hits; explicit parameter edits need no card.'}
+        hits = [
+            {'section': n['section'], 'text': n['text'][:240] + ('…' if len(n['text']) > 240 else '')} for n in best
+        ]
+        candidates.append(
+            {
+                'id': cid,
+                'kind': card['kind'],
+                'score': round(score, 3),
+                'entry': card['entry'],
+                'description': card['description'],
+                'hits': hits,
+                **({'scenario_status': card['scenario_status']} if 'scenario_status' in card else {}),
+            }
+        )
+    return {
+        'query': query,
+        'candidates': candidates,
+        'index': {'cards': index['n'], **index['sources']},
+        'gate': 'Read only these hits. Open a card in full (its entry) only when the task needs judgment, '
+        'several steps, or a rule shown in its hits; explicit parameter edits need no card.',
+    }
 
 
 def evaluate(labels_path, cases_path=None, root=ROOT, split='dev'):
@@ -217,7 +283,11 @@ def evaluate(labels_path, cases_path=None, root=ROOT, split='dev'):
     A case counts as a hit at k when any labelled card id is in the top k. Cases labelled
     atomic-only, adhoc or none with no skills are left out: retrieval has nothing to find."""
     cases_path = Path(cases_path or Path(root) / 'evals' / 'query-cases.jsonl')
-    cases = {c['id']: c for c in map(json.loads, cases_path.read_text(encoding='utf-8').splitlines()) if c.get('split') == split}
+    cases = {
+        c['id']: c
+        for c in map(json.loads, cases_path.read_text(encoding='utf-8').splitlines())
+        if c.get('split') == split
+    }
     known = set(build(root)['cards'])
     rows = {}
     with open(labels_path, encoding='utf-8', newline='') as handle:
@@ -237,9 +307,15 @@ def evaluate(labels_path, cases_path=None, root=ROOT, split='dev'):
             totals[k] += hit
             bucket[k] += hit
     n = len(rows)
-    return {'split': split, 'cases': n, 'recall': {f'@{k}': round(v / n, 3) if n else None for k, v in totals.items()},
-            'by_category': {cat: {'n': b['n'], **{f'@{k}': round(b[k] / b['n'], 3) for k in totals}}
-                            for cat, b in sorted(by_category.items())}}
+    return {
+        'split': split,
+        'cases': n,
+        'recall': {f'@{k}': round(v / n, 3) if n else None for k, v in totals.items()},
+        'by_category': {
+            cat: {'n': b['n'], **{f'@{k}': round(b[k] / b['n'], 3) for k in totals}}
+            for cat, b in sorted(by_category.items())
+        },
+    }
 
 
 def main(argv=None):

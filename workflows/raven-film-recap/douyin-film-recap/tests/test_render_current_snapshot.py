@@ -1,4 +1,5 @@
 """An edit after snapshot parsing must never become the older render's base hash."""
+
 import unittest
 from unittest.mock import patch
 
@@ -20,8 +21,12 @@ class RenderCurrentSnapshotTests(unittest.TestCase):
 
     def fake_render(self, board, *args):
         output = {}
-        for key, filename in [("final_video", "final.mp4"), ("preview_video", "preview.mp4"),
-                              ("subtitle", "captions.srt"), ("edl", "edl.json")]:
+        for key, filename in [
+            ("final_video", "final.mp4"),
+            ("preview_video", "preview.mp4"),
+            ("subtitle", "captions.srt"),
+            ("edl", "edl.json"),
+        ]:
             path = self.root / filename
             path.write_bytes(b"synthetic stage artifact")
             output[key] = str(path)
@@ -29,8 +34,12 @@ class RenderCurrentSnapshotTests(unittest.TestCase):
         return board
 
     def test_render_validation_edit_does_not_replace_new_draft_with_old_snapshot(self):
-        with patch.object(self.current, "_validate_visual_evidence", side_effect=self.save_late), \
-             patch("douyin_film_recap.pipeline.render_storyboard", side_effect=self.fake_render) as renderer:
+        with (
+            patch.object(self.current, "_validate_visual_evidence", side_effect=self.save_late),
+            patch(
+                "douyin_film_recap.pipeline.render_storyboard", side_effect=self.fake_render
+            ) as renderer,
+        ):
             with self.assertRaisesRegex(w.WorkspaceError, "RENDER_CURRENT_STORYBOARD_CHANGED"):
                 self.current._stage_render()
         self.assertEqual(w.read(self.current.paths["storyboard"]), self.late)
@@ -39,9 +48,13 @@ class RenderCurrentSnapshotTests(unittest.TestCase):
     def test_repair_validation_edit_does_not_replace_new_draft_with_old_snapshot(self):
         blocked = QCReport(stage="post_render", status="BLOCKED", findings=[])
         passed = QCReport(stage="post_render", status="PASSED", findings=[])
-        with patch("douyin_film_recap.pipeline.post_render_qc", side_effect=[blocked, passed]), \
-             patch.object(self.current, "_validate_visual_evidence", side_effect=self.save_late), \
-             patch("douyin_film_recap.pipeline.render_storyboard", side_effect=self.fake_render) as renderer:
+        with (
+            patch("douyin_film_recap.pipeline.post_render_qc", side_effect=[blocked, passed]),
+            patch.object(self.current, "_validate_visual_evidence", side_effect=self.save_late),
+            patch(
+                "douyin_film_recap.pipeline.render_storyboard", side_effect=self.fake_render
+            ) as renderer,
+        ):
             with self.assertRaisesRegex(w.WorkspaceError, "RENDER_CURRENT_STORYBOARD_CHANGED"):
                 self.current._stage_post_qc()
         self.assertEqual(w.read(self.current.paths["storyboard"]), self.late)
@@ -54,8 +67,10 @@ class RenderCurrentSnapshotTests(unittest.TestCase):
         self.assertEqual(w.read(self.current.paths["storyboard"]), self.late)
 
     def test_pre_qc_validation_edit_stops_before_model_or_qc_work(self):
-        with patch.object(self.current, "_validate_visual_evidence", side_effect=self.save_late), \
-             patch("douyin_film_recap.pipeline.preflight_qc") as qc:
+        with (
+            patch.object(self.current, "_validate_visual_evidence", side_effect=self.save_late),
+            patch("douyin_film_recap.pipeline.preflight_qc") as qc,
+        ):
             with self.assertRaisesRegex(w.WorkspaceError, "RENDER_CURRENT_STORYBOARD_CHANGED"):
                 self.current._stage_pre_qc()
         qc.assert_not_called()
@@ -64,11 +79,19 @@ class RenderCurrentSnapshotTests(unittest.TestCase):
 
     def test_hash_is_bound_to_parsed_bytes_not_a_later_read(self):
         validate = Storyboard.model_validate
+
         def parse_then_save(value):
             self.save_late()
             return validate(value)
-        with patch("douyin_film_recap.pipeline.Storyboard.model_validate", side_effect=parse_then_save), \
-             patch("douyin_film_recap.pipeline.render_storyboard", side_effect=self.fake_render) as renderer:
+
+        with (
+            patch(
+                "douyin_film_recap.pipeline.Storyboard.model_validate", side_effect=parse_then_save
+            ),
+            patch(
+                "douyin_film_recap.pipeline.render_storyboard", side_effect=self.fake_render
+            ) as renderer,
+        ):
             with self.assertRaisesRegex(w.WorkspaceError, "RENDER_CURRENT_STORYBOARD_CHANGED"):
                 self.current._stage_render()
         self.assertEqual(w.read(self.current.paths["storyboard"]), self.late)
@@ -77,17 +100,26 @@ class RenderCurrentSnapshotTests(unittest.TestCase):
     def test_normal_two_repairs_refresh_only_the_published_snapshot(self):
         blocked = QCReport(stage="post_render", status="BLOCKED", findings=[])
         passed = QCReport(stage="post_render", status="PASSED", findings=[])
-        with patch("douyin_film_recap.pipeline.post_render_qc", side_effect=[blocked, blocked, passed]), \
-             patch("douyin_film_recap.pipeline.render_storyboard", side_effect=self.fake_render) as renderer:
+        with (
+            patch(
+                "douyin_film_recap.pipeline.post_render_qc", side_effect=[blocked, blocked, passed]
+            ),
+            patch(
+                "douyin_film_recap.pipeline.render_storyboard", side_effect=self.fake_render
+            ) as renderer,
+        ):
             result = self.current._stage_post_qc()
         self.assertEqual(renderer.call_count, 2)
         self.assertEqual(w.read(result)["status"], "PASSED")
-        self.assertEqual(w.read(self.current.paths["storyboard"])["segments"][0]["notes"], "original note")
+        self.assertEqual(
+            w.read(self.current.paths["storyboard"])["segments"][0]["notes"], "original note"
+        )
 
     def test_post_qc_edit_does_not_publish_stale_passed_report(self):
         def check(**kwargs):
             self.save_late()
             return QCReport(stage="post_render", status="PASSED", findings=[])
+
         with patch("douyin_film_recap.pipeline.post_render_qc", side_effect=check):
             with self.assertRaisesRegex(w.WorkspaceError, "RENDER_CURRENT_STORYBOARD_CHANGED"):
                 self.current._stage_post_qc()

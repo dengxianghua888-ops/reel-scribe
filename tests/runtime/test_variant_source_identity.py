@@ -1,4 +1,5 @@
 """SQLite binding and synthetic-clock policy regressions, not media acceptance."""
+
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_generation_intents as fixtures
 import batch_ops
+from kernel_seams import kernel_patch
 
 
 @pytest.fixture
@@ -24,11 +26,16 @@ def variant(tmp_path):
         candidate = contracts.work_candidate(work, doc, 'candidate', contracts.scope(notes=['manual-note']))
         output = tmp_path / 'output'
         output.mkdir()
-        request = {'operation': 'work-variant-create', 'parent_store': str(work['store']),
-                   'expected_parent_version': work['state']['version'],
-                   'target_store': str(tmp_path / 'variant.sqlite'), 'variant_id': 'child',
-                   'candidate': {'path': str(candidate), 'sha256': fixtures.digest(candidate)},
-                   'message': 'Exact candidate', 'author': 'agent'}
+        request = {
+            'operation': 'work-variant-create',
+            'parent_store': str(work['store']),
+            'expected_parent_version': work['state']['version'],
+            'target_store': str(tmp_path / 'variant.sqlite'),
+            'variant_id': 'child',
+            'candidate': {'path': str(candidate), 'sha256': fixtures.digest(candidate)},
+            'message': 'Exact candidate',
+            'author': 'agent',
+        }
         yield work, candidate, request, output
     finally:
         contracts.doCleanups()
@@ -47,7 +54,7 @@ def test_variant_rejects_replacement_after_initial_hash(variant):
             candidate.write_text(json.dumps(changed))
         return result
 
-    with patch.object(fixtures.editing_runtime, 'source', replace_after_hash):
+    with kernel_patch('source', replace_after_hash):
         with pytest.raises(ValueError, match='SOURCE_HASH_MISMATCH'):
             batch_ops.variant_create(request, output, work['tools'])
     assert not Path(request['target_store']).exists()
@@ -92,13 +99,22 @@ def test_alias_cannot_bypass_source_reuse_policy(tmp_path, alias, allow, overlap
     elif alias == 'copied-bytes':
         other = tmp_path / 'copy.bin'
         other.write_bytes(source.read_bytes())
-    plan = {'schema': 'execution-plan/1', 'fps': 25, 'width': 16, 'height': 16,
-            'fit': 'contain', 'allow_source_reuse': allow,
-            'sources': {'A': {'path': str(source), 'sha256': fixtures.digest(source)},
-                        'B': {'path': str(other), 'sha256': fixtures.digest(other)}},
-            'clips': [{'id': 'a', 'source_id': 'A', 'start': 0, 'end': .5, 'gain_db': 0},
-                      {'id': 'b', 'source_id': 'B', 'start': .25 if overlap else .5,
-                       'end': 1, 'gain_db': 0}]}
+    plan = {
+        'schema': 'execution-plan/1',
+        'fps': 25,
+        'width': 16,
+        'height': 16,
+        'fit': 'contain',
+        'allow_source_reuse': allow,
+        'sources': {
+            'A': {'path': str(source), 'sha256': fixtures.digest(source)},
+            'B': {'path': str(other), 'sha256': fixtures.digest(other)},
+        },
+        'clips': [
+            {'id': 'a', 'source_id': 'A', 'start': 0, 'end': 0.5, 'gain_db': 0},
+            {'id': 'b', 'source_id': 'B', 'start': 0.25 if overlap else 0.5, 'end': 1, 'gain_db': 0},
+        ],
+    }
     if overlap and not allow:
         with pytest.raises(ValueError, match='SOURCE_REUSE_NOT_AUTHORIZED'):
             fixtures.editing_runtime.normalize_plan(plan, fixtures.SyntheticMediaTools())

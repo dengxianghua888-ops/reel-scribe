@@ -1,0 +1,28 @@
+{
+ "schema": "capability-card/1",
+ "id": "color-grade-adjust",
+ "card_version": "0.1.0",
+ "summary": "把暖冷、亮暗、对比、饱和的反馈步数换成调色层增量",
+ "use_when": [
+  "再暖一点",
+  "画面亮一点，饱和度低一点",
+  "对比度加一档",
+  "色温冷一点，别太绿"
+ ],
+ "not_when": [
+  {
+   "pattern": "从头设计调色",
+   "go_to": "color-grade-compile",
+   "why": "编译完整调色"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

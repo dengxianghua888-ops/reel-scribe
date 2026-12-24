@@ -1,0 +1,31 @@
+{
+  "schema": "request-examples/1",
+  "operation": "film-texture-apply",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "effects": {
+          "vignette": {
+            "start": 0.5,
+            "strength": 0.3
+          }
+        },
+        "input_color": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "space": "srgb-sdr"
+        },
+        "operation": "film-texture-apply",
+        "readback_frames": [
+          3
+        ],
+        "source": {
+          "path": "/work/test_srgb_tags_are_kept0/srgb.mp4",
+          "sha256": "9b619650b2f4ac28a3b7777092b810e9d4e62aeea8bde1c510c0d9231e052b55"
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

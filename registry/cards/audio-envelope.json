@@ -1,0 +1,28 @@
+{
+ "schema": "capability-card/1",
+ "id": "audio-envelope",
+ "card_version": "0.1.0",
+ "summary": "按源区间、增益和淡入淡出长度生成处理后的 WAV",
+ "use_when": [
+  "这段音乐前后各加 2 秒淡入淡出",
+  "把 10 到 40 秒的配乐截出来做成淡出",
+  "这段音频降 6 dB 再导出 wav",
+  "给这段音效加个 0.5 秒淡入"
+ ],
+ "not_when": [
+  {
+   "pattern": "把处理好的音频摆进成片",
+   "go_to": "audio-mix",
+   "why": "混音操作"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_audio"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

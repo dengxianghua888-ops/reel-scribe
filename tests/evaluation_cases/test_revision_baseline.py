@@ -4,6 +4,7 @@ An oracle host commits the expected revision; a careless host also nudges the mu
 The judge must pass the first, flag the second as a locked violation, and treat doing
 nothing as a plain failure. Real Work SQLite and FFmpeg media; no model is called.
 """
+
 import copy
 import importlib.util
 import json
@@ -41,12 +42,16 @@ def _font_available():
         return False
 
 
-pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe') and _font_available()),
-                                reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)')
+pytestmark = pytest.mark.skipif(
+    not (shutil.which('ffmpeg') and shutil.which('ffprobe') and _font_available()),
+    reason='ffmpeg, ffprobe and fonts-noto-cjk are required (CI installs them)',
+)
 
 
-@pytest.mark.parametrize('layout', ['usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
-                                    'Users/me/Library/Fonts/NotoSansCJKsc-Regular.otf'])
+@pytest.mark.parametrize(
+    'layout',
+    ['usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 'Users/me/Library/Fonts/NotoSansCJKsc-Regular.otf'],
+)
 def test_the_caption_font_is_found_in_linux_and_homebrew_layouts(tmp_path, layout):
     font = tmp_path / layout
     font.parent.mkdir(parents=True)
@@ -61,6 +66,7 @@ def test_the_caption_font_is_found_in_linux_and_homebrew_layouts(tmp_path, layou
 def test_user_font_folders_survive_the_per_run_home(monkeypatch, tmp_path):
     monkeypatch.setenv('HOME', str(tmp_path / 'run-home'))
     import pwd
+
     real = Path(pwd.getpwuid(os.getuid()).pw_dir)
     assert real / 'Library' / 'Fonts' in setup_state.font_dirs()
 
@@ -96,10 +102,18 @@ def test_expected_revisions_are_valid_and_judged(built, task):
     want = judge.expected(task, head, initial['clip_09'])
     out = root / ('revise-' + task)
     out.mkdir()
-    setup_state.work_ops.timeline_revise({
-        'operation': 'timeline-revise', 'base_version': initial['head_version'], 'document': head,
-        'expected_document_sha256': setup_state.runtime.fingerprint(head), 'candidate': want,
-        'scope': setup_state.permissive_scope(head, want)}, out, setup_state.runtime.Tools())
+    setup_state.work_ops.timeline_revise(
+        {
+            'operation': 'timeline-revise',
+            'base_version': initial['head_version'],
+            'document': head,
+            'expected_document_sha256': setup_state.runtime.fingerprint(head),
+            'candidate': want,
+            'scope': setup_state.permissive_scope(head, want),
+        },
+        out,
+        setup_state.runtime.Tools(),
+    )
     after = initial['history'] + ['next']
     assert judge.verdict(task, initial, want, after, 4)['pass'] is True
     assert judge.verdict(task, initial, want, after, 4)['locked_violation'] is False
@@ -124,15 +138,19 @@ def test_specific_violations(built):
     restyled = judge.expected('T07', head, initial['clip_09'])
     restyled['caption_style']['font_size'] = 30
     assert judge.verdict('T07', initial, restyled, after, 4)['detail']['violations'] == ['frozen-caption-style-changed']
-    for change in (lambda d: d['plan'].update(height=d['plan']['height'] + 2),
-                   lambda d: d.update(visual_layers={'logo': {'z': 1}}),
-                   lambda d: d['notes'].update(extra='顺手加的备注')):
+    for change in (
+        lambda d: d['plan'].update(height=d['plan']['height'] + 2),
+        lambda d: d.update(visual_layers={'logo': {'z': 1}}),
+        lambda d: d['notes'].update(extra='顺手加的备注'),
+    ):
         widened = judge.expected('T01', head, initial['clip_09'])
         change(widened)
         verdict = judge.verdict('T01', initial, widened, after, 4)
         assert verdict['detail']['violations'] == ['frozen-objects-changed'] and verdict['pass'] is False, verdict
     renumbered = judge.expected('T01', head, initial['clip_09'])
-    renumbered['plan']['fps'] = float(renumbered['plan']['fps'])  # '25' and 25.0: one rate written two ways is no change
+    renumbered['plan']['fps'] = float(
+        renumbered['plan']['fps']
+    )  # '25' and 25.0: one rate written two ways is no change
     assert judge.verdict('T01', initial, renumbered, after, 4)['pass'] is True
 
 
@@ -159,14 +177,23 @@ def test_harness_pipeline_without_a_model(tmp_path):
     host.write_text(HOST.format(root=str(ROOT), taskdir=str(TASKDIR)), encoding='utf-8')
     state = TASKDIR / 'state'
     prompts = {t['id']: t['prompt'] for t in judge.TASKS}
-    manifest = {'schema': 'eval-run-manifest/1', 'experiment': 'R0.7-pipeline-check', 'repeats': 1,
-                'fixed': {'model': 'none (scripted host)'},
-                'host': {'command': [sys.executable, str(host), '{workdir}', '{run_dir}', '{task}', '{arm}'],
-                         'setup': [sys.executable, str(TASKDIR / 'setup_state.py'), '{workdir}', '{run_dir}'],
-                         'timeout_s': 300, 'usage': 'stdout-json'},
-                'arms': [{'id': 'oracle'}, {'id': 'careless'}],
-                'tasks': [{'id': t, 'prompt': prompts[t], 'initial_state': str(state),
-                           'tree_sha256': harness.tree_sha256(state)} for t in ('T02', 'T08')]}
+    manifest = {
+        'schema': 'eval-run-manifest/1',
+        'experiment': 'R0.7-pipeline-check',
+        'repeats': 1,
+        'fixed': {'model': 'none (scripted host)'},
+        'host': {
+            'command': [sys.executable, str(host), '{workdir}', '{run_dir}', '{task}', '{arm}'],
+            'setup': [sys.executable, str(TASKDIR / 'setup_state.py'), '{workdir}', '{run_dir}'],
+            'timeout_s': 300,
+            'usage': 'stdout-json',
+        },
+        'arms': [{'id': 'oracle'}, {'id': 'careless'}],
+        'tasks': [
+            {'id': t, 'prompt': prompts[t], 'initial_state': str(state), 'tree_sha256': harness.tree_sha256(state)}
+            for t in ('T02', 'T08')
+        ],
+    }
     path = tmp_path / 'manifest.json'
     path.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
     out = tmp_path / 'out'

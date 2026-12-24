@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:tutorial-artifact-check",
+  "title": "tutorial-artifact-check request",
+  "description": "Request for the tutorial-artifact-check runtime operation, defined by contracts/artifact-check-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "tutorial-artifact-check"
+    },
+    "plan": {
+      "type": "object"
+    },
+    "expected_revision": {
+      "type": "string"
+    },
+    "tutorial": {
+      "type": "object"
+    },
+    "checks": {
+      "type": "array"
+    },
+    "artifact_cues": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "operation",
+    "plan",
+    "expected_revision",
+    "tutorial",
+    "checks",
+    "artifact_cues"
+  ],
+  "additionalProperties": false
+}

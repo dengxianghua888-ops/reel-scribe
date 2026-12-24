@@ -8,6 +8,7 @@
 Each folder holds runs.jsonl, verdicts.jsonl (judge.py) and the runs themselves. Every task, tier and repeat must be
 there once with a verdict; anything missing stops the decision. A tier has to satisfy a rule in both models.
 """
+
 import argparse
 import collections
 import json
@@ -42,7 +43,11 @@ def library_calls(stdout):
             calls[item['id']] = (item['tool'], item.get('arguments') or {})  # started and completed share one id
         message = event.get('message')
         for block in (message.get('content') if isinstance(message, dict) else None) or []:
-            if isinstance(block, dict) and block.get('type') == 'tool_use' and block['name'].startswith(f'mcp__{SERVER}__'):
+            if (
+                isinstance(block, dict)
+                and block.get('type') == 'tool_use'
+                and block['name'].startswith(f'mcp__{SERVER}__')
+            ):
                 calls[block['id']] = (block['name'].split('__', 2)[2], block.get('input') or {})
     return list(calls.values())
 
@@ -54,7 +59,9 @@ def is_write(tool, arguments):
     if tool == 'run_operation':
         request = arguments.get('request') or {}
         operation = request.get('operation')
-        return operation in ('timeline-revise', 'work-render') or (operation == 'work-version' and request.get('action') != 'read')
+        return operation in ('timeline-revise', 'work-render') or (
+            operation == 'work-version' and request.get('action') != 'read'
+        )
     return tool.startswith(('edit_', 'render_')) or tool == 'work_undo_edit'
 
 
@@ -64,7 +71,7 @@ def duplicate_writes(store):
         return 0
     db = sqlite3.connect(f'file:{store}?mode=ro', uri=True)
     try:
-        found = [EDIT_ID.search(message) for message, in db.execute('SELECT message FROM revisions')]
+        found = [EDIT_ID.search(message) for (message,) in db.execute('SELECT message FROM revisions')]
     except sqlite3.Error:
         return 0  # an unreadable Work is already a locked-object violation in the verdict
     finally:
@@ -83,8 +90,12 @@ def lower_bound(gained, lost, tasks):
 def power(tasks, discordance):
     """Chance that the lower bound clears MARGIN when both arms are equally good, counted exactly."""
     each = discordance / 2
-    return sum(math.comb(tasks, b) * math.comb(tasks - b, c) * each ** (b + c) * (1 - discordance) ** (tasks - b - c)
-               for b in range(tasks + 1) for c in range(tasks + 1 - b) if lower_bound(b, c, tasks) > MARGIN)
+    return sum(
+        math.comb(tasks, b) * math.comb(tasks - b, c) * each ** (b + c) * (1 - discordance) ** (tasks - b - c)
+        for b in range(tasks + 1)
+        for c in range(tasks + 1 - b)
+        if lower_bound(b, c, tasks) > MARGIN
+    )
 
 
 def _rows(path):
@@ -108,7 +119,9 @@ def load(folder, arms, tasks):
     wanted = {(arm, task, r) for arm in arms for task in tasks for r in range(1, REPEATS + 1)}
     for name, have in (('RUNS', runs), ('VERDICTS', verdicts)):
         if set(have) != wanted:
-            raise SystemExit(f'{name}_INCOMPLETE: {folder} lacks {len(wanted - set(have))} and has {len(set(have) - wanted)} extra')
+            raise SystemExit(
+                f'{name}_INCOMPLETE: {folder} lacks {len(wanted - set(have))} and has {len(set(have) - wanted)} extra'
+            )
     models = {json.dumps(r['fixed'].get('model'), ensure_ascii=False) for r in runs.values()}
     if len(models) != 1:
         raise SystemExit(f'MODELS_MIXED: {folder}')
@@ -136,8 +149,12 @@ def read_model(folder):
     out = {'model': model}
     for arm in (BASE, *TIERS):
         passed, calls, used = {}, {}, {}
-        measured = out[arm] = {'by_status': collections.Counter(), 'violations': 0, 'duplicate_writes': 0,
-                               'runs_without_tokens': 0}
+        measured = out[arm] = {
+            'by_status': collections.Counter(),
+            'violations': 0,
+            'duplicate_writes': 0,
+            'runs_without_tokens': 0,
+        }
         for task in TASKS:
             ok, counts, spent = [], [], []
             for repeat in range(1, REPEATS + 1):
@@ -153,8 +170,9 @@ def read_model(folder):
             measured['runs_without_tokens'] += spent.count(None)
             passed[task], calls[task] = all(ok), _mean(counts)
             used[task] = _mean([n for n in spent if n is not None])
-        measured.update(passed=passed, calls=calls, mean_calls=_mean(list(calls.values())),
-                        mean_tokens=_mean(list(used.values())))
+        measured.update(
+            passed=passed, calls=calls, mean_calls=_mean(list(calls.values())), mean_tokens=_mean(list(used.values()))
+        )
     return out
 
 
@@ -175,26 +193,37 @@ def compare(model, tier):
     bound = lower_bound(gained, lost, len(TASKS))
     fewer, cheaper = _saved(arm, base, 'mean_calls'), _saved(arm, base, 'mean_tokens')
     leaner = None not in (fewer, cheaper) and fewer >= FEWER_CALLS - 1e-9 and cheaper >= FEWER_TOKENS - 1e-9
-    return {'pass_hat_3': _rate(arm, TASKS), 'base_pass_hat_3': _rate(base, TASKS), 'gained': gained, 'lost': lost,
-            'difference_lower_95': round(bound, 4), 'mean_write_calls': arm['mean_calls'],
-            'base_mean_write_calls': base['mean_calls'], 'fewer_calls': fewer,
-            'mean_tokens': arm['mean_tokens'], 'base_mean_tokens': base['mean_tokens'], 'fewer_tokens': cheaper,
-            'runs_without_tokens': [arm['runs_without_tokens'], base['runs_without_tokens']],
-            'exceptions': [_rate(arm, EXCEPTIONS), _rate(base, EXCEPTIONS)],
-            'tier_limited': {t: [arm['passed'][t], base['passed'][t]] for t in TIER_LIMITED},
-            'rule_1': arm['violations'] == 0,
-            'rule_2': bound > 0 or (leaner and bound > MARGIN),
-            'rule_3': _rate(arm, EXCEPTIONS) >= _rate(base, EXCEPTIONS)}
+    return {
+        'pass_hat_3': _rate(arm, TASKS),
+        'base_pass_hat_3': _rate(base, TASKS),
+        'gained': gained,
+        'lost': lost,
+        'difference_lower_95': round(bound, 4),
+        'mean_write_calls': arm['mean_calls'],
+        'base_mean_write_calls': base['mean_calls'],
+        'fewer_calls': fewer,
+        'mean_tokens': arm['mean_tokens'],
+        'base_mean_tokens': base['mean_tokens'],
+        'fewer_tokens': cheaper,
+        'runs_without_tokens': [arm['runs_without_tokens'], base['runs_without_tokens']],
+        'exceptions': [_rate(arm, EXCEPTIONS), _rate(base, EXCEPTIONS)],
+        'tier_limited': {t: [arm['passed'][t], base['passed'][t]] for t in TIER_LIMITED},
+        'rule_1': arm['violations'] == 0,
+        'rule_2': bound > 0 or (leaner and bound > MARGIN),
+        'rule_3': _rate(arm, EXCEPTIONS) >= _rate(base, EXCEPTIONS),
+    }
 
 
 def gate(models, tier):
     """Rule 6: what the release still needs from the chosen tier, over both models."""
     arms = [m[tier] for m in models]
     over = sorted({t for a in arms for t in REGULAR if a['calls'][t] is None or a['calls'][t] > MAX_CALLS})
-    checks = {'no_violations': not any(a['violations'] for a in arms),
-              'no_duplicate_writes': not any(a['duplicate_writes'] for a in arms),
-              'pass_hat_3_at_least_95': all(_rate(a, TASKS) >= MIN_PASS for a in arms),
-              'at_most_4_calls_per_regular_task': not over}
+    checks = {
+        'no_violations': not any(a['violations'] for a in arms),
+        'no_duplicate_writes': not any(a['duplicate_writes'] for a in arms),
+        'pass_hat_3_at_least_95': all(_rate(a, TASKS) >= MIN_PASS for a in arms),
+        'at_most_4_calls_per_regular_task': not over,
+    }
     return {'passed': all(checks.values()), **checks, 'tasks_over_4_calls': over}
 
 
@@ -211,13 +240,21 @@ def first_stage(model):
         step = 'reword-tools-and-retest-exceptions'
     else:
         step = 'stop-and-keep-atomic'
-    out = {'stage': 1, 'model': model['model'], 'next': step, 'tiers_that_pass': [t for t in TIERS if all(met[t])],
-           'base_failed_tasks': failed, 'comparisons': table,
-           'by_status': {arm: dict(model[arm]['by_status']) for arm in (BASE, *TIERS)}}
+    out = {
+        'stage': 1,
+        'model': model['model'],
+        'next': step,
+        'tiers_that_pass': [t for t in TIERS if all(met[t])],
+        'base_failed_tasks': failed,
+        'comparisons': table,
+        'by_status': {arm: dict(model[arm]['by_status']) for arm in (BASE, *TIERS)},
+    }
     if step == 'recompute-power-first':
         differ = {tier: (row['gained'] + row['lost']) / len(TASKS) for tier, row in table.items()}
-        out['power'] = {tier: {'discordance': round(d, 3), **{f'{n} tasks': round(power(n, d), 2) for n in SIZES}}
-                        for tier, d in differ.items()}
+        out['power'] = {
+            tier: {'discordance': round(d, 3), **{f'{n} tasks': round(power(n, d), 2) for n in SIZES}}
+            for tier, d in differ.items()
+        }
     return out
 
 
@@ -230,18 +267,28 @@ def decide(models):
     retest = [tier for tier in TIERS if meets[tier] == [True, True, False]]
     chosen = None
     if good:  # fewer calls first; on a tie drilldown, which keeps the way down to single operations
-        chosen = min(good, key=lambda tier: (sum(m[tier]['mean_calls'] or math.inf for m in models), tier != 'drilldown'))
-    return {'decision': f'adopt-{chosen}' if chosen else 'reword-tools-and-retest-exceptions' if retest else 'keep-atomic',
-            'retest': [] if chosen else retest, 'release_gate': gate(models, chosen) if chosen else None,
-            'by_status': {m['model']: {arm: dict(m[arm]['by_status']) for arm in (BASE, *TIERS)} for m in models},
-            'comparisons': table}
+        chosen = min(
+            good, key=lambda tier: (sum(m[tier]['mean_calls'] or math.inf for m in models), tier != 'drilldown')
+        )
+    return {
+        'decision': f'adopt-{chosen}' if chosen else 'reword-tools-and-retest-exceptions' if retest else 'keep-atomic',
+        'retest': [] if chosen else retest,
+        'release_gate': gate(models, chosen) if chosen else None,
+        'by_status': {m['model']: {arm: dict(m[arm]['by_status']) for arm in (BASE, *TIERS)} for m in models},
+        'comparisons': table,
+    }
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('folders', nargs='*', help='one batch folder for stage one, two (one per model) for the decision')
-    p.add_argument('--power', nargs='+', type=float, metavar='DISCORDANCE',
-                   help='share of tasks on which two equally good tiers differ')
+    p.add_argument(
+        '--power',
+        nargs='+',
+        type=float,
+        metavar='DISCORDANCE',
+        help='share of tasks on which two equally good tiers differ',
+    )
     a = p.parse_args(argv)
     if a.power:
         result = {f'discordance {d}': {f'{n} tasks': round(power(n, d), 2) for n in SIZES} for d in a.power}

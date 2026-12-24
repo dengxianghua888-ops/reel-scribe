@@ -1,0 +1,595 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "task-spec/1",
+ "title": "task-spec/1",
+ "$comment": "草案：v2 task-spec/1 加 v3 字段（docs/architecture-v3/02 第四节）。由 harness/intent/task_spec.py 生成；未随技能包分发，定稿前字段可能调整。",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "query",
+  "normalized",
+  "delivery_mode",
+  "scenario",
+  "production_route",
+  "intents",
+  "frozen",
+  "protected",
+  "frozen_all_except",
+  "negations",
+  "style_intent",
+  "budget",
+  "state_authority",
+  "missing",
+  "ask",
+  "assumptions",
+  "complexity",
+  "acceptance_profile",
+  "degrade_policy",
+  "locked_fields",
+  "requires_confirmation",
+  "routing",
+  "capability_gaps",
+  "injection_flags",
+  "provenance"
+ ],
+ "properties": {
+  "schema": {
+   "const": "task-spec/1"
+  },
+  "query": {
+   "type": "string"
+  },
+  "normalized": {
+   "type": "string"
+  },
+  "delivery_mode": {
+   "enum": [
+    "ANALYZE",
+    "PLAN",
+    "EDITABLE",
+    "PRODUCE",
+    "REVISION"
+   ]
+  },
+  "scenario": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "production_route": {
+   "enum": [
+    "EDIT",
+    "GENERATE",
+    "HYBRID",
+    "PLAN"
+   ]
+  },
+  "intents": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/intent"
+   }
+  },
+  "frozen": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "protected": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "frozen_all_except": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "negations": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "style_intent": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "budget": {
+   "type": [
+    "object",
+    "null"
+   ]
+  },
+  "state_authority": {
+   "type": "string"
+  },
+  "missing": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "ask": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false,
+   "required": [
+    "reason",
+    "question",
+    "options",
+    "blocking"
+   ],
+   "properties": {
+    "reason": {
+     "type": "string"
+    },
+    "question": {
+     "type": "string"
+    },
+    "options": {
+     "type": "array",
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "required": [
+       "label"
+      ]
+     }
+    },
+    "blocking": {
+     "type": "boolean"
+    }
+   }
+  },
+  "assumptions": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/assumption"
+   }
+  },
+  "complexity": {
+   "enum": [
+    "fast",
+    "standard",
+    "deep"
+   ]
+  },
+  "acceptance_profile": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "degrade_policy": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "enum": [
+     "ANALYZE",
+     "PLAN",
+     "EDITABLE",
+     "PRODUCE",
+     "REVISION"
+    ]
+   }
+  },
+  "locked_fields": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "requires_confirmation": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "routing": {
+   "$ref": "#/$defs/routing"
+  },
+  "capability_gaps": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "reason",
+     "blocked",
+     "recovery",
+     "alternatives"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "reason": {
+      "enum": [
+       "capability-unavailable",
+       "dependency-degraded"
+      ]
+     },
+     "blocked": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "recovery": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "alternatives": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "injection_flags": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "provenance": {
+   "type": "object",
+   "additionalProperties": {
+    "enum": [
+     "utterance",
+     "work",
+     "material",
+     "retrieval",
+     "rules",
+     "session",
+     "inference",
+     "default"
+    ]
+   }
+  },
+  "session": {
+   "description": "Present only when the spec was compiled inside a conversation (harness/intent/session.py).",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "turn",
+    "base_turn",
+    "inherited",
+    "relative",
+    "correction",
+    "answered"
+   ],
+   "properties": {
+    "turn": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "base_turn": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "inherited": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "relative": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "param",
+       "from",
+       "to",
+       "step"
+      ],
+      "properties": {
+       "param": {
+        "type": "string"
+       },
+       "from": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "to": {
+        "type": [
+         "number",
+         "string"
+        ]
+       },
+       "step": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "correction": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "required": [
+      "rejected",
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "segment",
+        "scenario",
+        "mode",
+        "unspecified"
+       ]
+      },
+      "rejected": {
+       "type": "object"
+      }
+     }
+    },
+    "answered": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "applied": {
+     "description": "The part of this turn's totals the Work already holds since the base version; a compiler adds only the rest.",
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "fixed_places": {
+     "description": "Turns that fix or free places (\"第三段别动\", \"第三段可以动了\"), oldest first, this one included. A compiler reads them in order against the clips of the Work; moved: the piece was made anew since, so it asks.",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "said",
+       "frozen",
+       "frozen_all_except",
+       "moved"
+      ],
+      "properties": {
+       "said": {
+        "type": "string"
+       },
+       "frozen": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "frozen_all_except": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "moved": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    "base_is_older": {
+     "description": "The Work holds other edits made after the base version of this turn.",
+     "type": "boolean"
+    },
+    "base_version": {
+     "description": "The version the words start from (\"在第1版基础上\"). known: this conversation delivered it; else a compiler looks it up in the history of the Work, and asks when it is not the current version.",
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "number",
+      "known"
+     ],
+     "properties": {
+      "number": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "known": {
+       "type": "boolean"
+      }
+     }
+    }
+   }
+  }
+ },
+ "$defs": {
+  "intent": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "kind",
+    "target",
+    "candidates",
+    "params",
+    "stage",
+    "depends_on",
+    "anchor",
+    "complete",
+    "missing",
+    "source"
+   ],
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "atomic",
+      "scenario"
+     ]
+    },
+    "target": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "candidates": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "params": {
+     "type": "object"
+    },
+    "stage": {
+     "enum": [
+      "read",
+      "structure",
+      "packaging",
+      "mix",
+      "export",
+      "verify"
+     ]
+    },
+    "depends_on": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "anchor": {
+     "enum": [
+      "base_version",
+      "materials",
+      "none"
+     ]
+    },
+    "complete": {
+     "type": "boolean"
+    },
+    "missing": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "source": {
+     "type": "string"
+    }
+   }
+  },
+  "assumption": {
+   "type": "object",
+   "required": [
+    "field",
+    "value",
+    "why"
+   ],
+   "properties": {
+    "field": {
+     "type": "string"
+    },
+    "why": {
+     "type": "string"
+    },
+    "alternatives": {
+     "type": "array"
+    }
+   }
+  },
+  "routing": {
+   "type": "object",
+   "required": [
+    "decision",
+    "chosen",
+    "candidates",
+    "margin",
+    "needs_model",
+    "resolved_by",
+    "backend",
+    "fired_rules",
+    "priors_fired",
+    "rules_version",
+    "index_digest",
+    "retriever_version"
+   ],
+   "properties": {
+    "decision": {
+     "enum": [
+      "fast_path",
+      "route",
+      "disambiguate",
+      "ask"
+     ]
+    },
+    "chosen": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "candidates": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "score",
+       "source"
+      ]
+     }
+    },
+    "margin": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "needs_model": {
+     "type": "boolean"
+    },
+    "resolved_by": {
+     "enum": [
+      "rules",
+      "retrieval",
+      "safe-side",
+      "model",
+      "user",
+      "session",
+      "none",
+      "split"
+     ]
+    },
+    "backend": {
+     "type": "string"
+    },
+    "retriever_version": {
+     "type": "string"
+    }
+   }
+  }
+ }
+}

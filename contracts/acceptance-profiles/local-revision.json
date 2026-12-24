@@ -1,0 +1,13 @@
+{
+  "schema": "acceptance-profile/1",
+  "id": "local-revision",
+  "extends": "base",
+  "content_checks": [
+    "frozen-interval (A5: per-bin sound level and perceptual picture hash of every frozen window, base vs candidate)",
+    "caption-layout (A5: overlap, characters per second and line, punctuation and libass safe area of edited captions)",
+    "picture-defects (A5: flash and black frames inside changed clips)"
+  ],
+  "gates": {
+    "A5": "blocking"
+  }
+}

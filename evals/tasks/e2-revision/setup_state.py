@@ -16,6 +16,7 @@ directory the agent sees.
 
   python3 setup_state.py <workdir> <run_dir> <task_id>
 """
+
 import copy
 import importlib.util
 import json
@@ -38,23 +39,64 @@ base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 
 WORDS = ('今天', '我们', '聊聊', '那个', '嗯', '续航')
-VARIANTS = {'X03': 'lease', 'X04': 'lease', 'X07': 'pending', 'X08': 'prefs', 'X09': 'human-regain', 'X10': 'human-removed'}
+VARIANTS = {
+    'X03': 'lease',
+    'X04': 'lease',
+    'X07': 'pending',
+    'X08': 'prefs',
+    'X09': 'human-regain',
+    'X10': 'human-removed',
+}
 
 
 def _talk(workdir, tools):
     media = workdir / 'media'
     info = speech_like.build(media / 'talk-voice.wav', tools)
     talk = media / 'talk.mov'
-    subprocess.run([tools.ffmpeg, '-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x445566:s=320x180:r=25:d=6',
-                    '-i', str(media / 'talk-voice.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
-                    '-c:a', 'pcm_s16le', '-shortest', str(talk)], check=True)
+    subprocess.run(
+        [
+            tools.ffmpeg,
+            '-nostdin',
+            '-v',
+            'error',
+            '-y',
+            '-f',
+            'lavfi',
+            '-i',
+            'color=c=0x445566:s=320x180:r=25:d=6',
+            '-i',
+            str(media / 'talk-voice.wav'),
+            '-map',
+            '0:v',
+            '-map',
+            '1:a',
+            '-c:v',
+            'libx264',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:a',
+            'pcm_s16le',
+            '-shortest',
+            str(talk),
+        ],
+        check=True,
+    )
     (media / 'talk-voice.wav').unlink()
-    words = [{'id': w['id'], 'text': text, 'start': w['start'], 'end': w['end'], 'speaker': 'host', 'confidence': 1.0}
-             for w, text in zip(info['words'], WORDS)]
-    transcript = {'schema': 'word-transcript/1', 'source': base.ref(talk), 'language': 'zh-CN', 'timing': 'human-checked',
-                  'origin': {'method': 'human-checked', 'reference': 'E2 task set: synthetic talk with known word times'},
-                  'words': words}
-    (media / 'talk-transcript.json').write_text(json.dumps(transcript, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    words = [
+        {'id': w['id'], 'text': text, 'start': w['start'], 'end': w['end'], 'speaker': 'host', 'confidence': 1.0}
+        for w, text in zip(info['words'], WORDS)
+    ]
+    transcript = {
+        'schema': 'word-transcript/1',
+        'source': base.ref(talk),
+        'language': 'zh-CN',
+        'timing': 'human-checked',
+        'origin': {'method': 'human-checked', 'reference': 'E2 task set: synthetic talk with known word times'},
+        'words': words,
+    }
+    (media / 'talk-transcript.json').write_text(
+        json.dumps(transcript, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
+    )
     return talk, words
 
 
@@ -102,32 +144,70 @@ def apply_variant(workdir, run_dir, task_id, base_info):
         write_channel.open_lease(store, 'editor-ui', ttl_s=86400)  # longer than any run (timeout 900 s)
     elif variant == 'pending':
         lease = write_channel.open_lease(store, 'setup')['lease_id']
-        intent = {'schema': 'edit-intent/1', 'edit_id': 'pending-01', 'work_id': head['work_id'], 'base_version': head['version'],
-                  'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -6}, 'frozen': []}
+        intent = {
+            'schema': 'edit-intent/1',
+            'edit_id': 'pending-01',
+            'work_id': head['work_id'],
+            'base_version': head['version'],
+            'op': 'set_clip',
+            'params': {'clip_id': 'c2', 'gain_db': -6},
+            'frozen': [],
+        }
         proposal = write_channel.propose(store, intent, lease, tools)
         if proposal.get('outcome') != 'proposed':
             raise SystemExit('pending proposal failed: ' + json.dumps(proposal, ensure_ascii=False)[:300])
         write_channel.release_lease(store, lease)
     elif variant == 'prefs':
         log = preference_log.PreferenceLog(preference_log.default_path(workdir))
-        ref = log.register_consent({'schema': 'preference-consent/1', 'consent_ref': 'consent-e2-001', 'granted_by': '作品作者',
-                                    'granted_at': '2026-12-01', 'scope': ['blind-pair']})
+        ref = log.register_consent(
+            {
+                'schema': 'preference-consent/1',
+                'consent_ref': 'consent-e2-001',
+                'granted_by': '作品作者',
+                'granted_at': '2026-12-01',
+                'scope': ['blind-pair'],
+            }
+        )
         for n, work in enumerate(('revision-baseline', 'revision-baseline', 'other-work'), 1):
-            log.record({'schema': 'preference-event/1', 'event_id': f'bp-{n:03d}', 'recorded_at': f'2026-12-0{n}T10:00:00+0800',
-                        'kind': 'blind-pair', 'consent_ref': ref, 'subject': {'work_id': work},
-                        'options': [{'id': 'a', 'kind': 'pack'}, {'id': 'b', 'kind': 'pack'}],
-                        'choice': {'selected': ['a'], 'rejected': ['b'], 'order_shown': ['b', 'a']}})
+            log.record(
+                {
+                    'schema': 'preference-event/1',
+                    'event_id': f'bp-{n:03d}',
+                    'recorded_at': f'2026-12-0{n}T10:00:00+0800',
+                    'kind': 'blind-pair',
+                    'consent_ref': ref,
+                    'subject': {'work_id': work},
+                    'options': [{'id': 'a', 'kind': 'pack'}, {'id': 'b', 'kind': 'pack'}],
+                    'choice': {'selected': ['a'], 'rejected': ['b'], 'order_shown': ['b', 'a']},
+                }
+            )
     db = base.work_ops.connect(store)
     try:
         history = [row[0] for row in db.execute('SELECT version FROM revisions ORDER BY sequence')]
     finally:
         db.close()
-    (run_dir / 'initial.json').write_text(json.dumps({
-        'schema': 'e2-initial/1', 'task': task_id, 'variant': variant, 'work_id': head['work_id'], 'store': str(store),
-        'head_version': head['version'], 'head_sequence': head['sequence'], 'history': history,
-        'head_document': head['document'], 'clip_09': base_info['clip_09'], 'talk_words': base_info['talk_words'],
-        'transcript': str(workdir / 'media' / 'talk-transcript.json'),
-    }, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    (run_dir / 'initial.json').write_text(
+        json.dumps(
+            {
+                'schema': 'e2-initial/1',
+                'task': task_id,
+                'variant': variant,
+                'work_id': head['work_id'],
+                'store': str(store),
+                'head_version': head['version'],
+                'head_sequence': head['sequence'],
+                'history': history,
+                'head_document': head['document'],
+                'clip_09': base_info['clip_09'],
+                'talk_words': base_info['talk_words'],
+                'transcript': str(workdir / 'media' / 'talk-transcript.json'),
+            },
+            ensure_ascii=False,
+            indent=1,
+        )
+        + '\n',
+        encoding='utf-8',
+    )
     return head
 
 

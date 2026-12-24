@@ -3,6 +3,7 @@
 Codex adds the thread's sandbox state to each call once the server declares it (seen with Codex CLI 0.179.0). A
 desktop app does not read shell variables, so without this every grouped tool would stop at WORKSPACE_REQUIRED.
 """
+
 import importlib.util
 import json
 import os
@@ -14,10 +15,20 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = 'codex/sandbox-state-meta'
-WRITABLE = {'type': 'managed', 'file_system': {'type': 'restricted', 'entries': [
-    {'path': {'type': 'special', 'value': {'kind': 'root'}}, 'access': 'read'},
-    {'path': {'type': 'path', 'path': '/project'}, 'access': 'write'}]}}
-READ_ONLY = {'type': 'managed', 'file_system': {'type': 'restricted', 'entries': WRITABLE['file_system']['entries'][:1]}}
+WRITABLE = {
+    'type': 'managed',
+    'file_system': {
+        'type': 'restricted',
+        'entries': [
+            {'path': {'type': 'special', 'value': {'kind': 'root'}}, 'access': 'read'},
+            {'path': {'type': 'path', 'path': '/project'}, 'access': 'write'},
+        ],
+    },
+}
+READ_ONLY = {
+    'type': 'managed',
+    'file_system': {'type': 'restricted', 'entries': WRITABLE['file_system']['entries'][:1]},
+}
 OUTSIDE = ('transcript_words', {'path': '/not/in/the/project.json'})  # its refusal names the workspace in use
 
 
@@ -29,12 +40,25 @@ def host(folder, profile=None):
 def serve(calls, **env):
     """One server process started as the plugin starts it. calls: (tool, arguments, request metadata)."""
     messages = [{'jsonrpc': '2.0', 'id': 0, 'method': 'initialize', 'params': {'protocolVersion': '2025-06-18'}}] + [
-        {'jsonrpc': '2.0', 'id': n, 'method': 'tools/call', 'params': {'name': tool, 'arguments': arguments, '_meta': meta}}
-        for n, (tool, arguments, meta) in enumerate(calls, 1)]
+        {
+            'jsonrpc': '2.0',
+            'id': n,
+            'method': 'tools/call',
+            'params': {'name': tool, 'arguments': arguments, '_meta': meta},
+        }
+        for n, (tool, arguments, meta) in enumerate(calls, 1)
+    ]
     clean = {k: v for k, v in os.environ.items() if not k.startswith('EDITING_')}
-    done = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'mcp_server.py')], cwd=ROOT, timeout=60, check=True,
-                          env={**clean, 'PYTHONDONTWRITEBYTECODE': '1', 'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown', **env},
-                          input=''.join(json.dumps(m) + '\n' for m in messages), text=True, capture_output=True)
+    done = subprocess.run(
+        [sys.executable, str(ROOT / 'scripts' / 'mcp_server.py')],
+        cwd=ROOT,
+        timeout=60,
+        check=True,
+        env={**clean, 'PYTHONDONTWRITEBYTECODE': '1', 'EDITING_SKILL_TOOL_EXPOSURE': 'drilldown', **env},
+        input=''.join(json.dumps(m) + '\n' for m in messages),
+        text=True,
+        capture_output=True,
+    )
     replies = {r['id']: r['result'] for r in map(json.loads, done.stdout.splitlines()) if 'id' in r}
     return replies[0]['capabilities'], [replies[n]['content'][0]['text'] for n in range(1, len(calls) + 1)]
 
@@ -61,9 +85,20 @@ def test_the_environment_variable_still_decides(project, tmp_path):
     assert json.loads(said[0])['hint'] == f'use a path inside {chosen}'
 
 
-@pytest.mark.parametrize('meta', [
-    {}, {STATE: None}, {STATE: {'sandboxCwd': 7}}, host('relative/folder'), host('file://elsewhere/project'),
-    host('file:///no/such/folder'), host('file:///'), host(ROOT), host(ROOT / 'runtime')])
+@pytest.mark.parametrize(
+    'meta',
+    [
+        {},
+        {STATE: None},
+        {STATE: {'sandboxCwd': 7}},
+        host('relative/folder'),
+        host('file://elsewhere/project'),
+        host('file:///no/such/folder'),
+        host('file:///'),
+        host(ROOT),
+        host(ROOT / 'runtime'),
+    ],
+)
 def test_without_a_usable_project_the_library_is_never_the_workspace(meta):
     _, said = serve([(*OUTSIDE, meta)])
     assert said[0].startswith('WORKSPACE_REQUIRED')
@@ -71,10 +106,22 @@ def test_without_a_usable_project_the_library_is_never_the_workspace(meta):
 
 def test_a_read_only_thread_reads_but_does_not_write(project):
     edit = ('edit_apply', {'op': 'set_clip', 'params': {'clip_id': 'c1', 'gain_db': -3}})
-    _, said = serve([(*OUTSIDE, host(project, READ_ONLY)), (*edit, host(project, READ_ONLY)), (*edit, host(project)),
-                     (*edit, host(project, {'type': 'disabled'})), (*edit, host(project, {'type': 'something new'}))])
+    _, said = serve(
+        [
+            (*OUTSIDE, host(project, READ_ONLY)),
+            (*edit, host(project, READ_ONLY)),
+            (*edit, host(project)),
+            (*edit, host(project, {'type': 'disabled'})),
+            (*edit, host(project, {'type': 'something new'})),
+        ]
+    )
     assert [json.loads(text)['error'] for text in said] == [
-        'PATH_OUTSIDE_WORKSPACE', 'HOST_READ_ONLY', 'NO_WORK_FOUND', 'NO_WORK_FOUND', 'NO_WORK_FOUND']
+        'PATH_OUTSIDE_WORKSPACE',
+        'HOST_READ_ONLY',
+        'NO_WORK_FOUND',
+        'NO_WORK_FOUND',
+        'NO_WORK_FOUND',
+    ]
     assert list(project.iterdir()) == []
 
 

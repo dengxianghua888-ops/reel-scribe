@@ -20,6 +20,7 @@ adopt takes the record that the CI job coverage-record prints into its log (gh a
 writes it as the baseline. The baseline comes from CI: CI skips the tests that need optional renderers, so a local
 record measures more and would flag drops on every CI run.
 """
+
 import argparse
 import datetime
 import hashlib
@@ -36,11 +37,25 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = 'coverage-baseline/1'
 SOURCES = ('runtime', 'evals', 'scripts', 'tools')
 SKIP_PARTS = {'tests', 'node_modules', '__pycache__', '.venv'}
-CI_TESTS = ('tests/runtime', 'tests/packaging', 'tests/drama', 'tests/editor_adapters', 'tests/media_import',
-            'tests/benchmark', 'tests/evaluation_cases')
+CI_TESTS = (
+    'tests/runtime',
+    'tests/packaging',
+    'tests/drama',
+    'tests/editor_adapters',
+    'tests/media_import',
+    'tests/benchmark',
+    'tests/evaluation_cases',
+)
 # Modules stage 1 changes (09 chapter R1.16): write channel, tool groups, work operations, style compile and routing.
-STAGE_1 = ('runtime/write_channel.py', 'runtime/tool_groups.py', 'runtime/work_ops.py', 'runtime/editing_runtime.py',
-           'runtime/style_pack_compile.py', 'runtime/style_route.py', 'runtime/style_apply.py')
+STAGE_1 = (
+    'runtime/write_channel.py',
+    'runtime/tool_groups.py',
+    'runtime/work_ops.py',
+    'runtime/editing_runtime.py',
+    'runtime/style_pack_compile.py',
+    'runtime/style_route.py',
+    'runtime/style_apply.py',
+)
 BASELINE = ROOT / 'docs' / 'architecture-v2' / 'reports' / 'coverage-baseline.json'
 HOOK = 'zz_coverage_baseline.pth'
 QUIET = 'no-data-collected, module-not-measured, module-not-imported, already-imported, couldnt-parse, include-ignored'
@@ -63,8 +78,16 @@ def fold(measured, root=ROOT):
     """Map measured files ({path: lines}) onto repository files; returns ({relative path: lines}, counts)."""
     root = Path(root).resolve()
     canonical = set(source_files(root))
-    folded, counts = {}, {'repository': 0, 'copies_verified': 0, 'copies_deleted_unverified': 0,
-                          'copies_modified_skipped': 0, 'other_files': 0}
+    folded, counts = (
+        {},
+        {
+            'repository': 0,
+            'copies_verified': 0,
+            'copies_deleted_unverified': 0,
+            'copies_modified_skipped': 0,
+            'other_files': 0,
+        },
+    )
     for name, lines in measured.items():
         path = Path(name)
         try:
@@ -75,7 +98,9 @@ def fold(measured, root=ROOT):
             kind = 'repository' if relative in canonical else 'other_files'
         else:
             parts = path.parts
-            relative = next(('/'.join(parts[i:]) for i in range(1, len(parts)) if '/'.join(parts[i:]) in canonical), None)
+            relative = next(
+                ('/'.join(parts[i:]) for i in range(1, len(parts)) if '/'.join(parts[i:]) in canonical), None
+            )
             if relative is None:
                 kind = 'other_files'
             elif not path.is_file():
@@ -91,14 +116,18 @@ def fold(measured, root=ROOT):
 
 
 def _row(statements, missing):
-    return {'statements': statements, 'missing': missing,
-            'percent': round(100.0 * (statements - missing) / statements, 1) if statements else 100.0}
+    return {
+        'statements': statements,
+        'missing': missing,
+        'percent': round(100.0 * (statements - missing) / statements, 1) if statements else 100.0,
+    }
 
 
 def report(folded, data_file, root=ROOT):
     """Per-module and per-directory statements, missed statements and percent."""
     import coverage
     from coverage.exceptions import CoverageException
+
     data = coverage.CoverageData(basename=str(data_file))
     data.add_lines({str(Path(root) / relative): sorted(lines) for relative, lines in folded.items()})
     data.write()
@@ -121,35 +150,49 @@ def report(folded, data_file, root=ROOT):
 
 def _hooked_python(out, rc):
     environment = out / 'venv'
-    subprocess.run([sys.executable, '-m', 'venv', '--system-site-packages', '--without-pip', str(environment)],
-                   check=True)
+    subprocess.run(
+        [sys.executable, '-m', 'venv', '--system-site-packages', '--without-pip', str(environment)], check=True
+    )
     python = environment / 'bin' / 'python'
-    site = subprocess.run([str(python), '-c', 'import sysconfig; print(sysconfig.get_paths()["purelib"])'],
-                          check=True, capture_output=True, text=True).stdout.strip()
+    site = subprocess.run(
+        [str(python), '-c', 'import sysconfig; print(sysconfig.get_paths()["purelib"])'],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
     # .pth lines that start with "import" run at every interpreter start, also under -I. The environment's own
     # site-packages is read before the shared one that holds coverage, so the hook puts that directory on the path
     # first; the setdefault covers children whose environment was reduced to PATH.
     import coverage
+
     shared = str(Path(coverage.__file__).resolve().parents[1])
-    Path(site, HOOK).write_text(f'import os, sys; {shared!r} in sys.path or sys.path.append({shared!r}); '
-                                f'os.environ.setdefault("COVERAGE_PROCESS_START", {str(rc)!r}); '
-                                'import coverage; coverage.process_startup()\n', encoding='utf-8')
+    Path(site, HOOK).write_text(
+        f'import os, sys; {shared!r} in sys.path or sys.path.append({shared!r}); '
+        f'os.environ.setdefault("COVERAGE_PROCESS_START", {str(rc)!r}); '
+        'import coverage; coverage.process_startup()\n',
+        encoding='utf-8',
+    )
     return python
 
 
 def run(out, pytest_args):
     import coverage
+
     out = Path(out).resolve()
     out.mkdir(parents=True)
     rc = out / 'coveragerc'
-    rc.write_text('[run]\nparallel = True\n'
-                  f'data_file = {out / "data" / ".coverage"}\n'
-                  'omit =\n    */tests/*\n    */conftest.py\n    */node_modules/*\n    */site-packages/*\n'
-                  f'disable_warnings = {QUIET}\n', encoding='utf-8')
+    rc.write_text(
+        '[run]\nparallel = True\n'
+        f'data_file = {out / "data" / ".coverage"}\n'
+        'omit =\n    */tests/*\n    */conftest.py\n    */node_modules/*\n    */site-packages/*\n'
+        f'disable_warnings = {QUIET}\n',
+        encoding='utf-8',
+    )
     (out / 'data').mkdir()
     python = _hooked_python(out, rc)
-    env = dict(os.environ, COVERAGE_PROCESS_START=str(rc),
-               PATH=str(python.parent) + os.pathsep + os.environ.get('PATH', ''))
+    env = dict(
+        os.environ, COVERAGE_PROCESS_START=str(rc), PATH=str(python.parent) + os.pathsep + os.environ.get('PATH', '')
+    )
     args = list(pytest_args) or ['-q', *CI_TESTS]
     started = time.monotonic()
     exit_code = subprocess.run([str(python), '-m', 'pytest', *args], cwd=ROOT, env=env).returncode
@@ -160,14 +203,31 @@ def run(out, pytest_args):
     data = combined.get_data()
     folded, counts = fold({name: data.lines(name) or [] for name in data.measured_files()})
     commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    result = {'schema': SCHEMA, 'commit': commit or None,
-              'measured_at': datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
-              'python': platform.python_version(), 'coverage': coverage.__version__, 'platform': platform.system(),
-              'pytest_args': args, 'pytest_exit_code': exit_code, 'seconds': seconds, 'measured_files': counts,
-              **report(folded, out / 'folded.coverage')}
+    result = {
+        'schema': SCHEMA,
+        'commit': commit or None,
+        'measured_at': datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
+        'python': platform.python_version(),
+        'coverage': coverage.__version__,
+        'platform': platform.system(),
+        'pytest_args': args,
+        'pytest_exit_code': exit_code,
+        'seconds': seconds,
+        'measured_files': counts,
+        **report(folded, out / 'folded.coverage'),
+    }
     (out / 'coverage.json').write_text(json.dumps(result, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-    print(json.dumps({'out': str(out / 'coverage.json'), 'pytest_exit_code': exit_code, 'totals': result['totals'],
-                      'measured_files': counts}, indent=1))
+    print(
+        json.dumps(
+            {
+                'out': str(out / 'coverage.json'),
+                'pytest_exit_code': exit_code,
+                'totals': result['totals'],
+                'measured_files': counts,
+            },
+            indent=1,
+        )
+    )
     return exit_code
 
 
@@ -177,13 +237,27 @@ def compare(current, baseline):
     for relative, before in sorted(baseline['modules'].items()):
         now = current['modules'].get(relative)
         if now is not None and now['percent'] < before['percent']:
-            drops.append({'module': relative, 'baseline': before['percent'], 'now': now['percent'],
-                          'stage_1': relative in STAGE_1})
-    totals = {group: {'baseline': baseline['totals'][group]['percent'], 'now': row['percent']}
-              for group, row in current['totals'].items() if group in baseline['totals']}
-    return {'baseline_commit': baseline.get('commit'), 'commit': current.get('commit'), 'totals': totals,
-            'stage_1': {m: current['modules'].get(m, {}).get('percent') for m in STAGE_1},
-            'drops': drops, 'new_modules': sorted(set(current['modules']) - set(baseline['modules']))}
+            drops.append(
+                {
+                    'module': relative,
+                    'baseline': before['percent'],
+                    'now': now['percent'],
+                    'stage_1': relative in STAGE_1,
+                }
+            )
+    totals = {
+        group: {'baseline': baseline['totals'][group]['percent'], 'now': row['percent']}
+        for group, row in current['totals'].items()
+        if group in baseline['totals']
+    }
+    return {
+        'baseline_commit': baseline.get('commit'),
+        'commit': current.get('commit'),
+        'totals': totals,
+        'stage_1': {m: current['modules'].get(m, {}).get('percent') for m in STAGE_1},
+        'drops': drops,
+        'new_modules': sorted(set(current['modules']) - set(baseline['modules'])),
+    }
 
 
 def record_from_log(text):
@@ -193,7 +267,7 @@ def record_from_log(text):
     if start is None:
         raise ValueError('RECORD_NOT_IN_LOG: no coverage.json group in this log')
     end = next(i for i in range(start + 1, len(lines)) if lines[i].endswith('[endgroup]'))
-    record = json.loads('\n'.join(lines[start + 1:end]))
+    record = json.loads('\n'.join(lines[start + 1 : end]))
     if record.get('schema') != SCHEMA or record.get('pytest_exit_code') != 0:
         raise ValueError('RECORD_NOT_USABLE: wrong schema or failing tests')
     return record
@@ -220,14 +294,18 @@ def main(argv=None):
         return 0
     if args.command == 'run':
         return run(args.out, [a for a in args.pytest_args if a != '--'])
-    result = compare(json.loads(Path(args.current).read_text(encoding='utf-8')),
-                     json.loads(Path(args.baseline).read_text(encoding='utf-8')))
+    result = compare(
+        json.loads(Path(args.current).read_text(encoding='utf-8')),
+        json.loads(Path(args.baseline).read_text(encoding='utf-8')),
+    )
     print(json.dumps(result, ensure_ascii=False, indent=1))
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         for drop in result['drops']:
             if drop['stage_1']:
-                print(f"::warning file={drop['module']}::coverage {drop['now']}% is below the baseline "
-                      f"{drop['baseline']}% (R1.16, recorded only)")
+                print(
+                    f"::warning file={drop['module']}::coverage {drop['now']}% is below the baseline "
+                    f"{drop['baseline']}% (R1.16, recorded only)"
+                )
     return 1 if args.strict and any(d['stage_1'] for d in result['drops']) else 0
 
 

@@ -7,6 +7,7 @@ use exec_tool(binary=True): TOOL_FAILED (or the operation's own code) with a too
 TOOL_TIMEOUT, and cancellation within a fraction of a second. A fake FFmpeg (a Python script) stands in for the real
 one; the real FFprobe still probes the media.
 """
+
 import contextlib
 import json
 from pathlib import Path
@@ -45,6 +46,7 @@ def fake(tmp_path, monkeypatch):
 
     def mode(value):
         monkeypatch.setenv('FAKE_TOOL_MODE', value)
+
     return path, mode
 
 
@@ -55,15 +57,17 @@ class FakeTools(runtime.Tools):
         super().__init__(FFMPEG, FFPROBE)
         self.fake_ffmpeg = str(fake_ffmpeg)
 
-    def binary(self, name):
-        return self.fake_ffmpeg if name == 'ffmpeg' else super().binary(name)
+    def binary(self, name, **options):
+        return self.fake_ffmpeg if name == 'ffmpeg' else super().binary(name, **options)
 
 
 @contextlib.contextmanager
 def run_context(directory, cancellation=None):
-    tokens = [(runtime.RUN_DIRECTORY, runtime.RUN_DIRECTORY.set(directory)),
-              (runtime.TOOL_DIAGNOSTIC_SEQUENCE, runtime.TOOL_DIAGNOSTIC_SEQUENCE.set(0)),
-              (runtime.RUN_CANCELLATION, runtime.RUN_CANCELLATION.set(cancellation))]
+    tokens = [
+        (runtime.RUN_DIRECTORY, runtime.RUN_DIRECTORY.set(directory)),
+        (runtime.TOOL_DIAGNOSTIC_SEQUENCE, runtime.TOOL_DIAGNOSTIC_SEQUENCE.set(0)),
+        (runtime.RUN_CANCELLATION, runtime.RUN_CANCELLATION.set(cancellation)),
+    ]
     try:
         yield
     finally:
@@ -115,15 +119,21 @@ def test_colour_readbacks_report_tool_failures_not_internal_errors(fake, tmp_pat
     def call():
         if site == 'color_ops':
             import color_ops
+
             return color_ops._rgb_frames(frame, [0], 4, 4, 'tv', tools)
         if site == 'color_check_ops':
             import color_check_ops
+
             return color_check_ops._luma_frames(frame, [0], 4, 4, tools)
         import color_input_ops
+
         return color_input_ops._linear_frames(frame, [0], {'range': 'limited', 'transfer': 'pq'}, 203, 4, 4, tools)
 
-    incomplete = {'color_ops': 'COLOR_READBACK_DECODE_INCOMPLETE', 'color_check_ops': 'COLOR_CHECK_DECODE_INCOMPLETE',
-                  'color_input_ops': 'COLOR_INPUT_DECODE_INCOMPLETE'}[site]
+    incomplete = {
+        'color_ops': 'COLOR_READBACK_DECODE_INCOMPLETE',
+        'color_check_ops': 'COLOR_CHECK_DECODE_INCOMPLETE',
+        'color_input_ops': 'COLOR_INPUT_DECODE_INCOMPLETE',
+    }[site]
     with run_context(tmp_path):
         mode('fail')
         with pytest.raises(runtime.ContractError, match='^TOOL_FAILED: fake decoder'):
@@ -149,22 +159,73 @@ def test_colour_readbacks_report_tool_failures_not_internal_errors(fake, tmp_pat
 def test_sync_decode_failure_is_a_failed_receipt_with_a_diagnostic(fake, tmp_path):
     path, mode = fake
     noise = tmp_path / 'room.wav'
-    subprocess.run([FFMPEG, '-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
-                    'anoisesrc=color=pink:seed=7:sample_rate=48000:duration=8', '-c:a', 'pcm_s16le', str(noise)], check=True)
+    subprocess.run(
+        [
+            FFMPEG,
+            '-nostdin',
+            '-v',
+            'error',
+            '-f',
+            'lavfi',
+            '-i',
+            'anoisesrc=color=pink:seed=7:sample_rate=48000:duration=8',
+            '-c:a',
+            'pcm_s16le',
+            str(noise),
+        ],
+        check=True,
+    )
     clips = {}
     for name, start in (('a', 0), ('b', 1)):
         clips[name] = tmp_path / f'cam-{name}.mov'
-        subprocess.run([FFMPEG, '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=64x64:r=25:d=6',
-                        '-ss', str(start), '-t', '6', '-i', str(noise), '-shortest', '-c:v', 'libx264',
-                        '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', str(clips[name])], check=True)
+        subprocess.run(
+            [
+                FFMPEG,
+                '-nostdin',
+                '-v',
+                'error',
+                '-f',
+                'lavfi',
+                '-i',
+                'color=c=red:s=64x64:r=25:d=6',
+                '-ss',
+                str(start),
+                '-t',
+                '6',
+                '-i',
+                str(noise),
+                '-shortest',
+                '-c:v',
+                'libx264',
+                '-pix_fmt',
+                'yuv420p',
+                '-c:a',
+                'pcm_s16le',
+                str(clips[name]),
+            ],
+            check=True,
+        )
 
     def ref(p):
         return {'path': str(p), 'sha256': runtime.sha256(p)}
-    windows = [{'follower_start': 0.5, 'duration': 1.0, 'reference_start': 0, 'reference_end': 4},
-               {'follower_start': 3.0, 'duration': 1.0, 'reference_start': 2.0, 'reference_end': 5.5}]
-    request = {'operation': 'sync-offset-measure', 'method': 'audio-correlation', 'reference': ref(clips['a']),
-               'follower': ref(clips['b']), 'max_spread_seconds': 0.002, 'min_span_seconds': 2, 'windows': windows,
-               'sample_rate': 8000, 'min_score': 0.8, 'min_peak_margin': 0.1, 'peak_exclusion_seconds': 0.05}
+
+    windows = [
+        {'follower_start': 0.5, 'duration': 1.0, 'reference_start': 0, 'reference_end': 4},
+        {'follower_start': 3.0, 'duration': 1.0, 'reference_start': 2.0, 'reference_end': 5.5},
+    ]
+    request = {
+        'operation': 'sync-offset-measure',
+        'method': 'audio-correlation',
+        'reference': ref(clips['a']),
+        'follower': ref(clips['b']),
+        'max_spread_seconds': 0.002,
+        'min_span_seconds': 2,
+        'windows': windows,
+        'sample_rate': 8000,
+        'min_score': 0.8,
+        'min_peak_margin': 0.1,
+        'peak_exclusion_seconds': 0.05,
+    }
     mode('fail')
     receipt = runtime.run(request, tmp_path / 'run', FakeTools(path))
     assert receipt['status'] == 'FAILED'
@@ -223,6 +284,7 @@ def test_check_false_hands_back_the_exit_but_still_diagnoses_and_stops(fake, tmp
 @needs_media
 def test_failed_loudness_measurement_stays_unknown_and_is_traced(tmp_path):
     import review_gates
+
     calls = {'calls': [], 'omitted': 0}
     token = runtime.TOOL_CALLS.set(calls)
     try:

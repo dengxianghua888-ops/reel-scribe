@@ -8,8 +8,7 @@ import pytest
 
 spec = importlib.util.spec_from_file_location(
     "grid",
-    Path(__file__).resolve().parents[2]
-    / "tools/editor-adapters/prepare_narration_grid.py",
+    Path(__file__).resolve().parents[2] / "tools/editor-adapters/prepare_narration_grid.py",
 )
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
@@ -43,9 +42,7 @@ def test_exact_append_only_grid(count, rate, grid, target):
     assert Fraction(target, rate) * grid == int(Fraction(target, rate) * grid)
 
 
-@pytest.mark.parametrize(
-    "fps,rates", [(23.976, [48000]), (0, [48000]), (24, []), (24, [0]), (True, [48000])]
-)
+@pytest.mark.parametrize("fps,rates", [(23.976, [48000]), (0, [48000]), (24, []), (24, [0]), (True, [48000])])
 def test_grid_rejects(fps, rates):
     with pytest.raises(ValueError):
         m.common_grid(fps, rates)
@@ -71,9 +68,7 @@ def fixture(tmp_path, *, budget=2, declared=None, speed=1):
                 "visuals": [{"start": 0, "end": budget}],
                 "notes": "test",
                 "text": "不能删除。",
-                "tts_word_boundaries": [
-                    {"text": "不能删除。", "start": 0, "duration": 1}
-                ],
+                "tts_word_boundaries": [{"text": "不能删除。", "start": 0, "duration": 1}],
             }
         ],
         "output": {},
@@ -87,15 +82,12 @@ def test_real_pcm_prefix_candidate_and_captions_retained(tmp_path):
     p, w, pcm = fixture(tmp_path)
     old = p.read_bytes()
     oldwav = w.read_bytes()
-    r = m.prepare(
-        p, tmp_path / "out", fps=24, max_padding_ms=500, acknowledge_padding=True
-    )
+    r = m.prepare(p, tmp_path / "out", fps=24, max_padding_ms=500, acknowledge_padding=True)
     new = json.loads((tmp_path / "out/candidate-storyboard.json").read_text())
     assert p.read_bytes() == old and w.read_bytes() == oldwav and not r["adopted"]
     assert (
         new["segments"][0]["text"] == "不能删除。"
-        and new["segments"][0]["tts_word_boundaries"]
-        == json.loads(old)["segments"][0]["tts_word_boundaries"]
+        and new["segments"][0]["tts_word_boundaries"] == json.loads(old)["segments"][0]["tts_word_boundaries"]
     )
     with wave.open(new["segments"][0]["audio_file"]) as a:
         data = a.readframes(a.getnframes())
@@ -115,9 +107,7 @@ def test_real_pcm_prefix_candidate_and_captions_retained(tmp_path):
 def test_failures_before_destination(tmp_path, options, limit, code):
     p, _w, _pcm = fixture(tmp_path, **options)
     with pytest.raises(ValueError, match=code):
-        m.prepare(
-            p, tmp_path / "out", fps=24, max_padding_ms=limit, acknowledge_padding=True
-        )
+        m.prepare(p, tmp_path / "out", fps=24, max_padding_ms=limit, acknowledge_padding=True)
     assert not (tmp_path / "out").exists()
 
 
@@ -146,7 +136,5 @@ def test_invalid_visuals_fail_early(tmp_path, visuals, code):
     data["segments"][0]["visuals"] = visuals
     p.write_text(json.dumps(data))
     with pytest.raises(ValueError, match=code):
-        m.prepare(
-            p, tmp_path / "out", fps=24, max_padding_ms=500, acknowledge_padding=True
-        )
+        m.prepare(p, tmp_path / "out", fps=24, max_padding_ms=500, acknowledge_padding=True)
     assert not (tmp_path / "out").exists()

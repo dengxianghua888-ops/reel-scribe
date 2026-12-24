@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "video-reframe",
+ "card_version": "0.1.0",
+ "summary": "按明确裁切矩形、缩放和画布做静态画幅适配，保留音轨",
+ "use_when": [
+  "横屏视频裁成 9:16 竖屏",
+  "画面居中裁成 1:1",
+  "改成竖版，左右加黑边",
+  "按这个矩形裁切再缩放到 1080x1920"
+ ],
+ "not_when": [
+  {
+   "pattern": "跟着人物自动构图",
+   "go_to": "raven-multiplatform-batch",
+   "why": "需要构图判断"
+  },
+  {
+   "pattern": "录屏局部放大",
+   "go_to": "screen-focus",
+   "why": "录屏聚焦"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

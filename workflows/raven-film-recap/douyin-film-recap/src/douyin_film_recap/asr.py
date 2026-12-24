@@ -51,7 +51,9 @@ def _distributed_words(text: str, start: float, end: float) -> list[TranscriptWo
         else:
             token_end = cursor + (end - start) * weight / total_weight
         token_end = max(cursor + 0.001, token_end)
-        words.append(TranscriptWord(start=cursor, end=token_end, text=token, timing_source="estimated"))
+        words.append(
+            TranscriptWord(start=cursor, end=token_end, text=token, timing_source="estimated")
+        )
         cursor = token_end
         total_weight -= weight
         start = cursor
@@ -73,7 +75,9 @@ def _read_subtitle_text(path: str | Path) -> str:
     return _decode_subtitle_bytes(Path(path).read_bytes(), path)
 
 
-def _subtitle_rows(text: str, *, compatibility: bool = False, identifier_policy: str = "reject-ambiguous"):
+def _subtitle_rows(
+    text: str, *, compatibility: bool = False, identifier_policy: str = "reject-ambiguous"
+):
     """Parse cue boundaries without silently dropping malformed timed input."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     is_vtt = text.lstrip().startswith("WEBVTT")
@@ -81,8 +85,15 @@ def _subtitle_rows(text: str, *, compatibility: bool = False, identifier_policy:
     if compatibility:
         fraction = "(?:" + fraction + ")?"
     stamp = r"(?:\d{2,}:)?\d{2}:\d{2}" + fraction
-    timing = re.compile(r"^(" + stamp + r")\s+-->\s+(" + stamp + r")"
-                        + (r"(?:\s+(?:vertical|line|position|size|align|region):\S+)*" if is_vtt else "") + r"$")
+    timing = re.compile(
+        r"^("
+        + stamp
+        + r")\s+-->\s+("
+        + stamp
+        + r")"
+        + (r"(?:\s+(?:vertical|line|position|size|align|region):\S+)*" if is_vtt else "")
+        + r"$"
+    )
     warnings = []
     blocks = []
     for block in re.split(r"\n\s*\n", text):
@@ -91,8 +102,11 @@ def _subtitle_rows(text: str, *, compatibility: bool = False, identifier_policy:
             continue
         if is_vtt and lines[0].startswith("WEBVTT") and any("-->" in x for x in lines):
             raise ValueError("SUBTITLE_VTT_HEADER_BOUNDARY_INVALID")
-        if is_vtt and (lines[0].startswith("WEBVTT") or
-                       re.match(r"^NOTE(?:\s|$)", lines[0]) or lines[0] in {"STYLE", "REGION"}):
+        if is_vtt and (
+            lines[0].startswith("WEBVTT")
+            or re.match(r"^NOTE(?:\s|$)", lines[0])
+            or lines[0] in {"STYLE", "REGION"}
+        ):
             continue
         blocks.append(lines)
     rows = []
@@ -105,35 +119,50 @@ def _subtitle_rows(text: str, *, compatibility: bool = False, identifier_policy:
         # Only numeric contiguous identifiers or no identifiers are accepted.
         identifiers = []
         for i in locations:
-            if i and flat[i-1].isdigit():
-                identifiers.append((i-1, int(flat[i-1])))
+            if i and flat[i - 1].isdigit():
+                identifiers.append((i - 1, int(flat[i - 1])))
         values = [value for _, value in identifiers]
         if identifiers and identifier_policy != "sequential-numeric":
-            raise ValueError("SUBTITLE_COMPAT_IDENTIFIER_POLICY_REQUIRED: numeric lines may be dialogue; explicitly choose sequential-numeric only after inspecting the source")
-        if values and values != list(range(values[0], values[0]+len(values))):
+            raise ValueError(
+                "SUBTITLE_COMPAT_IDENTIFIER_POLICY_REQUIRED: numeric lines may be dialogue; explicitly choose sequential-numeric only after inspecting the source"
+            )
+        if values and values != list(range(values[0], values[0] + len(values))):
             raise ValueError("SUBTITLE_COMPAT_AMBIGUOUS_IDENTIFIERS")
         ids = {index for index, _ in identifiers}
         if identifiers:
-            warnings.append({"code": "NUMERIC_IDENTIFIERS_REMOVED", "values": values,
-                             "policy": identifier_policy, "meaning": "Caller-declared numeric IDs; not automatically inferred dialogue semantics."})
+            warnings.append(
+                {
+                    "code": "NUMERIC_IDENTIFIERS_REMOVED",
+                    "values": values,
+                    "policy": identifier_policy,
+                    "meaning": "Caller-declared numeric IDs; not automatically inferred dialogue semantics.",
+                }
+            )
         if locations[0] and any(i not in ids for i in range(locations[0])):
             raise ValueError("SUBTITLE_COMPAT_UNATTACHED_TEXT")
         for n, i in enumerate(locations):
-            stop = locations[n+1] if n+1 < len(locations) else len(flat)
-            rows.append((flat[i], [flat[j] for j in range(i+1, stop) if j not in ids]))
-        warnings.append({"code": "EXPLICIT_COMPATIBILITY_REBLOCKING", "cue_count": len(rows),
-                         "meaning": "Blank-line layout normalized; review inferred cue boundaries."})
+            stop = locations[n + 1] if n + 1 < len(locations) else len(flat)
+            rows.append((flat[i], [flat[j] for j in range(i + 1, stop) if j not in ids]))
+        warnings.append(
+            {
+                "code": "EXPLICIT_COMPATIBILITY_REBLOCKING",
+                "cue_count": len(rows),
+                "meaning": "Blank-line layout normalized; review inferred cue boundaries.",
+            }
+        )
     else:
         for lines in blocks:
             hits = [i for i, line in enumerate(lines) if "-->" in line]
             if not hits:
-                raise ValueError("SUBTITLE_UNATTACHED_TEXT_BLOCK: use explicit compatibility import after reviewing source")
+                raise ValueError(
+                    "SUBTITLE_UNATTACHED_TEXT_BLOCK: use explicit compatibility import after reviewing source"
+                )
             if len(hits) != 1:
                 raise ValueError("SUBTITLE_TIMING_AMBIGUOUS")
             i = hits[0]
             if i > 1 or (i == 1 and not (lines[0].isdigit() or is_vtt)):
                 raise ValueError("SUBTITLE_CUE_PREFIX_INVALID")
-            rows.append((lines[i], lines[i+1:]))
+            rows.append((lines[i], lines[i + 1 :]))
     parsed = []
     previous = -1.0
     for index, (line, contents) in enumerate(rows, 1):
@@ -152,19 +181,28 @@ def _subtitle_rows(text: str, *, compatibility: bool = False, identifier_policy:
             raise ValueError(f"SUBTITLE_CUE_EMPTY: cue {index}")
         if compatibility and any(not re.search(r"[,.]\d+$", value) for value in match.groups()):
             warnings.append({"code": "WHOLE_SECONDS_NORMALIZED", "cue": index})
-        parsed.append((start, end, content)); previous = start
+        parsed.append((start, end, content))
+        previous = start
     return parsed, warnings
 
 
 def parse_srt_or_vtt(path: str | Path, source_id: str) -> list[TranscriptSegment]:
     rows, _ = _subtitle_rows(_read_subtitle_text(path))
-    return [TranscriptSegment(source_id=source_id, start=start, end=end, text=content,
-                              words=_distributed_words(content, start, end))
-            for start, end, content in rows]
+    return [
+        TranscriptSegment(
+            source_id=source_id,
+            start=start,
+            end=end,
+            text=content,
+            words=_distributed_words(content, start, end),
+        )
+        for start, end, content in rows
+    ]
 
 
-def canonicalize_subtitle(path: str | Path, output_path: str | Path, *,
-                          identifier_policy: str = "reject-ambiguous") -> dict:
+def canonicalize_subtitle(
+    path: str | Path, output_path: str | Path, *, identifier_policy: str = "reject-ambiguous"
+) -> dict:
     """Explicit compatibility import to a new canonical SRT; never edit source.
 
     Returns provenance/warnings, not semantic or listening acceptance. Estimated
@@ -175,24 +213,32 @@ def canonicalize_subtitle(path: str | Path, output_path: str | Path, *,
     import tempfile
     from .subtitles import SubtitleCue, write_srt
     from .qc import _parse_srt
+
     if identifier_policy not in {"reject-ambiguous", "sequential-numeric"}:
         raise ValueError("SUBTITLE_COMPAT_IDENTIFIER_POLICY_INVALID")
     source = Path(path)
     source_bytes = source.read_bytes()
-    before = {"schema": CONTENT_IDENTITY_SCHEMA,
-              "sha256": hashlib.sha256(source_bytes).hexdigest(), "bytes": len(source_bytes)}
+    before = {
+        "schema": CONTENT_IDENTITY_SCHEMA,
+        "sha256": hashlib.sha256(source_bytes).hexdigest(),
+        "bytes": len(source_bytes),
+    }
     text = _decode_subtitle_bytes(source_bytes, source)
     try:
         rows, warnings = _subtitle_rows(text)
     except ValueError:
-        rows, warnings = _subtitle_rows(text, compatibility=True, identifier_policy=identifier_policy)
+        rows, warnings = _subtitle_rows(
+            text, compatibility=True, identifier_policy=identifier_policy
+        )
     if not rows:
         raise ValueError("SUBTITLE_COMPAT_NO_CUES")
     if content_identity(source) != before:
         raise SourceChangedDuringRead("Subtitle changed during compatibility import")
     # Validate derived representation with the unchanged strict output QC first.
     with tempfile.TemporaryDirectory(prefix="canonical-subtitle-") as directory:
-        temp = write_srt([SubtitleCue(a, b, text) for a, b, text in rows], Path(directory)/"canonical.srt")
+        temp = write_srt(
+            [SubtitleCue(a, b, text) for a, b, text in rows], Path(directory) / "canonical.srt"
+        )
         checked = _parse_srt(temp)
         if len(checked) != len(rows):
             raise ValueError("SUBTITLE_CANONICAL_CUE_COUNT_MISMATCH")
@@ -202,12 +248,24 @@ def canonicalize_subtitle(path: str | Path, output_path: str | Path, *,
         raise SourceChangedDuringRead("Subtitle changed before compatibility publication")
     # Publish only fully written bytes: an exclusive hard link is the commit
     # point. Never expose a partial canonical target or overwrite an old one.
-    receipt = {"schema": "subtitle-compat-import/1", "source": {"path": str(source), **before},
-               "canonical": {"path": str(target), "sha256": hashlib.sha256(canonical).hexdigest(),
-                             "bytes": len(canonical)}, "cue_count": len(rows), "warnings": warnings,
-               "identifier_policy": identifier_policy, "strict_output_qc": "PASS",
-               "listening_review": "NOT_RUN", "translation_review": "NOT_RUN"}
-    descriptor, staging_name = tempfile.mkstemp(prefix=".subtitle-import-", suffix=".pending", dir=target.parent)
+    receipt = {
+        "schema": "subtitle-compat-import/1",
+        "source": {"path": str(source), **before},
+        "canonical": {
+            "path": str(target),
+            "sha256": hashlib.sha256(canonical).hexdigest(),
+            "bytes": len(canonical),
+        },
+        "cue_count": len(rows),
+        "warnings": warnings,
+        "identifier_policy": identifier_policy,
+        "strict_output_qc": "PASS",
+        "listening_review": "NOT_RUN",
+        "translation_review": "NOT_RUN",
+    }
+    descriptor, staging_name = tempfile.mkstemp(
+        prefix=".subtitle-import-", suffix=".pending", dir=target.parent
+    )
     staging = Path(staging_name)
     try:
         with os.fdopen(descriptor, "wb") as stream:
@@ -227,7 +285,6 @@ def canonicalize_subtitle(path: str | Path, output_path: str | Path, *,
         except OSError:
             pass
     return receipt
-
 
 
 def parse_ass(path: str | Path, source_id: str) -> list[TranscriptSegment]:
@@ -296,7 +353,8 @@ def transcribe_with_faster_whisper(
     video_path: str | Path,
     source_id: str,
     config: AppConfig,
-    *, model=None,
+    *,
+    model=None,
 ) -> list[TranscriptSegment]:
     if model is None:
         model = _load_whisper_model(config)
@@ -359,10 +417,12 @@ def build_transcript(manifest: SourceManifest, config: AppConfig) -> TranscriptD
         source_segments: list[TranscriptSegment] = []
         if source.subtitle_path:
             subtitle_identity = content_identity(source.subtitle_path)
-            if (source.subtitle_fingerprint is not None
-                    and subtitle_identity["sha256"] != source.subtitle_fingerprint) or (
+            if (
+                source.subtitle_fingerprint is not None
+                and subtitle_identity["sha256"] != source.subtitle_fingerprint
+            ) or (
                 source.subtitle_size_bytes is not None
-                    and subtitle_identity["bytes"] != source.subtitle_size_bytes
+                and subtitle_identity["bytes"] != source.subtitle_size_bytes
             ):
                 raise SourceChangedDuringRead(
                     f"Subtitle identity changed since ingest for {source.source_id}"
@@ -376,8 +436,10 @@ def build_transcript(manifest: SourceManifest, config: AppConfig) -> TranscriptD
                 providers.add("subtitle")
                 if source.source_id in alignment_files:
                     from .alignment import import_alignment
+
                     source_segments = import_alignment(
-                        alignment_files[source.source_id], source, source_segments)
+                        alignment_files[source.source_id], source, source_segments
+                    )
         if source.source_id in alignment_files and not source_segments:
             raise ValueError("Alignment import requires non-empty existing subtitles")
         if not source_segments and source.has_audio:
@@ -388,7 +450,8 @@ def build_transcript(manifest: SourceManifest, config: AppConfig) -> TranscriptD
             if whisper_model is None:
                 whisper_model = _load_whisper_model(config)
             source_segments = transcribe_with_faster_whisper(
-                source.path, source.source_id, config, model=whisper_model)
+                source.path, source.source_id, config, model=whisper_model
+            )
             providers.add("faster_whisper")
             models.add(config.asr.model)
         segments.extend(source_segments)
@@ -436,9 +499,7 @@ def nearest_segment_boundaries(
     *,
     max_distance: float = 1.2,
 ) -> tuple[float, float, bool, bool]:
-    source_segments = [
-        segment for segment in transcript.segments if segment.source_id == source_id
-    ]
+    source_segments = [segment for segment in transcript.segments if segment.source_id == source_id]
     if not source_segments:
         return start, end, False, False
     starts = [segment.start for segment in source_segments]

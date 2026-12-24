@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "color-lut-apply",
+ "card_version": "0.1.0",
+ "summary": "对 BT.709 SDR 视频应用指定 3D cube LUT，保留帧序和音轨",
+ "use_when": [
+  "给视频套上这个 film.cube",
+  "用这个 LUT 调色",
+  "把 LUT 应用到整条视频",
+  "套一下我给的 cube 文件"
+ ],
+ "not_when": [
+  {
+   "pattern": "Log 素材还原",
+   "go_to": "color-log-transform",
+   "why": "技术转换"
+  },
+  {
+   "pattern": "要像参考片的色调",
+   "go_to": "color-reference-fit",
+   "why": "需要拟合"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

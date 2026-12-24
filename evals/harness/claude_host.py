@@ -12,6 +12,7 @@ The run gets the library's entry Skill and MCP server, five built-in tools, and 
 run. Nobody can answer a question, so a call no rule allows is refused at once. Shell commands run in a sandbox that
 writes only to the work directory and has no network; without a working sandbox the run does not start.
 """
+
 import json
 import os
 from pathlib import Path
@@ -19,11 +20,20 @@ from pathlib import Path
 from codex_host import _for_arm, compose, parser
 
 SERVER = "editing-skill-library"
-NEEDED = ("EVAL_CLAUDE_BIN", "CLAUDE_CONFIG_DIR", "EVAL_CLAUDE_MODEL", "EVAL_CLAUDE_EFFORT", "EVAL_LIBRARY",
-          "EDITING_SKILL_TOOL_EXPOSURE")
-ISOLATED = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-            "ENABLE_TOOL_SEARCH": "false"}  # else the tiers differ in how many of their tools are listed at the start
+NEEDED = (
+    "EVAL_CLAUDE_BIN",
+    "CLAUDE_CONFIG_DIR",
+    "EVAL_CLAUDE_MODEL",
+    "EVAL_CLAUDE_EFFORT",
+    "EVAL_LIBRARY",
+    "EDITING_SKILL_TOOL_EXPOSURE",
+)
+ISOLATED = {
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+    "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "ENABLE_TOOL_SEARCH": "false",
+}  # else the tiers differ in how many of their tools are listed at the start
 # The sandbox puts a socket with a 33-byte name in TMPDIR, and macOS allows 103 bytes for the whole path (Linux 107).
 # Past that every shell command fails, yet the run still ends with exit code 0.
 TMPDIR_LIMIT = 70
@@ -50,26 +60,62 @@ def main(argv=None):
     check_withheld(library, _for_arm(a.withhold, a.arm))
     attached = [Path(f).read_text(encoding="utf-8") for f in _for_arm(a.attach, a.arm)]
     prompt = compose(a.prompt_file.read_text(encoding="utf-8"), attached)
-    served = {k: env[k] for k in ("EDITING_SKILL_TOOL_EXPOSURE", "EDITING_SKILL_HIDE_TOOLS", "EDITING_FFMPEG",
-                                  "EDITING_FFPROBE") if env.get(k)}
+    served = {
+        k: env[k]
+        for k in ("EDITING_SKILL_TOOL_EXPOSURE", "EDITING_SKILL_HIDE_TOOLS", "EDITING_FFMPEG", "EDITING_FFPROBE")
+        if env.get(k)
+    }
     if env["EDITING_SKILL_TOOL_EXPOSURE"] == "atomic":
         (a.workdir / "ops").mkdir()
         served["EDITING_SKILL_WORK_ROOT"] = str(a.workdir / "ops")
     else:
         served["EDITING_SKILL_WORKSPACE"] = str(a.workdir)
     server = {"command": "python3", "args": [str(library / "scripts" / "mcp_server.py")], "env": served}
-    settings = {"permissions": {"allow": [f"mcp__{SERVER}", "Read", f"Edit(/{a.workdir}/**)",
-                                          f"Skill({library.name}:{SERVER})"]},
-                "sandbox": {"enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": True,
-                            "allowUnsandboxedCommands": False, "network": {"strictAllowlist": True}}}
+    settings = {
+        "permissions": {
+            "allow": [f"mcp__{SERVER}", "Read", f"Edit(/{a.workdir}/**)", f"Skill({library.name}:{SERVER})"]
+        },
+        "sandbox": {
+            "enabled": True,
+            "failIfUnavailable": True,
+            "autoAllowBashIfSandboxed": True,
+            "allowUnsandboxedCommands": False,
+            "network": {"strictAllowlist": True},
+        },
+    }
     env.update(ISOLATED)
     os.chdir(a.workdir)
-    os.execve(env["EVAL_CLAUDE_BIN"], [
-        env["EVAL_CLAUDE_BIN"], "-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
-        "--model", env["EVAL_CLAUDE_MODEL"], "--effort", env["EVAL_CLAUDE_EFFORT"],
-        "--tools", "Bash,Read,Edit,Write,Skill", "--permission-mode", "dontAsk", "--setting-sources", "user",
-        "--settings", json.dumps(settings), "--plugin-dir", str(library),
-        "--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": {SERVER: server}}), "--", prompt], env)
+    os.execve(
+        env["EVAL_CLAUDE_BIN"],
+        [
+            env["EVAL_CLAUDE_BIN"],
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--no-session-persistence",
+            "--model",
+            env["EVAL_CLAUDE_MODEL"],
+            "--effort",
+            env["EVAL_CLAUDE_EFFORT"],
+            "--tools",
+            "Bash,Read,Edit,Write,Skill",
+            "--permission-mode",
+            "dontAsk",
+            "--setting-sources",
+            "user",
+            "--settings",
+            json.dumps(settings),
+            "--plugin-dir",
+            str(library),
+            "--strict-mcp-config",
+            "--mcp-config",
+            json.dumps({"mcpServers": {SERVER: server}}),
+            "--",
+            prompt,
+        ],
+        env,
+    )
 
 
 if __name__ == "__main__":

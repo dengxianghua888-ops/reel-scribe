@@ -1,0 +1,21 @@
+{
+  "schema": "request-examples/1",
+  "operation": "frame-extract",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "frame-extract",
+        "source": {
+          "path": "/work/clip.mov",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "times": [
+          0,
+          1.5
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

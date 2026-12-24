@@ -8,6 +8,7 @@ Each folder holds runs.jsonl, verdicts.jsonl (judge.py) and the runs themselves,
 reviewers' choices for the tasks in BLIND: {task: {"with-card": n, "same": n, "no-card": n}}. With two models the
 weaker finding stands. --retest names a card already rewritten after a negative result.
 """
+
 import argparse
 import importlib.util
 import json
@@ -24,10 +25,21 @@ CARDS = ('raven-local-revision', 'raven-speech-edit')
 WITH, WITHOUT, REPEATS, REVIEWERS = 'with-card', 'no-card', e2.REPEATS, 5
 # Drawn once by category (random.Random(20261224)) from the tasks whose right answer changes the video. Where the
 # right answer is to stop and ask, viewers would see an untouched video lose to one edited without permission.
-BLIND = {'raven-local-revision': ['LR-T01', 'LR-T02', 'LR-T04', 'LR-T07', 'LR-T08',
-                                  'LR-N01', 'LR-N03', 'LR-N05', 'LR-N07', 'LR-N09'],
-         'raven-speech-edit': ['S01', 'S03', 'S04', 'S08', 'S09',
-                               'S10', 'S12', 'S13', 'S18', 'S20']}
+BLIND = {
+    'raven-local-revision': [
+        'LR-T01',
+        'LR-T02',
+        'LR-T04',
+        'LR-T07',
+        'LR-T08',
+        'LR-N01',
+        'LR-N03',
+        'LR-N05',
+        'LR-N07',
+        'LR-N09',
+    ],
+    'raven-speech-edit': ['S01', 'S03', 'S04', 'S08', 'S09', 'S10', 'S12', 'S13', 'S18', 'S20'],
+}
 FINDINGS = ('negative', 'not-significant', 'positive')  # weakest first
 
 
@@ -57,9 +69,12 @@ def finding(bounds):
 
 def card_lines():
     """Lines long enough to be recognised, found in the withheld cards and nowhere the agent may look."""
-    return {line.strip() for card in CARDS for line in
-            (HERE.parents[2] / 'skills-v2/cards' / card / 'SKILL.md').read_text(encoding='utf-8').splitlines()
-            if len(line.strip()) >= 40 and not line.startswith('description:')}
+    return {
+        line.strip()
+        for card in CARDS
+        for line in (HERE.parents[2] / 'skills-v2/cards' / card / 'SKILL.md').read_text(encoding='utf-8').splitlines()
+        if len(line.strip()) >= 40 and not line.startswith('description:')
+    }
 
 
 def _strings(value):
@@ -92,26 +107,43 @@ def read_model(folder):
     folder = Path(folder)
     model, runs, verdicts = e2.load(folder, (WITH, WITHOUT), TASKS)
     lines = card_lines()
-    leaked = [f'{task} r{repeat}' for (arm, task, repeat), run in sorted(runs.items()) if arm == WITHOUT
-              and (out := (folder / run['workdir']).parent / 'stdout.txt').is_file()
-              and read_a_card(out.read_text(encoding='utf-8', errors='replace'), lines)]
+    leaked = [
+        f'{task} r{repeat}'
+        for (arm, task, repeat), run in sorted(runs.items())
+        if arm == WITHOUT
+        and (out := (folder / run['workdir']).parent / 'stdout.txt').is_file()
+        and read_a_card(out.read_text(encoding='utf-8', errors='replace'), lines)
+    ]
     if leaked:
-        raise SystemExit(f'CARD_READ_IN_NO_CARD_RUN: run these again and record it (E5.md section 8): {", ".join(leaked)}')
+        raise SystemExit(
+            f'CARD_READ_IN_NO_CARD_RUN: run these again and record it (E5.md section 8): {", ".join(leaked)}'
+        )
     result = {'model': model}
     for card in CARDS:
         tasks = [t for t in TASKS if TASKS[t]['card'] == card]
-        passes = {arm: {t: sum(e2.succeeded(runs[arm, t, r], verdicts[arm, t, r]) for r in range(1, REPEATS + 1))
-                        for t in tasks} for arm in (WITH, WITHOUT)}
+        passes = {
+            arm: {
+                t: sum(e2.succeeded(runs[arm, t, r], verdicts[arm, t, r]) for r in range(1, REPEATS + 1)) for t in tasks
+            }
+            for arm in (WITH, WITHOUT)
+        }
         gains = {t: passes[WITH][t] - passes[WITHOUT][t] for t in tasks}
         bounds = interval(list(gains.values()), REPEATS)
         result[card] = {
-            'finding': finding(bounds), 'difference': sum(gains.values()) / (REPEATS * len(tasks)), 'difference_95': bounds,
+            'finding': finding(bounds),
+            'difference': sum(gains.values()) / (REPEATS * len(tasks)),
+            'difference_95': bounds,
             'pass_rate': {arm: sum(passes[arm].values()) / (REPEATS * len(tasks)) for arm in passes},
-            'locked_violations': {arm: sum(bool(verdicts[arm, t, r]['locked_violation']) for t in tasks
-                                           for r in range(1, REPEATS + 1)) for arm in passes},
-            'unfinished_runs': {arm: sum(runs[arm, t, r]['status'] != 'completed' for t in tasks
-                                         for r in range(1, REPEATS + 1)) for arm in passes},
-            'tasks_that_differ': {t: g for t, g in gains.items() if g}}
+            'locked_violations': {
+                arm: sum(bool(verdicts[arm, t, r]['locked_violation']) for t in tasks for r in range(1, REPEATS + 1))
+                for arm in passes
+            },
+            'unfinished_runs': {
+                arm: sum(runs[arm, t, r]['status'] != 'completed' for t in tasks for r in range(1, REPEATS + 1))
+                for arm in passes
+            },
+            'tasks_that_differ': {t: g for t, g in gains.items() if g},
+        }
     return result
 
 
@@ -139,26 +171,36 @@ def decide_card(card, models, choices=None, retest=False):
         decision = 'measured-positive'
     else:  # nothing significant, or the reviewers point the other way and theirs is the finding that stands (rule 4)
         decision = 'keep-without-extending'
-    return {'decision': decision, 'blind': blind, 'look_at_each_task': opposed,
-            'models': {m['model']: m[card] for m in models}}
+    return {
+        'decision': decision,
+        'blind': blind,
+        'look_at_each_task': opposed,
+        'models': {m['model']: m[card] for m in models},
+    }
 
 
 def power(simulations=400, seed=20261224):
     """Share of simulated 20-task batches found positive. Base pass rates are assumptions: E5 has not run."""
     rng, table = random.Random(seed), {}
-    bases = {'most tasks easy (16 at 97%, 4 at 50%)': [.97] * 16 + [.5] * 4,
-             'mixed (10 at 90%, 6 at 60%, 4 at 30%)': [.9] * 10 + [.6] * 6 + [.3] * 4}
+    bases = {
+        'most tasks easy (16 at 97%, 4 at 50%)': [0.97] * 16 + [0.5] * 4,
+        'mixed (10 at 90%, 6 at 60%, 4 at 30%)': [0.9] * 10 + [0.6] * 6 + [0.3] * 4,
+    }
     for name, base in bases.items():
         table[name] = {}
         for points in (0, 10, 20, 30):
             better = [min(1, p + points / 100) for p in base]
             found = 0
             for _ in range(simulations):
-                draw = [sum(rng.random() < p for _ in range(REPEATS)) - sum(rng.random() < q for _ in range(REPEATS))
-                        for p, q in zip(better, base, strict=True)]
+                draw = [
+                    sum(rng.random() < p for _ in range(REPEATS)) - sum(rng.random() < q for _ in range(REPEATS))
+                    for p, q in zip(better, base, strict=True)
+                ]
                 found += finding(interval(draw, REPEATS)) == 'positive'
             gain = sum(better) / 20 - sum(base) / 20
-            table[name][f'+{points} points where there is room (mean +{100 * gain:.0f})'] = round(found / simulations, 2)
+            table[name][f'+{points} points where there is room (mean +{100 * gain:.0f})'] = round(
+                found / simulations, 2
+            )
     return table
 
 

@@ -1,4 +1,5 @@
 """E2 and E5 started with Claude Code instead of Codex, with a stand-in for the program."""
+
 import json
 import os
 from pathlib import Path
@@ -31,14 +32,26 @@ def start(tmp_path):
         prompt = work.parent / f'{arm_id}.txt'
         prompt.write_text(task['prompt'], encoding='utf-8')
         # The one change that turns the registered command into the Claude one.
-        command = [part.replace('codex_host.py', 'claude_host.py').format(
-            workdir=work, prompt_file=prompt, arm=arm_id, card=task.get('card', ''), manifest_dir=BASE)
-            for part in manifest['host']['command']]
-        env = {'PATH': os.environ['PATH'], 'TMPDIR': '/tmp', 'EVAL_CLAUDE_BIN': str(fake), 'EVAL_CLAUDE_MODEL': 'm',
-               'EVAL_CLAUDE_EFFORT': 'high', 'CLAUDE_CONFIG_DIR': str(tmp_path), 'EVAL_LIBRARY': str(library),
-               **arm['env'], **changes}
+        command = [
+            part.replace('codex_host.py', 'claude_host.py').format(
+                workdir=work, prompt_file=prompt, arm=arm_id, card=task.get('card', ''), manifest_dir=BASE
+            )
+            for part in manifest['host']['command']
+        ]
+        env = {
+            'PATH': os.environ['PATH'],
+            'TMPDIR': '/tmp',
+            'EVAL_CLAUDE_BIN': str(fake),
+            'EVAL_CLAUDE_MODEL': 'm',
+            'EVAL_CLAUDE_EFFORT': 'high',
+            'CLAUDE_CONFIG_DIR': str(tmp_path),
+            'EVAL_LIBRARY': str(library),
+            **arm['env'],
+            **changes,
+        }
         done = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=60)
         return work, task, done, json.loads(done.stdout) if done.returncode == 0 else None
+
     run.library = library
     return run
 
@@ -58,7 +71,9 @@ def test_e2_gives_every_tier_the_same_card_its_own_tool_map_and_its_folder(start
     assert seen['cwd'] == str(work)
     server = json.loads(option(seen, '--mcp-config'))['mcpServers']['editing-skill-library']
     assert server['args'] == [str(start.library / 'scripts' / 'mcp_server.py')]
-    folder = {'EDITING_SKILL_WORK_ROOT': str(work / 'ops')} if arm == 'atomic' else {'EDITING_SKILL_WORKSPACE': str(work)}
+    folder = (
+        {'EDITING_SKILL_WORK_ROOT': str(work / 'ops')} if arm == 'atomic' else {'EDITING_SKILL_WORKSPACE': str(work)}
+    )
     assert server['env'] == {'EDITING_SKILL_TOOL_EXPOSURE': arm, **folder}
     assert (work / 'ops').is_dir() == (arm == 'atomic')
 
@@ -88,10 +103,14 @@ def test_e5_no_card_arm_adds_nothing_and_needs_a_library_without_the_cards(start
     assert done.returncode != 0 and 'CARD_STILL_INSTALLED' in done.stderr
 
 
-@pytest.mark.parametrize('changes,message', [
-    ({'TMPDIR': '/tmp/' + 'x' * 66}, 'TMPDIR_TOO_LONG'),  # 71 bytes: no sandbox, so no shell command would work
-    ({'EVAL_LIBRARY': str(ROOT)}, 'LIBRARY_HOLDS_ANSWERS'),
-    ({'EVAL_CLAUDE_MODEL': ''}, 'HOST_ENV_MISSING: EVAL_CLAUDE_MODEL')])
+@pytest.mark.parametrize(
+    'changes,message',
+    [
+        ({'TMPDIR': '/tmp/' + 'x' * 66}, 'TMPDIR_TOO_LONG'),  # 71 bytes: no sandbox, so no shell command would work
+        ({'EVAL_LIBRARY': str(ROOT)}, 'LIBRARY_HOLDS_ANSWERS'),
+        ({'EVAL_CLAUDE_MODEL': ''}, 'HOST_ENV_MISSING: EVAL_CLAUDE_MODEL'),
+    ],
+)
 def test_a_run_that_could_not_count_does_not_start(start, changes, message):
     _, _, done, _ = start('E2', 'T01', 'composite', **changes)
     assert done.returncode != 0 and message in done.stderr

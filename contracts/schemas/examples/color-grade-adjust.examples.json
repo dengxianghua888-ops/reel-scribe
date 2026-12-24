@@ -1,0 +1,43 @@
+{
+  "schema": "request-examples/1",
+  "operation": "color-grade-adjust",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "adjusted_id": "base-adjusted",
+        "grade": {
+          "id": "base",
+          "interpretation": "bt709-sdr-display",
+          "ops": [
+            {
+              "offset": [
+                0,
+                0,
+                0
+              ],
+              "power": [
+                1,
+                1,
+                1
+              ],
+              "saturation": 1.1,
+              "slope": [
+                1.05,
+                1.0,
+                0.95
+              ],
+              "type": "cdl"
+            }
+          ],
+          "schema": "color-grade/1"
+        },
+        "operation": "color-grade-adjust",
+        "steps": {
+          "tint": 1
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

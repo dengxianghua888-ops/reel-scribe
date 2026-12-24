@@ -1,4 +1,5 @@
 """Routing-set annotation helpers: blind sheets and Cohen's kappa."""
+
 import csv
 import importlib.util
 import json
@@ -22,8 +23,9 @@ class RoutingAnnotation(unittest.TestCase):
         counts = {}
         for c in cases:
             counts[c['category']] = counts.get(c['category'], 0) + 1
-        self.assertEqual(counts, {'single-op': 27, 'multi-op': 27, 'judgment': 27, 'mixed': 27,
-                                  'ask-or-refuse': 26, 'revision': 26})
+        self.assertEqual(
+            counts, {'single-op': 27, 'multi-op': 27, 'judgment': 27, 'mixed': 27, 'ask-or-refuse': 26, 'revision': 26}
+        )
 
     def test_sheet_hides_category_and_orders_per_annotator(self):
         cases = annotate.load_cases()
@@ -43,9 +45,11 @@ class RoutingAnnotation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rows = annotate.sheet_rows(annotate.load_cases()[:4], 'A')
             paths = []
-            for name, modes in (('a', ['render', 'render', 'analysis', 'revision']),
-                                ('b', ['render', 'render', 'analysis', 'revision'])):
-                for row, mode in zip(rows, modes):
+            for name, modes in (
+                ('a', ['render', 'render', 'analysis', 'revision']),
+                ('b', ['render', 'render', 'analysis', 'revision']),
+            ):
+                for row, mode in zip(rows, modes, strict=False):
                     row.update(delivery_mode=mode, scenario='atomic-only', should_ask='no', refusal='none')
                 path = Path(tmp) / (name + '.csv')
                 annotate.write_sheet(rows, path)

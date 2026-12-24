@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:work-batch-render",
+  "title": "work-batch-render request",
+  "description": "Request for the work-batch-render runtime operation, defined by atomic/work-batch-render/SKILL.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "work-batch-render"
+    },
+    "action": {
+      "enum": [
+        "prepare",
+        "status",
+        "run"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "action"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-batch-render"
+        },
+        "action": {
+          "const": "prepare"
+        },
+        "batch_dir": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "batch_id": {
+          "type": "string"
+        },
+        "jobs": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "batch_dir",
+        "batch_id",
+        "jobs"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-batch-render"
+        },
+        "action": {
+          "const": "status"
+        },
+        "batch_dir": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "batch_dir",
+        "manifest_sha256"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "work-batch-render"
+        },
+        "action": {
+          "const": "run"
+        },
+        "batch_dir": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "job_ids": {
+          "type": "array"
+        },
+        "retry_failed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "batch_dir",
+        "manifest_sha256",
+        "job_ids",
+        "retry_failed"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

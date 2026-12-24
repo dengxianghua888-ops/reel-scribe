@@ -1,6 +1,7 @@
 """R1.4 entry slimming: the v2 entry's resident budget, its consistency with the tool groups,
 the E3 ungated variant, and the card index that replaces reading router.md whole.
 """
+
 import csv
 import json
 from pathlib import Path
@@ -34,8 +35,10 @@ def test_resident_entry_stays_within_budget(path):
 
 def test_estimate_is_on_the_high_side():
     assert card_index.estimate_tokens('剪辑') == 4 and card_index.estimate_tokens('abcdefgh') == 3
-    resident_now = sum(card_index.estimate_tokens(read(ROOT / p)) for p in
-                       ('skills/editing-skill-library/SKILL.md', 'registry/router.md', 'registry/skills.json'))
+    resident_now = sum(
+        card_index.estimate_tokens(read(ROOT / p))
+        for p in ('skills/editing-skill-library/SKILL.md', 'registry/router.md', 'registry/skills.json')
+    )
     assert resident_now > 8 * card_index.estimate_tokens(read(ENTRY))
 
 
@@ -69,25 +72,35 @@ def test_every_entry_becomes_a_card_with_its_router_notes():
     assert index['cards']['raven-local-revision']['scenario_status'] == 'active'
     assert index['cards']['raven-interview-multicam']['scenario_status'] == 'dormant'
     # Ids written without backticks are found too.
-    assert any('video-reframe' in n['text'] for n in index['cards']['video-reframe']['notes']
-               if n['section'].startswith('router.md'))
+    assert any(
+        'video-reframe' in n['text']
+        for n in index['cards']['video-reframe']['notes']
+        if n['section'].startswith('router.md')
+    )
 
 
 OBVIOUS = [  # sanity only; recall is measured by E3 on the held-out test split
-    ('把第 3 个片段的音量降 3 dB。', 'timeline-patch'), ('截一张 00:01:12.5 的画面，存成 PNG。', 'frame-extract'),
-    ('看一下这个 MP4 的分辨率、帧率和时长。', 'media-inspect'), ('口播剪紧一点，去掉重复的句子', 'raven-speech-edit'),
-    ('把最后那个拥抱换掉，音乐和前面都别动', 'raven-local-revision'), ('把访谈剪成 3 分钟精华，保留观点归属', 'raven-interview-multicam'),
-    ('给这段视频加中英双语字幕', 'raven-localization'), ('把这部电影做成 5 分钟解说', 'raven-film-recap'),
-    ('这个片段 0.5 倍慢放', 'timeline-patch'), ('苹果 Log 素材转成正常颜色', 'color-log-transform'),
-    ('把竖版裁成 9:16', 'video-reframe'), ('字幕改成 42 号白色', 'caption-burn'),
-    ('背景音乐再压低 6 dB', 'audio-mix'), ('把之前那次修改撤掉', 'raven-local-revision'),
+    ('把第 3 个片段的音量降 3 dB。', 'timeline-patch'),
+    ('截一张 00:01:12.5 的画面，存成 PNG。', 'frame-extract'),
+    ('看一下这个 MP4 的分辨率、帧率和时长。', 'media-inspect'),
+    ('口播剪紧一点，去掉重复的句子', 'raven-speech-edit'),
+    ('把最后那个拥抱换掉，音乐和前面都别动', 'raven-local-revision'),
+    ('把访谈剪成 3 分钟精华，保留观点归属', 'raven-interview-multicam'),
+    ('给这段视频加中英双语字幕', 'raven-localization'),
+    ('把这部电影做成 5 分钟解说', 'raven-film-recap'),
+    ('这个片段 0.5 倍慢放', 'timeline-patch'),
+    ('苹果 Log 素材转成正常颜色', 'color-log-transform'),
+    ('把竖版裁成 9:16', 'video-reframe'),
+    ('字幕改成 42 号白色', 'caption-burn'),
+    ('背景音乐再压低 6 dB', 'audio-mix'),
+    ('把之前那次修改撤掉', 'raven-local-revision'),
     ('这条测评出三个不同风格', 'raven-reference-style'),
 ]
 
 
 def test_obvious_requests_find_their_card_in_the_top_three():
     hits = [want in [c['id'] for c in card_index.search(query, ROOT, k=3)['candidates']] for query, want in OBVIOUS]
-    assert sum(hits) >= len(OBVIOUS) - 2, [q for (q, _), h in zip(OBVIOUS, hits) if not h]
+    assert sum(hits) >= len(OBVIOUS) - 2, [q for (q, _), h in zip(OBVIOUS, hits, strict=True) if not h]
 
 
 def test_search_returns_hits_only_and_bounds_k():
@@ -120,8 +133,10 @@ def test_dev_set_evaluation_reads_annotation_sheets(tmp_path):
     assert set(result['by_category']) == {cases[0]['category']}
 
 
-CARDS = {'raven-speech-edit': ROOT / 'skills-v2' / 'cards' / 'raven-speech-edit' / 'SKILL.md',
-         'raven-local-revision': ROOT / 'skills-v2' / 'cards' / 'raven-local-revision' / 'SKILL.md'}
+CARDS = {
+    'raven-speech-edit': ROOT / 'skills-v2' / 'cards' / 'raven-speech-edit' / 'SKILL.md',
+    'raven-local-revision': ROOT / 'skills-v2' / 'cards' / 'raven-local-revision' / 'SKILL.md',
+}
 
 
 def test_v2_cards_cover_exactly_the_active_scenarios():

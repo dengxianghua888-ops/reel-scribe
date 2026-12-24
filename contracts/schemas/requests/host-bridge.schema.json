@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:host-bridge",
+  "title": "host-bridge request",
+  "description": "Request for the host-bridge runtime operation, defined by contracts/host-bridge-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "host-bridge"
+    },
+    "action": {
+      "enum": [
+        "export",
+        "import",
+        "prepare-patch",
+        "rebase-patch",
+        "preview-patch",
+        "prepare-import"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "action"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "host-bridge"
+        },
+        "action": {
+          "const": "export"
+        },
+        "work_state": {
+          "type": "object"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "host_revision": {
+          "type": "string"
+        },
+        "previous_snapshot": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "work_state",
+        "project_id",
+        "host_revision"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "host-bridge"
+        },
+        "action": {
+          "const": "import"
+        },
+        "snapshot": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "snapshot"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "host-bridge"
+        },
+        "action": {
+          "const": "prepare-patch"
+        },
+        "base_snapshot": {
+          "type": "object"
+        },
+        "target_work_state": {
+          "type": "object"
+        },
+        "scope": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "base_snapshot",
+        "target_work_state",
+        "scope"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "host-bridge"
+        },
+        "action": {
+          "const": "rebase-patch"
+        },
+        "patch": {
+          "type": "object"
+        },
+        "latest_snapshot": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "patch",
+        "latest_snapshot"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "host-bridge"
+        },
+        "action": {
+          "const": "preview-patch"
+        },
+        "current_snapshot": {
+          "type": "object"
+        },
+        "patch": {
+          "type": "object"
+        },
+        "new_host_revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "current_snapshot",
+        "patch",
+        "new_host_revision"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "host-bridge"
+        },
+        "action": {
+          "const": "prepare-import"
+        },
+        "snapshot": {
+          "type": "object"
+        },
+        "current_work_state": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "snapshot",
+        "current_work_state"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:work-variant-create",
+  "title": "work-variant-create request",
+  "description": "Request for the work-variant-create runtime operation, defined by atomic/work-variant-create/SKILL.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "work-variant-create"
+    },
+    "parent_store": {
+      "$ref": "#/$defs/absolute_path"
+    },
+    "expected_parent_version": {
+      "description": "Not covered by recorded requests; the runtime checks it."
+    },
+    "target_store": {
+      "$ref": "#/$defs/absolute_path"
+    },
+    "variant_id": {
+      "type": "string"
+    },
+    "candidate": {
+      "description": "Not covered by recorded requests; the runtime checks it."
+    },
+    "message": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "operation",
+    "parent_store",
+    "expected_parent_version",
+    "target_store",
+    "variant_id",
+    "candidate",
+    "message",
+    "author"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    }
+  }
+}

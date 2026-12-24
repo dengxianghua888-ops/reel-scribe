@@ -1,0 +1,41 @@
+{
+  "schema": "request-examples/1",
+  "operation": "screen-focus",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "screen-focus",
+        "source": {
+          "path": "/work/screen.mov",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "crop": {
+          "x": 100,
+          "y": 100,
+          "width": 800,
+          "height": 400
+        },
+        "output": {
+          "width": 800,
+          "height": 400
+        },
+        "highlights": [
+          {
+            "start": 0,
+            "end": 1,
+            "box": {
+              "x": 110,
+              "y": 110,
+              "width": 200,
+              "height": 100
+            },
+            "thickness": 2,
+            "color_rgb": "FFAA00"
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": []
+}

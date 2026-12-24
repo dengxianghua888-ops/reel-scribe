@@ -4,17 +4,20 @@ Runtime 0.18.0-dev adds started_at, finished_at, elapsed_seconds and tool_calls[
 to operation-receipt/1. Each run lists only the processes it started itself; a
 nested run lists its own in its own receipt.
 """
+
 from datetime import datetime
 import json
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 import editing_runtime as rt  # noqa: E402
+import process_core  # noqa: E402
 
 PY = sys.executable
 
@@ -59,8 +62,7 @@ def test_success_failure_and_cancel_receipts_all_carry_the_clock(tmp_path, monke
 
 
 def test_tool_calls_record_name_digest_duration_exit_and_reason(tmp_path, monkeypatch):
-    commands = [[PY, '-c', 'pass'], [PY, '-c', 'import sys; sys.exit(3)'],
-                [PY, '-c', 'import time; time.sleep(5)']]
+    commands = [[PY, '-c', 'pass'], [PY, '-c', 'import sys; sys.exit(3)'], [PY, '-c', 'import time; time.sleep(5)']]
 
     def execute(request, directory, tools):
         rt.owned_process(commands[0])
@@ -122,9 +124,42 @@ def test_trace_is_capped_and_counts_the_rest(tmp_path, monkeypatch):
         return {}
 
     monkeypatch.setattr(rt, 'execute', execute)
-    monkeypatch.setattr(rt, 'TOOL_CALL_LIMIT', 2)
+    monkeypatch.setattr(process_core, 'TOOL_CALL_LIMIT', 2)
     receipt = rt.run({'operation': 'many'}, tmp_path / 'run', NoTools())
     assert len(receipt['tool_calls']) == 2 and receipt['tool_calls_omitted'] == 1
+
+
+def test_cancelled_call_records_its_reason(tmp_path, monkeypatch):
+    cancel = threading.Event()
+
+    def execute(request, directory, tools):
+        rt.exec_tool([PY, '-c', 'import time; time.sleep(30)'])
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    token = rt.RUN_CANCELLATION.set(cancel)
+    timer = threading.Timer(0.3, cancel.set)
+    timer.start()
+    try:
+        receipt = rt.run({'operation': 'slow'}, tmp_path / 'run', NoTools())
+    finally:
+        timer.cancel()
+        rt.RUN_CANCELLATION.reset(token)
+    assert receipt['cancelled'] is True
+    [call] = receipt['tool_calls']
+    assert call['termination_reason'] == 'cancelled' and call['exit_code'] is not None and call['elapsed_seconds'] < 5
+
+
+def test_a_tool_that_cannot_start_is_traced(tmp_path, monkeypatch):
+    def execute(request, directory, tools):
+        rt.exec_tool([str(tmp_path / 'does-not-exist')])
+        return {}
+
+    monkeypatch.setattr(rt, 'execute', execute)
+    receipt = rt.run({'operation': 'absent'}, tmp_path / 'run', NoTools())
+    assert receipt['status'] == 'FAILED'
+    [call] = receipt['tool_calls']
+    assert call['termination_reason'] == 'spawn-failed' and call['exit_code'] is None
 
 
 def test_processes_outside_a_run_are_not_traced():
@@ -135,8 +170,21 @@ def test_processes_outside_a_run_are_not_traced():
 @pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='needs ffmpeg and ffprobe')
 def test_a_real_operation_traces_its_probe(tmp_path):
     clip = tmp_path / 'clip.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=32x32:r=10:d=1',
-                    '-pix_fmt', 'yuv420p', str(clip)], check=True)
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-v',
+            'error',
+            '-f',
+            'lavfi',
+            '-i',
+            'color=c=black:s=32x32:r=10:d=1',
+            '-pix_fmt',
+            'yuv420p',
+            str(clip),
+        ],
+        check=True,
+    )
     receipt = rt.run({'operation': 'media-inspect', 'source': {'path': str(clip)}}, tmp_path / 'run', rt.Tools())
     assert receipt['status'] == 'SUCCEEDED' and receipt['runtime_version'] == '0.18.0-dev'
     check_clock(receipt)

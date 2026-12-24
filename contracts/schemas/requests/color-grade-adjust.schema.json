@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:color-grade-adjust",
+  "title": "color-grade-adjust request",
+  "description": "Request for the color-grade-adjust runtime operation, defined by contracts/color-grade-adjust-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "color-grade-adjust"
+    },
+    "grade": {
+      "type": "object"
+    },
+    "steps": {
+      "type": "object"
+    },
+    "caps": {
+      "description": "Not covered by recorded requests; the runtime checks it."
+    },
+    "adjusted_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "operation",
+    "grade",
+    "steps",
+    "adjusted_id"
+  ],
+  "additionalProperties": false
+}

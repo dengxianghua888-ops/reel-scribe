@@ -1,0 +1,32 @@
+{
+ "schema": "capability-card/1",
+ "id": "speech-transcribe-local",
+ "card_version": "0.1.0",
+ "summary": "用固定本地模型对指定音轨生成原始语音观察与逐词候选",
+ "use_when": [
+  "把这段口播转成文字",
+  "语音识别生成逐词时间轴",
+  "给这条视频做本地转写",
+  "识别一下这段访谈说了什么",
+  "把讲话内容听写成文字稿",
+  "语音识别成带时间的文字"
+ ],
+ "not_when": [
+  {
+   "pattern": "已有转写或字幕文件",
+   "go_to": "transcript-import",
+   "why": "导入而非识别"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_audio"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

@@ -11,6 +11,7 @@ EVAL_CODEX_BIN and CODEX_HOME come from the local manifest. The atomic tier gets
 the other tiers get the work directory as their workspace. This process becomes Codex (exec), so the batch
 runner's process group and time limit apply to it unchanged.
 """
+
 import argparse
 import os
 from pathlib import Path
@@ -29,8 +30,13 @@ def compose(request, attached):
     """The request alone, or the attached files and then the request."""
     if not attached:
         return request
-    return "\n\n".join([CHOSEN, *(f"--- 附件 {n} ---\n{text.strip()}" for n, text in enumerate(attached, 1)),
-                        "--- 委托 ---\n" + request])
+    return "\n\n".join(
+        [
+            CHOSEN,
+            *(f"--- 附件 {n} ---\n{text.strip()}" for n, text in enumerate(attached, 1)),
+            "--- 委托 ---\n" + request,
+        ]
+    )
 
 
 def check_withheld(codex_home, skills):
@@ -65,8 +71,20 @@ def main(argv=None):
     else:
         env["EDITING_SKILL_WORKSPACE"] = str(a.workdir)
     os.chdir(a.workdir)
-    os.execve(env["EVAL_CODEX_BIN"], [env["EVAL_CODEX_BIN"], "exec", "--json", "--ephemeral", "--skip-git-repo-check",
-                                      "--sandbox", "workspace-write", prompt], env)
+    os.execve(
+        env["EVAL_CODEX_BIN"],
+        [
+            env["EVAL_CODEX_BIN"],
+            "exec",
+            "--json",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "workspace-write",
+            prompt,
+        ],
+        env,
+    )
 
 
 if __name__ == "__main__":

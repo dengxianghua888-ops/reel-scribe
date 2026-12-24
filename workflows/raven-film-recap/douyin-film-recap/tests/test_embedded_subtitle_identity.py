@@ -27,10 +27,13 @@ def _extract_fixture(command, **_):
         handle.write("1\n00:00:01,000 --> 00:00:03,000\n" + video.read_text() + "\n")
 
 
-@pytest.mark.parametrize("relative_paths", [
-    ("season1/episode.mp4", "season2/episode.mp4"),
-    ("episode!.mp4", "episode?.mp4"),
-])
+@pytest.mark.parametrize(
+    "relative_paths",
+    [
+        ("season1/episode.mp4", "season2/episode.mp4"),
+        ("episode!.mp4", "episode?.mp4"),
+    ],
+)
 def test_embedded_subtitles_are_isolated_and_transcribe_correct_source(
     tmp_path, monkeypatch, app_config, relative_paths
 ):
@@ -110,14 +113,33 @@ def test_same_basename_embedded_subtitles_with_real_ffmpeg(tmp_path, app_config)
         subtitle.write_text(f"1\n00:00:00,500 --> 00:00:01,500\n{text}\n", encoding="utf-8")
         video = source_root / f"season{index}" / "episode.mp4"
         video.parent.mkdir(parents=True)
-        run_command([
-            "ffmpeg", "-n", "-v", "error", "-f", "lavfi", "-i",
-            "color=c=black:s=32x32:r=5:d=2", "-i", subtitle,
-            "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-c:s", "mov_text", video,
-        ])
+        run_command(
+            [
+                "ffmpeg",
+                "-n",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:s=32x32:r=5:d=2",
+                "-i",
+                subtitle,
+                "-map",
+                "0:v",
+                "-map",
+                "1:s",
+                "-c:v",
+                "libx264",
+                "-c:s",
+                "mov_text",
+                video,
+            ]
+        )
     manifest = media.build_manifest(source_root, app_config, tmp_path / "work")
     transcript = asr.build_transcript(manifest, app_config)
     assert [(segment.source_id, segment.text) for segment in transcript.segments] == [
-        ("src_001", "第一集对白"), ("src_002", "第二集对白"),
+        ("src_001", "第一集对白"),
+        ("src_002", "第二集对白"),
     ]
     assert len({source.subtitle_path for source in manifest.sources}) == 2

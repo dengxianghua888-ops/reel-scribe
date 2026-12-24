@@ -1,4 +1,5 @@
 """Offline billing observations must preserve integer accounting atomically."""
+
 import hashlib
 from pathlib import Path
 import sys
@@ -6,8 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
-from generation_tasks import (GenerationError, GenerationStore, ProviderCapabilities,
-                              ProviderObservation, SubmissionAck)
+from generation_tasks import GenerationError, GenerationStore, ProviderCapabilities, ProviderObservation, SubmissionAck
 
 
 class BillingAdapter:
@@ -26,8 +26,7 @@ class BillingAdapter:
         return SubmissionAck('task/' + payload['name'], 'RUNNING')
 
     def query(self, **kwargs):
-        return ProviderObservation('FAILED', provider_task_id=kwargs['provider_task_id'],
-                                   actual_cost_micros=self.cost)
+        return ProviderObservation('FAILED', provider_task_id=kwargs['provider_task_id'], actual_cost_micros=self.cost)
 
 
 class GenerationBudgetOverflowTests(unittest.TestCase):
@@ -37,10 +36,16 @@ class GenerationBudgetOverflowTests(unittest.TestCase):
         tasks = []
         # Both sends happen before either observed charge consumes the budget.
         for name in ('first', 'second'):
-            task = store.create_task(idempotency_key=name, provider_id='fixture',
-                model='model', kind='video', payload={'name': name}, budget_key='shared',
-                max_cost_micros=1, work_binding={'work_id': 'work', 'version': 'a' * 64,
-                                               'document_sha256': 'b' * 64})
+            task = store.create_task(
+                idempotency_key=name,
+                provider_id='fixture',
+                model='model',
+                kind='video',
+                payload={'name': name},
+                budget_key='shared',
+                max_cost_micros=1,
+                work_binding={'work_id': 'work', 'version': 'a' * 64, 'document_sha256': 'b' * 64},
+            )
             store.submit_once(task['task_id'], adapter)
             tasks.append(task['task_id'])
         return store, tasks
@@ -54,8 +59,7 @@ class GenerationBudgetOverflowTests(unittest.TestCase):
                 before = (store.budget('shared'), store.get(tasks[1]), store.events(tasks[1]))
                 with self.assertRaisesRegex(GenerationError, 'BUDGET_ACCOUNTING_OVERFLOW'):
                     store.poll(tasks[1], adapter)
-                self.assertEqual(before, (store.budget('shared'), store.get(tasks[1]),
-                                          store.events(tasks[1])))
+                self.assertEqual(before, (store.budget('shared'), store.get(tasks[1]), store.events(tasks[1])))
                 self.assertEqual(type(store.budget('shared')['spent_micros']), int)
                 self.assertEqual(store.budget('shared')['reserved_micros'], 1)
                 store.submit_once(tasks[1], adapter)
@@ -97,8 +101,7 @@ class GenerationBudgetOverflowTests(unittest.TestCase):
                 before = (store.budget('shared'), store.get(tasks[0]), store.events(tasks[0]))
                 with self.assertRaisesRegex(GenerationError, 'ACTUAL_COST_INVALID'):
                     store.poll(tasks[0], adapter)
-                self.assertEqual(before, (store.budget('shared'), store.get(tasks[0]),
-                                          store.events(tasks[0])))
+                self.assertEqual(before, (store.budget('shared'), store.get(tasks[0]), store.events(tasks[0])))
 
     def test_unknown_cost_or_malformed_observation_never_releases_reservation(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -126,23 +129,29 @@ class GenerationBudgetOverflowTests(unittest.TestCase):
 
                     def invalid_query(**kwargs):
                         queries.append(kwargs['provider_task_id'])
-                        return ProviderObservation(state, provider_task_id=kwargs['provider_task_id'],
-                            result_available=value, actual_cost_micros=1)
+                        return ProviderObservation(
+                            state,
+                            provider_task_id=kwargs['provider_task_id'],
+                            result_available=value,
+                            actual_cost_micros=1,
+                        )
 
                     adapter.query = invalid_query
                     before = (store.budget('shared'), store.get(tasks[0]), store.events(tasks[0]))
                     with self.assertRaisesRegex(GenerationError, '^PROVIDER_RESULT_AVAILABILITY_INVALID$'):
                         store.poll(tasks[0], adapter)
-                    self.assertEqual(before, (store.budget('shared'), store.get(tasks[0]),
-                                              store.events(tasks[0])))
+                    self.assertEqual(before, (store.budget('shared'), store.get(tasks[0]), store.events(tasks[0])))
 
                     reopened = GenerationStore(store.path)
 
                     def valid_query(**kwargs):
                         queries.append(kwargs['provider_task_id'])
-                        return ProviderObservation('SUCCEEDED',
-                            provider_task_id=kwargs['provider_task_id'], result_available=False,
-                            actual_cost_micros=1)
+                        return ProviderObservation(
+                            'SUCCEEDED',
+                            provider_task_id=kwargs['provider_task_id'],
+                            result_available=False,
+                            actual_cost_micros=1,
+                        )
 
                     adapter.query = valid_query
                     self.assertEqual(reopened.poll(tasks[0], adapter)['state'], 'COMPLETED_EMPTY')
@@ -153,19 +162,26 @@ class GenerationBudgetOverflowTests(unittest.TestCase):
                     self.assertEqual(adapter.submits, 2)  # Only the two original fixture tasks.
 
     def test_boolean_and_unknown_output_observations_keep_existing_semantics(self):
-        for available, complete, expected in ((None, False, 'OUTPUT_UNKNOWN'),
-                (True, False, 'OUTPUT_UNKNOWN'), (False, False, 'COMPLETED_EMPTY'),
-                (True, True, 'AWAITING_RESULT')):
+        for available, complete, expected in (
+            (None, False, 'OUTPUT_UNKNOWN'),
+            (True, False, 'OUTPUT_UNKNOWN'),
+            (False, False, 'COMPLETED_EMPTY'),
+            (True, True, 'AWAITING_RESULT'),
+        ):
             with self.subTest(available=available, complete=complete), tempfile.TemporaryDirectory() as directory:
                 adapter = BillingAdapter()
                 store, tasks = self.make_running_tasks(directory, adapter)
                 response = Path(directory) / 'response.json'
                 response.write_bytes(b'{"synthetic":true}')
-                adapter.query = lambda **kwargs: ProviderObservation('SUCCEEDED',
-                    provider_task_id=kwargs['provider_task_id'], result_available=available,
-                    actual_cost_micros=1, output_id='output/one' if complete else None,
+                adapter.query = lambda **kwargs: ProviderObservation(
+                    'SUCCEEDED',
+                    provider_task_id=kwargs['provider_task_id'],
+                    result_available=available,
+                    actual_cost_micros=1,
+                    output_id='output/one' if complete else None,
                     response_path=str(response) if complete else None,
-                    response_sha256=hashlib.sha256(response.read_bytes()).hexdigest() if complete else None)
+                    response_sha256=hashlib.sha256(response.read_bytes()).hexdigest() if complete else None,
+                )
                 self.assertEqual(store.poll(tasks[0], adapter)['state'], expected)
                 unresolved = expected == 'OUTPUT_UNKNOWN'
                 self.assertEqual(store.budget('shared')['reserved_micros'], 2 if unresolved else 1)

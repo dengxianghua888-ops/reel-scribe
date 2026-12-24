@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:color-reference-fit",
+  "title": "color-reference-fit request",
+  "description": "Request for the color-reference-fit runtime operation, defined by contracts/color-reference-fit-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "color-reference-fit"
+    },
+    "reference": {
+      "$ref": "#/$defs/frames_of"
+    },
+    "target": {
+      "$ref": "#/$defs/frames_of"
+    },
+    "method": {
+      "type": "string"
+    },
+    "grade_id": {
+      "type": "string"
+    },
+    "bounds": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "operation",
+    "reference",
+    "target",
+    "method",
+    "grade_id"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "frames_of": {
+      "type": "object",
+      "description": "The frames to compare and how to read them.",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "input_color": {
+          "$ref": "#/$defs/input_color"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "source",
+        "input_color",
+        "frames"
+      ],
+      "additionalProperties": false
+    },
+    "input_color": {
+      "type": "object",
+      "description": "How to read the picture. Use basis verified-metadata: the runtime then checks the file's own tags. caller-declared accepts missing tags unchecked, so write it only when the user said how the file was recorded or exported.",
+      "properties": {
+        "space": {
+          "enum": [
+            "bt709-sdr",
+            "srgb-sdr"
+          ]
+        },
+        "range": {
+          "enum": [
+            "limited",
+            "full"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "verified-metadata",
+            "caller-declared"
+          ]
+        }
+      },
+      "required": [
+        "space",
+        "range",
+        "basis"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

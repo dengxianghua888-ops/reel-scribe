@@ -1,0 +1,28 @@
+{
+ "schema": "capability-card/1",
+ "id": "work-version",
+ "card_version": "0.1.0",
+ "summary": "读取作品当前版本、提交受限修改、登记保护与恢复",
+ "use_when": [
+  "回到上一版",
+  "看一下现在是第几版",
+  "把这一版标记为保护，不要再改",
+  "恢复到第 2 版"
+ ],
+ "not_when": [
+  {
+   "pattern": "从某版派生一个新版本",
+   "go_to": "work-variant-create",
+   "why": "派生而非回退"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "EDITABLE",
+  "REVISION"
+ ]
+}

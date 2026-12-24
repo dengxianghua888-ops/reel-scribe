@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:model-text-deepseek",
+  "title": "model-text-deepseek request",
+  "description": "Request for the model-text-deepseek runtime operation, defined by contracts/generation-task-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "model-text-deepseek"
+    },
+    "action": {
+      "enum": [
+        "budget-create",
+        "prepare",
+        "read",
+        "result",
+        "send-once",
+        "settle-cost"
+      ]
+    }
+  },
+  "required": [
+    "operation",
+    "action"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "model-text-deepseek"
+        },
+        "action": {
+          "const": "budget-create"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "budget_key": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "limit_micros": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "budget_key",
+        "currency",
+        "limit_micros"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "model-text-deepseek"
+        },
+        "action": {
+          "const": "prepare"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "intent_key": {
+          "type": "string"
+        },
+        "body_path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "body_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "budget_key": {
+          "type": "string"
+        },
+        "reservation_micros": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "intent_key",
+        "body_path",
+        "body_sha256",
+        "budget_key",
+        "reservation_micros"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "model-text-deepseek"
+        },
+        "action": {
+          "const": "read"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "call_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "call_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "model-text-deepseek"
+        },
+        "action": {
+          "const": "result"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "call_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "call_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "model-text-deepseek"
+        },
+        "action": {
+          "const": "send-once"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "call_id": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "call_id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "model-text-deepseek"
+        },
+        "action": {
+          "const": "settle-cost"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "call_id": {
+          "type": "string"
+        },
+        "event_key": {
+          "type": "string"
+        },
+        "evidence_path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "evidence_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "operation",
+        "action",
+        "store",
+        "call_id",
+        "event_key",
+        "evidence_path",
+        "evidence_sha256"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

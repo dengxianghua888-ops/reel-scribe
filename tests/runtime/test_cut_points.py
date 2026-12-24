@@ -4,6 +4,7 @@ Property checks (never into a protected word, lower energy, breaths whole) plus 
 in fixtures/cut_points/golden.json. To regenerate the golden file after a deliberate change:
   CUT_POINTS_WRITE_GOLDEN=1 python3 -m pytest tests/runtime/test_cut_points.py
 """
+
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,9 @@ import editing_runtime as runtime  # noqa: E402
 import speech_like  # noqa: E402
 
 np = pytest.importorskip('numpy')
-pytestmark = pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='ffmpeg and ffprobe required')
+pytestmark = pytest.mark.skipif(
+    not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='ffmpeg and ffprobe required'
+)
 TOOLS = runtime.Tools()
 GOLDEN = ROOT / 'tests' / 'runtime' / 'fixtures' / 'cut_points' / 'golden.json'
 
@@ -33,9 +36,13 @@ def signal(tmp_path_factory):
 
 def cuts_for(words):
     w = {x['id']: x for x in words}
-    return [{'id': 'pause-after-w1', 't': w['w1']['end'] + 0.015}, {'id': 'pause-before-w3', 't': w['w3']['start'] - 0.025},
-            {'id': 'inside-w2', 't': w['w2']['start'] + 0.1}, {'id': 'w4-between-syllables', 't': w['w4']['start'] + 0.2},
-            {'id': 'next-to-w5', 't': w['w5']['start'] - 0.01}]
+    return [
+        {'id': 'pause-after-w1', 't': w['w1']['end'] + 0.015},
+        {'id': 'pause-before-w3', 't': w['w3']['start'] - 0.025},
+        {'id': 'inside-w2', 't': w['w2']['start'] + 0.1},
+        {'id': 'w4-between-syllables', 't': w['w4']['start'] + 0.2},
+        {'id': 'next-to-w5', 't': w['w5']['start'] - 0.01},
+    ]
 
 
 def protected_for(words):
@@ -50,9 +57,15 @@ def run_all(path, info, out):
 
 
 def golden_view(snap, plans, fill):
-    return {'snap': {c['id']: c.get('sample', c['status']) for c in snap['cuts']},
-            'plans': {name: [[p['pause_ms'], p['decision'], p.get('remove')] for p in plan['pauses']] for name, plan in plans.items()},
-            'tone': [fill['tone']['start'], fill['tone']['end']], 'holes': fill['holes']}
+    return {
+        'snap': {c['id']: c.get('sample', c['status']) for c in snap['cuts']},
+        'plans': {
+            name: [[p['pause_ms'], p['decision'], p.get('remove')] for p in plan['pauses']]
+            for name, plan in plans.items()
+        },
+        'tone': [fill['tone']['start'], fill['tone']['end']],
+        'holes': fill['holes'],
+    }
 
 
 def test_snapping_finds_quieter_points_and_respects_protected_words(signal):
@@ -112,9 +125,11 @@ def test_room_tone_fills_digital_silence_and_nothing_else(signal, tmp_path):
     before, rate = cp.load_audio(path, TOOLS)
     after, _ = cp.load_audio(tmp_path / 'filled.wav', TOOLS)
     a, b = int(5.2 * rate), int(5.5 * rate)
-    assert np.array_equal(before[:a], after[:a]) and np.array_equal(before[b:], after[b:]), 'outside the hole, unchanged'
-    hole = after[a + 480:b - 480].astype('float64')  # inside the 10 ms edge fades
-    level = 20 * np.log10(np.sqrt(np.mean(hole ** 2)))
+    assert np.array_equal(before[:a], after[:a]) and np.array_equal(before[b:], after[b:]), (
+        'outside the hole, unchanged'
+    )
+    hole = after[a + 480 : b - 480].astype('float64')  # inside the 10 ms edge fades
+    level = 20 * np.log10(np.sqrt(np.mean(hole**2)))
     assert abs(level - report['tone']['rms_db']) <= 3.0
     assert cp._silent_runs(after, rate) == []
 
@@ -122,16 +137,41 @@ def test_room_tone_fills_digital_silence_and_nothing_else(signal, tmp_path):
 def test_room_tone_keeps_the_picture(signal, tmp_path):
     path, _ = signal
     video = tmp_path / 'clip.mp4'
-    TOOLS.ff(['-f', 'lavfi', '-i', 'color=c=0x336699:s=64x64:r=25:d=6', '-i', str(path), '-map', '0:v', '-map', '1:a',
-              '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', '-shortest', str(tmp_path / 'clip.mov')])
+    TOOLS.ff(
+        [
+            '-f',
+            'lavfi',
+            '-i',
+            'color=c=0x336699:s=64x64:r=25:d=6',
+            '-i',
+            str(path),
+            '-map',
+            '0:v',
+            '-map',
+            '1:a',
+            '-c:v',
+            'libx264',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:a',
+            'pcm_s16le',
+            '-shortest',
+            str(tmp_path / 'clip.mov'),
+        ]
+    )
     TOOLS.ff(['-i', str(tmp_path / 'clip.mov'), '-c:v', 'copy', '-c:a', 'aac', str(video)])
     report = cp.room_tone_fill(video, tmp_path / 'filled.mp4', TOOLS)
     assert report['picture'] == 'copied'
 
     def picture(p):
         import subprocess
-        return subprocess.run([TOOLS.binary('ffmpeg'), '-v', 'error', '-i', str(p), '-map', '0:v', '-c', 'copy', '-f', 'hash', '-'],
-                              capture_output=True, text=True).stdout.strip()
+
+        return subprocess.run(
+            [TOOLS.binary('ffmpeg'), '-v', 'error', '-i', str(p), '-map', '0:v', '-c', 'copy', '-f', 'hash', '-'],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
     assert picture(video) == picture(tmp_path / 'filled.mp4')
 
 
@@ -145,10 +185,10 @@ def test_golden_values(signal, tmp_path):
     assert view['snap'] == golden['snap']
     assert view['tone'] == golden['tone'] and view['holes'] == golden['holes']
     for name, pauses in golden['plans'].items():
-        for got, want in zip(view['plans'][name], pauses):
+        for got, want in zip(view['plans'][name], pauses, strict=True):
             assert got[:2] == want[:2]
             assert (got[2] is None) == (want[2] is None)
-            for (x, y), (u, v) in zip(got[2] or [], want[2] or []):
+            for (x, y), (u, v) in zip(got[2] or [], want[2] or [], strict=True):
                 assert abs(x - u) < 1e-5 and abs(y - v) < 1e-5
 
 
@@ -159,5 +199,5 @@ def test_a_breath_longer_than_the_target_is_kept_whole_under_keep_range():
     assert kept and all(y <= 1.1 or x >= 1.7 for x, y in kept), kept
     left = 1.3 - sum(y - x for x, y in kept)
     assert abs(left - (0.6 + cp.BREATH_MARGIN_S)) < 1e-9
-    (x, y), = cp._removals(0.8, 2.1, 120, [1.1, 1.7], False)
+    ((x, y),) = cp._removals(0.8, 2.1, 120, [1.1, 1.7], False)
     assert x <= 1.1 and y >= 1.7, 'shorten removes the breath entirely'

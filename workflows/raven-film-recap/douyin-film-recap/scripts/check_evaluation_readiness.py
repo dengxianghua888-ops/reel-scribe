@@ -1,4 +1,5 @@
 """Check benchmark inputs; readiness is not a content-quality result."""
+
 from __future__ import annotations
 
 import argparse
@@ -24,7 +25,10 @@ def check_case(case: dict, base: Path) -> dict:
             gold = json.loads(gold_path.read_text(encoding="utf-8"))
             if gold.get("case_id") != case.get("id"):
                 issues.append("gold_case_mismatch")
-            if len(set(x for x in gold.get("reviewers", []) if isinstance(x, str) and x.strip())) < 2:
+            if (
+                len(set(x for x in gold.get("reviewers", []) if isinstance(x, str) and x.strip()))
+                < 2
+            ):
                 issues.append("two_named_reviewers_required")
             if not gold.get("key_facts") or not gold.get("must_keep"):
                 issues.append("incomplete_gold_annotations")
@@ -39,8 +43,11 @@ def check_case(case: dict, base: Path) -> dict:
                     issues.append("invalid_highlight_annotation")
                     continue
                 start, end = item.get("start"), item.get("end")
-                if not (isinstance(start, (int, float)) and isinstance(end, (int, float))
-                        and 0 <= start < end <= duration):
+                if not (
+                    isinstance(start, (int, float))
+                    and isinstance(end, (int, float))
+                    and 0 <= start < end <= duration
+                ):
                     issues.append("invalid_highlight_boundary")
                 if not item.get("reason") or not item.get("types"):
                     issues.append("incomplete_highlight_annotation")
@@ -51,16 +58,24 @@ def check_case(case: dict, base: Path) -> dict:
                     issues.append("source_gold_fingerprint_mismatch")
         except (ValueError, TypeError, AttributeError, OSError) as exc:
             issues.append(f"invalid_gold:{type(exc).__name__}")
-    return {"case_id": case.get("id"), "status": "NOT_READY" if issues else "READY_FOR_REVIEW",
-            "issues": sorted(set(issues)), "quality_passed": None}
+    return {
+        "case_id": case.get("id"),
+        "status": "NOT_READY" if issues else "READY_FOR_REVIEW",
+        "issues": sorted(set(issues)),
+        "quality_passed": None,
+    }
 
 
 def check_manifest(path: Path) -> dict:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     results = [check_case(case, path.parent) for case in data["cases"]]
-    return {"kind": "benchmark_readiness_only", "cases": results,
-            "ready_count": sum(c["status"] == "READY_FOR_REVIEW" for c in results),
-            "case_count": len(results), "quality_passed": None}
+    return {
+        "kind": "benchmark_readiness_only",
+        "cases": results,
+        "ready_count": sum(c["status"] == "READY_FOR_REVIEW" for c in results),
+        "case_count": len(results),
+        "quality_passed": None,
+    }
 
 
 def main() -> None:
@@ -74,7 +89,9 @@ def main() -> None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text, encoding="utf-8")
     print(text, end="")
-    raise SystemExit(0 if report["ready_count"] == report["case_count"] and report["case_count"] else 2)
+    raise SystemExit(
+        0 if report["ready_count"] == report["case_count"] and report["case_count"] else 2
+    )
 
 
 if __name__ == "__main__":

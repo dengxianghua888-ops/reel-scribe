@@ -10,6 +10,7 @@ ranked on those axes alone, so the result is a starting point for a human or the
 
 Usage: python3 measure_fingerprint.py VIDEO [--packs ../catalog/packs.json] [--out result.json]
 """
+
 import argparse
 import json
 import math
@@ -21,8 +22,8 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-SCENE_CUT = 0.30          # FFmpeg scene score above which a frame starts a new shot
-SAMPLE_FPS = 2            # frames per second sampled for colour statistics
+SCENE_CUT = 0.30  # FFmpeg scene score above which a frame starts a new shot
+SAMPLE_FPS = 2  # frames per second sampled for colour statistics
 SAMPLE_W, SAMPLE_H = 96, 54
 
 
@@ -31,18 +32,46 @@ def run(cmd):
 
 
 def probe(path):
-    out = run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height,r_frame_rate",
-               "-of", "json", str(path)])
+    out = run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:stream=codec_type,width,height,r_frame_rate",
+            "-of",
+            "json",
+            str(path),
+        ]
+    )
     info = json.loads(out.stdout)
     video = next(s for s in info["streams"] if s["codec_type"] == "video")
     num, den = (int(x) for x in video["r_frame_rate"].split("/"))
-    return {"duration_s": float(info["format"]["duration"]), "width": video["width"], "height": video["height"],
-            "fps": num / den, "has_audio": any(s["codec_type"] == "audio" for s in info["streams"])}
+    return {
+        "duration_s": float(info["format"]["duration"]),
+        "width": video["width"],
+        "height": video["height"],
+        "fps": num / den,
+        "has_audio": any(s["codec_type"] == "audio" for s in info["streams"]),
+    }
 
 
 def scene_scores(path):
-    res = run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-an", "-vf",
-               "select='gte(scene,0)',metadata=print:key=lavfi.scene_score", "-f", "null", "-"])
+    res = run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-nostats",
+            "-i",
+            str(path),
+            "-an",
+            "-vf",
+            "select='gte(scene,0)',metadata=print:key=lavfi.scene_score",
+            "-f",
+            "null",
+            "-",
+        ]
+    )
     times, scores, t = [], [], None
     for line in res.stderr.splitlines():
         m = re.search(r"pts_time:([0-9.]+)", line)
@@ -56,7 +85,9 @@ def scene_scores(path):
 
 
 def loudness(path):
-    res = run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"])
+    res = run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"]
+    )
     summary = res.stderr.split("Summary:")[-1]
     i = re.search(r"I:\s+(-?[0-9.]+) LUFS", summary)
     p = re.search(r"Peak:\s+(-?[0-9.]+) dBFS", summary)
@@ -64,9 +95,25 @@ def loudness(path):
 
 
 def colour(path):
-    res = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vf",
-                          f"fps={SAMPLE_FPS},scale={SAMPLE_W}:{SAMPLE_H}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                         capture_output=True, check=True)
+    res = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            str(path),
+            "-vf",
+            f"fps={SAMPLE_FPS},scale={SAMPLE_W}:{SAMPLE_H}",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-",
+        ],
+        capture_output=True,
+        check=True,
+    )
     frames = np.frombuffer(res.stdout, dtype=np.uint8).reshape(-1, SAMPLE_H, SAMPLE_W, 3).astype(np.float32) / 255.0
     r, g, b = frames[..., 0], frames[..., 1], frames[..., 2]
     luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -82,16 +129,22 @@ def colour(path):
     share = np.bincount(labels, minlength=5) / len(labels)
     order = np.argsort(-share)
     palette = ["%02X%02X%02X" % tuple(int(round(c * 255)) for c in centres[k]) for k in order]
-    return {"frames_sampled": int(len(frames)), "luma_mean": float(luma.mean()), "luma_std": float(luma.std()),
-            "warmth_rb": float((r - b).mean()), "saturation_mean": float(sat.mean()),
-            "palette": palette, "palette_share": [round(float(share[k]), 3) for k in order]}
+    return {
+        "frames_sampled": int(len(frames)),
+        "luma_mean": float(luma.mean()),
+        "luma_std": float(luma.std()),
+        "warmth_rb": float((r - b).mean()),
+        "saturation_mean": float(sat.mean()),
+        "palette": palette,
+        "palette_share": [round(float(share[k]), 3) for k in order],
+    }
 
 
 def clamp(x):
     return max(0.0, min(1.0, x))
 
 
-LOW_MARGIN = 0.03         # top-1 minus top-10 similarity below this: the measured axes do not pick a pack
+LOW_MARGIN = 0.03  # top-1 minus top-10 similarity below this: the measured axes do not pick a pack
 
 
 def nearest_packs(vector, packs_path, k=5):
@@ -107,7 +160,9 @@ def nearest_packs(vector, packs_path, k=5):
         votes[sc] = votes.get(sc, 0) + 1
     margin = round(ranked[0][0] - ranked[9][0], 3)
     discrimination = {
-        "top1": ranked[0][0], "top10": ranked[9][0], "margin_top1_top10": margin,
+        "top1": ranked[0][0],
+        "top10": ranked[9][0],
+        "margin_top1_top10": margin,
         "verdict": "low" if margin < LOW_MARGIN else "usable",
         "scenario_votes_top20": dict(sorted(votes.items(), key=lambda kv: -kv[1])[:6]),
     }
@@ -131,10 +186,10 @@ def main():
     cuts_per_min = len(cuts) / (meta["duration_s"] / 60)
     motion_energy = float(np.mean(scores[scores < SCENE_CUT])) if np.any(scores < SCENE_CUT) else 0.0
     vector = {
-        "tempo": round(clamp(cuts_per_min / 40), 3),                 # 40 cuts/min ≈ the fastest edits in the catalog
-        "density": None,                                             # needs OCR of captions and graphics
-        "ornament": None,                                            # needs human or model labels
-        "warmth": round(clamp(0.5 + col["warmth_rb"] * 2.5), 3),     # R-B of ±0.2 spans the axis
+        "tempo": round(clamp(cuts_per_min / 40), 3),  # 40 cuts/min ≈ the fastest edits in the catalog
+        "density": None,  # needs OCR of captions and graphics
+        "ornament": None,  # needs human or model labels
+        "warmth": round(clamp(0.5 + col["warmth_rb"] * 2.5), 3),  # R-B of ±0.2 spans the axis
         "contrast": round(clamp(col["luma_std"] / 0.3), 3),
         "formality": None,
         "motion": round(clamp(motion_energy * 8), 3),
@@ -149,16 +204,23 @@ def main():
             "loudness_lufs": lufs,
             "measured_with": [f"ffmpeg scene score >= {SCENE_CUT}", "ffmpeg ebur128", f"rgb sampling {SAMPLE_FPS} fps"],
         },
-        "measurements": {"shots": shots, "cut_times_s": [round(float(t), 3) for t in cuts], "true_peak_dbfs": peak,
-                         "motion_energy": round(motion_energy, 4), **col},
+        "measurements": {
+            "shots": shots,
+            "cut_times_s": [round(float(t), 3) for t in cuts],
+            "true_peak_dbfs": peak,
+            "motion_energy": round(motion_energy, 4),
+            **col,
+        },
         "style_vector_partial": vector,
         "nearest_packs": near,
         "ranked_on_axes": axes,
         "discrimination": discrimination,
-        "limits": ["字幕密度、图形密度、装饰度与正式度需要 OCR 或人工标注，未测",
-                   "切点阈值对快速运动与闪光敏感，需人工抽检",
-                   "最近包只在可测的轴上比较，是路由与人工的起点，不是结论",
-                   "运动能量的换算系数尚未用标注样本校准"],
+        "limits": [
+            "字幕密度、图形密度、装饰度与正式度需要 OCR 或人工标注，未测",
+            "切点阈值对快速运动与闪光敏感，需人工抽检",
+            "最近包只在可测的轴上比较，是路由与人工的起点，不是结论",
+            "运动能量的换算系数尚未用标注样本校准",
+        ],
     }
     text = json.dumps(result, ensure_ascii=False, indent=1)
     if args.out:

@@ -1,0 +1,40 @@
+{
+  "schema": "request-examples/1",
+  "operation": "video-reframe",
+  "valid": [
+    {
+      "origin": "constructed",
+      "request": {
+        "operation": "video-reframe",
+        "source": {
+          "path": "/work/clip.mov",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "crop": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "canvas": [
+          1080,
+          1920
+        ],
+        "placement": [
+          0,
+          656,
+          1080,
+          608
+        ],
+        "background_rgb": [
+          0,
+          0,
+          0
+        ],
+        "allow_upscale": false,
+        "input_color": "bt709-sdr-limited"
+      }
+    }
+  ],
+  "invalid": []
+}

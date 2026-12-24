@@ -1,4 +1,5 @@
 """Offline recovery checks with real SQLite and synthetic clients; no credentials."""
+
 from pathlib import Path
 import sys
 import tempfile
@@ -32,13 +33,16 @@ class BillingReplayIntegrityTests(unittest.TestCase):
                 original.write_bytes(b'Changed canonical historical evidence.\n')
                 before = self.fixture.snapshot(database)
                 reopened = type(store)(database)
-                with self.assertRaisesRegex((Conflict, ModelTextError, DeepSeekError),
-                                            'PRIOR_BILLING_EVIDENCE_CHANGED'):
+                with self.assertRaisesRegex(
+                    (Conflict, ModelTextError, DeepSeekError), 'PRIOR_BILLING_EVIDENCE_CHANGED'
+                ):
                     reopened.settle_cost(identifier, 'correction', str(correction), correction_sha)
                 self.assertEqual(before, self.fixture.snapshot(database))
                 self.assertEqual(self.fixture.spent_reserved(database, kind), (7, 0))
                 original.write_bytes(original_bytes)
-                self.assertTrue(reopened.settle_cost(identifier, 'correction', str(correction), correction_sha)['idempotent'])
+                self.assertTrue(
+                    reopened.settle_cost(identifier, 'correction', str(correction), correction_sha)['idempotent']
+                )
                 self.assertEqual(before, self.fixture.snapshot(database))
                 self.assertEqual(client.submits, 1)
 
@@ -56,8 +60,9 @@ class BillingReplayIntegrityTests(unittest.TestCase):
                 # A same-byte retry path remains allowed while the original is intact.
                 self.assertTrue(store.settle_cost(identifier, 'first', str(copied), pinned)['idempotent'])
                 original.unlink()
-                with self.assertRaisesRegex((Conflict, ModelTextError, DeepSeekError),
-                                            'PRIOR_BILLING_EVIDENCE_CHANGED'):
+                with self.assertRaisesRegex(
+                    (Conflict, ModelTextError, DeepSeekError), 'PRIOR_BILLING_EVIDENCE_CHANGED'
+                ):
                     store.settle_cost(identifier, 'first', str(copied), pinned)
                 self.assertEqual(before, self.fixture.snapshot(database))
                 self.assertEqual(client.submits, 1)
@@ -73,8 +78,7 @@ class BillingReplayIntegrityTests(unittest.TestCase):
                 different, changed_sha = self.fixture.evidence(root, identity, 7, 'other.json')
                 original.write_bytes(b'Changed historical evidence.\n')
                 before = self.fixture.snapshot(database)
-                with self.assertRaisesRegex((Conflict, ModelTextError, DeepSeekError),
-                                            'BILLING_EVENT_KEY_CONFLICT'):
+                with self.assertRaisesRegex((Conflict, ModelTextError, DeepSeekError), 'BILLING_EVENT_KEY_CONFLICT'):
                     store.settle_cost(identifier, 'first', str(different), changed_sha)
                 self.assertEqual(before, self.fixture.snapshot(database))
 
@@ -84,14 +88,22 @@ class LegacyTextRecoveryTests(unittest.TestCase):
     def prepare(root):
         store = DeepSeekCallStore(root / 'calls.sqlite')
         store.create_budget('offline', 'USD', 100)
-        result = store.prepare('original', {'model': 'offline', 'messages': [
-            {'role': 'user', 'content': 'synthetic body'}], 'max_tokens': 1}, 'offline', 10)
+        result = store.prepare(
+            'original',
+            {'model': 'offline', 'messages': [{'role': 'user', 'content': 'synthetic body'}], 'max_tokens': 1},
+            'offline',
+            10,
+        )
         return store, result['call_id']
 
     @staticmethod
     def request(store, identifier):
-        return {'operation': 'model-text-deepseek', 'action': 'send-once',
-                'store': str(store.path), 'call_id': identifier}
+        return {
+            'operation': 'model-text-deepseek',
+            'action': 'send-once',
+            'store': str(store.path),
+            'call_id': identifier,
+        }
 
     def test_unknown_and_complete_return_without_constructing_a_client(self):
         for uncertain in (False, True):
@@ -99,15 +111,20 @@ class LegacyTextRecoveryTests(unittest.TestCase):
                 store, identifier = self.prepare(Path(raw))
                 client = fixtures.SyntheticText()
                 if uncertain:
+
                     def unknown(body):
                         client.submits += 1
                         raise TimeoutError('Synthetic lost response; no network')
+
                     client.send = unknown
                 store.send_once(identifier, client)
                 before = fixtures.BillingEvidenceBytesTests.snapshot(store.path)
                 expected = store.read(identifier)
-                with patch.object(deepseek_dispatch, 'DeepSeekTextClient',
-                                  side_effect=AssertionError('Recovery must not construct a credential client')) as constructor:
+                with patch.object(
+                    deepseek_dispatch,
+                    'DeepSeekTextClient',
+                    side_effect=AssertionError('Recovery must not construct a credential client'),
+                ) as constructor:
                     self.assertEqual(deepseek_dispatch.execute(self.request(store, identifier)), expected)
                     constructor.assert_not_called()
                 self.assertEqual(before, fixtures.BillingEvidenceBytesTests.snapshot(store.path))
@@ -118,8 +135,9 @@ class LegacyTextRecoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             store, identifier = self.prepare(Path(raw))
             before = fixtures.BillingEvidenceBytesTests.snapshot(store.path)
-            with patch.object(deepseek_dispatch, 'DeepSeekTextClient',
-                              side_effect=DeepSeekError('DEEPSEEK_API_KEY_REQUIRED')) as constructor:
+            with patch.object(
+                deepseek_dispatch, 'DeepSeekTextClient', side_effect=DeepSeekError('DEEPSEEK_API_KEY_REQUIRED')
+            ) as constructor:
                 with self.assertRaisesRegex(DeepSeekError, 'DEEPSEEK_API_KEY_REQUIRED'):
                     deepseek_dispatch.execute(self.request(store, identifier))
                 constructor.assert_called_once()
@@ -129,8 +147,9 @@ class LegacyTextRecoveryTests(unittest.TestCase):
     def test_missing_call_returns_ledger_error_without_a_credential_client(self):
         with tempfile.TemporaryDirectory() as raw:
             store, _ = self.prepare(Path(raw))
-            with patch.object(deepseek_dispatch, 'DeepSeekTextClient',
-                              side_effect=AssertionError('Must look up original task first')) as constructor:
+            with patch.object(
+                deepseek_dispatch, 'DeepSeekTextClient', side_effect=AssertionError('Must look up original task first')
+            ) as constructor:
                 with self.assertRaisesRegex(DeepSeekError, 'CALL_NOT_FOUND'):
                     deepseek_dispatch.execute(self.request(store, 'missing-call'))
                 constructor.assert_not_called()

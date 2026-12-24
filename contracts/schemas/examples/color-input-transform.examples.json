@@ -1,0 +1,32 @@
+{
+  "schema": "request-examples/1",
+  "operation": "color-input-transform",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "input": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "transfer": "pq"
+        },
+        "nominal_peak_nits": 100,
+        "operation": "color-input-transform",
+        "output_pix_fmt": "yuv420p",
+        "sample_frames": [
+          3,
+          7
+        ],
+        "source": {
+          "path": "/work/test_clip_round_trip_recovers_1/smpte2084-100-yuv444p10le.mp4",
+          "sha256": "a58dba5a75e6b9b94e0f5314777e3bca1cedc3ea097c54912987a3a16100a0f4"
+        },
+        "tonemap": {
+          "desat": 0,
+          "operator": "clip"
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

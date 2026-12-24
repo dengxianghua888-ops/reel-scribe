@@ -1,0 +1,30 @@
+{
+ "schema": "capability-card/1",
+ "id": "media-signal-scan",
+ "card_version": "0.1.0",
+ "summary": "按时间范围逐帧测亮度差、逐窗测音频能量，返回阈值命中",
+ "use_when": [
+  "扫一下哪里画面突然变亮",
+  "找出音量超过阈值的时间点",
+  "测一下每一秒的音频能量",
+  "标出画面变化大于 0.3 的帧"
+ ],
+ "not_when": [
+  {
+   "pattern": "找比赛精彩瞬间",
+   "go_to": "raven-event-highlights",
+   "why": "需要事件判断"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "ANALYZE",
+  "PLAN",
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

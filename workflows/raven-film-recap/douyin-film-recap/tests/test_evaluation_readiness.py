@@ -21,10 +21,15 @@ def test_ready_input_is_not_a_quality_pass_and_changes_invalidate_gold(tmp_path)
     # Deliberately synthetic file: tests contract validation, not media/content quality.
     media = tmp_path / "synthetic.bin"
     media.write_bytes(b"synthetic contract fixture")
-    gold = {"case_id": "fixture", "source_sha256": hashlib.sha256(media.read_bytes()).hexdigest(),
-            "source_duration_sec": 10, "reviewers": ["fixture A", "fixture B"],
-            "key_facts": [{"id": "fact"}], "forbidden_prepose": [],
-            "must_keep": [{"start": 1, "end": 3, "types": ["performance"], "reason": "fixture"}]}
+    gold = {
+        "case_id": "fixture",
+        "source_sha256": hashlib.sha256(media.read_bytes()).hexdigest(),
+        "source_duration_sec": 10,
+        "reviewers": ["fixture A", "fixture B"],
+        "key_facts": [{"id": "fact"}],
+        "forbidden_prepose": [],
+        "must_keep": [{"start": 1, "end": 3, "types": ["performance"], "reason": "fixture"}],
+    }
     (tmp_path / "gold.json").write_text(json.dumps(gold))
     case = {"id": "fixture", "material": media.name, "gold": "gold.json"}
     result = module.check_case(case, tmp_path)

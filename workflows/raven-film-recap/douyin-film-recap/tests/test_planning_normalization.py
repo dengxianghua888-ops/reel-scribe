@@ -23,9 +23,7 @@ def test_visual_highlight_id_is_promoted_to_segment(app_config) -> None:
         height=1080,
         fps=25,
     )
-    manifest = SourceManifest(
-        sources=[source], config_fingerprint=app_config.fingerprint()
-    )
+    manifest = SourceManifest(sources=[source], config_fingerprint=app_config.fingerprint())
     highlights = HighlightDocument(
         genre_profile="drama",
         candidates=[

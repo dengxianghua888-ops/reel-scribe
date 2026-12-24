@@ -1,4 +1,5 @@
 """R1.10: style-route v0 over the three stage-1 packaging packs. Pure computation; runs everywhere."""
+
 import copy
 import json
 from pathlib import Path
@@ -13,8 +14,17 @@ sys.path.insert(0, str(ROOT / 'tests' / 'runtime'))
 import style_route as sr  # noqa: E402
 from test_style_pack_compile import PROFILE as BASE  # noqa: E402
 
-CAPS = ['media-inspect', 'transcript-import', 'speech-plan-compile', 'content-signal-extract', 'style-pack-compile',
-        'work-render', 'subject-safe-zone-detect', 'mg-component-render', 'caption-animate']
+CAPS = [
+    'media-inspect',
+    'transcript-import',
+    'speech-plan-compile',
+    'content-signal-extract',
+    'style-pack-compile',
+    'work-render',
+    'subject-safe-zone-detect',
+    'mg-component-render',
+    'caption-animate',
+]
 
 
 def profile(**changes):
@@ -38,7 +48,9 @@ def test_a_spec_heavy_review_gets_the_spec_board_first_and_a_real_contrast():
     assert picks[0] == ('safe', 'speech-spec-redline@0.1.0')
     assert ('contrast', 'speech-notebook-companion@0.1.0') in picks
     safe = result['selected'][0]
-    assert 'sig-01' in safe['evidence'] and '规格对' in safe['explanation'] and '人脸多在画面左侧' in safe['explanation']
+    assert (
+        'sig-01' in safe['evidence'] and '规格对' in safe['explanation'] and '人脸多在画面左侧' in safe['explanation']
+    )
     contrast = next(s for s in result['selected'] if s['role'] == 'contrast')
     assert contrast['contrast_rationale'].startswith('与稳妥方向反着来：温度')
     assert all(v < sr.MAX_SIM for v in result['pairwise_similarity'].values())
@@ -50,13 +62,24 @@ def test_a_spec_heavy_review_gets_the_spec_board_first_and_a_real_contrast():
 
 def test_more_claims_bring_the_bold_pack_in_as_the_signature_direction():
     p = profile()
-    p['signals'] += [{'id': f'c{i}', 'type': kind, 'text': '观点', 'source': 'model', 'confidence': 0.8,
-                      'evidence': {'source_id': 'src-main', 'source_range_ms': [52000 + i * 1000, 52500 + i * 1000]}}
-                     for i, kind in enumerate(['claim', 'claim', 'claim'])]
+    p['signals'] += [
+        {
+            'id': f'c{i}',
+            'type': kind,
+            'text': '观点',
+            'source': 'model',
+            'confidence': 0.8,
+            'evidence': {'source_id': 'src-main', 'source_range_ms': [52000 + i * 1000, 52500 + i * 1000]},
+        }
+        for i, kind in enumerate(['claim', 'claim', 'claim'])
+    ]
     result = sr.route(p, capabilities=CAPS)
     assert [s['role'] for s in result['selected']] == ['safe', 'signature', 'contrast']
-    assert [s['pack'] for s in result['selected']] == ['speech-spec-redline@0.1.0', 'speech-bold-statement@0.1.0',
-                                                       'speech-notebook-companion@0.1.0']
+    assert [s['pack'] for s in result['selected']] == [
+        'speech-spec-redline@0.1.0',
+        'speech-bold-statement@0.1.0',
+        'speech-notebook-companion@0.1.0',
+    ]
     assert by_pack(result)['speech-bold-statement@0.1.0']['scores']['total'] == pytest.approx(0.6111, abs=1e-4)
     assert result['status'] == 'RECOMMENDED'
 
@@ -68,7 +91,9 @@ def test_eligibility_names_its_reasons():
     assert redline['eligibility'] == 'ineligible' and any('spec_pair' in r for r in redline['reasons'])
     assert 'speech-spec-redline@0.1.0' not in [s['pack'] for s in result['selected']]
     narrow = sr.route(profile(), capabilities=[c for c in CAPS if c != 'work-render'])
-    assert all(e['eligibility'] == 'ineligible' for e in narrow['evaluations']) and narrow['status'] == 'NO_ELIGIBLE_PACK'
+    assert (
+        all(e['eligibility'] == 'ineligible' for e in narrow['evaluations']) and narrow['status'] == 'NO_ELIGIBLE_PACK'
+    )
     vertical = by_pack(sr.route(profile(), capabilities=CAPS, aspect='9:16'))['speech-notebook-companion@0.1.0']
     assert vertical['eligibility'] == 'eligible-degraded' and any('margin-note' in d for d in vertical['degrades'])
     excluded = by_pack(sr.route(profile(), capabilities=CAPS, exclusions=['ds/paper-highlighter@0.1.0']))
@@ -84,7 +109,9 @@ def test_intent_bias_and_named_mode():
     assert by_pack(calm)[note]['scores']['intent'] > by_pack(loud)[note]['scores']['intent']
     named = sr.route(profile(), capabilities=CAPS, named='speech-bold-statement@0.1.0')
     assert named['selected'][0]['role'] == 'named' and named['inputs']['mode'] == 'named'
-    assert '适配分' in named['selected'][0]['explanation'] and named['selected'][1]['role'] == 'safe', 'low fit adds an alternative'
+    assert '适配分' in named['selected'][0]['explanation'] and named['selected'][1]['role'] == 'safe', (
+        'low fit adds an alternative'
+    )
     with pytest.raises(sr.spc.PackError, match='PACK_UNKNOWN'):
         sr.route(profile(), capabilities=CAPS, named='speech-nope@0.1.0')
 
@@ -99,12 +126,13 @@ def test_routing_is_deterministic_schema_valid_and_skins_stay_apart():
     packs = [sr.spc.load_pack(ref)[0] for ref in sr.registry()]
     assert len(packs) == 3
     for i, a in enumerate(packs):  # 06 chapter: skins of one base must stay below 0.85 similarity
-        for b in packs[i + 1:]:
+        for b in packs[i + 1 :]:
             assert sr.similarity(a, b) < 0.85, (a['id'], b['id'])
 
 
 def test_local_capabilities_follow_the_profile(monkeypatch):
     import html_render
+
     monkeypatch.setattr(html_render, 'available', lambda root=None, tools=None: False)
     caps = sr.local_capabilities(profile())
     assert 'content-signal-extract' in caps and 'subject-safe-zone-detect' in caps and 'mg-component-render' not in caps

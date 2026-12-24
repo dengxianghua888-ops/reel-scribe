@@ -1,0 +1,27 @@
+{
+ "schema": "capability-card/1",
+ "id": "creation-brief-prepare",
+ "card_version": "0.1.0",
+ "summary": "把标明出处的简报绑定当前作品，准备呈现或校验请求并列出缺项",
+ "use_when": [
+  "把这份需求简报绑到当前作品",
+  "按简报整理还缺哪些信息",
+  "根据 brief 准备字幕呈现请求",
+  "登记这次创作的要求和出处"
+ ],
+ "not_when": [
+  {
+   "pattern": "给出推荐方案",
+   "go_to": "creation-recommendation",
+   "why": "推荐而非准备"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE"
+ ]
+}

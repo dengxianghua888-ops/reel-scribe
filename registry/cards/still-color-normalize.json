@@ -1,0 +1,28 @@
+{
+ "schema": "capability-card/1",
+ "id": "still-color-normalize",
+ "card_version": "0.1.0",
+ "summary": "把带 ICC 配置的静图显式转换为无配置文件的 sRGB PNG",
+ "use_when": [
+  "这张 Adobe RGB 的图转成 sRGB",
+  "图片放进视频里发灰，先转 sRGB",
+  "把照片按 EXIF 方向摆正并转 sRGB",
+  "统一这些图片的色彩空间"
+ ],
+ "not_when": [
+  {
+   "pattern": "给图片调色",
+   "go_to": "color-grade-compile",
+   "why": "调色而非转换"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_image"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

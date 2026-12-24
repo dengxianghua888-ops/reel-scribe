@@ -4,6 +4,7 @@
 No transcript inference, editorial selection, hold-duration choice or work writes.
 All times are half-open integer frames in one caller-specified output clock.
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -15,8 +16,15 @@ def partition(request):
     cues, order = request['cues'], request['display_order']
     if not isinstance(cues, list) or not cues or not isinstance(order, list):
         raise ValueError('CUES_AND_ORDER_REQUIRED')
-    fields = {'id', 'speaker', 'text', 'speech_start_frame', 'speech_end_frame',
-              'display_start_frame', 'display_end_frame'}
+    fields = {
+        'id',
+        'speaker',
+        'text',
+        'speech_start_frame',
+        'speech_end_frame',
+        'display_start_frame',
+        'display_end_frame',
+    }
     ids = []
     for cue in cues:
         if not isinstance(cue, dict) or set(cue) != fields:
@@ -38,17 +46,26 @@ def partition(request):
     bounds = sorted({c[k] for c in cues for k in ['display_start_frame', 'display_end_frame']})
     events = []
     for start, end in zip(bounds, bounds[1:]):
-        active = sorted((c for c in cues if c['display_start_frame'] <= start < c['display_end_frame']),
-                        key=lambda c: rank[c['id']])
+        active = sorted(
+            (c for c in cues if c['display_start_frame'] <= start < c['display_end_frame']), key=lambda c: rank[c['id']]
+        )
         if not active:
             continue
         if len({c['speaker'] for c in active}) != len(active):
             raise ValueError('OVERLAPPING_SAME_SPEAKER_REQUIRES_CALLER_DECISION')
-        events.append({'start_frame': start, 'end_frame': end,
-                       'source_cue_ids': [c['id'] for c in active],
-                       'text': '\n'.join(c['speaker'] + ': ' + c['text'] for c in active)})
-    return {'schema': 'speaker-cue-partition/1', 'events': events,
-            'scope': 'Explicit display windows only; no speech timing, readability or lip-sync certification.'}
+        events.append(
+            {
+                'start_frame': start,
+                'end_frame': end,
+                'source_cue_ids': [c['id'] for c in active],
+                'text': '\n'.join(c['speaker'] + ': ' + c['text'] for c in active),
+            }
+        )
+    return {
+        'schema': 'speaker-cue-partition/1',
+        'events': events,
+        'scope': 'Explicit display windows only; no speech timing, readability or lip-sync certification.',
+    }
 
 
 def main():

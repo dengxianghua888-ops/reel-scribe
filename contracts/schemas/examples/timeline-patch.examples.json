@@ -1,0 +1,54 @@
+{
+  "schema": "request-examples/1",
+  "operation": "timeline-patch",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "allowed_clip_ids": [
+          "c1"
+        ],
+        "changes": [
+          {
+            "clip_id": "c1",
+            "set": {
+              "gain_db": -3
+            }
+          }
+        ],
+        "expected_revision": "7479f4bcb053d5e4233d349f3e5c9e657189970b1c680190c92f3a2c431b1513",
+        "operation": "timeline-patch",
+        "plan": {
+          "clips": [
+            {
+              "end": 2,
+              "gain_db": 0,
+              "id": "c1",
+              "source_id": "a",
+              "start": 0
+            },
+            {
+              "end": 5,
+              "gain_db": 0,
+              "id": "c2",
+              "source_id": "a",
+              "start": 3
+            }
+          ],
+          "fit": "contain",
+          "fps": 25,
+          "height": 64,
+          "schema": "execution-plan/1",
+          "sources": {
+            "a": {
+              "path": "/work/test_timeline_patch_reuses_ide0/source.mp4",
+              "sha256": "2fadfc17852d98e52f9632aec3b10810ad293671d1673f328ec3726561b38bfc"
+            }
+          },
+          "width": 64
+        }
+      }
+    }
+  ],
+  "invalid": []
+}

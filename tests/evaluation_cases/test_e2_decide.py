@@ -1,4 +1,5 @@
 """The E2 decision rules on made-up batches: 30 tasks x 3 tiers x 3 repeats for each of two models."""
+
 import importlib.util
 import json
 import math
@@ -8,22 +9,46 @@ import sqlite3
 import pytest
 
 SPEC = importlib.util.spec_from_file_location(
-    'e2_decide', Path(__file__).resolve().parents[2] / 'evals/tasks/e2-revision/decide.py')
+    'e2_decide', Path(__file__).resolve().parents[2] / 'evals/tasks/e2-revision/decide.py'
+)
 decide = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(decide)
 ARMS = ('atomic', 'composite', 'drilldown')
 
 
 def codex(calls):
-    return '\n'.join(json.dumps({'type': kind, 'item': {'id': f'i{n}', 'type': 'mcp_tool_call', 'server': decide.SERVER,
-                                                        'tool': tool, 'arguments': arguments}})
-                     for n, (tool, arguments) in enumerate(calls) for kind in ('item.started', 'item.completed'))
+    return '\n'.join(
+        json.dumps(
+            {
+                'type': kind,
+                'item': {
+                    'id': f'i{n}',
+                    'type': 'mcp_tool_call',
+                    'server': decide.SERVER,
+                    'tool': tool,
+                    'arguments': arguments,
+                },
+            }
+        )
+        for n, (tool, arguments) in enumerate(calls)
+        for kind in ('item.started', 'item.completed')
+    )
 
 
 def claude(calls):
-    return '\n'.join(json.dumps({'type': 'assistant', 'message': {'content': [
-        {'type': 'tool_use', 'id': f't{n}', 'name': f'mcp__{decide.SERVER}__{tool}', 'input': arguments}]}})
-        for n, (tool, arguments) in enumerate(calls))
+    return '\n'.join(
+        json.dumps(
+            {
+                'type': 'assistant',
+                'message': {
+                    'content': [
+                        {'type': 'tool_use', 'id': f't{n}', 'name': f'mcp__{decide.SERVER}__{tool}', 'input': arguments}
+                    ]
+                },
+            }
+        )
+        for n, (tool, arguments) in enumerate(calls)
+    )
 
 
 def request(operation, **fields):
@@ -50,14 +75,26 @@ def batch(tmp_path):
                     (run / 'work').mkdir(parents=True)
                     (run / 'stdout.txt').write_text((claude if model == 'c' else codex)(calls[arm]), encoding='utf-8')
                     first, key = repeat == 1, {'arm': arm, 'task': task, 'repeat': repeat}
-                    runs.append({**key, 'status': (status or {}).get((arm, task), 'completed') if first else 'completed',
-                                 'usage': {'input_tokens': used[arm] - 10, 'output_tokens': 10},
-                                 'fixed': {'model': model}, 'workdir': str((run / 'work').relative_to(folder))})
-                    verdicts.append({**key, 'pass': not (first and (arm, task) in failed),
-                                     'locked_violation': first and (arm, task) in violated})
+                    runs.append(
+                        {
+                            **key,
+                            'status': (status or {}).get((arm, task), 'completed') if first else 'completed',
+                            'usage': {'input_tokens': used[arm] - 10, 'output_tokens': 10},
+                            'fixed': {'model': model},
+                            'workdir': str((run / 'work').relative_to(folder)),
+                        }
+                    )
+                    verdicts.append(
+                        {
+                            **key,
+                            'pass': not (first and (arm, task) in failed),
+                            'locked_violation': first and (arm, task) in violated,
+                        }
+                    )
         for name, rows in (('runs', runs), ('verdicts', verdicts[drop:])):
             (folder / f'{name}.jsonl').write_text('\n'.join(map(json.dumps, rows)), encoding='utf-8')
         return folder
+
     return build
 
 
@@ -167,8 +204,14 @@ def test_one_lost_task_in_the_weaker_model_keeps_direct_calls(batch):
 def test_a_clear_gain_needs_no_fewer_calls(batch):
     same = {'composite': [EDIT, EDIT], 'drilldown': [EDIT, EDIT]}
     base_fails = [('atomic', t) for t in decide.REGULAR[:5]]
-    assert result(batch('g', failed=base_fails, calls=same), batch('c', failed=base_fails, calls=same))['decision'] == 'adopt-drilldown'
-    assert result(batch('h', failed=base_fails[:4], calls=same), batch('i', failed=base_fails, calls=same))['decision'] == 'keep-atomic'
+    assert (
+        result(batch('g', failed=base_fails, calls=same), batch('c', failed=base_fails, calls=same))['decision']
+        == 'adopt-drilldown'
+    )
+    assert (
+        result(batch('h', failed=base_fails[:4], calls=same), batch('i', failed=base_fails, calls=same))['decision']
+        == 'keep-atomic'
+    )
 
 
 def test_worse_on_exceptions_means_rewording_and_x07_x08_do_not_decide_it(batch):
@@ -185,7 +228,10 @@ def test_the_release_still_needs_four_calls_at_most_and_one_effect_per_edit(batc
     folder = batch('g', calls=five)
     store = sqlite3.connect(folder / 'runs/T01/drilldown/r2/work/work.sqlite3')
     store.execute('CREATE TABLE revisions(message TEXT)')
-    store.executemany('INSERT INTO revisions VALUES (?)', [('初版',), ('set_clip（edit tg-1）',), ('set_clip（edit tg-1）',), ('x（edit tg-2）',)])
+    store.executemany(
+        'INSERT INTO revisions VALUES (?)',
+        [('初版',), ('set_clip（edit tg-1）',), ('set_clip（edit tg-1）',), ('x（edit tg-2）',)],
+    )
     store.commit()
     store.close()
     out = result(folder, batch('c'))
@@ -196,7 +242,10 @@ def test_the_release_still_needs_four_calls_at_most_and_one_effect_per_edit(batc
 
 def test_an_unfinished_run_fails_its_task(batch):
     out = result(batch('g', status={('composite', 'T01'): 'timeout'}), batch('c'))
-    assert out['comparisons']['composite']['g']['lost'] == 1 and out['by_status']['g']['composite'] == {'timeout': 1, 'completed': 89}
+    assert out['comparisons']['composite']['g']['lost'] == 1 and out['by_status']['g']['composite'] == {
+        'timeout': 1,
+        'completed': 89,
+    }
 
 
 def test_calls_nobody_recorded_are_not_taken_as_fewer(batch):
@@ -221,8 +270,11 @@ def test_incomplete_or_repeated_input_is_refused(batch):
 
 def test_the_interval_holds_its_error_rate_with_30_tasks():
     """An arm that is truly 10 points worse must seldom pass as no worse; the plain Wald interval lets 18% through."""
-    wrong = sum(math.comb(30, lost) * 0.1 ** lost * 0.9 ** (30 - lost) for lost in range(31)
-                if decide.lower_bound(0, lost, 30) > decide.MARGIN)
+    wrong = sum(
+        math.comb(30, lost) * 0.1**lost * 0.9 ** (30 - lost)
+        for lost in range(31)
+        if decide.lower_bound(0, lost, 30) > decide.MARGIN
+    )
     assert wrong < 0.05
     assert decide.lower_bound(0, 0, 30) == pytest.approx(-0.0866, abs=1e-4)
     assert decide.power(30, 0.05) < 0.5 < 0.8 < decide.power(60, 0.05)

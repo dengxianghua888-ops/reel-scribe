@@ -1,0 +1,29 @@
+{
+ "schema": "capability-card/1",
+ "id": "color-input-transform",
+ "card_version": "0.1.0",
+ "summary": "把 HLG 或 PQ 的 HDR 视频按指定算子转换为 BT.709 SDR",
+ "use_when": [
+  "HDR 视频转成 SDR",
+  "这条 HLG 素材转 709",
+  "PQ 视频做色调映射",
+  "手机拍的 HDR 视频发出去发灰，转成 SDR",
+  "高动态范围（HDR）转标准动态范围（SDR）"
+ ],
+ "not_when": [
+  {
+   "pattern": "相机 Log 素材还原",
+   "go_to": "color-log-transform",
+   "why": "Log 而非 HDR"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_video"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

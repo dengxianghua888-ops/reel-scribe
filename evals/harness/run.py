@@ -27,6 +27,7 @@ Manifest (eval-run-manifest/1):
   tasks[]                       {id, prompt, initial_state, tree_sha256}: initial_state is a directory
                                 copied fresh for every run; tree_sha256 pins it
 """
+
 import argparse
 import hashlib
 import json
@@ -84,8 +85,17 @@ def load_manifest(path):
 # Codex `codex exec --json` item types that are tool work (codex-rs/exec/src/exec_events.rs,
 # openai/codex main read 2026-11-30, file sha256 dafa872d...d1e5).
 CODEX_TOOL_ITEMS = ("command_execution", "file_change", "mcp_tool_call", "collab_tool_call", "web_search")
-USAGE_KEYS = ("input_tokens", "output_tokens", "cached_input_tokens", "reasoning_output_tokens",
-              "tool_calls", "mcp_tool_calls", "mcp_tool_calls_failed", "num_turns", "total_cost_usd")
+USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cached_input_tokens",
+    "reasoning_output_tokens",
+    "tool_calls",
+    "mcp_tool_calls",
+    "mcp_tool_calls_failed",
+    "num_turns",
+    "total_cost_usd",
+)
 
 
 def _json_lines(stdout):
@@ -132,7 +142,9 @@ def parse_usage(stdout, mode):
                 # A host that refuses a call without a person to approve it still exits 0; only this count shows it.
                 mcp_failed += kind == "mcp_tool_call" and event["item"].get("status") == "failed"
         if turns:
-            usage.update(totals, num_turns=turns, tool_calls=tools, mcp_tool_calls=mcp, mcp_tool_calls_failed=mcp_failed)
+            usage.update(
+                totals, num_turns=turns, tool_calls=tools, mcp_tool_calls=mcp, mcp_tool_calls_failed=mcp_failed
+            )
     elif mode == "claude-json":
         # Claude Code `-p --output-format json|stream-json`: the final object (type "result" in stream-json)
         # totals the run. Fields read from real output of CLI 2.1.357. Only stream-json shows the tool calls.
@@ -192,15 +204,28 @@ def run_one(manifest, task, arm, repeat, out):
         (run_dir / name).mkdir()
     prompt_file = run_dir / "prompt.txt"
     prompt_file.write_text(task["prompt"], encoding="utf-8")
-    values = {"workdir": str(workdir), "run_dir": str(run_dir), "prompt_file": str(prompt_file), "arm": arm["id"],
-              "task": task["id"], "card": task.get("card", ""), "repeat": str(repeat),
-              "manifest_dir": str(manifest["_base"])}
+    values = {
+        "workdir": str(workdir),
+        "run_dir": str(run_dir),
+        "prompt_file": str(prompt_file),
+        "arm": arm["id"],
+        "task": task["id"],
+        "card": task.get("card", ""),
+        "repeat": str(repeat),
+        "manifest_dir": str(manifest["_base"]),
+    }
     command = [part.format(**values) for part in manifest["host"]["command"]]
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "LANG", "LC_ALL")}
     env.update(manifest["host"].get("env", {}))
     env.update(arm.get("env", {}))
-    env.update({"XDG_CACHE_HOME": str(run_dir / "cache"), "TMPDIR": str(run_dir / "tmp"),
-                "HOME": str(run_dir / "home"), "EVAL_RUN_ID": "/".join((task["id"], arm["id"], str(repeat)))})
+    env.update(
+        {
+            "XDG_CACHE_HOME": str(run_dir / "cache"),
+            "TMPDIR": str(run_dir / "tmp"),
+            "HOME": str(run_dir / "home"),
+            "EVAL_RUN_ID": "/".join((task["id"], arm["id"], str(repeat))),
+        }
+    )
     started = time.time()
     status, code, stdout, stderr = "completed", None, "", ""
     if manifest["host"].get("setup"):
@@ -232,13 +257,23 @@ def run_one(manifest, task, arm, repeat, out):
     duration = round(time.time() - started, 3)
     (run_dir / "stdout.txt").write_text(stdout, encoding="utf-8")
     (run_dir / "stderr.txt").write_text(stderr, encoding="utf-8")
-    return {"schema": "eval-run-record/1", "experiment": manifest["experiment"],
-            "prereg": manifest.get("prereg"), "task": task["id"], "arm": arm["id"], "repeat": repeat,
-            "fixed": manifest["fixed"], "initial_state_sha256": task["tree_sha256"],
-            "status": status, "exit_code": code, "duration_s": duration,
-            "usage": parse_usage(stdout, manifest["host"].get("usage")),
-            "workdir": str(workdir.relative_to(out)), "final_state_sha256": tree_sha256(workdir),
-            "verdict": None}
+    return {
+        "schema": "eval-run-record/1",
+        "experiment": manifest["experiment"],
+        "prereg": manifest.get("prereg"),
+        "task": task["id"],
+        "arm": arm["id"],
+        "repeat": repeat,
+        "fixed": manifest["fixed"],
+        "initial_state_sha256": task["tree_sha256"],
+        "status": status,
+        "exit_code": code,
+        "duration_s": duration,
+        "usage": parse_usage(stdout, manifest["host"].get("usage")),
+        "workdir": str(workdir.relative_to(out)),
+        "final_state_sha256": tree_sha256(workdir),
+        "verdict": None,
+    }
 
 
 # macOS answers EPERM rather than ESRCH when a group holds only zombies (the leader is reaped later, by
@@ -267,8 +302,18 @@ def _run_owned(command, cwd, env, timeout):
     on timeout and again after it exits, so nothing it started keeps editing the work directory after the run
     is recorded and hashed. Its stdin is empty: `codex exec` reads an open stdin to the end before it starts,
     so a pipe inherited from whatever launched the batch would hold every run until it times out."""
-    proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            encoding="utf-8", errors="replace", start_new_session=True)
+    proc = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        start_new_session=True,
+    )
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
         code = proc.returncode
@@ -304,8 +349,10 @@ def run(manifest_path, out):
         arm = summary.setdefault(record["arm"], {"attempts": 0, "by_status": {}})
         arm["attempts"] += 1
         arm["by_status"][record["status"]] = arm["by_status"].get(record["status"], 0) + 1
-    (out / "summary.json").write_text(json.dumps({"experiment": manifest["experiment"], "arms": summary},
-                                                 ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (out / "summary.json").write_text(
+        json.dumps({"experiment": manifest["experiment"], "arms": summary}, ensure_ascii=False, indent=1) + "\n",
+        encoding="utf-8",
+    )
     return records, summary
 
 

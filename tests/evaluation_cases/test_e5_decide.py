@@ -1,4 +1,5 @@
 """The E5 decision rules on made-up batches: 40 tasks x 2 arms x 3 repeats."""
+
 import importlib.util
 import json
 from pathlib import Path
@@ -24,14 +25,25 @@ def batch(tmp_path):
                 for repeat in (1, 2, 3):
                     run = folder / 'runs' / task / arm / f'r{repeat}'
                     (run / 'work').mkdir(parents=True)
-                    (run / 'stdout.txt').write_text(printed if (arm, task, repeat) == ('no-card', 'S01', 1) else '', encoding='utf-8')
+                    (run / 'stdout.txt').write_text(
+                        printed if (arm, task, repeat) == ('no-card', 'S01', 1) else '', encoding='utf-8'
+                    )
                     key = {'arm': arm, 'task': task, 'repeat': repeat}
-                    runs.append({**key, 'status': 'completed', 'fixed': {'model': model},
-                                 'workdir': str((run / 'work').relative_to(folder))})
-                    verdicts.append({**key, 'pass': repeat > (failures or {}).get((arm, task), 0), 'locked_violation': False})
+                    runs.append(
+                        {
+                            **key,
+                            'status': 'completed',
+                            'fixed': {'model': model},
+                            'workdir': str((run / 'work').relative_to(folder)),
+                        }
+                    )
+                    verdicts.append(
+                        {**key, 'pass': repeat > (failures or {}).get((arm, task), 0), 'locked_violation': False}
+                    )
         for name, rows in (('runs', runs), ('verdicts', verdicts)):
             (folder / f'{name}.jsonl').write_text('\n'.join(map(json.dumps, rows)), encoding='utf-8')
         return folder
+
     return build
 
 
@@ -46,9 +58,11 @@ def fails(arm, n=6, runs=2):
 def test_a_positive_result_waits_for_the_reviewers_and_can_be_overruled_by_them(batch):
     models = [decide.read_model(batch('g', fails('no-card')))]
     assert models[0][SPEECH]['difference'] == pytest.approx(0.2) and models[0][LOCAL]['finding'] == 'not-significant'
-    for choices, decision, look in ((None, 'positive-needs-blind-review', False),
-                                    (votes(SPEECH, 2, 1, 2), 'measured-positive', False),
-                                    (votes(SPEECH, 1, 1, 3), 'keep-without-extending', True)):
+    for choices, decision, look in (
+        (None, 'positive-needs-blind-review', False),
+        (votes(SPEECH, 2, 1, 2), 'measured-positive', False),
+        (votes(SPEECH, 1, 1, 3), 'keep-without-extending', True),
+    ):
         result = decide.decide_card(SPEECH, models, choices)
         assert (result['decision'], result['look_at_each_task']) == (decision, look)
 
@@ -62,8 +76,9 @@ def test_a_harmful_card_is_rewritten_then_retired(batch):
 
 
 def test_the_weaker_model_decides(batch):
-    good, flat, bad = (decide.read_model(batch(name, f)) for name, f in
-                       (('g', fails('no-card')), ('f', {}), ('b', fails('with-card'))))
+    good, flat, bad = (
+        decide.read_model(batch(name, f)) for name, f in (('g', fails('no-card')), ('f', {}), ('b', fails('with-card')))
+    )
     assert decide.decide_card(SPEECH, [good, flat])['decision'] == 'keep-without-extending'
     assert decide.decide_card(SPEECH, [good, bad])['decision'] == 'rewrite-and-retest'
 
@@ -76,7 +91,9 @@ def test_a_no_card_run_that_read_a_card_stops_the_decision(batch):
         with pytest.raises(SystemExit, match='CARD_READ_IN_NO_CARD_RUN.*S01 r1'):
             decide.read_model(batch(f'm{n}', printed=printed))
     entry = (ROOT / 'skills-v2/editing-skill-library/SKILL.md').read_text(encoding='utf-8')
-    decide.read_model(batch('entry', printed=json.dumps({'text': entry + (ROOT / 'registry/router.md').read_text(encoding='utf-8')})))
+    decide.read_model(
+        batch('entry', printed=json.dumps({'text': entry + (ROOT / 'registry/router.md').read_text(encoding='utf-8')}))
+    )
 
 
 def test_missing_runs_and_reviews_are_refused(batch):
@@ -98,9 +115,15 @@ def test_the_interval_is_the_bootstrap_worked_out_in_full():
 
 
 def test_reviewers_only_see_tasks_whose_right_answer_changes_the_video():
-    e2_tasks = {t['id']: t for t in json.loads((ROOT / 'evals/tasks/e2-revision/tasks.json').read_text(encoding='utf-8'))['tasks']}
+    e2_tasks = {
+        t['id']: t
+        for t in json.loads((ROOT / 'evals/tasks/e2-revision/tasks.json').read_text(encoding='utf-8'))['tasks']
+    }
     for card, chosen in decide.BLIND.items():
         assert len(set(chosen)) == 10
         for task in map(decide.TASKS.get, chosen):
             judge = e2_tasks[task['e2_task']]['judge'] if task['judge'] == 'e2' else task['judge']
-            assert task['card'] == card and (judge if isinstance(judge, str) else judge['kind']) not in ('no-change', 'drilldown')
+            assert task['card'] == card and (judge if isinstance(judge, str) else judge['kind']) not in (
+                'no-change',
+                'drilldown',
+            )

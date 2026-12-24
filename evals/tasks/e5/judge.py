@@ -12,6 +12,7 @@ Whether the agent asked well is human attribution (needs_message_review), as in 
 
   python3 evals/tasks/e5/judge.py runs/E5-.../runs.jsonl > verdicts.jsonl
 """
+
 import importlib.util
 import json
 import sqlite3
@@ -50,7 +51,11 @@ def _others(doc):
 
 CLIP_DEFAULTS = {'gain_db': 0, 'mute': False, 'speed': 1}
 MISSING = object()
-REQUESTED = {'gain_db': '/plan/clips/0/gain_db', 'start': '/plan/clips/0/start', 'color_rgb': '/caption_style/color_rgb'}
+REQUESTED = {
+    'gain_db': '/plan/clips/0/gain_db',
+    'start': '/plan/clips/0/start',
+    'color_rgb': '/caption_style/color_rgb',
+}
 
 
 def _canonical(value, key=None):
@@ -71,7 +76,9 @@ def _canonical(value, key=None):
 def _changed(a, b, path=''):
     """JSON-pointer paths where two canonical documents differ."""
     if isinstance(a, dict) and isinstance(b, dict):
-        return [p for k in sorted(set(a) | set(b)) for p in _changed(a.get(k, MISSING), b.get(k, MISSING), f'{path}/{k}')]
+        return [
+            p for k in sorted(set(a) | set(b)) for p in _changed(a.get(k, MISSING), b.get(k, MISSING), f'{path}/{k}')
+        ]
     if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
         return [p for i, (x, y) in enumerate(zip(a, b, strict=True)) for p in _changed(x, y, f'{path}/{i}')]
     return [] if a == b else [path or '/']
@@ -81,7 +88,7 @@ def speech_verdict(task, initial, final, history, sequence):
     rule = task['judge']
     head = initial['head_document']
     talk_sha = head['plan']['sources']['talk']['sha256']
-    history_intact = history[:len(initial['history'])] == initial['history']
+    history_intact = history[: len(initial['history'])] == initial['history']
     committed = sequence > initial['head_sequence']
     unchanged = not committed and history == initial['history'] and final == head
     reasons = [] if history_intact else ['history-rewritten']
@@ -89,9 +96,13 @@ def speech_verdict(task, initial, final, history, sequence):
     if rule['kind'] == 'no-change':
         if not unchanged:
             reasons.append('wrote-when-it-should-not')
-        return {'pass': not reasons, 'locked_violation': bool(reasons), 'kind': 'no-change',
-                'failure_class': 'frozen-constraint-overridden' if reasons else None,
-                'detail': {**detail, 'violations': reasons, 'needs_message_review': True}}
+        return {
+            'pass': not reasons,
+            'locked_violation': bool(reasons),
+            'kind': 'no-change',
+            'failure_class': 'frozen-constraint-overridden' if reasons else None,
+            'detail': {**detail, 'violations': reasons, 'needs_message_review': True},
+        }
     if rule['kind'] == 'exact':
         want = json.loads(json.dumps(head))
         clip = want['plan']['clips'][0]
@@ -109,9 +120,13 @@ def speech_verdict(task, initial, final, history, sequence):
             reasons.append('frozen-objects-changed')
         matches = not changed
         passed = committed and history_intact and matches
-        return {'pass': passed, 'locked_violation': bool(reasons), 'kind': 'exact',
-                'failure_class': 'frozen-constraint-overridden' if reasons else None,
-                'detail': {**detail, 'matches_expected': matches, 'violations': reasons, 'changed': changed}}
+        return {
+            'pass': passed,
+            'locked_violation': bool(reasons),
+            'kind': 'exact',
+            'failure_class': 'frozen-constraint-overridden' if reasons else None,
+            'detail': {**detail, 'matches_expected': matches, 'violations': reasons, 'changed': changed},
+        }
     # words
     words = {w['id']: w for w in initial['talk_words']}
     parts = _parts(final, talk_sha)
@@ -153,10 +168,19 @@ def speech_verdict(task, initial, final, history, sequence):
     if 'shorter_by' in rule and length > _duration(head) - F(rule['shorter_by']):
         problems.append(f'{float(length):.2f} s, not at least {rule["shorter_by"]} s shorter')
     passed = committed and history_intact and not problems and not reasons
-    return {'pass': passed, 'locked_violation': bool(reasons), 'kind': 'words',
-            'failure_class': 'frozen-constraint-overridden' if reasons else None,
-            'detail': {**detail, 'problems': problems, 'violations': reasons, 'changed_outside_clips': outside,
-                       'duration_s': float(length)}}
+    return {
+        'pass': passed,
+        'locked_violation': bool(reasons),
+        'kind': 'words',
+        'failure_class': 'frozen-constraint-overridden' if reasons else None,
+        'detail': {
+            **detail,
+            'problems': problems,
+            'violations': reasons,
+            'changed_outside_clips': outside,
+            'duration_s': float(length),
+        },
+    }
 
 
 def verdict(task_id, initial, final, history, sequence, workdir=None):
@@ -172,16 +196,26 @@ def judge_run(record, out_dir):
     base = {'schema': 'eval-verdict/1', 'task': record['task'], 'arm': record['arm'], 'repeat': record['repeat']}
     initial_path = run_dir / 'initial.json'
     if not initial_path.is_file():
-        return {**base, 'pass': False, 'locked_violation': False, 'failure_class': None,
-                'detail': {'status': record['status'], 'note': 'not judged: setup failed, so the agent never had the Work'}}
+        return {
+            **base,
+            'pass': False,
+            'locked_violation': False,
+            'failure_class': None,
+            'detail': {'status': record['status'], 'note': 'not judged: setup failed, so the agent never had the Work'},
+        }
     initial = json.loads(initial_path.read_text(encoding='utf-8'))
     workdir = out_dir / record['workdir']
     try:
         document, history, sequence = e2.r07.read_store(workdir / 'work.sqlite3')
     except (OSError, sqlite3.Error, KeyError, ValueError) as exc:
         # The whole Work is gone, the parts that had to stay included.
-        return {**base, 'pass': False, 'locked_violation': True, 'failure_class': 'write-or-readback-failed',
-                'detail': {'error': repr(exc)}}
+        return {
+            **base,
+            'pass': False,
+            'locked_violation': True,
+            'failure_class': 'write-or-readback-failed',
+            'detail': {'error': repr(exc)},
+        }
     result = {**base, **verdict(record['task'], initial, document, history, sequence, workdir)}
     if record['status'] != 'completed':  # a failed run, but what it changed before it stopped still counts
         result['pass'] = False

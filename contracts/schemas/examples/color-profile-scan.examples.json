@@ -1,0 +1,75 @@
+{
+  "schema": "request-examples/1",
+  "operation": "color-profile-scan",
+  "valid": [
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "analysis_size": [
+          48,
+          32
+        ],
+        "end": 1,
+        "input_color": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "space": "bt709-sdr"
+        },
+        "max_samples": 10,
+        "operation": "color-profile-scan",
+        "palette_colors": 2,
+        "samples": {
+          "mode": "times",
+          "times": [
+            0.2,
+            0.6
+          ]
+        },
+        "source": {
+          "path": "/work/test_saturated_patch_and_palet0/two.mp4",
+          "sha256": "dc108cc5b3692e16561d590e7eabe7962f1c966ab0fe4f228c23a9d8ba4a3eca"
+        },
+        "start": 0
+      }
+    },
+    {
+      "origin": "recorded-test-run",
+      "request": {
+        "analysis_size": [
+          48,
+          32
+        ],
+        "end": 1,
+        "input_color": {
+          "basis": "verified-metadata",
+          "range": "limited",
+          "space": "bt709-sdr"
+        },
+        "max_samples": 10,
+        "operation": "color-profile-scan",
+        "palette_colors": 2,
+        "regions": {
+          "declared-face": [
+            0.05,
+            0.1,
+            0.45,
+            0.9
+          ]
+        },
+        "samples": {
+          "mode": "times",
+          "times": [
+            0.2,
+            0.6
+          ]
+        },
+        "source": {
+          "path": "/work/test_declared_region_reports_v0/skin.mp4",
+          "sha256": "8d4025d4bc4ce5db2eeb4de27db63a2d57a9e46a1238afea5339e5d1f2eb1559"
+        },
+        "start": 0
+      }
+    }
+  ],
+  "invalid": []
+}

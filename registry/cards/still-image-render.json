@@ -1,0 +1,33 @@
+{
+ "schema": "capability-card/1",
+ "id": "still-image-render",
+ "card_version": "0.1.0",
+ "summary": "按帧数、帧率、画幅和裁切关键帧把单张图片渲染成静止或运镜视频",
+ "use_when": [
+  "把这张照片做成 5 秒视频",
+  "图片做一个慢慢推近的效果",
+  "用这张封面图生成 3 秒片头",
+  "照片从左往右平移，做成竖版视频"
+ ],
+ "not_when": [
+  {
+   "pattern": "从视频里截图",
+   "go_to": "frame-extract",
+   "why": "方向相反"
+  },
+  {
+   "pattern": "用一组图片讲故事",
+   "go_to": "raven-script-generation",
+   "why": "需要叙事"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "has_image"
+ ],
+ "delivery_modes": [
+  "EDITABLE",
+  "PRODUCE",
+  "REVISION"
+ ]
+}

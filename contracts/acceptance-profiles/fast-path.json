@@ -1,0 +1,6 @@
+{
+  "schema": "acceptance-profile/1",
+  "id": "fast-path",
+  "extends": "base",
+  "content_checks": []
+}

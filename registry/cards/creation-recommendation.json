@@ -1,0 +1,28 @@
+{
+ "schema": "capability-card/1",
+ "id": "creation-recommendation",
+ "card_version": "0.1.0",
+ "summary": "依简报推荐受限的呈现候选，记录选择与反馈并准备一轮修正",
+ "use_when": [
+  "按简报推荐几种字幕呈现方式",
+  "给几个呈现候选让我选",
+  "我选第二个，记录反馈后再改一轮",
+  "根据反馈调整推荐"
+ ],
+ "not_when": [
+  {
+   "pattern": "还没有简报",
+   "go_to": "creation-brief-prepare",
+   "why": "先准备简报"
+  }
+ ],
+ "disambiguation_question": null,
+ "material_predicates": [
+  "work_exists"
+ ],
+ "delivery_modes": [
+  "PLAN",
+  "EDITABLE",
+  "REVISION"
+ ]
+}

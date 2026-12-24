@@ -19,6 +19,7 @@ The consent covers E6 only; evals/e7/clips.py skips these entries.
   python3 evals/materials/self_recorded.py withdraw --consent-ref SR-007 --cache ~/eval-media \
       --lock ~/eval-media/private-materials.lock.json --derived ~/eval-media/e6 ~/eval-media/runs/E6
 """
+
 import argparse
 import csv
 import hashlib
@@ -117,8 +118,20 @@ def read_sheet(path):
 
 
 def probe(path):
-    out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration',
-                          '-of', 'json', str(path)], capture_output=True, text=True)
+    out = subprocess.run(
+        [
+            'ffprobe',
+            '-v',
+            'error',
+            '-show_entries',
+            'stream=codec_type,width,height:format=duration',
+            '-of',
+            'json',
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+    )
     if out.returncode != 0:
         raise IntakeError(f'INTAKE_NOT_MEDIA: {path.name}')
     data = json.loads(out.stdout)
@@ -155,14 +168,18 @@ def intake(lock, folder, rows, cache, seconds=60.0, tag='E6-R0.11'):
             skipped.append(ref)
             continue
         if previous is not None and previous.get('verified', {}).get('ok') is not False:
-            raise IntakeError(f'INTAKE_DUPLICATE_CONSENT: {ref} already has another recording in the lock '
-                              '(only a recording that failed verification can be replaced)')
+            raise IntakeError(
+                f'INTAKE_DUPLICATE_CONSENT: {ref} already has another recording in the lock '
+                '(only a recording that failed verification can be replaced)'
+            )
         video, audio, duration = probe(source)
         if video is None or not audio:
             raise IntakeError(f'INTAKE_STREAMS: {ref}: needs both picture and sound')
         if int(video.get('width') or 0) < MIN_WIDTH or int(video.get('width') or 0) < int(video.get('height') or 0):
-            raise IntakeError(f'INTAKE_FRAME: {ref}: {video.get("width")}x{video.get("height")}; record landscape, '
-                              f'at least {MIN_WIDTH} px wide')
+            raise IntakeError(
+                f'INTAKE_FRAME: {ref}: {video.get("width")}x{video.get("height")}; record landscape, '
+                f'at least {MIN_WIDTH} px wide'
+            )
         if duration < seconds:
             raise IntakeError(f'INTAKE_TOO_SHORT: {ref}: {duration:.1f} s; the opening needs {seconds:g} s')
         uid = 'self-' + ref.lower()
@@ -172,16 +189,33 @@ def intake(lock, folder, rows, cache, seconds=60.0, tag='E6-R0.11'):
             rank += 1
         entry = {
             # the code leads the title: select.recording() strips trailing numbers when it groups re-uploads
-            'id': uid, 'title': f'{ref} 自录口播', 'page': None, 'url': None, 'channel': CHANNEL,
-            'licence': {'allowed': True, 'short': 'recording consent', 'author': 'self-recorded ' + ref,
-                        'consent_ref': ref, 'reason': 'evals/resources.md §三 录制同意书'},
-            'use': [tag], 'source_sha256': original, 'source_duration_s': round(duration, 3),
-            'shortlist': {'tag': tag, 'rank': previous['shortlist']['rank'] if previous else rank, 'review': 'pending',
-                          'channel': CHANNEL, 'script': row['script'],
-                          'tags': {k: row[k] for k in ('gender', 'age', 'topic', 'recording')},
-                          'review_items': ['consent form on file', 'gender', 'age', 'topic', 'recording']},
+            'id': uid,
+            'title': f'{ref} 自录口播',
+            'page': None,
+            'url': None,
+            'channel': CHANNEL,
+            'licence': {
+                'allowed': True,
+                'short': 'recording consent',
+                'author': 'self-recorded ' + ref,
+                'consent_ref': ref,
+                'reason': 'evals/resources.md §三 录制同意书',
+            },
+            'use': [tag],
+            'source_sha256': original,
+            'source_duration_s': round(duration, 3),
+            'shortlist': {
+                'tag': tag,
+                'rank': previous['shortlist']['rank'] if previous else rank,
+                'review': 'pending',
+                'channel': CHANNEL,
+                'script': row['script'],
+                'tags': {k: row[k] for k in ('gender', 'age', 'topic', 'recording')},
+                'review_items': ['consent form on file', 'gender', 'age', 'topic', 'recording'],
+            },
             'segment': {'start': 0, 'end': seconds, 'file': out.name, 'sha256': _sha(out)},
-            'notice': f'{ref} 自录口播，经录制者书面同意仅用于内部评测，不公开发布；截取开头 {seconds:g} 秒并重新编码'}
+            'notice': f'{ref} 自录口播，经录制者书面同意仅用于内部评测，不公开发布；截取开头 {seconds:g} 秒并重新编码',
+        }
         if previous is None:
             lock['files'].append(entry)
             added.append(uid)
@@ -192,8 +226,13 @@ def intake(lock, folder, rows, cache, seconds=60.0, tag='E6-R0.11'):
     for item in lock['files']:
         if item.get('channel') == CHANNEL:
             by_script[item['shortlist']['script']] = by_script.get(item['shortlist']['script'], 0) + 1
-    return {'added': added, 'replaced_failed': replaced, 'already_in_lock': skipped,
-            'self_recorded_total': len(known) + len(added), 'by_script': by_script}
+    return {
+        'added': added,
+        'replaced_failed': replaced,
+        'already_in_lock': skipped,
+        'self_recorded_total': len(known) + len(added),
+        'by_script': by_script,
+    }
 
 
 B1A_PREFIX = 'e6-b1a-'  # evals/e6/b1a.py names its task (and so the harness run folder) e6-b1a-<material id>
@@ -237,7 +276,9 @@ def withdraw(lock, ref, cache, derived=()):
     (prepare output, E6 runs, B1-A batch) holds for that material: folders named by its id or by its B1-A task
     (e6-b1a-<id>) at any depth, and the B1-A task spec. Batch listings that still name it are reported for
     rebuilding. The original recording and the signed form stay with the organiser."""
-    entry = next((f for f in lock['files'] if f.get('channel') == CHANNEL and f['licence'].get('consent_ref') == ref), None)
+    entry = next(
+        (f for f in lock['files'] if f.get('channel') == CHANNEL and f['licence'].get('consent_ref') == ref), None
+    )
     if entry is None:
         raise IntakeError(f'WITHDRAW_UNKNOWN: {ref} is not in the lock')
     opening = private_path(private_path(cache, '--cache') / entry['segment']['file'], 'opening')

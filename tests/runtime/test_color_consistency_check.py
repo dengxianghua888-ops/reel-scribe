@@ -3,6 +3,7 @@
 Proves what the gate measures and when it fails; it does not show that any
 grade looks good or that a hue range corresponds to skin.
 """
+
 import hashlib
 from pathlib import Path
 import subprocess
@@ -22,8 +23,14 @@ import editing_runtime as rt  # noqa: E402
 pytestmark = pytest.mark.skipif(not cm.available(), reason='FFmpeg/ffprobe required')
 BT709 = {'space': 'bt709-sdr', 'range': 'limited', 'basis': 'verified-metadata'}
 ORANGE, BLUE = (200, 140, 110), (40, 80, 170)
-SKIN = {'kind': 'hue-range', 'segments': ['all'], 'hue_degrees': [20, 80], 'min_chroma': 10,
-        'max_median_delta_e2000': 2.0, 'action': 'fail'}
+SKIN = {
+    'kind': 'hue-range',
+    'segments': ['all'],
+    'hue_degrees': [20, 80],
+    'min_chroma': 10,
+    'max_median_delta_e2000': 2.0,
+    'action': 'fail',
+}
 
 
 def ref(path):
@@ -41,16 +48,31 @@ def cube(tmp_path, name, ops, size=33):
 
 
 def apply(tmp_path, video, name, layers):
-    receipt = rt.run({'operation': 'color-lut-apply', 'source': ref(video), 'input_color': BT709,
-                      'interpolation': 'tetrahedral', 'layers': layers}, tmp_path / f'apply-{name}', rt.Tools())
+    receipt = rt.run(
+        {
+            'operation': 'color-lut-apply',
+            'source': ref(video),
+            'input_color': BT709,
+            'interpolation': 'tetrahedral',
+            'layers': layers,
+        },
+        tmp_path / f'apply-{name}',
+        rt.Tools(),
+    )
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
     return Path(receipt['result']['video']['path'])
 
 
 def run_check(tmp_path, reference, candidate, name, segments=None, **extra):
-    request = {'operation': 'color-consistency-check', 'reference': ref(reference), 'candidate': ref(candidate),
-               'input_color': BT709, 'segments': segments or [{'id': 'all', 'start_frame': 0, 'end_frame': 25}],
-               'samples_per_segment': 3, **extra}
+    request = {
+        'operation': 'color-consistency-check',
+        'reference': ref(reference),
+        'candidate': ref(candidate),
+        'input_color': BT709,
+        'segments': segments or [{'id': 'all', 'start_frame': 0, 'end_frame': 25}],
+        'samples_per_segment': 3,
+        **extra,
+    }
     return rt.run(request, tmp_path / f'check-{name}', rt.Tools())
 
 
@@ -58,19 +80,39 @@ def run_check(tmp_path, reference, candidate, name, segments=None, **extra):
 def media(tmp_path):
     png = cm.image(tmp_path / 'two.png', [(ORANGE, 0.5), (BLUE, 0.5)], size=(96, 64))
     video = cm.encode_sdr(png, tmp_path / 'two.mp4', seconds=1)  # 25 frames: orange left, blue right
-    blue_only = cube(tmp_path, 'blue-only', [{'type': 'hsl', 'bands': {'blue': {'hue': 30, 'saturation': 0.3, 'lightness': 15}}}])
-    swap = cube(tmp_path, 'swap', [{'type': 'cdl', 'slope': [1, 1, 1], 'offset': [0, 0, 0], 'power': [1, 1, 1],
-                                     'saturation': 0.0}])
-    return {'video': video, 'blue_only': apply(tmp_path, video, 'blue', [{'lut': ref(blue_only), 'ranges': [[0, 25]]}]),
-            'gray': apply(tmp_path, video, 'gray', [{'lut': ref(swap), 'ranges': [[0, 25]]}])}
+    blue_only = cube(
+        tmp_path, 'blue-only', [{'type': 'hsl', 'bands': {'blue': {'hue': 30, 'saturation': 0.3, 'lightness': 15}}}]
+    )
+    swap = cube(
+        tmp_path,
+        'swap',
+        [{'type': 'cdl', 'slope': [1, 1, 1], 'offset': [0, 0, 0], 'power': [1, 1, 1], 'saturation': 0.0}],
+    )
+    return {
+        'video': video,
+        'blue_only': apply(tmp_path, video, 'blue', [{'lut': ref(blue_only), 'ranges': [[0, 25]]}]),
+        'gray': apply(tmp_path, video, 'gray', [{'lut': ref(swap), 'ranges': [[0, 25]]}]),
+    }
 
 
 def test_protections_keep_untouched_colors_and_catch_changed_ones(tmp_path, media):
-    protections = {'skin-like': SKIN,
-                   'orange-box': {'kind': 'region', 'segments': ['all'], 'box': [0.05, 0.1, 0.45, 0.9],
-                                  'max_median_delta_e2000': 2.0, 'action': 'fail'},
-                   'blue-box': {'kind': 'region', 'segments': ['all'], 'box': [0.55, 0.1, 0.95, 0.9],
-                                'max_median_delta_e2000': 2.0, 'action': 'flag'}}
+    protections = {
+        'skin-like': SKIN,
+        'orange-box': {
+            'kind': 'region',
+            'segments': ['all'],
+            'box': [0.05, 0.1, 0.45, 0.9],
+            'max_median_delta_e2000': 2.0,
+            'action': 'fail',
+        },
+        'blue-box': {
+            'kind': 'region',
+            'segments': ['all'],
+            'box': [0.55, 0.1, 0.95, 0.9],
+            'max_median_delta_e2000': 2.0,
+            'action': 'flag',
+        },
+    }
     receipt = run_check(tmp_path, media['video'], media['blue_only'], 'blue', protections=protections)
     assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
     result = receipt['result']
@@ -78,7 +120,9 @@ def test_protections_keep_untouched_colors_and_catch_changed_ones(tmp_path, medi
     assert rows['skin-like']['status'] == 'KEPT' and rows['skin-like']['median_delta_e2000'] < 1.0
     assert rows['orange-box']['status'] == 'KEPT'
     assert rows['blue-box']['status'] == 'VIOLATED' and rows['blue-box']['median_delta_e2000'] > 5
-    assert result['gate'] == 'FLAGGED' and result['failures'] == [] and result['flags'] == ['protection blue-box violated']
+    assert (
+        result['gate'] == 'FLAGGED' and result['failures'] == [] and result['flags'] == ['protection blue-box violated']
+    )
     # Desaturating everything breaks the orange protection; with action fail the gate fails.
     result = run_check(tmp_path, media['video'], media['gray'], 'gray', protections={'skin-like': SKIN})['result']
     assert result['protections']['skin-like']['status'] == 'VIOLATED' and result['gate'] == 'FAILED'
@@ -86,10 +130,13 @@ def test_protections_keep_untouched_colors_and_catch_changed_ones(tmp_path, medi
 
 def test_unmeasurable_protection_is_not_a_pass(tmp_path, media):
     green = {**SKIN, 'hue_degrees': [120, 170]}
-    result = run_check(tmp_path, media['video'], media['blue_only'], 'green-fail', protections={'green': green})['result']
+    result = run_check(tmp_path, media['video'], media['blue_only'], 'green-fail', protections={'green': green})[
+        'result'
+    ]
     assert result['protections']['green']['status'] == 'UNMEASURED' and result['gate'] == 'FAILED'
-    result = run_check(tmp_path, media['video'], media['blue_only'], 'green-flag',
-                       protections={'green': {**green, 'action': 'flag'}})['result']
+    result = run_check(
+        tmp_path, media['video'], media['blue_only'], 'green-flag', protections={'green': {**green, 'action': 'flag'}}
+    )['result']
     assert result['gate'] == 'FLAGGED'
 
 
@@ -117,29 +164,77 @@ def test_declared_limits_catch_flicker_clipping_drift_and_illegal_luma(tmp_path,
     assert result['drift'][0]['reference_delta_e2000'] < 1 and result['drift'][0]['increase'] > 5
     assert result['failures'] == ['drift increase between first and second']
     superwhite = tmp_path / 'superwhite.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(video), '-vf', 'lutyuv=y=250,' + cm.frame_tags(
-        colorspace='bt709', color_primaries='bt709', color_trc='bt709', color_range='tv'), '-c:v', 'libx264', '-qp', '0',
-        '-preset', 'ultrafast', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-        '-color_range', 'tv', str(superwhite)], check=True, timeout=120)
+    subprocess.run(
+        [
+            'ffmpeg',
+            '-v',
+            'error',
+            '-y',
+            '-i',
+            str(video),
+            '-vf',
+            'lutyuv=y=250,'
+            + cm.frame_tags(colorspace='bt709', color_primaries='bt709', color_trc='bt709', color_range='tv'),
+            '-c:v',
+            'libx264',
+            '-qp',
+            '0',
+            '-preset',
+            'ultrafast',
+            '-colorspace',
+            'bt709',
+            '-color_primaries',
+            'bt709',
+            '-color_trc',
+            'bt709',
+            '-color_range',
+            'tv',
+            str(superwhite),
+        ],
+        check=True,
+        timeout=120,
+    )
     result = run_check(tmp_path, video, superwhite, 'legal', limits={'max_out_of_range_fraction': 0.01})['result']
     assert result['segments'][0]['candidate']['out_of_range_fraction'] == 1 and result['gate'] == 'FAILED'
 
 
-@pytest.mark.parametrize('change,error', [
-    (lambda r: r.update(segments=[{'id': 'a', 'start_frame': 0, 'end_frame': 12}, {'id': 'b', 'start_frame': 10, 'end_frame': 25}]),
-     'COLOR_CHECK_SEGMENT_OUTSIDE_OR_UNSORTED'),
-    (lambda r: r.update(segments=[{'id': 'a', 'start_frame': 0, 'end_frame': 26}]), 'COLOR_CHECK_SEGMENT_OUTSIDE_OR_UNSORTED'),
-    (lambda r: r.update(protections={'p': {**SKIN, 'segments': ['missing']}}), 'COLOR_CHECK_PROTECTION_SEGMENTS_INVALID'),
-    (lambda r: r.update(protections={'p': {**SKIN, 'hue_degrees': [20, 400]}}), 'COLOR_CHECK_HUE_RANGE_INVALID'),
-    (lambda r: r.update(protections={'p': {**SKIN, 'kind': 'skin'}}), 'COLOR_CHECK_PROTECTION_KIND_UNSUPPORTED'),
-    (lambda r: r.update(protections={'p': {**SKIN, 'action': 'warn'}}), 'COLOR_CHECK_ACTION_INVALID'),
-    (lambda r: r.update(protections={'p': {**SKIN, 'max_median_delta_e2000': 0}}), 'COLOR_CHECK_THRESHOLD_INVALID'),
-    (lambda r: r.update(limits={'max_banding': 1}), 'UNKNOWN_FIELD|max_banding'),
-    (lambda r: r.update(samples_per_segment=9), 'COLOR_CHECK_SAMPLES_INVALID'),
-])
+@pytest.mark.parametrize(
+    'change,error',
+    [
+        (
+            lambda r: r.update(
+                segments=[
+                    {'id': 'a', 'start_frame': 0, 'end_frame': 12},
+                    {'id': 'b', 'start_frame': 10, 'end_frame': 25},
+                ]
+            ),
+            'COLOR_CHECK_SEGMENT_OUTSIDE_OR_UNSORTED',
+        ),
+        (
+            lambda r: r.update(segments=[{'id': 'a', 'start_frame': 0, 'end_frame': 26}]),
+            'COLOR_CHECK_SEGMENT_OUTSIDE_OR_UNSORTED',
+        ),
+        (
+            lambda r: r.update(protections={'p': {**SKIN, 'segments': ['missing']}}),
+            'COLOR_CHECK_PROTECTION_SEGMENTS_INVALID',
+        ),
+        (lambda r: r.update(protections={'p': {**SKIN, 'hue_degrees': [20, 400]}}), 'COLOR_CHECK_HUE_RANGE_INVALID'),
+        (lambda r: r.update(protections={'p': {**SKIN, 'kind': 'skin'}}), 'COLOR_CHECK_PROTECTION_KIND_UNSUPPORTED'),
+        (lambda r: r.update(protections={'p': {**SKIN, 'action': 'warn'}}), 'COLOR_CHECK_ACTION_INVALID'),
+        (lambda r: r.update(protections={'p': {**SKIN, 'max_median_delta_e2000': 0}}), 'COLOR_CHECK_THRESHOLD_INVALID'),
+        (lambda r: r.update(limits={'max_banding': 1}), 'UNKNOWN_FIELD|max_banding'),
+        (lambda r: r.update(samples_per_segment=9), 'COLOR_CHECK_SAMPLES_INVALID'),
+    ],
+)
 def test_request_validation(tmp_path, media, change, error):
-    request = {'operation': 'color-consistency-check', 'reference': ref(media['video']), 'candidate': ref(media['gray']),
-               'input_color': BT709, 'segments': [{'id': 'all', 'start_frame': 0, 'end_frame': 25}], 'samples_per_segment': 3}
+    request = {
+        'operation': 'color-consistency-check',
+        'reference': ref(media['video']),
+        'candidate': ref(media['gray']),
+        'input_color': BT709,
+        'segments': [{'id': 'all', 'start_frame': 0, 'end_frame': 25}],
+        'samples_per_segment': 3,
+    }
     change(request)
     receipt = rt.run(request, tmp_path / 'invalid', rt.Tools())
     assert receipt['status'] == 'FAILED'
@@ -154,8 +249,10 @@ def test_videos_must_be_frame_aligned(tmp_path, media):
 
 def test_hue_mask_needs_chroma_and_wraps_through_zero():
     import color_check_ops
+
     def lab(hue, chroma):
         return [50, chroma * np.cos(np.radians(hue)), chroma * np.sin(np.radians(hue))]
+
     points = np.array([lab(45, 0.7), lab(45, 30), lab(350, 30), lab(10, 30), lab(180, 30)])
     assert color_check_ops._hue_mask(points, 20, 80, 10).tolist() == [False, True, False, False, False]
     assert color_check_ops._hue_mask(points, 20, 80, 0).tolist() == [True, True, False, False, False]
@@ -166,10 +263,14 @@ def test_hue_range_box_limits_the_selection_to_the_declared_area(tmp_path, media
     # Orange on the left, blue on the right; desaturation changes both.
     left = {**SKIN, 'box': [0.0, 0.0, 0.5, 1.0]}
     right = {**SKIN, 'box': [0.5, 0.0, 1.0, 1.0], 'action': 'flag'}
-    result = run_check(tmp_path, media['video'], media['gray'], 'box', protections={'left': left, 'right': right})['result']
+    result = run_check(tmp_path, media['video'], media['gray'], 'box', protections={'left': left, 'right': right})[
+        'result'
+    ]
     rows = result['protections']
     assert rows['left']['status'] == 'VIOLATED' and rows['left']['box'] == [0.0, 0.0, 0.5, 1.0]
-    whole = run_check(tmp_path, media['video'], media['gray'], 'whole', protections={'all': SKIN})['result']['protections']['all']
+    whole = run_check(tmp_path, media['video'], media['gray'], 'whole', protections={'all': SKIN})['result'][
+        'protections'
+    ]['all']
     assert rows['left']['protected_pixels'] == whole['protected_pixels']  # the orange half holds every orange pixel
     assert rows['right']['status'] == 'UNMEASURED' and rows['right']['protected_pixels'] == 0
 

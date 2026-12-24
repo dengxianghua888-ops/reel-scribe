@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:editing-skill-library:request:reference-transfer-prepare",
+  "title": "reference-transfer-prepare request",
+  "description": "Request for the reference-transfer-prepare runtime operation, defined by contracts/reference-transfer-contract.md. Checks field names, required fields and JSON types of top-level fields. The runtime alone checks: values that depend on files, hashes, stores or other fields.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "const": "reference-transfer-prepare"
+    }
+  },
+  "required": [
+    "operation"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "reference-transfer-prepare"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "type": "string"
+        },
+        "scene": {
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/$defs/file_ref"
+        },
+        "items": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation",
+        "store",
+        "expected_version",
+        "scene",
+        "reference",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "const": "reference-transfer-prepare"
+        },
+        "composition": {
+          "type": "string"
+        },
+        "store": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "expected_version": {
+          "type": "string"
+        },
+        "scene": {
+          "type": "string"
+        },
+        "stages": {
+          "type": "array"
+        },
+        "selected_caption_variant_id": {
+          "type": "string"
+        },
+        "final_scope": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "operation",
+        "composition",
+        "store",
+        "expected_version",
+        "scene",
+        "stages",
+        "selected_caption_variant_id",
+        "final_scope"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "absolute_path": {
+      "type": "string",
+      "pattern": "^[/~]",
+      "description": "Absolute path; a leading ~ is expanded before the check."
+    },
+    "file_ref": {
+      "type": "object",
+      "description": "A file and the SHA-256 of its bytes; the runtime re-hashes the file.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hexadecimal SHA-256."
+    }
+  }
+}

@@ -30,6 +30,7 @@ The same brief, goal and aspect are used for every material (BRIEF, GOAL): the o
 no user request, and a per-material wording invented here would differ between materials for no
 reason the experiment measures.
 """
+
 import argparse
 import hashlib
 import importlib.metadata
@@ -63,7 +64,14 @@ LEAD_S, TAIL_S, GUARD_S, MIN_CUT_S = 0.25, 0.35, 0.3, 30.0
 CAPTION_CHARS, CAPTION_PAUSE_S, CAPTION_MIN_S = 18, 0.4, 0.7
 SOFT_BREAK = '，、；：,;:'
 ASR_PACKAGES = ('faster-whisper', 'ctranslate2', 'av', 'tokenizers', 'numpy', 'onnxruntime', 'huggingface-hub')
-MODEL_FILES = ('config.json', 'model.bin', 'tokenizer.json', 'vocabulary.txt', 'vocabulary.json', 'preprocessor_config.json')
+MODEL_FILES = (
+    'config.json',
+    'model.bin',
+    'tokenizer.json',
+    'vocabulary.txt',
+    'vocabulary.json',
+    'preprocessor_config.json',
+)
 
 
 class PrepareError(Exception):
@@ -109,12 +117,22 @@ def media_path(entry, cache):
 
 # ---------------------------------------------------------------- ASR locks
 
+
 def model_lock(model_dir, repo, revision):
     """local-asr-model/1 written into the model directory (the atom resolves files next to the lock)."""
     root = Path(model_dir).expanduser().resolve()
-    files = [{'name': n, 'path': str(root / n), 'sha256': _sha(root / n), 'bytes': (root / n).stat().st_size}
-             for n in MODEL_FILES if (root / n).is_file()]
-    lock = {'schema': 'local-asr-model/1', 'provider': 'faster-whisper', 'repo': repo, 'revision': revision, 'files': files}
+    files = [
+        {'name': n, 'path': str(root / n), 'sha256': _sha(root / n), 'bytes': (root / n).stat().st_size}
+        for n in MODEL_FILES
+        if (root / n).is_file()
+    ]
+    lock = {
+        'schema': 'local-asr-model/1',
+        'provider': 'faster-whisper',
+        'repo': repo,
+        'revision': revision,
+        'files': files,
+    }
     write(root / 'asr-model.lock.json', lock)
     return root / 'asr-model.lock.json'
 
@@ -124,15 +142,28 @@ def environment_lock(out, packages=ASR_PACKAGES):
     rows = []
     for name in packages:
         dist = importlib.metadata.distribution(name)
-        paths = sorted({str(Path(dist.locate_file(f)).resolve()) for f in dist.files or []
-                        if Path(dist.locate_file(f)).is_file() and Path(f).suffix != '.pyc' and '__pycache__' not in Path(f).parts})
-        rows.append({'name': name, 'version': dist.version,
-                     'files': [{'path': p, 'sha256': _sha(p), 'bytes': Path(p).stat().st_size} for p in paths]})
+        paths = sorted(
+            {
+                str(Path(dist.locate_file(f)).resolve())
+                for f in dist.files or []
+                if Path(dist.locate_file(f)).is_file()
+                and Path(f).suffix != '.pyc'
+                and '__pycache__' not in Path(f).parts
+            }
+        )
+        rows.append(
+            {
+                'name': name,
+                'version': dist.version,
+                'files': [{'path': p, 'sha256': _sha(p), 'bytes': Path(p).stat().st_size} for p in paths],
+            }
+        )
     write(out, {'schema': 'asr-environment/1', 'python': sys.version, 'packages': rows})
     return Path(out)
 
 
 # ---------------------------------------------------------------- transcription
+
 
 def _reusable(asr, media, model_lock_path, environment_lock_path):
     """An earlier transcript is kept only when it is ready, was made from these media bytes and these two
@@ -164,15 +195,29 @@ def transcribe(entry, cache, out, model_lock_path, environment_lock_path, tools,
         asr.rename(folder / f'asr.failed-{k}')
     probe = tools.probe(str(media))
     audio = next(s['index'] for s in probe['streams'] if s['codec_type'] == 'audio')
-    request = {'operation': 'speech-transcribe-local', 'source': ref(media), 'audio_stream': audio, 'start': 0,
-               'end': math.floor(float(probe['duration']) * 1000) / 1000, 'model_lock': ref(model_lock_path),
-               'environment_lock': ref(environment_lock_path), 'language': 'zh', 'beam_size': 5, 'vad_filter': True,
-               'condition_on_previous_text': False, 'cpu_threads': threads or min(8, os.cpu_count() or 1)}
+    request = {
+        'operation': 'speech-transcribe-local',
+        'source': ref(media),
+        'audio_stream': audio,
+        'start': 0,
+        'end': math.floor(float(probe['duration']) * 1000) / 1000,
+        'model_lock': ref(model_lock_path),
+        'environment_lock': ref(environment_lock_path),
+        'language': 'zh',
+        'beam_size': 5,
+        'vad_filter': True,
+        'condition_on_previous_text': False,
+        'cpu_threads': threads or min(8, os.cpu_count() or 1),
+    }
     receipt = runtime.run(request, asr, tools)
     if receipt['status'] != 'SUCCEEDED':
         return {'id': entry['id'], 'state': 'FAILED', 'error': str(receipt.get('error'))[:300]}
-    return {'id': entry['id'], 'state': receipt['result']['state'], 'words': receipt['result']['word_count'],
-            'issues': len(receipt['result']['issues'])}
+    return {
+        'id': entry['id'],
+        'state': receipt['result']['state'],
+        'words': receipt['result']['word_count'],
+        'issues': len(receipt['result']['issues']),
+    }
 
 
 def transcript_of(folder):
@@ -183,6 +228,7 @@ def transcript_of(folder):
 
 
 # ---------------------------------------------------------------- observations
+
 
 def prompt(folder):
     transcript, path = transcript_of(folder)
@@ -229,8 +275,22 @@ def observe(folder, host_command, timeout_s=900):
 
 # ---------------------------------------------------------------- the cut and its captions
 
+
 def _frame(t):
     return math.floor(t * FPS + 1e-9) / FPS
+
+
+def validate_profile(profile):
+    """Raise ValueError when a material profile breaks its schema (needs jsonschema, which the runtime never imports)."""
+    import jsonschema
+
+    schema = json.loads((ROOT / 'docs/multi-style/schemas/material-profile.schema.json').read_text(encoding='utf-8'))
+    errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(profile), key=lambda e: list(e.path))
+    if errors:
+        raise ValueError(
+            'PROFILE_SCHEMA: ' + '; '.join(f'{"/".join(map(str, e.path))}: {e.message}' for e in errors[:5])
+        )
+    return profile
 
 
 def cut_window(words, duration):
@@ -264,7 +324,11 @@ def caption_cues(words, start, end):
             current = []
         current.append(w)
         mark = w['text'].strip()[-1:]
-        if mark and (mark in cs.SENTENCE_END or mark in SOFT_BREAK) and len(re.sub(r'\s+', '', ''.join(x['text'] for x in current))) >= 6:
+        if (
+            mark
+            and (mark in cs.SENTENCE_END or mark in SOFT_BREAK)
+            and len(re.sub(r'\s+', '', ''.join(x['text'] for x in current))) >= 6
+        ):
             groups.append(current)
             current = []
     if current:
@@ -281,7 +345,11 @@ def caption_cues(words, start, end):
     for k in range(len(cues) - 1):  # no overlap; stretch short cues into the gap that follows
         nxt = cues[k + 1][0]
         cues[k][1] = min(max(cues[k][1], min(cues[k][0] + CAPTION_MIN_S, nxt)), nxt)
-    return {f'cap{k + 1:03d}': {'clip_id': 'c1', 'start': a, 'end': b, 'text': text} for k, (a, b, text) in enumerate(cues) if b > a}
+    return {
+        f'cap{k + 1:03d}': {'clip_id': 'c1', 'start': a, 'end': b, 'text': text}
+        for k, (a, b, text) in enumerate(cues)
+        if b > a
+    }
 
 
 def build_work(entry, media, words, folder, tools, definition, allow_font_substitute):
@@ -298,37 +366,69 @@ def build_work(entry, media, words, folder, tools, definition, allow_font_substi
     width, height, duration = int(video['width']), int(video['height']), float(probe['duration'])
     start, end, how = cut_window(words, duration)
     font, family, deviation = arms.baseline_font(definition, allow_font_substitute)
-    document = {'schema': 'work-document/1',
-                'plan': {'schema': 'execution-plan/1', 'fps': str(FPS), 'width': width, 'height': height, 'fit': 'contain',
-                         'sources': {'talk': ref(talk)},
-                         'clips': [{'id': 'c1', 'source_id': 'talk', 'start': start, 'end': end, 'gain_db': 0}]},
-                'captions': caption_cues(words, start, end),
-                'caption_style': arms.baseline_caption_style(definition, width, height, font, family),
-                'audio_tracks': {}, 'style_bindings': {}, 'notes': {'material': entry.get('notice') or entry['title']}}
+    document = {
+        'schema': 'work-document/1',
+        'plan': {
+            'schema': 'execution-plan/1',
+            'fps': str(FPS),
+            'width': width,
+            'height': height,
+            'fit': 'contain',
+            'sources': {'talk': ref(talk)},
+            'clips': [{'id': 'c1', 'source_id': 'talk', 'start': start, 'end': end, 'gain_db': 0}],
+        },
+        'captions': caption_cues(words, start, end),
+        'caption_style': arms.baseline_caption_style(definition, width, height, font, family),
+        'audio_tracks': {},
+        'style_bindings': {},
+        'notes': {'material': entry.get('notice') or entry['title']},
+    }
     scratch = state.parent / 'work-init'
     if scratch.exists():
         shutil.rmtree(scratch)
     scratch.mkdir(parents=True)
-    work_ops.work_version({'operation': 'work-version', 'action': 'init', 'store': str(state / 'work.sqlite3'),
-                           'work_id': 'e6-' + entry['id'], 'document': document, 'author': 'agent',
-                           'message': 'E6 剪辑结果：首段口播，整句字幕'}, scratch, tools)
+    work_ops.work_version(
+        {
+            'operation': 'work-version',
+            'action': 'init',
+            'store': str(state / 'work.sqlite3'),
+            'work_id': 'e6-' + entry['id'],
+            'document': document,
+            'author': 'agent',
+            'message': 'E6 剪辑结果：首段口播，整句字幕',
+        },
+        scratch,
+        tools,
+    )
     shutil.rmtree(scratch)
     head = write_channel._read(state / 'work.sqlite3')
-    return head, {'window': [start, end], 'end': how, 'seconds': round(end - start, 3), 'width': width, 'height': height,
-                  'duration': duration, 'audio_channels': next((int(s.get('channels', 0)) for s in probe['streams']
-                                                                if s['codec_type'] == 'audio'), 0),
-                  'captions': len(document['captions']), 'font_deviation': deviation}
+    return head, {
+        'window': [start, end],
+        'end': how,
+        'seconds': round(end - start, 3),
+        'width': width,
+        'height': height,
+        'duration': duration,
+        'audio_channels': next((int(s.get('channels', 0)) for s in probe['streams'] if s['codec_type'] == 'audio'), 0),
+        'captions': len(document['captions']),
+        'font_deviation': deviation,
+    }
 
 
 # ---------------------------------------------------------------- one material
 
-def prepare(entry, cache, out, tools, definition, detector=None, interval_s=1.0, allow_font_substitute=False, root=ROOT):
+
+def prepare(
+    entry, cache, out, tools, definition, detector=None, interval_s=1.0, allow_font_substitute=False, root=ROOT
+):
     folder = Path(out).expanduser().resolve() / entry['id']  # the store and every path written below are absolute
     transcript, transcript_path = transcript_of(folder)
     if transcript is None:
         raise PrepareError(f'TRANSCRIPT_MISSING: {entry["id"]}: run transcribe first')
     if (folder / 'observations.json').is_file() and not observations_current(folder):
-        raise PrepareError(f'OBSERVATIONS_STALE: {entry["id"]}: observations.json answers another transcript; run observe again')
+        raise PrepareError(
+            f'OBSERVATIONS_STALE: {entry["id"]}: observations.json answers another transcript; run observe again'
+        )
     media = media_path(entry, cache)
     head, cut = build_work(entry, media, transcript['words'], folder, tools, definition, allow_font_substitute)
     talk = Path(head['document']['plan']['sources']['talk']['path'])
@@ -338,38 +438,84 @@ def prepare(entry, cache, out, tools, definition, detector=None, interval_s=1.0,
         observations = json.loads((folder / 'observations.json').read_text(encoding='utf-8'))
     transcript_sha = _sha(transcript_path)
     signals, report = cs.extract(transcript, transcript_sha, 'talk', observations)
-    faces = subject_zones.detect(talk, 'talk', interval_s, detector=detector, window=window,
-                                 **({'detector_name': 'caller-supplied'} if detector else {}))
-    source = {'source_id': 'talk', 'kind': 'video', 'identity': {'sha256': head['document']['plan']['sources']['talk']['sha256']},
-              'spec': {'duration_ms': round(cut['duration'] * 1000), 'width': cut['width'], 'height': cut['height'], 'fps': str(FPS),
-                       'audio_channels': cut['audio_channels']}}
+    faces = subject_zones.detect(
+        talk,
+        'talk',
+        interval_s,
+        detector=detector,
+        window=window,
+        **({'detector_name': 'caller-supplied'} if detector else {}),
+    )
+    source = {
+        'source_id': 'talk',
+        'kind': 'video',
+        'identity': {'sha256': head['document']['plan']['sources']['talk']['sha256']},
+        'spec': {
+            'duration_ms': round(cut['duration'] * 1000),
+            'width': cut['width'],
+            'height': cut['height'],
+            'fps': str(FPS),
+            'audio_channels': cut['audio_channels'],
+        },
+    }
     aspect = '9:16' if cut['height'] > cut['width'] else '16:9'
-    profile = mp.build({'work_id': head['work_id'], 'version': head['version'], 'document_sha256': head['document_sha256']},
-                       source, {'path': str(transcript_path), 'sha256': transcript_sha}, transcript, signals, window,
-                       {'goal': GOAL, 'aspect_ratios': [aspect], 'exclusions': []}, observations is not None,
-                       visual=faces['visual'] if faces['visual']['subject_tracks'] else None, visual_derived=faces['derived'],
-                       noise_floor=mp.noise_floor_db(talk, window))
+    profile = mp.build(
+        {'work_id': head['work_id'], 'version': head['version'], 'document_sha256': head['document_sha256']},
+        source,
+        {'path': str(transcript_path), 'sha256': transcript_sha},
+        transcript,
+        signals,
+        window,
+        {'goal': GOAL, 'aspect_ratios': [aspect], 'exclusions': []},
+        observations is not None,
+        visual=faces['visual'] if faces['visual']['subject_tracks'] else None,
+        visual_derived=faces['derived'],
+        noise_floor=mp.noise_floor_db(talk, window),
+    )
     try:
-        mp.validate(profile)
+        validate_profile(profile)
     except ImportError:
         pass
     write(folder / 'profile.json', profile)
-    result = style_route.route(profile, capabilities=style_route.local_capabilities(profile, root, tools), aspect=aspect, root=root)
+    result = style_route.route(
+        profile, capabilities=style_route.local_capabilities(profile, root, tools), aspect=aspect, root=root
+    )
     write(folder / 'route.json', result)
-    packs = {e['pack']: {'eligibility': e['eligibility'], 'fit': e.get('scores', {}).get('fit'), 'reasons': e['reasons']}
-             for e in result['evaluations']}
-    assigned = sorted(p for p, e in packs.items() if e['eligibility'] in ('eligible', 'eligible-degraded') and (e['fit'] or 0) >= 0.35)
+    packs = {
+        e['pack']: {'eligibility': e['eligibility'], 'fit': e.get('scores', {}).get('fit'), 'reasons': e['reasons']}
+        for e in result['evaluations']
+    }
+    assigned = sorted(
+        p for p, e in packs.items() if e['eligibility'] in ('eligible', 'eligible-degraded') and (e['fit'] or 0) >= 0.35
+    )
     kinds = {}
     for s in profile['signals']:
         kinds.setdefault(s['type'], 0)
         kinds[s['type']] += 1
-    record = {'id': entry['id'], 'unit': entry['e6']['unit'], 'review': entry['e6'].get('review'), 'title': entry['title'],
-              'notice': entry.get('notice'), 'aspect': aspect, 'cut': {k: cut[k] for k in ('window', 'end', 'seconds', 'captions')},
-              'work': {'store': str(folder / 'state' / 'work.sqlite3'), 'work_id': head['work_id'], 'version': head['version']},
-              'profile': str(folder / 'profile.json'), 'words': len(mp.window_words(transcript['words'], window)),
-              'signals': kinds, 'rules': {k: report[k] for k in ('numeric', 'spec_pair', 'skipped')},
-              'model_observations': report['model'], 'faces': faces['summary'], 'derived': profile['derived'],
-              'audio': profile['audio'], 'packs': packs, 'assigned': assigned}
+    record = {
+        'id': entry['id'],
+        'unit': entry['e6']['unit'],
+        'review': entry['e6'].get('review'),
+        'title': entry['title'],
+        'notice': entry.get('notice'),
+        'aspect': aspect,
+        'cut': {k: cut[k] for k in ('window', 'end', 'seconds', 'captions')},
+        'work': {
+            'store': str(folder / 'state' / 'work.sqlite3'),
+            'work_id': head['work_id'],
+            'version': head['version'],
+        },
+        'profile': str(folder / 'profile.json'),
+        'words': len(mp.window_words(transcript['words'], window)),
+        'signals': kinds,
+        'rules': {k: report[k] for k in ('numeric', 'spec_pair', 'skipped')},
+        'model_observations': report['model'],
+        'faces': faces['summary'],
+        'derived': profile['derived'],
+        'audio': profile['audio'],
+        'packs': packs,
+        'assigned': assigned,
+    }
     if cut['font_deviation']:
         record['deviations'] = [cut['font_deviation']]
     write(folder / 'prepared.json', record)
@@ -383,19 +529,41 @@ def summary(records, out):
     for r in records:
         for pack in r['assigned']:
             per_pack.setdefault(pack, []).append(r['id'])
-    write(out / 'prepared.json', {'schema': 'e6-prepared/1', 'brief': BRIEF, 'goal': GOAL, 'materials': records,
-                                  'per_pack': {p: {'materials': len(ids), 'ids': ids} for p, ids in sorted(per_pack.items())},
-                                  'unassigned': [r['id'] for r in records if not r['assigned']],
-                                  'review_pending': [r['id'] for r in records if r['review'] != 'ok']})
-    write(out / 'materials.json', [{'id': r['id'], 'initial_state': str(Path(r['work']['store']).parent), 'store': 'work.sqlite3',
-                                    'brief': BRIEF, 'aspect': r['aspect']} for r in records if r['assigned']])
+    write(
+        out / 'prepared.json',
+        {
+            'schema': 'e6-prepared/1',
+            'brief': BRIEF,
+            'goal': GOAL,
+            'materials': records,
+            'per_pack': {p: {'materials': len(ids), 'ids': ids} for p, ids in sorted(per_pack.items())},
+            'unassigned': [r['id'] for r in records if not r['assigned']],
+            'review_pending': [r['id'] for r in records if r['review'] != 'ok'],
+        },
+    )
+    write(
+        out / 'materials.json',
+        [
+            {
+                'id': r['id'],
+                'initial_state': str(Path(r['work']['store']).parent),
+                'store': 'work.sqlite3',
+                'brief': BRIEF,
+                'aspect': r['aspect'],
+            }
+            for r in records
+            if r['assigned']
+        ],
+    )
     lines = ['#!/bin/sh', '# one line per material: B1-P and the packs style-route assigned it (prereg §3)', 'set -e']
     q = lambda value: shlex.quote(str(value))  # noqa: E731  paths may hold spaces; only $E6_RUNS is left to the shell
     for r in records:
         if r['assigned']:
-            lines.append(f'python3 evals/e6/arms.py --store {q(r["work"]["store"])} --version {q(r["work"]["version"])} '
-                         f'--profile {q(r["profile"])} --material {q(r["id"])} --out "${{E6_RUNS:-runs/E6}}"/{q(r["id"])} '
-                         f'--packs {q(",".join(r["assigned"]))}')
+            lines.append(
+                f'python3 evals/e6/arms.py --store {q(r["work"]["store"])} --version {q(r["work"]["version"])} '
+                f'--profile {q(r["profile"])} --material {q(r["id"])} --out "${{E6_RUNS:-runs/E6}}"/{q(r["id"])} '
+                f'--packs {q(",".join(r["assigned"]))}'
+            )
     (out / 'arms.sh').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     return {r: len(ids) for r, ids in per_pack.items()}
 
@@ -404,7 +572,22 @@ def public_summary(records):
     """What can go into the repository: counts, metrics and assignments, no local paths and no transcript text."""
     rows = []
     for r in records:
-        row = {k: r[k] for k in ('id', 'unit', 'review', 'aspect', 'cut', 'words', 'signals', 'rules', 'derived', 'audio', 'assigned')}
+        row = {
+            k: r[k]
+            for k in (
+                'id',
+                'unit',
+                'review',
+                'aspect',
+                'cut',
+                'words',
+                'signals',
+                'rules',
+                'derived',
+                'audio',
+                'assigned',
+            )
+        }
         row['work_version'] = r['work']['version']
         row['model_observations'] = {k: r['model_observations'][k] for k in ('observations', 'kept', 'model_identity')}
         row['model_observations']['issues'] = len(r['model_observations']['issues'])
@@ -415,9 +598,15 @@ def public_summary(records):
     for r in records:
         for pack in r['assigned']:
             per_pack[pack] = per_pack.get(pack, 0) + 1
-    return {'schema': 'e6-prepared-summary/1', 'brief': BRIEF, 'goal': GOAL, 'per_pack': dict(sorted(per_pack.items())),
-            'unassigned': [r['id'] for r in records if not r['assigned']],
-            'review_pending': [r['id'] for r in records if r['review'] != 'ok'], 'materials': rows}
+    return {
+        'schema': 'e6-prepared-summary/1',
+        'brief': BRIEF,
+        'goal': GOAL,
+        'per_pack': dict(sorted(per_pack.items())),
+        'unassigned': [r['id'] for r in records if not r['assigned']],
+        'review_pending': [r['id'] for r in records if r['review'] != 'ok'],
+        'materials': rows,
+    }
 
 
 def main(argv=None):
@@ -446,7 +635,9 @@ def main(argv=None):
         if name == 'build':
             p.add_argument('--interval', type=float, default=1.0, help='seconds between frames sampled for faces')
             p.add_argument('--allow-font-substitute', action='store_true')
-            p.add_argument('--summary-out', help='also write a summary without local paths or transcript text (for the repository)')
+            p.add_argument(
+                '--summary-out', help='also write a summary without local paths or transcript text (for the repository)'
+            )
     args = parser.parse_args(argv)
     if args.command == 'locks':
         model = model_lock(args.model_dir, args.repo, args.revision)
@@ -460,8 +651,17 @@ def main(argv=None):
     if args.command == 'transcribe':
         tools = runtime.Tools()
         for entry in picked:
-            report.append(transcribe(entry, args.cache, out, Path(args.model_lock).expanduser(),
-                                     Path(args.environment_lock).expanduser(), tools, args.threads))
+            report.append(
+                transcribe(
+                    entry,
+                    args.cache,
+                    out,
+                    Path(args.model_lock).expanduser(),
+                    Path(args.environment_lock).expanduser(),
+                    tools,
+                    args.threads,
+                )
+            )
             print(json.dumps(report[-1], ensure_ascii=False), flush=True)
     elif args.command == 'prompts':
         report = [{'id': e['id'], 'prompt': str(prompt(out / e['id']) or 'no transcript')} for e in picked]
@@ -470,7 +670,9 @@ def main(argv=None):
             if observations_current(out / entry['id']) or transcript_of(out / entry['id'])[0] is None:
                 continue  # a stale answer (another transcript) is asked again and replaced
             try:
-                report.append({'id': entry['id'], **observe(out / entry['id'], json.loads(args.host_command), args.timeout)})
+                report.append(
+                    {'id': entry['id'], **observe(out / entry['id'], json.loads(args.host_command), args.timeout)}
+                )
             except (PrepareError, cs.SignalError, subprocess.TimeoutExpired) as exc:
                 report.append({'id': entry['id'], 'error': str(exc)[:300]})
             print(json.dumps(report[-1], ensure_ascii=False), flush=True)
@@ -479,10 +681,24 @@ def main(argv=None):
         records = []
         for entry in picked:
             try:
-                records.append(prepare(entry, args.cache, out, tools, definition, interval_s=args.interval,
-                                       allow_font_substitute=args.allow_font_substitute))
-                print(json.dumps({'id': entry['id'], 'assigned': records[-1]['assigned'],
-                                  'signals': records[-1]['signals']}, ensure_ascii=False), flush=True)
+                records.append(
+                    prepare(
+                        entry,
+                        args.cache,
+                        out,
+                        tools,
+                        definition,
+                        interval_s=args.interval,
+                        allow_font_substitute=args.allow_font_substitute,
+                    )
+                )
+                print(
+                    json.dumps(
+                        {'id': entry['id'], 'assigned': records[-1]['assigned'], 'signals': records[-1]['signals']},
+                        ensure_ascii=False,
+                    ),
+                    flush=True,
+                )
             except (PrepareError, arms.ArmError, cs.SignalError) as exc:  # one material fails, the batch goes on
                 report.append({'id': entry['id'], 'error': str(exc)[:300]})
                 print(json.dumps(report[-1], ensure_ascii=False), flush=True)

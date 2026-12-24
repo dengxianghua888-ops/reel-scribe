@@ -1,4 +1,5 @@
 """The E2 and E5 host command, run as the batch runner runs it, with a stand-in for the Codex binary."""
+
 import json
 import os
 from pathlib import Path
@@ -32,11 +33,14 @@ def start(tmp_path):
         work.mkdir(parents=True)
         prompt = work.parent / f'{arm_id}.txt'
         prompt.write_text(task['prompt'], encoding='utf-8')
-        command = [part.format(workdir=work, prompt_file=prompt, arm=arm_id, card=task.get('card', ''), manifest_dir=base)
-                   for part in manifest['host']['command']]
+        command = [
+            part.format(workdir=work, prompt_file=prompt, arm=arm_id, card=task.get('card', ''), manifest_dir=base)
+            for part in manifest['host']['command']
+        ]
         env = {'PATH': os.environ['PATH'], 'EVAL_CODEX_BIN': str(fake), 'CODEX_HOME': str(home), **arm['env']}
         done = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=60)
         return work, task, done, json.loads(done.stdout) if done.returncode == 0 else None
+
     run.home = home
     return run
 
@@ -53,11 +57,21 @@ def test_e2_gives_every_tier_the_same_card_its_own_tool_map_and_its_folder(start
     tool_map = (ROOT / 'evals/tasks/e2-revision/tool-maps' / f'{arm}.md').read_text(encoding='utf-8').strip()
     assert card('raven-local-revision') in prompt and tool_map in prompt
     assert prompt.endswith(task['prompt'])
-    assert seen['argv'][:-1] == ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'workspace-write']
+    assert seen['argv'][:-1] == [
+        'exec',
+        '--json',
+        '--ephemeral',
+        '--skip-git-repo-check',
+        '--sandbox',
+        'workspace-write',
+    ]
     assert seen['cwd'] == str(work)
     folder = {k: seen['env'].get(k) for k in ('EDITING_SKILL_WORK_ROOT', 'EDITING_SKILL_WORKSPACE')}
-    assert folder == ({'EDITING_SKILL_WORK_ROOT': str(work / 'ops'), 'EDITING_SKILL_WORKSPACE': None} if arm == 'atomic'
-                      else {'EDITING_SKILL_WORK_ROOT': None, 'EDITING_SKILL_WORKSPACE': str(work)})
+    assert folder == (
+        {'EDITING_SKILL_WORK_ROOT': str(work / 'ops'), 'EDITING_SKILL_WORKSPACE': None}
+        if arm == 'atomic'
+        else {'EDITING_SKILL_WORK_ROOT': None, 'EDITING_SKILL_WORKSPACE': str(work)}
+    )
     assert (work / 'ops').is_dir() == (arm == 'atomic')
 
 

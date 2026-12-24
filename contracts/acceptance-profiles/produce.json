@@ -1,0 +1,15 @@
+{
+  "schema": "acceptance-profile/1",
+  "id": "produce",
+  "extends": "base",
+  "content_checks": [
+    "speech-cuts (A5: no cut inside a word, every word the stated rule keeps is still there; kept text by re-recognition only when a same-engine transcript pair is supplied)",
+    "highlight-coverage (A5: total duration against the requested length, every measured peak inside a kept segment)",
+    "caption-layout (A5: overlap, characters per second and line, punctuation, libass safe area and named protected regions for every caption)",
+    "picture-defects (A5: flash and black frames the edit made; flashes that are in the planned source frame are counted apart)",
+    "sound-defects (A5: clicks at cuts, sound against picture offset, loudness when the request names a target)"
+  ],
+  "gates": {
+    "A5": "blocking"
+  }
+}

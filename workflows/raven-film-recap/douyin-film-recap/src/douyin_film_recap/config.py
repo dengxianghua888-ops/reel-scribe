@@ -63,6 +63,7 @@ class ModelConfig(FlexibleModel):
 
 class AlignmentConfig(BaseModel):
     """Explicit local result import; no model loading or network access."""
+
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
     result_files: dict[str, str] = Field(default_factory=dict)
@@ -149,7 +150,6 @@ class TTSConfig(FlexibleModel):
     max_speedup: float = Field(default=1.08, gt=0)
     min_speedup: float = Field(default=0.95, gt=0)
 
-
     @model_validator(mode="after")
     def validate_speed_range(self):
         if self.min_speedup > self.max_speedup:
@@ -201,7 +201,9 @@ class RenderConfig(FlexibleModel):
             if int(denominator or 1) != 0:
                 rate = Fraction(int(numerator), int(denominator or 1))
         if rate is None or rate <= 0:
-            raise ValueError("fps must be a positive integer or an exact rational string such as 30000/1001")
+            raise ValueError(
+                "fps must be a positive integer or an exact rational string such as 30000/1001"
+            )
         # Integer rates stay integers so existing config fingerprints are unchanged.
         return int(rate) if rate.denominator == 1 else f"{rate.numerator}/{rate.denominator}"
 
@@ -247,10 +249,12 @@ class AppConfig(FlexibleModel):
         if not self.asr.alignment.enabled:
             data["asr"].pop("alignment", None)
         else:
-            data["asr"]["alignment"]["implementation_digest"] = fingerprint_json({
-                name: content_identity(Path(__file__).with_name(name))
-                for name in ("alignment.py", "asr.py", "models.py", "config.py")
-            })
+            data["asr"]["alignment"]["implementation_digest"] = fingerprint_json(
+                {
+                    name: content_identity(Path(__file__).with_name(name))
+                    for name in ("alignment.py", "asr.py", "models.py", "config.py")
+                }
+            )
             data["asr"]["alignment"]["content_identities"] = {
                 source: content_identity(path)
                 for source, path in sorted(self.asr.alignment.result_files.items())
@@ -260,8 +264,11 @@ class AppConfig(FlexibleModel):
             data["render"].pop("incremental_cache", None)
         explicit = set(self.format.model_fields_set)
         # Preserve historical defaults; non-default retrieval policy changes bind anew.
-        for key, default in {"visual_retrieval": "r0", "visual_pool_text_budget": None,
-                             "visual_exploration_fraction": 0.15}.items():
+        for key, default in {
+            "visual_retrieval": "r0",
+            "visual_pool_text_budget": None,
+            "visual_exploration_fraction": 0.15,
+        }.items():
             if data["format"].get(key) == default:
                 data["format"].pop(key, None)
                 explicit.discard(key)
