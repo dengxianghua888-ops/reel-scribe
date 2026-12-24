@@ -124,8 +124,19 @@ def _visible_frames(cue, fps, total):
     return first_at(cue['start']), first_at(cue['end'])
 
 
+def _heard(clip, frame, fps):
+    """The seconds of source sound under an output frame of ``clip``; the last one may run out before it ends."""
+    step = Fraction(clip['speed']) / fps
+    start = Fraction(str(clip['start'])) + frame * step
+    return start, min(start + step, Fraction(str(clip['end'])))
+
+
 def describe(document, norm, cues, layers):
-    """One row per output frame: clip, source picture, look, overlays, captions and own sound."""
+    """One row per output frame: clip, source picture, look, overlays, captions and own sound.
+
+    ``sound`` is the level and speed of the clip's own sound, or None when it is silent; ``heard`` is the
+    part of the source it comes from, which moves by less than a frame when a cut does.
+    """
     fps, total = Fraction(norm['fps']), norm['total_frames']
     color = document.get('color')
     texture = json.dumps(color.get('texture'), sort_keys=True) if color else None
@@ -143,11 +154,13 @@ def describe(document, norm, cues, layers):
             ]
             look = fingerprint([targeted, color['inputs'].get(source_id) if targeted or texture else None, texture])
         sha = norm['sources'][source_id]['sha256']
-        sound = None if clip.get('mute') else clip['gain_db']
-        for shown in _source_frames(norm, clip):
+        streams = norm['sources'][source_id]['media']['streams']
+        silent = clip.get('mute') or clip['gain_db'] <= -120 or all(s.get('codec_type') != 'audio' for s in streams)
+        sound = None if silent else (clip['gain_db'], clip['speed'])
+        for number, shown in enumerate(_source_frames(norm, clip)):
             rows.append(
                 {'clip': clip['id'], 'source': (*shape, sha, *shown), 'look': look, 'overlays': (), 'captions': ()}
-                | {'sound': sound}
+                | {'sound': sound, 'heard': _heard(clip, number, fps) if sound else None}
             )
     for layer in layers:
         # Layers come in z order, so the order of the entries carries z; the number itself changes nothing.
@@ -214,11 +227,19 @@ def changed_frames(base_rows, rows, matched):
     return changed
 
 
+def _same_sound(row, other):
+    """Whether two frames carry the same source sound at the same level, to within half a sample."""
+    if row['sound'] != other['sound']:
+        return False
+    near = Fraction(1, 2 * SAMPLE_RATE)
+    return not row['sound'] or all(abs(a - b) <= near for a, b in zip(row['heard'], other['heard'], strict=True))
+
+
 def changed_sound(base_rows, rows, matched, diff, base_tracks, tracks, fps):
-    """Frames with a new clip gain, and the extent of every added, edited or removed audio track."""
+    """Frames with another clip sound under the same picture, and the extent of every changed audio track."""
     changed = {}
     for frame, (row, old) in enumerate(zip(rows, matched, strict=True)):
-        if old is not None and row['sound'] != base_rows[old]['sound']:
+        if old is not None and not _same_sound(row, base_rows[old]):
             changed.setdefault(frame, set()).add('sound')
     for track_id in diff['audio_tracks']:
         if track_id in tracks:
@@ -467,8 +488,9 @@ def _first_difference(document, frames, rows, tools):
     for row, frame in zip(own, frames, strict=True):
         if row['source'] != rows[frame]['source']:
             return frame
-        for part in ('look', 'overlays', 'captions', 'sound'):
+        for part in ('look', 'overlays', 'captions'):
             require(row[part] == rows[frame][part], 'PREVIEW_RANGE_MAPPING_MISMATCH: %s at frame %d' % (part, frame))
+        require(_same_sound(row, rows[frame]), 'PREVIEW_RANGE_MAPPING_MISMATCH: sound at frame %d' % frame)
     return None
 
 

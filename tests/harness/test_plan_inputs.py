@@ -14,12 +14,13 @@ import pytest
 from harness import entry, runtime_bridge
 from harness.evals import vertical_fixtures
 from harness.intent import material_brief, material_files, task_spec
-from harness.plan import candidates
+from harness.plan import candidates, named_files
 from harness.plan import compile as plan_compile
 
 bridge = runtime_bridge.load()
 import content_checks  # noqa: E402 - runtime/ is on sys.path once the bridge has loaded
 import contract_core  # noqa: E402
+import media_ops  # noqa: E402
 import media_tools  # noqa: E402
 import plan_material  # noqa: E402
 import timeline_render  # noqa: E402
@@ -481,14 +482,181 @@ def test_sound_is_extracted_from_a_sound_file(fixture, tmp_path):
     assert done["status"] == "SUCCEEDED", done["failed_node"]
 
 
+def supplied(name, *kinds, folder="fixture"):
+    ref = {"path": f"/{folder}/{name}", "sha256": contract_core.fingerprint([folder, name])}
+    return {"name": name, "ref": ref, "probe": {"streams": [{"codec_type": k} for k in kinds]}, "receipts": []}
+
+
+def pick(op, *materials, said=""):
+    streams = plan_compile.READS.get(op, ("video",))
+    plan_compile._check_named_source({"query": said}, materials, streams)
+    return plan_compile._one_material({"query": said}, materials, streams)["name"]
+
+
+@pytest.mark.parametrize(
+    ("said", "op", "found"),
+    [
+        ("从voice.wav提取0秒到1秒音频", "audio-extract", "voice.wav"),
+        ("把VOICE.WAV的0秒到1秒提取出来", "audio-extract", "voice.wav"),
+        ("从voice提取0秒到1秒音频", "audio-extract", "voice.wav"),
+        ("从录音文件提取0秒到1秒音频", "audio-extract", "voice.wav"),
+        ("从采访 01.mp4截第1秒", "frame-extract", "采访 01.mp4"),
+        ("从film.mp4提取0秒到1秒音频，存成voice.wav", "audio-extract", "film.mp4"),
+        ("export 0s to 1s of film.mp4 as voice.wav", "audio-extract", "film.mp4"),
+        ("把film.mp4剪成voice.wav", "audio-extract", "film.mp4"),
+        ("从my-film.mp4截第1秒", "frame-extract", "my-film.mp4"),
+        ("截第1秒，要.mp4格式", "frame-extract", "PLAN_MATERIAL_AMBIGUOUS"),
+        ("从voice.wav截第1秒", "frame-extract", "PLAN_MATERIAL_UNREADABLE"),
+        ("从other.wav提取0秒到1秒音频", "audio-extract", "PLAN_MATERIAL_NOT_SUPPLIED"),
+        ("从花絮.mp4截第1秒", "frame-extract", "PLAN_MATERIAL_NOT_SUPPLIED"),
+        ("从film.mp4和my-film.mp4各截第1秒", "frame-extract", "PLAN_MATERIAL_AMBIGUOUS"),
+    ],
+)
+def test_the_material_the_words_name_is_the_one_used(said, op, found):
+    files = [supplied(n, "video", "audio") for n in ("film.mp4", "my-film.mp4", "采访 01.mp4")]
+    files.append(supplied("voice.wav", "audio"))
+    if not found.startswith("PLAN_"):
+        assert pick(op, *files, said=said) == found
+        return
+    with pytest.raises(plan_compile.CompileError) as info:
+        pick(op, *files, said=said)
+    assert info.value.code == found and "film.mp4" in info.value.question
+
+
+@pytest.mark.parametrize(
+    ("said", "found", "missing"),
+    [
+        ("把叫voice.wav的那个文件提取0秒到1秒音频", ["voice.wav"], []),
+        ("extract 0s to 1s of audio from the file named voice.wav", ["voice.wav"], []),
+        ("把voice.wav提取出来，叫out.wav", ["voice.wav"], []),
+        ("extract b.mp4 and save it as a file called voice.wav", ["b.mp4"], []),
+        ("转成16k的voice.wav", [], []),
+        ("extract a frame at 1s", [], []),
+        ("make the final cut 10s long", [], []),
+        ("extract 1s from final", ["final.mp4"], []),
+        ("从a截第1秒", ["a.mp4"], []),
+        ("用“b”截第1秒", ["b.mp4"], []),
+        ("用/tmp/x/b.mp4截第1秒", ["b.mp4"], []),
+        ("用b.mp4.mov截第1秒", [], ["b.mp4.mov"]),
+        ("从“我的录音 1.wav”提取", [], ["我的录音 1.wav"]),
+        ("从b.mov截第1秒", [], ["b.mov"]),  # not b.mp4
+    ],
+)
+def test_file_names_are_read_from_the_words(said, found, missing):
+    assert named_files.read(said, ["voice.wav", "a.mp4", "b.mp4", "final.mp4"]) == (found, missing)
+
+
+def test_files_of_one_name_are_told_apart_by_their_bytes():
+    one, two = supplied("voice.wav", "audio", folder="a"), supplied("voice.wav", "audio", folder="b")
+    assert pick("audio-extract", one, dict(one), said="从voice.wav提取") == "voice.wav"
+    with pytest.raises(plan_compile.CompileError) as info:
+        pick("audio-extract", one, two, said="从voice.wav提取")
+    assert info.value.code == "PLAN_MATERIAL_AMBIGUOUS" and "改名" in info.value.question
+
+
+def test_the_plan_says_which_file_it_took_when_the_words_leave_it_open():
+    film, voice = supplied("film.mp4", "video", "audio"), supplied("voice.wav", "audio")
+    for m in (film, voice):
+        m["probe"]["duration"] = 4.0
+    brief = material_brief.build([{"name": m["name"], "probe": m["probe"]} for m in (film, voice)])
+
+    def notes(said):
+        spec = task_spec.compile_spec(said, brief=brief)
+        plan = plan_compile.compile_plan(spec, trace_id="t", materials=[film, voice])
+        assert bridge.plan_check.check(plan) == []
+        return [a for a in plan["assumptions"] if a["field"] == "source"]
+
+    (note,) = notes("提取0秒到1秒音频，16k，单声道")
+    assert note["value"] == "film.mp4" and "voice.wav" in note["why"]
+    assert notes("从film.mp4提取0秒到1秒音频，16k，单声道") == []
+    both = {"query": "从voice.wav和other.wav提取0秒到1秒音频"}
+    (note,) = notes("从voice提取0秒到1秒音频，16k，单声道")
+    assert note["value"] == "voice.wav" and "按“voice”认作" in note["why"]
+    (note,) = plan_compile._source_notes(both, [film, voice], ("audio",), voice)
+    assert note["value"] == "voice.wav" and "没有收到 other.wav" in note["why"]
+
+
+def test_a_video_made_from_several_files_reads_only_the_video_the_words_name():
+    films = [supplied(n, "video", "audio") for n in ("film.mp4", "other.mp4")]
+    files = [*films, supplied("music.mp3", "audio")]
+
+    def video(said, given=files):
+        return plan_compile._one_material({"query": said}, given)["name"]
+
+    assert video("给other.mp4加字幕，音乐用music.mp3") == "other.mp4"
+    assert video("加字幕，音乐用music.mp3", files[1:]) == "other.mp4"
+    assert video("加字幕，音乐用missing.mp3", files[1:]) == "other.mp4"
+    for said, code in (("加字幕", "PLAN_MATERIAL_AMBIGUOUS"), ("给c.mp4加字幕", "PLAN_MATERIAL_NOT_SUPPLIED")):
+        with pytest.raises(plan_compile.CompileError) as info:
+            video(said)
+        assert info.value.code == code
+
+
+def test_a_named_lut_is_the_one_that_is_put_on():
+    files = [{"name": n, "ref": {"path": "/" + n, "sha256": n[0] * 64}} for n in ("cold.cube", "warm.cube")]
+
+    def lut(said):
+        return plan_compile._one_file({"query": said}, files, lambda n: n.endswith(".cube"), "NONE", "?")["name"]
+
+    assert lut("给视频套上warm.cube") == lut("套warm这个LUT") == "warm.cube"
+    with pytest.raises(plan_compile.CompileError) as info:
+        lut("给视频套个LUT")
+    assert info.value.code == "PLAN_MATERIAL_AMBIGUOUS" and "cold.cube、warm.cube" in info.value.question
+    with pytest.raises(plan_compile.CompileError) as info:
+        lut("给clip.mp4套上film.cube")
+    assert info.value.code == "PLAN_MATERIAL_NOT_SUPPLIED" and "film.cube，" in info.value.question
+    font = [{"name": "Song.ttf", "ref": {"path": "/Song.ttf", "sha256": "e" * 64}}]
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile._one_file(
+            {"query": "加字幕，字体用Hei.otf"}, font, lambda n: n.endswith((".ttf", ".otf")), "NONE", "?"
+        )
+    assert info.value.code == "PLAN_MATERIAL_NOT_SUPPLIED" and "Hei.otf" in info.value.question
+
+
+@pytest.mark.parametrize("rate", ["8k", "96k", "22050Hz"])
+def test_a_sample_rate_the_operation_refuses_is_asked_about(rate):
+    film = supplied("film.mp4", "video", "audio")
+    film["probe"]["duration"] = 4.0
+    brief = material_brief.build([{"name": "film.mp4", "probe": film["probe"]}])
+    said = "提取0秒到1秒的音频，{}，立体声"
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(
+            task_spec.compile_spec(said.format(rate), brief=brief), trace_id="t", materials=[film]
+        )
+    assert info.value.code == "PLAN_VALUE_OUT_OF_RANGE" and "44100" in info.value.question
+    for allowed in media_ops.EXTRACT_SAMPLE_RATES:
+        spec = task_spec.compile_spec(said.format(f"{allowed}Hz"), brief=brief)
+        plan = plan_compile.compile_plan(spec, trace_id="t", materials=[film])
+        assert next(n for n in plan["nodes"] if n["id"] == "extract")["params"]["sample_rate"] == allowed
+
+
+@needs_media
+def test_a_source_replaced_before_a_late_snapshot_does_not_become_the_baseline(fixture, tmp_path):
+    name = next(n for n in sorted(fixture["media"]) if n.endswith(".mkv"))
+    path = tmp_path / "take.mkv"
+    shutil.copyfile(fixture["media"][name]["path"], path)
+    brief, materials = material_files.from_files([path], tmp_path / "brief")
+    spec = task_spec.compile_spec("在1秒处截一帧", brief=brief)
+    plan = plan_compile.compile_plan(spec, trace_id="t", materials=materials)
+    order = sorted(plan["nodes"], key=lambda n: n["id"] == "snapshot")  # the snapshot, but not its gate, comes last
+    gate = next(n for n in order if n["id"] == "gate_constraints")
+    order = [n for n in order if n is not gate] + [gate]
+
+    class Swapped(type(runtime_bridge.tools())):
+        def ff(self, *args, **kwargs):
+            done = super().ff(*args, **kwargs)
+            path.write_bytes(path.read_bytes() + b"x")  # somebody saves over the file while it is worked on
+            return done
+
+    real = runtime_bridge.tools()
+    done = bridge.executor.execute(
+        {**plan, "nodes": order}, tmp_path / "run", Swapped(real.ffmpeg, real.ffprobe), judge=None
+    )
+    assert done["status"] == "FAILED" and done["failed_node"] == "snapshot"
+    assert "SOURCE_HASH_MISMATCH" in next(n for n in done["nodes"] if n["id"] == "snapshot")["error"]
+
+
 def test_each_operation_gets_a_material_it_can_read():
-    def supplied(name, *kinds):
-        ref = {"path": f"/fixture/{name}", "sha256": "2" * 64}
-        return {"name": name, "ref": ref, "probe": {"streams": [{"codec_type": k} for k in kinds]}, "receipts": []}
-
-    def pick(op, *materials):
-        return plan_compile._one_material(materials, plan_compile.READS.get(op, ("video",)))["name"]
-
     voice, silent = supplied("voice.wav", "audio"), supplied("silent.mp4", "video")
     film, other = supplied("film.mp4", "video", "audio"), supplied("other.wav", "audio")
     assert pick("audio-extract", voice) == pick("audio-extract", silent, voice) == "voice.wav"
@@ -564,6 +732,33 @@ def test_two_replacement_files_never_share_a_source_id(fixture, tmp_path):
     assert again["plan"]["sources"] == document["plan"]["sources"]
 
 
+@pytest.mark.parametrize(
+    ("said", "given", "found"),
+    [
+        ("第一段换成b.mov", ["b.mp4", "b.mov"], "b.mov"),
+        ("第一段换成my-b.mp4", ["b.mp4", "my-b.mp4"], "my-b.mp4"),
+        ("第一段换成B素材", ["b.mp4", "c.mp4"], "b.mp4"),
+        ("把a.mp4那一段换成b.mp4", ["b.mp4"], "b.mp4"),  # a.mp4 is in the Work: it is what goes
+        ("把第一段换成采访一.mp4", ["采访一.mp4", "x.mp4"], "采访一.mp4"),
+        ("第一段换成c.mp4", ["b.mp4"], ["c.mp4"]),
+        ("第一段换成my-b.mp4，其他别动", ["b.mp4"], ["my-b.mp4"]),
+        ("把第一段换成采访.mp4", ["b.mp4"], ["采访.mp4"]),
+        ("第一段换成c.mp4", [], ["c.mp4"]),
+    ],
+)
+def test_a_replacement_is_the_file_the_words_name_and_no_other(said, given, found):
+    missing = candidates.replacement_not_among(said, given)
+    if isinstance(found, list):
+        assert missing == found
+        assert candidates.read_change(said, {"clip_ids": ["a"]}, given)["kind"] is None
+    else:
+        assert missing == [] and candidates.read_change(said, {"clip_ids": ["a"]}, given)["source"] == found
+
+
+def test_a_caption_may_say_the_name_of_a_file():
+    assert candidates.replacement_not_among("第一段的字幕换成“下载c.mp4”", ["b.mp4"]) == []
+
+
 def test_two_different_files_with_one_name_are_asked_about():
     def video(folder, digest):
         streams = [{"codec_type": "video", "width": 64, "height": 36, "avg_frame_rate": "25/1"}]
@@ -580,6 +775,10 @@ def test_two_different_files_with_one_name_are_asked_about():
         plan_compile.compile_plan(spec, trace_id="t", work=work, materials=[video("one", "1"), video("two", "2")])
     assert asked.value.code == "PLAN_MATERIAL_AMBIGUOUS" and "take.mkv" in asked.value.question
     plan_compile.compile_plan(spec, trace_id="t", work=work, materials=[video("one", "1"), video("two", "1")])
+    spec = task_spec.compile_spec("第二段换成extra.mkv，其他别动", work={"exists": True}, brief=None)
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec, trace_id="t", work=work, materials=[video("one", "1")])
+    assert asked.value.code == "PLAN_MATERIAL_NOT_SUPPLIED" and "extra.mkv" in asked.value.question
 
 
 # ---------------------------------------------------------------- route_request

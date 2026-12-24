@@ -153,7 +153,11 @@
 
 单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）、只要人声或声音变速而画面不变（`PLAN_SOUND_SPEED_NOT_SEPARATE`）、只要画面变速而自带的声音不变（`PLAN_PICTURE_SPEED_NOT_SEPARATE`，片段已静音时不问）。原话只说“画面”、没说“只”的，整段变速，并在 `assumptions` 里写明声音也一起变（`sound_speed`）。局部修订也按这条规则：只要画面换素材或挪位置而留下原声的先问（`PLAN_PICTURE_SOURCE_NOT_SEPARATE`），只说“画面换成…”的记 `sound_source`。速度超出 0.5–2 倍、增益超出 -120–24 dB 时也先问（`PLAN_VALUE_OUT_OF_RANGE`）；“再快一点”最多走到 2 倍速，已经到头就直接问要改成多少。
 
-套 LUT（`fast-path/color-lut-apply`）的 `input_color` 照素材自己的标记填写：`iec61966-2-1` 是 `srgb-sdr`，`pc` 是全范围。素材没标的几项按 BT.709 有限范围补上，写进 `assumptions` 并注明缺了哪几项；标的是别的色域、矩阵或传递特性（BT.2020、PQ、HLG、BT.601），编译器报 `PLAN_COLOR_UNSUPPORTED` 并提问，不编出执行时必被拒绝的计划。画面本身套不了 LUT 时（像素格式、奇数尺寸、旋转标记、帧率不固定或超过 120），报 `PLAN_LUT_SOURCE_UNSUPPORTED`；判断用的是 `runtime/color_ops.py` 执行时的同一组函数。抽帧和提取音频的时间超出素材长度，报 `PLAN_TIME_OUT_OF_RANGE`。要解码才知道的（声音实际从哪里开始、到哪里结束，画面时钟是否从 0 开始）仍由执行步骤检查。
+套 LUT（`fast-path/color-lut-apply`）的 `input_color` 照素材自己的标记填写：`iec61966-2-1` 是 `srgb-sdr`，`pc` 是全范围。素材没标的几项按 BT.709 有限范围补上，写进 `assumptions` 并注明缺了哪几项；标的是别的色域、矩阵或传递特性（BT.2020、PQ、HLG、BT.601），编译器报 `PLAN_COLOR_UNSUPPORTED` 并提问，不编出执行时必被拒绝的计划。画面本身套不了 LUT 时（像素格式、奇数尺寸、旋转标记、帧率不固定或超过 120），报 `PLAN_LUT_SOURCE_UNSUPPORTED`；判断用的是 `runtime/color_ops.py` 执行时的同一组函数。抽帧和提取音频的时间超出素材长度，报 `PLAN_TIME_OUT_OF_RANGE`；提取音频的采样率不在执行时接受的几种里（`runtime/media_ops.py` 的 `EXTRACT_SAMPLE_RATES`），报 `PLAN_VALUE_OUT_OF_RANGE` 并列出可选的值。要解码才知道的（声音实际从哪里开始、到哪里结束，画面时钟是否从 0 开始）仍由执行步骤检查。
+
+用哪个素材先看原话点的文件名（`harness/plan/named_files.py`）：先认完整的文件名，再认不带后缀的名字；“存成 voice.wav”说的是结果，不算素材。没点名时用能处理的那一个，视频排在一起给的录音前面，两个以上视频就问（`PLAN_MATERIAL_AMBIGUOUS`）。单步操作里点名的文件没有给（`PLAN_MATERIAL_NOT_SUPPLIED`）或没有需要的画面、声音（`PLAN_MATERIAL_UNREADABLE`）时先问，不换成别的文件，LUT、字体和逐字稿也一样；没点名而另有可用的素材时，用的是哪一个写进 `assumptions`（`source`）。局部修订“换成 c.mp4”而没有收到 c.mp4 时同样先问。
+
+`source-snapshot` 按计划里写定的哈希核对每个来源文件，对不上（`SOURCE_HASH_MISMATCH`）或找不到就停下，不把当时磁盘上的内容记作基线。所以它与读取素材的步骤谁先谁后都一样，不需要排在前面；A3 在最后再核对一次。
 
 任务单的 `delivery_mode` 不是 `PRODUCE` 或 `REVISION` 时，只有抽帧、提取音频、查看参数有计划可编；会改作品或渲染的请求报 `PLAN_NOTHING_TO_RENDER`（只要方案、分析，或原话说先不要渲染），要可编辑工程的报 `PLAN_TEMPLATE_UNAVAILABLE`。两者都不带问题，由调用者改为交出文字方案。用户说“出片”以后，同一个请求再按成片编译。
 

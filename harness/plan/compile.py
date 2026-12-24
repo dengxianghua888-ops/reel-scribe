@@ -22,7 +22,7 @@ from pathlib import Path
 from harness import runtime_bridge
 from harness.intent import cards, material_brief, rules, task_spec
 from harness.intent import normalize as nz
-from harness.plan import candidates
+from harness.plan import candidates, named_files
 
 LOCAL_REVISION = "raven-local-revision"
 
@@ -120,16 +120,86 @@ def _media(materials, streams=("video",)):
 READS = {"audio-extract": ("audio",), "media-inspect": ("video", "audio")}
 
 
-def _one_material(materials, streams=("video",)):
-    """The one material with a stream the operation reads; a video comes before a sound file supplied with it."""
-    readable = _media(materials, streams)
-    found = _media(readable) or readable
-    if not found:
-        wanted = "视频" if streams == ("video",) else "有声音的视频或音频" if streams == ("audio",) else "视频或音频"
+_SOUND_FILE = re.compile(
+    r"(?:录音|音频)(?:文件|素材|里|中)|从[这那]?[个段条]?(?:录音|音频)|(?i:\b(?:audio|sound)\s+file|\brecording)"
+)
+_FILM = re.compile(r"视频|影片|片子|(?i:\b(?:video|film|movie)\b)")
+_PLAYED = ("video", "audio")
+_STREAMS = {("video",): ("视频", "画面"), ("audio",): ("有声音的视频或音频", "声音")}
+
+
+def _named(spec, materials):
+    """``(the materials the words name, the video and sound files they name that nobody supplied)``."""
+    names, missing = named_files.read(spec["query"], [m["name"] for m in materials])
+    return [m for m in materials if m["name"] in names], [n for n in missing if material_brief.kind_of(n) in _PLAYED]
+
+
+def _one_material(spec, materials, streams=("video",)):
+    """The one material to work on: what the words name, or the only one with a stream the operation reads.
+
+    A video comes before a sound file supplied with it when the words name neither.
+    """
+    readable, (named, missing) = _media(materials, streams), _named(spec, materials)
+    if not readable:
+        wanted = _STREAMS.get(streams, ("视频或音频",))[0]
         raise CompileError("PLAN_MATERIAL_REQUIRED", f"请提供要处理的{wanted}素材。")
+    found = [m for m in readable if m in named]
+    missing = [name for name in missing if material_brief.kind_of(name) in streams]
+    if missing and not found:
+        _not_supplied(missing, readable)
+    if not found and "audio" in streams and _SOUND_FILE.search(spec["query"]) and not _FILM.search(spec["query"]):
+        found = [m for m in readable if not _media([m])]
+    return _the_only(found or _media(readable) or readable, "处理哪一个素材")
+
+
+def _not_supplied(missing, materials):
+    choices = "、".join(dict.fromkeys(m["name"] for m in materials))
+    raise CompileError(
+        "PLAN_MATERIAL_NOT_SUPPLIED",
+        f"没有收到 {'、'.join(missing)}"
+        + (f"，只有 {choices}。" if choices else "。")
+        + "请把这个文件给我，或者说明用哪一个，再把整句说一遍。",
+    )
+
+
+def _check_named_source(spec, materials, streams):
+    """A step on one file takes no other than the one it was told to: ask when that one is missing or cannot serve."""
+    readable, (named, missing) = _media(materials, streams), _named(spec, materials)
+    named = [m for m in named if m.get("probe") and not m.get("attachment")]
+    if any(m in named for m in readable) or not readable:
+        return
+    if named:
+        names, choices = ("、".join(dict.fromkeys(m["name"] for m in rows)) for rows in (named, readable))
+        part = _STREAMS.get(streams, ("", "画面和声音"))[1]
+        raise CompileError("PLAN_MATERIAL_UNREADABLE", f"{names} 里没有{part}。改用 {choices} 的话，请把整句再说一遍。")
+    if missing:
+        _not_supplied(missing, readable)
+
+
+def _the_only(found, what):
+    """The one file of ``found``; the same file given twice is one."""
+    found = list({(m["name"], m["ref"]["sha256"]): m for m in found}.values())
+    names = list(dict.fromkeys(m["name"] for m in found))
+    if len(names) > 1:
+        question = f"要{what}？{'、'.join(names)}。请带上文件名，把整句再说一遍。"
+        raise CompileError("PLAN_MATERIAL_AMBIGUOUS", question)
     if len(found) > 1:
-        raise CompileError("PLAN_MATERIAL_AMBIGUOUS", "要处理哪一个素材？" + "、".join(m["name"] for m in found))
+        raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有 {len(found)} 个不同的素材都叫“{names[0]}”，请改名后再给我。")
     return found[0]
+
+
+def _source_notes(spec, materials, streams, chosen):
+    """What to say about the file used: others that could have been meant, and one named but not supplied."""
+    others = list(dict.fromkeys(m["name"] for m in _media(materials, streams) if m["name"] != chosen["name"]))
+    named, missing = _named(spec, materials)
+    why = []
+    if others and chosen not in named:
+        why.append(f"原话没有点名素材，用的是这一个；另外还有 {'、'.join(others)}")
+    elif others and not named_files.whole_names(spec["query"], [chosen["name"]])[0]:
+        why.append(f"原话没有写全文件名，按“{Path(chosen['name']).stem}”认作这一个；另外还有 {'、'.join(others)}")
+    if missing:
+        why.append(f"没有收到 {'、'.join(missing)}，这次没有处理")
+    return [{"field": "source", "value": chosen["name"], "why": "；".join(why)}] if why else []
 
 
 def _work_sources(document):
@@ -413,13 +483,18 @@ def _check_reach(spec, document, frozen, writes):
 
 def _fast_media(b, spec, intent, materials, thresholds):
     op, params = intent["target"], intent["params"]
-    assumptions = []
     if op == "color-lut-apply":
-        lut = [m for m in materials if material_brief.kind_of(m["name"]) == "lut"]
-        if len(lut) != 1:
-            raise CompileError("PLAN_LUT_FILE_REQUIRED", "请提供一个 .cube LUT 文件。")
-        lut = lut[0]
-    material = _one_material(materials, READS.get(op, ("video",)))
+        lut = _one_file(
+            spec,
+            materials,
+            lambda n: material_brief.kind_of(n) == "lut",
+            "PLAN_LUT_FILE_REQUIRED",
+            "请提供一个 .cube LUT 文件。",
+        )
+    streams = READS.get(op, ("video",))
+    _check_named_source(spec, materials, streams)
+    material = _one_material(spec, materials, streams)
+    assumptions = _source_notes(spec, materials, streams, material)
     source = material["ref"]
     sources = [source] + ([lut["ref"]] if op == "color-lut-apply" else [])
     b.add(
@@ -495,6 +570,13 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "audio-extract":
         request = {k: params[k] for k in ("start", "end", "sample_rate", "channels")}
+        rates = b.bridge.media_ops.EXTRACT_SAMPLE_RATES
+        if request["sample_rate"] not in rates:
+            raise CompileError(
+                "PLAN_VALUE_OUT_OF_RANGE",
+                f"提取的音频只能是 {'、'.join(map(str, rates))} Hz，这次要的是 {request['sample_rate']} Hz。"
+                "要用哪一个？请把整句再说一遍。",
+            )
         # Whether the sound itself reaches that far shows only when it is decoded: the step checks it.
         late = [t for t in (params["end"],) if t > material["probe"]["duration"] + 1e-6]
         _inside(material, late, "到不了第 {times} 秒。要提取哪一段声音？")
@@ -1261,6 +1343,9 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
     for m in _media(materials):
         if media.setdefault(m["name"], m["ref"])["sha256"] != m["ref"]["sha256"]:
             raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有两个不同的素材都叫“{m['name']}”，请改名后再给我。")
+    missing = candidates.replacement_not_among(spec["query"], [m["name"] for m in materials])
+    if missing:
+        _not_supplied(missing, _media(materials))
     kept = _kept_in_clips(spec, document)
     if kept and candidates.replaces_picture(spec["query"]):
         question = (
@@ -1349,7 +1434,6 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
 
 SPEECH_EDIT = "raven-speech-edit"
 HIGHLIGHTS = "raven-event-highlights"
-FONT_SUFFIXES = (".ttf", ".otf", ".ttc", ".otc")
 CAPTION_WORDS = re.compile(r"字幕|caption|subtitle", re.I)
 CLEANUP_WORDS = re.compile(r"精剪|口误|语气词|停顿|说了几遍|重复")
 TOP_TITLE = re.compile(r"(顶部|上方|顶上|上面|顶端).{0,4}标题|标题.{0,4}(顶部|上方|顶上|上面)")
@@ -1377,11 +1461,15 @@ def _source_id(material):
     return re.sub(r"[^A-Za-z0-9]+", "-", Path(material["name"]).stem).strip("-").lower() or "source"
 
 
-def _one_file(materials, test, code, question):
+def _one_file(spec, materials, test, code, question):
     found = [m for m in materials if test(m["name"].lower())]
-    if len(found) != 1:
+    if not found:
         raise CompileError(code, question)
-    return found[0]
+    names, missing = named_files.read(spec["query"], [m["name"] for m in found])
+    missing = [name for name in missing if test(name.lower())]
+    if missing and not names:
+        _not_supplied(missing, found)
+    return _the_only([m for m in found if m["name"] in names] or found, "用哪一个文件")
 
 
 def _transcript_nodes(b, transcript, video):
@@ -1497,9 +1585,13 @@ def _within_speech_rule(spec, intent):
 def _speech_cleanup(b, spec, intent, materials, store, thresholds):
     # A5 holds the result to the rule below: every sentence that is no filler and no earlier take stays.
     _within_speech_rule(spec, intent)
-    video = _one_material(materials)
+    video = _one_material(spec, materials)
     transcript = _one_file(
-        materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
+        spec,
+        materials,
+        lambda n: n.endswith(".json"),
+        "PLAN_TRANSCRIPT_REQUIRED",
+        "请提供逐字稿（带每个词时间的 JSON）。",
     )
     output = _output_of(video)
     b.add(
@@ -1629,7 +1721,7 @@ def _scan_rows(material, fps):
 
 
 def _highlights(b, spec, intent, materials, store, thresholds):
-    video = _one_material(materials)
+    video = _one_material(spec, materials)
     # a scenario settled after compiling (an answer, a model) comes without the parameters of the words
     target = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
     if not target:
@@ -1744,12 +1836,20 @@ def _highlights(b, spec, intent, materials, store, thresholds):
 
 
 def _captions(b, spec, intent, materials, store, thresholds):
-    video = _one_material(materials)
+    video = _one_material(spec, materials)
     transcript = _one_file(
-        materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
+        spec,
+        materials,
+        lambda n: n.endswith(".json"),
+        "PLAN_TRANSCRIPT_REQUIRED",
+        "请提供逐字稿（带每个词时间的 JSON）。",
     )
     font = _one_file(
-        materials, lambda n: n.endswith(FONT_SUFFIXES), "PLAN_FONT_REQUIRED", "字幕用哪个字体？请附上字体文件。"
+        spec,
+        materials,
+        lambda n: n.endswith(named_files.FONT_SUFFIXES),
+        "PLAN_FONT_REQUIRED",
+        "字幕用哪个字体？请附上字体文件。",
     )
     output = _output_of(video)
     w, h = output["width"], output["height"]

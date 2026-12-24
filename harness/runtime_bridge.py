@@ -21,6 +21,7 @@ def load():
     import content_checks
     import editing_runtime
     import judgments
+    import media_ops
     import memo_cache
     import plan_check
     import plan_executor
@@ -36,6 +37,7 @@ def load():
         acceptance=acceptance,
         content_checks=content_checks,
         color_ops=color_ops,
+        media_ops=media_ops,
     )
 
 

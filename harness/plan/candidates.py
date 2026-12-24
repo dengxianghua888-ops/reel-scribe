@@ -18,6 +18,7 @@ from pathlib import Path
 
 from harness.intent import normalize as nz
 from harness.intent import rules
+from harness.plan import named_files
 
 LOCAL_REVISION = "raven-local-revision"
 LENGTH_TOLERANCE = Fraction(1, 10**6)  # seconds, as in runtime/judgments.py
@@ -418,16 +419,25 @@ def _direction(text):
 
 def _named_material(text, materials):
     """The material the words name (and the words without its name), or the only one there is."""
-    named = []
-    for name in materials:
-        stem = re.escape(Path(name).stem)
-        pattern = re.compile(r"(?i)(?<![A-Za-z0-9])" + stem + r"(?:\.\w+)?(?![A-Za-z0-9])")
-        if pattern.search(text):
-            named.append(name)
-            text = pattern.sub(" ", text)
+    named, text = named_files.whole_names(text, list(materials))
+    if not named:
+        for name in materials:
+            stem = re.escape(Path(name).stem)
+            pattern = re.compile(r"(?i)(?<![A-Za-z0-9_\-.])" + stem + r"(?![A-Za-z0-9])")
+            if pattern.search(text):
+                named.append(name)
+                text = pattern.sub(" ", text)
     if len(named) == 1:
         return named[0], text
     return (materials[0] if not named and len(materials) == 1 else None), text
+
+
+def replacement_not_among(words, names):
+    """Files the words want put in ("换成c.mp4") that are not among the supplied ``names``."""
+    found = CHANGE_VERB.search(words)
+    if not found or not replaces_picture(words):
+        return []
+    return named_files.read(words[found.start() :], names)[1]
 
 
 def _new_text(words):
