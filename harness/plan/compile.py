@@ -239,13 +239,8 @@ def _all_except(spec):
 
 
 def _clip_spans(document):
-    """``{clip id: (start, end)}`` in seconds of the finished picture."""
-    spans, at = {}, Fraction(0)
-    for c in document["plan"]["clips"]:
-        length = (Fraction(str(c["end"])) - Fraction(str(c["start"]))) / Fraction(str(c.get("speed", "1")))
-        spans[c["id"]] = (at, at + length)
-        at += length
-    return spans
+    """``{clip id: (start, end)}`` in seconds of the finished picture, each clip on whole frames as it is cut."""
+    return runtime_bridge.load().judgments.played(document)[0]
 
 
 def _halves(spans):
@@ -999,12 +994,10 @@ def _segment_clip(document, segment):
 
 def _sounds_over(document, clip):
     """``{track id: whether it sounds within this clip only}`` for the audio tracks heard during the clip."""
-    spans = _clip_spans(document)
+    spans, _, heard = runtime_bridge.load().judgments.played(document)
     a, b = spans[clip["id"]]
     slack, found = 1 / Fraction(str(document["plan"]["fps"])), {}
-    for track_id, t in document["audio_tracks"].items():
-        start = Fraction(str(t["offset"])) + (spans[t["anchor_clip_id"]][0] if t["anchor_clip_id"] is not None else 0)
-        end = start + Fraction(str(t["end"])) - Fraction(str(t["start"]))
+    for track_id, (start, end) in heard.items():
         if start < b and end > a:
             found[track_id] = a - slack <= start and end <= b + slack
     return found
@@ -1319,7 +1312,8 @@ def _within_a_revision(spec, materials, heard=True):
     """
     words = spec["normalized"]
     for m in materials:  # "换成淡入淡出.mp4" names a file
-        words = re.sub(re.escape(nz.normalize(Path(m["name"]).stem)), " ", words, flags=re.I)
+        stem = nz.normalize(Path(m["name"]).stem)
+        words = re.sub(f"{re.escape(stem)}|{re.escape(nz.without_digits(stem))}", " ", words, flags=re.I)
     if candidates.CAPTION.search(words):
         words = _TEXT_UNQUOTED.sub("", words)  # what a caption is to say asks for nothing; quoted, it is blank here
     _sound_alone_retimed(words, spec["frozen"], "这一段")
@@ -1447,6 +1441,13 @@ HIGHLIGHT_SCAN = {
 SCAN_ROWS = (200_000, 500_000)  # the row limit of an ordinary scan, and the most that one scan is planned for
 CAPTION_POLICY = {"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_seconds": 0.25, "gap_seconds": 0.04}
 TITLE_BAND = 0.22
+FONT_SIZES = (8, 300)  # what a work accepts
+
+
+def _caption_size(width, height):
+    """A tenth of the height, or less where the longest line would not fit across: an upright picture is narrow."""
+    line = width * 9 / 10 / CAPTION_POLICY["max_chars"]
+    return min(max(round(min(height / 10, line)), FONT_SIZES[0]), FONT_SIZES[1])
 
 
 def _picture_of(material):
@@ -1906,7 +1907,7 @@ def _captions(b, spec, intent, materials, store, thresholds):
             **CAPTION_POLICY,
             "output": output,
             "font": font["ref"],
-            "font_size": round(h / 10),
+            "font_size": _caption_size(w, h),
             "color_rgb": "FFFFFF",
             "source_id": _source_id(video),
             "placements": placements,

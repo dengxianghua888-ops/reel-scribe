@@ -602,6 +602,30 @@ def test_file_names_are_read_from_the_words(said, found, missing):
     assert named_files.read(said, ["voice.wav", "a.mp4", "b.mp4", "final.mp4"]) == (found, missing)
 
 
+@pytest.mark.parametrize(
+    ("name", "said", "times"),
+    [
+        ("clip5s.mp4", "在clip5s.mp4的1秒处截图", [1]),
+        ("clip5s.mp4", "在clip5s的1秒和2秒各截一张", [1, 2]),
+        ("5s.mp4", "在5s.mp4的1秒处截图", [1]),
+        ("比赛5秒.mp4", "在比赛5秒.mp4的1秒处截图", [1]),
+        ("第二场 1分5秒.mp4", "在第二场 1分5秒.mp4的1秒处截图", [1]),
+        ("take-1m30s.mp4", "在take-1m30s.mp4的1秒处截图", [1]),
+        ("5.mp4", "在5.mp4的5.5秒处截图", [5.5]),
+        ("5秒.mp4", "在5秒处截图", [5]),  # said without its suffix, that is a time
+    ],
+)
+def test_a_time_in_the_name_of_a_file_is_no_time_to_extract(name, said, times):
+    film = supplied(name, "video")
+    film["probe"].update(duration=6.0)
+    film["probe"]["streams"][0].update(width=640, height=360, avg_frame_rate="25/1")
+    brief = material_brief.build([{"name": name, "probe": film["probe"]}])
+    spec = task_spec.compile_spec(said, brief=brief)
+    assert spec["query"] == said and spec["ask"] is None
+    plan = plan_compile.compile_plan(spec, trace_id="t", materials=[film])
+    assert [n["params"]["times"] for n in plan["nodes"] if "times" in n["params"]] == [times]
+
+
 def test_files_of_one_name_are_told_apart_by_their_bytes():
     one, two = supplied("voice.wav", "audio", folder="a"), supplied("voice.wav", "audio", folder="b")
     assert pick("audio-extract", one, dict(one), said="从voice.wav提取") == "voice.wav"

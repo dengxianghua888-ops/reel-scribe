@@ -21,15 +21,20 @@ _NUMBERING = re.compile(  # "1、在0:05截图"; but "10、15秒截图" may be t
 )
 _RATE = re.compile(r"(?i)\d+(?:\.\d+)?\s*k(?:hz)?(?![a-z])|\d{4,6}\s*hz")
 _COUNT = re.compile(r"(?P<each>[各每])?[^\d,;\0]{0,3}?(?<!第)(?<!\d)(?P<n>\d+)\s*(?:张|帧|幅|格|处|个)")
-_AND = r"(?:和|与|跟|及|以及|还有|加上|外加|、|\+|&|(?i:\b(?:and|plus)\b))"
+_AND = r"(?:和(?![平谐声弦服])|与(?!众)|跟(?![拍随焦踪])|(?<![涉普])及(?![时其格])|以及|还有|加上|外加|、|\+|&|(?i:\b(?:and|plus)\b))"
 _JOIN = re.compile(rf"\s*{_AND}(?:\s*{_AND})*\s*")
-_ENDS_WITH_TIME = re.compile(
-    _TIME + r"\s*(?:左右)?(?:处|时|的?时候|的?(?:画面|位置|地方)|[这那](?:里|儿|时|个?画面|[1一]?[帧刻])|的?[1一]?帧)?$"
+# What an item may say besides a time without asking for another one: the words of the job itself.
+_OF_THE_JOB = re.compile(
+    r"帮我|帮忙|给我|发给|麻烦|谢谢|1下|顺便|分别|1起|1共|同时|然后|出来|下来|保存|另存|导出|输出|提取|截取|抽取|抓取"
+    r"|截图|图片|照片|静帧|画面|截屏|[请都各也就再先把将给在从到对第的地了吧呢啊为成作来出好我截抓抽取提导存保做拿剪图帧张幅屏]"
+    r"|(?i:\b(?:then|please|and|at|in|on|of|from|to|the|a|an|one|each|both|me|it|them|as|save|export|take|grab|capture|extract"
+    r"|give|send|frames?|screenshots?|pictures?|stills?|images?|png|jpe?g)\b)"
+    r"|[\W\d_]"
 )
-_STARTS_WITH_TIME = re.compile(r"(?:[在从到第的\s]|(?i:at|from|to|the)\s)*\s*" + _TIME)
-_GOES_ON = re.compile(  # "5秒处截图和…": the list of times is over
-    r"(?:都|各|也|就|再|请|把|帮我|给我|分别|顺便|一起|然后)*\s*(?:[截抓抽取提导存保做拿剪]|\d+\s*[张帧幅格])"
-    r"|(?i:(?:then\s+)?(?:save|export|take|grab|capture|extract|name|call|put)\b)"
+# Places nobody gave a time for; "开头第5秒" is one with a time
+_PLACES = re.compile(
+    r"[片结]尾|末尾|尾声|[首尾末]帧|首尾|最后(?=[1的那这几]|\s*$)|正?中间(?=[和、,截抽各]|\s*$)|[片开]头(?!的?第\s*\0)"
+    r"|(?i:\b(?:ending|beginning|opening|middle|(?:first|last)\s+frame|the\s+(?:end|start))\b)"
 )
 
 
@@ -53,16 +58,24 @@ def _numbers_left(words, times):
     return re.search(r"\d", _COUNT.sub(counted, words)) is not None
 
 
-def _items_left(words, other_job):
-    """Whether something that is no time is listed beside one: 片尾 in "5秒和片尾"."""
+def _items_left(words, times, other_job):
+    """Whether something is listed with the times that has none: 片尾 in "5秒那一刻和片尾各截一张".
+
+    What follows a time in its own item ("5秒主角回头的瞬间") only describes it, in whatever words. An item
+    without a time is another thing to extract, unless all of it is about the job or it is a job of its own.
+    """
+    if _PLACES.search(words):
+        return True
     for clause in re.split(r"[,;。!?]", words):
-        items = [_FILE.sub(" ", item) for item in _JOIN.split(clause)]  # which file is the compiler's question
-        for left, right in zip(items, items[1:], strict=False):
-            before, after = _ENDS_WITH_TIME.search(left), _STARTS_WITH_TIME.match(right)
-            if before and not after and not _GOES_ON.match(right) and not other_job(right):
+        if _TIME not in clause:
+            continue
+        items = _JOIN.split(clause)
+        for item in items:
+            if _TIME not in item and _OF_THE_JOB.sub("", _FILE.sub("", item)) and not other_job(item):
                 return True
-            if after and _TIME not in left and re.sub(r"[\s在把从将给的]", "", left) and not other_job(left):
-                return True
+        # "5秒高潮各截一张": one time cannot be "each", unless there are several files
+        if times == 1 and re.search(r"各(?![位种])|分别", clause) and len(_FILE.findall(clause)) < 2:
+            return True
     return False
 
 
@@ -75,8 +88,13 @@ def wholly_read(scope, lead=(), other_job=lambda words: False):
     if nz.unread_times(scope):
         return False
     for clause in lead:
-        if nz.parse_durations(clause) or nz.unread_times(clause) or _numbers_left(_NUMBERING.sub("", clause), 0):
+        if (
+            nz.parse_durations(clause)
+            or nz.unread_times(clause)
+            or _PLACES.search(clause)
+            or _numbers_left(_NUMBERING.sub("", clause), 0)
+        ):
             return False
     read = [span for _, span in nz.parse_durations(scope)]
     words = _NUMBERING.sub("", _blank(scope, read))
-    return not _numbers_left(words, len(read)) and not _items_left(words, other_job)
+    return not _numbers_left(words, len(read)) and not _items_left(words, len(read), other_job)

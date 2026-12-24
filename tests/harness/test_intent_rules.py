@@ -120,6 +120,12 @@ def times_of(words, **kwargs):
         ("把素材2的5秒截图", [5]),
         ("在a.mp4和b.mp4的5秒各截一张", [5]),
         ("最后在5秒截个图", [5]),
+        ("开头第5秒截图", [5]),
+        ("在0:05时刻和1:05时刻各截一张图", [5, 65]),
+        ("在0:05截一张图和在1:05截一张图", [5, 65]),
+        ("在0:05主角回头的瞬间截图", [5]),
+        ("5秒跟拍镜头的画面截图", [5]),
+        ("在5秒和10秒截图发给我", [5, 10]),
     ],
 )
 def test_a_list_of_times_that_is_read_whole_is_carried_out(words, seconds):
@@ -149,6 +155,13 @@ def test_a_list_of_times_that_is_read_whole_is_carried_out(words, seconds):
         "在5秒、10秒、15秒截2张图",
         "在第2段的5秒截图",
         "把这张海报做成3秒的1080p静帧视频",
+        "在0:05截一张图和片尾截一张图",
+        "在0:05截图和片尾",
+        "在0:05 片尾各截一张",
+        "0:05高潮各截一张",
+        "结尾，0:05截图",
+        "0:05截图，还有结尾",
+        "片尾第5秒截图",
         "从5秒到10秒和15到20提取音频，16k，单声道",
         "从5秒到10秒和片尾提取音频，16k，单声道",
         "从5秒到10秒提取第2条音轨的音频，16k，单声道",
@@ -156,6 +169,35 @@ def test_a_list_of_times_that_is_read_whole_is_carried_out(words, seconds):
 )
 def test_part_of_a_list_of_times_is_never_carried_out(words):
     assert times_of(words) is None
+
+
+def test_no_number_in_the_name_of_a_file_is_a_value():
+    names = ["CLIP5S.mov", "7秒.mp4"]
+    for said, read in (
+        ("第一段降3dB，用bgm-6dB.wav", {"gains_db": [-3]}),
+        ("第二段换成片段2x.mp4，2倍速", {"speeds": [2]}),
+        ("clip5s.mov的1秒和7秒", {"durations": [1, 7]}),
+        ("“第3场 5秒.mp4”的2秒，videos/10s/a.mp4的3秒", {"durations": [2, 3]}),
+        ("“开场”在0:05处截a.mp4", {"durations": [5]}),
+        ("在0:05a.mp4截图", {"durations": [5]}),
+        ("前5s.And 10s", {"durations": [5, 10]}),
+    ):
+        found = nz.analyze(said, names)
+        assert {k: [row[0] for row in found[k]] for k in read} == read, said
+        assert len(found["text"]) == len(nz.normalize(said))
+
+
+MOMENT_WORDS = ("", "时刻", "的时刻", "那一刻", "附近", "左右", "那个点", "的瞬间", "整", "（开场）", "主角回头的地方")
+
+
+@pytest.mark.parametrize("said", MOMENT_WORDS)
+def test_words_after_a_time_never_hide_what_is_listed_beside_it(said):
+    for joined in ("和", "跟", "以及", "、", "还有", "和在"):
+        assert times_of(f"在0:05{said}{joined}1:05{said}各截一张图") == [{"times": [5, 65]}]
+        for other in ("片尾", "高潮部分", "主角出场时", "最后一帧", "封面", "1:5"):
+            assert times_of(f"在0:05{said}{joined}{other}各截一张图") is None, (joined, other)
+            assert times_of(f"在{other}{joined}0:05{said}各截一张图") is None, (joined, other)
+            assert times_of(f"提取0:05到0:10{said}{joined}{other}的音频，16k，单声道") is None, (joined, other)
 
 
 @pytest.mark.parametrize("words", ["第一段入点2秒出点1:5", "第一段入点改到2秒，第二段改到0:5", "第一段入点改到2秒5帧"])

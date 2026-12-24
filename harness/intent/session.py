@@ -580,7 +580,7 @@ class Session:
             if brief is None:
                 kw, materials = self._given(prev)
             base_turn = prev["base_turn"]
-            spec = self._also_said(copy.deepcopy(prev["spec"]), utterance, materials)
+            spec = self._also_said(copy.deepcopy(prev["spec"]), utterance, materials, kw)
         elif active and calls_off(normalized):
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
         elif active and active["version"] and candidates.only_fixes(normalized):
@@ -928,7 +928,7 @@ class Session:
             first = ONE_FIRST if answer["named"] else ""
             spec["ask"].update(question=first + spec["ask"]["question"].removeprefix(ONE_FIRST), options=answer["open"])
         if answer["more"]:
-            spec = self._also_said(spec, "，".join(answer["more"]), materials)
+            spec = self._also_said(spec, "，".join(answer["more"]), materials, kw)
         return task_spec.validate(spec)
 
     @staticmethod
@@ -942,9 +942,9 @@ class Session:
         named = turn["spec"]["scenario"] or any(i["target"] or i["candidates"] for i in turn["spec"]["intents"])
         return bool(named) and not turn["version"] and not turn["rejected"]
 
-    def _also_said(self, spec, more, materials):
+    def _also_said(self, spec, more, materials, kw):
         """``spec`` with what else an answer says, read by the same rules as a request."""
-        own = rules.apply(more, work_exists=self.work)
+        own = rules.apply(more, work_exists=self.work, names=route.names_of(kw.get("brief")))
         spec = dict(spec, query=f"{spec['query']}，{more}", normalized=f"{spec['normalized']}，{own['normalized']}")
         for field in ("negations", "requires_confirmation"):
             spec[field] = _merge_unique(spec[field], own[field])

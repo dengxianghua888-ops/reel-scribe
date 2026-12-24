@@ -437,6 +437,41 @@ def test_a_work_that_allows_it_may_show_the_same_stretch_twice():
         judgments.validate("choose", refused["options"], swap(0, 2))
 
 
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第二段换成D.mkv的0秒到2秒，4秒到6秒，其他别动",
+        "第二段换成D.mkv的0秒到2秒和4秒到6秒",
+        "第二段换成D.mkv的0秒到2秒、4秒到6秒",
+        "第二段换成D.mkv的0秒到2秒，4秒",
+        "第二段换成D.mkv的2秒，4秒",
+        "第二段换成D.mkv的开头，结尾",
+        "第二段换成D.mkv的0秒到2秒，结尾",
+        "第二段换成D.mkv的6秒到8秒，开头",
+    ],
+)
+def test_a_segment_offered_two_stretches_of_new_footage_is_asked_about(words):
+    request = choose(words, {"clip_ids": ["b"]}, seconds=10.0)
+    assert not [c for c in candidates.offer(request) if candidates.assess(request, c["answer"])[0] == "agrees"]
+    for start in (0, 4, 6, 8):
+        assert candidates.assess(request, swap(start, start + 2))[0] != "agrees"
+
+
+@pytest.mark.parametrize(
+    "words, start",
+    [
+        ("第二段换成D.mkv的0秒到2秒，2秒", 0),
+        ("第二段换成D.mkv的0秒到2秒，就用0秒到2秒", 0),
+        ("第二段换成D.mkv开头的1秒到3秒", 1),
+        ("第二段换成D.mkv最后的7秒到9秒", 7),
+    ],
+)
+def test_one_stretch_said_in_two_ways_is_one_stretch(words, start):
+    request = choose(words, {"clip_ids": ["b"]}, seconds=10.0)
+    assert [c["answer"] for c in candidates.offer(request)] == [swap(start, start + 2)]
+    assert candidates.assess(request, swap(start, start + 2))[0] == "agrees"
+
+
 def test_a_length_that_is_not_a_whole_second_stays_exact():
     document = json.loads(json.dumps(DOCUMENT))
     document["plan"]["clips"][1].update(start=0.38, end=2.5)

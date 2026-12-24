@@ -421,13 +421,52 @@ _NAMES_LINE = re.compile(
 QUOTE = re.compile(r"\"([^\"]+)\"|「([^」]+)」|『([^』]+)』|(?<![A-Za-z])'([^']+)'(?![A-Za-z])")
 
 
-def spoken(text):
-    """``normalize(text)`` with the quoted words of a caption or title blanked out, at the same length.
+_SUFFIXES = (
+    r"(?:mp4|mov|mkv|webm|avi|m4v|mxf|wav|mp3|m4a|aac|flac|ogg|png|jpe?g|webp|heic|tiff?|srt|vtt|ass|ssa|txt|md|docx?|pdf"
+    r"|cube|json|ttf|otf|ttc|otc)"
+)
+_FILE_NAME = (
+    re.compile(  # Chinese stands without spaces: only quotes, or a time right before the dot, show where it begins
+        rf"(?<=[\"「『《])[^\"」』》]{{1,60}}(?=\.{_SUFFIXES}[\"」』》])"
+        rf"|(?<![\w\-./\\:])(?a:[\w\-./\\]*)(?:\d(?:秒钟?|分钟?|小时))?(?=\.{_SUFFIXES}(?![A-Za-z0-9]))"
+        rf"|(?<=[\u4e00-\u9fff])(?a:[\w\-./\\]*)(?:\d(?:秒钟?|分钟?|小时))?(?=\.{_SUFFIXES}(?![A-Za-z0-9]))",
+        re.I,
+    )
+)
+
+
+def without_digits(name):
+    """How ``spoken`` writes the name of a file."""
+    return re.sub(r"\d", "_", name)
+
+
+def _names_out(text, names):
+    """``text`` with the digits in file names blanked out: "clip5s.mp4的1秒处" names one time, not two.
+
+    ``names`` are the files supplied. One counts without its suffix too where that is no time by itself.
+    """
+
+    def blank(m):
+        return without_digits(m.group(0))
+
+    for name in sorted((normalize(n) for n in names), key=len, reverse=True):
+        stem, _, suffix = name.rpartition(".")
+        if not stem:
+            continue
+        text = re.sub(rf"{re.escape(stem)}(?=\.{re.escape(suffix)})", blank, text, flags=re.I)
+        if re.match(r"[A-Za-z]", stem) and stem.isascii() and (parse_durations(stem) or unread_times(stem)):
+            text = re.sub(rf"(?<![A-Za-z0-9_\-.]){re.escape(stem)}(?![A-Za-z0-9_\-])", blank, text, flags=re.I)
+    return _FILE_NAME.sub(blank, text)
+
+
+def spoken(text, names=()):
+    """``normalize(text)`` without what is not said about the edit, at the same length: names of files lose
+    their digits, and the quoted words of a caption or title are blanked out.
 
     In "把第1句字幕改成“音乐别动”" the quote is what the caption is to say: it fixes, asks for and names nothing.
     Other quotes stay ("第1段改成“2倍速”", "字幕“别动”"): losing a limit is worse than a question too many.
     """
-    text = out = normalize(text)
+    text = out = _names_out(normalize(text), names)
     for m in QUOTE.finditer(text):
         head = re.split(r"[,;.!?]", out[: m.start()].rstrip(" ,"))
         dictated = _WRITES.search(head[-1]) or (
@@ -439,8 +478,8 @@ def spoken(text):
     return out
 
 
-def analyze(text):
-    norm = spoken(text)  # what a caption is to say is no part of the request
+def analyze(text, names=()):
+    norm = spoken(text, names)  # what a caption is to say is no part of the request
     return {
         "text": norm,
         "durations": parse_durations(norm),

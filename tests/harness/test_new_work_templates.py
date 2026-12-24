@@ -203,6 +203,25 @@ def test_highlights_take_the_target_from_the_request_and_captions_protect_a_name
     assert plain["gate_content"]["params"]["checks"][0]["protected_regions"] == []
 
 
+@pytest.mark.parametrize(
+    ("size", "font_size"),
+    [
+        ((1280, 720), 72),
+        ((1920, 1080), 108),
+        ((7680, 4320), 300),  # a work accepts 8 to 300
+        ((64, 36), 8),
+        ((128, 72), 8),
+        ((1080, 1920), 61),  # sixteen characters fit across an upright picture
+        ((1080, 1080), 61),
+    ],
+)
+def test_captions_get_a_size_a_work_accepts_and_the_picture_has_room_for(tmp_path, size, font_size):
+    talk = copy.deepcopy(TALK)
+    talk[0]["probe"]["streams"][0].update(width=size[0], height=size[1])
+    by_id = nodes(compiled(CAPTIONS, "raven-speech-edit", [*talk, FONT], tmp_path))
+    assert by_id["cues"]["params"]["font_size"] == font_size
+
+
 def test_select_answers_are_checked_against_what_was_offered():
     judgments = runtime_bridge.load().judgments
     limits, options = {"min": 1, "max": 2}, [{"id": "a"}, {"id": "b"}, {"id": "c"}]

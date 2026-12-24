@@ -671,13 +671,14 @@ def free_clauses(rules, text, ops, spans):
     return out
 
 
-def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=None, settled_mode=None):
+def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=None, settled_mode=None, names=()):
     """Return the partial task spec fields R1 can decide, with fired rule IDs and locked fields.
 
-    ``settled_mode`` is the delivery mode the user chose when the words ask for two at once.
+    ``settled_mode`` is the delivery mode the user chose when the words ask for two at once. ``names`` are the
+    files supplied: a number in one of them is no time, level or speed.
     """
     rules = rules or default_rules()
-    analysis = nz.analyze(utterance)
+    analysis = nz.analyze(utterance, names)
     text = analysis["text"]
     freeze = extract_freeze(rules, text)
     negations = extract_negations(rules, text)
