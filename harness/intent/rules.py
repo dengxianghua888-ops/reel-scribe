@@ -411,10 +411,10 @@ def _params(rule, analysis, scope, attachments):
             params["edge"] = "in" if edge.group(1) == "入点" else "out"
     if rule["id"] == "op.frame":
         times = [d for d, _ in analysis["durations"]]
-        if times and not _NOT_TIMES.search(scope):
+        if times and not analysis["unread_times"] and not _NOT_TIMES.search(scope):
             params["times"] = times
     if rule["id"] == "op.audio-extract":
-        if len(analysis["durations"]) == 2:
+        if len(analysis["durations"]) == 2 and not analysis["unread_times"]:
             (start, (_, a)), (end, (b, _)) = analysis["durations"]
             if _UP_TO.search(scope[a:b]) and start < end:
                 params["start"], params["end"] = start, end

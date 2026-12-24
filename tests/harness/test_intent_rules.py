@@ -16,6 +16,109 @@ def test_normalize_units_numerals_and_english():
     assert "1点" not in nz.normalize("再短一点")
 
 
+@pytest.mark.parametrize(
+    "words, seconds",
+    [
+        ("在1小时2分3秒截图", [3723]),
+        ("在一个小时两分三秒截图", [3723]),
+        ("在1时2分3秒截图", [3723]),
+        ("在1小时零3秒截图", [3603]),
+        ("在1分零5秒截图", [65]),
+        ("在1小时2分截图", [3720]),
+        ("1.5小时", [5400]),
+        ("一个半小时", [5400]),
+        ("半个小时", [1800]),
+        ("1小时半", [5400]),
+        ("两分半截图", [150]),
+        ("3分钟半以内", [210]),
+        ("at 1h2m3s", [3723]),
+        ("at 2 min 5 sec", [125]),
+        ("at 1 hour 2 minutes 3 seconds", [3723]),
+        ("1:02:03和1:02.5", [3723, 62.5]),
+        ("在1小时2分3秒和1小时5分10秒截图", [3723, 3910]),
+        ("在10秒、20秒、1分钟截图", [10, 20, 60]),
+        ("2小时的素材剪成3分钟", [7200, 180]),
+        ("在0:05。两倍速", [5]),  # the full stop is no decimal point
+        ("10秒半透明字幕", [10]),
+    ],
+)
+def test_a_time_is_read_whole(words, seconds):
+    analysis = nz.analyze(words)
+    assert [d for d, _ in analysis["durations"]] == seconds and not analysis["unread_times"]
+
+
+@pytest.mark.parametrize(
+    "words", ["在1分30截图", "在3分20秒5截图", "在2分和2分5秒截图", "晚上8时5分拍的", "at 5m and 10s"]
+)
+def test_a_time_that_is_not_read_is_said_to_be_there(words):
+    assert nz.analyze(words)["unread_times"]
+
+
+@pytest.mark.parametrize(
+    "words, params",
+    [
+        ("第二段改成一点五倍速", {"speed": 1.5}),
+        ("第二段改成零点八倍速", {"speed": 0.8}),
+        ("第二段调到1点25倍", {"speed": 1.25}),
+        ("第二段改成一倍半", {"speed": 1.5}),
+        ("第二段降低两点五分贝", {"gain_db": -2.5}),
+        ("第二段降低三分贝半", {"gain_db": -3.5}),
+        ("第二段降低三个半分贝", {"gain_db": -3.5}),
+        ("第二段声音调低一点，降三分贝", {"gain_db": -3.0}),
+        ("第二段入点挪到三点五秒", {"time": 3.5, "edge": "in"}),
+        ("第二段入点挪到一分零五秒", {"time": 65.0, "edge": "in"}),
+    ],
+)
+def test_a_spoken_number_is_read_whole(words, params):
+    spec = task_spec.compile_spec(words, work={"exists": True})
+    assert spec["routing"]["decision"] == "fast_path"
+    [intent] = spec["intents"]
+    assert {k: v for k, v in intent["params"].items() if k != "segment"} == params
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第二段改成二分之一倍速",
+        "第二段改成1/2倍速",
+        "第二段快一点五倍速",
+        "第二段降低两三分贝",
+        "第一二段降低三分贝",
+        "第二段入点挪到1分30",
+        "在二三十秒和5秒截图",
+        "在2分和2分5秒截图",
+    ],
+)
+def test_a_number_with_more_than_one_reading_is_never_carried_out(words):
+    spec = task_spec.compile_spec(words, work={"exists": True})
+    assert spec["routing"]["decision"] != "fast_path"
+    assert not any(i["kind"] == "atomic" and i["complete"] for i in spec["intents"])
+
+
+@pytest.mark.parametrize(
+    "words, seconds",
+    [
+        ("压缩到1分30秒以内", 90),
+        ("1分30秒以内", 90),
+        ("剪到1.5小时以内", 5400),
+        ("控制在一个半小时", 5400),
+        ("剪到两分半", 150),
+        ("剪到3分", 180),
+        ("5min以内", 300),
+        ("把2小时的素材剪成3分钟", 180),
+        ("压缩到1分30", None),
+    ],
+)
+def test_the_length_asked_for_is_read_whole(words, seconds):
+    assert task_spec.target_duration(nz.normalize(words)) == seconds
+
+
+@pytest.mark.parametrize("words", ["3分屏", "占3分之1", "2个分镜", "第1段降3分贝", "1080p", "44100Hz", "16:9竖屏"])
+def test_what_only_looks_like_a_time_is_none(words):
+    analysis = nz.analyze(words)
+    assert not analysis["durations"] and not analysis["unread_times"]
+
+
 def test_fast_path_single_and_multi_clause():
     r = rules.apply("第二段BGM降三分贝", work_exists=True)
     assert r["delivery_mode"] == "REVISION"

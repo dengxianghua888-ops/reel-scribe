@@ -12,6 +12,7 @@ from pathlib import Path
 from harness import schema_lite
 from harness.intent import availability as avail
 from harness.intent import cards, retrieve, route, rules, split
+from harness.intent import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "contracts" / "task-spec.schema.json"
@@ -99,20 +100,16 @@ def _ask(missing, decision, mode):
     return None
 
 
-_DURATION = re.compile(
-    r"(?:(?:压缩|缩短|缩|压|剪|控制|改|变|做)(?:成|到|在)|不(?:要)?超过|限制在|保持在)\s*"
-    r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)(?![\d:])"
-)
-_DURATION_WITHIN = re.compile(r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)\s*(?:以内|之内|内)")
+_LENGTH_AFTER = re.compile(r"(?:(?:压缩|缩短|缩|压|剪|控制|改|变|做)(?:成|到|在)|不(?:要)?超过|限制在|保持在)\s*$")
+_LENGTH_BEFORE = re.compile(r"\s*(?:以内|之内|内)")
 
 
 def target_duration(normalized):
-    """Target length in seconds named for the whole piece (``压缩到1分钟``, ``90秒以内``), else None."""
-    m = _DURATION.search(normalized) or _DURATION_WITHIN.search(normalized)
-    if not m:
-        return None
-    value = float(m.group(1))
-    return value * 60 if m.group(2) in ("分钟", "分", "min") else value
+    """Target length in seconds named for the whole piece (``压缩到1分30秒``, ``90秒以内``), else None."""
+    rows = nz.parse_lengths(normalized)
+    named = [value for value, (start, _) in rows if _LENGTH_AFTER.search(normalized[:start])]
+    named += [value for value, (_, end) in rows if _LENGTH_BEFORE.match(normalized, end)]
+    return named[0] if named else None
 
 
 def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, keep_ask=False):

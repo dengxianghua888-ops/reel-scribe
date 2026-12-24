@@ -59,6 +59,8 @@ def cn_to_int(text):
     """Convert a Chinese numeral up to the thousands (e.g. 二十三, 一百零五, 两千) to int."""
     if not text or any(ch not in CN_DIGITS and ch not in CN_UNITS for ch in text):
         raise ValueError("CN_NUMERAL_INVALID")
+    if re.search(r"[一二两三四五六七八九]{2}", text):  # 两三 is "two or three", 一二 is "one and two"
+        raise ValueError("CN_NUMERAL_INVALID")
     total, current = 0, 0
     for ch in text:
         if ch in CN_DIGITS:
@@ -76,14 +78,42 @@ _CN_CONTEXT = re.compile(
 )
 
 
+# 一点五倍 is 1.5倍. Not 分: 八点五分 is a time of day.
+_CN_DECIMAL = re.compile(
+    r"(?<![\d.零〇一二两三四五六七八九十百千])(\d+|"
+    + CN_NUM
+    + r")点([零〇一二三四五六七八九]+|\d+)(?=\s*(?:倍|秒|分钟|个?小时|dB))"
+)
+_A_BIT = tuple("小大高低快慢轻响长短亮暗多少")  # 快一点五倍 may be "a bit faster, 5x": neither is taken
+_HALF_MORE = re.compile(
+    r"(?<![\d.])(\d+)(?:\s*个\s*半\s*(?=dB)|\s*(倍|dB)\s*半(?![透身屏幅价成圆边段个分秒程夜天路句场]))"
+)
+
+
+def _decimal(match):
+    whole, digits = match.group(1), match.group(2)
+    if whole == "一" and match.string[: match.start()].endswith(_A_BIT):
+        return match.group(0)
+    try:
+        whole = whole if whole.isdigit() and whole.isascii() else str(cn_to_int(whole))
+    except ValueError:
+        return match.group(0)
+    return whole + "." + "".join(str(CN_DIGITS.get(ch, ch)) for ch in digits)
+
+
 def normalize(text):
     """Half-width punctuation, known speech-input homophones and Chinese numerals next to units."""
+    text = re.sub(r"(?<=\d)。(?=[\d零〇一二两三四五六七八九十])", "。 ", text)  # "0:05。2倍速" is no 5.2 seconds
     text = to_halfwidth(text).strip()
     for wrong, right in HOMOPHONES.items():
         text = text.replace(wrong, right)
     text = re.sub(r"(?i)(?<![A-Za-z])db(?![A-Za-z])|分贝", "dB", text)
 
+    text = _CN_DECIMAL.sub(_decimal, text)
+
     def numeral(match):
+        if re.search(r"(?:[\d零〇一二两三四五六七八九十百千]点|分之)$", text[: match.start()]):
+            return match.group(0)  # the second half of a number that is not read: 二分之一倍 is not 一倍
         try:
             value = cn_to_int(match.group(2))
         except ValueError:
@@ -91,7 +121,8 @@ def normalize(text):
         return (match.group(1) or "") + str(value)
 
     text = _CN_CONTEXT.sub(numeral, text)
-    text = re.sub(r"半(?=分钟)", "0.5", text)
+    text = re.sub(r"(?<!个)半(?=分钟)", "0.5", text)
+    text = _HALF_MORE.sub(lambda m: f"{m.group(1)}.5{m.group(2) or ''}", text)
     text = re.sub(r"(\d)\s*个\s*(?=dB)", r"\1", text)
     text = re.sub(r"(\d)\s+(?=(dB|秒|分钟|倍|帧|号))", r"\1", text)
     return text
@@ -99,33 +130,75 @@ def normalize(text):
 
 _NUMBER = r"(\d+(?:\.\d+)?)"
 
+# One part of a spoken time: a number with its unit, and the half that may come before or after the unit.
+# 分 is no minute in 3分屏 or 3分之1, and 半 is no half in 10秒半透明.
+_TIME_PART = re.compile(
+    r"(?<![\d.:])(?:(?P<n>\d+(?:\.\d+)?)\s*(?:个\s*(?P<and_half>半)?\s*(?=小时|钟头))?"
+    r"|(?<![大小])(?P<only_half>半)\s*(?:个\s*)?(?=小时|钟头))"
+    r"(?P<unit>小时|钟头|时(?=[\s零〇]*\d+\s*分)|分钟|分(?![之屏镜段辨割离贝别集类开成组场])|秒钟|秒"
+    r"|(?i:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![A-Za-z]))"
+    r"(?P<half>\s*半(?![透身屏幅价成圆边段个分秒程夜天路句场]|小时|截(?![图屏帧取]))钟?)?"
+)
+_SECONDS_IN = {"小": 3600, "钟": 3600, "时": 3600, "h": 3600, "分": 60, "m": 60, "秒": 1, "s": 1}
+_JOINS = re.compile(r"[\s零〇又]*")  # not "and": 5m and 10s may be two times
+_ALONE = re.compile(r"(?:小时|钟头|分钟|秒钟|秒)|(?i:s|sec)\b")  # units that make a time by themselves
+_CUT_SHORT = re.compile(  # "1分30截图", "3分20秒5": the last number has no unit of its own
+    r"\s*\d{1,2}(?!\d|\.\d|\s*(?:[个段条张处帧倍句版遍镜号次组份秒分时小]|[A-Za-z%×:]))"
+)
+
+
+def _spoken_times(text):
+    """``[(seconds, span, kind)]`` for every time said with units, each one whole: 1小时2分3秒 is one time.
+
+    ``kind`` is "time"; "length" when only a length is said that way (3分, 3 min); "unread" when the words
+    name a time but leave part of it open (1分30, 8时5分).
+    """
+    groups = []
+    for m in _TIME_PART.finditer(text):
+        size = _SECONDS_IN[m["unit"][0].lower()]
+        value = float(m["n"] or 0) + (0.5 if m["and_half"] or m["only_half"] or m["half"] else 0)
+        last = groups[-1][-1] if groups else None
+        whole = last and size < last[1] and last[0] == int(last[0]) and _JOINS.fullmatch(text, last[2].end(), m.start())
+        if whole:
+            groups[-1].append((value, size, m))
+        else:
+            groups.append([(value, size, m)])
+    rows = []
+    for parts in groups:
+        first, last = parts[0][2], parts[-1][2]
+        if _CUT_SHORT.match(text, last.end()) or (first["unit"] == "时" and parts[-1][1] != 1):
+            kind = "unread"
+        elif len(parts) > 1 or last["half"] or _ALONE.match(text, last.start("unit")):
+            kind = "time"
+        else:
+            kind = "unread" if last["unit"].lower() in ("h", "m") else "length"
+        rows.append((round(sum(value * size for value, size, _ in parts), 3), (first.start(), last.end()), kind))
+    return rows
+
+
+def parse_lengths(text):
+    """``[(seconds, span)]`` where the words can only mean a length ("剪到3分"): bare 分 and min count as well."""
+    return [(value, span) for value, span, kind in _spoken_times(text) if kind != "unread"]
+
 
 def parse_durations(text):
-    """Return [(seconds, (start, end))] for 1分20秒, 1:20, 80秒, 80s, 1.5分钟, 2小时."""
-    found, taken = [], []
-
-    def add(value, span):
-        if any(not (span[1] <= s or span[0] >= e) for s, e in taken):
-            return
-        taken.append(span)
-        found.append((round(value, 3), span))
-
-    for m in re.finditer(r"(\d+)\s*小时\s*(?:(\d+)\s*分(?:钟)?)?", text):
-        add(int(m.group(1)) * 3600 + int(m.group(2) or 0) * 60, m.span())
-    for m in re.finditer(r"(\d+)\s*分(?:钟)?\s*(\d+(?:\.\d+)?)\s*秒", text):
-        add(int(m.group(1)) * 60 + float(m.group(2)), m.span())
-    for m in re.finditer(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?![\d:])", text):
+    """Return [(seconds, (start, end))] for 1小时2分3秒, 1分20秒, 1:20, 80秒, 80s, 1.5分钟, 两分半, 1h2m3s."""
+    found = []
+    for m in re.finditer(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d{1,3}(?!\d))?(?![\d:])", text):
         a, b, c = m.group(1), m.group(2), m.group(3)
+        rest = float(m.group(4) or 0)
         if c is not None:
-            add(int(a) * 3600 + int(b) * 60 + int(c), m.span())
+            found.append((round(int(a) * 3600 + int(b) * 60 + int(c) + rest, 3), m.span()))
         elif not _looks_like_ratio(text, m):
-            add(int(a) * 60 + int(b), m.span())
-    for m in re.finditer(_NUMBER + r"\s*分钟", text):
-        add(float(m.group(1)) * 60, m.span())
-    for m in re.finditer(_NUMBER + r"\s*(?:秒钟|秒|s\b|sec\b)", text):
-        add(float(m.group(1)), m.span())
-    found.sort(key=lambda row: row[1][0])
-    return found
+            found.append((round(int(a) * 60 + int(b) + rest, 3), m.span()))
+    found += [(value, span) for value, span, kind in _spoken_times(text) if kind == "time"]
+    return sorted(found, key=lambda row: row[1][0])
+
+
+def unread_times(text):
+    """Spans that name a time ``parse_durations`` does not give: whoever takes its list as all there is must ask."""
+    left = [m.span() for m in re.finditer(CN_NUM + r"\s*(?:小时|钟头|分钟|秒)", text)]  # 二三十秒 stays in words
+    return left + [span for _, span, kind in _spoken_times(text) if kind != "time"]
 
 
 _EN_GAIN = re.compile(
@@ -167,7 +240,7 @@ def parse_gain_db(text):
 
 def parse_speed(text):
     rows = []
-    for m in re.finditer(_NUMBER + r"\s*(?:倍(?:速)?|[x×](?![A-Za-z]))", text):
+    for m in re.finditer(r"(?<![\d./])" + _NUMBER + r"\s*(?:倍(?:速)?|[x×](?![A-Za-z]))", text):
         rows.append((float(m.group(1)), m.span()))
     return rows
 
@@ -251,6 +324,7 @@ def analyze(text):
     return {
         "text": norm,
         "durations": parse_durations(norm),
+        "unread_times": unread_times(norm),
         "gains_db": parse_gain_db(norm),
         "gains_to_db": parse_gain_to_db(norm),
         "speeds": parse_speed(norm),

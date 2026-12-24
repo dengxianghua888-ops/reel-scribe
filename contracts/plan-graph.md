@@ -46,12 +46,12 @@
 
 操作和它的影响只从节点的 `op` 与 `params.action` 读出，所以 `params` 和 `inputs` 都不能再给出 `operation`，`inputs` 不能给出 `action`，也不能盖掉 `params` 里已有的字段（`PLAN_DISPATCH_REPLACED`）。执行器组好请求后再核对一次影响是否仍是声明的那种（`PLAN_EFFECT_CHANGED`）。
 
-1. 交付模式：`ANALYZE`、`PLAN` 不含提交、付费或渲染；`EDITABLE` 不含 `deliverable` 渲染。
+1. 交付模式：`ANALYZE`、`PLAN` 不含提交、付费或渲染；`EDITABLE` 不含 `deliverable` 渲染。渲染指产出给人看或听的画面与声音的操作（`runtime/plan_check.py` 的 `RENDER_OPS`，含预览、录屏聚焦、旁白合成与音频包络）；取证用的抽帧、抽音频不算。
 2. 冻结目标：字面写入范围不得碰冻结 id；提交节点必须声明 `writes`。绑定型写入在运行时绑定后再查。
 3. 类型流：每个输入指向上游已声明的同类型输出；绑定型写入也必须指向已声明输出，并计入依赖。
 4. 单写者：所有提交节点在同一条依赖链上。
 5. 付费：预算、确认、批量规则与幂等键齐全。
-6. 门覆盖：每个写作品、付费或交付渲染的节点都有一个在它之后、`covers` 列出它的门。
+6. 门覆盖：每个写作品、付费或标为 `deliverable` 的节点（不论哪个操作）都有一个在它之后、`covers` 列出它的门。
 
 ## 执行与追踪
 

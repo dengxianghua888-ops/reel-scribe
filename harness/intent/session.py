@@ -99,10 +99,8 @@ _JOB = re.compile(
 )
 _SMALL_TALK = re.compile(r"看看?|效果|发|给|(?i:\b(?:thanks?|thank|cheers)\b)")
 _EXPORT = re.compile(r"导出|生成|输出|(?i:\bexport\b)")  # delivering the piece is no job of its own: "然后导出成片"
-_LENGTH = re.compile(
-    r"(?:压缩|缩短|[缩压剪改变做]|控制|限制|保持|不(?:要)?超过|[成到在])*\s*(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)(?![\d:])"
-    r"\s*(?:以内|之内|内|左右)?"
-)
+_LENGTH_AFTER = re.compile(r"(?:压缩|缩短|[缩压剪改变做]|控制|限制|保持|不(?:要)?超过|[成到在])*\s*$")
+_LENGTH_BEFORE = re.compile(r"\s*(?:以内|之内|内|左右)?")
 _HOW = re.compile(r"[\u4e00-\u9fff]得")  # "剪得不错" says how it was cut
 # a clause that only calls the work off: "别剪了", "不要再来一版了", "不用了", "算了"
 _CALLED_OFF = re.compile(
@@ -249,10 +247,12 @@ def named_place(normalized):
 
 def stated_length(clause):
     """Seconds, when the clause states the length of the piece and nothing else: "压到30秒", "30秒以内就行"."""
-    m = _LENGTH.search(clause)
-    if not m or re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause[: m.start()] + "," + clause[m.end() :])):
+    rows = nz.parse_lengths(clause)
+    if not rows:
         return None
-    return float(m.group(1)) * (60 if m.group(2) in ("分钟", "分", "min") else 1)
+    seconds, (start, end) = rows[0]
+    rest = _LENGTH_AFTER.sub("", clause[:start]) + "," + clause[_LENGTH_BEFORE.match(clause, end).end() :]
+    return None if re.sub(r"[\W_]+", "", _NOWHERE.sub("", rest)) else seconds
 
 
 def other_clauses(normalized):

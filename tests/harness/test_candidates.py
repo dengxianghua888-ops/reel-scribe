@@ -256,6 +256,16 @@ def test_the_end_of_a_material_is_its_very_end(words, starts):
     assert candidates.assess(unknown, swap(1, 3))[0] == (candidates.UNKNOWN if starts != [0] else "contradicts")
 
 
+@pytest.mark.parametrize("words", ["1分3秒到1分5秒", "1:03到1:05", "63到65秒"])
+def test_a_window_in_minutes_and_seconds_is_the_same_window(words):
+    request = choose(f"第二段换成D素材的{words}", {"clip_ids": ["b"]}, seconds=80.0)
+    assert [c["answer"]["edits"][0]["set"]["start"] for c in candidates.offer(request)] == [63]
+    assert candidates.assess(request, swap(63, 65))[0] == candidates.AGREES
+    assert candidates.assess(request, swap(3, 5))[0] == candidates.CONTRADICTS
+    half = choose("第二段换成D素材的1分3到5秒", {"clip_ids": ["b"]}, seconds=80.0)
+    assert candidates.assess(half, swap(3, 5))[0] == candidates.UNKNOWN
+
+
 def test_caption_text_is_taken_word_for_word_or_not_at_all():
     def verdict(words, text):
         return candidates.assess(

@@ -416,6 +416,7 @@ def read_change(words, targets, materials):
     source, after = _named_material(after, materials)
     if source is None:
         return unread("原话没有说清用哪个素材" if materials else "没有可以替换的素材")
+    after = _in_seconds(after)
     span = RANGE.search(after)
     after = RANGE.sub(" ", after)
     seconds = SECONDS.search(after)
@@ -452,6 +453,13 @@ def sentences_chosen(words):
         if _left(clause, FILLER, RETAKE, _UNDER_RULE, *where, _SPEECH, _ANY_SPEECH):
             return clause.strip()
     return None
+
+
+def _in_seconds(text):
+    """Every time in the words as plain seconds: "1分3秒到1:08" is "63秒到68秒"."""
+    for value, (start, end) in reversed(nz.parse_durations(text)):
+        text = text[:start] + f"{value:.3f}".rstrip("0").rstrip(".") + "秒" + text[end:]
+    return text
 
 
 def named_moments(words):
@@ -492,7 +500,7 @@ def read_select(words, options):
         if not flags:
             return {"must": None, "must_not": [], "why": "原话没有说哪类时刻算高光"}
         named = [o["id"] for o in options if any(o[f] for f in flags)]
-        left = _left(text, CROWD, FLASH, ALL_OF, _HIGHLIGHT)
+        left = _left(_in_seconds(text), CROWD, FLASH, ALL_OF, _HIGHLIGHT)
         if left:
             return {"must": None, "must_not": [], "why": f"原话还有别的要求：“{left}”"}
         return {
