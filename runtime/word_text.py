@@ -46,3 +46,19 @@ def joiner(words, language=''):
 def width(text):
     """How many full-width characters ``text`` is as long as."""
     return sum(1 if unicodedata.east_asian_width(c) in 'WF' or c in _WIDE_MARKS else 0.5 for c in text)
+
+
+def spoken(text):
+    """What is said of ``text``: without punctuation and case, one space where something was left out."""
+    kept = (c if unicodedata.category(c)[0] not in 'PSZC' else ' ' for c in text)
+    return ' '.join(''.join(kept).split()).casefold()
+
+
+def nothing_but(phrases):
+    """A test of whether a text says only some of ``phrases``, however it is split into words or punctuated."""
+    listed = sorted(filter(None, map(spoken, phrases)), key=len, reverse=True)
+    if not listed:
+        return lambda text: False
+    # a phrase in letters starts a word: "so me" are two of them, "some" is not
+    only = re.compile(rf'(?:\s*(?<![a-z0-9])(?:{"|".join(map(re.escape, listed))}))+')
+    return lambda text: only.fullmatch(spoken(text)) is not None

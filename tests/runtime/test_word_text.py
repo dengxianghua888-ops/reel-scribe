@@ -41,3 +41,21 @@ def test_a_line_is_measured_in_full_width_characters():
     assert word_text.width('Hello there') == 5.5
     assert word_text.width('“AI”时代') == 5
     assert word_text.width('') == 0
+
+
+def test_what_is_said_leaves_out_spaces_punctuation_and_case():
+    assert word_text.spoken(' 嗯，') == '嗯' and word_text.spoken('“Well…”') == 'well'
+    assert word_text.spoken("it's  AI!") == 'it s ai' and word_text.spoken(' -- ') == ''
+    assert word_text.spoken('ม้า') != word_text.spoken('มา')  # the marks of a script belong to the word
+
+
+@pytest.mark.parametrize(
+    ('text', 'only'),
+    [
+        *((t, True) for t in ('嗯', ' 嗯', '嗯，', '嗯。', '嗯嗯', '那个，嗯……', 'Um,', 'um uh', 'uh, um 嗯', 'so me')),
+        *((t, False) for t in ('', '，', '嗯好', '那个人', '那', 'umbrella', 'some', 'umuh', '就')),
+    ],
+)
+def test_a_phrase_of_nothing_but_fillers_is_told_however_it_is_written(text, only):
+    assert word_text.nothing_but(['嗯', '那个', 'um', 'uh', 'so', 'me', '，'])(text) is only
+    assert word_text.nothing_but([])(text) is False

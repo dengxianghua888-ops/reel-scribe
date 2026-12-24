@@ -16,6 +16,7 @@ import pytest
 from harness import runtime_bridge
 from harness.evals import acceptance_tasks as at
 from harness.evals import vertical
+from harness.plan import candidates
 
 runtime_bridge.load()
 import plan_material  # noqa: E402 - runtime/ is on sys.path once the bridge has loaded
@@ -79,6 +80,35 @@ def test_speech_options_mark_fillers_and_earlier_takes_and_suggest_the_last_comp
     assert result["suggested"] == ["p3", "p4"]
     assert [m["word_ids"] for m in result["must_keep"]] == [["w4", "w5", "w6"], ["w7", "w8"]]
     assert result["expected_text"] == "今天我们聊聊然后开始"
+
+
+@pytest.mark.parametrize(
+    "filler", [[" 嗯"], ["嗯，"], ["嗯嗯"], ["那", "个"], ["嗯", "。"], [" 那个 ", "，"]], ids="|".join
+)
+def test_a_filler_is_a_filler_whatever_is_around_it_or_however_it_is_split(filler):
+    said = [(0.5 + n * 0.1, t) for n, t in enumerate(filler)] + [(2.0, " 今天"), (2.3, "开始")]
+    words = [word(n, t, at, at + 0.1 if at < 2 else at + 0.3) for n, (at, t) in enumerate(said, 1)]
+    result = plan_material.speech_options({"params": SPEECH}, {"transcript": {"words": words, "language": "zh"}})
+    assert [o["filler_only"] for o in result["options"]] == [True, False] and result["suggested"] == ["p2"]
+    assert [m["word_ids"] for m in result["must_keep"]] == [[w["id"] for w in words[-2:]]]
+    answer = candidates.read_select("口播精剪，去掉语气词", result["options"])
+    assert answer["must"] == ["p2"] and answer["must_not"] == ["p1"]
+
+
+@pytest.mark.parametrize(
+    "first, second, retake",
+    [
+        (["今天", "说"], [" 今天，", "开始"], True),
+        (["Today", "we"], ["today", "we", "start"], True),
+        (["-", "你好"], ["-", "再见"], False),  # a dash before each line of a dialogue is not what is said
+        (["♪"], ["♪"], False),
+    ],
+)
+def test_a_retake_starts_with_the_same_word_not_with_the_same_mark(first, second, retake):
+    rows = [(0.5 + n * 0.1, t) for n, t in enumerate(first)] + [(2.0 + n * 0.1, t) for n, t in enumerate(second)]
+    words = [word(n, t, at, at + 0.1) for n, (at, t) in enumerate(rows, 1)]
+    result = plan_material.speech_options({"params": SPEECH}, {"transcript": {"words": words, "language": "zh"}})
+    assert [o["earlier_take"] for o in result["options"]] == [retake, False]
 
 
 def test_highlight_options_merge_a_flash_and_a_loud_window_that_belong_together():

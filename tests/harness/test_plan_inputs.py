@@ -365,6 +365,74 @@ def test_the_cut_has_to_hold_the_moments_that_were_chosen_and_all_of_them_only_w
         assert held and status == "passed", (chosen, params["duration"], segments, held)
 
 
+def flashes_cut(at, target, every=("flash",), left_out=(), fps=25, duration=10.0):
+    """The cut of a recording that is white at the frames nearest to ``at``: its options, the cut and the A5 rows."""
+    white = {round(t * fps) for t in at}
+    frames = [{"time": round(n / fps, 3), "mean_luma": 230 if n in white else 40} for n in range(int(duration * fps))]
+    policy = {"flash_luma": 180, "loud_dbfs": -26, "merge_seconds": 1.0, "every": list(every)}
+    scan = {"video": {"frames": frames}, "audio": {"windows": []}}
+    found = plan_material.highlight_options({"params": policy}, {"scan": scan})
+    params = {"target_seconds": target, "lead_seconds": 1.0, "duration": duration, "output": {"fps": str(fps)}}
+    chosen = [o for o in found["options"] if o["id"] not in left_out]
+    cut = plan_material.highlight_cut({"params": params | {"source": {}, "source_id": "s"}}, found | {"chosen": chosen})
+    rows = content_checks.highlight_coverage(cut["segments"], cut["peaks"], target, content_checks.DEFAULTS)
+    return found, cut, [r["status"] for r in rows]
+
+
+def test_every_moment_asked_for_is_in_the_cut_even_when_several_are_one_option():
+    found, cut, rows = flashes_cut([2.0, 2.8, 3.6], 2)  # "剪2秒高光，闪光的地方都要"
+    assert len(found["options"]) == 1 and found["required"] == [2.0, 2.8, 3.6]
+    assert cut["segments"] == [[1.8, 3.8]] and cut["peaks"] == [2.0, 2.8, 3.6] and rows == ["passed", "passed"]
+    # its window gets longer than the others where it has to
+    cut = flashes_cut([2.0, 2.8, 3.6, 8.0], 2.4)[1]
+    assert cut["segments"] == [[2.0, 3.64], [7.6, 8.36]] and cut["peaks"] == [2.0, 2.8, 3.6, 8.0]
+    with pytest.raises(plan_material.MaterialError, match="REQUIRED_MOMENTS_DO_NOT_FIT: .* at least 1.7 seconds"):
+        flashes_cut([2.0, 2.8, 3.6], 1)
+    # without "every" a window reaches as far as it did, and a moment that was not chosen is still missed with it
+    assert flashes_cut([2.0, 2.8, 3.6], 2, every=())[1]["segments"] == [[1.0, 3.0]]
+    assert flashes_cut([2.0, 8.0], 2, left_out=["e2"])[2] == ["passed", "failed"]
+
+
+def test_white_frames_on_end_are_one_flash():
+    found, cut, rows = flashes_cut([2 + n / 25 for n in range(75)], 2)  # three seconds of white
+    assert found["required"] == [2.0] and len(found["options"][0]["candidates"]) == 75
+    assert cut["segments"] == [[1.0, 3.0]] and rows == ["passed", "passed"]
+
+
+def test_no_moment_asked_for_is_lost_whatever_the_layout():
+    rng, fitted = random.Random(37), 0
+    for _ in range(2000):
+        rate = rng.choice(["24", "25", "60", "30000/1001"])
+        fps, duration = float(Fraction(rate)), rng.choice([10.0, 30.01, 10.066667])
+        count = rng.randint(1, 12)
+        times = sorted({round(int(rng.uniform(0, duration - 0.05) * fps) / fps, 3) for _ in range(count)})
+        found = []
+        for t in times:
+            if found and t - found[-1]["candidates"][-1] <= 1.0:
+                found[-1]["candidates"].append(t)
+            else:
+                found.append({"first": t, "candidates": [t]})
+        required = [t for t in times if rng.random() < 0.6]
+        chosen = [o for o in found if set(o["candidates"]) & set(required)] or found[:1]
+        target = rng.choice([1, 2, 4.4, 9])
+        params = {"target_seconds": target, "lead_seconds": 1.0, "duration": duration, "output": {"fps": rate}}
+        node = {"params": params | {"source": {}, "source_id": "s"}}
+        try:
+            cut = plan_material.highlight_cut(node, {"chosen": chosen, "peaks": required, "required": required})
+        except plan_material.MaterialError as error:
+            assert "DO_NOT_FIT" in str(error) or "TOO_SHORT" in str(error)
+            continue
+        fitted += 1
+        segments = cut["segments"]
+        assert set(required) <= set(cut["peaks"])
+        # the whole frame that shows it, not only its first instant
+        assert all(any(a <= t and round(t * fps) + 1 <= round(b * fps) for a, b in segments) for t in required)
+        assert abs(sum(b - a for a, b in segments) - target) <= 0.05
+        assert all(b < c for (_, b), (c, _) in zip(segments, segments[1:], strict=False))
+        assert segments[0][0] >= 0 and segments[-1][1] <= duration
+    assert fitted > 1000
+
+
 CHEER, FLASH = ["loud"], ["flash"]
 
 

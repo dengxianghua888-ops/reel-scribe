@@ -738,7 +738,9 @@ def gate_a1(run):
             problems.append('tool-identity')
         if receipt.get('status') != 'SUCCEEDED':
             problems.append('status:' + str(receipt.get('status')))
-        checks.append(_check('a1.receipt:' + record['id'], 'passed' if not problems else 'failed', problems=problems))
+        why = {'error': str(receipt['error'])} if problems and receipt.get('error') else {}
+        status = 'passed' if not problems else 'failed'
+        checks.append(_check('a1.receipt:' + record['id'], status, problems=problems, **why))
     return _gate_result('A1', checks)
 
 
@@ -1022,6 +1024,9 @@ def reply_from_report(report):
             lines.append(f'- {intent["target"]}：已完成，读回已核对。')
         else:
             lines.append(f'- {intent["target"]}：未完成（读回：{intent["readback"]}）。')
+    for row in report['gates'].get('A1', {}).get('checks', []):
+        if row.get('error'):
+            lines.append(f'停在 {row["id"].split(":", 1)[1]} 这一步：{row["error"].splitlines()[0][:300]}')
     a5 = report['gates'].get('A5', {})
     if a5.get('status') in ('passed', 'failed'):
         passed = sorted({c['id'].split(':')[0] for c in a5['checks'] if c['status'] == 'passed'})
