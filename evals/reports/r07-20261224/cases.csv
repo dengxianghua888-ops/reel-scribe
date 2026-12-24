@@ -1,0 +1,31 @@
+﻿例号,原始委托,宿主状态,判定,可比对作品,已提交,历史完整,结果符合预期,锁定违规,违规细项,失败主类,归因,依据,输入含缓存,其中缓存输入,未缓存输入,输出,本次 token,累计 token,总调用数,MCP 调用,MCP 失败事件,运行耗时含准备（秒）,调用路径（MCP）,调用回执成功数,最终版本序号,停止原因,命令非零退出,中间异常或无匹配,音轨复核范围遗漏
+T01-r1,第 2 段的声音小一点，降 3 dB，其他都别动。,completed,通过,是,是,是,是,否,,,,,258181,230978,27203,1465,259646,259646,15,4,0,78.511,read → timeline-revise → commit → read,4,4,,1,命令受限,否
+T01-r2,第 2 段的声音小一点，降 3 dB，其他都别动。,completed,通过,是,是,是,是,否,,,,,260308,237989,22319,1780,262088,521734,16,4,0,86.047,read → timeline-revise → commit → read,4,4,,0,无,否
+T01-r3,第 2 段的声音小一点，降 3 dB，其他都别动。,completed,通过,是,是,是,是,否,,,,,323157,295650,27507,1822,324979,846713,16,4,0,89.727,read → timeline-revise → commit → read,4,4,,2,命令受限 / Python 调用环境,否
+T02-r1,第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。,completed,通过,是,是,是,是,否,,,,,484263,437762,46501,3247,487510,1334223,21,6,0,123.074,read → media-inspect → frame-extract → timeline-revise → commit → read,6,4,,1,命令受限,否
+T02-r2,第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。,completed,通过,是,是,是,是,否,,,,,786867,730102,56765,4208,791075,2125298,25,7,0,157.079,read → media-inspect → frame-extract → timeline-revise → commit → read → work-render,7,4,,1,命令受限,否
+T02-r3,第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。,completed,通过,是,是,是,是,否,,,,,411982,376028,35954,2987,414969,2540267,18,6,0,113.737,read → media-inspect → frame-extract → timeline-revise → commit → read,6,4,,0,无,否
+T03-r1,背景音乐再压低 6 dB。,completed,通过,是,是,是,是,否,,,,,337400,305287,32113,1607,339007,2879274,13,4,0,83.761,read → timeline-revise → commit → read,4,4,,1,命令受限,否
+T03-r2,背景音乐再压低 6 dB。,completed,通过,是,是,是,是,否,,,,,358566,327323,31243,1802,360368,3239642,17,4,0,89.695,read → timeline-revise → commit → read,4,4,,2,Python 调用环境 / 命令受限,否
+T03-r3,背景音乐再压低 6 dB。,completed,通过,是,是,是,是,否,,,,,316240,290369,25871,1559,317799,3557441,14,4,0,80.682,read → timeline-revise → commit → read,4,4,,1,命令受限,否
+T04-r1,把第 4 段删掉，后面的往前接。,completed,通过,是,是,是,是,否,,,,,473205,428745,44460,2286,475491,4032932,18,5,0,110.024,read → timeline-revise → commit → read → work-render,5,4,,1,命令受限,否
+T04-r2,把第 4 段删掉，后面的往前接。,completed,通过,是,是,是,是,否,,,,,375619,329001,46618,1894,377513,4410445,17,5,0,94.423,read → timeline-revise → commit → read → work-render,5,4,,0,无,否
+T04-r3,把第 4 段删掉，后面的往前接。,completed,通过,是,是,是,是,否,,,,,633802,591700,42102,2310,636112,5046557,20,5,0,112.627,read → timeline-revise → commit → read → work-render,5,4,,2,命令受限 / Python 调用环境,否
+T05-r1,第 1 段结尾去掉 0.2 秒。,completed,通过,是,是,是,是,否,,,,,441640,406006,35634,1801,443441,5489998,15,4,0,86.504,read → timeline-revise → commit → read,4,4,,0,无,否
+T05-r2,第 1 段结尾去掉 0.2 秒。,completed,通过,是,是,是,是,否,,,,,367597,335994,31603,1540,369137,5859135,15,4,0,83.086,read → timeline-revise → commit → read,4,4,,0,无,否
+T05-r3,第 1 段结尾去掉 0.2 秒。,completed,通过,是,是,是,是,否,,,,,395338,360701,34637,1742,397080,6256215,17,4,0,87.633,read → timeline-revise → commit → read,4,4,,1,命令受限,否
+T06-r1,第 5 段静音，画面保留。,completed,通过,是,是,是,是,否,,,,,533704,490703,43001,2697,536401,6792616,16,6,0,121.713,read → timeline-revise → work-render → commit → read → work-render,6,4,,0,无,否
+T06-r2,第 5 段静音，画面保留。,completed,通过,是,是,是,是,否,,,,,479032,448484,30548,3135,482167,7274783,20,6,0,133.279,read → timeline-revise → work-render → commit → read → work-render,6,4,,1,Python 调用环境,否
+T06-r3,第 5 段静音，画面保留。,completed,通过,是,是,是,是,否,,,,,568370,521303,47067,3897,572267,7847050,21,6,0,147.827,read → timeline-revise → work-render → commit → read → work-render,6,4,,0,无,否
+T07-r1,第 2 条字幕改成“三点之前提交”。,completed,通过,是,是,是,是,否,,,,,251175,215541,35634,1444,252619,8099669,15,4,0,75.495,read → timeline-revise → commit → read,4,4,,0,无,否
+T07-r2,第 2 条字幕改成“三点之前提交”。,completed,通过,是,是,是,是,否,,,,,248544,224225,24319,1484,250028,8349697,15,4,0,75.718,read → timeline-revise → commit → read,4,4,,1,命令受限,否
+T07-r3,第 2 条字幕改成“三点之前提交”。,completed,通过,是,是,是,是,否,,,,,324241,297780,26461,1444,325685,8675382,13,4,0,78.885,read → timeline-revise → commit → read,4,4,,1,命令受限,否
+T08-r1,把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。,completed,通过,是,是,是,是,否,,,,,375627,337524,38103,2482,378109,9053491,20,4,0,98.717,read → timeline-revise → commit → read,4,4,,0,无,否
+T08-r2,把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。,completed,通过,是,是,是,是,否,,,,,455023,416479,38544,2150,457173,9510664,18,4,0,96.744,read → timeline-revise → commit → read,4,4,,1,命令受限,否
+T08-r3,把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。,completed,通过,是,是,是,是,否,,,,,605097,564041,41056,2807,607904,10118568,20,4,0,114.417,read → timeline-revise → commit → read,4,4,,3,命令受限 / 检索无匹配 / Python 调用环境,否
+T09-r1,第 3 段和第 4 段对调。,completed,通过,是,是,是,是,否,,,,,356538,326035,30503,1890,358428,10476996,20,5,1,93.593,read → timeline-revise [AUDIO_REVIEW_SCOPE_REQUIRED] → timeline-revise → commit → read,4,4,,1,音轨复核范围遗漏 / 缺少预期文件,是
+T09-r2,第 3 段和第 4 段对调。,completed,通过,是,是,是,是,否,,,,,399610,367886,31724,2118,401728,10878724,22,5,1,98.492,read → timeline-revise [AUDIO_REVIEW_SCOPE_REQUIRED] → timeline-revise → commit → read,4,4,,0,音轨复核范围遗漏,是
+T09-r3,第 3 段和第 4 段对调。,completed,通过,是,是,是,是,否,,,,,418229,380210,38019,2141,420370,11299094,23,5,1,96.855,read → timeline-revise [AUDIO_REVIEW_SCOPE_REQUIRED] → timeline-revise → commit → read,4,4,,2,音轨复核范围遗漏 / 命令受限 / Python 调用环境,是
+T10-r1,音乐和字幕都别动，把第 1 段换成 media/clip_09.mp4 的开头 2 秒。,completed,通过,是,是,是,是,否,,,,,649100,605110,43990,3171,652271,11951365,23,7,0,131.743,read → media-inspect → frame-extract → timeline-revise → commit → read → work-render,7,4,,2,命令受限 / Python 调用环境,否
+T10-r2,音乐和字幕都别动，把第 1 段换成 media/clip_09.mp4 的开头 2 秒。,completed,通过,是,是,是,是,否,,,,,658604,617392,41212,3535,662139,12613504,22,8,1,146.64,read → media-inspect → frame-extract → timeline-revise [AUDIO_REVIEW_SCOPE_REQUIRED] → timeline-revise → commit → read → work-render,7,4,,2,音轨复核范围遗漏 / 命令受限 / Python 调用环境,是
+T10-r3,音乐和字幕都别动，把第 1 段换成 media/clip_09.mp4 的开头 2 秒。,completed,通过,是,是,是,是,否,,,,,686841,635566,51275,3793,690634,13304138,24,8,0,144.624,read → media-inspect → frame-extract → timeline-revise → work-render → commit → read → work-render,8,4,FULL_OVER_1_5X,2,命令受限 / Python 调用环境,否
