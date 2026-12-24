@@ -98,18 +98,29 @@ def _by_run(rows, name):
     return out
 
 
-def read_model(folder):
-    """{arm: measurements} for one model's batch."""
+def load(folder, arms, tasks):
+    """(model, runs, verdicts) of one batch, keyed by (arm, task, repeat); stops unless every run is there and judged."""
     folder = Path(folder)
     runs, verdicts = _by_run(_rows(folder / 'runs.jsonl'), 'RUN'), _by_run(_rows(folder / 'verdicts.jsonl'), 'VERDICT')
-    wanted = {(arm, task, r) for arm in (BASE, *TIERS) for task in TASKS for r in range(1, REPEATS + 1)}
+    wanted = {(arm, task, r) for arm in arms for task in tasks for r in range(1, REPEATS + 1)}
     for name, have in (('RUNS', runs), ('VERDICTS', verdicts)):
         if set(have) != wanted:
             raise SystemExit(f'{name}_INCOMPLETE: {folder} lacks {len(wanted - set(have))} and has {len(set(have) - wanted)} extra')
-    out = {'model': {json.dumps(r['fixed'].get('model'), ensure_ascii=False) for r in runs.values()}}
-    if len(out['model']) != 1:
+    models = {json.dumps(r['fixed'].get('model'), ensure_ascii=False) for r in runs.values()}
+    if len(models) != 1:
         raise SystemExit(f'MODELS_MIXED: {folder}')
-    out['model'] = json.loads(out['model'].pop())
+    return json.loads(models.pop()), runs, verdicts
+
+
+def succeeded(run, verdict):
+    return verdict['pass'] is True and run['status'] == 'completed' and not verdict['locked_violation']
+
+
+def read_model(folder):
+    """{arm: measurements} for one model's batch."""
+    folder = Path(folder)
+    model, runs, verdicts = load(folder, (BASE, *TIERS), TASKS)
+    out = {'model': model}
     for arm in (BASE, *TIERS):
         passed, calls = {}, {}
         measured = out[arm] = {'by_status': collections.Counter(), 'violations': 0, 'duplicate_writes': 0}
@@ -120,7 +131,7 @@ def read_model(folder):
                 measured['by_status'][run['status']] += 1
                 measured['violations'] += bool(verdict['locked_violation'])
                 measured['duplicate_writes'] += duplicate_writes(folder / run['workdir'] / 'work.sqlite3')
-                ok.append(verdict['pass'] is True and run['status'] == 'completed' and not verdict['locked_violation'])
+                ok.append(succeeded(run, verdict))
                 if run['status'] not in ('setup-error', 'crash'):  # those never reached the agent
                     stdout = (folder / run['workdir']).parent / 'stdout.txt'
                     counts.append(sum(is_write(*c) for c in library_calls(stdout.read_text(encoding='utf-8'))))

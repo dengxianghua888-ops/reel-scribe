@@ -10,6 +10,7 @@
 | [tasks.json](tasks.json) | 40 个委托、所属的卡与判定规则 | 只看原话 |
 | [setup_state.py](setup_state.py) | 每次运行前生成作品：LR 任务用 E2 的初态；口播任务用一段合成口播与逐词稿 | 不看 |
 | [judge.py](judge.py) | 判定 | 不看 |
+| [decide.py](decide.py) | 按预注册 §5 的规则给每张卡下结论；`BLIND` 是盲评名单 | 不看 |
 
 ## 局部修订（LR-*，20 个）
 
@@ -40,6 +41,7 @@ E2 任务集中的 T01 T02 T04 T07 T08 T09、N01 N03 N05 N07 N09、X01 X02 X03 X
 python3 evals/harness/run.py evals/prereg/E5.manifest.json --out runs/E5-<日期>
 python3 evals/tasks/e5/judge.py runs/E5-<日期>/runs.jsonl > runs/E5-<日期>/verdicts.jsonl
 python3 evals/harness/summarize.py runs/E5-<日期>/runs.jsonl --verdicts runs/E5-<日期>/verdicts.jsonl
+python3 evals/tasks/e5/decide.py runs/E5-<日期>   # 盲评齐了再加 --blind blind.json
 ```
 
-盲评（每张卡 10 个任务、5 人）的抽样与流程见预注册第 3 节。
+盲评（每张卡 10 个任务、5 人）的名单与要求见预注册第 3 节。`blind.json` 按任务记票数，例如 `{"S01": {"with-card": 3, "same": 1, "no-card": 1}}`。渲染成片、随机排左右和收集答案的脚本还没写，等评审人有着落再做。
