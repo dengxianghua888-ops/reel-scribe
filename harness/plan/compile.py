@@ -248,10 +248,10 @@ def _pieces_left_alone(spec, document, earlier=False):
     session, spans = spec.get("session") or {}, _clip_spans(document)
     rows = session.get("fixed_places")
     if rows is None:
-        rows = [{"said": nz.normalize(spec["query"]), **{k: spec[k] for k in ("frozen", "frozen_all_except")}}]
+        rows = [{"said": nz.spoken(spec["query"]), **{k: spec[k] for k in ("frozen", "frozen_all_except")}}]
     fixed = set()
     for row in rows:
-        now = row["said"] == nz.normalize(spec["query"])
+        now = row["said"] == nz.spoken(spec["query"])
         fixed |= set() if now and earlier else _fixed_by(row, spans, not now)
         fixed -= _freed_by(row["said"], spans)
     return fixed
@@ -354,7 +354,7 @@ def _fixed_earlier(spec, *keys):
     """
     if not spec.get("session"):
         return []
-    own = rules.extract_freeze(rules.default_rules(), nz.normalize(spec["query"]))
+    own = rules.extract_freeze(rules.default_rules(), nz.spoken(spec["query"]))
     found = [_KINDS[k] for k in keys if k in spec["frozen"] and k not in own["frozen"]]
     but, said = (
         rules.reached(k for k in found if not k.startswith("range:"))
@@ -1061,13 +1061,16 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     return notes + ([timing] if timing else [])
 
 
+_TEXT_UNQUOTED = re.compile(rf"(?:{candidates.TEXT_VERB.pattern})(?!\s*:?\s*[\"「『']).*")
+
+
 def _within_a_revision(spec, materials):
     """Ask when the words want what no edit of a segment gives, before anything is judged or written."""
     words = spec["normalized"]
     for m in materials:  # "换成淡入淡出.mp4" names a file
         words = re.sub(re.escape(nz.normalize(Path(m["name"]).stem)), " ", words, flags=re.I)
-    dictated = candidates.TEXT_VERB.search(words) if candidates.CAPTION.search(words) else None
-    words = words[: dictated.start()] if dictated else words  # what a caption is to say asks for nothing
+    if candidates.CAPTION.search(words):
+        words = _TEXT_UNQUOTED.sub("", words)  # what a caption is to say asks for nothing; quoted, it is blank here
     _sound_alone_retimed(words, spec["frozen"], "这一段")
     found = rules.effect_asked(words)
     if found:

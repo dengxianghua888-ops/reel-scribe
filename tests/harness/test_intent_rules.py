@@ -40,6 +40,18 @@ def test_normalize_units_numerals_and_english():
         ("2小时的素材剪成3分钟", [7200, 180]),
         ("在0:05。两倍速", [5]),  # the full stop is no decimal point
         ("10秒半透明字幕", [10]),
+        ("在1:01和2:00截图", [61, 120]),
+        ("把第3:04的画面截图", [184]),
+        ("在1:20和2:00的画面截图", [80, 120]),
+        ("从1:20裁到2:00", [80, 120]),
+        ("在9:16截图", [556]),
+        ("截9:16那一帧，再从2:00到9:16提取音频", [556, 120, 556]),
+        ("从2:00到9:16提取音频", [120, 556]),
+        ("抽30秒、3:15两帧出来", [30, 195]),
+        ("做成9:16竖屏，在1:01截图", [61]),
+        ("裁成9:16，16:9的也要一版", []),
+        ("竖版9:16，画面截到人物", []),
+        ("要竖版，1:20截图", [80]),
     ],
 )
 def test_a_time_is_read_whole(words, seconds):
@@ -58,10 +70,60 @@ def test_a_time_is_read_whole(words, seconds):
         "在负3秒截图",
         "在-1:20截图",
         "从-5秒到10秒提取音频",
+        "抽一张9:16的截图",
+        "9:16截图",
     ],
 )
 def test_a_time_that_is_not_read_is_said_to_be_there(words):
     assert nz.analyze(words)["unread_times"]
+
+
+def test_a_ratio_is_still_a_ratio():
+    for words, ratios in (
+        ("导出9:16和16:9两版", ["9:16", "16:9"]),
+        ("make it 9:16", ["9:16"]),
+        ("裁成1:1", ["1:1"]),
+        ("在1:01和2:00截图", []),
+        ("在9:16截图", []),
+    ):
+        assert [r for r, _ in nz.analyze(words)["ratios"]] == ratios
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "把第一句字幕改成“字幕别动”",
+        "把第一句字幕改成「第一段降低3dB」",
+        "把第一句字幕改成“先别剪，给个方案”",
+        "把第一句字幕改成“提取第3秒的音频”",
+        "字幕“别动画面”改成“你好”",
+        "把“音乐别动”这句字幕改成“你好”",
+        "“音乐别动”字幕改成“你好”",
+        "把第一句字幕改一下，改成“画面别动”",
+        "加一句字幕“不要加转场”",
+        "标题写“恢复到第2版”",
+        'change the first caption to "keep the music, mute clip 2"',
+    ],
+)
+def test_the_quoted_words_of_a_caption_are_no_part_of_the_request(words):
+    r = rules.apply(words, work_exists=True, materials=1)
+    assert (r["frozen"], r["protected"], r["negations"], r["explicit_ops"]) == ([], [], [], [])
+    assert r["delivery_mode"] == "REVISION" and len(nz.spoken(words)) == len(nz.normalize(words))
+    assert nz.spoken(nz.spoken(words)) == nz.spoken(words)
+
+
+def test_what_stands_outside_the_quotes_and_other_quotes_still_count():
+    assert rules.apply("把第一句字幕改成“画面别动”，音乐别动", work_exists=True)["frozen"] == ["music"]
+    assert rules.apply("把第一句字幕改成你好，画面别动", work_exists=True)["frozen"] == ["video"]
+    for words in ("第一段改成“2倍速”", "第一段速度改成“2倍速”"):
+        assert rules.apply(words, work_exists=True)["fast_path"][0]["params"]["speed"] == 2.0
+    for words in (
+        "字幕“别动”，第一段降3dB",
+        "我说过“画面别动”",
+        "我说“画面别动”字幕随便",
+        "don't touch clip 2, it's fine",
+    ):
+        assert nz.spoken(words) == nz.normalize(words)
 
 
 @pytest.mark.parametrize("words", ["提取3秒-5秒的音频", "提取3秒 - 5秒的音频", "提取0:03 -0:05的音频", "3s-5s"])

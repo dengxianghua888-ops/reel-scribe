@@ -244,6 +244,15 @@ def test_a_segment_may_get_another_speed_as_a_whole(said):
     assert patch["params"]["changes"] == [{"clip_id": "a", "set": {"speed": "3/2"}}]
 
 
+def test_a_caption_may_say_what_would_otherwise_be_a_limit():
+    for said in ("把第一句字幕改成“字幕别动”", "把第一句字幕改成“音乐别动，画面别动”"):
+        spec = {**spec_for(said), "scenario": "raven-local-revision"}
+        spec["intents"] = [{**spec["intents"][0], "target": "raven-local-revision", "candidates": []}]
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding())
+        assert plan["frozen_targets"] == {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
+        assert next(n for n in plan["nodes"] if n["id"] == "choose")["params"]["request"] == said
+
+
 def test_an_effect_that_is_only_mentioned_is_not_asked_for():
     asks = plan_compile._within_a_revision
     asks(spec_for("第二段换成淡入淡出.mp4"), [material("淡入淡出.mp4")])
@@ -254,7 +263,12 @@ def test_an_effect_that_is_only_mentioned_is_not_asked_for():
         "加了水印的那段小声一点",
     ):
         asks(spec_for(said), [])
-    for said in ("第二段换个镜头并加转场", "第二段小声一点，再加个字幕", "第二段倒放"):
+    for said in (
+        "第二段换个镜头并加转场",
+        "第二段小声一点，再加个字幕",
+        "第二段倒放",
+        "第二段的字幕改成“你好”并淡入淡出",
+    ):
         with pytest.raises(plan_compile.CompileError, match="PLAN_EFFECT_UNSUPPORTED"):
             asks(spec_for(said), [])
 

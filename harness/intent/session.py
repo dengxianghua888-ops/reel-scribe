@@ -484,7 +484,7 @@ class Session:
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
             before = _VERSION_PHRASE.sub("", nz.normalize(self.turns[-1]["utterance"])).strip(" ,")
             utterance = ",".join([before, *more])
-        normalized = nz.normalize(utterance)
+        normalized = nz.spoken(utterance)  # what a caption is to say asks for nothing
         materials = len(brief["assets"]) + len(brief.get("attachments", [])) if brief else 0
         kw = {"brief": brief, "material_text": material_text, "unavailable": unavailable, "availability": availability}
         prev, active = (self.turns[-1] if self.turns else None), self.active()
@@ -502,15 +502,16 @@ class Session:
 
         said, answer = normalized, None
         if prev and prev["spec"]["ask"] and prev["spec"]["ask"]["options"] and which is None:
-            answer = read_answer(normalized, prev["spec"]["ask"]["options"])
+            answer = read_answer(nz.normalize(utterance), prev["spec"]["ask"]["options"])
         if (
             answer and answer["more"] and self._asks_for_another(answer, prev["spec"]["ask"]["options"])
         ):  # "都不要，做成 vlog"
             answer, utterance = None, "，".join(answer["said"])
-            said = normalized = nz.normalize(utterance)
-        corrected, rest, mention = split_correction(normalized) if active else (False, normalized, None)
+            said = normalized = nz.spoken(utterance)
+        whole = nz.normalize(utterance)  # with the words of a caption: a correction is compiled again from it
+        corrected, rest, mention = split_correction(whole) if active else (False, whole, None)
         if active and not corrected and prev["spec"]["ask"] and prev["spec"]["ask"]["reason"] == "correction":
-            corrected, rest = True, _LEAD.sub("", normalized).strip()  # the answer to "哪里不对？"
+            corrected, rest = True, _LEAD.sub("", whole).strip()  # the answer to "哪里不对？"
 
         if which == "restore":
             spec = self._go_back(utterance, normalized, prev, more, materials, kw)
@@ -592,7 +593,7 @@ class Session:
             info["base_version"] = {"number": versions[0], "known": named is not None}
             if named not in (None, self._last_delivered()):
                 info["base_turn"], info["applied"], info["base_is_older"] = named, {}, True
-        spec = self._carry_constraints(spec, said, info)
+        spec = self._carry_constraints(spec, nz.spoken(said), info)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
             {
@@ -848,7 +849,7 @@ class Session:
         """
         if any(i["kind"] == "atomic" for i in spec["intents"]):
             return False
-        found = self.retriever.search(nz.normalize(text), k=1, layers=route.SCENARIO_LAYERS)["candidates"]
+        found = self.retriever.search(nz.spoken(text), k=1, layers=route.SCENARIO_LAYERS)["candidates"]
         lexical = [c for c in found if c["source"] == "retrieval"]
         return not lexical or lexical[0]["score"] < NAMED_MIN_SCORE
 
@@ -888,7 +889,7 @@ class Session:
         if option.get("mode"):
             # The conflict stopped the compiler before it chose a scenario, so compile the same words again.
             again = task_spec.compile_spec(
-                spec["normalized"],
+                candidates.without_lifts(spec["query"]),
                 work={"exists": self.work},
                 retriever=self.retriever,
                 settled_mode=option["mode"],

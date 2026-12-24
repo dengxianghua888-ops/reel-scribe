@@ -152,6 +152,25 @@ def test_relative_change_is_absolute_against_the_same_base(stack):
     assert spec["intents"][0]["params"]["gain_db"] == 9.0  # 3 + 3 + 3 on the original, never compounding
 
 
+def test_the_words_of_a_caption_leave_no_limit_behind(stack):
+    say(stack, "把第一句字幕改成“字幕别动”")
+    spec = say(stack, "只改这一处")
+    assert spec["frozen"] == [] and spec["query"] == "把第一句字幕改成“字幕别动”"
+    assert say(stack, "第一段降3dB")["frozen"] == []
+
+
+def test_the_words_of_a_caption_are_no_follow_up(stack):
+    say(stack, "第一段改成1.5倍速，音乐别动", deliver=True)
+    for words in (
+        "把第一句字幕改成“再快一点”",
+        "把第一句字幕改成“音乐可以动了”",
+        "不对，把第一句字幕改成“恢复到第1版”",
+    ):
+        spec = say(stack, words)
+        assert spec["frozen"] == ["music"] and not spec["session"]["relative"] and spec["query"] == words
+        assert not any(i["kind"] == "atomic" for i in spec["intents"])
+
+
 def test_duration_steps_and_floor(stack):
     say(stack, "这版太拖了，压缩到一分钟", deliver=True)
     assert say(stack, "再短一点", deliver=True)["intents"][0]["params"]["target_duration_s"] == 48.0

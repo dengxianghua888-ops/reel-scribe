@@ -20,6 +20,7 @@ from harness.intent import normalize as nz
 from harness.intent import rules
 
 LOCAL_REVISION = "raven-local-revision"
+LENGTH_TOLERANCE = Fraction(1, 10**6)  # seconds, as in runtime/judgments.py
 VOICE = re.compile(r"人声|对白")
 MUSIC = re.compile(r"背景音乐|音乐|配乐|(?i:bgm|music)")
 CAPTION = re.compile(r"字幕")
@@ -162,7 +163,7 @@ def places_left_alone(words, count):
     A position the Work does not have stays in the second set: then nothing it has may change.
     """
     fixed, only = set(), set()
-    for _, where, but in _place_freezes(nz.normalize(words or ""), count):
+    for _, where, but in _place_freezes(nz.spoken(words or ""), count):
         (only if but else fixed).update(where)
     return {i for i in fixed if 1 <= i <= count}, only
 
@@ -182,7 +183,7 @@ def lifts(words, count):
     ``count`` segments), ``objects`` (frozen-object keys) and ``everything``. A row with none of the three
     ("可以动了") names nothing itself. "不能动", "第3段可以动吗" and anything unread are no permission.
     """
-    text, doc = nz.normalize(words or ""), rules.default_rules()
+    text, doc = nz.spoken(words or ""), rules.default_rules()
     for clause in re.finditer(r"[^,，。.;；!！?？]+", text):
         said = next((m for m in (p.fullmatch(clause.group(0)) for p in _PLACE_MAY) if m), None)
         if not said:
@@ -208,7 +209,7 @@ def lifts(words, count):
 
 def fixes_places(words):
     """Whether the words fix a place in the Work ("第3段别动", "结尾别动"), not just a kind of thing."""
-    text = nz.normalize(words or "")
+    text = nz.spoken(words or "")
     found = rules.extract_freeze(rules.default_rules(), text)
     ranges = any(o.startswith("range:") for o in found["frozen"] + found["all_except"])
     return ranges or any(True for _ in _place_freezes(text, 1))
@@ -216,7 +217,7 @@ def fixes_places(words):
 
 def only_fixes(words):
     """Whether the words do nothing but fix something ("字幕和第3段都别动")."""
-    text = nz.normalize(words or "")
+    text = nz.spoken(words or "")
     spans = rules.extract_freeze(rules.default_rules(), text)["spans"]
     spans = spans + [span for span, _, _ in _place_freezes(text, 1)]
     return bool(spans) and not _left(rules.REST_KEPT.sub(" ", rules._mask(text, spans)))
@@ -224,12 +225,12 @@ def only_fixes(words):
 
 def places_named(words, count):
     """The positions the words aim at, among ``count`` segments."""
-    return _places(asked(words), count)[0]
+    return _places(nz.spoken(asked(words)), count)[0]
 
 
 def named_words(words):
     """The places and kinds of thing the words aim at, as said: ``["第3段", "音乐"]``."""
-    text, found = asked(words), []
+    text, found = nz.spoken(asked(words)), []
     for pattern, _ in PLACES:
         found += [m.group(0) for m in pattern.finditer(text)]
         text = pattern.sub(" ", text)
@@ -242,7 +243,7 @@ def named_words(words):
 
 def freeze_words(words):
     """Just the part of the words that says what stays as it is."""
-    text = nz.normalize(words or "")
+    text = nz.spoken(words or "")
     return " ".join(text[a:b] for a, b in rules.extract_freeze(rules.default_rules(), text)["spans"])
 
 
@@ -250,7 +251,7 @@ def without_lifts(words):
     """The words without their permissions. "第3段可以动了" still names the place when nothing else does."""
     text = nz.normalize(words or "")
     freed = list(lifts(text, 1))
-    rest = rules._mask(text, [r["span"] for r in freed])
+    rest = rules._mask(nz.spoken(text), [r["span"] for r in freed])
     named = _places(rest, 1)[0] or any(re.search(p, rest) for p in rules.TRACK_WORDS.values())
     return rules._mask(text, [r["span" if named or r["everything"] else "may"] for r in freed])
 
@@ -261,10 +262,11 @@ def asked(words):
     "第3段可以动了" is the target only when the words name no other: "第3段可以动了，降3dB".
     """
     text = without_lifts(words)
-    doc = rules.default_rules()
-    spans = rules.extract_freeze(doc, text)["spans"] + [n["span"] for n in rules.extract_negations(doc, text)]
-    spans += [span for span, _, _ in _place_freezes(text, 1)]
-    return rules.REST_KEPT.sub(lambda m: " " * len(m.group(0)), rules._mask(text, spans))
+    doc, plain = rules.default_rules(), nz.spoken(text)  # what a caption is to say fixes nothing, and stays
+    spans = rules.extract_freeze(doc, plain)["spans"] + [n["span"] for n in rules.extract_negations(doc, plain)]
+    spans += [span for span, _, _ in _place_freezes(plain, 1)]
+    spans += [m.span() for m in rules.REST_KEPT.finditer(rules._mask(plain, spans))]
+    return rules._mask(text, spans)
 
 
 def _left(text, *patterns):
@@ -603,7 +605,7 @@ def read_scenario(words, options, context):
     """A named place in an existing Work plus a readable change, and nothing else, is a local revision."""
     if not context.get("work_exists") or LOCAL_REVISION not in options:
         return None
-    text = asked(words)
+    text = nz.spoken(asked(words))
     part, change = _split(text)
     named, rest = _places(QUOTED.sub(" ", part), 0)
     if not (named or LINE_PLACE.search(rest) or MUSIC.search(part)):
@@ -730,16 +732,18 @@ def _windows(length, info, change, limit=5):
     total = info["duration_seconds"]
     if change["span"]:
         a, b = (Fraction(str(x)) for x in change["span"])
-        spans = [(a, b)] if b - a == length else []
+        spans = [(a, b)] if abs(b - a - length) <= LENGTH_TOLERANCE else []
     elif total is None:
         spans = []
     else:
-        total = Fraction(int(total * 1000), 1000)
+        whole, total = Fraction(str(total)), Fraction(int(total * 1000), 1000)
         starts = []
         while len(starts) < 50 and (len(starts) + 1) * length <= total:
             starts.append(len(starts) * length)
         if starts and total - length not in starts:
             starts.append(total - length)
+        if not starts and length <= whole + LENGTH_TOLERANCE:
+            starts = [Fraction(0)]  # as long as the segment itself
         if change["where"] == "start":
             starts = starts[:1]
         elif change["where"] == "end":
@@ -747,13 +751,14 @@ def _windows(length, info, change, limit=5):
         elif change["where"] == "later":
             starts = [s for s in starts if s >= total / 2] or starts[-1:]
         spans = [(s, s + length) for s in starts]
-    free = [(a, b) for a, b in spans if not any(a < y and x < b for x, y in info["used"])]
-    return [[_plain(a), _plain(b)] for a, b in free[:limit]]
+    spans = [(_plain(a), _plain(b)) for a, b in spans]
+    return [[a, b] for a, b in spans if not any(a < y and x < b for x, y in info["used"])][:limit]
 
 
 def _plain(value):
+    """The nearest number JSON can carry: a segment cut at 1001/300 s keeps its length to the last digit."""
     value = float(value)
-    return int(value) if value == int(value) else round(value, 6)
+    return int(value) if value == int(value) else value
 
 
 def _offer_edits(request):

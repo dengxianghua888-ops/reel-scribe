@@ -135,7 +135,7 @@
 
 ## 局部修订模板的约束
 
-`edit-propose` 只应用代理给出的明确改动，不做决定：改动必须落在定位结果内（`EDIT_OUTSIDE_AUTHORIZED_TARGETS`），`same-length` 策略下片段时长不变（`EDIT_LENGTH_CHANGED`），素材只能取任务给出的（`EDIT_MATERIAL_UNKNOWN`）。改动使哪些字幕、音轨、叠加画面和调色层压在另一段源内容上，由 `work_ops.review_needed` 算出并写进复核范围（运行时 `*_REVIEW_SCOPE_REQUIRED` 的要求，两边用同一个函数）；复核范围不等于允许改动，A3 仍按实际差异核对。换进来的素材压在调色层下时，只有文件自带的色彩标记齐全才自动声明它的色彩空间，否则停在 `WORK_COLOR_INPUT_DECLARATION_REQUIRED`。
+`edit-propose` 只应用代理给出的明确改动，不做决定：改动必须落在定位结果内（`EDIT_OUTSIDE_AUTHORIZED_TARGETS`），`same-length` 策略下片段时长不变（`EDIT_LENGTH_CHANGED`；允许一微秒以内的误差，因为 29.97 帧的片段长度写成小数除不尽，但输出帧数必须一样），素材只能取任务给出的（`EDIT_MATERIAL_UNKNOWN`）。改动使哪些字幕、音轨、叠加画面和调色层压在另一段源内容上，由 `work_ops.review_needed` 算出并写进复核范围（运行时 `*_REVIEW_SCOPE_REQUIRED` 的要求，两边用同一个函数）；复核范围不等于允许改动，A3 仍按实际差异核对。换进来的素材压在调色层下时，只有文件自带的色彩标记齐全才自动声明它的色彩空间，否则停在 `WORK_COLOR_INPUT_DECLARATION_REQUIRED`。
 
 单段变速会让后面的片段在整片里提前或推后，而字幕、音轨和叠加画面保持自己的时间。编译器把时间没有跟着变的这些列在交付说明的 `timing` 一项里；其中有的会超出片尾、或两条字幕会叠在一起时先问（`PLAN_RUNS_PAST_THE_END`）；作品绑定了画面与解说依据时也先问（`PLAN_EVIDENCE_REVIEW_REQUIRED`）。A3 比较没被改动的片段时，避开相对它移动过的字幕、音轨和叠加画面所在的时间，其余部分照常比较，并在 `moved_over` 里写明避开了哪些；片段长度任何时候都要一致。
 

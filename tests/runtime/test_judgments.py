@@ -1,6 +1,7 @@
 """What judgment nodes offer and which answers they accept (roadmap batch 7, K6)."""
 
 import copy
+from fractions import Fraction
 from pathlib import Path
 import sys
 
@@ -106,6 +107,32 @@ def test_replacing_a_clip_with_the_same_length_is_accepted():
 )
 def test_clip_edits_the_runtime_would_refuse_are_refused_with_a_way_out(change, code):
     refused({'edits': [{'clip_id': 'c2', 'set': change}]}, code, clips=['c2'])
+
+
+def test_a_length_that_is_no_round_decimal_can_be_kept():
+    document = copy.deepcopy(DOCUMENT)
+    document['plan']['fps'] = '30000/1001'
+    document['plan']['clips'][1].update(start=0, end=1001 / 300)  # 100 frames
+    targets = {'clip_ids': ['c2'], 'caption_ids': [], 'audio_ids': [], 'tracks': []}
+    options = judgments.options(
+        choose_node(material_seconds={'a.mkv': 9.0, 'd.mkv': 20.0}), {'targets': targets, 'document': document}
+    )
+
+    def keeps(start, end):
+        answer = {'edits': [{'clip_id': 'c2', 'set': {'source': 'd.mkv', 'start': start, 'end': end}}]}
+        return judgments.validate('choose', options, answer) == answer
+
+    assert keeps(0, 1001 / 300) and keeps(10, 13.336667) and keeps(1001 / 300, 2002 / 300)
+    for end in (13.3366, 13.3367, 13.34):
+        with pytest.raises(judgments.JudgmentError, match='EDIT_LENGTH_CHANGED'):
+            keeps(10, end)
+
+
+def test_the_same_length_is_as_many_output_frames():
+    frame, half = Fraction(1, 30), Fraction(1, 60)
+    assert judgments.same_length(2 * frame, 2 * frame + Fraction(1, 10**7), 30)
+    assert not judgments.same_length(frame + half, frame + half - Fraction(1, 10**7), 30)  # 2 frames and 1
+    assert not judgments.same_length(2 * frame, 3 * frame, 30) and not judgments.same_length(1, 1 + frame / 100, 30)
 
 
 def test_same_length_counts_playing_time_at_the_clips_speed():

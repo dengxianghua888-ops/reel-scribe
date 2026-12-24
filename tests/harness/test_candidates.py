@@ -4,6 +4,7 @@ The traps matter more than the hits: a reader that is confidently wrong would pu
 the right answer. When a word is left unexplained the reading must be "unknown".
 """
 
+import copy
 import json
 
 import pytest
@@ -433,6 +434,24 @@ def test_a_length_that_is_not_a_whole_second_stays_exact():
     assert len(offered) == 3
     for row in offered:
         judgments.validate("choose", request["options"], row["answer"])
+
+
+@pytest.mark.parametrize("seconds, starts", [(8.0, [0, 1001 / 300, 8.0 - 1001 / 300]), (3.336667, [0]), (3.3, [])])
+def test_a_segment_cut_on_ntsc_frames_can_be_replaced(seconds, starts):
+    assert candidates.LENGTH_TOLERANCE == judgments.LENGTH_TOLERANCE
+    document = copy.deepcopy(DOCUMENT)
+    document["plan"].update(fps="30000/1001")
+    document["plan"]["clips"][1].update(start=0, end=1001 / 300)  # 100 frames: no round decimal
+    params = {"request": "第二段换个镜头", "materials": D, "material_seconds": {"D.mkv": seconds}}
+    request = judgments.request(
+        {"id": "choose", "op": "choose", "params": {**params, "policy": "same-length"}},
+        {"document": document, "targets": {"clip_ids": ["b"], "caption_ids": [], "audio_ids": []}},
+    )
+    offered = candidates.offer(request)
+    assert [c["answer"]["edits"][0]["set"]["start"] for c in offered] == pytest.approx(starts)
+    for row in offered:
+        judgments.validate("choose", request["options"], row["answer"])
+    assert candidates.program_answer(request) == (offered[0]["answer"] if offered else None)
 
 
 def test_picks_become_one_answer_and_only_targets_can_be_combined():

@@ -172,9 +172,13 @@ def _steps_allowed(mode, work_exists):
     return {*steps["read_only"], *steps["makes_a_file"], *either}
 
 
+_A_SINGLE = re.compile(r"(?<![第\d.])1(?=\s*[句条个张段行])")  # the number in "加1句字幕" says nothing about the step
+
+
 def _step_named(text, allowed, retriever):
     """``[step, runners-up]`` when the words fit one of the allowed operations clearly best, else ``[]``."""
     layer = {i: row["layer"] for i, row in _rows().items()}
+    text = _A_SINGLE.sub(" ", text)
     ranked = retriever.search(text, k=len(layer), layers=("atomic", *SCENARIO_LAYERS))["candidates"]
     ranked = [c for c in ranked if c["source"] == "retrieval"]
     scenario = next((c["score"] for c in ranked if layer[c["id"]] != "atomic"), 0)

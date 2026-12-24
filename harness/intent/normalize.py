@@ -114,6 +114,8 @@ def normalize(text):
     def numeral(match):
         if re.search(r"(?:[\d零〇一二两三四五六七八九十百千]点|分之)$", text[: match.start()]):
             return match.group(0)  # the second half of a number that is not read: 二分之一倍 is not 一倍
+        if not match.group(1) and re.search(r"\d$", text[: match.start()]):
+            return match.group(0)  # "3:15两帧" is not 3:152帧
         try:
             value = cn_to_int(match.group(2))
         except ValueError:
@@ -204,14 +206,17 @@ def parse_durations(text):
     return sorted(found, key=lambda row: row[1][0])
 
 
+_CLOCK = re.compile(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d{1,3}(?!\d))?(?![\d:])")
+
+
 def _clock_times(text):
     found = []
-    for m in re.finditer(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d{1,3}(?!\d))?(?![\d:])", text):
+    for m in _CLOCK.finditer(text):
         a, b, c = m.group(1), m.group(2), m.group(3)
         rest = float(m.group(4) or 0)
         if c is not None:
             found.append((round(int(a) * 3600 + int(b) * 60 + int(c) + rest, 3), m.span()))
-        elif not _looks_like_ratio(text, m):
+        elif _clock_or_ratio(text, m) == "time":
             found.append((round(int(a) * 60 + int(b) + rest, 3), m.span()))
     return found
 
@@ -220,6 +225,7 @@ def unread_times(text):
     """Spans that name a time ``parse_durations`` does not give: whoever takes its list as all there is must ask."""
     left = [m.span() for m in re.finditer(CN_NUM + r"\s*(?:小时|钟头|分钟|秒)", text)]  # 二三十秒 stays in words
     left += [span for _, span in _clock_times(text) if _negative(text, span[0])]
+    left += [m.span() for m in _CLOCK.finditer(text) if not m.group(3) and _clock_or_ratio(text, m) == "open"]
     return left + [span for _, span, kind in _spoken_times(text) if kind != "time"]
 
 
@@ -273,9 +279,45 @@ KNOWN_RATIOS = {(9, 16), (16, 9), (4, 3), (3, 4), (1, 1), (21, 9), (4, 5), (2, 1
 _RATIO_WORDS = ("画幅", "比例", "竖屏", "横屏", "裁", "画面", "尺寸")
 
 
+_SHAPE = r"\s*的?\s*(?:画幅|比例|竖屏|横屏|竖版|横版|竖的|横的|尺寸|画布)"
+_SHAPE_AFTER, _SHAPE_BEFORE = re.compile(_SHAPE), re.compile(_SHAPE + r"(?:是|为|改?成|[:,])?\s*$")
+_MOMENT_BEFORE = re.compile(r"(?:在|从|第|(?i:\b(?:at|from)\b))\s*$")
+_MOMENT_AFTER = re.compile(r"\s*(?:$|[,;。!?]|截|抓|抽|取|定格|开始|[这那]|处|时|的时候|左右|[之以]?[前后])")
+_MOMENT_ITSELF = re.compile(r"\s*(?:处|的?时候|[这那](?:里|儿|时|[1一]?[帧刻]))")
+_MOMENTS_JOINED = r"\s*(?:和|与|跟|、|,|到|至|~|-|(?i:and|to|until))\s*"
+_TAKES_A_FRAME = re.compile(r"[截抓抽][^,;。!?]{0,6}[图帧屏张]|静帧|(?i:screenshot|\bframes?\b)")
+
+
+def _clock_or_ratio(text, match):
+    """``"time"``, ``"ratio"`` or ``"open"`` for two numbers with a colon that a clock could show.
+
+    Nobody writes a ratio with a zero in front, so 1:01 and 3:04 are times. Of the known ratios only 9:16 can be
+    either: the words around it decide, and where a frame is asked for and they do not, it stays open.
+    """
+    a, b = match.group(1), match.group(2)
+    before, after = text[: match.start()], text[match.end() :]
+    if "0" in (a[0], b[0]) or after.startswith(("秒", "分")):
+        return "time"
+    if _SHAPE_AFTER.match(after):
+        return "ratio"
+    if (int(a), int(b)) not in KNOWN_RATIOS:
+        return "time"
+    if _SHAPE_BEFORE.search(before):
+        return "ratio"
+    joined = re.search(r"(\d{1,2}):([0-5]\d)" + _MOMENTS_JOINED + "$", before)
+    joined = joined or re.match(_MOMENTS_JOINED + r"(\d{1,2}):([0-5]\d)(?![\d:])", after)
+    if joined and (int(joined.group(1)), int(joined.group(2))) not in KNOWN_RATIOS:
+        return "time"
+    if _MOMENT_ITSELF.match(after) or _MOMENT_BEFORE.search(before) and _MOMENT_AFTER.match(after):
+        return "time"
+    clause = re.split(r"[,;。!?]", before)[-1] + " " + re.split(r"[,;。!?]", after)[0]
+    return "open" if _TAKES_A_FRAME.search(clause) else "ratio"
+
+
 def _looks_like_ratio(text, match):
-    a, b = int(match.group(1)), int(match.group(2))
-    after = text[match.end() : match.end() + 4]
+    if ":" in match.group(0) and re.fullmatch(r"[0-5]\d", match.group(2)):
+        return _clock_or_ratio(text, match) != "time"
+    a, b, after = int(match.group(1)), int(match.group(2)), text[match.end() : match.end() + 4]
     if after.startswith(("秒", "分")):
         return False
     return (a, b) in KNOWN_RATIOS or any(after.lstrip(" 的").startswith(w) for w in _RATIO_WORDS)
@@ -343,8 +385,39 @@ def parse_platforms(text):
     return out
 
 
+_WRITTEN = r"(?:字幕|标题|文字|文案|花字|台词|(?i:\b(?:captions?|subtitles?|titles?)\b))"
+_BECOMES = r"(?:改写成|改成|换成|改为|换为|写成|写上|写着|写|内容(?:是|为)?|(?i:\b(?:to|says?)))\s*[:,]?\s*"
+_WRITES = re.compile(  # what stands before the quote: "第1句字幕改成", "加1句字幕"
+    rf"{_WRITTEN}.*{_BECOMES}$|(?:加|添|配|打|放|(?i:\badd\b)).*{_WRITTEN}\s*[:]?\s*$"
+)
+_ONLY_BECOMES = re.compile(rf"(?:就|请|帮我|给我|把[它这那]句?|直接|统一|\s)*{_BECOMES}")
+_NAMES_LINE = re.compile(
+    rf"\s*[这那][1一]?[句条行个](?:话|的)?{_WRITTEN}|\s*的?{_WRITTEN}(?=[改换删去写太有])"
+    rf"|\s*(?:[这那][1一]?[句条行])?{_BECOMES}"
+)
+_QUOTE = re.compile(r"\"([^\"]+)\"|「([^」]+)」|『([^』]+)』|(?<![A-Za-z])'([^']+)'(?![A-Za-z])")
+
+
+def spoken(text):
+    """``normalize(text)`` with the quoted words of a caption or title blanked out, at the same length.
+
+    In "把第1句字幕改成“音乐别动”" the quote is what the caption is to say: it fixes, asks for and names nothing.
+    Other quotes stay ("第1段改成“2倍速”", "字幕“别动”"): losing a limit is worse than a question too many.
+    """
+    text = out = normalize(text)
+    for m in _QUOTE.finditer(text):
+        head = re.split(r"[,;.!?]", out[: m.start()].rstrip(" ,"))
+        dictated = _WRITES.search(head[-1]) or (
+            len(head) > 1 and _ONLY_BECOMES.fullmatch(head[-1]) and re.search(_WRITTEN, head[-2])
+        )
+        names = _NAMES_LINE.match(text, m.end()) and re.search(_WRITTEN, head[-1] + text[m.end() : m.end() + 8])
+        if dictated or names:
+            out = out[: m.start() + 1] + "…" * (len(m.group(0)) - 2) + out[m.end() - 1 :]
+    return out
+
+
 def analyze(text):
-    norm = normalize(text)
+    norm = spoken(text)  # what a caption is to say is no part of the request
     return {
         "text": norm,
         "durations": parse_durations(norm),

@@ -40,6 +40,15 @@ class JudgmentError(ValueError):
         self.code, self.detail, self.fix = code, detail, fix
 
 
+LENGTH_TOLERANCE = Fraction(1, 10**6)  # seconds: two decimal times rarely differ by exactly 1001/300
+
+
+def same_length(before, after, fps=None):
+    """Whether two playing times are the same: to the microsecond, and on as many output frames."""
+    frames = fps is None or round(before * fps) == round(after * fps)
+    return abs(before - after) <= LENGTH_TOLERANCE and frames
+
+
 def clip_length(clip):
     """Playing time of a clip in the output, as an exact fraction."""
     return (Fraction(str(clip['end'])) - Fraction(str(clip['start']))) / Fraction(str(clip.get('speed', '1')))
@@ -297,7 +306,7 @@ def _clip_edit(row, change, offered):
             )
     length = (Fraction(str(end)) - Fraction(str(start))) / speed
     before = clip_length(row)
-    if offered.get('policy') == 'same-length' and length != before:
+    if offered.get('policy') == 'same-length' and not same_length(before, length):
         raise JudgmentError(
             'EDIT_LENGTH_CHANGED',
             f'{where} {float(before)}s -> {float(length)}s',

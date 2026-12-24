@@ -263,14 +263,11 @@ def _edit_propose(node, inputs, writes, tools):
                 change['source_id'] = sid
             if set(change) - {'source_id', 'start', 'end', 'gain_db', 'speed'}:
                 raise NodeFailed('EDIT_FIELD_UNSUPPORTED: ' + ','.join(sorted(change)))
-            old_length = (Fraction(str(clip['end'])) - Fraction(str(clip['start']))) / Fraction(
-                str(clip.get('speed', '1'))
-            )
+            old_length = judgment_contract.clip_length(clip)
             clip.update(change)
-            new_length = (Fraction(str(clip['end'])) - Fraction(str(clip['start']))) / Fraction(
-                str(clip.get('speed', '1'))
-            )
-            if params.get('policy') == 'same-length' and new_length != old_length:
+            new_length = judgment_contract.clip_length(clip)
+            fps = Fraction(str(doc['plan']['fps']))
+            if params.get('policy') == 'same-length' and not judgment_contract.same_length(old_length, new_length, fps):
                 raise NodeFailed(f'EDIT_LENGTH_CHANGED: {clip["id"]} {float(old_length)}s -> {float(new_length)}s')
             touched['clip_ids'].add(clip['id'])
         elif 'caption_id' in edit:
