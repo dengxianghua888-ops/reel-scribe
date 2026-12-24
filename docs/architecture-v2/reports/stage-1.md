@@ -17,7 +17,7 @@
 | E7 报告；未达标时评审器只出观察 | 未运行 | 程序部分：缺陷注入、清单生成、评分、从首段切干净片段并检测人脸框（`evals/e7/`） | 首段媒体、E6 成片（A/B 类）、内容题、人工标签 |
 | 规格表“只改第二处”在冷开与导出后通过 | 合成素材通过 | `test_style_apply.py::test_changing_one_instance_rerenders_only_that_one`：基线作品、替身渲染器，导出成片第一张表不变、第二张为新值 | 真实组件与真实素材上复验（E6 素材到位后） |
 | 入口常驻不超过 3,000 token，由 CI 检查 | 通过 | `tests/runtime/test_entry_v2.py`；看板中的估算值 | — |
-| 打包迁移后 `tests/packaging` 通过 | 待 M1 | `scripts/activate_v2.py` 检查为 READY；迁移后的测试已按档位分开 | M1 后执行 `--apply` 并跑 CI |
+| 打包迁移后 `tests/packaging` 通过 | 待入口比较 | `scripts/activate_v2.py` 检查为 READY；迁移后的测试已按档位分开 | 入口比完再定是否执行 `--apply` |
 | 用户侧指标有首版数据 | 未记录 | 看板从作品账本与批跑记录收集 | E2、E5、E6 的运行 |
 
 ## 三、交付清单（[06 章](../06-roadmap.md) 阶段 1）
@@ -26,9 +26,9 @@
 | --- | --- | --- | --- |
 | 数据契约 v1 | R1.1 | 草案，随实现扩充 | `contracts/schemas/`；`tests/runtime/test_contracts_v1.py` |
 | 写入通道 | R1.2、R1.2b | 已实现：租约、提议、提交、重放、三级读回；词级、风格与组件操作 | `runtime/write_channel.py` |
-| 工具组 v1 | R1.3 | 已实现；默认档 M1 前仍为 `atomic` | `runtime/tool_groups.py`；`contracts/tool-surface.json` |
-| 入口瘦身 | R1.4 | 已实现，未启用（M1） | `skills-v2/editing-skill-library/` |
-| 两张活跃场景卡 | R1.5 | 已写，未启用（M1） | `skills-v2/cards/` |
+| 工具组 v1 | R1.3 | 已实现；默认档仍为 `atomic` | `runtime/tool_groups.py`；`contracts/tool-surface.json` |
+| 入口瘦身 | R1.4 | 已实现，未启用（等入口比较） | `skills-v2/editing-skill-library/` |
+| 两张活跃场景卡 | R1.5 | 已写，未启用（看 E5） | `skills-v2/cards/` |
 | 接点真值 | R1.8 | 原子已实现；真值集未开始 | `runtime/cut_points.py`；`zh-cut-truth` 等剪辑师 |
 | 程序硬门 | R1.9 | 已实现 | `runtime/review_gates.py` |
 | 风格最小集 | R1.10 | 代码完成；24 条素材上的渲染等 R0.11 | `styles/`、`runtime/style_*.py`、`evals/e6/` |
@@ -42,7 +42,7 @@
 
 | 项 | 现在 |
 | --- | --- |
-| 默认工具档 / v2 已启用 | `atomic` / 否（M1 后启用） |
+| 默认工具档 / v2 已启用 | `atomic` / 否（等入口比较） |
 | 各档工具数 | atomic 3、composite 17、drilldown 19（上限 20） |
 | v2 入口常驻（估算 token） | 1676 / 3000 |
 | 注册表 | 原子 51、场景工作流 17 |

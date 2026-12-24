@@ -124,7 +124,7 @@ def render(data):
     b, e = data['build'], data['experiments']
     lines = [f'数据生成于 {data["generated"]}，由 `evals/dashboard/stage1.py` 写入；缺的数据写“未记录”，不按零计。', '',
              '| 项 | 现在 |', '| --- | --- |',
-             f'| 默认工具档 / v2 已启用 | `{b["default_exposure"]}` / {"是" if b["v2_activated"] else "否（M1 后启用）"} |',
+             f'| 默认工具档 / v2 已启用 | `{b["default_exposure"]}` / {"是" if b["v2_activated"] else "否（等入口比较）"} |',
              f'| 各档工具数 | atomic {b["tiers"]["atomic"]}、composite {b["tiers"]["composite"]}、drilldown {b["tiers"]["drilldown"]}（上限 20） |',
              f'| v2 入口常驻（估算 token） | {b["entry_tokens"]} / {b["entry_budget"]} |',
              f'| 注册表 | 原子 {b["registry"]["atomic"]}、场景工作流 {b["registry"]["complex"]} |',

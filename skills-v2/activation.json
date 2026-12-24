@@ -1,6 +1,6 @@
 {
  "schema": "v2-activation/1",
- "note": "M1 放行后执行：python3 scripts/activate_v2.py --apply。先把现行入口与两张卡存档到 evals/variants/（E3 的长路由组与回滚都用它们），再装入 v2 版本并改写相对链接，最后把默认档改为 drilldown、换上 v2 的插件说明。",
+ "note": "M1 不执行；三套入口比较（evals/prereg/entry-choice.md）采用 v2 后才执行：python3 scripts/activate_v2.py --apply。先把现行入口与两张卡存档到 evals/variants/（E3 的长路由组与回滚都用它们），再装入 v2 版本并改写相对链接，最后把默认档改为 drilldown、换上 v2 的插件说明。",
  "written_against": {
   "skills/editing-skill-library/SKILL.md": "67c14fcaffcbcb159c6fd557f603cc73efd4a1853473bd1113c0adf0c2e7edd4",
   "workflows/raven-speech-edit/SKILL.md": "8781ef8f70c3e529cf1aca5dc0d3308d614bc827378197dd44facbf0cb9349ac",
