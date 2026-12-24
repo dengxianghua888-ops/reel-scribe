@@ -201,20 +201,24 @@ def test_the_registered_host_command_lets_run_operation_run(tmp_path):
     cli.chmod(0o755)
     base = ROOT / 'evals' / 'prereg'
     manifest = json.loads((base / 'R0.7.manifest.json').read_text(encoding='utf-8'))
-    manifest['host']['env'] = {'EVAL_CODEX_BIN': str(cli), 'CODEX_HOME': str(tmp_path / 'codex-home')}
-    script = [i for i, part in enumerate(manifest['host']['setup']) if part.endswith('/setup_state.py')]
-    assert len(script) == 1
-    manifest['host']['setup'][script[0]] = str(TASKDIR / 'setup_state.py')
-    (tmp_path / 'font').mkdir()  # the machine that ran the baseline keeps its font beside CODEX_HOME
-    (tmp_path / 'font' / 'NotoSansCJKsc-Regular.otf').symlink_to(setup_state.find_font())
+    # Mirror the registered layout so the setup command and state hash are tested unchanged.
+    codex_home = tmp_path / 'codex-home'
+    codex_home.mkdir()
+    font = tmp_path / 'font' / 'NotoSansCJKsc-Regular.otf'
+    font.parent.mkdir()
+    font.symlink_to(setup_state.find_font())
+    manifest['host']['env'] = {'EVAL_CODEX_BIN': str(cli), 'CODEX_HOME': str(codex_home)}
     manifest['repeats'], manifest['tasks'] = 1, [t for t in manifest['tasks'] if t['id'] == 'T01']
-    manifest['tasks'][0].update(initial_state=str(TASKDIR / 'state'), tree_sha256=harness.tree_sha256(TASKDIR / 'state'))
-    path = tmp_path / 'manifest.json'
+    (tmp_path / 'tasks').symlink_to(TASKDIR.parent, target_is_directory=True)
+    path = tmp_path / 'prereg' / 'manifest.json'
+    path.parent.mkdir()
     path.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
     out = tmp_path / 'out'
     records, _ = harness.run(path, out)
     run_dir = out / 'runs' / 'T01' / 'current' / 'r1'
-    assert records[0]['status'] == 'completed', (run_dir / 'stderr.txt').read_text(encoding='utf-8')
+    log = 'setup.txt' if records[0]['status'] == 'setup-error' and (run_dir / 'setup.txt').exists() else 'stderr.txt'
+    assert records[0]['status'] == 'completed', (run_dir / log).read_text(encoding='utf-8')
+    assert (run_dir / 'font-home' / 'Library' / 'Fonts' / font.name).samefile(font)
     said = json.loads((run_dir / 'stdout.txt').read_text(encoding='utf-8'))
     assert said['status'] == 'SUCCEEDED'
     assert Path(said['receipt']).is_relative_to(run_dir / 'work')
