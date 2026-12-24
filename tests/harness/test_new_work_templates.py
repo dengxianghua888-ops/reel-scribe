@@ -396,12 +396,24 @@ def test_words_that_ask_for_nothing_more_hold_nothing_up(tmp_path, job, said, no
         ("字号36，描边3像素", 36, "FFFFFF", 3),
         ("白字黑边", 18, "FFFFFF", 1),
         ("字号36，加描边", 36, "FFFFFF", 2),
+        ("不是30号，是40号", 40, "FFFFFF", None),
+        ("不要用30号字，用40号字", 40, "FFFFFF", None),
+        ("描边2px，字幕40px", 40, "FFFFFF", 2),
     ],
 )
 def test_captions_look_the_way_the_words_say(tmp_path, said, size, colour, outline):
     params = nodes(compiled(f"{TITLED[1]}，{said}", TITLED[0], files_for(TITLED), tmp_path))["cues"]["params"]
     assert (params["font_size"], params["color_rgb"], params.get("outline_px")) == (size, colour, outline)
     assert params["max_chars"] == min(16, 288 // size)  # a line stays inside a picture 320 wide
+
+
+@pytest.mark.parametrize(
+    "said", ["不要用30号字", "描边不要2px", "描边不要2px，要4px", "字号1e2", "字号1/2", "字号30.5"]
+)
+def test_a_caption_value_turned_down_or_half_read_is_asked_about(tmp_path, said):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled(f"{TITLED[1]}，{said}", TITLED[0], files_for(TITLED), tmp_path)
+    assert asked.value.code == "PLAN_BEYOND_TEMPLATE" and said.split("，")[0] in asked.value.question
 
 
 @pytest.mark.parametrize(("said", "limits"), [("字号300", "8 到 72"), ("字号5", "8 到 72"), ("描边30像素", "0 到 20")])

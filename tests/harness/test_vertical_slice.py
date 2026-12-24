@@ -485,6 +485,8 @@ def conversation(turns, gains=None, *, seconds=(), versions=0, same_as_now=()):
             ("a", {"gain_db": -6.0}),
         ),
         ([("第二段音量调大3dB", False), ("不对，是第三段", False)], {}, ("c", {"gain_db": 3.0})),
+        ([("第二段音量设为-4dB", True), ("再小声一点", False)], {"b": -4}, ("b", {"gain_db": -7.0})),
+        ([("第二段音量设为-4dB", False), ("再小声一点", False)], {"b": 2}, ("b", {"gain_db": -7.0})),
     ],
 )
 def test_a_follow_up_reaches_the_work_with_what_is_already_there_taken_off(turns, gains, change):

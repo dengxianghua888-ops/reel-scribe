@@ -171,6 +171,52 @@ def test_relative_change_is_absolute_against_the_same_base(stack):
     assert spec["intents"][0]["params"]["gain_db"] == 9.0  # 3 + 3 + 3 on the original, never compounding
 
 
+@pytest.mark.parametrize("deliver", [False, True])
+def test_a_volume_that_was_set_goes_on_from_there(stack, deliver):
+    say(stack, "第一段音量设为-4dB", deliver=deliver)
+    for said, level in (("再小声一点", -7.0), ("声音再大一点", -4.0), ("第一段再大声一点", -1.0)):
+        spec = say(stack, said, deliver=deliver)
+        assert [i["params"] for i in spec["intents"]] == [
+            {"gain_to_db": level, "segment": {"index": 1, "noun": "段", "track": "audio"}}
+        ]
+        assert spec["ask"] is None and spec["session"]["applied"] == {} and not spec["session"]["base_is_older"]
+    assert {
+        "field": "intents.gain_to_db",
+        "value": -1.0,
+        "why": "上一轮把音量设为 -4 dB，按默认步长调到 -1 dB",
+    } in spec["assumptions"]
+
+
+def test_a_volume_that_was_set_and_one_that_was_changed_both_go_on(stack):
+    say(stack, "第一段音量设为-4dB，第二段降3dB")
+    spec = say(stack, "再小声一点")
+    values = [{k: v for k, v in i["params"].items() if k != "segment"} for i in spec["intents"]]
+    assert values == [{"gain_to_db": -7.0}, {"gain_db": -6.0}]
+    assert [(r["param"], r["from"], r["to"]) for r in spec["session"]["relative"]] == [
+        ("gain_db", -3.0, -6.0),
+        ("gain_to_db", -4.0, -7.0),
+    ]
+
+
+@pytest.mark.parametrize(
+    "said, rows",
+    [
+        ("再小声一点，第三段降2dB", [(1, {"gain_to_db": -7.0}), (3, {"gain_db": -2.0})]),
+        ("再小声一点，第一段设为-10dB", [(1, {"gain_to_db": -10.0})]),
+        ("音乐再小声一点", None),  # another sound than the one that was set
+        ("第三段再小声一点", None),
+    ],
+)
+def test_what_a_step_after_a_set_volume_is_about(stack, said, rows):
+    say(stack, "第一段音量设为-4dB", deliver=True)
+    spec = say(stack, said)
+    if rows is None:
+        assert spec["scenario"] == "raven-local-revision" and spec["session"]["relative"] == []
+        return
+    found = [(i["params"]["segment"]["index"], i["params"]) for i in spec["intents"]]
+    assert [(n, {k: v for k, v in p.items() if k != "segment"}) for n, p in found] == rows
+
+
 def test_the_words_of_a_caption_leave_no_limit_behind(stack):
     say(stack, "把第一句字幕改成“字幕别动”")
     spec = say(stack, "只改这一处")

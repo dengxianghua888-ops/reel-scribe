@@ -240,12 +240,12 @@ def _locate(offered, answer):
             + '。可选的有：'
             + '、'.join(f'{o["kind"]} {o["id"]}' for o in offered[:30]),
         )
-    return {
-        'clip_ids': list(answer.get('clip_ids', [])),
-        'caption_ids': list(answer.get('caption_ids', [])),
-        'audio_ids': list(answer.get('audio_ids', [])),
-        'tracks': [],
+    # once each and in the order offered: which targets are meant has no order of its own
+    chosen = {
+        key: [o['id'] for o in offered if o['kind'] == kind and o['id'] in answer.get(key, [])]
+        for kind, key in keys.items()
     }
+    return {**chosen, 'tracks': []}
 
 
 def _number(value):

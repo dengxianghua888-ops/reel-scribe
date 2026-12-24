@@ -64,7 +64,7 @@ _PART = (
     r"|第[一二三四五六七八九十\d]+[节场局盘]|[前后]面的?(?=都?(?:不|别))"
 )
 _PARTS = {  # words for a part of the source; the plans go over all of it
-    "color-lut-apply": re.compile(_PART),
+    "color-lut-apply": re.compile(_PART + r"|[三3]线性|四面体|trilinear|tetrahedral"),  # or a way that is still open
     "highlights": re.compile(  # a place alone may say which moment ("最后的绝杀要有"); with these it is a limit
         r"(?=[^,;。!?]*(?:[只仅]|不要|不用|别|去掉|跳过|略过|除了|之间|以内|范围|[里中]面?[挑选找剪截取]))"
         rf"[^,;。!?]*?(?:{_PART}|中间|前面|后面|最后(?=[的几一1]))"
@@ -133,7 +133,7 @@ _COLOUR = re.compile(
     re.I,
 )
 _SET_TO = r"(?:就|都|请|再|改|设|调|用|要|换|是|为|成|到|定|大小|[:=的\s])*"
-_ABOUT = r"(?!\d|\.\d|\s*(?:以[内上下]|到|至|-|~|%|倍|点))"
+_ABOUT = r"(?!\d|\.\d|/|e[-+]?\d|\s*(?:以[内上下]|到|至|-|~|%|倍|点))"
 _SIZE = re.compile(
     rf"(?:字号|字体大小|字的?大小|font ?size){_SET_TO}(?P<size>\d+){_ABOUT}(?:\s*(?:号|px|像素))?"
     rf"|(?:^|(?<=[,;。用成为是要幕字加配上\s]))(?P<number>\d+)\s*(?:号|px|像素)(?=\s*(?:$|[,;。、和]|的?(?:字|[白黑红黄蓝绿橙紫粉灰])))"
@@ -145,20 +145,37 @@ _OUTLINE = re.compile(  # captions have a thin black one unless it is turned dow
 )
 
 
+_OF_THE_OUTLINE = re.compile(r"(?:描边|黑边|边框)[^字]*$")
+
+
 _LABEL = r"(?:不透明度|强度|浓度|力度|opacity|strength|intensity)"
 _DOWN_TO = r"(?:(?:降低?|减[少弱低]?|下调|调低|提高|升高?)(?:到|至|成|为))?"
-_STRENGTH = re.compile(
-    rf"(?:{_LABEL}{_SET_TO}{_DOWN_TO})?(?:(?P<percent>\d+(?:\.\d+)?)\s*%|(?P<tenth>\d)成(?P<more>[半1-9一二三四五六七八九])?"
-    rf"|(?P<half>减半|[一1]半|半(?=强度)|\bhalf\b))(?:\s*的?{_LABEL})?"
-    rf"|{_LABEL}{_SET_TO}{_DOWN_TO}(?P<after>\d+(?:\.\d+)?)(?![\d.]|\s*(?:(?:到|至|-|~)\s*\d|%|成|倍))"
-    rf"|(?P<before>\d*\.\d+)\s*的?{_LABEL}|(?<![\d.])(?P<bare>0\.\d+)(?!\d|\s*(?:到|至|-|~|%|成|倍|秒|分|小时|帧|db))"
+_POWER = r"(?:e[-+]?\d+)?"
+_WHOLE = (
+    r"(?<![\d./])(?<!\d,)(?<!\de)(?<!\de[-+])"  # the number starts here, not within "1.5", "1/2", "1,000" or "1e-1"
 )
+_ENDS = r"(?!\.?\d|[/a-z])"
+_STRENGTH = re.compile(
+    rf"(?:{_LABEL}{_SET_TO}{_DOWN_TO})?(?:{_WHOLE}(?P<percent>\d*\.?\d+{_POWER})\s*%"
+    rf"|{_WHOLE}(?P<tenth>\d)成(?P<more>[半1-9一二三四五六七八九])?"
+    rf"|(?P<half>减半|[一1]半|半(?=强度)|\bhalf\b))(?:\s*的?{_LABEL})?"
+    rf"|{_LABEL}{_SET_TO}{_DOWN_TO}(?P<after>\d*\.?\d+{_POWER}){_ENDS}(?!\s*(?:(?:到|至|-|~)\s*\d|%|成|倍))"
+    rf"|{_WHOLE}(?P<before>\d*\.\d+{_POWER}|\d+e[-+]?\d+)\s*的?{_LABEL}"
+    rf"|{_WHOLE}(?P<bare>0\.\d+{_POWER}){_ENDS}(?!\s*(?:到|至|-|~|%|成|倍|秒|分|小时|帧|db))"
+)
+_MINUS = re.compile(r"(?:负|\b(?:minus|negative))\s*$|[-−–]$")
 # Less or more by that much, or up to it; without "强度" also that much of the picture or the source.
-_BY = re.compile(r"(?:降低?|减[少弱低]?|下调|调低|弱|提高|增加?|加强?|升高?|多|少|再|\d\s*%?\s*(?:到|至|-|~))\s*$")
+_BY = re.compile(r"(?:降低?|减[少弱低]?|下调|调低|弱|提高|增加?|加强?|升高?|多|少|再|\+|\d\s*%?\s*(?:到|至|-|~))\s*$")
 _OF_IT = re.compile(r"(?:[前后剩]|(?:素材|视频|画面|片子|时长)的?)\s*$")
 _INTERPOLATION = re.compile(
-    r"(?:用|按|以)?(?:(?P<trilinear>[三3]线性|trilinear)|(?P<tetrahedral>四面体|tetrahedral))(?:插值)?"
+    r"(?:(?P<trilinear>[三3]线性|trilinear)|(?P<tetrahedral>四面体|tetrahedral))(?:\s*(?:插值|interpolation))?"
 )
+_WAYS = {"trilinear", "tetrahedral"}  # all there are
+_RULED_OUT = re.compile(  # said of a value or a way of doing it: "不是三线性", "除了三线性"
+    r"(?:不(?:是|想要?|能|可以?|准|许|该|应该?|建议|喜欢|选)|别|勿|禁止?|避免|除了?"
+    r"|\b(?:not|never|avoid|except|instead of|rather than))(?:再|要|用|使用|采用|选择?|按|以|with|using|use|\s)*$"
+)
+_OTHER_THAN = re.compile(r"\s*的?(?:以外|之外|除外)")
 
 
 def _blank(text, spans):
@@ -177,12 +194,17 @@ def _words(spec, names):
     text = rules.REST_KEPT.sub(lambda m: " " * len(m.group(0)), text)
     colours = [m.span() for m in re.finditer(r"(?<![0-9a-z])[0-9a-f]{6}(?![0-9a-z])", text)]
     named = [m.span() for m in time_list._NAME.finditer(text) if m.group(0) not in ("mp3", "m4a")]
-    return _blank(text, [(a, b) for a, b in named if not any(x <= a and b <= y for x, y in colours)])
+    powers = [m.span() for m in re.finditer(r"(?<=\d)e[-+]?\d+(?![0-9a-z])", text)]  # "1e-1" is a number
+    return _blank(text, [(a, b) for a, b in named if not any(x <= a and b <= y for x, y in [*colours, *powers])])
 
 
 def _refused(text, span):
     """Whether the words turn down what stands at ``span``: "不要转场", "转场就不用了"."""
     return bool(_TURNED_DOWN.search(text[: span[0]]) or _NOT_NEEDED.match(text, span[1]))
+
+
+def _ruled_out(text, span):
+    return _refused(text, span) or bool(_RULED_OUT.search(text[: span[0]]) or _OTHER_THAN.match(text, span[1]))
 
 
 def _colour(match):
@@ -192,13 +214,15 @@ def _colour(match):
 def caption_style(spec, names=()):
     """``{"font_size", "color_rgb", "outline_px", "spans"}`` the words give the captions.
 
-    Two values for one thing give none, and stay to be asked about. ``outline_px`` is None for an outline of no
-    stated width.
+    Two values for one thing give none, and stay to be asked about, and so does one that is only turned down.
+    ``outline_px`` is None for an outline of no stated width.
     """
     text, found = _words(spec, names), {"spans": []}
-    sizes = list(_SIZE.finditer(text))
-    if len({int(m.group("size") or m.group("number")) for m in sizes}) == 1:
-        found["font_size"] = int(sizes[0].group("size") or sizes[0].group("number"))
+    # "描边不要2px，要4px" is about the outline
+    sizes = [m for m in _SIZE.finditer(text) if m.group("size") or not _OF_THE_OUTLINE.search(text[: m.start()])]
+    values = {int(m.group("size") or m.group("number")) for m in sizes if not _ruled_out(text, m.span())}
+    if len(values) == 1:
+        found["font_size"] = values.pop()
         found["spans"] += [m.span() for m in sizes]
     colours = list(_COLOUR.finditer(text))
     wanted = [m for m in colours if not _refused(text, m.span())]
@@ -216,19 +240,25 @@ def caption_style(spec, names=()):
 
 
 def _share(match):
-    """The strength a match of ``_STRENGTH`` gives, 1 for all of the LUT."""
+    """The strength a match of ``_STRENGTH`` gives, 1 for all of the LUT; below 0 with a minus."""
     if match.group("half"):
         return 0.5
     if match.group("tenth"):
         more = match.group("more") or "0"  # 七成五 is 75%, 三成半 is 35%
-        return (int(match.group("tenth")) * 10 + int({"半": 5, **nz.CN_DIGITS}.get(more, more))) / 100
-    if match.group("percent"):
-        return round(float(match.group("percent")) / 100, 6)
-    return float(match.group("after") or match.group("before") or match.group("bare"))
+        share = (int(match.group("tenth")) * 10 + int({"半": 5, **nz.CN_DIGITS}.get(more, more))) / 100
+    elif match.group("percent"):
+        share = round(float(match.group("percent")) / 100, 6)
+    else:
+        share = float(match.group("after") or match.group("before") or match.group("bare"))
+    return -share if _MINUS.search(match.string[: match.start()]) else share
 
 
 def lut_settings(spec, names=()):
-    """``{"strength", "interpolation", "spans"}`` the words give a LUT; what they leave open, or say two ways, is missing."""
+    """``{"strength", "interpolation", "spans"}`` the words give a LUT.
+
+    What they leave open, say two ways or only turn down is missing, and stays to be asked about. Of the two ways to
+    interpolate, turning down one asks for the other.
+    """
     text, found = _words(spec, names), {"spans": []}
     rows = list(_STRENGTH.finditer(text))
     unclear = [
@@ -237,12 +267,16 @@ def lut_settings(spec, names=()):
         if not m.group("half")
         and (_BY.search(text[: m.start()]) or (not re.match(_LABEL, m.group(0)) and _OF_IT.search(text[: m.start()])))
     ]
-    if len({_share(m) for m in rows}) == 1 and not unclear:
-        found["strength"] = _share(rows[0])
+    shares = {_share(m) for m in rows if not _ruled_out(text, m.span())}
+    if len(shares) == 1 and not unclear:
+        found["strength"] = shares.pop()
         found["spans"] += [m.span() for m in rows]
     ways = list(_INTERPOLATION.finditer(text))
-    if len({m.lastgroup for m in ways}) == 1:
-        found["interpolation"] = ways[0].lastgroup
+    against = {m.lastgroup for m in ways if _ruled_out(text, m.span())}
+    wanted = {m.lastgroup for m in ways if not _ruled_out(text, m.span())}
+    left = wanted - against if wanted else (_WAYS - against if against else set())
+    if len(left) == 1 and not wanted & against:
+        found["interpolation"] = left.pop()
         found["spans"] += [m.span() for m in ways]
     return found
 

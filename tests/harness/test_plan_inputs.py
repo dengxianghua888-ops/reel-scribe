@@ -869,6 +869,18 @@ def test_a_lut_wanted_on_a_part_of_the_source_is_asked_about(said, part):
         ("给素材套上a.cube，强度100%", None, "tetrahedral"),
         ("apply a.cube to film.mp4 at 40% strength", 0.4, "tetrahedral"),
         ("给1080p的素材套上a.cube，声音别动", None, "tetrahedral"),
+        # the whole number, however it is written
+        ("给素材套上a.cube，强度1e-1", 0.1, "tetrahedral"),
+        ("给素材套上a.cube，强度1e1%", 0.1, "tetrahedral"),
+        ("给素材套上a.cube，强度.5", 0.5, "tetrahedral"),
+        ("put a.cube on film.mp4 with strength 0.5.", 0.5, "tetrahedral"),
+        # of two ways, not the one that is turned down
+        ("给素材套上a.cube，不用三线性插值", None, "tetrahedral"),
+        ("给素材套上a.cube，别用四面体插值", None, "trilinear"),
+        ("给素材套上a.cube，不用三线性，用四面体", None, "tetrahedral"),
+        ("给素材套上a.cube，不用四面体用三线性", None, "trilinear"),
+        ("给素材套上a.cube，不是四面体，是三线性", None, "trilinear"),
+        ("put a.cube on film.mp4 without trilinear interpolation", None, "tetrahedral"),
     ],
 )
 def test_a_lut_is_as_strong_as_the_words_say(said, strength, interpolation):
@@ -888,6 +900,14 @@ def test_a_lut_is_as_strong_as_the_words_say(said, strength, interpolation):
         ("给素材套两遍a.cube", "2遍"),
         ("给素材套上a.cube并导出1080p", "1080p"),
         ("给素材套上a.cube，强度50%，再调到70%", "70%"),
+        ("给素材套上a.cube，强度1/2", "强度1/2"),
+        ("给素材套上a.cube，强度1.5成", "强度1.5成"),
+        ("给素材套上a.cube，强度15成", "强度15成"),
+        ("给素材套上a.cube，强度0.5.3", "强度0.5.3"),
+        ("给素材套上a.cube，强度1,000%", "000%"),
+        ("给素材套上a.cube，强度+50%", "强度+50%"),
+        ("给素材套上a.cube，不用三线性插值，不用四面体插值", "三线性"),
+        ("给素材套上a.cube，用三线性插值，用四面体插值", "三线性"),
     ],
 )
 def test_what_a_lut_step_would_leave_out_is_asked_about(said, quoted):
@@ -895,10 +915,12 @@ def test_what_a_lut_step_would_leave_out_is_asked_about(said, quoted):
     assert asked.code == "PLAN_BEYOND_TEMPLATE" and quoted in asked.question
 
 
-@pytest.mark.parametrize("strength", ["0%", "150%", "50"])
+@pytest.mark.parametrize("strength", ["0%", "150%", "50", "-50%", "负50%", "-0.5", "：-50%", "1e2", "1e999"])
 def test_a_lut_strength_that_cannot_be_used_is_asked_about(strength):
     _, asked = put_on(f"给素材套上a.cube，强度{strength}")
     assert asked.code == "PLAN_VALUE_OUT_OF_RANGE"
+    _, asked = put_on(f"给素材以{strength.strip('：')}强度套上a.cube")
+    assert asked is not None
 
 
 @pytest.mark.parametrize(
