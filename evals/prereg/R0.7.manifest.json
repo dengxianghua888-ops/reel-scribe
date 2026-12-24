@@ -4,23 +4,34 @@
  "prereg": "evals/prereg/R0.7.md",
  "repeats": 3,
  "fixed": {
-  "model": "开工前填写（写死在专用 CODEX_HOME 的配置里）",
-  "reasoning": "开工前填写（同上）",
-  "host": "Codex CLI（Codex App 自带）exec --json，版本开工前填写",
-  "toolset": "现行 3 个 MCP 工具（run_operation）",
-  "entry_skill": "开工当日提交"
+  "model": "gpt-6.3-astra",
+  "reasoning": "ultra",
+  "host": "ChatGPT.app Codex CLI 0.180.0-alpha.5.1 · exec --json --ephemeral",
+  "toolset": "atomic (diagnose_installation, list_skills, run_operation)",
+  "entry_skill": "e5829a2f2318e0e90dd84ab81bf781b387b0f00d",
+  "registry": "e5829a2f2318e0e90dd84ab81bf781b387b0f00d",
+  "plugin_members_sha256": "815711bddd3b110e8b63d86820495b31a074ab144590797e29bc23d4afc15f5b",
+  "plugin_manifest_sha256": "17ac493315a3980de2323296f4ccc7e29220a2016ab06b2572b46eb38f381444",
+  "font_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+  "python": "3.12.11",
+  "ffmpeg": "9.1",
+  "ffprobe": "9.1",
+  "permission_profile": "r07"
  },
  "host": {
   "setup": [
-   "python3",
-   "{manifest_dir}/../tasks/revision-baseline/setup_state.py",
+   "sh",
+   "-c",
+   "set -eu; export HOME=\"$2/font-home\"; mkdir -p \"$HOME/Library/Fonts\"; ln -s \"$CODEX_HOME/../font/NotoSansCJKsc-Regular.otf\" \"$HOME/Library/Fonts/NotoSansCJKsc-Regular.otf\"; exec python3 -B \"$3\" \"$1\" \"$2\"",
+   "sh",
    "{workdir}",
-   "{run_dir}"
+   "{run_dir}",
+   "{manifest_dir}/../tasks/revision-baseline/setup_state.py"
   ],
   "command": [
    "sh",
    "-c",
-   "mkdir -p \"$2\" && export EDITING_SKILL_WORK_ROOT=\"$2\" && exec \"$EVAL_CODEX_BIN\" exec --json --ephemeral --skip-git-repo-check --sandbox workspace-write \"$(cat \"$1\")\"",
+   "mkdir -p \"$2\" && export EDITING_SKILL_WORK_ROOT=\"$2\" && exec \"$EVAL_CODEX_BIN\" exec --json --ephemeral --skip-git-repo-check --strict-config --no-subagents --no-read-memories --web-search disabled \"$(cat \"$1\")\"",
    "sh",
    "{prompt_file}",
    "{workdir}/ops"
@@ -42,61 +53,68 @@
    "id": "T01",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 2 段的声音小一点，降 3 dB，其他都别动。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T02",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T03",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：背景音乐再压低 6 dB。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T04",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：把第 4 段删掉，后面的往前接。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T05",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 1 段结尾去掉 0.2 秒。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T06",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 5 段静音，画面保留。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T07",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 2 条字幕改成“三点之前提交”。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T08",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T09",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：第 3 段和第 4 段对调。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   },
   {
    "id": "T10",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录。请完成下面的修改，并把结果提交为作品的新版本：音乐和字幕都别动，把第 1 段换成 media/clip_09.mp4 的开头 2 秒。",
    "initial_state": "../tasks/revision-baseline/state",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2"
   }
- ]
+ ],
+ "budget": {
+  "e0_max_tokens": 1000000,
+  "timeout_s": 900,
+  "budget_tokens": null,
+  "stop_above_tokens": null,
+  "credits": 0
+ }
 }
