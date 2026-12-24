@@ -36,6 +36,7 @@ WRITE_MODES = ("PRODUCE", "REVISION", "EDITABLE")
 NAMED_MIN_SCORE = 0.3  # below this the turn is treated as naming no scenario of its own
 CORRECTION_QUESTION = "哪里不对？可以直接说要改成什么，比如“是第三段”或“我要的是竖版”。"
 NOTED_QUESTION = "好，记下了。要做什么改动？"
+DROPPED_QUESTION = "刚才那个要求还没有执行，已经取消，作品没有变。要做什么改动？"
 STEPS = {"target_duration_s": 0.2, "speed": 0.25, "gain_db": 3.0}  # the duration step is a ratio
 SPEEDS = (0.5, 2.0)  # what the runtime can render (``judgments.SPEED_RANGE``)
 LABELS = {"target_duration_s": "目标时长（秒）", "speed": "倍速", "gain_db": "增益（dB）"}
@@ -134,10 +135,6 @@ _VERSION_PHRASE = re.compile(
 )
 # what "先恢复到那一版，还是直接在现在这一版上改？" is answered with
 _WHICH_VERSION = ({"label": "先恢复到那一版"}, {"label": "直接在现在这一版上改"})
-_RESTORE_IT = re.compile(
-    r"(?:那就|就|先|还是|请|帮我)*(?:把?(?:作品|成片)?)?(?:恢复|回到|退回|回退|还原|撤回)(?:到|成|至)?"
-    r"(?:第(?P<n>\d+)个?版本?|那1?个?版本?)?(?:吧|1下)?"
-)
 _CHANGE_THIS_ONE = re.compile(
     r"(?:(?:不用|不要|不必|先不|别|不)恢复了?,?)?(?:那就|就|还是|请)*(?:直接改|(?:直接)?(?:在|用|按|改)?(?:现在|当前|目前|最新)(?:的|这)*1?个?版本?"
     r"的?(?:基础)?上?(?:直接|继续)?(?:改|来|做)?)(?:就行|就好|就可以|吧|了)*"
@@ -517,6 +514,9 @@ class Session:
 
         if which == "restore":
             spec = self._go_back(utterance, normalized, prev, more, materials, kw)
+        elif which == "drop":
+            prev["rejected"] = True
+            spec = self._nothing_to_do(utterance, DROPPED_QUESTION, kw)
         elif which == "neither":
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
         elif which == "change" and utterance == heard:
@@ -634,12 +634,14 @@ class Session:
     def _version_answer(self, utterance):
         """``(answer, more)`` to the compiler's question which version to change; ``(None, [])`` when it is none.
 
-        ``answer`` is ``"restore"``, ``"change"`` or ``"neither"``, ``more`` what else the words ask for. "恢复到第1版"
-        says it whether or not that was asked.
+        ``answer`` is ``"restore"``, ``"change"``, ``"neither"`` or ``"drop"``, ``more`` what else the words ask
+        for. "恢复到第1版" says it whether or not that was asked.
         """
         said, prev = nz.normalize(utterance).strip(" ,，。.!！~"), self.turns[-1] if self.turns else None
-        back = _RESTORE_IT.fullmatch(said)
-        if self.work and back and back.group("n"):
+        back = rules.RESTORE_IT.fullmatch(said)
+        if prev and not prev["version"] and prev["spec"]["intents"] and rules.UNDO_IT.fullmatch(said):
+            return "drop", []  # nobody has done that request yet, so there is nothing in the Work to undo
+        if self.work and rules.goes_back_to(said) is not None:
             return "restore", []
         if not prev or prev["version"] or (prev["spec"]["ask"] and prev["spec"]["ask"]["blocking"]):
             return None, []
@@ -660,20 +662,15 @@ class Session:
 
     def _go_back(self, utterance, normalized, prev, more, materials, kw):
         """The turn that only restores a version; a change that waited for it is said again once it is there."""
-        said = _RESTORE_IT.fullmatch(normalized.strip(" ,，。.!！~"))
-        number = int(said.group("n")) if said and said.group("n") else None
+        number = rules.goes_back_to(normalized)
         waiting = number is None or (prev and number in self._version_of(prev) and not prev["version"])
         if number is None:
             base = prev["spec"]["session"]["base_turn"]
             number = next(iter(self._version_of(prev)), None if base is None else self.turns[base]["version"])
         spec = task_spec.compile_spec(utterance, work={"exists": self.work}, retriever=self.retriever, **kw)
-        row = dict(self._scenario_row("work-version", "restore"), kind="atomic", anchor="base_version")
-        row.update(
-            {"params": {"version": number}} if number is not None else {"complete": False, "missing": ["version"]}
-        )
         spec = task_spec.reshape(
             dict(spec, provenance=dict(spec["provenance"], intents="session")),
-            intents=[row],
+            intents=[task_spec.restore_step(number, "session:restore")],
             scenario=None,
             resolved_by="session",
             work_exists=self.work,

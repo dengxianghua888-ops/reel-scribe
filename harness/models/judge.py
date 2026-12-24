@@ -7,8 +7,9 @@ offered and against the user's own words, and then:
 - one failed attempt tightens the guardrails for this step only (next tier's K4, K5, K7, K8) and the
   retry says what was wrong and how to fix it; broken form and wrong answers each have K6 retries;
 - a choice the words cannot confirm is voted on when the model's measured accuracy allows it (K11);
-- when attempts run out, or the tier needs an answer the words confirm (K6 ``required``) and they do
-  not, a stronger configured model takes the step (K9), within the task's escalation cap (K12);
+- when attempts run out, or the tier needs an answer the words confirm (K6: ``target`` for the place to
+  change, ``required`` for the change itself too) and they do not, a stronger configured model takes the
+  step (K9), within the task's escalation cap (K12);
 - an alternate whose tier may not finish this kind of work (K10) only proposes: the result is a candidate;
 - otherwise it raises ``NoAnswer`` with the best proposal it has, and the caller delivers a lower rung.
 
@@ -51,6 +52,15 @@ def output_mode(entry, wanted):
     if wanted == "strict" and entry.get("strict_schema") not in ("yes", "beta"):
         return "tool"
     return wanted
+
+
+def _needs_the_words(level, op):
+    """K6: whether an answer the words cannot confirm goes no further than a proposal."""
+    if level == "target":
+        return op == "locate"
+    # which scenario is meant has no words to check against more often than not; a wrong one is caught
+    # later, by the template and by the target check
+    return level == "required" and op != "resolve-scenario"
 
 
 class Seat:
@@ -241,10 +251,7 @@ class ModelJudge:
             chosen = self._majority(valid)
             if chosen is None:
                 raise NoAnswer("JUDGMENT_NO_MAJORITY", f"{votes} 次选择各不相同")
-            # which scenario is meant has no words to check against more often than not; a wrong one is
-            # caught later, by the template and by the target check
-            required = seat.knobs["K6"]["corroborate"] == "required" and request["op"] != "resolve-scenario"
-            if required and not for_candidate:
+            if _needs_the_words(seat.knobs["K6"]["corroborate"], request["op"]) and not for_candidate:
                 raise NoAnswer("ANSWER_NOT_CONFIRMED_BY_REQUEST", candidates.assess(request, chosen)[1], chosen)
             return chosen
 

@@ -2,9 +2,9 @@
  "schema": "capability-index/1",
  "generated": true,
  "notes": "生成文件，勿手改：由 scripts/build_capability_index.py 从 registry/skills.json、registry/cards/、runtime/operations.py 与 contracts/schemas/requests/ 生成。",
- "index_digest": "cb5817a87e3b461169e59e1ce7c01716aab1517fc4413d3ae88066c0b09807ae",
+ "index_digest": "7ccc1aa0bb9041b14c483ed5548609629cc1e60618585f5d962a089ef260839b",
  "sources": {
-  "registry/skills.json": "e3126e66278124452133063f835239c7a9bed2a1838cbbc0620044870af4829e",
+  "registry/skills.json": "c714a56cdfe2c17e7c5c62702f291eb87f77c3681482b2674dbdbe3f1b158e54",
   "registry/cards/audio-envelope.json": "1b4ecaa3f64fefc2b5209c5479dbb07069a23a93cb5304a2236f8dd10f976e78",
   "registry/cards/audio-extract.json": "97b5276722ab3a24ca7933946ec327589c9880b252013bb1975b147949b5ef89",
   "registry/cards/audio-mix.json": "3718be1755bbc0cb3bfd6aa9336bcb728f1c71e259cb6f43203e14baf3434ba4",
@@ -38,15 +38,15 @@
   "registry/cards/raven-event-highlights.json": "b89cdfee8efa6ff288e1a2e20af6d19a4246345fac08afad4e9cad89d6c2ce03",
   "registry/cards/raven-film-recap.json": "519b68b045f05f18e7532df5b15afbf6991d70ac9112b612c7ea76e821539fe9",
   "registry/cards/raven-interview-multicam.json": "8702cff1cea669eda6c29303d1efc46ad870b24b412b81553e6e94d9c5635173",
-  "registry/cards/raven-local-revision.json": "8e8e069f31f61cdc0ac649a5dff477e414dc28c1fd6cc1c28acfd05a9841051f",
-  "registry/cards/raven-localization.json": "7e4038bac9c92121833e697d97616a125c5d349cd12adebcd95ee4b306b2f1a7",
+  "registry/cards/raven-local-revision.json": "b17bcb9f002bb79e1a7e8ae0fca7dc0b121e97cbf83407235fdf2435e370e2e2",
+  "registry/cards/raven-localization.json": "131d5ad48b593f91e953195f975240e41d48071ae9284181146f00cb0c0e4cf3",
   "registry/cards/raven-multiplatform-batch.json": "d7ac2a6c67f2ac50228caf51bc6708bdb9e9e7775ad1936d385eddd8dd501866",
   "registry/cards/raven-music-montage.json": "12304be44108e8d7c6c498c5beb0d9a07e3f044f448bd646f752e3bb96db4e4d",
   "registry/cards/raven-pacing-restructure.json": "55841120f92ec276830eda07796692e5d0babf4f1d7373b3dda6139e4acb1d68",
   "registry/cards/raven-reference-style.json": "6ba6b2f5e955577f820c96bd9d4736c0fa5a4fdc3cbf706d5156eb1dbf7df502",
   "registry/cards/raven-script-generation.json": "1117830e31f41015fa9a99a8472ff5d6ef04c3de98b803aba541ea33de23420a",
   "registry/cards/raven-software-tutorial.json": "cdcced454d3158bacaf72b90aff6af1506a032a912392f3f0f386af0ec318cb1",
-  "registry/cards/raven-speech-edit.json": "eb02a95c5ffde58032284b77c4186cdf68c462168a0b383af3b920151f2b2259",
+  "registry/cards/raven-speech-edit.json": "e11ee3a97f4b084d6f9f250a6632dd39a7d37b14038645aa88b176d13c962c4d",
   "registry/cards/raven-vlog-journey.json": "83bc39cddc6ee1bd9d6573ad8b14657eb8bfb62ff2dd85843cd327d5e32139b9",
   "registry/cards/reference-transfer-prepare.json": "8950fd2e808570cb0d68340bc8d9d9741f8dc194a079953893e474b17524ed3c",
   "registry/cards/result-preview-compile.json": "0293f753eaac74fd42f3c47ea2ea01320492bd9e16b679be8ef6d931aad8bb52",
@@ -1048,8 +1048,8 @@
    "status": "experimental-content-unvalidated",
    "entry": "workflows/raven-speech-edit/SKILL.md",
    "title": "口播与知识表达",
-   "description": "基于已有口播或知识讲解素材做语义精剪、重复 take 取舍、结构调整与风格化表达，保留说话者原意并调用逐词剪辑原子；不用于无源素材数字人口播或电影剧情解说。",
-   "summary": "已有口播或知识讲解素材的语义精剪：删口误与重复 take、调整结构、风格化表达，保留说话者原意",
+   "description": "基于已有口播或知识讲解素材做语义精剪、重复 take 取舍、结构调整与风格化表达，也负责按逐字稿给视频加原语言字幕，保留说话者原意并调用逐词剪辑原子；不用于无源素材数字人口播或电影剧情解说。",
+   "summary": "已有口播或讲解素材的语义精剪：删口误与重复 take、调整结构，保留原意；也管按逐字稿加原语言字幕",
    "use_when": [
     "把口播里的口误和重复删掉",
     "这段讲解剪紧凑一点，别改原意",
@@ -1736,7 +1736,7 @@
     "第二版开头太拖了改一下，其他保持",
     "把那个镜头换成更自然的",
     "字幕位置不对往上挪一点，别的不要动",
-    "撤回上一次的修改",
+    "撤回第二次的修改",
     "这版结尾不够有力，换个收尾"
    ],
    "not_when": [
@@ -1754,6 +1754,11 @@
      "pattern": "一次改编出多个平台版本",
      "go_to": "raven-multiplatform-batch",
      "why": "版本家族与批量导出"
+    },
+    {
+     "pattern": "第一次按逐字稿给原视频加字幕",
+     "go_to": "raven-speech-edit",
+     "why": "还没有作品可改"
     }
    ],
    "disambiguation_question": {
@@ -3977,7 +3982,8 @@
     "做中英双语字幕版",
     "出一个日语配音版本",
     "做海外版，面向东南亚观众",
-    "只把第三句的译文改一下"
+    "只把第三句的译文改一下",
+    "剪好以后再加上英文字幕"
    ],
    "not_when": [
     {
@@ -3994,6 +4000,11 @@
      "pattern": "多版本批量队列",
      "go_to": "raven-multiplatform-batch",
      "why": "版本家族"
+    },
+    {
+     "pattern": "按逐字稿加原语言字幕，不翻译",
+     "go_to": "raven-speech-edit",
+     "why": "没有译文要做，归口播场景"
     }
    ],
    "disambiguation_question": {

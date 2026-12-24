@@ -752,6 +752,20 @@ def offer(request):
     return [_choice(n, label, answer) for n, (label, answer) in enumerate(rows, start=1)]
 
 
+def describe(request, answer):
+    """An answer in the words of the numbered choices, or ``None`` when no choices spell it out."""
+    rows = offer(request)
+    whole = next((c["label"] for c in rows if c["answer"] == answer), None)
+    if whole or request["op"] != "locate":
+        return whole
+    wanted = {(k, i) for k, ids in answer.items() for i in ids}
+    named = [(c["label"], {(k, i) for k, ids in c["answer"].items() for i in ids}) for c in rows]
+    parts = [(label, ids) for label, ids in named if ids <= wanted]
+    if not wanted or set().union(*(ids for _, ids in parts)) != wanted:
+        return None
+    return "、".join(label for label, _ in parts)
+
+
 def merge(request, picked):
     """One answer from the picked choices (only ``locate`` may take more than one)."""
     if request["op"] != "locate":

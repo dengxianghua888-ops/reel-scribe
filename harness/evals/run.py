@@ -135,6 +135,12 @@ def score_case(case, retriever=None):
         spec = None
         checks["spec_valid"] = False
     if spec is not None:
+        if "atomic_any" in exp:
+            checks["operation_chosen"] = any(i["target"] in exp["atomic_any"] for i in spec["intents"])
+        elif "route_any" in exp:
+            checks["operation_not_chosen"] = any(i["kind"] == "scenario" for i in spec["intents"]) or bool(
+                r1["explicit_ops"]
+            )
         if "intents" in exp:
             got = spec["intents"]
             checks["intents"] = len(got) == len(exp["intents"]) and all(
@@ -150,8 +156,8 @@ def score_case(case, retriever=None):
             checks["ask_reason"] = bool(spec["ask"]) and spec["ask"]["reason"] == exp["ask_reason"]
         if "gaps" in exp:
             checks["gaps"] = {g["id"] for g in spec["capability_gaps"]} == set(exp["gaps"])
-    # route_top1 / route_recall3 are diagnostics; a case passes on its decision-level checks
-    gate = {k: v for k, v in checks.items() if k not in ("route_top1", "route_recall3")}
+    # these three are diagnostics; a case passes on its decision-level checks
+    gate = {k: v for k, v in checks.items() if k not in ("route_top1", "route_recall3", "operation_chosen")}
     return {
         "id": case["id"],
         "class": case["class"],

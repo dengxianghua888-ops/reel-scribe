@@ -1,6 +1,6 @@
 {
  "schema": "intent-rules/1",
- "version": "0.4.0",
+ "version": "0.5.0",
  "notes": "R1 硬规则：只读取用户原话（不读素材文本），只在高精度时给结论。每条规则有 ID，命中记录写入任务单的 routing.fired_rules。",
  "delivery_mode": [
   {
@@ -195,5 +195,44 @@
   "pronoun_target": "(?<![的])(?:那段|这段|那个|这个|那里|这里|它)(?=$|[,.!?;]|删|剪|去|拿|改|换|调|放|挪|移|往|再|也|就|都|不要)",
   "relative_change": "再(短|长|快|慢|紧|大|小|亮|暗|高|低)一点"
  },
- "new_work_words": "重新做|从头(?:做|剪)|另(?:做|剪)一(?:个|条|版)|新做一"
+ "new_work_words": "重新做|从头(?:做|剪)|另(?:做|剪)一(?:个|条|版)|新做一",
+ "single_steps": {
+  "why": "人会直接开口要的单步操作：给素材或作品加几个普通参数就能做。其余操作是工作流里的步骤（编译计划、核对证据、批量导出），原话再像也不单独选它们。已有作品时，改变画面或声音的操作归局部修改：要留在作品的版本里，不另外产出一个文件。",
+  "read_only": [
+   "media-inspect",
+   "media-qc",
+   "frame-extract",
+   "media-signal-scan",
+   "color-profile-scan",
+   "transcript-reference-compare",
+   "sync-offset-measure"
+  ],
+  "makes_a_file": [
+   "audio-extract",
+   "speech-transcribe-local",
+   "transcript-import",
+   "tts-macos",
+   "still-image-render"
+  ],
+  "changes_the_picture_or_sound": [
+   "audio-mix",
+   "audio-envelope",
+   "caption-burn",
+   "video-reframe",
+   "screen-focus",
+   "visual-layer-render",
+   "film-texture-apply",
+   "still-color-normalize",
+   "color-input-transform",
+   "color-log-transform",
+   "color-lut-apply",
+   "color-reference-fit",
+   "color-grade-adjust"
+  ],
+  "needs_a_work": [
+   "work-version",
+   "work-variant-create",
+   "work-render"
+  ]
+ }
 }

@@ -101,6 +101,38 @@ def test_a_target_the_words_do_not_name_ends_in_an_editable_plan_that_can_be_fin
 
 
 @needs_media
+@pytest.mark.parametrize("task_id", ["U03", "U04"])
+def test_a_middle_model_asks_where_and_finishes_after_one_confirmation(fixture, tmp_path, task_id):
+    task = TASKS[task_id]
+    row, report, model = attempt(fixture, tmp_path / "a", task, model=tier_batch.MIDDLE)
+    assert (row["status"], row["rung"]) == ("DOWNGRADED", "editable-plan"), row
+    assert row["report_problems"] == [] and row["a6"] == "passed" and report["delivery"]["work"]["unchanged"]
+    reply = (tmp_path / "a" / "reply.txt").read_text(encoding="utf-8")
+    place = {"U03": "第 2 段的字幕“第二句”", "U04": "第 2 段画面（b）"}[task_id]
+    assert f"待你确认：要改的是{place}，对吗？" in reply and "确认后继续执行" in reply
+    path, tools = tmp_path / "a" / "editable-plan.json", runtime_bridge.tools()
+    with pytest.raises(deliver.EditablePlanError, match="STILL_OPEN"):  # the model may not settle it alone
+        deliver.resume(path, {}, tmp_path / "x", tools, judge=model)
+    where = report["delivery"]["choices"][0]
+    again = tier_batch.make_judge(task, "perfect", "t", model=tier_batch.MIDDLE)
+    _, run = deliver.resume(path, {where["node"]: where["answer"]}, tmp_path / "resumed", tools, judge=again)
+    assert run["status"] == "SUCCEEDED", run["failed_node"]
+    by = {j["node"]: j["by"] for j in run["judgments"]}
+    assert by == {"locate": "user:editable-plan", "choose": "model:" + tier_batch.MIDDLE}
+    assert not any(s["op"] == "locate" for s in again.steps)
+
+
+def test_only_an_open_place_that_does_not_contradict_the_words_becomes_a_question():
+    asked = question("把那个绿色的镜头换掉")
+    assert deliver._to_confirm(asked, {"clip_ids": ["b"]}) == "要改的是第 2 段画面（b），对吗？"
+    both = {"clip_ids": ["a", "c"]}
+    assert deliver._to_confirm(asked, both) == "要改的是第 1 段画面（a）、第 3 段画面（c），对吗？"
+    assert deliver._to_confirm(asked, {"clip_ids": ["gone"]}) is None
+    assert deliver._to_confirm(question("第三段换掉"), {"clip_ids": ["b"]}) is None
+    assert deliver._to_confirm({**asked, "op": "choose", "options": {}}, {"edits": []}) is None
+
+
+@needs_media
 def test_without_a_scenario_the_material_is_analysed_and_the_question_is_asked(fixture, tmp_path):
     task = {**TASKS["F01"], "utterance": "给这个视频按逐字稿加字幕，不要挡住顶部标题。"}
     row, report, _ = attempt(fixture, tmp_path / "a", task, script=["outage"] * 40)

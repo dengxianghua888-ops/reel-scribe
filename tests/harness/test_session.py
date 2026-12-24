@@ -409,6 +409,24 @@ def test_going_back_needs_no_question_before_it():
     assert "work-version" not in [i["target"] for i in spec["intents"]]
 
 
+def test_taking_back_the_last_change_depends_on_whether_it_was_made():
+    stack = session.Session(work_exists=True)
+    say(stack, "第二段降3dB")
+    spec = say(stack, "撤回刚才的修改")  # nobody has done it yet
+    assert spec["intents"] == [] and spec["ask"]["question"] == session.DROPPED_QUESTION
+    say(stack, "第二段降3dB", deliver=True)
+    spec = say(stack, "撤回刚才的修改", deliver=True)
+    assert [(i["target"], i["params"]) for i in spec["intents"]] == [("work-version", {"version": "previous"})]
+
+
+def test_a_word_of_thanks_between_does_not_hide_the_change_to_take_back():
+    stack = session.Session(work_exists=True)
+    say(stack, "第二段降3dB", deliver=True)
+    assert say(stack, "好的谢谢")["intents"] == []
+    spec = say(stack, "撤回刚才的修改")
+    assert [i["target"] for i in spec["intents"]] == ["work-version"]
+
+
 def test_relative_without_history_still_asks(stack):
     spec = say(stack, "再短一点")
     assert spec["ask"]["reason"] == "scenario" and spec["session"]["relative"] == []

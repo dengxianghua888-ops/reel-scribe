@@ -339,7 +339,7 @@
    },
    "expect": {
     "status": "PROGRAM_ACCEPTANCE_PASSED",
-    "judgments": 2
+    "judgments": 1
    },
    "answer": {
     "caption_text": true
@@ -372,7 +372,7 @@
    },
    "expect": {
     "status": "FAILED",
-    "judgments": 2
+    "judgments": 1
    },
    "answer": {
     "failed_checks": [

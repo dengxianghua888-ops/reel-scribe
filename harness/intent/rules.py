@@ -128,6 +128,31 @@ def load(path=None):
 
 _DEFAULT = None
 
+# The whole turn is about going back: "恢复到第2版", "退回上个版本吧", "撤销刚才的改动".
+_BACK = "恢复|回到|退回|回退|还原|撤回|撤销|撤掉|用回|改回|换回"
+_LEADS, _SOFT = "(?:那就|就|先|还是|请|帮我)*", "(?:吧|了|[1一]下)*"
+_LAST_EDIT = "(?:刚才|刚刚|上[1一]?[次步])(?:的|那|[1一]|[次步个处])*(?:修改|改动|操作|编辑)?"
+GOES_BACK = re.compile(_BACK)
+RESTORE_IT = re.compile(
+    rf"{_LEADS}(?:把?(?:作品|成片)?)?(?:{_BACK})(?:到|成|至)?(?:第(?P<n>\d+)个?版本?|那[1一]?个?版本?|"
+    rf"(?P<before>(?:上|前|之前)(?:的|那)*[1一]?个?版本?))?(?:的?状态)?{_SOFT}"
+)
+UNDO_IT = re.compile(rf"{_LEADS}(?:把?{_LAST_EDIT}(?:撤回|撤销|撤掉)|(?:撤回|撤销|撤掉){_LAST_EDIT}){_SOFT}")
+# "第三段也再小声一点" is a change to that part of the Work, never a step on the whole of it
+PART_OF_WORK = re.compile(r"第\d+\s*(?:个?(?:片段|镜头|画面)|段|句|条)")
+PREVIOUS = "previous"  # the version before the one the Work is at; its number is read from the Work
+# A cut is a job of its own, whatever step is named beside it; "裁剪", "剪映" and "剪好的" are none.
+CUTS = re.compile(r"(?<!裁)剪(?!映|好|完|过)|挑(?!战)|精选")
+
+
+def goes_back_to(normalized):
+    """The version a turn that only restores one names: its number, ``PREVIOUS``, or ``None``."""
+    words = normalized.strip(" ,，。.!！~")
+    said = RESTORE_IT.fullmatch(words)
+    if said and said.group("n"):
+        return int(said.group("n"))
+    return PREVIOUS if UNDO_IT.fullmatch(words) or (said and said.group("before")) else None
+
 
 def default_rules():
     global _DEFAULT

@@ -6,7 +6,7 @@ import pytest
 
 from harness import schema_lite
 from harness.evals.materials import archetype
-from harness.intent import route, split, task_spec
+from harness.intent import cards, route, rules, split, task_spec
 
 
 @pytest.fixture(scope="module")
@@ -235,3 +235,115 @@ def test_clear_atomic_request_becomes_an_atomic_intent(retriever):
 def test_ambiguous_atomic_request_still_asks(retriever):
     spec = compile_("左上角加个频道角标", retriever)
     assert spec["intents"] == [] and spec["ask"]["reason"] == "scenario"
+
+
+# --- one plain operation (docs/architecture-v3/09 §十二) --------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("utterance", "target"),
+    [
+        ("给片子打上台标", "visual-layer-render"),
+        ("把字幕压进画面里", "caption-burn"),
+        ("做一份语音转写", "speech-transcribe-local"),
+        ("测一下两路录音差了多少毫秒", "sync-offset-measure"),
+    ],
+)
+@pytest.mark.parametrize("material", ["generic-video", "talking", "multicam"])
+def test_a_plain_step_is_not_turned_into_a_workflow(retriever, utterance, target, material):
+    spec = compile_(utterance, retriever, material=material)
+    (row,) = spec["intents"]
+    assert (row["kind"], row["target"], row["missing"]) == ("atomic", target, ["params"])
+    assert spec["scenario"] is None and spec["ask"] is None and spec["routing"]["needs_model"]
+    assert spec["routing"]["decision"] == "ask"  # its parameters are still open, so no template takes it
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    [
+        "录音转成文字以后，挑重点剪成一分钟",  # a cut beside the step
+        "横版改成竖版，再配上英文字幕",  # another job beside it
+        "加个水印，整条节奏再紧凑一点",
+        "按逐字稿加字幕",  # a whole job of the talk scenario, not only the import
+    ],
+)
+def test_a_step_beside_another_job_does_not_swallow_it(retriever, utterance):
+    spec = compile_(utterance, retriever, material="talking")
+    assert [i["kind"] for i in spec["intents"]] and all(i["kind"] == "scenario" for i in spec["intents"])
+
+
+def test_two_steps_in_one_sentence_are_both_kept(retriever):
+    spec = compile_("给片子打上台标，再把字幕压进画面里", retriever)
+    assert {i["target"] for i in spec["intents"]} == {"visual-layer-render", "caption-burn"}
+
+
+def test_what_a_step_may_be_depends_on_the_mode_and_the_work(retriever):
+    allowed = task_spec._steps_allowed
+    assert "caption-burn" in allowed("PRODUCE", False) and "caption-burn" not in allowed("ANALYZE", True)
+    assert "media-qc" in allowed("ANALYZE", False)
+    assert "work-version" in allowed("REVISION", True) and "work-version" not in allowed("PRODUCE", False)
+    assert "audio-mix" in allowed("PRODUCE", False) and "audio-mix" not in allowed("REVISION", True)
+    assert "audio-extract" in allowed("REVISION", True)
+
+
+def test_the_single_steps_are_registered_operations():
+    steps = rules.default_rules()["single_steps"]
+    listed = [i for key in steps if key != "why" for i in steps[key]]
+    atomic = {row["id"] for row in cards.load_index()["entries"] if row["layer"] == "atomic"}
+    assert len(listed) == len(set(listed)) and set(listed) <= atomic
+
+
+@pytest.mark.parametrize(
+    ("utterance", "version"),
+    [
+        *[
+            (said, "previous")
+            for said in ("恢复到上一版", "退回上个版本吧", "还是用回之前那版", "把作品恢复成上一个版本")
+        ],
+        *[(said, "previous") for said in ("撤回刚才的修改", "把上一步撤销", "刚才那一处改动撤掉吧")],
+        ("撤销到第二版的状态", 2),
+        ("恢复到第1版", 1),
+    ],
+)
+def test_going_back_a_version_needs_no_number(retriever, utterance, version):
+    spec = compile_(utterance, retriever, work_exists=True)
+    assert [(i["target"], i["params"], i["complete"]) for i in spec["intents"]] == [
+        ("work-version", {"version": version}, True)
+    ]
+    assert spec["routing"]["decision"] == "fast_path" and not spec["missing"] and spec["ask"] is None
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    ["第一段恢复到第2版的音量", "恢复到上一版的音量", "上一版的开头删了", "用回原来的音乐", "恢复成原来的版本"],
+)
+def test_going_back_for_one_part_leaves_the_rest_of_the_work(retriever, utterance):
+    spec = compile_(utterance, retriever, work_exists=True)
+    assert "work-version" not in [i["target"] for i in spec["intents"]]
+
+
+@pytest.mark.parametrize(
+    "utterance", ["第三段也再小声一点", "第二段画面亮一点", "在第3版基础上再小声一点", "背景音乐小声点，别的都别动"]
+)
+def test_a_change_to_the_work_is_no_step(retriever, utterance):
+    spec = compile_(utterance, retriever, work_exists=True)
+    assert spec["routing"]["decision"] == "fast_path" or all(i["kind"] == "scenario" for i in spec["intents"])
+
+
+def test_nothing_goes_back_without_a_work(retriever):
+    spec = compile_("恢复到上一版", retriever)
+    assert "work-version" not in [i["target"] for i in spec["intents"]]
+
+
+def test_adding_captions_from_a_transcript_is_said_to_be_the_talk_scenarios_job():
+    rows = {row["id"]: row for row in cards.load_index()["entries"]}
+    talk = rows["raven-speech-edit"]
+    assert "逐字稿加" in talk["summary"] and "逐字稿" in talk["description"]
+    for other in ("raven-localization", "raven-local-revision"):
+        assert any(r["go_to"] == talk["id"] and "逐字稿" in r["pattern"] for r in rows[other]["not_when"])
+
+
+@pytest.mark.parametrize("utterance", ["第三段声音小一点", "第二段画面暗了点", "第三句字幕错了", "第五段颜色太黄"])
+def test_a_complaint_about_one_part_keeps_the_local_revision_in_the_choice(retriever, utterance):
+    spec = compile_(utterance, retriever, work_exists=True)
+    assert any("raven-local-revision" in (i["target"], *i["candidates"]) for i in spec["intents"])

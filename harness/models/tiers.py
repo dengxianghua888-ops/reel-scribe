@@ -23,7 +23,7 @@ RUNGS = ("final", "candidate", "editable-plan", "text-plan", "analysis")
 CHOICES = {
     ("K4", "mode"): ("tool", "strict", "json-text"),
     ("K5", "edits"): ("free", "candidates"),
-    ("K6", "corroborate"): ("contradiction", "required"),
+    ("K6", "corroborate"): ("contradiction", "target", "required"),
     ("K7", "context"): ("full", "core", "slot"),
     ("K8", "hints"): ("none", "checklist", "steps"),
     ("K9", "escalate_to"): (None, "T1", "T2"),

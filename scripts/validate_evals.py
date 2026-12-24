@@ -13,6 +13,7 @@ DEFAULT = [
     ROOT / "evals" / "routing" / "pairs.json",
     ROOT / "evals" / "routing" / "sessions.json",
     ROOT / "evals" / "routing" / "holdout-v2.json",
+    ROOT / "evals" / "routing" / "holdout-v3.json",
 ]
 
 
