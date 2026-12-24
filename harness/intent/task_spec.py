@@ -11,7 +11,7 @@ from pathlib import Path
 
 from harness import schema_lite
 from harness.intent import availability as avail
-from harness.intent import cards, retrieve, route, rules, split
+from harness.intent import cards, retrieve, route, rules, split, step_values
 from harness.intent import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,7 +30,15 @@ STYLE_WORDS = re.compile(
     r"电影感|高级感?|氛围感?|治愈|燃|酷|温馨|搞笑|悬疑|复古|胶片|赛博|极简|清新|"
     r"紧凑|舒展|节奏感|卡点|风格|调性|色调|质感|(?:[^\s,]{1,6})(?:风)(?![格险])"
 )
-ASK_PRIORITY = ("delivery-conflict", "materials", "target", "previous-version", "change", "scenario")
+ASK_PRIORITY = (
+    "delivery-conflict",
+    "materials",
+    "target",
+    "previous-version",
+    "change",
+    step_values.REASON,
+    "scenario",
+)
 QUESTIONS = {
     "delivery-conflict": (
         "这次是只要分析，还是要直接出成片？",
@@ -87,10 +95,10 @@ def _question_for(candidates):
     return "你想要的是下面哪一种？", options
 
 
-def _ask(missing, decision, mode):
+def _ask(missing, decision, mode, values=None):
     for reason in ASK_PRIORITY:
         if reason in missing:
-            text, options = QUESTIONS[reason]
+            text, options = QUESTIONS.get(reason) or (values, [])
             if reason == "scenario" and decision.get("likely"):
                 text, options = _question_for(decision["likely"])
             return {"reason": reason, "question": text, "options": options, "blocking": True}
@@ -361,6 +369,13 @@ def compile_spec(
         assumptions = [a for a in assumptions if a["field"] != "scenario"]
         resolved_by, needs_model = "retrieval", True
         provenance["intents"] = "retrieval"
+    unfinished = step_values.unfinished(r1)
+    if unfinished:
+        # frames or sound alone: what is not known are their times, not the kind of film
+        intents = split.order([i for i in intents if i["kind"] == "atomic"])
+        decision = {"kind": "atomic", "capability": intents[0]["target"], "was": decision["kind"]}
+        assumptions = [a for a in assumptions if a["field"] != "scenario"]
+        resolved_by, needs_model = "rules", True
     target_s = target_duration(r1["normalized"])
     if target_s is not None:
         for row in intents:
@@ -402,7 +417,15 @@ def compile_spec(
     missing = r1["missing"] + [m for m in res["decision"].get("missing", []) if m not in r1["missing"]]
     if decision["kind"] == "atomic":
         missing = [m for m in missing if m != "scenario"] + ["params"]
-    ask = _ask(missing, decision, mode)
+    values = step_values.question(utterance, unfinished)
+    if values:
+        missing.append(step_values.REASON)
+    elif unfinished and "materials" not in missing:
+        missing.append("materials")  # a Work is no file to take a frame from
+    ask = _ask(missing, decision, mode, values)
+    if unfinished and ask and ask["reason"] == "materials":
+        file = "请提供要处理的视频或音频文件，比如这个作品最近导出的成片。" if work_exists else ask["question"]
+        ask["question"] = file + (values or "")
     spec = {
         "schema": "task-spec/1",
         "query": utterance,

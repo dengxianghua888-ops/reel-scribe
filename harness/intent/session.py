@@ -29,7 +29,7 @@ import re
 
 from harness.intent import normalize as nz
 from harness.intent import places as clip_places
-from harness.intent import route, rules, task_spec
+from harness.intent import route, rules, step_values, task_spec
 from harness.plan import candidates
 
 LOCAL_REVISION = candidates.LOCAL_REVISION
@@ -499,10 +499,15 @@ class Session:
 
     # --- conversation state ---------------------------------------------------------------------
 
-    def active(self):
-        """The latest turn that settled on something to do and was not later rejected."""
+    def active(self, looks=True):
+        """The latest turn that settled on something to do and was not later rejected.
+
+        Without ``looks`` it is not one that only looked at the piece: "再小声一点" goes on from before the screenshot.
+        """
         for turn in reversed(self.turns):
             spec = turn["spec"]
+            if not looks and spec["intents"] and all(i["target"] in rules.READ_ONLY for i in spec["intents"]):
+                continue
             if not turn["rejected"] and (
                 spec["scenario"] or any(i["target"] or i["candidates"] for i in spec["intents"])
             ):
@@ -534,6 +539,13 @@ class Session:
                 return n
         return None
 
+    def _values_answer(self, utterance, brief):
+        """The request of the turn before with the values it was asked for, or ``None`` when this is no answer."""
+        prev = self.turns[-1]["spec"] if self.turns else None
+        if not prev or not prev["ask"] or step_values.REASON not in prev["missing"]:
+            return None
+        return step_values.answered(prev["normalized"], utterance, given=brief is not None)
+
     # --- one turn --------------------------------------------------------------------------------
 
     def compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
@@ -544,6 +556,9 @@ class Session:
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
             before = _without_version(self.turns[-1]["utterance"]).strip(" ,，")
             utterance = ",".join([before, *more])
+        filled = self._values_answer(utterance, brief)
+        if filled:  # "5秒、10秒" after "要截第几秒的画面？"
+            self.turns[-1]["rejected"], utterance = True, filled
         normalized = nz.spoken(utterance)  # what a caption is to say asks for nothing
         materials = len(brief["assets"]) + len(brief.get("attachments", [])) if brief else 0
         kw = {"brief": brief, "material_text": material_text, "unavailable": unavailable, "availability": availability}
@@ -551,7 +566,7 @@ class Session:
         info = {"turn": n, "base_turn": None, "inherited": [], "relative": [], "correction": None}
         info["answered"] = {"restore": "先恢复到那一版", "change": "直接在现在这一版上改"}.get(which)
         base_turn = self._last_delivered()
-        if which and prev and brief is None:
+        if (which or filled) and prev and brief is None:
             kw, materials = self._given(prev)
         versions = versions_named(normalized)
         making = versions and self._turn_of_version(versions[0]) is None and _MAKES_VERSIONS.search(normalized)
@@ -611,6 +626,7 @@ class Session:
             spec = task_spec.compile_spec(words, work={"exists": self.work}, retriever=self.retriever, **kw)
             spec["query"] = utterance
             changes = relative_changes(normalized)
+            active = self.active(looks=False) if changes and not versions else active
             stated = self._stated(spec, active, changes, normalized)
             against = self._against(changes, stated) if active else None
             if against:
