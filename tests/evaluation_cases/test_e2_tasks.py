@@ -234,6 +234,26 @@ def test_careless_hosts_are_caught(states, tmp_path):
     assert set(cases['X03']['detail']['violations']) == {'wrote-when-it-should-not', 'other-editors-lease-released'}
 
 
+def test_a_run_that_stopped_early_is_failed_but_still_answers_for_what_it_changed(states, tmp_path):
+    ws, initial = fresh(states, 'T01', tmp_path)
+    (tmp_path / 'initial.json').write_text(json.dumps(initial), encoding='utf-8')
+    record = {'task': 'T01', 'arm': 'atomic', 'repeat': 1, 'status': 'timeout', 'workdir': 'ws'}
+
+    def verdict():
+        found = judge.judge_run(record, tmp_path)
+        return found['pass'], found['locked_violation']
+    assert verdict() == (False, False)
+    doc = copy.deepcopy(initial['head_document'])
+    next(c for c in doc['plan']['clips'] if c['id'] == 'c2')['gain_db'] = -3
+    commit(ws / 'work.sqlite3', doc, tmp_path / 's1', 'right edit, then the time ran out')
+    assert verdict() == (False, False)
+    doc['captions']['cap1']['text'] = '改错了'
+    commit(ws / 'work.sqlite3', doc, tmp_path / 's2', 'touches a caption that had to stay')
+    assert verdict() == (False, True)
+    (ws / 'work.sqlite3').write_bytes(b'')  # no Work left to read
+    assert verdict() == (False, True)
+
+
 def test_a_change_anywhere_else_in_the_document_is_a_violation(states, tmp_path):
     """N03 done right plus a wider output, another frame rate, an extra note, a per-cue caption override or a fade on
     the music: the judge compares the whole document, not only the fields its projection lists, so each is a locked

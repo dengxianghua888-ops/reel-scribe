@@ -135,6 +135,7 @@
 - 装了 OpenCV 5 时，主体安全区的人脸检测以 `FACE_DETECTOR_UNAVAILABLE` 说明需要 4.x，不再抛内部错误（2026-12-23）。Dependabot 不再提议 numpy 2.5 及以上（需要 Python 3.12）与 OpenCV 5。
 - CI 安装 FFmpeg 与中文字体时，每次下载限时 180 秒，超时换新连接续传，最多 4 次（`.github/ci/install-packages.sh`，2026-12-23）；此前遇到慢的软件源会用满 10 分钟而失败。
 - 评测新增 Claude Code 一侧的宿主命令 `evals/harness/claude_host.py`（E2、E5，2026-12-24）。批跑器读 Claude Code 输出时，输入 token 改为含缓存部分，与 Codex 口径一致，并记工具调用数与失败数；库的 MCP 服务没连上的运行记为 `host-error`，不再记为正常完成。
+- E2 的判定规则写成 `evals/tasks/e2-revision/decide.py`（2026-12-24）：数写入相关调用、查重复写入、按预注册的六条规则得出采用哪一档；预注册写定差值区间的算法与 30 个任务时的把握。E2、E5 判定器不再把超时、报错或作品读不出来的运行一律记为无违规。
 
 ## v0.3.0-alpha.1 · 2026-09-28
 

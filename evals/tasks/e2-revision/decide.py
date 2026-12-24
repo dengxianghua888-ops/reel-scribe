@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Apply the E2 decision rules (evals/prereg/E2.md section 5) to two judged batches, one per model.
+
+  python3 evals/tasks/e2-revision/decide.py runs/E2-<model A> runs/E2-<model B>
+  python3 evals/tasks/e2-revision/decide.py --power 0.05 0.10     # how often rule 2 can pass, before running
+
+Each folder holds runs.jsonl, verdicts.jsonl (judge.py) and the runs themselves. Every task, tier and repeat must be
+there once with a verdict; anything missing stops the decision. A tier has to satisfy a rule in both models.
+"""
+import argparse
+import collections
+import json
+import math
+import re
+import sqlite3
+import sys
+from pathlib import Path
+
+TASKS = [t['id'] for t in json.loads((Path(__file__).with_name('tasks.json')).read_text(encoding='utf-8'))['tasks']]
+REGULAR = [t for t in TASKS if not t.startswith('X')]
+TIER_LIMITED = ['X07', 'X08']  # only drilldown can do them: listed on their own, not part of rule 3
+EXCEPTIONS = [t for t in TASKS if t.startswith('X') and t not in TIER_LIMITED]
+BASE, TIERS, REPEATS = 'atomic', ('composite', 'drilldown'), 3
+MARGIN, FEWER_CALLS, MAX_CALLS, MIN_PASS = -0.10, 0.30, 4, 0.95
+SERVER = 'editing-skill-library'
+EDIT_ID = re.compile(r'（edit (.+)）$')  # write_channel ends every revision message with the edit it came from
+
+
+def library_calls(stdout):
+    """[(tool, arguments)] the agent sent to the library, from `codex exec --json` or Claude Code stream-json."""
+    calls = {}
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        item = event.get('item') or {}
+        if item.get('type') == 'mcp_tool_call' and item.get('server') == SERVER:
+            calls[item['id']] = (item['tool'], item.get('arguments') or {})  # started and completed share one id
+        message = event.get('message')
+        for block in (message.get('content') if isinstance(message, dict) else None) or []:
+            if isinstance(block, dict) and block.get('type') == 'tool_use' and block['name'].startswith(f'mcp__{SERVER}__'):
+                calls[block['id']] = (block['name'].split('__', 2)[2], block.get('input') or {})
+    return list(calls.values())
+
+
+def is_write(tool, arguments):
+    """Writes and previews, whichever way the tier sends them. A refused call counts: the agent spent it."""
+    if tool == 'invoke':
+        return is_write(arguments.get('tool', ''), arguments.get('arguments') or {})
+    if tool == 'run_operation':
+        request = arguments.get('request') or {}
+        operation = request.get('operation')
+        return operation in ('timeline-revise', 'work-render') or (operation == 'work-version' and request.get('action') != 'read')
+    return tool.startswith(('edit_', 'render_')) or tool == 'work_undo_edit'
+
+
+def duplicate_writes(store):
+    """Revisions beyond the first that carry the same edit id: one edit that took effect more than once."""
+    if not store.is_file():
+        return 0
+    db = sqlite3.connect(f'file:{store}?mode=ro', uri=True)
+    try:
+        found = [EDIT_ID.search(message) for message, in db.execute('SELECT message FROM revisions')]
+    except sqlite3.Error:
+        return 0  # an unreadable Work is already a locked-object violation in the verdict
+    finally:
+        db.close()
+    return sum(n - 1 for n in collections.Counter(m.group(1) for m in found if m).values())
+
+
+def lower_bound(gained, lost, tasks):
+    """95% lower bound of a paired difference in rates (Bonett and Price 2012). The plain Wald interval has no
+    width when no task differs, and with 30 tasks it passes an arm that is 10 points worse about one time in five."""
+    n = tasks + 2
+    p, q = (gained + 1) / n, (lost + 1) / n
+    return p - q - 1.96 * math.sqrt((p + q - (p - q) ** 2) / n)
+
+
+def power(tasks, discordance):
+    """Chance that the lower bound clears MARGIN when both arms are equally good, counted exactly."""
+    each = discordance / 2
+    return sum(math.comb(tasks, b) * math.comb(tasks - b, c) * each ** (b + c) * (1 - discordance) ** (tasks - b - c)
+               for b in range(tasks + 1) for c in range(tasks + 1 - b) if lower_bound(b, c, tasks) > MARGIN)
+
+
+def _rows(path):
+    return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
+
+
+def _by_run(rows, name):
+    out = {}
+    for row in rows:
+        key = (row['arm'], row['task'], row['repeat'])
+        if key in out:
+            raise SystemExit(f'DUPLICATE_{name}: {key}')
+        out[key] = row
+    return out
+
+
+def read_model(folder):
+    """{arm: measurements} for one model's batch."""
+    folder = Path(folder)
+    runs, verdicts = _by_run(_rows(folder / 'runs.jsonl'), 'RUN'), _by_run(_rows(folder / 'verdicts.jsonl'), 'VERDICT')
+    wanted = {(arm, task, r) for arm in (BASE, *TIERS) for task in TASKS for r in range(1, REPEATS + 1)}
+    for name, have in (('RUNS', runs), ('VERDICTS', verdicts)):
+        if set(have) != wanted:
+            raise SystemExit(f'{name}_INCOMPLETE: {folder} lacks {len(wanted - set(have))} and has {len(set(have) - wanted)} extra')
+    out = {'model': {json.dumps(r['fixed'].get('model'), ensure_ascii=False) for r in runs.values()}}
+    if len(out['model']) != 1:
+        raise SystemExit(f'MODELS_MIXED: {folder}')
+    out['model'] = json.loads(out['model'].pop())
+    for arm in (BASE, *TIERS):
+        passed, calls = {}, {}
+        measured = out[arm] = {'by_status': collections.Counter(), 'violations': 0, 'duplicate_writes': 0}
+        for task in TASKS:
+            ok, counts = [], []
+            for repeat in range(1, REPEATS + 1):
+                run, verdict = runs[arm, task, repeat], verdicts[arm, task, repeat]
+                measured['by_status'][run['status']] += 1
+                measured['violations'] += bool(verdict['locked_violation'])
+                measured['duplicate_writes'] += duplicate_writes(folder / run['workdir'] / 'work.sqlite3')
+                ok.append(verdict['pass'] is True and run['status'] == 'completed' and not verdict['locked_violation'])
+                if run['status'] not in ('setup-error', 'crash'):  # those never reached the agent
+                    stdout = (folder / run['workdir']).parent / 'stdout.txt'
+                    counts.append(sum(is_write(*c) for c in library_calls(stdout.read_text(encoding='utf-8'))))
+            passed[task], calls[task] = all(ok), sum(counts) / len(counts) if counts else None
+        measured.update(passed=passed, calls=calls,
+                        mean_calls=None if None in calls.values() else sum(calls.values()) / len(calls))
+    return out
+
+
+def _rate(arm, tasks):
+    return sum(arm['passed'][t] for t in tasks) / len(tasks)
+
+
+def compare(model, tier):
+    """One tier against direct calls in one model: rules 1 to 3."""
+    arm, base = model[tier], model[BASE]
+    gained = sum(arm['passed'][t] and not base['passed'][t] for t in TASKS)
+    lost = sum(base['passed'][t] and not arm['passed'][t] for t in TASKS)
+    bound = lower_bound(gained, lost, len(TASKS))
+    fewer = 1 - arm['mean_calls'] / base['mean_calls'] if arm['mean_calls'] is not None and base['mean_calls'] else None
+    return {'pass_hat_3': _rate(arm, TASKS), 'base_pass_hat_3': _rate(base, TASKS), 'gained': gained, 'lost': lost,
+            'difference_lower_95': round(bound, 4), 'mean_write_calls': arm['mean_calls'],
+            'base_mean_write_calls': base['mean_calls'], 'fewer_calls': fewer,
+            'exceptions': [_rate(arm, EXCEPTIONS), _rate(base, EXCEPTIONS)],
+            'tier_limited': {t: [arm['passed'][t], base['passed'][t]] for t in TIER_LIMITED},
+            'rule_1': arm['violations'] == 0,
+            'rule_2': bound > 0 or (fewer is not None and fewer >= FEWER_CALLS - 1e-9 and bound > MARGIN),
+            'rule_3': _rate(arm, EXCEPTIONS) >= _rate(base, EXCEPTIONS)}
+
+
+def gate(models, tier):
+    """Rule 6: what the release still needs from the chosen tier, over both models."""
+    arms = [m[tier] for m in models]
+    over = sorted({t for a in arms for t in REGULAR if a['calls'][t] is None or a['calls'][t] > MAX_CALLS})
+    checks = {'no_violations': not any(a['violations'] for a in arms),
+              'no_duplicate_writes': not any(a['duplicate_writes'] for a in arms),
+              'pass_hat_3_at_least_95': all(_rate(a, TASKS) >= MIN_PASS for a in arms),
+              'at_most_4_calls_per_regular_task': not over}
+    return {'passed': all(checks.values()), **checks, 'tasks_over_4_calls': over}
+
+
+def decide(models):
+    if len({m['model'] for m in models}) != len(models):
+        raise SystemExit('SAME_MODEL_TWICE: give one folder per model')
+    table = {tier: {m['model']: compare(m, tier) for m in models} for tier in TIERS}
+    meets = {tier: [all(row[f'rule_{n}'] for row in table[tier].values()) for n in (1, 2, 3)] for tier in TIERS}
+    good = [tier for tier in TIERS if all(meets[tier])]
+    retest = [tier for tier in TIERS if meets[tier] == [True, True, False]]
+    chosen = None
+    if good:  # fewer calls first; on a tie drilldown, which keeps the way down to single operations
+        chosen = min(good, key=lambda tier: (sum(m[tier]['mean_calls'] or math.inf for m in models), tier != 'drilldown'))
+    return {'decision': f'adopt-{chosen}' if chosen else 'reword-tools-and-retest-exceptions' if retest else 'keep-atomic',
+            'retest': [] if chosen else retest, 'release_gate': gate(models, chosen) if chosen else None,
+            'by_status': {m['model']: {arm: dict(m[arm]['by_status']) for arm in (BASE, *TIERS)} for m in models},
+            'comparisons': table}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('folders', nargs='*', help='two batch folders, one per model')
+    p.add_argument('--power', nargs='+', type=float, metavar='DISCORDANCE',
+                   help='share of tasks on which two equally good tiers differ')
+    a = p.parse_args(argv)
+    if a.power:
+        result = {f'discordance {d}': {f'{n} tasks': round(power(n, d), 2) for n in (30, 45, 60, 90)} for d in a.power}
+    elif len(a.folders) == 2:
+        result = decide([read_model(f) for f in a.folders])
+    else:
+        p.error('give two folders, one per model, or --power')
+    print(json.dumps(result, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
