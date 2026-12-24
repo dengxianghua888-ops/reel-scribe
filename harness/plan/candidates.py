@@ -20,8 +20,7 @@ from harness.intent import normalize as nz
 from harness.intent import rules
 
 LOCAL_REVISION = "raven-local-revision"
-MUSIC_IDS = ("music", "bgm", "音乐", "配乐")
-SPOKEN_IDS = re.compile(r"(?i)voice|vocal|narrat|speech|dialog|人声|旁白|解说|配音|口播|对白")
+VOICE = re.compile(r"人声|对白")
 MUSIC = re.compile(r"背景音乐|音乐|配乐|(?i:bgm|music)")
 CAPTION = re.compile(r"字幕")
 CHANGE_VERB = re.compile(r"替换成|替换为|换成|改成|改为|换为|写成|替换|换")
@@ -57,8 +56,9 @@ RAISE = re.compile(r"(?:调|放)?(?:大|响|高)(?:点声|(?:声)?(?:1|一)?(?:�
 # --- which part of a material
 RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*秒?\s*(?:到|至|-|~)\s*(\d+(?:\.\d+)?)\s*秒")
 SECONDS = re.compile(r"(\d+(?:\.\d+)?)\s*秒")
-FROM_START = re.compile(r"开头|最前面?|前面|前半")
-FROM_END = re.compile(r"后面|后半|结尾|末尾|最后")
+FROM_START = re.compile(r"开头|最前面?|前面|前半|前(?=\s*\d)")
+TO_THE_END = re.compile(r"结尾|末尾|最后面?|后(?=\s*\d)")  # ends where the material ends
+LATER_PART = re.compile(r"后面|后半")  # anywhere in its second half
 
 # --- selections
 TOP_PROTECTED = re.compile(
@@ -281,18 +281,18 @@ def read_targets(words, options):
     """``{"ids": {clip_ids, caption_ids, audio_ids} | None, "why": text}`` from the words alone.
 
     Every word of the part that names the target must be accounted for: "第2段前面那个镜头" is not clip 2.
+    When the words settle nothing, ``wrong`` may still list what they cannot mean: a voice-over is no music.
     """
     part, change = _split(asked(words))
     clips = [o for o in options if o["kind"] == "clip"]
-    order = {o["id"]: o["position"] for o in clips}
-    captions = sorted((o for o in options if o["kind"] == "caption"), key=lambda o: order.get(o["clip_id"], 0))
+    captions = [o for o in options if o["kind"] == "caption"]  # in the order they are seen
     tracks = [o for o in options if o["kind"] == "audio"]
 
     def ids(**found):
         return {k: found.get(k, []) for k in ("clip_ids", "caption_ids", "audio_ids")}
 
-    def unread(why):
-        return {"ids": None, "why": why}
+    def unread(why, wrong=()):
+        return {"ids": None, "why": why, "wrong": list(wrong)}
 
     quoted = QUOTED.search(part) if CAPTION.search(part) else None
     where, rest = _places(QUOTED.sub(" ", part), len(clips))
@@ -318,17 +318,22 @@ def read_targets(words, options):
             return unread("引用的字幕不唯一")
         if lines and not where:
             return {"ids": ids(caption_ids=[captions[i - 1]["id"] for i in lines]), "why": "原话点名了第几句字幕"}
-        inside = [[c["id"] for c in captions if c["clip_id"] == clips[i - 1]["id"]] for i in where]
+        inside = [[c["id"] for c in captions if c["position"] == i] for i in where]
         if where and not lines and all(len(rows) == 1 for rows in inside):
             return {"ids": ids(caption_ids=[r[0] for r in inside]), "why": "原话点名了片段位置，该段只有一句字幕"}
         return unread("原话没有说清是哪句字幕")
     if MUSIC.search(part):
-        named = [t["id"] for t in tracks if any(w in t["id"].lower() for w in MUSIC_IDS)]
-        named = named or [t["id"] for t in tracks if not SPOKEN_IDS.search(t["id"])]
+        if VOICE.search(part):
+            return unread("原话同时提到音乐和人声")
+        named = [t["id"] for t in tracks if t["role"] == "music"]
+        named = named or [t["id"] for t in tracks if t["role"] is None]
         if len(named) == 1 and not where:
             return {"ids": ids(audio_ids=named), "why": "作品里只有这一条音乐"}
-        return unread("原话提到音乐，但对不上唯一一条音轨")
+        return unread("原话提到音乐，但对不上唯一一条音轨", [t["id"] for t in tracks if t["role"] == "voice"])
     if where:
+        voices = [t["id"] for t in tracks if t["role"] != "music" and set(t["positions"]) & set(where)]
+        if voices and VOICE.search(part):
+            return unread(f"原话说的人声可能是画面自带的，也可能是音轨 {'、'.join(voices)}")
         return {"ids": ids(clip_ids=[clips[i - 1]["id"] for i in where]), "why": "原话点名了片段位置"}
     return unread("原话没有点名位置")
 
@@ -414,9 +419,10 @@ def read_change(words, targets, materials):
     span = RANGE.search(after)
     after = RANGE.sub(" ", after)
     seconds = SECONDS.search(after)
-    where = "start" if FROM_START.search(after) else "end" if FROM_END.search(after) else None
+    edges = (("start", FROM_START), ("end", TO_THE_END), ("later", LATER_PART))
+    where = next((name for name, pattern in edges if pattern.search(after)), None)
     places, after = _places(after, 0) if part == whole[CHANGE_VERB.search(whole).end() :] else ([], after)
-    left = _left(after, SECONDS, FROM_START, FROM_END, _PART, _OBJECTS)
+    left = _left(after, *(pattern for _, pattern in edges), SECONDS, _PART, _OBJECTS)
     if left:
         return unread(f"原话对新画面还有要求：“{left}”")
     return {
@@ -553,12 +559,17 @@ def _assess_edit(edit, change, rows, offered):
             return CONTRADICTS, f"原话说的素材是 {change['source']}。"
         if change["span"] and [float(new["start"]), float(new["end"])] != change["span"]:
             return CONTRADICTS, f"原话点名用 {change['span'][0]:g} 到 {change['span'][1]:g} 秒。"
-        if change["seconds"] is not None and abs(change["seconds"] - row["length_seconds"]) > 1e-6:
-            return UNKNOWN, f"原话说 {change['seconds']:g} 秒，但这段长 {row['length_seconds']:g} 秒，长度又要保持不变"
+        length = new["end"] - new["start"]  # of the material; a clip with a speed plays longer or shorter
+        if change["seconds"] is not None and abs(change["seconds"] - length) > 1e-6:
+            return UNKNOWN, f"原话说 {change['seconds']:g} 秒，但这段要用 {length:g} 秒，长度又要保持不变"
         limit = (offered["material_info"].get(new["source"]) or {}).get("duration_seconds")
         if not change["span"] and change["where"] == "start" and new["start"] > 0.05:
             return CONTRADICTS, "原话说用素材的开头，start 应为 0。"
-        if not change["span"] and change["where"] == "end" and limit and new["start"] < limit / 2 - 1e-6:
+        if not change["span"] and change["where"] in ("end", "later") and not limit:
+            return UNKNOWN, "素材有多长不知道，核对不了是不是后面的部分"
+        if not change["span"] and change["where"] == "end" and abs(new["end"] - limit) > 0.05:
+            return CONTRADICTS, f"原话说用素材的结尾，end 应为 {limit:g}。"
+        if not change["span"] and change["where"] == "later" and new["start"] < limit / 2 - 1e-6:
             return CONTRADICTS, f"原话说用素材后面的部分，start 不应早于 {limit / 2:g} 秒。"
         return AGREES, ""
     if new.get("text") != change["text"]:
@@ -572,7 +583,8 @@ def assess(request, answer):
     if op == "locate":
         read = read_targets(words, options)
         if read["ids"] is None:
-            return UNKNOWN, read["why"]
+            wrong = [i for i in read["wrong"] if i in answer.get("audio_ids", [])]
+            return (CONTRADICTS, f"原话说的是音乐，{'、'.join(wrong)} 是人声。") if wrong else (UNKNOWN, read["why"])
         if all(sorted(answer.get(k, [])) == sorted(v) for k, v in read["ids"].items()):
             return AGREES, read["why"]
         want = "、".join(i for v in read["ids"].values() for i in v)
@@ -640,6 +652,8 @@ def _windows(length, info, change, limit=5):
         if change["where"] == "start":
             starts = starts[:1]
         elif change["where"] == "end":
+            starts = [total - length] if starts else []
+        elif change["where"] == "later":
             starts = [s for s in starts if s >= total / 2] or starts[-1:]
         spans = [(s, s + length) for s in starts]
     free = [(a, b) for a, b in spans if not any(a < y and x < b for x, y in info["used"])]
@@ -693,15 +707,15 @@ def _offer_edits(request):
 
 def _offer_targets(options):
     keys = {"clip": "clip_ids", "caption": "caption_ids", "audio": "audio_ids"}
-    clips = {o["id"]: o["position"] for o in options if o["kind"] == "clip"}
+    roles = {"music": "（音乐）", "voice": "（人声）", None: ""}
     found = []
     for o in options:
         if o["kind"] == "clip":
             label = f"第 {o['position']} 段画面（{o['id']}）"
         elif o["kind"] == "caption":
-            label = f"第 {clips.get(o['clip_id'], '?')} 段的字幕“{o['text']}”"
+            label = f"第 {o['position']} 段的字幕“{o['text']}”"
         else:
-            label = f"音轨 {o['id']}"
+            label = f"音轨 {o['id']}{roles[o['role']]}"
         found.append((label, {keys[o["kind"]]: [o["id"]]}))
     return found
 

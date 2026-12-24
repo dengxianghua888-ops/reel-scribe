@@ -142,15 +142,21 @@ def _work_sources(document):
     return [unique[k] for k in sorted(unique)]
 
 
-MUSIC_WORDS = ("music", "bgm", "音乐", "配乐")
+def _role(track_id, track):
+    """What one track is taken for when the words want it changed: "music", "voice" or ``None``."""
+    return runtime_bridge.load().judgments.track_role(track_id, track)
 
 
 def _is_music(track_id, track):
-    return any(w in (track_id + " " + track["source"]["path"]).lower() for w in MUSIC_WORDS)
+    """Whether "音乐别动" covers a track: also when its name says both."""
+    named = runtime_bridge.load().judgments.MUSIC_NAME.search(track_id + " " + Path(track["source"]["path"]).name)
+    return bool(named) or _role(track_id, track) == "music"
 
 
 def _is_spoken(track_id, track):
-    return bool(candidates.SPOKEN_IDS.search(track_id + " " + Path(track["source"]["path"]).name))
+    """Whether "人声别动" covers a track: also when its name says both."""
+    named = runtime_bridge.load().judgments.VOICE_NAME.search(track_id + " " + Path(track["source"]["path"]).name)
+    return bool(named) or _role(track_id, track) == "voice"
 
 
 VOICE_OVER = re.compile(r"人声|旁白|解说|配音|对白|口播")
@@ -329,10 +335,10 @@ def frozen_targets(spec, document):
         kept = {"but": sorted(_all_except(spec)), "ids": captions + audio, "clips": _kept_in_clips(spec, document)}
         notes.append({"object": "all-except", "resolved": True, **kept})
     if clips:
-        # what is laid over a clip belongs to it: its captions, and every audio track heard during it
+        # what is laid over a clip belongs to it: every caption seen and every audio track heard during it
         over = {t for c in document["plan"]["clips"] if c["id"] in clips for t in _sounds_over(document, c)}
         targets["clip_ids"] += clips
-        targets["caption_ids"] += [i for i, row in document["captions"].items() if row["clip_id"] in clips]
+        targets["caption_ids"] += {i for c in clips for i in _captions_over(document, c)}
         targets["audio_ids"] += over
         notes.append({"object": "clips", "resolved": True, "ids": sorted(clips)})
     return {k: sorted(set(v)) for k, v in targets.items()}, notes
@@ -373,8 +379,10 @@ def _check_reach(spec, document, frozen, writes):
         return
     names, before = [], _clips_left_alone(spec, document, earlier=True)
     for n, clip in enumerate(document["plan"]["clips"], 1):
-        captions = {i for i, row in document["captions"].items() if row["clip_id"] == clip["id"]}
-        over = captions & hit["caption_ids"] or set(_sounds_over(document, clip)) & hit["audio_ids"]
+        over = (
+            _captions_over(document, clip["id"]) & hit["caption_ids"]
+            or set(_sounds_over(document, clip)) & hit["audio_ids"]
+        )
         if clip["id"] in before and (clip["id"] in hit["clip_ids"] or over):
             names.append(f"第{n}段")
     names += _fixed_earlier(spec, "captions") if hit["caption_ids"] else []
@@ -842,6 +850,17 @@ def _sounds_over(document, clip):
     return found
 
 
+def _captions_over(document, clip_id):
+    """The ids of the captions anchored to a clip or seen during it for more than one frame."""
+    spans, seen, _ = runtime_bridge.load().judgments.played(document)
+    (a, b), frame = spans[clip_id], 1 / Fraction(str(document["plan"]["fps"]))
+    return {
+        i
+        for i, (start, end) in seen.items()
+        if document["captions"][i]["clip_id"] == clip_id or min(b, end) - max(a, start) > frame
+    }
+
+
 def _patched_track(spec, document, position, clip, params):
     """The audio track a one-step change is about, or ``None`` for the clip itself.
 
@@ -853,14 +872,14 @@ def _patched_track(spec, document, position, clip, params):
         what = "字幕" if named == "captions" else "音乐"
         raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"第 {position} 段的{what}不能单独这样改。要改的是这一段画面吗？")
     heard = _sounds_over(document, clip)
-    music = [t for t in heard if _is_music(t, document["audio_tracks"][t])]
+    music = [t for t in heard if _role(t, document["audio_tracks"][t]) == "music"]
     others = [t for t in heard if t not in music]
     if named == "music":
         if {"music", "sound"} & set(spec["frozen"]) or (but and not but & {"music", "sound"}):
             question = "原话既要改音乐，又说音乐不动。到底要改哪一条声音？"
             raise _contradiction(question, _fixed_earlier(spec, "music"))
         if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
-            music = [t for t, row in document["audio_tracks"].items() if _is_music(t, row)]
+            music = [t for t, row in document["audio_tracks"].items() if _role(t, row) == "music"]
             if len(music) == 1 and params["segment"]["index"] in (1, -1):
                 return music[0]
             named = f"作品里的音乐有：{'、'.join(music)}" if music else "作品里没有单独的音乐轨"

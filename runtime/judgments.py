@@ -21,11 +21,15 @@ import copy
 from fractions import Fraction
 import json
 import math
+from pathlib import Path
+import re
 
 KINDS = ('clip', 'caption', 'audio')
 CLIP_FIELDS = ('source', 'start', 'end', 'gain_db', 'speed')
 GAIN_RANGE = (-120, 24)
 SPEED_RANGE = (Fraction(1, 2), Fraction(2))
+MUSIC_NAME = re.compile(r'(?i)music|bgm|音乐|配乐')
+VOICE_NAME = re.compile(r'(?i)voice|vocal|narrat|speech|dialog|人声|旁白|解说|配音|口播|对白')
 
 
 class JudgmentError(ValueError):
@@ -41,20 +45,80 @@ def clip_length(clip):
     return (Fraction(str(clip['end'])) - Fraction(str(clip['start']))) / Fraction(str(clip.get('speed', '1')))
 
 
+def track_role(track_id, track):
+    """``'music'``, ``'voice'`` or ``None``: what the id of a track says it is, else its file name, else the
+    nearest folder that says so. A name that says both decides nothing."""
+    path = Path(track['source']['path'])
+    for name in (track_id, path.name, *(folder.name for folder in path.parents)):
+        music, voice = bool(MUSIC_NAME.search(name)), bool(VOICE_NAME.search(name))
+        if music != voice:
+            return 'music' if music else 'voice'
+    return None
+
+
+def played(document):
+    """``(spans of the clips in order, {caption id: span}, {track id: span})``: seconds of the finished picture,
+    with every clip on whole output frames as the renderer cuts it. Captions and tracks may reach past the clip
+    they are anchored to, so only these times say when they are seen and heard."""
+    fps, clips, at = Fraction(str(document['plan']['fps'])), {}, 0
+    for clip in document['plan']['clips']:
+        frames = round(clip_length(clip) * fps)
+        clips[clip['id']] = (at / fps, (at + frames) / fps)
+        at += frames
+
+    def span(anchor, offset, seconds):
+        start = (clips[anchor][0] if anchor is not None else 0) + Fraction(str(offset))
+        return start, start + seconds
+
+    captions = {
+        cid: span(cue['clip_id'], cue['start'], Fraction(str(cue['end'])) - Fraction(str(cue['start'])))
+        for cid, cue in document['captions'].items()
+    }
+    tracks = {
+        aid: span(t['anchor_clip_id'], t['offset'], Fraction(str(t['end'])) - Fraction(str(t['start'])))
+        for aid, t in document['audio_tracks'].items()
+    }
+    return clips, captions, tracks
+
+
+def _shared(one, other):
+    """The seconds two spans have in common; not more than zero when they do not meet."""
+    return min(one[1], other[1]) - max(one[0], other[0])
+
+
 # ---------------------------------------------------------------- options
 
 
 def _locate_options(inputs):
+    """Clips and captions in the order they are seen. ``position`` of a caption is the segment it is mostly seen
+    in, ``positions`` of a track the segments it is heard in, wherever they are anchored."""
     doc = inputs['document']
+    spans, seen, heard = played(doc)
+    order = list(enumerate(spans.values(), 1))
     clips = [
         {'id': c['id'], 'kind': 'clip', 'position': i + 1, 'source_id': c['source_id']}
         for i, c in enumerate(doc['plan']['clips'])
     ]
     captions = [
-        {'id': cid, 'kind': 'caption', 'clip_id': c['clip_id'], 'text': c['text']}
-        for cid, c in sorted(doc['captions'].items(), key=lambda kv: (kv[1]['clip_id'], kv[1]['start']))
+        {
+            'id': cid,
+            'kind': 'caption',
+            'position': max(order, key=lambda row: (_shared(row[1], seen[cid]), -row[0]))[0],
+            'from_seconds': round(float(seen[cid][0]), 3),
+            'to_seconds': round(float(seen[cid][1]), 3),
+            'text': doc['captions'][cid]['text'],
+        }
+        for cid in sorted(seen, key=lambda cid: (*seen[cid], cid))
     ]
-    audio = [{'id': aid, 'kind': 'audio'} for aid in sorted(doc['audio_tracks'])]
+    audio = [
+        {
+            'id': aid,
+            'kind': 'audio',
+            'role': track_role(aid, doc['audio_tracks'][aid]),
+            'positions': [n for n, span in order if _shared(span, heard[aid]) > 0],
+        }
+        for aid in sorted(heard)
+    ]
     return clips + captions + audio
 
 

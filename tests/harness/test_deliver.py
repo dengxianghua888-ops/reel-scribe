@@ -160,9 +160,10 @@ def test_a_scenario_no_template_covers_ends_in_a_text_plan(fixture, tmp_path):
 
 def work():
     sources = {n: {"path": f"/fixture/{n}.mkv", "sha256": "0" * 64} for n in "abc"}
+    clips = [{"id": n, "source_id": n, "start": 0, "end": 2} for n in "abc"]
     document = {
         "schema": "work-document/1",
-        "plan": {"sources": sources, "clips": [{"id": n, "source_id": n, "start": 0, "end": 2} for n in "abc"]},
+        "plan": {"fps": "25", "sources": sources, "clips": clips},
         "captions": {},
         "audio_tracks": {},
     }

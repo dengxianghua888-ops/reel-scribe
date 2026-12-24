@@ -122,7 +122,7 @@
       "layer": "complex",
       "entry": "workflows/raven-speech-edit/SKILL.md",
       "status": "experimental-content-unvalidated",
-      "description": "基于已有口播或知识讲解素材做语义精剪、重复 take 取舍、结构调整与风格化表达，也负责按逐字稿给视频加原语言字幕，保留说话者原意并调用逐词剪辑原子；不用于无源素材数字人口播或电影剧情解说。",
+      "description": "基于已有口播或知识讲解素材做语义精剪、重复 take 取舍、结构调整与风格化表达，保留说话者原意并调用逐词剪辑原子；不用于无源素材数字人口播或电影剧情解说。",
       "style_index": "styles/speech/index.md",
       "atomic_dependencies": [
         "media-inspect",

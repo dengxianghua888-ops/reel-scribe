@@ -469,7 +469,7 @@ def test_two_different_files_with_one_name_are_asked_about():
 
     spec = task_spec.compile_spec("第二段换个镜头，其他别动", work={"exists": True}, brief=None)
     clips = [{"id": c, "source_id": "s", "start": 0, "end": 2, "gain_db": 0} for c in "ab"]
-    plan = {"sources": {"s": {"path": "/s.mkv", "sha256": "f" * 64}}, "clips": clips}
+    plan = {"fps": "25", "sources": {"s": {"path": "/s.mkv", "sha256": "f" * 64}}, "clips": clips}
     state = {"version": "f" * 64, "document_sha256": "0" * 64}
     state["document"] = {"plan": plan, "captions": {}, "audio_tracks": {}}
     work = {"store": "/w.sqlite", "state": state}

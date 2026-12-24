@@ -178,6 +178,23 @@ def test_a_call_the_schema_would_refuse_is_refused_before_anything_runs():
         session.path('../elsewhere.mp4')
 
 
+def test_a_relative_path_means_the_same_file_with_and_without_its_hash():
+    session = Known({'path': 'clip.mp4', 'sha256': 'a' * 64})
+    whole = {'path': '/work-root/clip.mp4', 'sha256': 'a' * 64}
+    for ref in ({'path': 'clip.mp4'}, {'path': 'clip.mp4', 'sha256': 'a' * 64}, whole):
+        document = {'plan': {'sources': {'a': ref}}}
+        made = session.request(
+            TOOLS['work_version_init'], {'store': 's', 'work_id': 'w', 'document': document, 'message': 'm'}
+        )
+        assert made['document'] == {'plan': {'sources': {'a': whole}}}
+        assert session.request(TOOLS['media_inspect'], {'source': ref})['source'] == whole
+    wrong = {'path': 'clip.mp4', 'sha256': 'b' * 64}  # kept as given, for the runtime to refuse
+    assert session._fill_untyped(wrong) == {'path': '/work-root/clip.mp4', 'sha256': 'b' * 64}
+    assert session._fill_untyped({'path': 'clip.mp4', 'note': 'x'}) == {'path': 'clip.mp4', 'note': 'x'}
+    with pytest.raises(mcp_tools.ToolError, match='PATH_OUTSIDE_WORK_ROOT'):
+        session._fill_untyped({'path': '../clip.mp4', 'sha256': 'a' * 64})
+
+
 def test_a_request_with_several_forms_names_what_each_one_needs():
     ledger, lut = TOOLS['generation_task'], TOOLS['color_lut_apply']
     assert ledger.missing({'action': 'submit'}) and not ledger.missing(

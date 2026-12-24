@@ -9,9 +9,18 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 import judgments  # noqa: E402
 
+MUSIC = {
+    'source': {'path': '/m/a.mp3', 'sha256': 'c' * 64},
+    'start': 0,
+    'end': 4,
+    'anchor_clip_id': 'c2',
+    'offset': 0,
+    'gain_db': -8,
+}
 DOCUMENT = {
     'schema': 'work-document/1',
     'plan': {
+        'fps': '25',
         'sources': {'s1': {'path': '/m/a.mkv', 'sha256': 'a' * 64}, 's2': {'path': '/m/b.mkv', 'sha256': 'b' * 64}},
         'clips': [
             {'id': 'c1', 'source_id': 's1', 'start': 0, 'end': 2, 'gain_db': 0},
@@ -20,7 +29,7 @@ DOCUMENT = {
         ],
     },
     'captions': {'k1': {'clip_id': 'c1', 'start': 0, 'end': 1, 'text': '你好'}},
-    'audio_tracks': {'music': {'gain_db': -8}},
+    'audio_tracks': {'music': MUSIC},
 }
 MATERIALS = {'a.mkv': {'path': '/m/a.mkv', 'sha256': 'a' * 64}, 'd.mkv': {'path': '/m/d.mkv', 'sha256': 'd' * 64}}
 
@@ -164,6 +173,23 @@ def test_locate_names_only_what_the_work_holds(answer, code):
         'audio_ids': ['music'],
         'tracks': [],
     }
+
+
+def test_locate_says_when_a_caption_is_seen_and_where_a_track_is_heard():
+    captions = {
+        'k1': {'clip_id': 'c1', 'start': 2.5, 'end': 3.5, 'text': '压在第二段上'},
+        'k2': {'clip_id': 'c1', 'start': 1, 'end': 2.02, 'text': '第一段'},
+    }
+    rows = judgments.options(
+        {'id': 'l', 'op': 'locate', 'params': {}}, {'document': {**DOCUMENT, 'captions': captions}}
+    )
+    assert [(r['id'], r['position']) for r in rows if r['kind'] == 'clip'] == [('c1', 1), ('c2', 2), ('c3', 3)]
+    assert [r for r in rows if r['kind'] == 'caption'] == [
+        {'id': 'k2', 'kind': 'caption', 'position': 1, 'from_seconds': 1.0, 'to_seconds': 2.02, 'text': '第一段'},
+        {'id': 'k1', 'kind': 'caption', 'position': 2, 'from_seconds': 2.5, 'to_seconds': 3.5, 'text': '压在第二段上'},
+    ]
+    # c2 plays 2 to 4.12 s and the music 2 to 6 s
+    assert rows[-1] == {'id': 'music', 'kind': 'audio', 'role': 'music', 'positions': [2, 3]}
 
 
 def test_options_without_ids_and_unknown_judgments_are_refused():

@@ -410,15 +410,15 @@ class Session:
     # ------------------------------------------------ arguments -> request
 
     def _fill_untyped(self, value):
-        """Inside a Work document or plan the schema leaves open: ``{"path": ...}`` alone is a file
-        reference without its hash, which no contract accepts, so it can only mean "this file"."""
+        """Inside a Work document or plan the schema leaves open: ``{"path": ...}``, with or without its
+        ``sha256``, is a file reference. A missing hash is filled in; a given one is for the runtime to check."""
         if isinstance(value, list):
             return [self._fill_untyped(item) for item in value]
         if not isinstance(value, dict):
             return value
-        if set(value) == {'path'} and isinstance(value['path'], str):
+        if {'path'} <= set(value) <= {'path', 'sha256'} and isinstance(value['path'], str):
             path = self.path(value['path'])
-            return {'path': path, 'sha256': self.file_hash(path)}
+            return {'path': path, 'sha256': value['sha256'] if 'sha256' in value else self.file_hash(path)}
         return {name: self._fill_untyped(item) for name, item in value.items()}
 
     def _fill_files(self, node, value, defs):

@@ -10,15 +10,17 @@ from harness.models import judge
 
 judgments = runtime_bridge.load().judgments
 TASKS = {t["id"]: t for t in tier_batch.load_tasks()}
+MUSIC = {"source": {"path": "/m/a.mp3"}, "start": 0, "end": 6, "anchor_clip_id": None, "offset": 0, "gain_db": 0}
 DOCUMENT = {
     "plan": {
+        "fps": "30",
         "sources": {s: {"path": s, "sha256": s * 3} for s in "abc"},
         "clips": [{"id": c, "source_id": c, "start": 0, "end": 2, "gain_db": 0} for c in "abc"],
     },
     "captions": {
         f"cap-{c}": {"clip_id": c, "start": 0, "end": 1, "text": t} for c, t in zip("abc", "一二三", strict=True)
     },
-    "audio_tracks": {"music": {"gain_db": 0}},
+    "audio_tracks": {"music": MUSIC},
 }
 
 

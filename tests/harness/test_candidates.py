@@ -13,8 +13,16 @@ from harness.plan import candidates
 
 judgments = runtime_bridge.load().judgments
 CLIPS = ("a", "b", "c")
+
+
+def track(path="/m/a.mp3", anchor=None, start=0, seconds=6, gain_db=-8):
+    source = {"path": path, "sha256": "1" * 64}
+    return dict(source=source, start=0, end=seconds, anchor_clip_id=anchor, offset=start, gain_db=gain_db)
+
+
 DOCUMENT = {
     "plan": {
+        "fps": "30",
         "sources": {s: {"path": s, "sha256": s * 3} for s in CLIPS},
         "clips": [{"id": c, "source_id": c, "start": 0, "end": 2, "gain_db": -2} for c in CLIPS],
     },
@@ -22,7 +30,7 @@ DOCUMENT = {
         f"cap-{c}": {"clip_id": c, "start": 0, "end": 1, "text": t}
         for c, t in zip(CLIPS, ("开场", "中段", "收尾"), strict=True)
     },
-    "audio_tracks": {"music": {"gain_db": -8}},
+    "audio_tracks": {"music": track()},
 }
 D = {"D.mkv": {"path": "D", "sha256": "d"}}
 TASKS = json.loads((runtime_bridge.ROOT / "evals/tasks/vertical-slice.json").read_text(encoding="utf-8"))["tasks"]
@@ -80,12 +88,72 @@ def test_a_target_named_in_words_is_read(words, ids):
 
 def test_a_voice_track_is_never_taken_for_the_music():
     def read(*tracks):
-        document = {**DOCUMENT, "audio_tracks": {t: {"gain_db": 0} for t in tracks}}
+        document = {**DOCUMENT, "audio_tracks": {t: track() for t in tracks}}
         words = "背景音乐小一点，其他别动"
         return candidates.read_targets(words, locate(words, document)["options"])["ids"]
 
     assert read("narration") is None and read("旁白") is None
     assert read("narration", "bed")["audio_ids"] == ["bed"]
+
+
+@pytest.mark.parametrize(
+    "track_id, path, role",
+    [
+        ("track1", "/media/voice.wav", "voice"),
+        ("track1", "/media/summer-bgm.mp3", "music"),
+        ("music", "/media/vocal mix.mp3", "music"),  # the id was given on purpose, the file name was not
+        ("track1", "/projects/music-video/voice.wav", "voice"),
+        ("track1", "/music/lofi/01.mp3", "music"),
+        ("track1", "/media/01.mp3", None),
+        ("music-or-voice", "/media/01.mp3", None),
+    ],
+)
+def test_what_a_track_is_comes_from_its_id_then_its_file_then_its_folders(track_id, path, role):
+    assert judgments.track_role(track_id, track(path)) == role
+
+
+def test_a_voice_over_known_by_its_file_name_is_not_lowered_as_the_music():
+    words = "背景音乐降低3dB"
+    request = locate(words, {**DOCUMENT, "audio_tracks": {"track1": track("/media/voice.wav")}})
+    assert candidates.program_answer(request) is None
+    verdict, message = candidates.assess(request, {"audio_ids": ["track1"]})
+    assert verdict == candidates.CONTRADICTS and "人声" in message
+    assert [c["label"] for c in candidates.offer(request)][-1] == "音轨 track1（人声）"
+    both = {"bgm": track(), "track1": track("/media/voice.wav")}
+    assert candidates.program_answer(locate(words, {**DOCUMENT, "audio_tracks": both}))["audio_ids"] == ["bgm"]
+
+
+def test_a_voice_that_may_be_the_clip_or_a_track_is_not_settled_by_the_words():
+    over_a = {**DOCUMENT, "audio_tracks": {"track1": track("/media/voice.wav", "a", 0, 1), "bgm": track()}}
+    assert candidates.program_answer(locate("第一段人声降低3dB", over_a)) is None
+    assert candidates.program_answer(locate("第二段人声降低3dB", over_a))["clip_ids"] == ["b"]
+    assert candidates.program_answer(locate("第一段原声降低3dB", over_a))["clip_ids"] == ["a"]
+    assert candidates.program_answer(locate("音乐和人声都降低3dB", over_a)) is None
+
+
+def test_captions_are_counted_as_they_are_seen_wherever_they_are_anchored():
+    cues = {
+        "z-first": {"clip_id": "b", "start": 0.1, "end": 0.8, "text": "早"},
+        "a-second": {"clip_id": "a", "start": 3, "end": 3.5, "text": "晚"},  # over the second segment
+        "third": {"clip_id": "b", "start": 1.6, "end": 2.2, "text": "跨过去"},  # mostly in the second one
+        "fourth": {"clip_id": "a", "start": 4.5, "end": 5, "text": "第三段里"},
+    }
+    document = {**DOCUMENT, "captions": cues}
+    rows = [o for o in locate("x", document)["options"] if o["kind"] == "caption"]
+    assert [(o["id"], o["position"], o["from_seconds"]) for o in rows] == [
+        ("z-first", 2, 2.1),
+        ("a-second", 2, 3.0),
+        ("third", 2, 3.6),
+        ("fourth", 3, 4.5),
+    ]
+    for words, wanted in (
+        ("把第一句字幕改成你好", ["z-first"]),
+        ("把第二句字幕改成你好", ["a-second"]),
+        ("第三段的字幕改成你好", ["fourth"]),
+        ("第二段的字幕改成你好", None),
+    ):
+        answer = candidates.program_answer(locate(words, document))
+        assert (answer and answer["caption_ids"]) == wanted, words
 
 
 @pytest.mark.parametrize(
@@ -149,6 +217,10 @@ def test_a_wrong_target_is_answered_with_the_right_one():
         ("第二段换成D素材开头的两秒", swap(0, 2), "agrees"),
         ("第二段换成D素材开头的两秒", swap(2, 4), "contradicts"),
         ("第二段换成D素材后面的部分", swap(2, 4), "agrees"),
+        ("第二段换成D素材的结尾", swap(2, 4), "agrees"),
+        ("第二段换成D素材的后2秒", swap(1, 3), "contradicts"),
+        ("第二段换成D素材的前2秒", swap(1, 3), "contradicts"),
+        ("第二段换成D素材的最后1秒", swap(2, 4), "unknown"),
         ("第二段换成D素材后面的部分", swap(1, 3), "contradicts"),
         ("第二段换成D素材开头的三秒", swap(0, 2), "unknown"),  # three seconds do not fit a two second clip
         ("第二段换个更自然的镜头", swap(0, 2), "unknown"),
@@ -163,6 +235,25 @@ def test_a_change_is_compared_with_the_words(words, answer, verdict):
     judgments.validate("choose", request["options"], answer)
     found, message = candidates.assess(request, answer)
     assert (found, bool(message)) == (verdict, True) or (found, verdict) == ("agrees", "agrees")
+
+
+@pytest.mark.parametrize(
+    "words, starts",
+    [
+        ("第二段换成D素材的最后2秒", [8]),
+        ("第二段换成D素材的最后两秒", [8]),
+        ("第二段换成D素材的结尾", [8]),
+        ("第二段换成D素材后面的部分", [6, 8]),
+        ("第二段换成D素材的前2秒", [0]),
+    ],
+)
+def test_the_end_of_a_material_is_its_very_end(words, starts):
+    request = choose(words, {"clip_ids": ["b"]}, seconds=10.0)
+    assert [c["answer"]["edits"][0]["set"]["start"] for c in candidates.offer(request)] == starts
+    for start in (0, 6, 8):
+        assert (candidates.assess(request, swap(start, start + 2))[0] == candidates.AGREES) == (start in starts)
+    unknown = choose(words, {"clip_ids": ["b"]}, seconds=None)
+    assert candidates.assess(unknown, swap(1, 3))[0] == (candidates.UNKNOWN if starts != [0] else "contradicts")
 
 
 def test_caption_text_is_taken_word_for_word_or_not_at_all():

@@ -2,9 +2,9 @@
  "schema": "capability-index/1",
  "generated": true,
  "notes": "生成文件，勿手改：由 scripts/build_capability_index.py 从 registry/skills.json、registry/cards/、runtime/operations.py 与 contracts/schemas/requests/ 生成。",
- "index_digest": "7ccc1aa0bb9041b14c483ed5548609629cc1e60618585f5d962a089ef260839b",
+ "index_digest": "590cd007d4798bf56b0511179082f91be16f3d9a52a7f4c332dd01c59fafd41a",
  "sources": {
-  "registry/skills.json": "c714a56cdfe2c17e7c5c62702f291eb87f77c3681482b2674dbdbe3f1b158e54",
+  "registry/skills.json": "e3126e66278124452133063f835239c7a9bed2a1838cbbc0620044870af4829e",
   "registry/cards/audio-envelope.json": "1b4ecaa3f64fefc2b5209c5479dbb07069a23a93cb5304a2236f8dd10f976e78",
   "registry/cards/audio-extract.json": "97b5276722ab3a24ca7933946ec327589c9880b252013bb1975b147949b5ef89",
   "registry/cards/audio-mix.json": "3718be1755bbc0cb3bfd6aa9336bcb728f1c71e259cb6f43203e14baf3434ba4",
@@ -1048,7 +1048,7 @@
    "status": "experimental-content-unvalidated",
    "entry": "workflows/raven-speech-edit/SKILL.md",
    "title": "口播与知识表达",
-   "description": "基于已有口播或知识讲解素材做语义精剪、重复 take 取舍、结构调整与风格化表达，也负责按逐字稿给视频加原语言字幕，保留说话者原意并调用逐词剪辑原子；不用于无源素材数字人口播或电影剧情解说。",
+   "description": "基于已有口播或知识讲解素材做语义精剪、重复 take 取舍、结构调整与风格化表达，保留说话者原意并调用逐词剪辑原子；不用于无源素材数字人口播或电影剧情解说。",
    "summary": "已有口播或讲解素材的语义精剪：删口误与重复 take、调整结构，保留原意；也管按逐字稿加原语言字幕",
    "use_when": [
     "把口播里的口误和重复删掉",

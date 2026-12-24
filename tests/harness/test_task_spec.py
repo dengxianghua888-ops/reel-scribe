@@ -338,7 +338,9 @@ def test_nothing_goes_back_without_a_work(retriever):
 def test_adding_captions_from_a_transcript_is_said_to_be_the_talk_scenarios_job():
     rows = {row["id"]: row for row in cards.load_index()["entries"]}
     talk = rows["raven-speech-edit"]
-    assert "逐字稿加" in talk["summary"] and "逐字稿" in talk["description"]
+    # the card is what a model chooses by, the entry what an agent reads; the registry entry itself is frozen
+    entry = (cards.ROOT / talk["entry"]).read_text(encoding="utf-8")
+    assert "逐字稿加" in talk["summary"] and "按逐字稿给视频加" in entry.split("---")[1]
     for other in ("raven-localization", "raven-local-revision"):
         assert any(r["go_to"] == talk["id"] and "逐字稿" in r["pattern"] for r in rows[other]["not_when"])
 

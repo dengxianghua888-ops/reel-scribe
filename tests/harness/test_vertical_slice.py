@@ -227,6 +227,26 @@ def test_a_sound_that_cannot_be_changed_alone_is_asked_about(said, tracks, code)
     assert info.value.code == code and info.value.question
 
 
+def test_a_voice_over_in_a_music_folder_is_not_lowered_as_the_music():
+    w = sounding(track1=("b", 0, 2))
+    w["state"]["document"]["audio_tracks"]["track1"]["source"]["path"] = "/projects/music-video/voice.wav"
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec_for("第二段音乐降低3dB"), trace_id="t", work=w)
+    assert asked.value.code == "PLAN_MUSIC_NOT_SEPARATE"
+    kept, _ = plan_compile.frozen_targets(spec_for("第二段降低3dB，人声别动"), w["state"]["document"])
+    assert kept["audio_ids"] == ["track1"]
+
+
+def test_a_protected_segment_covers_the_captions_seen_during_it():
+    document = work()["state"]["document"]
+    document["captions"]["cap-a"] |= {"start": 2.5, "end": 3.0}  # anchored to the first clip, seen over the second
+    document["captions"]["cap-b"] |= {"start": 1.2, "end": 2.04}  # one frame into the third
+    kept, _ = plan_compile.frozen_targets(spec_for("第一段降低3dB，第二段别动"), document)
+    assert kept["clip_ids"] == ["b"] and kept["caption_ids"] == ["cap-a", "cap-b"]
+    kept, _ = plan_compile.frozen_targets(spec_for("第一段降低3dB，第三段别动"), document)
+    assert kept["caption_ids"] == ["cap-c"]
+
+
 @pytest.mark.parametrize(
     "said, tracks, writes, change",
     [
