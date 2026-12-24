@@ -75,6 +75,8 @@ def test_routing_picks_the_template_from_scenario_and_request():
         ("把这段口播精剪一下，只保留最后一句", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
         ("把这段口播精剪一下，把讲价格的那段删掉", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
         ("把这段口播精剪一下，剪到30秒", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
+        ("口播精剪，去掉语气词，保留停顿", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
+        ("口播精剪，口头禅留一点", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
         (CAPTIONS, "raven-speech-edit", TALK, "PLAN_FONT_REQUIRED"),
         ("从这段比赛录像里剪一条高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_REQUIRED"),
         ("剪一条 90 秒的高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_TOO_LONG"),
@@ -85,6 +87,13 @@ def test_a_template_asks_instead_of_guessing(utterance, scenario, materials, cod
     with pytest.raises(plan_compile.CompileError) as asked:
         compiled(utterance, scenario, materials, tmp_path)
     assert asked.value.code == code and asked.value.question
+
+
+def test_the_question_does_not_offer_to_cut_what_is_to_stay(tmp_path):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled("口播精剪，停顿和语气词都保留", "raven-speech-edit", TALK, tmp_path)
+    assert "还不能保留停顿" in asked.value.question and "语气词" not in asked.value.question
+    assert compiled("口播精剪，去掉长停顿，语气词都保留", "raven-speech-edit", TALK, tmp_path)["nodes"]
 
 
 def test_a_new_work_template_needs_a_place_for_the_work():

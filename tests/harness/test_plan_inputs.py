@@ -6,6 +6,7 @@ import os
 import random
 import shutil
 import subprocess
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -151,6 +152,34 @@ def test_every_cut_keeps_its_words_and_leaves_its_neighbours_out():
         assert (words[i - 1]["end"] if i else 0) <= a and b <= (
             words[j + 1]["start"] if j + 1 < len(words) else duration
         )
+
+
+def test_phrases_a_short_pause_apart_share_it_and_never_use_a_moment_twice():
+    words = words_of((0.5, 1.0), (1.22, 1.5), (3.0, 3.4))
+    first, second, third = cut(words, [["w0"], ["w1"], ["w2"]], 4.0)
+    assert 1.0 < first["end"] == second["start"] < 1.22  # 0.22 s between them holds no 0.12 s on both sides
+    assert second["end"] < third["start"]
+    rng = random.Random(7)
+    for _ in range(3000):
+        fps, at, groups, spans = rng.choice(["24", "25", "30", "60", "30000/1001"]), rng.random(), [], []
+        for _ in range(rng.randint(2, 5)):
+            groups.append([])
+            for _ in range(rng.randint(1, 3)):
+                groups[-1].append(f"w{len(spans)}")
+                spans.append((round(at, 3), round(at + rng.uniform(0.06, 0.4), 3)))
+                at = spans[-1][1] + rng.uniform(0, 0.1)
+            at = spans[-1][1] + rng.choice([rng.uniform(0.18, 0.3), 1.0])
+        words = {w["id"]: w for w in words_of(*spans)}
+        chosen = [g for g in groups if rng.random() < 0.8] or groups
+        duration = round(spans[-1][1] + rng.choice([0, 0.01, 0.5]), 3)
+        segments = cut(list(words.values()), chosen, duration, fps)
+        assert all(a["end"] <= b["start"] for a, b in zip(segments, segments[1:], strict=False)), (spans, segments)
+        for segment, group in zip(segments, chosen, strict=True):
+            a, b = segment["start"], segment["end"]
+            assert a <= words[group[0]]["start"] and b >= words[group[-1]]["end"]
+            assert not any(w["start"] < b and a < w["end"] for i, w in words.items() if i not in group)
+            frames = (b - a) * float(Fraction(fps))
+            assert abs(frames - round(frames)) < 0.02, (fps, spans, segment)
 
 
 @needs_media

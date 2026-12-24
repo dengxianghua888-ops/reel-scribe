@@ -97,6 +97,10 @@ _BARE = re.compile(
 )
 _UNIT = {"op.gain": r"[-+]?\d+(?:\.\d+)?\s*dB", "op.speed": r"\d+(?:\.\d+)?\s*(?:倍速?|[x×](?![A-Za-z]))"}
 _BY_STEPS = re.compile(r"(?i)逐渐|渐渐|慢慢|渐变|渐强|渐弱|过渡|之间|gradual|\bramp|\bfade")
+_BACKWARDS = re.compile(
+    r"(?<!不)(?<!不要)(?<!不用)(?<!别)(?:倒放|反放|倒带|(?:倒着|反着|反向|逆向|倒序)播?放?)"
+    r"|(?<!not )(?<!don't )(?i:\breverse[ds]?\b|\bbackwards?\b)"
+)
 # "加快一倍" is not 1x and "放慢2倍" is not 2x: a direction and a value that point different ways
 _ABOUT = r"(?:了|个|大概|大约|约)*\s*$"
 _FASTER = re.compile(
@@ -368,6 +372,8 @@ def _change(rule_id, analysis, scope):
     if _BY_STEPS.search(scope):
         return {}
     if rule_id == "op.speed":
+        if _BACKWARDS.search(scope):
+            return {}  # no operation plays a clip backwards: "倒放2倍速" is not 2x forwards
         value = _of(analysis["speeds"], span)
         if value is None:
             return {}  # a bare number whose unit went to a value left behind ("1.5-2倍速太快了")

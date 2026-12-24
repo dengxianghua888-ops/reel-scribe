@@ -22,6 +22,8 @@ import time
 import traceback
 
 from contract_core import (  # noqa: F401
+    ASK_FOR_COLOR,
+    ASK_FOR_FILE,
     ContractError,
     OperationCancelled,
     VERIFIED_JSON_LIMIT,

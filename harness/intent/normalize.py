@@ -130,6 +130,20 @@ def normalize(text):
 
 _NUMBER = r"(\d+(?:\.\d+)?)"
 
+_MINUS = re.compile(r"(负|[-−–])\s*$")
+_VALUE_BEFORE = re.compile(  # "3秒-5秒" is a range
+    r"(?:\d|[秒分钟时半倍]|钟头|倍速|\d\s*(?:[x×]|(?i:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)))\s*$"
+)
+
+
+def _negative(text, start):
+    """Whether the number at ``start`` has a minus of its own: nothing here takes a speed or a time below zero."""
+    sign = _MINUS.search(text, 0, start)
+    if not sign or sign.group(1) == "负":
+        return bool(sign)
+    return not _VALUE_BEFORE.search(text, 0, sign.start())
+
+
 # One part of a spoken time: a number with its unit, and the half that may come before or after the unit.
 # 分 is no minute in 3分屏 or 3分之1, and 半 is no half in 10秒半透明.
 _TIME_PART = re.compile(
@@ -168,6 +182,8 @@ def _spoken_times(text):
         first, last = parts[0][2], parts[-1][2]
         if _CUT_SHORT.match(text, last.end()) or (first["unit"] == "时" and parts[-1][1] != 1):
             kind = "unread"
+        elif _negative(text, first.start()):
+            kind = "unread"
         elif len(parts) > 1 or last["half"] or _ALONE.match(text, last.start("unit")):
             kind = "time"
         else:
@@ -183,6 +199,12 @@ def parse_lengths(text):
 
 def parse_durations(text):
     """Return [(seconds, (start, end))] for 1小时2分3秒, 1分20秒, 1:20, 80秒, 80s, 1.5分钟, 两分半, 1h2m3s."""
+    found = [(value, span) for value, span in _clock_times(text) if not _negative(text, span[0])]
+    found += [(value, span) for value, span, kind in _spoken_times(text) if kind == "time"]
+    return sorted(found, key=lambda row: row[1][0])
+
+
+def _clock_times(text):
     found = []
     for m in re.finditer(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d{1,3}(?!\d))?(?![\d:])", text):
         a, b, c = m.group(1), m.group(2), m.group(3)
@@ -191,13 +213,13 @@ def parse_durations(text):
             found.append((round(int(a) * 3600 + int(b) * 60 + int(c) + rest, 3), m.span()))
         elif not _looks_like_ratio(text, m):
             found.append((round(int(a) * 60 + int(b) + rest, 3), m.span()))
-    found += [(value, span) for value, span, kind in _spoken_times(text) if kind == "time"]
-    return sorted(found, key=lambda row: row[1][0])
+    return found
 
 
 def unread_times(text):
     """Spans that name a time ``parse_durations`` does not give: whoever takes its list as all there is must ask."""
     left = [m.span() for m in re.finditer(CN_NUM + r"\s*(?:小时|钟头|分钟|秒)", text)]  # 二三十秒 stays in words
+    left += [span for _, span in _clock_times(text) if _negative(text, span[0])]
     return left + [span for _, span, kind in _spoken_times(text) if kind != "time"]
 
 
@@ -239,9 +261,11 @@ def parse_gain_db(text):
 
 
 def parse_speed(text):
+    """Speeds as said: 1.5倍速, 2x. One with a minus ("-2倍速") is left out, so that it is asked about."""
     rows = []
     for m in re.finditer(r"(?<![\d./])" + _NUMBER + r"\s*(?:倍(?:速)?|[x×](?![A-Za-z]))", text):
-        rows.append((float(m.group(1)), m.span()))
+        if not _negative(text, m.start()) and not re.search(r"\d\s+[-−–]$", text[: m.start()]):  # "clip 1 -2x"
+            rows.append((float(m.group(1)), m.span()))
     return rows
 
 

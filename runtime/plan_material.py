@@ -100,15 +100,16 @@ def speech_options(node, inputs):
     }
 
 
-def _speech_span(words, first, last, duration, fps, pad, margin):
+def _speech_span(words, first, last, duration, fps, pad, margin, taken=0.0):
     """``(start, end)`` around ``words[first..last]``: whole frames, no neighbouring word, every chosen word whole.
 
     Padding keeps clear of a neighbouring word; the ends of the source are no neighbours, so padding may reach them.
+    ``taken`` is where the segment before this one ends: two phrases a short pause apart share that pause.
     """
     head, tail = words[first]['start'], words[last]['end']
-    floor = words[first - 1]['end'] if first else 0.0
+    floor = max(words[first - 1]['end'], taken) if first else 0.0
     ceiling = words[last + 1]['start'] if last + 1 < len(words) else duration
-    a = max(head - pad, floor + 0.03 if first else 0.0)
+    a = max(head - pad, words[first - 1]['end'] + 0.03, taken) if first else max(head - pad, 0.0)
     a = min(max(round(a, 3), floor), head)
     b = max(min(tail + pad, ceiling - margin if last + 1 < len(words) else duration), tail)
     frames = math.ceil((b - a) * fps - 1e-6)
@@ -116,8 +117,14 @@ def _speech_span(words, first, last, duration, fps, pad, margin):
         # The last frame does not fit: use one fewer, or start up to a frame earlier when that would cut the word.
         frames = math.ceil((tail - a) * fps - 1e-6)
         if a + frames / fps > ceiling:
-            a = max(floor, ceiling - frames / fps)
+            frames = min(frames, math.floor((ceiling - floor) * fps + 1e-6))
+            a = ceiling - frames / fps
+            a = floor if a > head else max(floor, a)  # no whole number of frames fits: the word goes first
     return a, min(max(round(a + frames / fps, 4), tail), ceiling)
+
+
+def _off_frame(length, fps):
+    return abs(length * fps - round(length * fps)) > 0.02
 
 
 def speech_cut(node, inputs):
@@ -128,7 +135,12 @@ def speech_cut(node, inputs):
     segments = []
     for n, option in enumerate(inputs['chosen']):
         first, last = index[option['word_ids'][0]], index[option['word_ids'][-1]]
-        start, end = _speech_span(words, first, last, duration, fps, pad, margin)
+        taken = segments[-1]['end'] if segments else 0.0
+        start, end = _speech_span(words, first, last, duration, fps, pad, margin, taken)
+        less = round(taken - 1 / fps, 4)
+        if segments and start == taken and _off_frame(end - start, fps) and less >= words[first - 1]['end']:
+            segments[-1]['end'] = less  # the pause before has a frame to spare, the end of the source has none
+            start, end = _speech_span(words, first, last, duration, fps, pad, margin, less)
         segments.append(
             {
                 'id': f'k{n + 1}',

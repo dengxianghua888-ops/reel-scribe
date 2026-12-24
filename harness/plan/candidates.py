@@ -92,7 +92,9 @@ _SPEECH = re.compile(
 _PICKS = re.compile(
     r"只(?:保留|留|剩|要(?!.*就))|留下|删|去掉|去除|清掉|剪掉|剪去|砍掉|拿掉|不要.*(?:段|句|部分|内容|话)"
 )
-_SPARES = re.compile(r"(?:别|不要|不能|不用|不许)[^,.;!?]{0,8}(?:删|剪|去掉|丢|漏|砍)")
+_WHETHER = re.compile(r"([能要用该想可是])不\1(?:以|够|该)?")  # "能不能去掉…" asks for the very thing
+_NOT_TO = r"(?:别|不要|不能|不用|不可以?|不想|不该|不许|不准|不必|不需要?|不应该?|没有?必要|无需|无须)"
+_SPARES = re.compile(_NOT_TO + r"[^,.;!?]{0,8}(?:删|剪|去掉|丢|漏|砍)")
 _UNDER_RULE = re.compile(
     r"长?停顿|卡壳|卡顿|磕巴|结巴|气口|口癖|空白|静音|沉默|嗯+|啊+|呃+|[“\"'「](?:那个|就是)[”\"'」]"
 )
@@ -100,6 +102,32 @@ _WHERE = re.compile(r"每?(?:1|一)?(?:句话?|段话?|个字)?之间|中间|多
 _ANY_SPEECH = re.compile(r"删|清|掉|下|地方|部分|句子|所有|全部?|太多|得|最|顺|好|流畅|清楚")
 _HIGHLIGHT = re.compile(
     r"从|这段|这场|这个|比赛|录像|视频|素材|里|剪|出|(?:1|一)?条|(?:1|一)?个|\d+(?:\.\d+)?\s*(?:秒|分钟)|左右|高光|集锦|声|地方|时刻|瞬间|和|与|、|以及|都|有"
+)
+# What a cleanup is told to do with each kind of thing it knows: "去掉停顿，语气词都保留".
+# The 啊 of "停顿去掉啊" is only the end of a sentence.
+_SAID_FILLER = re.compile(r"语气词|口头禅|嗯+啊*|呃+|(?:^|(?<=[、和跟与或把些,，:：\s\"“「']))啊+")
+_KINDS = {"filler": _SAID_FILLER, "retake": RETAKE, "pause": re.compile(r"停顿|气口|空白|静音|沉默")}
+_CUTS = r"(?:删|剪|去|丢|漏|砍|清|掐|拿|动(?![画态作感])|碰|管|处理)(?:掉|除|走|干净)?"
+_LAST_ONE = re.compile(  # keeping the last take is dropping the others
+    r"(?:只|仅|就)?(?:保留|留下?|要|用)那?最后的?那?(?:1|一)?(?:次|遍|个)(?:完整)?的?"
+)
+_VERBS = re.compile(
+    rf"(?P<drop>(?:{_NOT_TO}|不)再?(?:保留|留)(?:着|下)?)"
+    rf"|(?P<keep>(?:{_NOT_TO}|不)(?:再|都|全|乱|把[^,.]{{0,8}}?)?{_CUTS}|保留|留(?:着|下|住)?(?![白言意出]))"
+    r"|(?P<cut>不要了?|不想要|(?:去|删|清|剪|砍|拿|掐)(?:掉|除|干净)|删|清|(?<!精)剪(?!辑|一下|1下|个|成|得))"
+)
+_KIND_NAMES = {"filler": "语气词", "retake": "前一次说法"}
+_SPARED = re.compile(r"只|仅|除了?|以外|之外|外|(?:是|用)")
+_SOME = re.compile(r"\s*(?:下)?(?:1|一)?(?:点|些|部分|两个)|\s*(?:几个|少量|部分)")
+_ONE_TAKE = re.compile(r"[^,.]{0,8}(?:遍|次)")
+_SOME_BEFORE = re.compile(r"(?:适当|适量|稍微|少|部分|大部分|1些|一些)(?:地)?\s*$")
+_ANY_KIND = "|".join(pattern.pattern for pattern in _KINDS.values())
+_LINKS = re.compile(
+    r"[\s、和与跟及或]|以及|还有|这些|这类|这种|那些|之类|都|全部?|也|就是?|给我|的|了|请|所有|各种|长|短|[着下来掉吧啊呢]"
+)
+_LISTED = re.compile(rf"(?:^|(?<=[,，。;；:：]))((?:{_ANY_KIND}|[、和\s])+)[,，]")  # "语气词，停顿，都保留" is one list
+_VERB_ALONE = re.compile(  # "语气词，都保留"
+    r"[,，](?=\s*(?:都|全|也|统统|全部)*(?:保留|留着|留下|别[删剪动]|不要[删剪动]|去掉|删掉)\s*(?:[,，.。;；!！?？]|$))"
 )
 GAIN_STEPS = (3.0, 6.0)
 SOFT_CHANGE = (1.0, 12.0)  # "一点" is a change someone hears, not a mute
@@ -416,6 +444,8 @@ def read_change(words, targets, materials):
     source, after = _named_material(after, materials)
     if source is None:
         return unread("原话没有说清用哪个素材" if materials else "没有可以替换的素材")
+    if nz.unread_times(after):
+        return unread("原话里的时间没有说全，或是负数")
     after = _in_seconds(after)
     span = RANGE.search(after)
     after = RANGE.sub(" ", after)
@@ -444,7 +474,7 @@ def sentences_chosen(words):
     Fillers, pauses and earlier takes are what the cleanup rule removes by itself; anything else that is to be
     cut is the user's own choice of content, which that rule would hold against them.
     """
-    text = nz.normalize(words or "")
+    text = _WHETHER.sub("", nz.normalize(words or ""))
     text = rules._mask(text, [n["span"] for n in rules.extract_negations(rules.default_rules(), text)])
     for clause in re.split(r"[,，。.;；!！?？:：]", text):
         if not _PICKS.search(clause) or _SPARES.search(clause):
@@ -453,6 +483,56 @@ def sentences_chosen(words):
         if _left(clause, FILLER, RETAKE, _UNDER_RULE, *where, _SPEECH, _ANY_SPEECH):
             return clause.strip()
     return None
+
+
+def _wish(clause, kind, verbs):
+    """What a clause does with the thing named at ``kind``: "keep", "drop", "some", or None when no verb says so."""
+    before = next((v for v in reversed(verbs) if v.start() < kind.start()), None)
+    after = next((v for v in verbs if v.start() >= kind.end()), None)
+    if before and kind.end() <= before.end():  # "不要把语气词删了"
+        verb = before
+    elif before and after:
+        end = next((v.start() for v in verbs if v.start() > after.start()), len(clause))
+        has_object = _LINKS.sub("", clause[after.end() : end])  # "去掉停顿保留内容": what stays is 内容
+        verb = before if has_object or _LINKS.sub("", clause[kind.end() : after.start()]) else after
+    else:
+        verb = before or after
+    if verb is None:
+        return None
+    wish = "keep" if verb.lastgroup == "keep" else "drop"
+    if _SOME.match(clause, verb.end()) or _SOME_BEFORE.search(clause[: verb.start()]):
+        return "some"
+    if kind.re is RETAKE and (
+        kind.group().startswith("最后") or wish == "keep" and _ONE_TAKE.match(clause, verb.end())
+    ):
+        return "some"  # "去掉最后一遍", "重复的保留第一遍": not the take the rule leaves
+    spared = verb is after and (
+        re.search(r"除了?[^,.]*$", clause[: kind.start()]) or re.match(r"[^,.]{0,2}(?:以|之)?外", clause[kind.end() :])
+    )  # "除了语气词都别动", "语气词以外都保留"
+    return {"keep": "drop", "drop": "keep"}[wish] if spared else wish
+
+
+def cleanup_wishes(words):
+    """``{"filler" | "retake" | "pause": "drop" | "keep" | "some"}`` for each kind of thing the words name.
+
+    A kind named without a verb is one to clean up ("精剪：口误、语气词"). "some" is a part of them, or words
+    that say both.
+    """
+    text = _WHETHER.sub("", nz.normalize(words or ""))
+    said = {}
+    if RETAKE.search(text) and _LAST_ONE.search(text):
+        said["retake"] = {"drop"}
+        text = _LAST_ONE.sub(lambda m: "。" * len(m.group(0)), text)
+    text = _VERB_ALONE.sub(" ", _LISTED.sub(r"\1、", text))
+    for clause in re.split(r"[,，。.;；!！?？:：]|但是?|不过|然后", text):
+        verbs = list(_VERBS.finditer(clause))
+        for name, pattern in _KINDS.items():
+            for kind in pattern.finditer(clause):
+                said.setdefault(name, set()).add(_wish(clause, kind, verbs))
+    return {
+        name: next(iter(w)) if len(w := found - {None}) == 1 else "some" if w else "drop"
+        for name, found in said.items()
+    }
 
 
 def _in_seconds(text):
@@ -483,18 +563,21 @@ def read_select(words, options):
     text = nz.normalize(words or "")
     known = [o["id"] for o in options]
     if all("filler_only" in o for o in options):
-        drop = [o["id"] for o in options if FILLER.search(text) and o["filler_only"]]
-        drop += [o["id"] for o in options if RETAKE.search(text) and o["earlier_take"] and o["id"] not in drop]
-        if not (FILLER.search(text) or RETAKE.search(text)):
+        wishes = {k: w for k, w in cleanup_wishes(words).items() if k != "pause"}
+        if not wishes:
             return {"must": None, "must_not": [], "why": "原话没有说删哪一类句子"}
-        left = _left(text, FILLER, RETAKE, _SPEECH)
+        flags = {"filler": "filler_only", "retake": "earlier_take"}
+        rows = {k: [o["id"] for o in options if o[flag]] for k, flag in flags.items()}
+        drop = [i for i in known if any(w == "drop" and i in rows[k] for k, w in wishes.items())]
+        least = [i for i in known if i not in drop and any(w == "keep" and i in rows[k] for k, w in wishes.items())]
+        if "some" in wishes.values():
+            return {"must": None, "must_not": drop, "least": least, "why": "原话只要留下其中一部分"}
+        left = _left(_VERBS.sub(" ", text), FILLER, RETAKE, _SPEECH, _SPARED)
         if left:
-            return {"must": None, "must_not": drop, "why": f"原话还有别的要求：“{left}”"}
-        return {
-            "must": [i for i in known if i not in drop],
-            "must_not": drop,
-            "why": "语气词和前一次说法按原话删掉，其余原话没有要求删",
-        }
+            return {"must": None, "must_not": drop, "least": least, "why": f"原话还有别的要求：“{left}”"}
+        said = {"drop": "删掉", "keep": "保留"}
+        named = "，".join(f"{_KIND_NAMES[k]}按原话{said[w]}" for k, w in wishes.items())
+        return {"must": [i for i in known if i not in drop], "must_not": drop, "why": f"{named}，其余原话没有要求删"}
     if all("flash" in o and "loud" in o for o in options):
         flags = named_moments(words)
         if not flags:
@@ -619,9 +702,9 @@ def assess(request, answer):
         wrong = [i for i in picked if i in read["must_not"]]
         if wrong:
             return CONTRADICTS, f"{read['why']}：不该选 {'、'.join(wrong)}。"
-        if read["must"] is None:
+        missing = [i for i in read["must"] or read.get("least", []) if i not in picked]
+        if read["must"] is None and not missing:
             return UNKNOWN, read["why"]
-        missing = [i for i in read["must"] if i not in picked]
         if missing:
             return CONTRADICTS, f"{read['why']}：还缺 {'、'.join(missing)}。"
         return AGREES, read["why"]
@@ -739,6 +822,8 @@ def _offer_sets(request):
             ("只去掉语气词，重复说法都留", spoken),
             ("全部保留", options),
         ]
+        if cleanup_wishes(request.get("request")).get("filler") == "keep":
+            named.append(("重复说法只留最后一次，语气词都留", [o for o in options if not o["earlier_take"]]))
     elif all("flash" in o and "loud" in o for o in options):
         named = [
             ("所有欢呼或闪光的时刻", [o for o in options if o["flash"] or o["loud"]]),
@@ -807,7 +892,10 @@ def program_answer(request):
         read = read_select(words, options)
         if read["must"]:
             return {"ids": read["must"]}
-        rows = [c for c in offer(request) if not set(c["answer"]["ids"]) & set(read["must_not"])]
+        least = set(read.get("least", []))
+        rows = [
+            c for c in offer(request) if not (ids := set(c["answer"]["ids"])) & set(read["must_not"]) and least <= ids
+        ]
         return rows[0]["answer"] if rows else None
     if op == "choose":
         rows = offer(request)

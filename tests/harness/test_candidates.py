@@ -334,6 +334,14 @@ def select(words, options, **limits):
         ("去掉语气词，把讲价格的部分也删了", PHRASES, ["p3"], "unknown"),
         ("去掉语气词，把讲价格的部分也删了", PHRASES, ["p2", "p3"], "contradicts"),
         ("剪得抓人一点", PHRASES, ["p3"], "unknown"),
+        ("口播去掉长停顿，语气词都保留", PHRASES, ["p1", "p2", "p3"], "agrees"),
+        ("口播去掉长停顿，语气词都保留", PHRASES, ["p1", "p3"], "contradicts"),
+        ("语气词别删，重复的去掉", PHRASES, ["p2", "p3"], "agrees"),
+        ("去掉语气词，重复的保留", PHRASES, ["p1", "p3"], "agrees"),
+        ("去掉语气词，重复的保留", PHRASES, ["p3"], "contradicts"),
+        ("语气词都保留，把讲价格的部分删了", PHRASES, ["p2", "p3"], "unknown"),
+        ("语气词都保留，把讲价格的部分删了", PHRASES, ["p3"], "contradicts"),
+        ("口头禅留一点", PHRASES, ["p1", "p3"], "unknown"),
         ("从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。", MOMENTS, ["e1", "e2", "e3"], "agrees"),
         ("从这段比赛录像里剪一条 12 秒的高光，欢呼声和闪光的地方都要有。", MOMENTS, ["e1", "e2"], "contradicts"),
         ("剪一条高光，要有欢呼声", MOMENTS, ["e1"], "unknown"),  # "have" is not "all of"
@@ -472,6 +480,49 @@ def test_the_programs_own_choice_is_cautious_or_absent(request_, answer):
 )
 def test_choosing_sentences_by_content_is_noticed(said):
     assert candidates.sentences_chosen(said)
+
+
+@pytest.mark.parametrize(
+    "said, wishes",
+    [
+        ("口播去掉长停顿，语气词都保留", {"pause": "drop", "filler": "keep"}),
+        ("保留语气词去掉停顿", {"pause": "drop", "filler": "keep"}),
+        ("去掉停顿语气词保留", {"pause": "drop", "filler": "keep"}),
+        ("语气词可以留", {"filler": "keep"}),
+        ("不要把语气词删了", {"filler": "keep"}),
+        ("语气词，停顿，都保留", {"pause": "keep", "filler": "keep"}),
+        ("语气词不要", {"filler": "drop"}),
+        ("语气词不要去掉", {"filler": "keep"}),
+        ("语气词不保留", {"filler": "drop"}),
+        ("能不能去掉语气词", {"filler": "drop"}),
+        ("除了语气词都别动", {"filler": "drop"}),
+        ("语气词以外都保留", {"filler": "drop"}),
+        ("去掉语气词保留完整内容", {"filler": "drop"}),
+        ("口误剪掉，嗯啊之类的留着", {"retake": "drop", "filler": "keep"}),
+        ("停顿去掉啊，语气词留着啊", {"pause": "drop", "filler": "keep"}),
+        ("把停顿剪掉，重复的保留最后一遍", {"pause": "drop", "retake": "drop"}),
+        ("重复的保留第一遍", {"retake": "some"}),  # not the take the rule leaves
+        ("口头禅留一点", {"filler": "some"}),
+        ("去掉语气词，但开头的语气词保留", {"filler": "some"}),
+        ("口播精剪：口误、语气词、停顿", {"retake": "drop", "filler": "drop", "pause": "drop"}),
+        ("口播精剪一下", {}),
+        ("去掉语气词，右边留出空白放标题", {"filler": "drop", "pause": "drop"}),  # room in the picture, no pause
+    ],
+)
+def test_what_is_to_stay_is_not_read_as_what_is_to_go(said, wishes):
+    assert candidates.cleanup_wishes(said) == wishes
+
+
+def test_the_program_keeps_what_it_is_told_to_keep():
+    for said, ids in (
+        ("去掉长停顿，语气词都保留", ["p1", "p2", "p3"]),
+        ("语气词别删，重复的去掉", ["p2", "p3"]),
+        ("语气词都保留，把讲价格的部分删了", ["p2", "p3"]),
+    ):
+        request = select(said, PHRASES)
+        answer = candidates.program_answer(request)
+        assert "p2" in answer["ids"] and candidates.assess(request, answer)[0] != "contradicts"
+        assert {"ids": ids} in [c["answer"] for c in candidates.offer(request)]
 
 
 @pytest.mark.parametrize(

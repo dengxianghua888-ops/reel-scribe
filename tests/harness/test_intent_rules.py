@@ -48,10 +48,50 @@ def test_a_time_is_read_whole(words, seconds):
 
 
 @pytest.mark.parametrize(
-    "words", ["在1分30截图", "在3分20秒5截图", "在2分和2分5秒截图", "晚上8时5分拍的", "at 5m and 10s"]
+    "words",
+    [
+        "在1分30截图",
+        "在3分20秒5截图",
+        "在2分和2分5秒截图",
+        "晚上8时5分拍的",
+        "at 5m and 10s",
+        "在负3秒截图",
+        "在-1:20截图",
+        "从-5秒到10秒提取音频",
+    ],
 )
 def test_a_time_that_is_not_read_is_said_to_be_there(words):
     assert nz.analyze(words)["unread_times"]
+
+
+@pytest.mark.parametrize("words", ["提取3秒-5秒的音频", "提取3秒 - 5秒的音频", "提取0:03 -0:05的音频", "3s-5s"])
+def test_the_dash_of_a_range_is_no_minus(words):
+    assert [d for d, _ in nz.analyze(words)["durations"]] == [3, 5] and not nz.analyze(words)["unread_times"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第一段改成-2倍速",
+        "第一段−2倍速",
+        "第一段改成负二倍速",
+        "第一段 -1.5x",
+        "speed clip 1 to -2x",
+        "speed clip 1 -2x",
+        "第一段倒放2倍速",
+        "第一段2倍速，倒着放",
+        "play clip 1 backwards at 2x",
+    ],
+)
+def test_a_speed_below_zero_is_asked_about_not_played_forwards(words):
+    ops = [op for op in rules.apply(words, work_exists=True)["explicit_ops"] if op["rule"] == "op.speed"]
+    assert ops and all("speed" in op["missing"] and "speed" not in op["params"] for op in ops)
+
+
+@pytest.mark.parametrize("words", ["第一段+2倍速", "第一段—2倍速", "第一段2倍速，不要倒放", "speed up clip 1 to 2x"])
+def test_a_speed_above_zero_is_still_taken(words):
+    ops = [op for op in rules.apply(words, work_exists=True)["explicit_ops"] if op["rule"] == "op.speed"]
+    assert [op["params"]["speed"] for op in ops] == [2.0]
 
 
 @pytest.mark.parametrize(

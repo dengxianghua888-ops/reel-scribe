@@ -1245,16 +1245,33 @@ def _new_work_tail(b, store, template, intent_id, thresholds, content, content_i
     )
 
 
-def _speech_cleanup(b, spec, intent, materials, store, thresholds):
-    # A5 holds the result to the rule below: every sentence that is no filler and no earlier take stays.
+def _within_speech_rule(spec, intent):
+    """Ask when the words want more than the cleanup rule does; name only what it would really cut for them.
+
+    Pauses between two sentences are always closed, and either all fillers (or earlier takes) go or none.
+    """
     wanted = candidates.sentences_chosen(spec["query"])
     seconds = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
-    if wanted or seconds:
-        beyond = f"按“{wanted}”挑句子" if wanted else f"保证剪到 {seconds:g} 秒"
-        raise CompileError(
-            "PLAN_SPEECH_RULE_ONLY",
-            f"口播精剪现在只会去掉语气词、停顿和重说的前几遍，还不能{beyond}。先只做前面这几样吗？",
-        )
+    wishes = candidates.cleanup_wishes(spec["query"])
+    names = {"filler": "语气词", "retake": "重说的前几遍"}
+    partly = [name for kind, name in names.items() if wishes.get(kind) == "some"]
+    if wanted:
+        beyond = f"按“{wanted}”挑句子"
+    elif seconds:
+        beyond = f"保证剪到 {seconds:g} 秒"
+    elif wishes.get("pause", "drop") != "drop":
+        beyond = "保留停顿"
+    elif partly:
+        beyond = "只留一部分" + "和".join(partly)
+    else:
+        return
+    cuts = "、".join(["停顿", *(name for kind, name in names.items() if wishes.get(kind) != "keep")])
+    raise CompileError("PLAN_SPEECH_RULE_ONLY", f"口播精剪现在能去掉的是{cuts}，还不能{beyond}。先只做前面说的这些吗？")
+
+
+def _speech_cleanup(b, spec, intent, materials, store, thresholds):
+    # A5 holds the result to the rule below: every sentence that is no filler and no earlier take stays.
+    _within_speech_rule(spec, intent)
     video = _one_material(materials)
     transcript = _one_file(
         materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
