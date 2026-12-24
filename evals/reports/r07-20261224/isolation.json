@@ -1,0 +1,36 @@
+{
+  "anomalies": {},
+  "artifact_checks_ok": true,
+  "distinct_directories": 150,
+  "duration_s": 3131.352,
+  "initial_versions_checked": 90,
+  "media_checked": 210,
+  "media_sha256": "fdf4d38cd8b556aeeac6ad898aec52031111fdb55531cb315186f7b891abf6b8",
+  "normalized_initial_sha256": [
+    "6bb9390cc4912eeed4034c253705ff17f0157225b017d98a1bae6be8a5e6e904",
+    "12c88957f85c44f142ec35150312915385a78daa58b5ba8daef3dce279caab3c",
+    "f59ee72b69ab6643f3d4bd1291cac5616e3972b50bc28e9d038030e709593d51"
+  ],
+  "phase": "full",
+  "planned": 30,
+  "records": 30,
+  "source": "e5829a2f2318e0e90dd84ab81bf781b387b0f00d",
+  "static_state_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2",
+  "statuses": {
+    "completed": 30
+  },
+  "tokens_including_cache": 13304138,
+  "unique_attempts": 30,
+  "usage_rows": 30,
+  "usage_sums": {
+    "cached_input_tokens": 12131914,
+    "input_tokens": 13233900,
+    "mcp_tool_calls": 150,
+    "mcp_tool_calls_failed": 4,
+    "num_turns": 30,
+    "output_tokens": 70238,
+    "reasoning_output_tokens": 2450,
+    "tool_calls": 549
+  },
+  "verified_artifact_sets": 30
+}
