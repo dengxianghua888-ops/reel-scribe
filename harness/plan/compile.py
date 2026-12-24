@@ -22,7 +22,7 @@ from pathlib import Path
 from harness import runtime_bridge
 from harness.intent import cards, material_brief, rules, task_spec
 from harness.intent import normalize as nz
-from harness.plan import candidates
+from harness.plan import beyond, candidates, named_files
 
 LOCAL_REVISION = "raven-local-revision"
 
@@ -120,16 +120,86 @@ def _media(materials, streams=("video",)):
 READS = {"audio-extract": ("audio",), "media-inspect": ("video", "audio")}
 
 
-def _one_material(materials, streams=("video",)):
-    """The one material with a stream the operation reads; a video comes before a sound file supplied with it."""
-    readable = _media(materials, streams)
-    found = _media(readable) or readable
-    if not found:
-        wanted = "视频" if streams == ("video",) else "有声音的视频或音频" if streams == ("audio",) else "视频或音频"
+_SOUND_FILE = re.compile(
+    r"(?:录音|音频)(?:文件|素材|里|中)|从[这那]?[个段条]?(?:录音|音频)|(?i:\b(?:audio|sound)\s+file|\brecording)"
+)
+_FILM = re.compile(r"视频|影片|片子|(?i:\b(?:video|film|movie)\b)")
+_PLAYED = ("video", "audio")
+_STREAMS = {("video",): ("视频", "画面"), ("audio",): ("有声音的视频或音频", "声音")}
+
+
+def _named(spec, materials):
+    """``(the materials the words name, the video and sound files they name that nobody supplied)``."""
+    names, missing = named_files.read(spec["query"], [m["name"] for m in materials])
+    return [m for m in materials if m["name"] in names], [n for n in missing if material_brief.kind_of(n) in _PLAYED]
+
+
+def _one_material(spec, materials, streams=("video",)):
+    """The one material to work on: what the words name, or the only one with a stream the operation reads.
+
+    A video comes before a sound file supplied with it when the words name neither.
+    """
+    readable, (named, missing) = _media(materials, streams), _named(spec, materials)
+    if not readable:
+        wanted = _STREAMS.get(streams, ("视频或音频",))[0]
         raise CompileError("PLAN_MATERIAL_REQUIRED", f"请提供要处理的{wanted}素材。")
+    found = [m for m in readable if m in named]
+    missing = [name for name in missing if material_brief.kind_of(name) in streams]
+    if missing and not found:
+        _not_supplied(missing, readable)
+    if not found and "audio" in streams and _SOUND_FILE.search(spec["query"]) and not _FILM.search(spec["query"]):
+        found = [m for m in readable if not _media([m])]
+    return _the_only(found or _media(readable) or readable, "处理哪一个素材")
+
+
+def _not_supplied(missing, materials):
+    choices = "、".join(dict.fromkeys(m["name"] for m in materials))
+    raise CompileError(
+        "PLAN_MATERIAL_NOT_SUPPLIED",
+        f"没有收到 {'、'.join(missing)}"
+        + (f"，只有 {choices}。" if choices else "。")
+        + "请把这个文件给我，或者说明用哪一个，再把整句说一遍。",
+    )
+
+
+def _check_named_source(spec, materials, streams):
+    """A step on one file takes no other than the one it was told to: ask when that one is missing or cannot serve."""
+    readable, (named, missing) = _media(materials, streams), _named(spec, materials)
+    named = [m for m in named if m.get("probe") and not m.get("attachment")]
+    if any(m in named for m in readable) or not readable:
+        return
+    if named:
+        names, choices = ("、".join(dict.fromkeys(m["name"] for m in rows)) for rows in (named, readable))
+        part = _STREAMS.get(streams, ("", "画面和声音"))[1]
+        raise CompileError("PLAN_MATERIAL_UNREADABLE", f"{names} 里没有{part}。改用 {choices} 的话，请把整句再说一遍。")
+    if missing:
+        _not_supplied(missing, readable)
+
+
+def _the_only(found, what):
+    """The one file of ``found``; the same file given twice is one."""
+    found = list({(m["name"], m["ref"]["sha256"]): m for m in found}.values())
+    names = list(dict.fromkeys(m["name"] for m in found))
+    if len(names) > 1:
+        question = f"要{what}？{'、'.join(names)}。请带上文件名，把整句再说一遍。"
+        raise CompileError("PLAN_MATERIAL_AMBIGUOUS", question)
     if len(found) > 1:
-        raise CompileError("PLAN_MATERIAL_AMBIGUOUS", "要处理哪一个素材？" + "、".join(m["name"] for m in found))
+        raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有 {len(found)} 个不同的素材都叫“{names[0]}”，请改名后再给我。")
     return found[0]
+
+
+def _source_notes(spec, materials, streams, chosen):
+    """What to say about the file used: others that could have been meant, and one named but not supplied."""
+    others = list(dict.fromkeys(m["name"] for m in _media(materials, streams) if m["name"] != chosen["name"]))
+    named, missing = _named(spec, materials)
+    why = []
+    if others and chosen not in named:
+        why.append(f"原话没有点名素材，用的是这一个；另外还有 {'、'.join(others)}")
+    elif others and not named_files.whole_names(spec["query"], [chosen["name"]])[0]:
+        why.append(f"原话没有写全文件名，按“{Path(chosen['name']).stem}”认作这一个；另外还有 {'、'.join(others)}")
+    if missing:
+        why.append(f"没有收到 {'、'.join(missing)}，这次没有处理")
+    return [{"field": "source", "value": chosen["name"], "why": "；".join(why)}] if why else []
 
 
 def _work_sources(document):
@@ -169,13 +239,8 @@ def _all_except(spec):
 
 
 def _clip_spans(document):
-    """``{clip id: (start, end)}`` in seconds of the finished picture."""
-    spans, at = {}, Fraction(0)
-    for c in document["plan"]["clips"]:
-        length = (Fraction(str(c["end"])) - Fraction(str(c["start"]))) / Fraction(str(c.get("speed", "1")))
-        spans[c["id"]] = (at, at + length)
-        at += length
-    return spans
+    """``{clip id: (start, end)}`` in seconds of the finished picture, each clip on whole frames as it is cut."""
+    return runtime_bridge.load().judgments.played(document)[0]
 
 
 def _halves(spans):
@@ -326,7 +391,11 @@ def frozen_targets(spec, document):
                 {
                     "object": obj,
                     "resolved": False,
-                    "reason": "no id-level mapping in this batch; A3 frozen-signature still compares every clip outside the target",
+                    "reason": (
+                        "no id-level mapping in this batch; A3 frozen-signature still compares every clip outside the target"
+                        if document is not None
+                        else "a new Work: A3 compares its source files; what the template itself changes is asked about first"
+                    ),
                 }
             )
     if document is not None and _all_except(spec):
@@ -345,7 +414,7 @@ def frozen_targets(spec, document):
     return {k: sorted(set(v)) for k, v in targets.items()}, notes
 
 
-_KINDS = {"music": "音乐", "captions": "字幕", "voice": "人声", "sound": "声音", "video": "画面"}
+_KINDS = {"music": "音乐", "captions": "字幕", "voice": "人声", "sound": "声音", "video": "画面", "color": "调色"}
 
 
 def _fixed_earlier(spec, *keys):
@@ -411,15 +480,50 @@ def _check_reach(spec, document, frozen, writes):
 # ---------------------------------------------------------------- media fast paths
 
 
+def _whole_source(spec, job):
+    """Ask when a place is to stay as it is, since the job goes over the whole source."""
+    if candidates.fixes_places(spec["query"]):
+        question = f"{job}是对整条素材做的，还不能留着某一处不动。整条都可以动的话，请去掉这个限制再说一遍。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+
+
+def _within_a_lut(spec, materials):
+    """The settings the words give a LUT. Ask when they hold the colours it changes, or want it on a part."""
+    _whole_source(spec, "套 LUT ")
+    names = [m["name"] for m in materials]
+    settings = beyond.lut_settings(spec, names)
+    part = beyond.bounds_the_source(spec, names, settings["spans"])
+    if part:
+        question = f"套 LUT 是对整条素材做的，还不能只套“{part}”。套整条的话，请去掉这个范围再说一遍。"
+        raise CompileError("PLAN_BEYOND_TEMPLATE", question)
+    frozen, but = [k for k in ("video", "color") if k in spec["frozen"]], _all_except(spec)
+    if frozen or (but and not but & {"video", "color"}):
+        names = "和".join(_KINDS[k] for k in frozen or ["color"])
+        question = f"套 LUT 会改整条画面的颜色，原话说{names}别动。要套的话，回我“{names}可以动了”。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    if not 0 < settings.get("strength", 1) <= 1:
+        question = "LUT 的强度要大于 0%、不超过 100%。请换一个强度，把整句再说一遍。"
+        raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+    return settings
+
+
 def _fast_media(b, spec, intent, materials, thresholds):
-    op, params = intent["target"], intent["params"]
-    assumptions = []
+    op, params, settings = intent["target"], intent["params"], {}
     if op == "color-lut-apply":
-        lut = [m for m in materials if material_brief.kind_of(m["name"]) == "lut"]
-        if len(lut) != 1:
-            raise CompileError("PLAN_LUT_FILE_REQUIRED", "请提供一个 .cube LUT 文件。")
-        lut = lut[0]
-    material = _one_material(materials, READS.get(op, ("video",)))
+        settings = _within_a_lut(spec, materials)
+        lut = _one_file(
+            spec,
+            materials,
+            lambda n: material_brief.kind_of(n) == "lut",
+            "PLAN_LUT_FILE_REQUIRED",
+            "请提供一个 .cube LUT 文件。",
+        )
+    if op in JOBS:
+        _ask_what_is_missed(spec, op, materials, read=settings.get("spans", ()))
+    streams = READS.get(op, ("video",))
+    _check_named_source(spec, materials, streams)
+    material = _one_material(spec, materials, streams)
+    assumptions = _source_notes(spec, materials, streams, material)
     source = material["ref"]
     sources = [source] + ([lut["ref"]] if op == "color-lut-apply" else [])
     b.add(
@@ -495,6 +599,13 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "audio-extract":
         request = {k: params[k] for k in ("start", "end", "sample_rate", "channels")}
+        rates = b.bridge.media_ops.EXTRACT_SAMPLE_RATES
+        if request["sample_rate"] not in rates:
+            raise CompileError(
+                "PLAN_VALUE_OUT_OF_RANGE",
+                f"提取的音频只能是 {'、'.join(map(str, rates))} Hz，这次要的是 {request['sample_rate']} Hz。"
+                "要用哪一个？请把整句再说一遍。",
+            )
         # Whether the sound itself reaches that far shows only when it is decoded: the step checks it.
         late = [t for t in (params["end"],) if t > material["probe"]["duration"] + 1e-6]
         _inside(material, late, "到不了第 {times} 秒。要提取哪一段声音？")
@@ -536,14 +647,17 @@ def _fast_media(b, spec, intent, materials, thresholds):
             assumed = f"{COLOR_SPACES[color['space']]} {COLOR_RANGES[color['range']]}"
             why = f"素材没有标明{'、'.join(missing)}，按 {assumed}处理"
             assumptions.append({"field": "input_color", "value": color, "why": why})
-        assumptions.append({"field": "interpolation", "value": "tetrahedral", "why": "原话没有指定插值方式"})
+        how = settings.get("interpolation", "tetrahedral")
+        if "interpolation" not in settings:
+            assumptions.append({"field": "interpolation", "value": how, "why": "原话没有指定插值方式"})
+        share = {"strength": settings["strength"]} if settings.get("strength", 1) < 1 else {}  # 1 is the LUT as it is
         b.add(
             "grade",
             "color-lut-apply",
             "mechanical",
             role="deliverable",
             intent=intent["id"],
-            params={"source": source, "lut": lut["ref"], "input_color": color, "interpolation": "tetrahedral"},
+            params={"source": source, "lut": lut["ref"], "input_color": color, "interpolation": how, **share},
             outputs={"output": _out("artifact:graded.mp4", "media-ref")},
         )
         b.gate(
@@ -917,12 +1031,10 @@ def _segment_clip(document, segment):
 
 def _sounds_over(document, clip):
     """``{track id: whether it sounds within this clip only}`` for the audio tracks heard during the clip."""
-    spans = _clip_spans(document)
+    spans, _, heard = runtime_bridge.load().judgments.played(document)
     a, b = spans[clip["id"]]
     slack, found = 1 / Fraction(str(document["plan"]["fps"])), {}
-    for track_id, t in document["audio_tracks"].items():
-        start = Fraction(str(t["offset"])) + (spans[t["anchor_clip_id"]][0] if t["anchor_clip_id"] is not None else 0)
-        end = start + Fraction(str(t["end"])) - Fraction(str(t["start"]))
+    for track_id, (start, end) in heard.items():
         if start < b and end > a:
             found[track_id] = a - slack <= start and end <= b + slack
     return found
@@ -1237,7 +1349,8 @@ def _within_a_revision(spec, materials, heard=True):
     """
     words = spec["normalized"]
     for m in materials:  # "换成淡入淡出.mp4" names a file
-        words = re.sub(re.escape(nz.normalize(Path(m["name"]).stem)), " ", words, flags=re.I)
+        stem = nz.normalize(Path(m["name"]).stem)
+        words = re.sub(f"{re.escape(stem)}|{re.escape(nz.without_digits(stem))}", " ", words, flags=re.I)
     if candidates.CAPTION.search(words):
         words = _TEXT_UNQUOTED.sub("", words)  # what a caption is to say asks for nothing; quoted, it is blank here
     _sound_alone_retimed(words, spec["frozen"], "这一段")
@@ -1261,6 +1374,9 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
     for m in _media(materials):
         if media.setdefault(m["name"], m["ref"])["sha256"] != m["ref"]["sha256"]:
             raise CompileError("PLAN_MATERIAL_AMBIGUOUS", f"有两个不同的素材都叫“{m['name']}”，请改名后再给我。")
+    missing = candidates.replacement_not_among(spec["query"], [m["name"] for m in materials])
+    if missing:
+        _not_supplied(missing, _media(materials))
     kept = _kept_in_clips(spec, document)
     if kept and candidates.replaces_picture(spec["query"]):
         question = (
@@ -1349,7 +1465,6 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
 
 SPEECH_EDIT = "raven-speech-edit"
 HIGHLIGHTS = "raven-event-highlights"
-FONT_SUFFIXES = (".ttf", ".otf", ".ttc", ".otc")
 CAPTION_WORDS = re.compile(r"字幕|caption|subtitle", re.I)
 CLEANUP_WORDS = re.compile(r"精剪|口误|语气词|停顿|说了几遍|重复")
 TOP_TITLE = re.compile(r"(顶部|上方|顶上|上面|顶端).{0,4}标题|标题.{0,4}(顶部|上方|顶上|上面)")
@@ -1363,25 +1478,95 @@ HIGHLIGHT_SCAN = {
 SCAN_ROWS = (200_000, 500_000)  # the row limit of an ordinary scan, and the most that one scan is planned for
 CAPTION_POLICY = {"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_seconds": 0.25, "gap_seconds": 0.04}
 TITLE_BAND = 0.22
+FONT_SIZES, OUTLINES = (8, 300), (0, 20)  # what a work accepts
+
+
+def _caption_look(spec, materials, width, height):
+    """``(style, characters in a line, notes)`` of the captions: as the words say, or by policy."""
+    asked = beyond.caption_style(spec, [m["name"] for m in materials])
+    size, chars, line = asked.get("font_size"), CAPTION_POLICY["max_chars"], width * 9 / 10
+    if size is None:
+        size = _caption_size(width, height)
+    else:
+        largest = min(FONT_SIZES[1], height, math.floor(line / 4))
+        if not FONT_SIZES[0] <= size <= largest:
+            question = f"字号 {size} 在 {width}×{height} 的画面里用不了，可以用 {FONT_SIZES[0]} 到 {largest}。请换一个大小，把整句再说一遍。"
+            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+        chars = min(chars, math.floor(line / size))
+    style, notes = {"font_size": size, "color_rgb": asked.get("color_rgb", "FFFFFF")}, []
+    if "color_rgb" in asked:
+        notes.append({"field": "caption_color", "value": asked["color_rgb"], "why": "原话说的颜色，按这个色值"})
+    if "outline_px" in asked:
+        style["outline_px"] = asked["outline_px"]
+        if style["outline_px"] is None:
+            style["outline_px"] = min(max(round(size / 18), 1), OUTLINES[1])
+            notes.append(
+                {"field": "caption_outline", "value": style["outline_px"], "why": "原话没说描边多宽，按字号估计"}
+            )
+        if style["outline_px"] > OUTLINES[1]:
+            question = f"描边 {style['outline_px']} 像素太宽，可以用 {OUTLINES[0]} 到 {OUTLINES[1]}。请换一个宽度，把整句再说一遍。"
+            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", question)
+    return style, chars, notes
+
+
+def _caption_size(width, height):
+    """A tenth of the height, or less where the longest line would not fit across: an upright picture is narrow."""
+    line = width * 9 / 10 / CAPTION_POLICY["max_chars"]
+    return min(max(round(min(height / 10, line)), FONT_SIZES[0]), FONT_SIZES[1])
+
+
+def _picture_of(material):
+    """``(frame rate, width, height)`` of the picture as it is shown."""
+    video = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
+    for value in (video.get("avg_frame_rate"), video.get("r_frame_rate")):
+        rate = Fraction(value) if value and not value.endswith("/0") else Fraction(0)
+        if rate:
+            break
+    width, height = material_brief.display_size(video)
+    if rate < 1 or min(width, height) < 2:
+        raise CompileError(
+            "PLAN_MATERIAL_UNREADABLE",
+            f"{material['name']} 的画面是 {width}×{height}、每秒 {float(rate):g} 帧，剪不了。能换一个文件吗？",
+        )
+    return rate, width, height
 
 
 def _output_of(material):
-    video = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
-    rate = Fraction(video.get("avg_frame_rate") or video["r_frame_rate"])
+    """The canvas of a new Work: the material's own, or the nearest one that can be rendered."""
+    rate, w, h = _picture_of(material)
+    rate /= math.ceil(rate / 120)
+    shrink = min(Fraction(1), Fraction(8192, max(w, h)))
+    width, height = (max(2, math.floor(side * shrink / 2) * 2) for side in (w, h))
     fps = str(rate.numerator) if rate.denominator == 1 else f"{rate.numerator}/{rate.denominator}"
-    width, height = material_brief.display_size(video)
-    return {"fps": fps, "width": width, "height": height, "fit": "contain"}
+    # cropping the odd line shows nothing; a bar one line wide does
+    return {"fps": fps, "width": width, "height": height, "fit": "contain" if width * h == height * w else "cover"}
+
+
+def _output_notes(material, output):
+    """What of the material's picture the output does not keep."""
+    (rate, w, h), notes = _picture_of(material), []
+    if (w, h) != (output["width"], output["height"]):
+        why = f"素材是 {w}×{h}；成片的宽高要是偶数，最大 8192"
+        notes.append({"field": "output_size", "value": f"{output['width']}x{output['height']}", "why": why})
+    if rate != Fraction(output["fps"]):
+        why = f"素材每秒 {float(rate):g} 帧；成片每秒最多 120 帧"
+        notes.append({"field": "output_fps", "value": output["fps"], "why": why})
+    return notes
 
 
 def _source_id(material):
     return re.sub(r"[^A-Za-z0-9]+", "-", Path(material["name"]).stem).strip("-").lower() or "source"
 
 
-def _one_file(materials, test, code, question):
+def _one_file(spec, materials, test, code, question):
     found = [m for m in materials if test(m["name"].lower())]
-    if len(found) != 1:
+    if not found:
         raise CompileError(code, question)
-    return found[0]
+    names, missing = named_files.read(spec["query"], [m["name"] for m in found])
+    missing = [name for name in missing if test(name.lower())]
+    if missing and not names:
+        _not_supplied(missing, found)
+    return _the_only([m for m in found if m["name"] in names] or found, "用哪一个文件")
 
 
 def _transcript_nodes(b, transcript, video):
@@ -1497,9 +1682,13 @@ def _within_speech_rule(spec, intent):
 def _speech_cleanup(b, spec, intent, materials, store, thresholds):
     # A5 holds the result to the rule below: every sentence that is no filler and no earlier take stays.
     _within_speech_rule(spec, intent)
-    video = _one_material(materials)
+    video = _one_material(spec, materials)
     transcript = _one_file(
-        materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
+        spec,
+        materials,
+        lambda n: n.endswith(".json"),
+        "PLAN_TRANSCRIPT_REQUIRED",
+        "请提供逐字稿（带每个词时间的 JSON）。",
     )
     output = _output_of(video)
     b.add(
@@ -1593,7 +1782,7 @@ def _speech_cleanup(b, spec, intent, materials, store, thresholds):
             "expected_text": _in("phrases.expected_text", "text"),
         },
     )
-    return [
+    return _output_notes(video, output) + [
         {"field": "phrases", "value": SPEECH_POLICY["phrase_gap"], "why": "停顿不短于这个秒数就当作两句之间"},
         {"field": "fillers", "value": SPEECH_POLICY["fillers"], "why": "按常见语气词表标出只有语气词的句子"},
         {
@@ -1613,10 +1802,10 @@ def _assembled():
     }
 
 
-def _scan_rows(material, fps):
+def _scan_rows(material, rate):
     """The row limit for scanning a whole recording: its frames or sound windows, whichever are more, and a tenth."""
     duration, audio = float(material["probe"]["duration"]), HIGHLIGHT_SCAN["audio"]
-    per_second = max(Fraction(fps), Fraction(audio["sample_rate"], audio["window_samples"]))
+    per_second = max(rate, Fraction(audio["sample_rate"], audio["window_samples"]))
     usual, most = SCAN_ROWS
     if duration * per_second > most:
         whole, piece = f"{duration / 3600:.1f}", math.floor(most / per_second / 360) / 10
@@ -1628,12 +1817,17 @@ def _scan_rows(material, fps):
     return max(usual, math.ceil(duration * per_second * 1.1))
 
 
+_A_HIGHLIGHT = re.compile(r"\s*(?:左右|以内|长)?的?\s*(?:高光|集锦|精彩|highlight)")  # "一条12秒的高光"
+
+
 def _highlights(b, spec, intent, materials, store, thresholds):
-    video = _one_material(materials)
+    video = _one_material(spec, materials)
     # a scenario settled after compiling (an answer, a model) comes without the parameters of the words
     target = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
     if not target:
-        named = {seconds for seconds, _ in nz.parse_durations(spec["normalized"]) if seconds > 0}
+        words = spec["normalized"]
+        rows = [(seconds, end) for seconds, (_, end) in nz.parse_durations(words) if seconds > 0]
+        named = {seconds for seconds, end in rows if _A_HIGHLIGHT.match(words, end)} or {row[0] for row in rows}
         if len(named) != 1:  # none, or the length of the material as well
             raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
         target = named.pop()
@@ -1645,7 +1839,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
     if wish["unclear"]:
         asked = f"“{wish['unclear']}”没有看明白：欢呼和闪光的地方，哪些要放进高光，哪些不要？"
         raise CompileError("PLAN_MOMENTS_UNCLEAR", asked)
-    rows = _scan_rows(video, output["fps"])
+    rows = _scan_rows(video, _picture_of(video)[0])
     b.add(
         "snapshot",
         "source-snapshot",
@@ -1729,7 +1923,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
         ],
         {"segments": _in("cut.segments", "json"), "peaks": _in("cut.peaks", "json")},
     )
-    return [
+    return _output_notes(video, output) + [
         {
             "field": "moments",
             "value": {"white_luma": HIGHLIGHT_POLICY["flash_luma"], "loud_dbfs": HIGHLIGHT_POLICY["loud_dbfs"]},
@@ -1744,15 +1938,25 @@ def _highlights(b, spec, intent, materials, store, thresholds):
 
 
 def _captions(b, spec, intent, materials, store, thresholds):
-    video = _one_material(materials)
+    video = _one_material(spec, materials)
     transcript = _one_file(
-        materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
+        spec,
+        materials,
+        lambda n: n.endswith(".json"),
+        "PLAN_TRANSCRIPT_REQUIRED",
+        "请提供逐字稿（带每个词时间的 JSON）。",
     )
     font = _one_file(
-        materials, lambda n: n.endswith(FONT_SUFFIXES), "PLAN_FONT_REQUIRED", "字幕用哪个字体？请附上字体文件。"
+        spec,
+        materials,
+        lambda n: n.endswith(named_files.FONT_SUFFIXES),
+        "PLAN_FONT_REQUIRED",
+        "字幕用哪个字体？请附上字体文件。",
     )
     output = _output_of(video)
     w, h = output["width"], output["height"]
+    look, chars, look_notes = _caption_look(spec, materials, w, h)
+    policy = {**CAPTION_POLICY, "max_chars": chars}
     band = round(h * TITLE_BAND)
     placements = [
         {"id": "bottom", "position": "画面底部", "margin_v": round(h * 0.09)},
@@ -1772,11 +1976,10 @@ def _captions(b, spec, intent, materials, store, thresholds):
         "mechanical",
         intent=intent["id"],
         params={
-            **CAPTION_POLICY,
+            **policy,
             "output": output,
             "font": font["ref"],
-            "font_size": round(h / 10),
-            "color_rgb": "FFFFFF",
+            **look,
             "source_id": _source_id(video),
             "placements": placements,
         },
@@ -1816,10 +2019,11 @@ def _captions(b, spec, intent, materials, store, thresholds):
     assumptions = [
         {
             "field": "cues",
-            "value": {k: CAPTION_POLICY[k] for k in ("phrase_gap", "max_chars", "max_cps")},
+            "value": {k: policy[k] for k in ("phrase_gap", "max_chars", "max_cps")},
             "why": "一屏一句：按停顿分句，过长再按词拆",
         }
     ]
+    assumptions += look_notes
     if TOP_TITLE.search(spec["query"]):
         protected = [{"id": "title", "rect": {"x": 0, "y": 0, "width": w, "height": band}}]
         assumptions.append(
@@ -1838,10 +2042,76 @@ def _captions(b, spec, intent, materials, store, thresholds):
         [{"kind": "caption-layout", "protected_regions": protected}, {"kind": "picture-defects"}],
         {},
     )
-    return assumptions
+    return _output_notes(video, output) + assumptions
 
 
 NEW_WORK = {"speech-cleanup": _speech_cleanup, "highlights": _highlights, "captions": _captions}
+JOBS = {
+    **{"speech-cleanup": "口播精剪", "highlights": "剪高光", "captions": "加字幕"},
+    **{"color-lut-apply": "套 LUT ", "audio-extract": "提取音频", "frame-extract": "截图"},
+}
+
+
+# Said of a cleanup: "画面不要剪", "只剪声音"; "只去掉人声里的停顿" says where the pauses are
+_SOUND_CUT_ALONE = re.compile(
+    r"画面(?:都|也|就|先|可|千万)*(?:不要|别|不能|不许|不用|不)(?:剪|删|切|裁)"
+    r"|(?:不要|别|不能|不许|不用)(?:剪|删|切|裁)(?:掉|到|短)?画面(?![里中上])"
+    r"|(?<!不)[只仅](?:动|剪|改|处理|裁|删|去)(?:掉|短)?(?:声音|音频|音轨|人声)(?![里中])"
+)
+
+
+def _within_new_work(spec, template):
+    """Ask when the words hold what a template changes, and note what it does with the rest they hold.
+
+    Nothing later would notice: A3 compares only the source files of a new Work, and those never change.
+    """
+    job = JOBS[template]
+    _whole_source(spec, job)
+    frozen, but = set(spec["frozen"]), rules.reached(_all_except(spec))
+    if template == "captions":
+        if "captions" in frozen or (but and "captions" not in but):
+            question = "原话说字幕别动，又要按逐字稿加字幕。要加的话，回我“字幕可以动了”。"
+            raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+        return []
+    held = [k for k in ("video", "sound", "voice") if k in frozen]
+    said = candidates.freeze_words(spec["query"])
+    if "音量" in said and "声音" not in said:
+        held = [k for k in held if k != "sound"]  # the level stays as it is in every cut
+    apart = [] if not but or "video" in but else ["video"]
+    apart += [] if not but or but & {"sound", "voice"} else ["sound"]
+    asked = list(dict.fromkeys([*apart, *(held if template == "speech-cleanup" else [])]))
+    if asked:
+        names = "和".join(_KINDS[k] for k in asked)
+        question = f"{job}会把画面和声音一起剪短，原话说{names}别动。可以一起剪的话，回我“{names}可以动了”。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    if _SOUND_CUT_ALONE.search(spec["normalized"]):
+        question = f"{job}会把画面和声音一起剪短，还不能只剪声音。可以一起剪的话，请去掉这个限制再说一遍。"
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question)
+    notes = [("music", "素材里混着的音乐分不开，会跟着画面和人声一起剪")] if "music" in frozen else []
+    notes += [(k, "只挑选片段，选中的部分不做别的改动") for k in held]
+    return [{"field": "frozen", "value": _KINDS[k], "why": why} for k, why in notes]
+
+
+def _ask_what_is_missed(spec, job, materials, **read):
+    """Ask about what the words want and ``job`` does not do; return the clauses that told it nothing."""
+    missed, silent = beyond.passed_over(spec, job, names=[m["name"] for m in materials], **read)
+    if missed:
+        said = "”“".join(missed)
+        question = f"这句话里的“{said}”，{JOBS[job]}时还做不到，或者没有看懂。先不管的话，请去掉后再说一遍。"
+        if job == "color-lut-apply":
+            question += "要调强度的话，请说百分比，例如“以50%强度套上”。"
+        raise CompileError("PLAN_BEYOND_TEMPLATE", question)
+    return silent
+
+
+def _all_of_it(b, spec, template, materials):
+    """Ask about what the words want and the template does not do; note the clauses that told it nothing."""
+    names = [m["name"] for m in materials]
+    params = {n["id"]: n.get("params", {}) for n in b.nodes}
+    read = beyond.caption_style(spec, names)["spans"] if template == "captions" else ()
+    seconds = params["cut"]["target_seconds"] if template == "highlights" else None
+    silent = _ask_what_is_missed(spec, template, materials, seconds=seconds, read=read)
+    return [{"field": "unread", "value": c, "why": "没有对应的做法，按默认处理"} for c in silent]
 
 
 # ---------------------------------------------------------------- entry point
@@ -2001,7 +2271,9 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
         if store is None:
             raise CompileError("PLAN_WORK_LOCATION_REQUIRED", "新作品保存在哪里？")
         intent = next(i for i in spec["intents"] if i["kind"] == "scenario" and i["target"] == spec["scenario"])
-        assumptions = NEW_WORK[template](b, spec, intent, materials, str(store), thresholds)
+        kept = _within_new_work(spec, template)
+        assumptions = [*NEW_WORK[template](b, spec, intent, materials, str(store), thresholds), *kept]
+        assumptions += _all_of_it(b, spec, template, materials)
     elif template == "fast-path/timeline-patch":
         if work is None:
             raise CompileError("PLAN_WORK_REQUIRED", "要改哪个作品？请先打开或创建作品。")

@@ -84,6 +84,7 @@ _CN_DECIMAL = re.compile(
     + CN_NUM
     + r")点([零〇一二三四五六七八九]+|\d+)(?=\s*(?:倍|秒|分钟|个?小时|dB))"
 )
+_PERCENT = re.compile(rf"百分之(\d+(?:\.\d+)?|{CN_NUM})(?:点([零〇一二三四五六七八九]+))?")
 _A_BIT = tuple("小大高低快慢轻响长短亮暗多少")  # 快一点五倍 may be "a bit faster, 5x": neither is taken
 _HALF_MORE = re.compile(
     r"(?<![\d.])(\d+)(?:\s*个\s*半\s*(?=dB)|\s*(倍|dB)\s*半(?![透身屏幅价成圆边段个分秒程夜天路句场]))"
@@ -101,6 +102,14 @@ def _decimal(match):
     return whole + "." + "".join(str(CN_DIGITS.get(ch, ch)) for ch in digits)
 
 
+def _percent(match):
+    try:
+        whole = match.group(1) if match.group(1)[0].isdigit() else str(cn_to_int(match.group(1)))
+    except ValueError:
+        return match.group(0)
+    return whole + ("." + "".join(str(CN_DIGITS[ch]) for ch in match.group(2)) if match.group(2) else "") + "%"
+
+
 def normalize(text):
     """Half-width punctuation, known speech-input homophones and Chinese numerals next to units."""
     text = re.sub(r"(?<=\d)。(?=[\d零〇一二两三四五六七八九十])", "。 ", text)  # "0:05。2倍速" is no 5.2 seconds
@@ -109,7 +118,7 @@ def normalize(text):
         text = text.replace(wrong, right)
     text = re.sub(r"(?i)(?<![A-Za-z])db(?![A-Za-z])|分贝", "dB", text)
 
-    text = _CN_DECIMAL.sub(_decimal, text)
+    text = _CN_DECIMAL.sub(_decimal, _PERCENT.sub(_percent, text))
 
     def numeral(match):
         if re.search(r"(?:[\d零〇一二两三四五六七八九十百千]点|分之)$", text[: match.start()]):
@@ -149,7 +158,7 @@ def _negative(text, start):
 # One part of a spoken time: a number with its unit, and the half that may come before or after the unit.
 # 分 is no minute in 3分屏 or 3分之1, and 半 is no half in 10秒半透明.
 _TIME_PART = re.compile(
-    r"(?<![\d.:])(?:(?P<n>\d+(?:\.\d+)?)\s*(?:个\s*(?P<and_half>半)?\s*(?=小时|钟头))?"
+    r"(?<![\d.])(?<!\d:)(?:(?P<n>\d+(?:\.\d+)?)\s*(?:个\s*(?P<and_half>半)?\s*(?=小时|钟头))?"
     r"|(?<![大小])(?P<only_half>半)\s*(?:个\s*)?(?=小时|钟头))"
     r"(?P<unit>小时|钟头|时(?=[\s零〇]*\d+\s*分)|分钟|分(?![之屏镜段辨割离贝别集类开成组场])|秒钟|秒"
     r"|(?i:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![A-Za-z]))"
@@ -206,14 +215,19 @@ def parse_durations(text):
     return sorted(found, key=lambda row: row[1][0])
 
 
-_CLOCK = re.compile(r"(?<![\d:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d{1,3}(?!\d))?(?![\d:])")
+_CLOCK = re.compile(  # with its whole fraction, or not at all; subtitle files write 00:00:01,500
+    r"(?<!\d)(?<!\d[.:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(\.\d+|(?<=:\d\d:\d\d),\d{3}(?!\d))?(?![\d:]|\.\d)"
+)
+_COLONS = re.compile(  # any numbers joined by colons, whether a clock can show them or not
+    r"(?<!\d)(?<!\d[.:])(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)((?:\s*:\s*\d+(?:\.\d+)?)*)"
+)
 
 
 def _clock_times(text):
     found = []
     for m in _CLOCK.finditer(text):
         a, b, c = m.group(1), m.group(2), m.group(3)
-        rest = float(m.group(4) or 0)
+        rest = float((m.group(4) or "0").replace(",", "."))
         if c is not None:
             found.append((round(int(a) * 3600 + int(b) * 60 + int(c) + rest, 3), m.span()))
         elif _clock_or_ratio(text, m) == "time":
@@ -225,7 +239,10 @@ def unread_times(text):
     """Spans that name a time ``parse_durations`` does not give: whoever takes its list as all there is must ask."""
     left = [m.span() for m in re.finditer(CN_NUM + r"\s*(?:小时|钟头|分钟|秒)", text)]  # 二三十秒 stays in words
     left += [span for _, span in _clock_times(text) if _negative(text, span[0])]
-    left += [m.span() for m in _CLOCK.finditer(text) if not m.group(3) and _clock_or_ratio(text, m) == "open"]
+    clocks = list(_CLOCK.finditer(text))
+    left += [m.span() for m in clocks if not m.group(3) and _clock_or_ratio(text, m) == "open"]
+    read = {m.start() for m in clocks}
+    left += [m.span() for m in _COLONS.finditer(text) if m.start() not in read and not _only_a_ratio(text, m)]
     return left + [span for _, span, kind in _spoken_times(text) if kind != "time"]
 
 
@@ -314,6 +331,21 @@ def _clock_or_ratio(text, match):
     return "open" if _TAKES_A_FRAME.search(clause) else "ratio"
 
 
+def _only_a_ratio(text, match):
+    """Whether numbers no clock shows are a shape (4:3, 2.39:1) and not a time that cannot be read.
+
+    00:01:02:10 counts frames; 1:5, 0:60, 120:30 and 0:01.5:30 are no clock times, and nobody can tell which are meant.
+    """
+    a, b, more = match.groups()
+    if more:
+        return False
+    if _SHAPE_BEFORE.search(text[: match.start()]) or _SHAPE_AFTER.match(text, match.end()):
+        return True
+    if "." in a or "." in b:
+        return "." in a and b == "1"
+    return _clock_or_ratio(text, match) == "ratio"
+
+
 def _looks_like_ratio(text, match):
     if ":" in match.group(0) and re.fullmatch(r"[0-5]\d", match.group(2)):
         return _clock_or_ratio(text, match) != "time"
@@ -398,13 +430,52 @@ _NAMES_LINE = re.compile(
 QUOTE = re.compile(r"\"([^\"]+)\"|「([^」]+)」|『([^』]+)』|(?<![A-Za-z])'([^']+)'(?![A-Za-z])")
 
 
-def spoken(text):
-    """``normalize(text)`` with the quoted words of a caption or title blanked out, at the same length.
+_SUFFIXES = (
+    r"(?:mp4|mov|mkv|webm|avi|m4v|mxf|wav|mp3|m4a|aac|flac|ogg|png|jpe?g|webp|heic|tiff?|srt|vtt|ass|ssa|txt|md|docx?|pdf"
+    r"|cube|json|ttf|otf|ttc|otc)"
+)
+_FILE_NAME = (
+    re.compile(  # Chinese stands without spaces: only quotes, or a time right before the dot, show where it begins
+        rf"(?<=[\"「『《])[^\"」』》]{{1,60}}(?=\.{_SUFFIXES}[\"」』》])"
+        rf"|(?<![\w\-./\\:])(?a:[\w\-./\\]*)(?:\d(?:秒钟?|分钟?|小时))?(?=\.{_SUFFIXES}(?![A-Za-z0-9]))"
+        rf"|(?<=[\u4e00-\u9fff])(?a:[\w\-./\\]*)(?:\d(?:秒钟?|分钟?|小时))?(?=\.{_SUFFIXES}(?![A-Za-z0-9]))",
+        re.I,
+    )
+)
+
+
+def without_digits(name):
+    """How ``spoken`` writes the name of a file."""
+    return re.sub(r"\d", "_", name)
+
+
+def _names_out(text, names):
+    """``text`` with the digits in file names blanked out: "clip5s.mp4的1秒处" names one time, not two.
+
+    ``names`` are the files supplied. One counts without its suffix too where that is no time by itself.
+    """
+
+    def blank(m):
+        return without_digits(m.group(0))
+
+    for name in sorted((normalize(n) for n in names), key=len, reverse=True):
+        stem, _, suffix = name.rpartition(".")
+        if not stem:
+            continue
+        text = re.sub(rf"{re.escape(stem)}(?=\.{re.escape(suffix)})", blank, text, flags=re.I)
+        if re.match(r"[A-Za-z]", stem) and stem.isascii() and (parse_durations(stem) or unread_times(stem)):
+            text = re.sub(rf"(?<![A-Za-z0-9_\-.]){re.escape(stem)}(?![A-Za-z0-9_\-])", blank, text, flags=re.I)
+    return _FILE_NAME.sub(blank, text)
+
+
+def spoken(text, names=()):
+    """``normalize(text)`` without what is not said about the edit, at the same length: names of files lose
+    their digits, and the quoted words of a caption or title are blanked out.
 
     In "把第1句字幕改成“音乐别动”" the quote is what the caption is to say: it fixes, asks for and names nothing.
     Other quotes stay ("第1段改成“2倍速”", "字幕“别动”"): losing a limit is worse than a question too many.
     """
-    text = out = normalize(text)
+    text = out = _names_out(normalize(text), names)
     for m in QUOTE.finditer(text):
         head = re.split(r"[,;.!?]", out[: m.start()].rstrip(" ,"))
         dictated = _WRITES.search(head[-1]) or (
@@ -416,8 +487,8 @@ def spoken(text):
     return out
 
 
-def analyze(text):
-    norm = spoken(text)  # what a caption is to say is no part of the request
+def analyze(text, names=()):
+    norm = spoken(text, names)  # what a caption is to say is no part of the request
     return {
         "text": norm,
         "durations": parse_durations(norm),

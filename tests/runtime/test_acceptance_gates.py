@@ -282,6 +282,9 @@ def test_a1_requires_intact_receipts_with_timing_trace_and_tool_identity(tmp_pat
         acceptance.gate_a1(receipt_run(tmp_path / 'timing', tamper=lambda r: r.pop('finished_at')))['status']
         == 'failed'
     )
+    broken = {'status': 'FAILED', 'error': 'HIGHLIGHT_TOO_LONG: 2 seconds\nmore of it'}
+    row = acceptance.gate_a1(receipt_run(tmp_path / 'failed', tamper=lambda r: r.update(broken)))['checks'][0]
+    assert row['problems'] == ['status:FAILED'] and row['error'] == broken['error']
     run = receipt_run(tmp_path / 'edited')
     Path(run['nodes'][0]['receipt']['path']).write_text('{}', encoding='utf-8')
     assert acceptance.gate_a1(run)['checks'][0]['reason'] == 'receipt changed after the run'
@@ -347,6 +350,12 @@ def test_a6_accepts_the_generated_reply_and_refuses_unbacked_claims():
     failed['intents'] = [dict(failed['intents'][0], completed=False)]
     honest = acceptance.reply_from_report(failed)
     assert '已完成' not in honest and acceptance.gate_a6(honest, failed)['status'] == 'passed'
+    # the step that failed and why, on one line
+    row = {'id': 'a1.receipt:cut', 'status': 'failed', 'error': 'HIGHLIGHT_TOO_LONG: 2 seconds\nmore of it'}
+    failed['gates'] = failed['gates'] | {'A1': {'status': 'failed', 'checks': [row]}}
+    told = acceptance.reply_from_report(failed)
+    assert '停在 cut 这一步：HIGHLIGHT_TOO_LONG: 2 seconds\n' in told and 'more of it' not in told
+    assert acceptance.gate_a6(told, failed)['status'] == 'passed'
     assert acceptance.gate_a6('- timeline-patch：已完成。', failed)['status'] == 'failed'
     assert acceptance.gate_a6(reply + '\n效果已验收，可以发布。', report)['status'] == 'failed'
     assert acceptance.gate_a6('程序验收通过。', failed)['status'] == 'failed'

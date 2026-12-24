@@ -25,6 +25,8 @@ import re
 import unicodedata
 from fractions import Fraction
 
+from word_text import joiner
+
 RULE_TYPES = ('numeric', 'spec_pair')
 MODEL_TYPES = (
     'list_item',
@@ -559,7 +561,7 @@ def validate_observations(doc, transcript, transcript_sha256, source_id):
         raise SignalError('OBSERVATIONS_MODEL_IDENTITY_REQUIRED')
     words = transcript['words']
     index = {w['id']: i for i, w in enumerate(words)}
-    signals, issues, seen = [], [], set()
+    signals, issues, seen, join = [], [], set(), joiner(words, transcript.get('language', ''))
     for n, item in enumerate(doc.get('observations') or []):
         kind, ids, confidence = item.get('type'), item.get('word_ids'), item.get('confidence')
         problem = None
@@ -582,7 +584,7 @@ def validate_observations(doc, transcript, transcript_sha256, source_id):
         first, last = words[index[ids[0]]], words[index[ids[-1]]]
         signal = {
             'type': kind,
-            'text': clean(''.join(words[index[i]]['text'] for i in ids)),
+            'text': clean(join(words[index[i]] for i in ids)),
             'evidence': {
                 'source_id': source_id,
                 'word_ids': list(ids),

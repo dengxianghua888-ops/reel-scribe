@@ -35,6 +35,11 @@ def default_retriever():
     return _RETRIEVER
 
 
+def names_of(brief):
+    """The names of the files that came with a request."""
+    return [f["name"] for f in [*brief["assets"], *brief.get("attachments", [])]] if brief else []
+
+
 def route(
     utterance,
     *,
@@ -51,7 +56,12 @@ def route(
     brief = brief or material_brief.build([])
     materials = len(brief["assets"]) + len(brief.get("attachments", []))
     r1 = rules.apply(
-        utterance, work_exists=work_exists, materials=materials, attachments=attachments, settled_mode=settled_mode
+        utterance,
+        work_exists=work_exists,
+        materials=materials,
+        attachments=attachments,
+        settled_mode=settled_mode,
+        names=names_of(brief),
     )
     if work_exists and not materials:
         prior = {"scores": {}, "fired": [], "version": None}  # the work itself is the material

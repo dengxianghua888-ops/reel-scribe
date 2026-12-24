@@ -159,9 +159,10 @@ def _target_details(document, targets):
 def _material_info(document, targets, materials, durations):
     """Length of each named material and the parts other clips of this Work already use.
 
-    The runtime refuses overlapping reuse of one file (SOURCE_REUSE_NOT_AUTHORIZED), so those parts are
-    listed here and refused before anything renders.
+    Unless the Work allows it, the runtime refuses overlapping reuse of one file
+    (SOURCE_REUSE_NOT_AUTHORIZED), so those parts are listed here and refused before anything renders.
     """
+    allowed = {'reuse_allowed': True} if document['plan'].get('allow_source_reuse') else {}
     sources = document['plan']['sources']
     rows = {}
     for name, material in materials.items():
@@ -170,7 +171,7 @@ def _material_info(document, targets, materials, durations):
             for c in document['plan']['clips']
             if c['id'] not in targets.get('clip_ids', ()) and sources[c['source_id']]['sha256'] == material['sha256']
         ]
-        rows[name] = {'duration_seconds': durations.get(name), 'used': used}
+        rows[name] = {'duration_seconds': durations.get(name), 'used': used, **allowed}
     return rows
 
 
@@ -239,12 +240,12 @@ def _locate(offered, answer):
             + '。可选的有：'
             + '、'.join(f'{o["kind"]} {o["id"]}' for o in offered[:30]),
         )
-    return {
-        'clip_ids': list(answer.get('clip_ids', [])),
-        'caption_ids': list(answer.get('caption_ids', [])),
-        'audio_ids': list(answer.get('audio_ids', [])),
-        'tracks': [],
+    # once each and in the order offered: which targets are meant has no order of its own
+    chosen = {
+        key: [o['id'] for o in offered if o['kind'] == kind and o['id'] in answer.get(key, [])]
+        for kind, key in keys.items()
     }
+    return {**chosen, 'tracks': []}
 
 
 def _number(value):
@@ -298,7 +299,7 @@ def _clip_edit(row, change, offered):
                 f'{name} is {limit}s, asked up to {end}s',
                 f'{name} 只有 {limit} 秒，end 不能超过它。',
             )
-        if any(start < b and a < end for a, b in info['used']):
+        if not info.get('reuse_allowed') and any(start < b and a < end for a, b in info['used']):
             raise JudgmentError(
                 'EDIT_MATERIAL_ALREADY_USED',
                 f'{name} {start}-{end}s',
@@ -323,6 +324,23 @@ def _clip_edit(row, change, offered):
         raise JudgmentError(
             'EDIT_CHANGES_NOTHING', where, '改动后的值和现在一样；gain_db 写的是改后的绝对值，不是增减量。'
         )
+
+
+def _used_twice(offered, edits):
+    """Refuse two edits of one answer that put the same stretch of a material into two segments."""
+    placed = {}
+    for edit in edits:
+        name = edit['set'].get('source')
+        if name is None or offered['material_info'][name].get('reuse_allowed'):
+            continue
+        a, b = edit['set']['start'], edit['set']['end']
+        if any(a < y and x < b for x, y in placed.get(name, [])):
+            raise JudgmentError(
+                'EDIT_MATERIAL_ALREADY_USED',
+                f'{name} {a}-{b}s twice',
+                f'{name} 的同一部分不能同时放进两个片段，换一段不重叠的。',
+            )
+        placed.setdefault(name, []).append((a, b))
 
 
 def _choose(offered, answer):
@@ -371,6 +389,7 @@ def _choose(offered, answer):
             _gain(change['gain_db'], target)
             if change['gain_db'] == row['gain_db']:
                 raise JudgmentError('EDIT_CHANGES_NOTHING', target, f'现在就是 {row["gain_db"]} dB；写改后的绝对值。')
+    _used_twice(offered, answer['edits'])
     return answer
 
 

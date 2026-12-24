@@ -485,6 +485,8 @@ def conversation(turns, gains=None, *, seconds=(), versions=0, same_as_now=()):
             ("a", {"gain_db": -6.0}),
         ),
         ([("第二段音量调大3dB", False), ("不对，是第三段", False)], {}, ("c", {"gain_db": 3.0})),
+        ([("第二段音量设为-4dB", True), ("再小声一点", False)], {"b": -4}, ("b", {"gain_db": -7.0})),
+        ([("第二段音量设为-4dB", False), ("再小声一点", False)], {"b": 2}, ("b", {"gain_db": -7.0})),
     ],
 )
 def test_a_follow_up_reaches_the_work_with_what_is_already_there_taken_off(turns, gains, change):
@@ -604,6 +606,8 @@ ONLY_THE_FRONT = ("第二段降3dB，除了前半段以外都别动", True)
         ([("第二段降3dB，除了前半段以外都别动", False)], (8, 1, 1), "也在原话说不动的范围里"),
         ([("第三段降3dB，前半段别动", False)], (1, 1, 8), "第3段跨着前后两半"),
         ([("第一段降3dB，除了第九段以外都别动", False)], (), "也在原话说不动的范围里"),
+        # 50, 26 and 25 frames as they are cut: the second starts at 2.00 s, the middle is at 2.02 s
+        ([("前半段别动，第二段降低3dB", False)], (2.019, 1.021, 0.981), "第2段跨着前后两半"),
         ([ONLY_THE_FRONT, ("第三段降3dB", False)], (1, 1, 8), "“第3段可以动了”"),
         ([ONLY_THE_FRONT, ("前半段可以动了，第三段降3dB", False)], (1, 1, 8), "“第3段可以动了”"),
     ],

@@ -104,12 +104,17 @@ _LENGTH_AFTER = re.compile(r"(?:(?:压缩|缩短|缩|压|剪|控制|改|变|做)
 _LENGTH_BEFORE = re.compile(r"\s*(?:以内|之内|内)")
 
 
-def target_duration(normalized):
-    """Target length in seconds named for the whole piece (``压缩到1分30秒``, ``90秒以内``), else None."""
+def target_lengths(normalized):
+    """``[(seconds, span)]`` of the lengths named for the whole piece (``压缩到1分30秒``, ``90秒以内``)."""
     rows = nz.parse_lengths(normalized)
-    named = [value for value, (start, _) in rows if _LENGTH_AFTER.search(normalized[:start])]
-    named += [value for value, (_, end) in rows if _LENGTH_BEFORE.match(normalized, end)]
-    return named[0] if named else None
+    named = [row for row in rows if _LENGTH_AFTER.search(normalized[: row[1][0]])]
+    return named + [row for row in rows if _LENGTH_BEFORE.match(normalized, row[1][1])]
+
+
+def target_duration(normalized):
+    """The first of ``target_lengths`` in seconds, or None."""
+    named = target_lengths(normalized)
+    return named[0][0] if named else None
 
 
 def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, keep_ask=False):

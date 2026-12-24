@@ -504,6 +504,54 @@ def test_new_footage_under_a_grade_is_declared_only_when_its_own_tags_prove_it(m
         propose('blank.mkv')
 
 
+def test_a_candidate_that_names_a_file_of_its_run_is_not_reused_in_another(tmp_path, tools, media):
+    """The key of the second run matches, but the candidate would still read the file made in the first."""
+    made, keys = {}, []
+    for name in ('一', '二'):
+        run = tmp_path / name
+        graded = run / 'nodes' / 'grade' / 'graded.mp4'
+        graded.parent.mkdir(parents=True)
+        graded.write_bytes(media['green'].read_bytes())
+        base = work_document(media['red'])
+        candidate = json.loads(json.dumps(base))
+        source_id = next(iter(base['plan']['sources']))
+        candidate['plan']['sources'][source_id] = ref(graded)
+        scope = dict.fromkeys(('clip_ids', 'caption_ids', 'audio_ids', 'style_keys', 'note_keys', 'output_fields'), [])
+        request = {
+            'operation': 'timeline-revise',
+            'base_version': 'a' * 64,
+            'document': base,
+            'expected_document_sha256': rt.fingerprint(base),
+            'candidate': candidate,
+            'scope': {
+                **scope,
+                'source_ids': [source_id],
+                'clip_ids': [c['id'] for c in base['plan']['clips']],
+                'caption_style': False,
+                'freeze_positions': [],
+                'freeze_duration': True,
+            },
+        }
+        folder = run / 'nodes' / 'revise'
+        receipt = rt.run(request, folder, tools)
+        assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
+        made[name] = (run, folder, receipt['result'])
+        env = {'runtime_files': {}, 'tools': {}}
+        keys.append(memo_cache.node_key({'op': 'timeline-revise'}, request, run, env))
+    assert keys[0] == keys[1]
+    run, folder, result = made['一']
+    assert memo_cache.unsuitable(folder, result, run) == 'ARTIFACT_NAMES_ITS_RUN: candidate.json'
+    assert memo_cache.unsuitable(folder, result, tmp_path / 'elsewhere') is None
+    escaped = tmp_path / '三' / 'nodes' / 'n'
+    escaped.mkdir(parents=True)
+    (escaped / 'plan.json').write_text(json.dumps({'path': str(tmp_path / '三' / 'nodes' / 'x.mp4')}))
+    assert memo_cache.unsuitable(escaped, {}, tmp_path / '三') == 'ARTIFACT_NAMES_ITS_RUN: plan.json'
+    (escaped / 'plan.json').unlink()
+    moved = {'path': str(tmp_path / '三' / 'nodes' / 'x.mp4')}  # a path of the result is moved along
+    assert memo_cache.unsuitable(escaped, moved, tmp_path / '三') is None
+    assert memo_cache.unsuitable(escaped, {'log': 'read ' + moved['path']}, tmp_path / '三') == 'RESULT_NAMES_ITS_RUN'
+
+
 def test_a_large_artifact_is_searched_for_its_folder_name_a_piece_at_a_time(tmp_path):
     import tracemalloc
 
@@ -516,10 +564,10 @@ def test_a_large_artifact_is_searched_for_its_folder_name_a_piece_at_a_time(tmp_
             f.write(bytes(piece))
     tracemalloc.start()
     try:
-        assert memo_cache.unsuitable(folder, {}) is None
+        assert memo_cache.unsuitable(folder, {}, folder) is None
         assert tracemalloc.get_traced_memory()[1] < 6 * piece
     finally:
         tracemalloc.stop()
     for at in (0, piece - 5, 2 * piece - len(marker), 24 * piece - len(marker)):  # across two reads, and at both ends
         media.write_bytes(bytes(at) + marker + bytes(24 * piece - len(marker) - at))
-        assert memo_cache.unsuitable(folder, {}) == 'ARTIFACT_NAMES_ITS_FOLDER: output.wav'
+        assert memo_cache.unsuitable(folder, {}, folder) == 'ARTIFACT_NAMES_ITS_RUN: output.wav'

@@ -9,6 +9,7 @@ document from the pick. Nothing here decides content: every number comes from th
 """
 
 from fractions import Fraction
+import itertools
 import json
 import math
 from pathlib import Path
@@ -17,6 +18,7 @@ import shutil
 
 from contract_core import ContractError, sha256
 from process_core import exec_tool
+from word_text import joiner, nothing_but, spoken, width
 
 
 class MaterialError(ContractError):
@@ -37,6 +39,8 @@ def json_read(node, inputs):
 
     ``about`` names the media file the JSON must describe: a transcript carries its own ``source``, and
     the document is built from that, so a transcript of another video would put that video in the cut.
+    The hash says whether it is the same media. The path it was written with may be gone since, so the
+    data goes on with the path of ``about``; the file itself is not changed.
     """
     path = _ref(node['params']['file'], 'MATERIAL')
     data = json.loads(path.read_text(encoding='utf-8'))
@@ -48,6 +52,7 @@ def json_read(node, inputs):
             raise MaterialError(
                 f'TRANSCRIPT_OF_ANOTHER_SOURCE: {path.name} describes {found.get("path")}, not {about["path"]}'
             )
+        data = {**data, 'source': {**found, 'path': about['path']}}
     return {'data': data, 'sha256': node['params']['file']['sha256']}
 
 
@@ -69,33 +74,35 @@ def speech_options(node, inputs):
     """Phrases of a transcript, each marked filler-only or an earlier take of the next spoken phrase.
 
     ``suggested`` applies the stated rule (drop fillers; of adjacent phrases that start alike keep the
-    last); ``must_keep`` and ``expected_text`` are that rule's result, for A5.
+    last); ``must_keep`` and ``expected_text`` are that rule's result, for A5. The rule goes by what is said:
+    spaces, punctuation and case around a word, or a filler written as two words, make no difference.
     """
     params, transcript = node['params'], inputs['transcript']
-    fillers = set(params['fillers'])
+    only_fillers, join = nothing_but(params['fillers']), joiner(transcript['words'], transcript.get('language', ''))
+    groups = {f'p{n + 1}': g for n, g in enumerate(phrases(transcript['words'], float(params['phrase_gap'])))}
     options = []
-    for n, group in enumerate(phrases(transcript['words'], float(params['phrase_gap']))):
+    for option_id, group in groups.items():
         options.append(
             {
-                'id': f'p{n + 1}',
+                'id': option_id,
                 'word_ids': [w['id'] for w in group],
-                'text': ''.join(w['text'] for w in group),
-                'first_word': group[0]['text'],
+                'text': join(group),
+                'first_word': next(filter(None, (spoken(w['text']) for w in group)), ''),
                 'start': group[0]['start'],
                 'end': group[-1]['end'],
-                'filler_only': all(w['text'] in fillers for w in group),
+                'filler_only': only_fillers(join(group)),
                 'earlier_take': False,
             }
         )
-    spoken = [o for o in options if not o['filler_only']]
-    for this, following in zip(spoken, spoken[1:] + [None], strict=True):
-        this['earlier_take'] = following is not None and following['first_word'] == this['first_word']
-    suggested = [o for o in spoken if not o['earlier_take']]
+    rest = [o for o in options if not o['filler_only']]
+    for this, following in zip(rest, rest[1:], strict=False):
+        this['earlier_take'] = this['first_word'] != '' and following['first_word'] == this['first_word']
+    suggested = [o for o in rest if not o['earlier_take']]
     return {
         'options': options,
         'suggested': [o['id'] for o in suggested],
         'must_keep': [{'id': f'rule-{n + 1}', 'word_ids': o['word_ids']} for n, o in enumerate(suggested)],
-        'expected_text': ''.join(o['text'] for o in suggested),
+        'expected_text': join([w for o in suggested for w in groups[o['id']]]),
         'transcripts': {params['source_id']: transcript},
     }
 
@@ -159,25 +166,26 @@ def speech_cut(node, inputs):
 # ---------------------------------------------------------------- highlights
 
 
+def _runs(rows, hit):
+    """The stretches of neighbouring ``rows`` for which ``hit`` holds."""
+    return [list(run) for held, run in itertools.groupby(rows, hit) if held]
+
+
 def highlight_options(node, inputs):
     """Candidate moments from a ``media-signal-scan``: white frames and loud windows, merged by time.
 
     ``peaks`` are the times that count as a highlight: all of them, or only the kinds in ``wanted``
     (``loud``, ``flash``) when the request names what does. ``required`` are those the cut may not miss whatever
-    is chosen: the kinds in ``every``. A moment of nothing but the kinds in ``unwanted`` is not offered.
+    is chosen: the kinds in ``every``. White frames on end are one flash, required where it begins.
+    A moment of nothing but the kinds in ``unwanted`` is not offered.
     ``highlight-cut`` settles which times the cut has to hold.
     """
     params, scan = node['params'], inputs['scan']
-    flashes = [r['time'] for r in scan['video']['frames'] if r['mean_luma'] >= params['flash_luma']]
-    loud, run = [], []
-    for w in scan['audio']['windows'] + [None]:
-        if w is not None and w['rms_dbfs'] is not None and w['rms_dbfs'] >= params['loud_dbfs']:
-            run.append(w)
-        elif run:
-            top = max(run, key=lambda x: x['rms_dbfs'])
-            loud.append(round((top['start'] + top['end']) / 2, 3))
-            run = []
-    flash_set, loud_set = {round(t, 3) for t in flashes}, set(loud)
+    flashes = _runs(scan['video']['frames'], lambda r: r['mean_luma'] >= params['flash_luma'])
+    loud = _runs(scan['audio']['windows'], lambda w: w['rms_dbfs'] is not None and w['rms_dbfs'] >= params['loud_dbfs'])
+    tops = [max(run, key=lambda w: w['rms_dbfs']) for run in loud]
+    flash_set = {round(r['time'], 3) for run in flashes for r in run}
+    loud_set = {round((w['start'] + w['end']) / 2, 3) for w in tops}
     clusters = []
     for t in sorted(flash_set | loud_set):
         if clusters and t - clusters[-1][-1] <= params['merge_seconds']:
@@ -201,14 +209,16 @@ def highlight_options(node, inputs):
     if found and not options:
         raise MaterialError('HIGHLIGHT_ONLY_UNWANTED_MOMENTS')
 
-    def times(names):
-        chosen = set().union(*(kinds[k] for k in names))
+    begins = kinds | {'flash': {round(run[0]['time'], 3) for run in flashes}}
+
+    def times(names, of=kinds):
+        chosen = set().union(*(of[k] for k in names))
         return [t for o in options for t in o['candidates'] if t in chosen]
 
     return {
         'options': options,
         'peaks': times(params.get('wanted') or kinds),
-        'required': times(params.get('every', ())),
+        'required': times(params.get('every', ()), begins),
     }
 
 
@@ -233,17 +243,44 @@ def _in_order(values):
     return [round(total / count) for total, count in pools for _ in range(count)]
 
 
+def _shares(total, needs):
+    """``total`` frames in windows equal to within a frame, except that none gets less than it ``needs``."""
+    longer = set()
+    while True:
+        rest = total - sum(needs[n] for n in longer)
+        others = [n for n in range(len(needs)) if n not in longer]
+        more = {n for n in others if needs[n] > rest // len(others)}
+        if not more:
+            break
+        longer |= more
+    shares = dict(enumerate(needs))
+    for k, n in enumerate(others):
+        shares[n] = rest * (k + 1) // len(others) - rest * k // len(others)
+    return [shares[n] for n in range(len(needs))]
+
+
+def _stretch(option, peaks, required, fps):
+    """The first and the last frame that the window of a chosen moment has to hold, and the times that name it."""
+    # what makes it a highlight: the kinds the words name, or whatever it was chosen for without them
+    named = peaks & set(option['candidates']) or set(option['candidates'])
+    first, wanted = math.floor(min(named) * fps + 1e-6), required & set(option['candidates'])
+    # times are rounded to a millisecond, which may put one just before the frame it belongs to
+    last = math.floor((max(wanted) + 0.0005) * fps + 1e-6) if wanted else first
+    return first, max(first, last), named
+
+
 def highlight_cut(node, inputs):
     """One window per chosen moment, starting ``lead_seconds`` before it; together they are the target long.
 
-    Windows are equal to within a frame. Moments closer together than a window share one longer segment that
-    starts early enough to hold all of them, because the same stretch of a source may be used only once.
+    Windows are equal to within a frame, unless a moment has several times the request does not want to miss
+    (``required``): its window is then as long as it takes to hold them. Moments closer together than a window
+    share one longer segment that starts early enough to hold all of them, because the same stretch of a source
+    may be used only once.
 
-    A window shorter than twice the lead holds its moment in the middle instead of ending before it.
+    A window too short for the lead on both sides holds its moment in the middle instead of ending before it.
 
-    ``peaks`` in the result are the times the finished cut has to hold: those of the chosen moments, as far as
-    a window reaches when a moment goes on for longer than that, and the ``required`` ones (the request wants all
-    of a kind) of the moments that were not chosen.
+    ``peaks`` in the result are the times the finished cut has to hold: all the ``required`` ones, whether their
+    moment was chosen or not, and those of the chosen moments as far as a window reaches.
     """
     params, chosen = node['params'], inputs['chosen']
     if not chosen:
@@ -256,16 +293,21 @@ def highlight_cut(node, inputs):
     total, count = min(round(target * fps), whole), len(chosen)
     if total < count:
         raise MaterialError('HIGHLIGHT_WINDOWS_TOO_SHORT')
-    offsets = [total * n // count for n in range(count + 1)]  # where each window starts within the finished cut
-    peaks, wanted = set(inputs['peaks']), []
-    needed = set(inputs.get('required', ())) - {t for option in chosen for t in option['candidates']}
-    for n, option in enumerate(chosen):
-        lead = min(params['lead_seconds'] * fps, (offsets[n + 1] - offsets[n]) / 2)
-        # what makes it a highlight: the kinds the words name, or whatever it was chosen for without them
-        named = peaks & set(option['candidates']) or set(option['candidates'])
-        wanted.append(round(min(named) * fps - lead) - offsets[n])
-        reach = min(named) + max(0, offsets[n + 1] - offsets[n] - lead - 1) / fps
-        needed |= {t for t in named if t <= reach}
+    peaks, needed = set(inputs['peaks']), set(inputs.get('required', ()))
+    stretches = [_stretch(option, peaks, needed, fps) for option in chosen]
+    needs = [last - first + 1 for first, last, _ in stretches]
+    if total < sum(needs):
+        shortest = math.ceil(sum(needs) / fps * 10) / 10
+        raise MaterialError(
+            f'HIGHLIGHT_REQUIRED_MOMENTS_DO_NOT_FIT: they take at least {shortest:g} seconds, the cut has {target:g}'
+        )
+    lengths, wanted = _shares(total, needs), []
+    offsets = [0, *itertools.accumulate(lengths)]  # where each window starts within the finished cut
+    for n, (first, last, named) in enumerate(stretches):
+        lead = min(params['lead_seconds'] * fps, (lengths[n] - (last - first)) / 2)
+        start = min(max(round(min(named) * fps - lead), last + 1 - lengths[n]), first)
+        wanted.append(start - offsets[n])
+        needed |= {t for t in named if t <= (start + lengths[n] - 1) / fps}
     spans = []
     for n, shift in enumerate(_in_order(wanted)):
         shift = min(max(0, shift), whole - total)
@@ -302,16 +344,19 @@ def font_family(path):
     return family
 
 
-def caption_cues(words, gap, max_chars, max_cps):
-    """One cue per phrase; a phrase too long to read is split at a word boundary where time moves on."""
-    cues = []
+def caption_cues(words, gap, max_chars, max_cps, join=None):
+    """One cue per phrase; a phrase too long to read is split at a word boundary where time moves on.
+
+    ``max_chars`` and ``max_cps`` count full-width characters; ``join`` puts words together as they are shown.
+    """
+    cues, join = [], join or joiner(words)
     for phrase in phrases(words, gap):
         parts, current = [], []
         for word in phrase:
-            text = ''.join(w['text'] for w in current + [word])
+            size = width(join([*current, word]))
             span = word['end'] - (current[0]['start'] if current else word['start'])
             later = current and round(word['start'], 3) > round(current[0]['start'], 3)
-            if later and (len(text) > max_chars or len(text) / max(span, 1e-3) > max_cps):
+            if later and (size > max_chars or size / max(span, 1e-3) > max_cps):
                 parts.append(current)
                 current = []
             current.append(word)
@@ -328,7 +373,8 @@ def caption_options(node, inputs):
     # The picture holds whole frames only, so speech in the last part of a frame belongs to the last frame.
     shown, last = math.floor(whole / fps * 1000) / 1000, max(0, whole - 1) / fps
     words = [{**w, 'start': min(w['start'], last), 'end': min(w['end'], shown)} for w in transcript['words']]
-    groups = caption_cues(words, float(params['phrase_gap']), params['max_chars'], params['max_cps'])
+    join = joiner(words, transcript.get('language', ''))
+    groups = caption_cues(words, float(params['phrase_gap']), params['max_chars'], params['max_cps'], join)
     captions = {}
     for n, group in enumerate(groups):
         following = groups[n + 1][0]['start'] if n + 1 < len(groups) else shown
@@ -337,7 +383,7 @@ def caption_options(node, inputs):
             'clip_id': 'all',
             'start': round(group[0]['start'], 3),
             'end': round(max(spoken, min(spoken + params['hold_seconds'], following - params['gap_seconds'])), 3),
-            'text': ''.join(w['text'] for w in group),
+            'text': join(group),
         }
     font = params['font']
     _ref(font, 'CAPTION_FONT')
@@ -361,6 +407,7 @@ def caption_options(node, inputs):
         'font_size': params['font_size'],
         'margin_v': params['placements'][0]['margin_v'],
         'color_rgb': params['color_rgb'],
+        **({'outline_px': params['outline_px']} if 'outline_px' in params else {}),
     }
     return {'captions': captions, 'plan': plan, 'caption_style': style, 'placements': params['placements']}
 

@@ -9,6 +9,7 @@ import math
 
 import pytest
 
+from harness import api_keys
 from harness import config as harness_config
 from harness.intent import cards, embed, retrieve, route
 from harness.models import client
@@ -165,6 +166,16 @@ def endpoint(answer, provider="deepseek", **changes):
 def vectors(texts):
     rows = [{"index": i, "embedding": [3.0, 4.0 + i]} for i in range(len(texts))]
     return {"data": rows[::-1]}
+
+
+def test_an_endpoint_without_its_key_sends_and_counts_nothing():
+    def transport(http, secret):
+        raise AssertionError("nothing may be sent")
+
+    made = embed.EndpointEmbedder("deepseek", "embedding-x", settings=settings(), transport=transport, environ={})
+    with pytest.raises(api_keys.SecretError, match="CREDENTIAL_MISSING"):
+        made.embed(["一"])
+    assert made.ledger.rows() == []
 
 
 def test_the_endpoint_batches_restores_the_order_and_counts_what_it_sent():

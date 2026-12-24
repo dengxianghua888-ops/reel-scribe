@@ -144,8 +144,8 @@ work-render 的当前作品和 preview_candidate 可传入 operation-contract �
 {"preview_range": {"margin_frames": 30, "include_sound": false}}
 ```
 
-- `margin_frames`（0–600）：每处改动前后各多看多少输出帧；`include_sound`：片段音量与音轨的修改是否也算改动。两项都必填，没有默认值。没有 `preview_candidate` 时返回 `PREVIEW_RANGE_REQUIRES_CANDIDATE`；批次任务不接受这个字段。
-- **怎么找改动**：不看“改了哪些 ID”，而是逐帧比较两份文档。每个输出帧用它显示的源帧、调色与质感、叠层、字幕来描述，再按源帧对应回当前作品；对不上或描述不同的帧算改动，新产生的剪接点前后各一帧也算。只是整体前移或后移的画面不算。
+- `margin_frames`（0–600）：每处改动前后各多看多少输出帧；`include_sound`：片段自带的声音与音轨的修改是否也算改动。两项都必填，没有默认值。没有 `preview_candidate` 时返回 `PREVIEW_RANGE_REQUIRES_CANDIDATE`；批次任务不接受这个字段。
+- **怎么找改动**：不看“改了哪些 ID”，而是逐帧比较两份文档。每个输出帧用它显示的源帧、调色与质感、叠层、字幕来描述，再按源帧对应回当前作品；对不上或描述不同的帧算改动，新产生的剪接点前后各一帧也算。只是整体前移或后移的画面不算。片段自带的声音按每帧下面是源素材的哪几秒、多大音量、什么速度来比较：起止点挪动不到一帧时画面不变，声音会变，只在打开 `include_sound` 时算改动。
 - **怎么渲染**：把这些区间（加余量、合并、对齐到能精确切开的位置）组成一份摘录文档，走与完整渲染相同的步骤。渲染前先逐帧核对摘录与候选的描述，不一致就以 `PREVIEW_RANGE_MAPPING_MISMATCH` 停下。带淡入淡出的音轨不会从淡变中间切开；源帧率与输出不同时，切点会往前挪到最近一个能精确切开的帧（最多一秒，再不行就从片段开头切）；可变帧率素材一律从片段开头切。
 - **结果怎么读**：`preview_status` 是 `CHANGED_RANGE_PREVIEW_NOT_COMMITTED`；`candidate_document_sha256` 是候选，`document_sha256` 是摘录，两者不同。`changed_range`（同时写入 `changed-range-preview.json`）给出 `segments`（摘录帧对应候选的哪些帧、为什么算改动）、`unchanged`（其余帧对应当前作品的哪些帧）、`sound_changes_outside`（区间外还有没有声音改动）、`retimed_audio_tracks`（没改但相对画面错了位的音轨）与 `approximations`（这次与完整渲染的已知差别，例如逐帧颗粒的图案、没有执行声明的调色保护项）。
 - 画面没有变化时返回 `PREVIEW_RANGE_EMPTY`；只有声音变化时会提示打开 `include_sound`。

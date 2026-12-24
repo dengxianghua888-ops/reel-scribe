@@ -84,7 +84,8 @@
         "runtime/plan_executor.py",
         "runtime/plan_material.py",
         "runtime/scheduler.py",
-        "runtime/task_queue.py"
+        "runtime/task_queue.py",
+        "runtime/word_text.py"
       ],
       "reason": "计划执行、调度与验收，依赖不入包的 harness/，只在源码仓库使用"
     },

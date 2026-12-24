@@ -13,6 +13,9 @@ from process_core import exec_tool
 from media_tools import audio_intersection, windowed_mix_clock
 
 
+EXTRACT_SAMPLE_RATES = (16000, 24000, 44100, 48000)
+
+
 def media_inspect(request, directory, tools):
     exact_keys(request, ['operation', 'source'], ['operation', 'source'])
     asset = source(request['source'], hash_required=False)
@@ -50,7 +53,7 @@ def audio_extract(request, directory, tools):
     audio_clock = windowed_mix_clock(tools, asset['path'], media, b, kind='audio', start=a, playback=True)
     audio_intersection(audio_clock, a, b, require_full=True, playback=True)
     require(
-        type(request['sample_rate']) is int and request['sample_rate'] in [16000, 24000, 44100, 48000],
+        type(request['sample_rate']) is int and request['sample_rate'] in EXTRACT_SAMPLE_RATES,
         'SAMPLE_RATE_UNSUPPORTED',
     )
     require(type(request['channels']) is int and request['channels'] in [1, 2], 'CHANNELS_UNSUPPORTED')

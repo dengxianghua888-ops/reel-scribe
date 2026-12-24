@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from harness.intent import normalize as nz
+from harness.intent import time_list
 
 ROOT = Path(__file__).resolve().parents[2]
 RULES_PATH = ROOT / "registry" / "intent-rules.json"
@@ -99,6 +100,14 @@ _NOT = re.compile(
 _NOT_AFTER = re.compile(r"(?:先|就|暂时|还是|也)?(?:不要|不用|不必|别)(?:了|做|弄|处理|执行)*\s*$")
 # "16k, 不要48k": a value the words rule out; a place ("别动第2段") is not a value
 _NOT_VALUE = re.compile(_NOT.pattern + r"[^,]{0,8}?\d+(?![\d.\s]*(?:段|个|句|条|镜))")
+# "不要单声道", "非48k", "单声道不行"; in "48k不要单声道" it is what follows that is ruled out
+_OUT_BEFORE = re.compile(
+    r"(?i)(?:不(?:要|用|是|能|可以?|许|准|想要?|需要|必)|(?<![特区分级类])别|勿|非|除了|\b(?:not|no|never|without|instead\s+of|rather\s+than))"
+    r"(?:\s|再|给我|使用|用|要|成|存|导出?|转|做|弄|选|是|的|in|as)*$"
+)
+_OUT_AFTER = re.compile(
+    r"\s*(?:的|就|可|都|也)*(?:不(?:要|用|行|可以?|对|好)|别要?|免了|除外|以外|之外)了?(?=\s*(?:$|[,;.!?]|要|改|换|用))"
+)
 _NEVER_WRITES = {"media-inspect", "media-qc"}
 _THE = r"(?:的|设的|用的)?(?:速度|倍速|音量|声音|采样率|声道|入点|出点)?"
 _CHANGE_TO = r"(?:改|换|变|调|降|升|提|减|加|压|放|切|恢复|还原)[^\d,]{0,3}?(?:到|成|为|至|回)"
@@ -328,7 +337,8 @@ def delivery_mode(rules, text, *, work_exists, frozen_spans=()):
 # "3秒到8秒" names two ends; in "从第3秒开始提取5秒" the second number is a length
 _UP_TO = re.compile(r"(?i)到|至|~|-|结束|终点|\b(?:to|until|till)\b")
 # "每隔2秒", "最后3秒", "第3秒到第5秒之间": the numbers are not the times of the frames
-_NOT_TIMES = re.compile(r"每|隔|之间|均匀|平均|(?:前|后|倒数第?)\s*\d")
+_NOT_TIMES = re.compile(r"每|隔|之间|均匀|平均|(?:前|后|倒数第?|[片开]头|[片结]尾|末尾)的?\s*\d")
+_TAKES_TIMES = ("op.frame", "op.audio-extract")
 
 
 def _track(text):
@@ -401,6 +411,8 @@ def _change(rule_id, analysis, scope):
     span = asked[0]
     before = scope[: span[0]]
     if rule_id == "op.trim":
+        if analysis["unread_times"] or re.search(r"\d\s*帧", scope):
+            return {}  # "入点2秒出点1:5", "2秒5帧": half of it would be written
         value = None if _SHIFTED.search(before) else _of(analysis["durations"], span)
         return {} if value is None else {"time": value}
     if _BY_STEPS.search(scope):
@@ -440,9 +452,17 @@ def _only_describes(rules, clause, text, ops=()):
 
 
 def _chosen(rows, scope):
-    """The first value of ``[(value, span)]`` that is not one the words leave behind ("从48k改成16k")."""
+    """The one value of ``[(value, span)]`` the words ask for, or None when they leave more than one or none.
+
+    One they leave behind ("从48k改成16k") or rule out ("不要单声道要立体声") is not asked for.
+    """
     asked, _ = _stated([span for _, span in rows], scope)
-    return next((value for value, span in rows if span in asked), None)
+    left = {
+        value
+        for value, (start, end) in rows
+        if (start, end) in asked and not _OUT_BEFORE.search(scope[:start]) and not _OUT_AFTER.match(scope, end)
+    }
+    return left.pop() if len(left) == 1 else None
 
 
 def _params(rule, analysis, scope, attachments):
@@ -453,10 +473,10 @@ def _params(rule, analysis, scope, attachments):
             params["edge"] = "in" if edge.group(1) == "入点" else "out"
     if rule["id"] == "op.frame":
         times = [d for d, _ in analysis["durations"]]
-        if times and not analysis["unread_times"] and not _NOT_TIMES.search(scope):
+        if times and not _NOT_TIMES.search(scope):
             params["times"] = times
     if rule["id"] == "op.audio-extract":
-        if len(analysis["durations"]) == 2 and not analysis["unread_times"]:
+        if len(analysis["durations"]) == 2:
             (start, (_, a)), (end, (b, _)) = analysis["durations"]
             if _UP_TO.search(scope[a:b]) and start < end:
                 params["start"], params["end"] = start, end
@@ -478,6 +498,15 @@ def _params(rule, analysis, scope, attachments):
     if rule["id"] == "op.qc" and re.search(rule.get("target", r"时长|分辨率|宽高|音频流|帧率"), scope):
         params["qc_target"] = True
     return params
+
+
+def _times_whole(rules, rule, parts, triggered, i, scope):
+    """Whether the times read from ``scope``, the scope of clause ``i``, are all that is asked of ``rule``."""
+    others = [r for r in rules["explicit_ops"] if r["id"] != rule["id"]]
+    before = next((k for k in range(i - 1, -1, -1) if triggered[k]), None)
+    theirs = before is not None and any(r["id"] in _TAKES_TIMES for r in triggered[before])
+    lead = [] if theirs else [clause for clause, _ in parts[(0 if before is None else before + 1) : i]]
+    return time_list.wholly_read(scope, lead, lambda words: any(re.search(r["trigger"], words) for r in others))
 
 
 def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
@@ -516,6 +545,8 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
             if (start, rule["id"]) in forbidden or _describes(rule["id"], sub, scope):
                 continue
             params = _params(rule, sub, scope, attachments)
+            if rule["id"] in _TAKES_TIMES and not _times_whole(rules, rule, parts, triggered, i, scope):
+                params = {k: v for k, v in params.items() if k not in ("times", "start", "end")}
             if rule["id"] in ("op.gain", "op.speed", "op.trim") and last_segment:
                 params["segment"] = last_segment
             if materials:
@@ -557,8 +588,17 @@ def _one_value_each(ops):
     return ops
 
 
+# How strong a LUT is and how it reads between its points: "强度50%", "用四面体插值"
+_LUT_SETTING = re.compile(
+    r"不透明度|强度|浓度|插值(?:方式)?|[三3]线性|四面体|减半|[一1]半|\d成[半一二三四五六七八九]?|[%用按以设调改为成是到]"
+    r"|(?i:\b(?:opacity|strength|intensity|trilinear|tetrahedral)\b)"
+)
+
+
 def _residue(words, ops):
     """``words`` without values, politeness and the symptom an operation of the same kind fixes."""
+    if any(op["rule"] == "op.lut" for op in ops):
+        words = _LUT_SETTING.sub("", words)
     words = _FILLER.sub("", _PARAM.sub("", words))
     for param, pattern in _SYMPTOM.items():
         if any({param, param.replace("gain_", "gain_to_")} & set(op["params"]) for op in ops):
@@ -656,13 +696,14 @@ def free_clauses(rules, text, ops, spans):
     return out
 
 
-def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=None, settled_mode=None):
+def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=None, settled_mode=None, names=()):
     """Return the partial task spec fields R1 can decide, with fired rule IDs and locked fields.
 
-    ``settled_mode`` is the delivery mode the user chose when the words ask for two at once.
+    ``settled_mode`` is the delivery mode the user chose when the words ask for two at once. ``names`` are the
+    files supplied: a number in one of them is no time, level or speed.
     """
     rules = rules or default_rules()
-    analysis = nz.analyze(utterance)
+    analysis = nz.analyze(utterance, names)
     text = analysis["text"]
     freeze = extract_freeze(rules, text)
     negations = extract_negations(rules, text)

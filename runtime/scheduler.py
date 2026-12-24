@@ -367,7 +367,7 @@ class _Run:
         receipt_path = node_dir / 'receipt.json'
         if key is not None:
             receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
-            why = memo_cache.unsuitable(node_dir, receipt.get('result'))
+            why = memo_cache.unsuitable(node_dir, receipt.get('result'), self.directory)
             if why is None:
                 self.memo.remember(key, node['op'], receipt_path, self.directory, node_dir)
             else:

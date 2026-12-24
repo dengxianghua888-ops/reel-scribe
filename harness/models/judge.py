@@ -297,9 +297,11 @@ class ModelJudge:
         answer = self._canonical(request, offered, value, shown)
         if request["op"] != "resolve-scenario":
             try:
-                self._judgments.validate(request["op"], request["options"], answer, request.get("limits"))
+                settled = self._judgments.validate(request["op"], request["options"], answer, request.get("limits"))
             except self._judgments.JudgmentError as exc:
                 raise _Rejected(exc.code, exc.fix, shown) from None
+            # the same picks in another order are the same answer
+            answer = {key: settled.get(key, value) for key, value in answer.items()}
         verdict, message = candidates.assess(request, answer)
         if verdict == CONTRADICTS:
             raise _Rejected("ANSWER_CONTRADICTS_REQUEST", message, shown, answer=answer)

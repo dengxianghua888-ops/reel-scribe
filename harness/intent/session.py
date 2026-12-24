@@ -48,6 +48,7 @@ WORDS = {
     ("gain_db", 1): "louder",
     ("gain_db", -1): "quieter",
 }
+_KEYS = {"gain_db": ("gain_db", "gain_to_db")}  # "设为-4dB" states a volume as much as "降3dB" does
 _BIT = r"[一1]?(?:点|些)"
 RELATIVE = [
     (
@@ -192,6 +193,11 @@ def versions_named(normalized):
     refs = [(int(next(filter(None, m.groups()))), m.end()) for m in _REF_N.finditer(normalized)]
     starts = [n for n, end in refs if _START_FROM.match(normalized, end - 1)]
     return list(dict.fromkeys(starts or [n for n, _ in refs]))
+
+
+def _states(param, params):
+    """Whether ``params`` hold a value for what a relative change is about."""
+    return any(key in params for key in _KEYS.get(param, (param,)))
 
 
 def _spot(params):
@@ -580,7 +586,7 @@ class Session:
             if brief is None:
                 kw, materials = self._given(prev)
             base_turn = prev["base_turn"]
-            spec = self._also_said(copy.deepcopy(prev["spec"]), utterance, materials)
+            spec = self._also_said(copy.deepcopy(prev["spec"]), utterance, materials, kw)
         elif active and calls_off(normalized):
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
         elif active and active["version"] and candidates.only_fixes(normalized):
@@ -757,6 +763,8 @@ class Session:
         rows = [i["params"].get("segment") or {} for i in request["intents"]]
         names = [f"第{r['index']}段" if r["index"] > 0 else "最后1段" for r in rows if "index" in r]
         names = list(dict.fromkeys(names + candidates.named_words(request["query"])))
+        if not names and self._still_to_do(prev):  # "口播去掉停顿，画面别动" aims at the whole piece
+            names = [kinds[k].split("|")[0] for k in sorted(fixed)]
         held = "和".join(names) + "可以动了"
         if not prev["version"] and names:
             aim = next(candidates.lifts(held, 1000), {"places": [], "objects": []})
@@ -778,7 +786,7 @@ class Session:
         named = named_place(normalized)
         if named is None:
             return False
-        rows = [r for r in active["spec"]["intents"] if any(param in r["params"] for param, _ in changes)]
+        rows = [r for r in active["spec"]["intents"] if any(_states(param, r["params"]) for param, _ in changes)]
         if not rows:
             return self.work  # the active turn made the whole piece; one place in it is a revision
         segments = [r["params"].get("segment") or {} for r in rows]
@@ -799,7 +807,7 @@ class Session:
         stated = {}
         for param in {p for p, _ in changes}:
             sound = param == "gain_db"
-            values = [row for row in rows if param in row or (sound and "gain_to_db" in row)]
+            values = [row for row in rows if _states(param, row)]
 
             def sets(row, aim, sound=sound):  # one that names no place and no track means the same as before
                 index, track = _spot(row)
@@ -807,7 +815,7 @@ class Session:
                 return index in (None, aim[0]) and (not sound or track == aim[1] or (index, track) == (None, None))
 
             if active:
-                aims = [_spot(i["params"]) for i in active["spec"]["intents"] if param in i["params"]]
+                aims = [_spot(i["params"]) for i in active["spec"]["intents"] if _states(param, i["params"])]
                 if named:
                     aims = [a for a in aims if named[0] in (None, a[0]) and named[1] in (None, a[1])] or [named]
                 found = [[row for row in values if sets(row, aim)] for aim in aims or [(None, None)]]
@@ -928,7 +936,7 @@ class Session:
             first = ONE_FIRST if answer["named"] else ""
             spec["ask"].update(question=first + spec["ask"]["question"].removeprefix(ONE_FIRST), options=answer["open"])
         if answer["more"]:
-            spec = self._also_said(spec, "，".join(answer["more"]), materials)
+            spec = self._also_said(spec, "，".join(answer["more"]), materials, kw)
         return task_spec.validate(spec)
 
     @staticmethod
@@ -942,9 +950,9 @@ class Session:
         named = turn["spec"]["scenario"] or any(i["target"] or i["candidates"] for i in turn["spec"]["intents"])
         return bool(named) and not turn["version"] and not turn["rejected"]
 
-    def _also_said(self, spec, more, materials):
+    def _also_said(self, spec, more, materials, kw):
         """``spec`` with what else an answer says, read by the same rules as a request."""
-        own = rules.apply(more, work_exists=self.work)
+        own = rules.apply(more, work_exists=self.work, names=route.names_of(kw.get("brief")))
         spec = dict(spec, query=f"{spec['query']}，{more}", normalized=f"{spec['normalized']}，{own['normalized']}")
         for field in ("negations", "requires_confirmation"):
             spec[field] = _merge_unique(spec[field], own[field])
@@ -1085,10 +1093,10 @@ class Session:
                     row.update(params=dict(params, target_duration_s=length), source="session:relative")
                     applied = True
                 continue
-            rows = [r for r in intents if param in r["params"]]
-            if rows:
-                for row in rows:
-                    before = row["params"][param]
+            stated = [(key, r) for key in _KEYS.get(param, (param,)) for r in intents if key in r["params"]]
+            if stated:
+                for key, row in stated:
+                    before = row["params"][key]
                     after = self._step(param, before, sign)
                     if (after - before) * sign <= 0:  # at the end of the range already: nothing is taken on
                         place = _place_words(row["params"].get("segment"))
@@ -1099,18 +1107,19 @@ class Session:
                         )
                         info["relative"] = []
                         return self._nothing_to_do(spec["query"], text, kw), self._last_delivered()
-                    row["params"] = dict(row["params"], **{param: after})
+                    row["params"] = dict(row["params"], **{key: after})
                     row["source"] = "session:relative"
-                info["relative"].append({"param": param, "from": before, "to": after, "step": step})
-                assumptions.append(
-                    {
-                        "field": "intents." + param,
-                        "value": after,
-                        "why": f"按默认步长，在作品现在这一版上一共调 {after:+g} dB"
-                        if held and param == "gain_db"
-                        else f"上一轮{LABELS[param]}是 {before:g}，按默认步长调到 {after:g}（相对同一基线）",
-                    }
-                )
+                    stepped = {"param": key, "from": before, "to": after, "step": step}
+                    if stepped in info["relative"]:
+                        continue
+                    info["relative"].append(stepped)
+                    if key == "gain_to_db":
+                        why = f"上一轮把音量设为 {before:g} dB，按默认步长调到 {after:g} dB"
+                    elif held and key == "gain_db":
+                        why = f"按默认步长，在作品现在这一版上一共调 {after:+g} dB"
+                    else:
+                        why = f"上一轮{LABELS[key]}是 {before:g}，按默认步长调到 {after:g}（相对同一基线）"
+                    assumptions.append({"field": "intents." + key, "value": after, "why": why})
                 applied = True
                 continue
             scenario_rows = [r for r in intents if r["kind"] == "scenario" and r["target"]]

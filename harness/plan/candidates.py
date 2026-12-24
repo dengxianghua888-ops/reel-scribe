@@ -18,6 +18,7 @@ from pathlib import Path
 
 from harness.intent import normalize as nz
 from harness.intent import rules
+from harness.plan import named_files
 
 LOCAL_REVISION = "raven-local-revision"
 LENGTH_TOLERANCE = Fraction(1, 10**6)  # seconds, as in runtime/judgments.py
@@ -418,16 +419,25 @@ def _direction(text):
 
 def _named_material(text, materials):
     """The material the words name (and the words without its name), or the only one there is."""
-    named = []
-    for name in materials:
-        stem = re.escape(Path(name).stem)
-        pattern = re.compile(r"(?i)(?<![A-Za-z0-9])" + stem + r"(?:\.\w+)?(?![A-Za-z0-9])")
-        if pattern.search(text):
-            named.append(name)
-            text = pattern.sub(" ", text)
+    named, text = named_files.whole_names(text, list(materials))
+    if not named:
+        for name in materials:
+            stem = re.escape(Path(name).stem)
+            pattern = re.compile(r"(?i)(?<![A-Za-z0-9_\-.])" + stem + r"(?![A-Za-z0-9])")
+            if pattern.search(text):
+                named.append(name)
+                text = pattern.sub(" ", text)
     if len(named) == 1:
         return named[0], text
     return (materials[0] if not named and len(materials) == 1 else None), text
+
+
+def replacement_not_among(words, names):
+    """Files the words want put in ("换成c.mp4") that are not among the supplied ``names``."""
+    found = CHANGE_VERB.search(words)
+    if not found or not replaces_picture(words):
+        return []
+    return named_files.read(words[found.start() :], names)[1]
 
 
 def _new_text(words):
@@ -476,11 +486,14 @@ def read_change(words, targets, materials):
     if nz.unread_times(after):
         return unread("原话里的时间没有说全，或是负数")
     after = _in_seconds(after)
-    span = RANGE.search(after)
+    windows = {tuple(float(x) for x in m.groups()) for m in RANGE.finditer(after)}
     after = RANGE.sub(" ", after)
-    seconds = SECONDS.search(after)
+    lengths = {float(m.group(1)) for m in SECONDS.finditer(after)}
     edges = (("start", FROM_START), ("end", TO_THE_END), ("later", LATER_PART))
-    where = next((name for name, pattern in edges if pattern.search(after)), None)
+    named = [name for name, pattern in edges if pattern.search(after)]
+    if len(windows) > 1 or len(lengths) > 1 or ("start" in named and len(named) > 1):
+        return unread("原话给新画面说了不止一处，没法确定换成哪一段")
+    span, seconds, where = next(iter(windows), None), next(iter(lengths), None), next(iter(named), None)
     places, after = _places(after, 0) if part == whole[CHANGE_VERB.search(whole).end() :] else ([], after)
     left = _left(after, *(pattern for _, pattern in edges), SECONDS, _PART, _OBJECTS)
     if left:
@@ -488,8 +501,8 @@ def read_change(words, targets, materials):
     return {
         "kind": "replace",
         "source": source,
-        "span": [float(span.group(1)), float(span.group(2))] if span else None,
-        "seconds": float(seconds.group(1)) if seconds else None,
+        "span": list(span) if span else None,
+        "seconds": seconds,
         "where": where,
     }
 
@@ -758,6 +771,17 @@ def read_scenario(words, options, context):
 # ---------------------------------------------------------------- agreement
 
 
+def _span_is_there(change, limit):
+    """Whether seconds and a place said together can be one stretch: "开头的1到3秒" can, "0到2秒，结尾" is two."""
+    (start, end), where = change["span"], change["where"]
+    if where and limit and (start >= limit / 2 if where == "start" else end <= limit / 2):
+        return (
+            CONTRADICTS,
+            f"原话既说 {start:g} 到 {end:g} 秒，又说素材的{'开头' if where == 'start' else '后面'}，对不上",
+        )
+    return AGREES, ""
+
+
 def _assess_edit(edit, change, rows, offered):
     kind = next(k for k in ("clip", "caption", "audio") if k + "_id" in edit)
     row, new = rows[(kind, edit[kind + "_id"])], edit["set"]
@@ -793,13 +817,15 @@ def _assess_edit(edit, change, rows, offered):
         if change["seconds"] is not None and abs(change["seconds"] - length) > 1e-6:
             return UNKNOWN, f"原话说 {change['seconds']:g} 秒，但这段要用 {length:g} 秒，长度又要保持不变"
         limit = (offered["material_info"].get(new["source"]) or {}).get("duration_seconds")
-        if not change["span"] and change["where"] == "start" and new["start"] > 0.05:
+        if change["span"]:
+            return _span_is_there(change, limit)
+        if change["where"] == "start" and new["start"] > 0.05:
             return CONTRADICTS, "原话说用素材的开头，start 应为 0。"
-        if not change["span"] and change["where"] in ("end", "later") and not limit:
+        if change["where"] in ("end", "later") and not limit:
             return UNKNOWN, "素材有多长不知道，核对不了是不是后面的部分"
-        if not change["span"] and change["where"] == "end" and abs(new["end"] - limit) > 0.05:
+        if change["where"] == "end" and abs(new["end"] - limit) > 0.05:
             return CONTRADICTS, f"原话说用素材的结尾，end 应为 {limit:g}。"
-        if not change["span"] and change["where"] == "later" and new["start"] < limit / 2 - 1e-6:
+        if change["where"] == "later" and new["start"] < limit / 2 - 1e-6:
             return CONTRADICTS, f"原话说用素材后面的部分，start 不应早于 {limit / 2:g} 秒。"
         return AGREES, ""
     if new.get("text") != change["text"]:
@@ -865,7 +891,7 @@ def _choice(n, label, answer):
 
 
 def _windows(length, info, change, limit=5):
-    """Equal-length stretches of a material that nothing else in the Work uses, earliest first."""
+    """Equal-length stretches of a material, earliest first; those another segment uses last, if at all."""
     total = info["duration_seconds"]
     if change["span"]:
         a, b = (Fraction(str(x)) for x in change["span"])
@@ -889,7 +915,9 @@ def _windows(length, info, change, limit=5):
             starts = [s for s in starts if s >= total / 2] or starts[-1:]
         spans = [(s, s + length) for s in starts]
     spans = [(_plain(a), _plain(b)) for a, b in spans]
-    return [[a, b] for a, b in spans if not any(a < y and x < b for x, y in info["used"])][:limit]
+    free = [[a, b] for a, b in spans if not any(a < y and x < b for x, y in info["used"])]
+    again = [[a, b] for a, b in spans if [a, b] not in free] if info.get("reuse_allowed") else []
+    return (free + again)[:limit]
 
 
 def _plain(value):

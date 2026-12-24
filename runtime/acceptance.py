@@ -738,7 +738,9 @@ def gate_a1(run):
             problems.append('tool-identity')
         if receipt.get('status') != 'SUCCEEDED':
             problems.append('status:' + str(receipt.get('status')))
-        checks.append(_check('a1.receipt:' + record['id'], 'passed' if not problems else 'failed', problems=problems))
+        why = {'error': str(receipt['error'])} if problems and receipt.get('error') else {}
+        status = 'passed' if not problems else 'failed'
+        checks.append(_check('a1.receipt:' + record['id'], status, problems=problems, **why))
     return _gate_result('A1', checks)
 
 
@@ -840,7 +842,8 @@ def build_report(
         'runtime_operations': sum(r.get('counts', {}).get('runtime_operations', 0) for r in runs),
         'tool_calls': sum(r.get('counts', {}).get('tool_calls', 0) for r in runs),
         'wall_seconds': round(sum(r['wall_seconds'] for r in runs), 6) if runs else None,
-        'cache_hits': 0,
+        # taken over instead of being made again; a write found already done is a recovery, not a hit
+        'cache_hits': sum(r.get('counts', {}).get('reused', {}).get(k, 0) for r in runs for k in ('memo', 'render')),
         'paid_credits': 0,
     }
     a5 = gates['A5']
@@ -1021,6 +1024,9 @@ def reply_from_report(report):
             lines.append(f'- {intent["target"]}：已完成，读回已核对。')
         else:
             lines.append(f'- {intent["target"]}：未完成（读回：{intent["readback"]}）。')
+    for row in report['gates'].get('A1', {}).get('checks', []):
+        if row.get('error'):
+            lines.append(f'停在 {row["id"].split(":", 1)[1]} 这一步：{row["error"].splitlines()[0][:300]}')
     a5 = report['gates'].get('A5', {})
     if a5.get('status') in ('passed', 'failed'):
         passed = sorted({c['id'].split(':')[0] for c in a5['checks'] if c['status'] == 'passed'})

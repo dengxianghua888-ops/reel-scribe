@@ -225,3 +225,16 @@ def test_options_without_ids_and_unknown_judgments_are_refused():
             judgments.options({'op': 'select'}, {'options': rows})
     with pytest.raises(judgments.JudgmentError, match='JUDGMENT_UNSUPPORTED'):
         judgments.validate('guess', [], {})
+
+
+def test_one_answer_cannot_put_the_same_footage_into_two_segments():
+    both = [{'clip_id': c, 'set': {'source': 'd.mkv', 'start': a, 'end': a + 2}} for c, a in (('c1', 0), ('c3', 1))]
+    refused({'edits': both}, 'EDIT_MATERIAL_ALREADY_USED', clips=['c1', 'c3'], policy=None)
+    both[1]['set'].update(start=2, end=4)
+    options = offered(clips=['c1', 'c3'], policy=None)
+    assert judgments.validate('choose', options, {'edits': both}) == {'edits': both}
+    both[1]['set'].update(start=1, end=3)
+    allowed = {**DOCUMENT, 'plan': {**DOCUMENT['plan'], 'allow_source_reuse': True}}
+    targets = {'clip_ids': ['c1', 'c3'], 'caption_ids': [], 'audio_ids': [], 'tracks': []}
+    options = judgments.options(choose_node(policy=None), {'targets': targets, 'document': allowed})
+    assert judgments.validate('choose', options, {'edits': both}) == {'edits': both}

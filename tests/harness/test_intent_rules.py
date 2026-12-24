@@ -2,7 +2,7 @@
 
 import pytest
 
-from harness.intent import normalize as nz
+from harness.intent import normalize as nz, time_list
 from harness.intent import rules, task_spec
 
 
@@ -14,6 +14,7 @@ def test_normalize_units_numerals_and_english():
     assert nz.analyze("make clip 3 play at 1.5x")["speeds"][0][0] == 1.5
     assert [d for d, _ in nz.analyze("1分20秒、02:30")["durations"]] == [80, 150]
     assert "1点" not in nz.normalize("再短一点")
+    assert nz.normalize("强度百分之五十，百分之七点五，百分之80，百分之百") == "强度50%,7.5%,80%,100%"
 
 
 @pytest.mark.parametrize(
@@ -52,6 +53,13 @@ def test_normalize_units_numerals_and_english():
         ("裁成9:16，16:9的也要一版", []),
         ("竖版9:16，画面截到人物", []),
         ("要竖版，1:20截图", [80]),
+        ("在0:01.5000截图", [1.5]),  # a fraction is read whole, however long
+        ("在1:02:03.123456截图", [3723.123]),
+        ("从0:01.2500到0:03.7500提取音频", [1.25, 3.75]),
+        ("在00:00:01,500截图", [1.5]),  # as subtitle files write it
+        ("在0:00:01,0:00:05截图", [1, 5]),
+        ("截图：0:05、0:10", [5, 10]),  # the colon in front belongs to the words
+        ("截图：1分5秒、1:10", [65, 70]),
     ],
 )
 def test_a_time_is_read_whole(words, seconds):
@@ -72,10 +80,168 @@ def test_a_time_is_read_whole(words, seconds):
         "从-5秒到10秒提取音频",
         "抽一张9:16的截图",
         "9:16截图",
+        "在00:01:02:10截图",  # counts frames
+        "在0:05和00:01:02:10截图",
+        "在0:01.5:30截图",
+        "从120:30截图",
+        "在0:05和1:5截图",  # 1:05 or 1:50
+        "在0:05和0:60截图",
+        "在0:05和1:5.5截图",
+        "在0:05和1 :05截图",
     ],
 )
 def test_a_time_that_is_not_read_is_said_to_be_there(words):
     assert nz.analyze(words)["unread_times"]
+
+
+@pytest.mark.parametrize("words", ["裁成4:3", "画面2.39:1", "比例1:5", "要1:2的画幅", "导出16:9和1:1两版"])
+def test_a_shape_is_no_time_left_unread(words):
+    assert not nz.analyze(words)["unread_times"]
+
+
+def times_of(words, **kwargs):
+    """The parameters the words are carried out with at once, or ``None``: ask, or plan in words."""
+    found = rules.apply(words, materials=1, **kwargs)["fast_path"]
+    return found and [op["params"] for op in found]
+
+
+@pytest.mark.parametrize(
+    ("words", "seconds"),
+    [
+        ("在5秒、10秒和15秒截图", [5, 10, 15]),
+        ("在0:05还有0:10截图", [5, 10]),
+        ("抽30秒、3:15两帧出来", [30, 195]),
+        ("在5秒和10秒各截一张", [5, 10]),
+        ("在5秒和10秒这两处截图", [5, 10]),
+        ("截图：0:05、0:10", [5, 10]),
+        ("1、在0:05截图；2、在0:10截图", [5, 10]),
+        ("(1) 5秒截图 (2) 10秒截图", [5, 10]),
+        ("第一步在5秒截图", [5]),
+        ("把clip2.mp4的5秒截图", [5]),
+        ("把素材2的5秒截图", [5]),
+        ("在a.mp4和b.mp4的5秒各截一张", [5]),
+        ("最后在5秒截个图", [5]),
+        ("开头第5秒截图", [5]),
+        ("在0:05时刻和1:05时刻各截一张图", [5, 65]),
+        ("在0:05截一张图和在1:05截一张图", [5, 65]),
+        ("在0:05主角回头的瞬间截图", [5]),
+        ("5秒跟拍镜头的画面截图", [5]),
+        ("在5秒和10秒截图发给我", [5, 10]),
+    ],
+)
+def test_a_list_of_times_that_is_read_whole_is_carried_out(words, seconds):
+    ops = times_of(words)
+    assert ops and sorted({t for op in ops for t in op["times"]}) == seconds
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "在0:05和1:5截图",
+        "在0:05和0:60截图",
+        "在5、10、15秒截图",
+        "在5,10,15秒截图",
+        "在5秒，10秒，15秒截图",
+        "10、15秒截图",
+        "在5-10秒截图",
+        "在5秒和1'30\"截图",
+        "在5秒和1点30截图",
+        "在5秒和第90帧截图",
+        "在5秒和片尾截图",
+        "把片头和5秒的画面截图",
+        "在5秒和主角出场的时候截图",
+        "片尾5秒截图",
+        "在5秒截3帧",
+        "在5秒和10秒各截2张",
+        "在5秒、10秒、15秒截2张图",
+        "在第2段的5秒截图",
+        "把这张海报做成3秒的1080p静帧视频",
+        "在0:05截一张图和片尾截一张图",
+        "在0:05截图和片尾",
+        "在0:05 片尾各截一张",
+        "0:05高潮各截一张",
+        "结尾，0:05截图",
+        "0:05截图，还有结尾",
+        "片尾第5秒截图",
+        "从5秒到10秒和15到20提取音频，16k，单声道",
+        "从5秒到10秒和片尾提取音频，16k，单声道",
+        "从5秒到10秒提取第2条音轨的音频，16k，单声道",
+    ],
+)
+def test_part_of_a_list_of_times_is_never_carried_out(words):
+    assert times_of(words) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "rate", "channels"),
+    [
+        ("48k不要单声道要立体声", 48000, 2),
+        ("48k，不要单声道，要立体声", 48000, 2),
+        ("48k立体声不要单声道", 48000, 2),
+        ("48k不用单声道，用立体声", 48000, 2),
+        ("48k单声道不要，要立体声", 48000, 2),
+        ("48k单声道不要立体声", 48000, 1),
+        ("不要48k要16k，单声道", 16000, 1),
+        ("从48k改成16k，单声道", 16000, 1),
+        ("48k not mono but stereo", 48000, 2),
+        ("48k，单声道，mono", 48000, 1),
+        ("48k非单声道", 48000, None),
+        ("48k，别用单声道", 48000, None),
+        ("48k，单声道不行", 48000, None),
+        ("不要48k，单声道", None, 1),
+        ("16k或48k，单声道", None, 1),
+        ("48k，单声道和立体声各一份", 48000, None),
+        ("48k，单声道，不对，立体声", 48000, None),
+    ],
+)
+def test_sound_is_never_extracted_with_a_setting_the_words_turn_down(said, rate, channels):
+    op = next(
+        o
+        for o in rules.apply(f"提取0秒到1秒的音频，{said}", materials=1)["explicit_ops"]
+        if o["rule"] == "op.audio-extract"
+    )
+    assert (op["params"].get("sample_rate"), op["params"].get("channels")) == (rate, channels)
+    assert not op["complete"] or None not in (rate, channels)
+
+
+def test_no_number_in_the_name_of_a_file_is_a_value():
+    names = ["CLIP5S.mov", "7秒.mp4"]
+    for said, read in (
+        ("第一段降3dB，用bgm-6dB.wav", {"gains_db": [-3]}),
+        ("第二段换成片段2x.mp4，2倍速", {"speeds": [2]}),
+        ("clip5s.mov的1秒和7秒", {"durations": [1, 7]}),
+        ("“第3场 5秒.mp4”的2秒，videos/10s/a.mp4的3秒", {"durations": [2, 3]}),
+        ("“开场”在0:05处截a.mp4", {"durations": [5]}),
+        ("在0:05a.mp4截图", {"durations": [5]}),
+        ("前5s.And 10s", {"durations": [5, 10]}),
+    ):
+        found = nz.analyze(said, names)
+        assert {k: [row[0] for row in found[k]] for k in read} == read, said
+        assert len(found["text"]) == len(nz.normalize(said))
+
+
+MOMENT_WORDS = ("", "时刻", "的时刻", "那一刻", "附近", "左右", "那个点", "的瞬间", "整", "（开场）", "主角回头的地方")
+
+
+@pytest.mark.parametrize("said", MOMENT_WORDS)
+def test_words_after_a_time_never_hide_what_is_listed_beside_it(said):
+    for joined in ("和", "跟", "以及", "、", "还有", "和在"):
+        assert times_of(f"在0:05{said}{joined}1:05{said}各截一张图") == [{"times": [5, 65]}]
+        for other in ("片尾", "高潮部分", "主角出场时", "最后一帧", "封面", "1:5"):
+            assert times_of(f"在0:05{said}{joined}{other}各截一张图") is None, (joined, other)
+            assert times_of(f"在{other}{joined}0:05{said}各截一张图") is None, (joined, other)
+            assert times_of(f"提取0:05到0:10{said}{joined}{other}的音频，16k，单声道") is None, (joined, other)
+
+
+@pytest.mark.parametrize("words", ["第一段入点2秒出点1:5", "第一段入点改到2秒，第二段改到0:5", "第一段入点改到2秒5帧"])
+def test_half_a_trim_is_never_written(words):
+    assert times_of("第一段入点改到2秒", work_exists=True) and times_of(words, work_exists=True) is None
+
+
+def test_a_job_of_its_own_beside_a_time_is_no_item_of_the_list():
+    assert times_of("提取5秒到10秒的音频，16k，单声道，再在5秒截图")[-1]["times"] == [5]
+    assert time_list.wholly_read("5秒的画面和音频", other_job=lambda words: "音频" in words)
+    assert not time_list.wholly_read("5秒的画面和音频")
 
 
 def test_a_ratio_is_still_a_ratio():

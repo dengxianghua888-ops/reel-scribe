@@ -361,6 +361,23 @@ def test_the_majority_is_taken_over_the_meaning_of_the_numbers():
     assert "1. raven-local-revision" in user_text(sent[1])
 
 
+def test_votes_for_the_same_targets_agree_in_whatever_order_they_were_offered():
+    words, targets = "把那几个绿色的镜头换掉", ["a", "b", "c"]
+    offered = len(judge.candidates.offer(locate(words)))
+    turned = [[(n - shift) % offered + 1 for n in range(3)] for shift in range(3)]  # the same three clips each time
+    replies = [text(json.dumps({"pick": picks})) for picks in turned]
+    j, sent = make(replies, primary=WEAK, profiles={WEAK: profile(0.7)})
+    assert j.ask(locate(words), for_candidate=True) == {"clip_ids": targets}
+    assert len(sent) == 3 and j.summary()["steps"][0]["votes"] == 3
+    # two of three are a majority, and a vote for other clips is still another vote
+    replies = [text('{"pick": [1, 2]}'), text(json.dumps({"pick": [offered, 1]})), text('{"pick": [1]}')]
+    j, _ = make(replies, primary=WEAK, profiles={WEAK: profile(0.7)})
+    assert j.ask(locate(words), for_candidate=True) == {"clip_ids": ["a", "b"]}
+    j, _ = make([text(f'{{"pick": [{n}]}}') for n in (1, 1, 1)], primary=WEAK, profiles={WEAK: profile(0.7)})
+    with pytest.raises(judge.NoAnswer, match="JUDGMENT_NO_MAJORITY"):
+        j.ask(locate(words), for_candidate=True)
+
+
 def test_an_answer_the_words_confirm_needs_no_vote():
     j, _ = make([text('{"pick": [2]}')], primary=WEAK, profiles={WEAK: profile(0.7)})
     assert j(locate()) == B and j.calls == 1

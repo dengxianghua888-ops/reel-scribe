@@ -388,6 +388,43 @@ def test_sound_only_edits_need_the_sound_switch(tmp_path, media):
     assert segment['reasons'] == ['sound']
 
 
+def test_a_cut_moved_within_one_frame_changes_only_the_sound(tmp_path, media):
+    base = work(media, [clip('one', 'a', 0, 1), clip('two', 'a', 2.005, 3.005), clip('three', 'b', 2, 3)])
+    candidate = copy.deepcopy(base)
+    candidate['plan']['clips'][1].update(start=2.012, end=3.012)
+    case = Case(tmp_path, base, candidate)
+    refused = case.excerpt(margin=0, name='picture')
+    assert refused['status'] == 'FAILED' and refused['error'].startswith('PREVIEW_RANGE_EMPTY: only the sound')
+    receipts, report = case.compare(margin=0, sound=True)
+    (segment,) = report['segments']
+    assert (segment['candidate_start_frame'], segment['candidate_end_frame']) == (30, 60)
+    assert segment['reasons'] == ['sound'] and segment['clip_ids'] == ['two']
+    before, after, part = (samples(r['result']['video']['path']) for r in receipts)
+    window = slice(48000 + 4800, 48000 + 4800 + 9600)
+    assert before[window] != after[window]  # the renders do sound different there
+    inside = slice(4800, 4800 + 9600)
+    assert max(abs(x - y) for x, y in zip(part[inside], after[window], strict=True)) < 1200
+
+
+@pytest.mark.parametrize(
+    'change, reasons',
+    [
+        ({'end': 1.99}, ['sound']),  # the last frame stays, with silence at its end
+        ({'start': 0.5}, ['cut']),  # 15 whole frames later: the sound stays with its picture
+        ({'start': 0.51}, ['cut', 'sound']),
+        ({'mute': True}, ['sound']),
+    ],
+)
+def test_what_a_clip_sounds_like_is_compared_frame_by_frame(tmp_path, media, change, reasons):
+    base = work(media, [clip('one', 'a', 0, 2), clip('two', 'b', 0, 1)])
+    candidate = copy.deepcopy(base)
+    candidate['plan']['clips'][0].update(change)
+    receipt = Case(tmp_path, base, candidate).excerpt(margin=0, sound=True)
+    assert receipt['status'] == 'SUCCEEDED', receipt.get('error')
+    found = sorted(set().union(*(s['reasons'] for s in receipt['result']['changed_range']['segments'])))
+    assert found == reasons
+
+
 @pytest.mark.parametrize(
     'spec, code',
     [

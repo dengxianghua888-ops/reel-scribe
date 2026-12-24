@@ -165,10 +165,13 @@ def frozen_violations(writes, frozen):
 
 
 def _source_snapshot(node, inputs):
+    """The sources as the plan pinned them; bytes that differ by now stop the run instead of becoming the baseline.
+
+    So it does not matter when this node runs: steps that read a source need not wait for it.
+    """
     files = {}
     for ref in node['params']['sources']:
-        path = Path(ref['path'])
-        files[str(path)] = rt.sha256(path) if path.is_file() else None
+        files[str(Path(ref['path']))] = rt.source({'path': ref['path'], 'sha256': ref['sha256']})['sha256']
     return {'files': files}
 
 
