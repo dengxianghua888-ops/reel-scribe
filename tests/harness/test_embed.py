@@ -36,6 +36,11 @@ class Counting:
         return self.inner.embed(texts)
 
 
+def sized(numbers):
+    """One model name, whatever size its vectors have."""
+    return Counting(retrieve.HashingEmbedder(numbers), "m")
+
+
 # ---------------------------------------------------------------- recorded vectors
 
 
@@ -96,9 +101,37 @@ def test_a_broken_cache_file_is_rebuilt(tmp_path, content):
 
 
 def test_a_model_that_changed_its_size_under_the_same_name_is_embedded_afresh(tmp_path):
-    embed.VectorCache(Counting(retrieve.HashingEmbedder(32), "m"), tmp_path).embed(TEXTS[:3])
-    rows = embed.VectorCache(Counting(retrieve.HashingEmbedder(64), "m"), tmp_path).embed(TEXTS[:4])
+    embed.VectorCache(sized(32), tmp_path).embed(TEXTS[:3])
+    rows = embed.VectorCache(sized(64), tmp_path).embed(TEXTS[:4])
     assert {len(r) for r in rows} == {64}
+
+
+def test_a_changed_size_is_noticed_even_when_every_card_is_kept(tmp_path):
+    embed.VectorCache(sized(32), tmp_path).embed(TEXTS)
+    model = sized(64)
+    found = retrieve.Retriever(INDEX, model, embed.VectorCache(model, tmp_path))
+    assert model.asked == []
+    fresh = retrieve.Retriever(INDEX, sized(64)).search(QUERIES[0])
+    assert found.search(QUERIES[0]) == fresh and "vector_error" not in fresh
+    assert found.search(QUERIES[1])["backend"] == "bm25+m"
+    assert model.asked == [[QUERIES[0]], TEXTS, [QUERIES[1]]]
+    again = sized(64)  # and the file is good again
+    assert "vector_error" not in retrieve.Retriever(INDEX, again, embed.VectorCache(again, tmp_path)).search(QUERIES[0])
+    assert again.asked == [[QUERIES[0]]]
+
+
+def test_a_model_that_never_agrees_with_itself_is_left_out_after_one_try():
+    class Unsteady(Counting):
+        def embed(self, texts):
+            self.asked.append(list(texts))
+            return retrieve.HashingEmbedder(32 if len(texts) == 1 else 64).embed(texts)
+
+    model = Unsteady()
+    found = retrieve.Retriever(INDEX, model)
+    for _ in range(3):
+        answer = found.search(QUERIES[0])
+        assert (answer["backend"], answer["vector_error"]) == ("bm25", "EMBEDDING_SIZE_UNSTABLE")
+    assert model.asked == [TEXTS, [QUERIES[0]], TEXTS]
 
 
 def test_a_folder_that_cannot_be_written_costs_only_the_reuse(tmp_path):

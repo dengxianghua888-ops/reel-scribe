@@ -83,6 +83,9 @@ def material(name, kind="video"):
                 "color_transfer": "bt709",
                 "color_space": "bt709",
                 "color_range": "tv",
+                "pix_fmt": "yuv420p",
+                "avg_frame_rate": "25/1",
+                "r_frame_rate": "25/1",
             },
             {"codec_type": "audio"},
         ]
@@ -205,6 +208,18 @@ def test_music_named_in_a_segment_is_changed_on_its_own_track():
         ("第二条音乐降低3dB", {"music_a": ("b", 0, 1), "music_b": ("c", 0, 1)}, "PLAN_MUSIC_AMBIGUOUS"),
         ("第二段音乐加速到1.5倍", {"music": ("b", 0, 2)}, "PLAN_TARGET_NOT_A_CLIP"),
         ("第二段字幕加速到1.5倍", {}, "PLAN_TARGET_NOT_A_CLIP"),
+        ("只把第一段人声改成1.5倍速", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("第一段声音的速度调到1.5倍速", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("第二段人声加速到1.5倍", {"narration": ("b", 0, 2)}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("第一段人声加快一点", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("speed up the voice of clip 1 to 1.5x", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("只把第一段画面改成1.5倍速", {}, "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("第一段画面单独1.5倍速", {}, "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("只加速第一段的画面到1.5倍", {}, "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("speed up only the picture of clip 1 to 1.5x", {}, "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("第一段画面改成1.5倍速，声音不变", {}, "PLAN_CONTRADICTS_FREEZE"),
+        ("第一段降低3dB并淡入淡出", {}, "PLAN_EFFECT_UNSUPPORTED"),
+        ("第一段降低3dB，淡入淡出", {}, "PLAN_EFFECT_UNSUPPORTED"),
         ("第二段人声降低3dB", {"narration": ("b", 0, 2)}, "PLAN_VOICE_AMBIGUOUS"),
         ("第二段降低3dB，原声别动", {}, "PLAN_CONTRADICTS_FREEZE"),
         ("第二段改成1.5倍速，画面别动", {}, "PLAN_CONTRADICTS_FREEZE"),
@@ -225,6 +240,159 @@ def test_a_sound_that_cannot_be_changed_alone_is_asked_about(said, tracks, code)
     with pytest.raises(plan_compile.CompileError) as info:
         plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding(**tracks))
     assert info.value.code == code and info.value.question
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "第一段画面和声音都改成1.5倍速",
+        "第一段整段改成1.5倍速",
+        "第一段人声太慢了改成1.5倍速",
+        "第一段改成1.5倍速",
+        "只把第一段改成1.5倍速",
+        "只把第一段声音和画面改成1.5倍速",
+        "第一段那只猫的画面改成1.5倍速",
+        "第一段灯光画面改成1.5倍速",
+        "只把画面太慢的第一段改成1.5倍速",
+    ],
+)
+def test_a_segment_may_get_another_speed_as_a_whole(said):
+    plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding())
+    patch = next(n for n in plan["nodes"] if n["id"] == "patch")
+    assert patch["params"]["changes"] == [{"clip_id": "a", "set": {"speed": "3/2"}}]
+
+
+def test_the_plan_says_that_the_sound_gets_the_speed_of_the_picture():
+    def notes(said, **clip):
+        held = sounding()
+        held["state"]["document"]["plan"]["clips"][0].update(clip)
+        plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=held)
+        return [a["field"] for a in plan["assumptions"]]
+
+    assert "sound_speed" in notes("第一段画面改成1.5倍速")
+    assert "sound_speed" not in notes("第一段画面和声音都改成1.5倍速")
+    for silent in ({"mute": True}, {"gain_db": -120}):  # nothing to hear: the picture alone is what changes
+        assert "sound_speed" not in notes("只把第一段画面改成1.5倍速", **silent)
+
+
+@pytest.mark.parametrize(
+    ("said", "asked"),
+    [
+        ("只把说价格那句的画面加快一点", "SPEED"),
+        ("说价格那句改成1.5倍速，只变画面", "SPEED"),
+        ("说价格那句的画面改成1.5倍速，声音保持原速", "SPEED"),
+        ("说价格那句的画面改成1.5倍速，别影响声音", "SPEED"),
+        ("只把说价格那句的画面改成1.5倍速，声音跟着变", False),
+        ("说价格那句加速到1.5倍，把灯光画面放在开头", False),
+        ("只把说价格那句的画面换成b.mp4", "SOURCE"),
+        ("只换快进那段的画面", "SOURCE"),
+        ("说价格那句换成b.mp4，只换画面", "SOURCE"),
+        ("说价格那句换成b.mp4，声音还用原来的", "SOURCE"),
+        ("只把说价格那句的画面往后挪1秒", "SOURCE"),
+        ("replace only the picture of the price line with b.mp4", "SOURCE"),
+        ("只把说价格那句换成画面.mp4", False),
+        ("说价格那句的画面换成b.mp4，声音也一起换", False),
+        ("只把说价格那句的字幕改成“只换画面”", False),
+        ("只把说价格那句的画面换成b.mp4，声音不变", False),  # what the words hold is asked about as a contradiction
+    ],
+)
+def test_a_place_found_by_its_words_keeps_picture_and_sound_together_too(said, asked):
+    files = [material(name) for name in ("b.mp4", "画面.mp4") if name in said]
+    asks = plan_compile._within_a_revision
+    asks(spec_for(said), files, heard=False)
+    if not asked:
+        return asks(spec_for(said), files)
+    with pytest.raises(plan_compile.CompileError) as info:
+        asks(spec_for(said), files)
+    assert info.value.code == f"PLAN_PICTURE_{asked}_NOT_SEPARATE" and info.value.question
+
+
+def test_new_footage_brings_its_own_sound_and_the_plan_says_so():
+    def compiled(said):
+        spec = {**spec_for(said), "scenario": "raven-local-revision"}
+        spec["intents"] = [{**spec["intents"][0], "target": "raven-local-revision", "candidates": []}]
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding(), materials=[material("b.mp4")])
+        return [a["field"] for a in plan["assumptions"]]
+
+    assert "sound_source" in compiled("第一段画面换成b.mp4")
+    assert "sound_source" not in compiled("第一段画面换成b.mp4，声音也换")
+    with pytest.raises(plan_compile.CompileError) as info:
+        compiled("只把第一段画面换成b.mp4，声音不变")
+    assert info.value.code == "PLAN_CONTRADICTS_FREEZE" and "声音可以动了" in info.value.question
+
+
+@pytest.mark.parametrize(
+    ("said", "answer"),
+    [
+        ("只把第一段画面改成1.5倍速，声音不变", "声音可以动了"),
+        ("第一段改成1.5倍速，原声不变", "人声可以动了"),
+        ("第一段改成1.5倍速，画面别动", "画面可以动了"),
+        ("第一段改成1.5倍速，除了画面以外都别动", "声音可以动了"),
+        ("第一段换成b.mp4，声音不变", "声音可以动了"),
+        ("第一段换成b.mp4，保留原声", "人声可以动了"),
+    ],
+)
+def test_the_answer_a_question_suggests_settles_it(said, answer):
+    def compiled(spec):
+        if "换成" in said:
+            spec = {**spec, "scenario": "raven-local-revision"}
+            spec["intents"] = [{**spec["intents"][0], "target": "raven-local-revision", "candidates": []}]
+        return plan_compile.compile_plan(spec, trace_id="t", work=sounding(), materials=[material("b.mp4")])
+
+    talk = session.Session(work_exists=True)
+    with pytest.raises(plan_compile.CompileError) as info:
+        compiled(talk.compile(said))
+    assert info.value.code == "PLAN_CONTRADICTS_FREEZE" and f"回我“{answer}”" in info.value.question
+    assert compiled(talk.compile(answer))["template"].split("/")[0] in ("fast-path", "local-revision")
+
+
+def test_a_caption_may_say_what_would_otherwise_be_a_limit():
+    for said in ("把第一句字幕改成“字幕别动”", "把第一句字幕改成“音乐别动，画面别动”"):
+        spec = {**spec_for(said), "scenario": "raven-local-revision"}
+        spec["intents"] = [{**spec["intents"][0], "target": "raven-local-revision", "candidates": []}]
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding())
+        assert plan["frozen_targets"] == {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
+        assert next(n for n in plan["nodes"] if n["id"] == "choose")["params"]["request"] == said
+
+
+def test_an_effect_that_is_only_mentioned_is_not_asked_for():
+    asks = plan_compile._within_a_revision
+    asks(spec_for("第二段换成淡入淡出.mp4"), [material("淡入淡出.mp4")])
+    for said in (
+        "第二段的字幕改成“转场教程”",
+        "第二段降低3dB，不要转场",
+        "转场后面那段小声一点",
+        "加了水印的那段小声一点",
+    ):
+        asks(spec_for(said), [])
+    for said in (
+        "第二段换个镜头并加转场",
+        "第二段小声一点，再加个字幕",
+        "第二段倒放",
+        "第二段的字幕改成“你好”并淡入淡出",
+    ):
+        with pytest.raises(plan_compile.CompileError, match="PLAN_EFFECT_UNSUPPORTED"):
+            asks(spec_for(said), [])
+
+
+def test_a_voice_over_in_a_music_folder_is_not_lowered_as_the_music():
+    w = sounding(track1=("b", 0, 2))
+    w["state"]["document"]["audio_tracks"]["track1"]["source"]["path"] = "/projects/music-video/voice.wav"
+    with pytest.raises(plan_compile.CompileError) as asked:
+        plan_compile.compile_plan(spec_for("第二段音乐降低3dB"), trace_id="t", work=w)
+    assert asked.value.code == "PLAN_MUSIC_NOT_SEPARATE"
+    kept, _ = plan_compile.frozen_targets(spec_for("第二段降低3dB，人声别动"), w["state"]["document"])
+    assert kept["audio_ids"] == ["track1"]
+
+
+def test_a_protected_segment_covers_the_captions_seen_during_it():
+    document = work()["state"]["document"]
+    document["captions"]["cap-a"] |= {"start": 2.5, "end": 3.0}  # anchored to the first clip, seen over the second
+    document["captions"]["cap-b"] |= {"start": 1.2, "end": 2.04}  # one frame into the third
+    kept, _ = plan_compile.frozen_targets(spec_for("第一段降低3dB，第二段别动"), document)
+    assert kept["clip_ids"] == ["b"] and kept["caption_ids"] == ["cap-a", "cap-b"]
+    kept, _ = plan_compile.frozen_targets(spec_for("第一段降低3dB，第三段别动"), document)
+    assert kept["caption_ids"] == ["cap-c"]
 
 
 @pytest.mark.parametrize(
@@ -274,10 +442,11 @@ def test_a_place_the_words_leave_alone_is_out_of_reach_with_all_that_lies_over_i
         assert not any(n["resolved"] for n in places)
 
 
-def conversation(turns, gains=None, *, versions=0, same_as_now=()):
+def conversation(turns, gains=None, *, seconds=(), versions=0, same_as_now=()):
     """The plan (or the question) for the last of ``(words, delivered)`` turns on the Work as it is by then.
 
-    ``versions`` gives the Work a history of that many; those in ``same_as_now`` hold what the last one holds.
+    ``seconds`` are the lengths of its clips, two each when not given. ``versions`` gives the Work a history of
+    that many; those in ``same_as_now`` hold what the last one holds.
     """
     stack = session.Session(work_exists=True)
     for said, delivered in turns:
@@ -287,6 +456,8 @@ def conversation(turns, gains=None, *, versions=0, same_as_now=()):
     w = work()
     for clip in w["state"]["document"]["plan"]["clips"]:
         clip["gain_db"] = (gains or {}).get(clip["id"], 0)
+    for clip, length in zip(w["state"]["document"]["plan"]["clips"], seconds, strict=False):
+        clip["end"] = clip["start"] + length
     now = w["state"]["document_sha256"] = bridge.rt.fingerprint(w["state"]["document"])
     if versions:
         past = [(n, now if n == versions or n in same_as_now else f"{n:064d}") for n in range(1, versions + 1)]
@@ -421,6 +592,41 @@ def test_what_an_earlier_turn_fixed_is_asked_about_with_the_words_that_free_it(t
 )
 def test_a_place_can_change_once_the_words_free_it(turns, clip):
     assert conversation(turns) == [{"clip_id": clip, "set": {"gain_db": -3.0}}]
+
+
+ONLY_THE_FRONT = ("第二段降3dB，除了前半段以外都别动", True)
+
+
+@pytest.mark.parametrize(
+    "turns, seconds, says",
+    [
+        ([("第一段降3dB，除了前半段以外都别动", False)], (8, 1, 1), "第1段跨着前后两半"),
+        ([("第二段降3dB，除了前半段以外都别动", False)], (8, 1, 1), "也在原话说不动的范围里"),
+        ([("第三段降3dB，前半段别动", False)], (1, 1, 8), "第3段跨着前后两半"),
+        ([("第一段降3dB，除了第九段以外都别动", False)], (), "也在原话说不动的范围里"),
+        ([ONLY_THE_FRONT, ("第三段降3dB", False)], (1, 1, 8), "“第3段可以动了”"),
+        ([ONLY_THE_FRONT, ("前半段可以动了，第三段降3dB", False)], (1, 1, 8), "“第3段可以动了”"),
+    ],
+)
+def test_a_clip_that_reaches_into_what_the_words_protect_is_asked_about(turns, seconds, says):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        conversation(turns, seconds=seconds)
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and says in asked.value.question
+
+
+@pytest.mark.parametrize(
+    "turns, seconds, clip",
+    [
+        ([("第二段降3dB，除了前半段以外都别动", False)], (2, 2, 8), "b"),
+        ([("第一段降3dB，除了开头以外都别动", False)], (8, 1, 1), "a"),  # "开头" is the first clip, however long
+        ([("第一段降3dB，除了第一段和第九段以外都别动", False)], (), "a"),
+        ([("第三段降3dB，前半段别动", True), ("前半段可以动了，第二段降3dB", False)], (), "b"),
+        ([("第三段降3dB，前面别动", True), ("前面可以动了，第二段降3dB", False)], (), "b"),
+        ([ONLY_THE_FRONT, ("第三段可以动了，降3dB", False)], (1, 1, 8), "c"),
+    ],
+)
+def test_a_clip_wholly_inside_what_may_change_is_changed(turns, seconds, clip):
+    assert conversation(turns, seconds=seconds) == [{"clip_id": clip, "set": {"gain_db": -3.0}}]
 
 
 def test_places_named_before_the_piece_was_made_anew_are_asked_about_again():
@@ -725,6 +931,125 @@ def test_media_fast_paths_compile_with_their_gates():
         materials=[material("clip.mkv")],
     )
     assert [n["gate"] for n in frames["nodes"] if n["kind"] == "gate"] == ["A2", "A3", "A4"]
+
+
+BT709 = {"color_primaries": "bt709", "color_transfer": "bt709", "color_space": "bt709", "color_range": "tv"}
+
+
+def lut_plan(tags):
+    clip = material("clip.mkv")
+    video = clip["probe"]["streams"][0]
+    clip["probe"]["streams"][0] = {k: v for k, v in video.items() if not k.startswith("color_")} | tags
+    spec = spec_for("给视频加上look.cube这个LUT", with_work=False, brief=VIDEO_BRIEF)
+    return plan_compile.compile_plan(spec, trace_id="t", materials=[clip, material("look.cube", "lut")])
+
+
+@pytest.mark.parametrize(
+    "tags, color, missing",
+    [
+        (BT709, ("bt709-sdr", "limited", "verified-metadata"), None),
+        (BT709 | {"color_range": "pc"}, ("bt709-sdr", "full", "verified-metadata"), None),
+        (
+            BT709 | {"color_transfer": "iec61966-2-1", "color_range": "pc"},
+            ("srgb-sdr", "full", "verified-metadata"),
+            None,
+        ),
+        ({}, ("bt709-sdr", "limited", "caller-declared"), "传递特性、亮度范围、色域、色彩矩阵"),
+        ({"color_range": "pc"}, ("bt709-sdr", "full", "caller-declared"), "传递特性、色域、色彩矩阵"),
+        ({"color_transfer": "iec61966-2-1"}, ("srgb-sdr", "limited", "caller-declared"), "亮度范围、色域、色彩矩阵"),
+        (BT709 | {"color_primaries": "unknown"}, ("bt709-sdr", "limited", "caller-declared"), "色域"),
+        ({"pix_fmt": "yuvj420p"}, ("bt709-sdr", "full", "caller-declared"), "传递特性、色域、色彩矩阵"),
+    ],
+)
+def test_a_lut_is_told_what_the_source_says_of_its_colors(tags, color, missing):
+    plan = lut_plan(tags)
+    told = next(n for n in plan["nodes"] if n["id"] == "grade")["params"]["input_color"]
+    assert (told["space"], told["range"], told["basis"]) == color
+    said = [a["why"] for a in plan["assumptions"] if a["field"] == "input_color"]
+    assert [why.split("，")[0] for why in said] == ([f"素材没有标明{missing}"] if missing else [])
+
+
+@pytest.mark.parametrize(
+    "tags, said",
+    [
+        ({"color_transfer": "smpte2084", "color_primaries": "bt2020", "color_space": "bt2020nc"}, "smpte2084"),
+        ({"color_space": "smpte170m"}, "smpte170m"),
+        (BT709 | {"pix_fmt": "yuvj420p"}, "亮度范围 tv"),
+    ],
+)
+def test_colors_that_no_lut_step_takes_are_asked_about(tags, said):
+    with pytest.raises(plan_compile.CompileError) as info:
+        lut_plan(tags)
+    assert info.value.code == "PLAN_COLOR_UNSUPPORTED" and said in info.value.question
+
+
+@pytest.mark.parametrize(
+    "turns, code",
+    [
+        (["第二段降3dB，先不要渲染"], "PLAN_NOTHING_TO_RENDER"),
+        (["第二段降3dB，只给方案"], "PLAN_NOTHING_TO_RENDER"),
+        (["第二段降3dB", "先不要渲染"], "PLAN_NOTHING_TO_RENDER"),
+        (["把第一句字幕改成“你好”", "只改某一处，只给方案，不要渲染"], "PLAN_NOTHING_TO_RENDER"),
+        (["第二段降3dB，给我剪映草稿"], "PLAN_TEMPLATE_UNAVAILABLE"),
+        (["第二段降3dB", "先不要渲染", "可以，出片吧"], None),
+    ],
+)
+def test_a_request_not_to_be_rendered_gets_no_plan_that_does(turns, code):
+    talk = session.Session(work_exists=True)
+    for words in turns:
+        spec = talk.compile(words)
+    if code is None:
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=work())
+        assert plan["delivery_mode"] == "REVISION" and bridge.plan_check.check(plan) == []
+        return
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(spec, trace_id="t", work=work())
+    assert (info.value.code, info.value.question) == (code, None)
+
+
+def test_looking_at_a_video_is_no_change_and_still_has_a_plan():
+    spec = spec_for("看一下这个视频的时长和分辨率", with_work=False, brief=VIDEO_BRIEF)
+    assert plan_compile.compile_plan(spec, trace_id="t", materials=[material("clip.mkv")])["nodes"]
+
+
+@pytest.mark.parametrize(
+    "stream, said",
+    [
+        ({"side_data_list": [{"rotation": -90}]}, "旋转标记"),
+        ({"tags": {"rotate": "90"}}, "旋转标记"),
+        ({"avg_frame_rate": "2997/100", "r_frame_rate": "30/1"}, "帧率不固定"),
+        ({"avg_frame_rate": "240/1", "r_frame_rate": "240/1"}, "120"),
+        ({"avg_frame_rate": "0/0"}, "120"),
+        ({"pix_fmt": "yuv422p12le"}, "yuv422p12le"),
+        ({"pix_fmt": None}, "像素格式是 未知"),
+        ({"width": 161}, "161×90"),
+    ],
+)
+def test_a_picture_the_lut_step_would_refuse_is_asked_about_before_it_runs(stream, said):
+    with pytest.raises(plan_compile.CompileError) as info:
+        lut_plan(BT709 | stream)
+    assert info.value.code == "PLAN_LUT_SOURCE_UNSUPPORTED" and said in info.value.question
+
+
+@pytest.mark.parametrize(
+    "utterance, said",
+    [
+        ("在1秒处截一帧", None),
+        ("在2秒处截一帧", "第 2 秒"),  # the last frame of a two-second clip begins before its end
+        ("截取0.5秒和3.5秒的画面", "第 3.5 秒"),
+        ("提取0秒到2秒的音频，16k单声道", None),
+        ("提取1秒到3秒的音频，16k单声道", "第 3 秒"),
+    ],
+)
+def test_a_time_past_the_end_of_the_material_is_asked_about(utterance, said):
+    spec = spec_for(utterance, with_work=False, brief=VIDEO_BRIEF)
+    if said is None:
+        assert plan_compile.compile_plan(spec, trace_id="t", materials=[material("clip.mkv")])
+        return
+    with pytest.raises(plan_compile.CompileError) as info:
+        plan_compile.compile_plan(spec, trace_id="t", materials=[material("clip.mkv")])
+    assert info.value.code == "PLAN_TIME_OUT_OF_RANGE"
+    assert said in info.value.question and "clip.mkv 只有 2 秒" in info.value.question
 
 
 @pytest.mark.parametrize(

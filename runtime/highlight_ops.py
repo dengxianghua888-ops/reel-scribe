@@ -6,25 +6,37 @@ from pathlib import Path
 from contract_core import exact_keys, fingerprint, number, require, source, span, write_json
 
 
-def metadata_rows(path, max_rows):
+LUMA_KEYS = ('lavfi.signalstats.YAVG', 'lavfi.signalstats.YDIF')
+LEVEL_KEYS = (
+    'lavfi.astats.Overall.RMS_level',
+    'lavfi.astats.Overall.Peak_level',
+    'lavfi.astats.Overall.Number_of_samples',
+)
+
+
+def metadata_rows(path, max_rows, keys):
+    """The ``keys`` of every measured frame. FFmpeg writes about 800 bytes a frame, so read line by line."""
     rows = []
     current = None
-    for line in Path(path).read_text(encoding='utf-8').splitlines():
-        if line.startswith('frame:'):
-            match = re.search(r'pts_time:([^\s]+)', line)
-            require(match is not None, 'MEASUREMENT_TIMESTAMP_MISSING')
-            t = float(match.group(1))
-            require(math.isfinite(t), 'MEASUREMENT_TIMESTAMP_NONFINITE')
-            current = {'time': t}
-            rows.append(current)
-            require(len(rows) <= max_rows, 'MEASUREMENT_ROW_LIMIT: split the requested interval')
-        elif current is not None and '=' in line:
-            key, value = line.split('=', 1)
-            try:
-                value = float(value)
-            except ValueError:
-                continue
-            current[key] = value if math.isfinite(value) else None
+    with Path(path).open(encoding='utf-8') as lines:
+        for line in lines:
+            if line.startswith('frame:'):
+                match = re.search(r'pts_time:([^\s]+)', line)
+                require(match is not None, 'MEASUREMENT_TIMESTAMP_MISSING')
+                t = float(match.group(1))
+                require(math.isfinite(t), 'MEASUREMENT_TIMESTAMP_NONFINITE')
+                current = {'time': t}
+                rows.append(current)
+                require(len(rows) <= max_rows, 'MEASUREMENT_ROW_LIMIT: split the requested interval')
+            elif current is not None:
+                key, found, value = line.partition('=')
+                if not found or key not in keys:
+                    continue
+                try:
+                    value = float(value)
+                except ValueError:
+                    continue
+                current[key] = value if math.isfinite(value) else None
     require(all(a['time'] < b['time'] for a, b in zip(rows, rows[1:], strict=False)), 'MEASUREMENT_TIME_NOT_INCREASING')
     return rows
 
@@ -37,6 +49,7 @@ def signal_scan(request, directory, tools):
     a, b = span(request['start'], request['end'], media['duration'])
     limit = request['max_rows']
     require(type(limit) is int and limit > 0, 'POSITIVE_ROW_LIMIT_REQUIRED')
+    patience = max(300, math.ceil(2 * (b - a)))  # every frame is decoded, so a long recording takes its time
     require(request['video'] is not None or request['audio'] is not None, 'MEASUREMENT_REQUIRED')
     result = {
         'schema': 'media-signals/1',
@@ -62,12 +75,13 @@ def signal_scan(request, directory, tools):
         tools.ff(
             ['-i', asset['path'], '-map', '0:v:0', '-vf', vf, '-an', '-fps_mode', 'passthrough', '-f', 'null', '-'],
             cwd=directory,
+            timeout=patience,
         )
-        raw = metadata_rows(directory / 'video-metadata.txt', limit)
+        raw = metadata_rows(directory / 'video-metadata.txt', limit, LUMA_KEYS)
         require(raw, 'NO_VIDEO_MEASUREMENTS')
         rows = []
         for i, row in enumerate(raw):
-            require('lavfi.signalstats.YAVG' in row and 'lavfi.signalstats.YDIF' in row, 'VIDEO_MEASUREMENT_MISSING')
+            require(all(k in row for k in LUMA_KEYS), 'VIDEO_MEASUREMENT_MISSING')
             rows.append(
                 {
                     'time': row['time'],
@@ -105,26 +119,25 @@ def signal_scan(request, directory, tools):
             result['audio'] = {'status': 'NO_AUDIO', 'windows': [], 'threshold_crossings': []}
         else:
             af = f"atrim=start={a}:end={b},aresample={cfg['sample_rate']},aformat=channel_layouts=mono,asetnsamples=n={cfg['window_samples']}:p=0,astats=metadata=1:reset=1,ametadata=mode=print:file=audio-metadata.txt"
-            tools.ff(['-i', asset['path'], '-map', '0:a:0', '-af', af, '-vn', '-f', 'null', '-'], cwd=directory)
-            raw = metadata_rows(directory / 'audio-metadata.txt', limit)
+            tools.ff(
+                ['-i', asset['path'], '-map', '0:a:0', '-af', af, '-vn', '-f', 'null', '-'],
+                cwd=directory,
+                timeout=patience,
+            )
+            raw = metadata_rows(directory / 'audio-metadata.txt', limit, LEVEL_KEYS)
             require(raw, 'NO_AUDIO_MEASUREMENTS')
             rows = []
             for row in raw:
-                keys = [
-                    'lavfi.astats.Overall.RMS_level',
-                    'lavfi.astats.Overall.Peak_level',
-                    'lavfi.astats.Overall.Number_of_samples',
-                ]
-                require(all(k in row for k in keys), 'AUDIO_MEASUREMENT_MISSING')
-                count = row[keys[2]]
+                require(all(k in row for k in LEVEL_KEYS), 'AUDIO_MEASUREMENT_MISSING')
+                rms, peak, count = (row[k] for k in LEVEL_KEYS)
                 require(count is not None and count > 0, 'AUDIO_SAMPLE_COUNT_INVALID')
                 rows.append(
                     {
                         'start': row['time'],
                         'end': row['time'] + count / cfg['sample_rate'],
                         'samples': int(count),
-                        'rms_dbfs': row[keys[0]],
-                        'peak_dbfs': row[keys[1]],
+                        'rms_dbfs': rms,
+                        'peak_dbfs': peak,
                     }
                 )
             result['audio'] = {

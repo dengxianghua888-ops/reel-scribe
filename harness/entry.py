@@ -71,7 +71,7 @@ def route_request(utterance, *, work_exists=False, materials=(), material_text="
 
 def _single_operations(utterance, retriever=None):
     """The closest atomic operations by wording: a request may want one plain step and no workflow."""
-    text = normalize.normalize(utterance)
+    text = normalize.spoken(utterance)
     found = (retriever or route.default_retriever()).search(text, k=3, layers=("atomic",))
     return [c["id"] for c in found["candidates"] if c["source"] == "retrieval"][:3]
 

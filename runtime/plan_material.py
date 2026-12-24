@@ -100,15 +100,16 @@ def speech_options(node, inputs):
     }
 
 
-def _speech_span(words, first, last, duration, fps, pad, margin):
+def _speech_span(words, first, last, duration, fps, pad, margin, taken=0.0):
     """``(start, end)`` around ``words[first..last]``: whole frames, no neighbouring word, every chosen word whole.
 
     Padding keeps clear of a neighbouring word; the ends of the source are no neighbours, so padding may reach them.
+    ``taken`` is where the segment before this one ends: two phrases a short pause apart share that pause.
     """
     head, tail = words[first]['start'], words[last]['end']
-    floor = words[first - 1]['end'] if first else 0.0
+    floor = max(words[first - 1]['end'], taken) if first else 0.0
     ceiling = words[last + 1]['start'] if last + 1 < len(words) else duration
-    a = max(head - pad, floor + 0.03 if first else 0.0)
+    a = max(head - pad, words[first - 1]['end'] + 0.03, taken) if first else max(head - pad, 0.0)
     a = min(max(round(a, 3), floor), head)
     b = max(min(tail + pad, ceiling - margin if last + 1 < len(words) else duration), tail)
     frames = math.ceil((b - a) * fps - 1e-6)
@@ -116,8 +117,14 @@ def _speech_span(words, first, last, duration, fps, pad, margin):
         # The last frame does not fit: use one fewer, or start up to a frame earlier when that would cut the word.
         frames = math.ceil((tail - a) * fps - 1e-6)
         if a + frames / fps > ceiling:
-            a = max(floor, ceiling - frames / fps)
+            frames = min(frames, math.floor((ceiling - floor) * fps + 1e-6))
+            a = ceiling - frames / fps
+            a = floor if a > head else max(floor, a)  # no whole number of frames fits: the word goes first
     return a, min(max(round(a + frames / fps, 4), tail), ceiling)
+
+
+def _off_frame(length, fps):
+    return abs(length * fps - round(length * fps)) > 0.02
 
 
 def speech_cut(node, inputs):
@@ -128,7 +135,12 @@ def speech_cut(node, inputs):
     segments = []
     for n, option in enumerate(inputs['chosen']):
         first, last = index[option['word_ids'][0]], index[option['word_ids'][-1]]
-        start, end = _speech_span(words, first, last, duration, fps, pad, margin)
+        taken = segments[-1]['end'] if segments else 0.0
+        start, end = _speech_span(words, first, last, duration, fps, pad, margin, taken)
+        less = round(taken - 1 / fps, 4)
+        if segments and start == taken and _off_frame(end - start, fps) and less >= words[first - 1]['end']:
+            segments[-1]['end'] = less  # the pause before has a frame to spare, the end of the source has none
+            start, end = _speech_span(words, first, last, duration, fps, pad, margin, less)
         segments.append(
             {
                 'id': f'k{n + 1}',
@@ -151,7 +163,9 @@ def highlight_options(node, inputs):
     """Candidate moments from a ``media-signal-scan``: white frames and loud windows, merged by time.
 
     ``peaks`` are the times that count as a highlight: all of them, or only the kinds in ``wanted``
-    (``loud``, ``flash``) when the request names what does. ``highlight-cut`` settles which the cut has to hold.
+    (``loud``, ``flash``) when the request names what does. ``required`` are those the cut may not miss whatever
+    is chosen: the kinds in ``every``. A moment of nothing but the kinds in ``unwanted`` is not offered.
+    ``highlight-cut`` settles which times the cut has to hold.
     """
     params, scan = node['params'], inputs['scan']
     flashes = [r['time'] for r in scan['video']['frames'] if r['mean_luma'] >= params['flash_luma']]
@@ -182,8 +196,20 @@ def highlight_options(node, inputs):
         for n, c in enumerate(clusters)
     ]
     kinds = {'flash': flash_set, 'loud': loud_set}
-    needed = set().union(*(kinds[k] for k in params.get('wanted') or kinds))
-    return {'options': options, 'peaks': [t for o in options for t in o['candidates'] if t in needed]}
+    unwanted, found = params.get('unwanted', ()), len(options)
+    options = [o for o in options if any(o[k] for k in kinds if k not in unwanted)]
+    if found and not options:
+        raise MaterialError('HIGHLIGHT_ONLY_UNWANTED_MOMENTS')
+
+    def times(names):
+        chosen = set().union(*(kinds[k] for k in names))
+        return [t for o in options for t in o['candidates'] if t in chosen]
+
+    return {
+        'options': options,
+        'peaks': times(params.get('wanted') or kinds),
+        'required': times(params.get('every', ())),
+    }
 
 
 def _whole_frames(duration, fps):
@@ -216,8 +242,8 @@ def highlight_cut(node, inputs):
     A window shorter than twice the lead holds its moment in the middle instead of ending before it.
 
     ``peaks`` in the result are the times the finished cut has to hold: those of the chosen moments, as far as
-    a window reaches when a moment goes on for longer than that, and with ``every`` (the request wants all of
-    them) also those of the moments that were not chosen.
+    a window reaches when a moment goes on for longer than that, and the ``required`` ones (the request wants all
+    of a kind) of the moments that were not chosen.
     """
     params, chosen = node['params'], inputs['chosen']
     if not chosen:
@@ -232,7 +258,7 @@ def highlight_cut(node, inputs):
         raise MaterialError('HIGHLIGHT_WINDOWS_TOO_SHORT')
     offsets = [total * n // count for n in range(count + 1)]  # where each window starts within the finished cut
     peaks, wanted = set(inputs['peaks']), []
-    needed = peaks - {t for option in chosen for t in option['candidates']} if params.get('every') else set()
+    needed = set(inputs.get('required', ())) - {t for option in chosen for t in option['candidates']}
     for n, option in enumerate(chosen):
         lead = min(params['lead_seconds'] * fps, (offsets[n + 1] - offsets[n]) / 2)
         # what makes it a highlight: the kinds the words name, or whatever it was chosen for without them

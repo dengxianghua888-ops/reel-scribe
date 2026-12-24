@@ -13,6 +13,9 @@ bytes of every file it has seen and the version of every Work it has read:
 - a change to a Work is bound to the version this session read, never to whatever is current, so a
   concurrent edit is still a conflict;
 - the run directory is chosen here, and results name files relative to the work root.
+
+What nobody told the model, it should ask for and not make up. A call that names files that do not exist lists
+all of them and says to ask, and a result lists the arguments that nothing but the caller's word supports.
 """
 
 import copy
@@ -33,10 +36,14 @@ FINGERPRINTS = {
     'expected_revision': ('plan', 'transcript', 'master', 'document'),
 }
 VERSIONS = {'expected_version': 'store', 'expected_parent_version': 'parent_store'}
-PATH_NOTE = '绝对路径，或相对于工作根目录的路径（之前结果里 outputs 给出的写法）。'
+PATH_NOTE = '绝对路径，或相对于工作根目录的路径（之前结果里 outputs 给出的写法）。没人给过就先问，不要编。'
 SHA_NOTE = '可省略：由本服务计算，并核对文件自上次见到以来没有变过。'
 OBJECT_NOTE = '完整内容。其中引用文件时可以只写 {"path": …}，哈希由本服务补上。'
 RUN_FILES = ('request.json', 'receipt.json')
+# arguments the runtime has no way to check: tool key -> field, and fields that are so in every tool
+ON_TRUST = {'color-log-transform': 'input', 'still-image-render': 'input_color'}
+ON_TRUST_ANYWHERE = ('change_basis', 'clock_evidence', 'marker_evidence')
+ON_TRUST_NOTE = '这些参数以你写的为准，程序没有逐项核实。用户没有说过的，答复时写明是你的假设，并请用户确认。'
 
 OUTPUT_SCHEMA = {
     'type': 'object',
@@ -58,12 +65,19 @@ OUTPUT_SCHEMA = {
             'properties': {'code': {'type': 'string'}, 'message': {'type': 'string'}, 'hint': {'type': 'string'}},
             'required': ['code', 'message'],
         },
+        'taken_on_trust': {'type': 'object'},  # only when there are such arguments
         'limit': {'type': 'string'},
     },
     'required': ['status', 'operation', 'run_id', 'result', 'outputs', 'error', 'limit'],
 }
 LIMIT = '只说明本次执行的结果；画面、声音与内容是否合适仍要读回作品来判断。'
+ASK_FOR_COLOR = '素材没有写明自己的色彩。先问用户这段素材是怎么拍的或怎么导出的；用户说了，才能写 caller-declared。'
 HINTS = {
+    'SOURCE_NOT_FOUND': '文件不存在。路径只能来自用户的话或之前结果的 outputs。用户给过的就如实说找不到；没人给过的，一次问清缺哪几个文件。不要换个路径再试。',
+    'COLOR_METADATA_REQUIRED': ASK_FOR_COLOR,
+    'COLOR_PROFILE_METADATA_REQUIRED': ASK_FOR_COLOR,
+    'COLOR_INPUT_METADATA_REQUIRED': ASK_FOR_COLOR,
+    'WORK_COLOR_METADATA_REQUIRED': ASK_FOR_COLOR,
     'WORK_NOT_READ': '先用 work_version_read 读取这个作品。',
     'WORK_VERSION_CONFLICT': '作品在读取之后变过。重新读取，确认别人的改动，再在新版本上重做这次修改。',
     'CANDIDATE_BASE_CONFLICT': '候选是基于旧版本做的。重新读取作品，用 timeline_revise 在新版本上重做候选。',
@@ -234,7 +248,10 @@ class Tool:
         for name in set(VERSIONS) & set(properties):
             properties[name] = {'type': 'string', 'description': '可省略：使用本会话读到的版本。'}
         if 'author' in properties:
-            properties['author'] = {'enum': ['agent', 'human'], 'description': '默认 agent。'}
+            properties['author'] = {
+                'enum': ['agent', 'human'],
+                'description': '默认 agent；human 只用于用户亲手做的改动。',
+            }
         for name in {'document', 'candidate', 'plan'} & set(properties):
             if properties[name].get('type') == 'object' and 'properties' not in properties[name]:
                 properties[name] = {'type': 'object', 'description': OBJECT_NOTE}
@@ -344,6 +361,33 @@ def describe(root, tools, arguments, *, examples=2):
     }
 
 
+# ---------------------------------------------------------------- what only the caller vouches for
+
+
+def taken_on_trust(key, arguments, current=None):
+    """The arguments that nothing but the caller's word supports, as ``taken_on_trust`` in a result, or ``{}``.
+
+    ``current`` is the Work document a candidate was made from: what it already said is not said anew.
+    """
+    found = [name for name in (ON_TRUST.get(key), *ON_TRUST_ANYWHERE) if name in arguments]
+    found += ['author'] if arguments.get('author') == 'human' else []
+
+    def look(value, held, at):
+        if isinstance(value, dict):
+            if value.get('basis') == 'caller-declared' and value != held:
+                found.append(at)
+            for name, item in value.items():
+                look(item, held.get(name) if isinstance(held, dict) else None, f'{at}.{name}')
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                look(item, None, f'{at}.{index}')
+
+    for name, value in arguments.items():
+        if name != 'document' or 'candidate' not in arguments:
+            look(value, current if name == 'candidate' else None, name)
+    return {'taken_on_trust': {'arguments': found, 'note': ON_TRUST_NOTE}} if found else {}
+
+
 # ---------------------------------------------------------------- one session
 
 
@@ -410,15 +454,15 @@ class Session:
     # ------------------------------------------------ arguments -> request
 
     def _fill_untyped(self, value):
-        """Inside a Work document or plan the schema leaves open: ``{"path": ...}`` alone is a file
-        reference without its hash, which no contract accepts, so it can only mean "this file"."""
+        """Inside a Work document or plan the schema leaves open: ``{"path": ...}``, with or without its
+        ``sha256``, is a file reference. A missing hash is filled in; a given one is for the runtime to check."""
         if isinstance(value, list):
             return [self._fill_untyped(item) for item in value]
         if not isinstance(value, dict):
             return value
-        if set(value) == {'path'} and isinstance(value['path'], str):
+        if {'path'} <= set(value) <= {'path', 'sha256'} and isinstance(value['path'], str):
             path = self.path(value['path'])
-            return {'path': path, 'sha256': self.file_hash(path)}
+            return {'path': path, 'sha256': value['sha256'] if 'sha256' in value else self.file_hash(path)}
         return {name: self._fill_untyped(item) for name, item in value.items()}
 
     def _fill_files(self, node, value, defs):
@@ -448,6 +492,21 @@ class Session:
                 out['sha256'] = digest
         return out
 
+    def _fill_arguments(self, tool, given):
+        """Every argument with its files filled in; files that do not exist are refused together, by argument."""
+        out, absent = {}, []
+        for name, value in given.items():
+            try:
+                out[name] = self._fill_files(tool.properties[name], value, tool.defs)
+            except ToolError as exc:
+                code, _, path = str(exc).partition(': ')
+                if code != 'SOURCE_NOT_FOUND':
+                    raise
+                absent.append(f'{name} = {path}')
+        if absent:
+            fail('SOURCE_NOT_FOUND', '; '.join(absent))
+        return out
+
     def request(self, tool, arguments):
         """The exact runtime request behind a call."""
         allowed = set(tool.properties) | ({'work'} if tool.inline else set())
@@ -467,7 +526,7 @@ class Session:
             given[tool.inline] = document if tool.inline == 'document' else document['plan']
             if 'base_version' in tool.properties:
                 given.setdefault('base_version', current['version'])
-        given = {k: self._fill_files(tool.properties[k], v, tool.defs) for k, v in given.items()}
+        given = self._fill_arguments(tool, given)
         open_fields = tool.fields(given.get('action')) - set(given)
         for field, names in FINGERPRINTS.items():
             source = next((n for n in names if n in given), None)
@@ -525,6 +584,7 @@ class Session:
                 if row['path'] not in RUN_FILES
             ],
             'error': error,
+            **(taken_on_trust(tool.key, arguments, request.get('document')) if error is None else {}),
             'limit': LIMIT,
         }
 

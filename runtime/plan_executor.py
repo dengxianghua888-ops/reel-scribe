@@ -263,14 +263,11 @@ def _edit_propose(node, inputs, writes, tools):
                 change['source_id'] = sid
             if set(change) - {'source_id', 'start', 'end', 'gain_db', 'speed'}:
                 raise NodeFailed('EDIT_FIELD_UNSUPPORTED: ' + ','.join(sorted(change)))
-            old_length = (Fraction(str(clip['end'])) - Fraction(str(clip['start']))) / Fraction(
-                str(clip.get('speed', '1'))
-            )
+            old_length = judgment_contract.clip_length(clip)
             clip.update(change)
-            new_length = (Fraction(str(clip['end'])) - Fraction(str(clip['start']))) / Fraction(
-                str(clip.get('speed', '1'))
-            )
-            if params.get('policy') == 'same-length' and new_length != old_length:
+            new_length = judgment_contract.clip_length(clip)
+            fps = Fraction(str(doc['plan']['fps']))
+            if params.get('policy') == 'same-length' and not judgment_contract.same_length(old_length, new_length, fps):
                 raise NodeFailed(f'EDIT_LENGTH_CHANGED: {clip["id"]} {float(old_length)}s -> {float(new_length)}s')
             touched['clip_ids'].add(clip['id'])
         elif 'caption_id' in edit:
@@ -483,6 +480,7 @@ def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgmen
         if node['kind'] == 'judgment':
             request = judgment_contract.request(node, inputs)
             answer = judge(copy.deepcopy(request))
+            by = judge.by(node['id']) if hasattr(judge, 'by') else getattr(judge, 'name', 'judge')
             result = judgment_contract.validate(node['op'], request['options'], answer, request['limits'])
             judgments.append(
                 {
@@ -490,10 +488,10 @@ def _run_node(node, node_dir, outputs, plan, tools, judge, gates, trace, judgmen
                     'op': node['op'],
                     'options': request['options'],
                     'answer': answer,
-                    'by': getattr(judge, 'name', 'judge'),
+                    'by': by,
                 }
             )
-            trace.emit('judgment', node=node['id'], answer=answer, by=getattr(judge, 'name', 'judge'))
+            trace.emit('judgment', node=node['id'], answer=answer, by=by)
         elif node['op'] == 'edit-propose':
             result = _edit_propose(node, inputs, writes or {k: [] for k in plan_check.SCOPE_KEYS}, tools)
             rt.write_json(node_dir / 'candidate-document.json', result['candidate'])

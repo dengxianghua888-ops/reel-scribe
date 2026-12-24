@@ -7,6 +7,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
+import operations  # noqa: E402
 import plan_check  # noqa: E402
 
 STORE = '/tmp/never-opened.sqlite'
@@ -142,6 +143,42 @@ def test_editable_mode_refuses_a_deliverable_render_but_allows_a_preview():
     assert codes(plan) == ['PLAN_FINAL_EXPORT_IN_EDITABLE']
     find(plan, 'render')['role'] = 'preview'
     assert codes(plan) == []
+
+
+@pytest.mark.parametrize('op', ['screen-focus', 'style-recipe-preview', 'audio-envelope', 'tts-macos'])
+def test_every_operation_that_makes_something_to_watch_or_hear_is_a_render(op):
+    def plan(mode, **extra):
+        made = node('make', op, **extra)
+        return {**work_plan(), 'delivery_mode': mode, 'frozen_targets': {}, 'nodes': [made]}
+
+    for mode in ('ANALYZE', 'PLAN'):
+        assert codes(plan(mode)) == ['PLAN_WRITES_IN_READ_ONLY_MODE']
+    assert codes(plan('EDITABLE', role='preview')) == []
+    assert 'PLAN_FINAL_EXPORT_IN_EDITABLE' in codes(plan('EDITABLE', role='deliverable'))
+    assert codes(plan('PRODUCE', role='deliverable')) == ['PLAN_WRITE_NOT_GATED']
+
+
+def test_a_deliverable_needs_a_gate_whatever_operation_makes_it():
+    plan = {**work_plan(), 'frozen_targets': {}, 'nodes': [node('stills', 'frame-extract', role='deliverable')]}
+    assert codes(plan) == ['PLAN_WRITE_NOT_GATED']
+
+
+def test_the_render_set_names_real_operations_and_leaves_no_media_operation_unplaced():
+    """A new operation that runs FFmpeg or writes pictures has to be placed on one side or the other."""
+    evidence = {
+        'audio-extract',
+        'color-consistency-check',
+        'color-profile-scan',
+        'color-reference-fit',
+        'frame-extract',
+        'media-qc',
+        'media-signal-scan',
+        'speech-transcribe-local',
+        'still-color-normalize',  # makes a still ready for a render
+    }
+    makes = {o.name for o in operations.OPERATIONS if {'ffmpeg', 'Pillow', 'say'} & set(o.requirements)}
+    assert plan_check.RENDER_OPS <= plan_check.runtime_operations()
+    assert makes - plan_check.RENDER_OPS == evidence
 
 
 def test_commit_without_declared_writes_is_refused():

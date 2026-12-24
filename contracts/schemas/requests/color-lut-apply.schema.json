@@ -12,7 +12,7 @@
       "$ref": "#/$defs/file_ref"
     },
     "input_color": {
-      "type": "object"
+      "$ref": "#/$defs/input_color"
     },
     "interpolation": {
       "type": "string"
@@ -85,6 +85,36 @@
       "required": [
         "path",
         "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "input_color": {
+      "type": "object",
+      "description": "How to read the picture. Use basis verified-metadata: the runtime then checks the file's own tags. caller-declared accepts missing tags unchecked, so write it only when the user said how the file was recorded or exported.",
+      "properties": {
+        "space": {
+          "enum": [
+            "bt709-sdr",
+            "srgb-sdr"
+          ]
+        },
+        "range": {
+          "enum": [
+            "limited",
+            "full"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "verified-metadata",
+            "caller-declared"
+          ]
+        }
+      },
+      "required": [
+        "space",
+        "range",
+        "basis"
       ],
       "additionalProperties": false
     },

@@ -79,7 +79,7 @@ THREE = [
     ],
 )
 def test_an_answer_turns_options_down_as_well_as_naming_them(said, left, settled):
-    answer = session.read_answer(session.nz.normalize(said), THREE)
+    answer = session.read_answer(said, THREE)
     assert ("".join(o["go_to"] for o in answer["open"]), answer["settled"], answer["more"]) == (left, settled, [])
 
 
@@ -94,7 +94,20 @@ def test_an_answer_turns_options_down_as_well_as_naming_them(said, left, settled
     ],
 )
 def test_a_new_request_is_no_answer(said):
-    assert session.read_answer(session.nz.normalize(said), THREE) is None
+    assert session.read_answer(said, THREE) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "left"),
+    [
+        ("在第二版的基础上把第一句字幕改成第二段好看，欢迎！", "把第一句字幕改成第二段好看，欢迎！"),
+        ("第1版的第一句字幕改成“第2版，来了！”", "第一句字幕改成“第2版，来了！”"),
+        ("把第三版改短一点", "改短一点"),
+        ("再短一点", "再短一点"),
+    ],
+)
+def test_the_version_to_start_from_is_taken_out_and_the_rest_stays_as_said(said, left):
+    assert session._without_version(said) == left
 
 
 WHOLE, PLACE = "raven-pacing-restructure", "raven-local-revision"
@@ -111,9 +124,15 @@ WHOLE, PLACE = "raven-pacing-restructure", "raven-local-revision"
         ("不对，第二个", PLACE, ""),
         ("不是只改某一处，整体节奏都要", WHOLE, ""),
         ("不要第二个", WHOLE, ""),
-        ("只改第一句", PLACE, "，只改第1句"),
-        ("只改某一处，第三段降3dB", PLACE, "，第3段降3dB"),
-        ("不要整体节奏与时长，就改第一句那里", PLACE, "，就改第1句那里"),
+        ("只改第一句", PLACE, "，只改第一句"),
+        ("只改某一处，第三段降3dB", PLACE, "，第三段降3dB"),
+        ("不要整体节奏与时长，就改第一句那里", PLACE, "，就改第一句那里"),
+        # what is asked for along with the answer stays as said: it may be the new text of a caption
+        ("只改这一处，把第一句字幕改成“第二段，欢迎！”", PLACE, "，把第一句字幕改成“第二段，欢迎！”"),
+        ("只改这一处，把第一句字幕改成第二段，欢迎！", PLACE, "，把第一句字幕改成第二段，欢迎！"),
+        ("把第一句字幕改成ＡＢ「三，四」。只改这一处。", PLACE, "，把第一句字幕改成ＡＢ「三，四」"),
+        ("只改这一处，第一句字幕，改成“不要整体节奏”", PLACE, "，第一句字幕，改成“不要整体节奏”"),
+        ("第一句字幕，改成“整体节奏都要”，只改这一处", PLACE, "，第一句字幕，改成“整体节奏都要”"),
     ],
 )
 def test_the_option_turned_down_is_never_the_one_taken(said, scenario, more):
@@ -150,6 +169,25 @@ def test_relative_change_is_absolute_against_the_same_base(stack):
     assert any(a["field"] == "intents.gain_db" and a["value"] == 6.0 for a in spec["assumptions"])
     spec = say(stack, "再大声一点")
     assert spec["intents"][0]["params"]["gain_db"] == 9.0  # 3 + 3 + 3 on the original, never compounding
+
+
+def test_the_words_of_a_caption_leave_no_limit_behind(stack):
+    say(stack, "把第一句字幕改成“字幕别动”")
+    spec = say(stack, "只改这一处")
+    assert spec["frozen"] == [] and spec["query"] == "把第一句字幕改成“字幕别动”"
+    assert say(stack, "第一段降3dB")["frozen"] == []
+
+
+def test_the_words_of_a_caption_are_no_follow_up(stack):
+    say(stack, "第一段改成1.5倍速，音乐别动", deliver=True)
+    for words in (
+        "把第一句字幕改成“再快一点”",
+        "把第一句字幕改成“音乐可以动了”",
+        "不对，把第一句字幕改成“恢复到第1版”",
+    ):
+        spec = say(stack, words)
+        assert spec["frozen"] == ["music"] and not spec["session"]["relative"] and spec["query"] == words
+        assert not any(i["kind"] == "atomic" for i in spec["intents"])
 
 
 def test_duration_steps_and_floor(stack):
@@ -282,6 +320,72 @@ def test_answer_picks_the_option_and_clears_the_question(stack):
     assert spec["ask"] is None and spec["session"]["answered"] == options[1]["label"]
 
 
+CAPTION = "把第一句字幕改成“你好”"
+
+
+@pytest.mark.parametrize(
+    "answer, mode",
+    [
+        ("只改某一处，只给方案，不要渲染", "PLAN"),
+        ("第二个，只给方案", "PLAN"),  # once a new request without anything to do
+        ("第二个，先不要渲染", "PLAN"),
+        ("第二个，给我剪映草稿", "EDITABLE"),
+        ("只改某一处，先分析一下", "ANALYZE"),
+        ("第二个，直接出片", "REVISION"),
+        ("第二个", "REVISION"),
+    ],
+)
+def test_an_answer_may_also_say_how_to_deliver(stack, answer, mode):
+    say(stack, CAPTION)
+    spec = say(stack, answer)
+    assert spec["delivery_mode"] == mode and spec["degrade_policy"][0] == mode
+    assert spec["query"].startswith(CAPTION) and spec["scenario"] == session.LOCAL_REVISION and spec["ask"] is None
+    assert (spec["production_route"] == "PLAN") == (mode in ("PLAN", "ANALYZE"))
+    if mode != "REVISION":
+        assert spec["provenance"]["delivery_mode"] == "session" and "delivery_mode" in spec["locked_fields"]
+
+
+def test_an_answer_may_also_rule_things_out_or_need_a_go_ahead(stack):
+    say(stack, CAPTION)
+    assert [n["object"] for n in say(stack, "只改某一处，不要加音效")["negations"]] == ["音效"]
+    say(stack, CAPTION)
+    spec = say(stack, "只改某一处，用AI生成一段配音")
+    assert spec["requires_confirmation"] == ["cf.paid-generation"] and spec["production_route"] == "HYBRID"
+    assert "requires_confirmation" in spec["locked_fields"]
+
+
+def test_how_to_deliver_said_afterwards_is_about_the_request_that_waits(stack):
+    say(stack, "第二段降3dB")
+    spec = say(stack, "先不要渲染")
+    assert (spec["delivery_mode"], told(spec), spec["ask"]) == ("PLAN", [(PATCH, -3.0, 2)], None)
+    spec = say(stack, "再小声一点")  # still a plan, until they ask for more than that
+    assert (spec["delivery_mode"], told(spec)) == ("PLAN", [(PATCH, -6.0, 2)])
+    spec = say(stack, "可以，出片吧", deliver=True)
+    assert (spec["delivery_mode"], told(spec)) == ("REVISION", [(PATCH, -6.0, 2)])
+    assert say(stack, "再小声一点")["delivery_mode"] == "REVISION"
+
+
+def test_the_delivery_said_afterwards_keeps_the_materials_in_mind(retriever):
+    talk = session.Session(retriever=retriever)
+    say(talk, "用AI生成三个空镜补进这段口播，只给方案", material="talking")
+    spec = say(talk, "可以，出片吧")
+    assert (spec["delivery_mode"], spec["production_route"]) == ("PRODUCE", "HYBRID")
+
+
+def test_a_delivery_that_names_what_to_make_is_a_request_of_its_own(retriever):
+    talk = session.Session(retriever=retriever)
+    say(talk, "剪个旅行vlog")
+    spec = say(talk, "写个搞笑的口播稿")
+    assert (spec["query"], spec["delivery_mode"]) == ("写个搞笑的口播稿", "PLAN")
+
+
+def test_a_question_stays_open_when_only_the_delivery_is_settled(stack):
+    options = say(stack, CAPTION)["ask"]["options"]
+    spec = say(stack, "只给方案")
+    assert spec["delivery_mode"] == "PLAN" and spec["ask"]["options"] == options
+    assert say(stack, "第二个")["delivery_mode"] == "PLAN"
+
+
 @pytest.mark.parametrize("answer, mode", [("第一个", "ANALYZE"), ("第二个", "PRODUCE"), ("直接出成片", "PRODUCE")])
 def test_answering_the_delivery_question_settles_it_and_moves_on(retriever, answer, mode):
     stack = session.Session(retriever=retriever)
@@ -407,6 +511,24 @@ def test_going_back_needs_no_question_before_it():
     assert "query" not in [a["field"] for a in spec["assumptions"]]
     spec = say(session.Session(work_exists=True), "第一段恢复到第2版的音量")  # one clip, not the whole piece
     assert "work-version" not in [i["target"] for i in spec["intents"]]
+
+
+def test_taking_back_the_last_change_depends_on_whether_it_was_made():
+    stack = session.Session(work_exists=True)
+    say(stack, "第二段降3dB")
+    spec = say(stack, "撤回刚才的修改")  # nobody has done it yet
+    assert spec["intents"] == [] and spec["ask"]["question"] == session.DROPPED_QUESTION
+    say(stack, "第二段降3dB", deliver=True)
+    spec = say(stack, "撤回刚才的修改", deliver=True)
+    assert [(i["target"], i["params"]) for i in spec["intents"]] == [("work-version", {"version": "previous"})]
+
+
+def test_a_word_of_thanks_between_does_not_hide_the_change_to_take_back():
+    stack = session.Session(work_exists=True)
+    say(stack, "第二段降3dB", deliver=True)
+    assert say(stack, "好的谢谢")["intents"] == []
+    spec = say(stack, "撤回刚才的修改")
+    assert [i["target"] for i in spec["intents"]] == ["work-version"]
 
 
 def test_relative_without_history_still_asks(stack):

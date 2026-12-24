@@ -2,7 +2,7 @@
  "schema": "capability-index/1",
  "generated": true,
  "notes": "生成文件，勿手改：由 scripts/build_capability_index.py 从 registry/skills.json、registry/cards/、runtime/operations.py 与 contracts/schemas/requests/ 生成。",
- "index_digest": "cb5817a87e3b461169e59e1ce7c01716aab1517fc4413d3ae88066c0b09807ae",
+ "index_digest": "590cd007d4798bf56b0511179082f91be16f3d9a52a7f4c332dd01c59fafd41a",
  "sources": {
   "registry/skills.json": "e3126e66278124452133063f835239c7a9bed2a1838cbbc0620044870af4829e",
   "registry/cards/audio-envelope.json": "1b4ecaa3f64fefc2b5209c5479dbb07069a23a93cb5304a2236f8dd10f976e78",
@@ -38,15 +38,15 @@
   "registry/cards/raven-event-highlights.json": "b89cdfee8efa6ff288e1a2e20af6d19a4246345fac08afad4e9cad89d6c2ce03",
   "registry/cards/raven-film-recap.json": "519b68b045f05f18e7532df5b15afbf6991d70ac9112b612c7ea76e821539fe9",
   "registry/cards/raven-interview-multicam.json": "8702cff1cea669eda6c29303d1efc46ad870b24b412b81553e6e94d9c5635173",
-  "registry/cards/raven-local-revision.json": "8e8e069f31f61cdc0ac649a5dff477e414dc28c1fd6cc1c28acfd05a9841051f",
-  "registry/cards/raven-localization.json": "7e4038bac9c92121833e697d97616a125c5d349cd12adebcd95ee4b306b2f1a7",
+  "registry/cards/raven-local-revision.json": "b17bcb9f002bb79e1a7e8ae0fca7dc0b121e97cbf83407235fdf2435e370e2e2",
+  "registry/cards/raven-localization.json": "131d5ad48b593f91e953195f975240e41d48071ae9284181146f00cb0c0e4cf3",
   "registry/cards/raven-multiplatform-batch.json": "d7ac2a6c67f2ac50228caf51bc6708bdb9e9e7775ad1936d385eddd8dd501866",
   "registry/cards/raven-music-montage.json": "12304be44108e8d7c6c498c5beb0d9a07e3f044f448bd646f752e3bb96db4e4d",
   "registry/cards/raven-pacing-restructure.json": "55841120f92ec276830eda07796692e5d0babf4f1d7373b3dda6139e4acb1d68",
   "registry/cards/raven-reference-style.json": "6ba6b2f5e955577f820c96bd9d4736c0fa5a4fdc3cbf706d5156eb1dbf7df502",
   "registry/cards/raven-script-generation.json": "1117830e31f41015fa9a99a8472ff5d6ef04c3de98b803aba541ea33de23420a",
   "registry/cards/raven-software-tutorial.json": "cdcced454d3158bacaf72b90aff6af1506a032a912392f3f0f386af0ec318cb1",
-  "registry/cards/raven-speech-edit.json": "eb02a95c5ffde58032284b77c4186cdf68c462168a0b383af3b920151f2b2259",
+  "registry/cards/raven-speech-edit.json": "e11ee3a97f4b084d6f9f250a6632dd39a7d37b14038645aa88b176d13c962c4d",
   "registry/cards/raven-vlog-journey.json": "83bc39cddc6ee1bd9d6573ad8b14657eb8bfb62ff2dd85843cd327d5e32139b9",
   "registry/cards/reference-transfer-prepare.json": "8950fd2e808570cb0d68340bc8d9d9741f8dc194a079953893e474b17524ed3c",
   "registry/cards/result-preview-compile.json": "0293f753eaac74fd42f3c47ea2ea01320492bd9e16b679be8ef6d931aad8bb52",
@@ -80,20 +80,20 @@
   "contracts/schemas/requests/caption-burn.schema.json": "0e4e57d9fce1894716fadb09790ef65b771070683e329d4e1142bdfbdc5f6f86",
   "contracts/schemas/requests/caption-coverage-check.schema.json": "d1220000dbbc73d160ef90a54c0769032237f1a662f6c2c8257ba681e52ab37e",
   "contracts/schemas/requests/caption-map.schema.json": "d00563d73a47544a64fd3572078d271c4aa033f4f102100a42713c504a0eef65",
-  "contracts/schemas/requests/color-consistency-check.schema.json": "146a0b7aeffd51d1e4728246adff6cd80f7f93e7be3e1999d40c720c5257dd26",
+  "contracts/schemas/requests/color-consistency-check.schema.json": "2bfb1e4be8eee8bb87ea6bf3924a218779132d57c877e491f4fd46757dcdf373",
   "contracts/schemas/requests/color-grade-adjust.schema.json": "43d77026fa20422d534292bf0c54c4e0ef6a8e1e06f3a7d0ab26aba1229dfcbd",
   "contracts/schemas/requests/color-grade-compile.schema.json": "a1238ea89368d2fa4231683c113133849d7d2887352830b400c2e657d26a6380",
-  "contracts/schemas/requests/color-input-transform.schema.json": "87cb9ed262bea255504ed658afd542dac590e5078af67232ada09315e5fcbd68",
-  "contracts/schemas/requests/color-log-transform.schema.json": "8bc3be9e7bf3b006e6047dac21984b09ed2b716c6df64cb84f91a1a79d6f0725",
-  "contracts/schemas/requests/color-lut-apply.schema.json": "19ebf4c5cd1fc95cd67b118432a9562bdc9685b76a3592276db056f2931d75e4",
-  "contracts/schemas/requests/color-profile-scan.schema.json": "09df3f47abce86c98430f5b3906178c8a43e204c014258d71e179df74d264c6e",
-  "contracts/schemas/requests/color-reference-fit.schema.json": "52c54f75ab4e87148a1176cbdb084b156601b9805d2532df92255737b1a98649",
+  "contracts/schemas/requests/color-input-transform.schema.json": "7d342ee60c7878726fe5c85ead20212f2a3884b4fc98aab2907971e598ab41b4",
+  "contracts/schemas/requests/color-log-transform.schema.json": "689e439738abf7c3655e1077de9674d18b4436bba9ce48d77a23ef9fe8c708bd",
+  "contracts/schemas/requests/color-lut-apply.schema.json": "b45bea5f7bc905bbc758a21dca7d1605cdfc7d91543995a7532e5103832914f2",
+  "contracts/schemas/requests/color-profile-scan.schema.json": "0bf892bbb189ec5356bdebb45352bebf179407fa90f9dce5f2ad6307e5d48584",
+  "contracts/schemas/requests/color-reference-fit.schema.json": "a49ebc162256743192a3a2b4716c3a062239b85e008eca1bb16b928bc01aca64",
   "contracts/schemas/requests/creation-brief-prepare.schema.json": "fc96b961422b846c0cb4a7a66f91a49a1d69fb697cca2ccd3f24a51e3f40638f",
   "contracts/schemas/requests/creation-recommendation.schema.json": "a1bc177267346d8c47d62ee8e40eefd52322e5abb1b0e2deb6a593b84d4d84fc",
   "contracts/schemas/requests/cue-alignment-check.schema.json": "dc19fc8ec2633cc76b64a3edd5ad2d063242f4e8a31f763a2bdee28e4b1ac4c1",
   "contracts/schemas/requests/event-plan-compile.schema.json": "102e3e10a9048256709d498bfbec31ef17dcf032a310585fd27308f7c2c6faf2",
   "contracts/schemas/requests/evidence-plan-compile.schema.json": "38c64ee0d8ba40c0ef041ba178c0751751d18121411c92f4419aa4db0bec266c",
-  "contracts/schemas/requests/film-texture-apply.schema.json": "8811d429407d7227405c779aee33edadaa92c3490bff77ef7eabee891832fdd0",
+  "contracts/schemas/requests/film-texture-apply.schema.json": "ca9c62bf2aa3ec973c96a781ed7b7e89be1b113db06370cd9d9508a64b15f316",
   "contracts/schemas/requests/frame-extract.schema.json": "e4b806842a6be5f6305201b92d87bdb74874c95acb5451cb0e188272dd03b66b",
   "contracts/schemas/requests/localization-plan-compile.schema.json": "2cde19ba857a2459f5f493a0b99254f399e917f0fcbaa4160c37920f33acd2cc",
   "contracts/schemas/requests/media-inspect.schema.json": "fe37b21695dc74110562e71b2c2a1c353c79e2433e1abd3c7fb926be1d7e7197",
@@ -107,7 +107,7 @@
   "contracts/schemas/requests/speech-plan-compile.schema.json": "30f9c753ac125c130dd192f669635c18d7499091754e8b409b2073b5c0872f90",
   "contracts/schemas/requests/speech-transcribe-local.schema.json": "d8527c22d4dcdff782127dde93110a96b1e76b4aceb0af86bc09383d2294666e",
   "contracts/schemas/requests/still-color-normalize.schema.json": "46e60bebdb15fe72b7cd99a3d8c378f25213bb643f6045055eb7a4cf41dde0fa",
-  "contracts/schemas/requests/still-image-render.schema.json": "f8ad3a70ea6055e35b2fb06eca6e69863884a3758138dd9ad8d2078b7ae8c465",
+  "contracts/schemas/requests/still-image-render.schema.json": "34c85b1bf5af6604c23851e5645ff0b6ac8cef0a537e7539b70e8499026bf67a",
   "contracts/schemas/requests/style-recipe-compile.schema.json": "70ac5acd96cdd5463a2b42e27c3e5a574aace9b168cd5b0e22c41beb24596094",
   "contracts/schemas/requests/style-recipe-preview.schema.json": "d123009ab9d27d21f20cba5ce9171ee19ed6e9fcb144fcbeac465f782379e8b2",
   "contracts/schemas/requests/sync-offset-measure.schema.json": "d9e1391abcae8212c2e823bc7803f1a5a94193c0b4ac7e244063323009850574",
@@ -120,7 +120,7 @@
   "contracts/schemas/requests/tutorial-artifact-check.schema.json": "8a872518d7a70839062b199f101ade298069f95cf310cbb2dd2aad61a472a09a",
   "contracts/schemas/requests/tutorial-plan-compile.schema.json": "24981dc8dd3d4c39dcc54de7ae6363225a8f0cc110e1cd2cf27fdea862ebee61",
   "contracts/schemas/requests/video-reframe.schema.json": "dbc05cacd2ed405d057db6425ea48295bbcbce229a3119f87e1f6d508ca6dfa3",
-  "contracts/schemas/requests/visual-layer-render.schema.json": "130d8b24c5ef893480948b51081069197ea6d092c15ab80c93244c53b012e14b",
+  "contracts/schemas/requests/visual-layer-render.schema.json": "f4911bb7c78ef3ad54959412e84a307d19d3549ed0020d1ffcfdf32018dd6d2f",
   "contracts/schemas/requests/work-batch-render.schema.json": "293f143052989ec303061065500b3c3c43d27103147a46b7ac51049fa61dab53",
   "contracts/schemas/requests/work-render.schema.json": "bb9daae8ba07e45f1a2ddb1d6607cc2675a5c961e95a0c64efac418455b5a40e",
   "contracts/schemas/requests/work-variant-create.schema.json": "6b6d8c9c0334ed461d7f380bdfa2e2883a8d29477feb2f5944047b4defc682e1",
@@ -1049,7 +1049,7 @@
    "entry": "workflows/raven-speech-edit/SKILL.md",
    "title": "口播与知识表达",
    "description": "基于已有口播或知识讲解素材做语义精剪、重复 take 取舍、结构调整与风格化表达，保留说话者原意并调用逐词剪辑原子；不用于无源素材数字人口播或电影剧情解说。",
-   "summary": "已有口播或知识讲解素材的语义精剪：删口误与重复 take、调整结构、风格化表达，保留说话者原意",
+   "summary": "已有口播或讲解素材的语义精剪：删口误与重复 take、调整结构，保留原意；也管按逐字稿加原语言字幕",
    "use_when": [
     "把口播里的口误和重复删掉",
     "这段讲解剪紧凑一点，别改原意",
@@ -1736,7 +1736,7 @@
     "第二版开头太拖了改一下，其他保持",
     "把那个镜头换成更自然的",
     "字幕位置不对往上挪一点，别的不要动",
-    "撤回上一次的修改",
+    "撤回第二次的修改",
     "这版结尾不够有力，换个收尾"
    ],
    "not_when": [
@@ -1754,6 +1754,11 @@
      "pattern": "一次改编出多个平台版本",
      "go_to": "raven-multiplatform-batch",
      "why": "版本家族与批量导出"
+    },
+    {
+     "pattern": "第一次按逐字稿给原视频加字幕",
+     "go_to": "raven-speech-edit",
+     "why": "还没有作品可改"
     }
    ],
    "disambiguation_question": {
@@ -3977,7 +3982,8 @@
     "做中英双语字幕版",
     "出一个日语配音版本",
     "做海外版，面向东南亚观众",
-    "只把第三句的译文改一下"
+    "只把第三句的译文改一下",
+    "剪好以后再加上英文字幕"
    ],
    "not_when": [
     {
@@ -3994,6 +4000,11 @@
      "pattern": "多版本批量队列",
      "go_to": "raven-multiplatform-batch",
      "why": "版本家族"
+    },
+    {
+     "pattern": "按逐字稿加原语言字幕，不翻译",
+     "go_to": "raven-speech-edit",
+     "why": "没有译文要做，归口播场景"
     }
    ],
    "disambiguation_question": {

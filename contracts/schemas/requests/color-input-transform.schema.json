@@ -12,7 +12,34 @@
       "$ref": "#/$defs/file_ref"
     },
     "input": {
-      "type": "object"
+      "type": "object",
+      "description": "How to read the picture. Use basis verified-metadata: the runtime then checks the file's own tags. caller-declared accepts missing tags unchecked, so write it only when the user said how the file was recorded or exported.",
+      "properties": {
+        "transfer": {
+          "enum": [
+            "hlg",
+            "pq"
+          ]
+        },
+        "range": {
+          "enum": [
+            "limited",
+            "full"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "verified-metadata",
+            "caller-declared"
+          ]
+        }
+      },
+      "required": [
+        "transfer",
+        "range",
+        "basis"
+      ],
+      "additionalProperties": false
     },
     "nominal_peak_nits": {
       "type": "number"

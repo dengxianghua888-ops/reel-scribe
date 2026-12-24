@@ -23,7 +23,7 @@
           "$ref": "#/$defs/file_ref"
         },
         "input": {
-          "type": "object"
+          "$ref": "#/$defs/log_input"
         },
         "output_pix_fmt": {
           "type": "string"
@@ -83,7 +83,7 @@
           "$ref": "#/$defs/file_ref"
         },
         "input": {
-          "type": "object"
+          "$ref": "#/$defs/log_input"
         },
         "output_pix_fmt": {
           "type": "string"
@@ -144,6 +144,34 @@
       "required": [
         "path",
         "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "log_input": {
+      "type": "object",
+      "description": "The camera's log format. Files seldom name it and the runtime cannot check it: take it from the user or the shooting notes, and ask when neither says.",
+      "properties": {
+        "colorspace": {
+          "type": "string",
+          "description": "As the OCIO config names it, for example Apple Log or S-Log3 S-Gamut3.Cine."
+        },
+        "matrix": {
+          "enum": [
+            "bt2020nc",
+            "bt709"
+          ]
+        },
+        "code_values": {
+          "enum": [
+            "full",
+            "video"
+          ]
+        }
+      },
+      "required": [
+        "colorspace",
+        "matrix",
+        "code_values"
       ],
       "additionalProperties": false
     },

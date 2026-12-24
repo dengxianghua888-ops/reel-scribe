@@ -9,7 +9,7 @@ outside the BT.709 gamut) so the caller can judge the chosen peak; it does not
 judge the look. Dolby Vision enhancement data is ignored: only the base layer is read.
 """
 
-from contract_core import exact_keys, number, require, sha256, source, write_json
+from contract_core import ASK_FOR_COLOR, exact_keys, number, require, sha256, source, write_json
 
 SCHEMA = 'color-input-transform/1'
 TRANSFERS = {'hlg': 'arib-std-b67', 'pq': 'smpte2084'}
@@ -49,7 +49,7 @@ def _validate_stream(video, declared):
             'COLOR_INPUT_METADATA_CONFLICT: %s=%s' % (key, observed[key]),
         )
         if declared['basis'] == 'verified-metadata':
-            require(observed[key] == value, 'COLOR_INPUT_METADATA_REQUIRED: ' + key)
+            require(observed[key] == value, 'COLOR_INPUT_METADATA_REQUIRED: ' + key, hint=ASK_FOR_COLOR)
     return {
         'pix_fmt': video.get('pix_fmt'),
         'observed_tags': observed,

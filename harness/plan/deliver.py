@@ -9,8 +9,9 @@ rung it can really stand behind:
 - **candidate**: rendered and checked by the same gates, but not adopted. A revision stops before the
   commit, a new Work goes into a folder of its own. A target nobody could confirm from the request is
   never rendered: a preview of a change in the wrong place helps no one;
-- **editable plan**: the checked plan with its open judgments, their options and any proposal; ``resume``
-  runs it once the open answers are filled in;
+- **editable plan**: the checked plan with its open judgments, their options and any proposal, which the
+  reply puts to the user as a question; ``resume`` runs it once the open answers are filled in, or lets
+  the model go on from the ones the user gave;
 - **text plan** and **analysis**: what was understood, what is missing and the question to answer.
 
 A broken tool or a failed commit is a fault, not a downgrade: it stays FAILED. Nothing here relaxes a
@@ -54,12 +55,14 @@ WHY = {
     "MODEL_UNAVAILABLE": "配置的模型都联系不上",
     "EGRESS_DENIED": "数据外发规则不允许把这一步需要的内容发给配置的模型",
     "CALL_BUDGET_SPENT": "这个任务的模型调用次数用完了",
+    "PLAN_NOTHING_TO_RENDER": "原话没有要成片，所以没有改动作品，也没有渲染",
     "TEMPLATE_NOT_SAFE_FOR_TIER": "首选模型联系不上，作答的备用模型档位较低，不能直接交付这类成片",
 }
 RECOVER = {
     "MODEL_UNAVAILABLE": "模型恢复后重试，或在配置里加一个备用模型",
     "EGRESS_DENIED": "换一个允许接收这类内容的模型，或改用本地模型",
     "CALL_BUDGET_SPENT": "重新执行一次，或改用更强的模型",
+    "PLAN_NOTHING_TO_RENDER": "要成片的话，说一声“出片”",
 }
 
 
@@ -130,7 +133,7 @@ class CandidateAnswers:
 
     def _note(self, request, answer, by):
         verdict = candidates.assess(request, answer)[0]
-        label = next((c["label"] for c in candidates.offer(request) if c["answer"] == answer), None)
+        label = candidates.describe(request, answer)
         self.choices.append(
             {
                 "node": request["node_id"],
@@ -229,10 +232,18 @@ def adopt(delivery, store, directory, tools, *, message):
 # ---------------------------------------------------------------- the editable plan
 
 
-def _editable(context, runs):
-    """The plan for a finished result, with what is settled and what is still open."""
+def _to_confirm(asked, proposal):
+    """The question that settles a place the model proposed and the words cannot confirm, or ``None``."""
+    if asked["op"] != "locate" or candidates.assess(asked, proposal)[0] == candidates.CONTRADICTS:
+        return None
+    label = candidates.describe(asked, proposal)
+    return label and f"要改的是{label}，对吗？"
+
+
+def _editable(context):
+    """``(files, choices)``: the plan for a finished result, with what is settled and what is still open."""
     judge, plan = context["judge"], context["plan"]
-    rows = []
+    rows, choices = [], []
     for node in plan["nodes"]:
         if node["kind"] != "judgment":
             continue
@@ -252,6 +263,10 @@ def _editable(context, runs):
             row["confirmed"] = candidates.assess(asked, row["answer"])[0] == candidates.AGREES
         elif node["id"] in judge.proposals or node["id"] in judge.accepted:
             row["proposal"] = judge.proposals.get(node["id"]) or judge.accepted[node["id"]]
+            what = _to_confirm(asked, row["proposal"])
+            if what:
+                about = {"node": node["id"], "op": node["op"], "by": "model", "answer": row["proposal"]}
+                choices.append({**about, "confirmed": False, "what": what})
         rows.append(row)
     path = context["folder"] / "editable-plan.json"
     runtime_bridge.load().rt.write_json(
@@ -261,11 +276,12 @@ def _editable(context, runs):
             "trace_id": context["trace_id"],
             "request": context["spec"]["query"],
             "why": context["reason"],
+            "template": context["template"],
             "plan": plan,
             "judgments": rows,
         },
     )
-    return [_file("editable-plan", path)]
+    return [_file("editable-plan", path)], choices
 
 
 class EditablePlanError(ValueError):
@@ -286,23 +302,62 @@ def _fresh_store(plan):
             node["params"]["store"] = store
 
 
-def resume(path, answers, directory, tools, *, execute=None):
+class _Answers:
+    """What the user confirmed; a model, when there is one, answers what is still open after that."""
+
+    name = "user:editable-plan"
+
+    def __init__(self, known, model):
+        self.known, self.model = known, model
+
+    def __call__(self, request):
+        if request["node_id"] in self.known:
+            return copy.deepcopy(self.known[request["node_id"]])
+        return self.model(request)
+
+    def by(self, node):
+        return self.name if node in self.known else self.model.name
+
+
+def _asked_after(plan, replaced):
+    """The judgments whose question is made from the answers of ``replaced``, directly or through other nodes."""
+    reads = {n["id"]: {i["ref"].partition(".")[0] for i in n["inputs"].values()} for n in plan["nodes"]}
+    reached, more = set(), set(replaced)
+    while more - reached:
+        reached |= more
+        more = {n for n, sources in reads.items() if sources & reached}
+    return {n["id"] for n in plan["nodes"] if n["kind"] == "judgment" and n["id"] in reached} - set(replaced)
+
+
+def resume(path, answers, directory, tools, *, judge=None, execute=None):
     """Run an editable plan: ``answers`` fills open judgments (``{node: answer}``) and may replace settled
-    ones. The Work must still be the version the plan was made for. A plan that makes a new Work puts it
-    beside the one its first run left behind, which stays as it is; the returned plan names the file."""
+    ones. A settled answer that rests on a replaced one is open again, because its question is another one
+    now, unless ``answers`` holds it too. With ``judge`` (a ``ModelJudge``) the user only has to settle what
+    the plan stopped at: the model answers the rest under its own tier's rules, K10 included. The Work must
+    still be the version the plan was made for. A plan that makes a new Work puts it beside the one its first
+    run left behind, which stays as it is; the returned plan names the file."""
     bridge = runtime_bridge.load()
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if data.get("schema") != EDITABLE_SCHEMA:
         raise EditablePlanError("EDITABLE_PLAN_SCHEMA_UNSUPPORTED")
     plan = data["plan"]
-    known = {j["node"]: j["answer"] for j in data["judgments"] if j["status"] == "answered"}
-    unknown = sorted(set(answers) - {j["node"] for j in data["judgments"]})
+    rows = {j["node"]: j for j in data["judgments"]}
+    known = {n: j["answer"] for n, j in rows.items() if j["status"] == "answered"}
+    unknown = sorted(set(answers) - set(rows))
     if unknown:
         raise EditablePlanError("EDITABLE_PLAN_NODE_UNKNOWN: " + ", ".join(unknown))
-    known.update(answers)
-    still_open = sorted({j["node"] for j in data["judgments"]} - set(known))
+    asked_anew = _asked_after(plan, [n for n, answer in answers.items() if n in known and answer != known[n]])
+    known = {n: answer for n, answer in known.items() if n not in asked_anew} | answers
+    still_open = sorted(set(rows) - set(known))
+    stopped_at = (data.get("why") or {}).get("node")
+    if still_open and (judge is None or stopped_at in set(still_open) - asked_anew):
+        again = sorted(asked_anew & set(still_open))
+        why = f" (asked again, because an answer before it was replaced: {', '.join(again)})" if again else ""
+        raise EditablePlanError("EDITABLE_PLAN_STILL_OPEN: " + ", ".join(still_open) + why)
     if still_open:
-        raise EditablePlanError("EDITABLE_PLAN_STILL_OPEN: " + ", ".join(still_open))
+        if not data.get("template"):
+            raise EditablePlanError("EDITABLE_PLAN_TEMPLATE_UNKNOWN: answer every open judgment yourself")
+        judge.template = data["template"]
     if plan["base"] is not None:
         store = next(n["params"]["store"] for n in plan["nodes"] if n["op"] == "work-version")
         read = {"operation": "work-version", "action": "read", "store": store}
@@ -313,11 +368,8 @@ def resume(path, answers, directory, tools, *, execute=None):
     else:
         _fresh_store(plan)
 
-    def judge(request):
-        return copy.deepcopy(known[request["node_id"]])
-
-    judge.name = "user:editable-plan"
-    return plan, (execute or bridge.scheduler.execute)(plan, Path(directory) / "run", tools, judge=judge)
+    answered = _Answers(known, judge)
+    return plan, (execute or bridge.scheduler.execute)(plan, Path(directory) / "run", tools, judge=answered)
 
 
 # ---------------------------------------------------------------- text plan and analysis
@@ -396,9 +448,12 @@ def _work_check(context):
     }
 
 
-def _recover(why, rung):
+def _recover(why, rung, plan=None, choices=()):
     if why["code"] in RECOVER:
         return RECOVER[why["code"]]
+    if rung == "editable-plan" and any(n["id"] == why["node"] and n["op"] == "locate" for n in plan["nodes"]):
+        where = "说出是第几段、哪句字幕或哪条音轨"
+        return f"确认后继续执行；不对就{where}" if choices else f"{where}，再继续执行"
     if rung == "candidate":
         return "确认采用这个候选，或换用更强的模型重做"
     if rung == "editable-plan":
@@ -425,7 +480,7 @@ def step_down(context):
         else:
             if tried is not None:
                 others.append((shown, tried, tried_dir))
-            rung, files = "editable-plan", _editable(context, others)
+            rung, (files, choices) = "editable-plan", _editable(context)
     elif context["spec"].get("scenario") or any(i["target"] for i in context["spec"]["intents"]):
         rung, files = "text-plan", _text_plan(context)
     else:
@@ -434,7 +489,7 @@ def step_down(context):
         "requested": "final",
         "rung": rung,
         "reason": why,
-        "recover": _recover(why, rung),
+        "recover": _recover(why, rung, plan, choices),
         "artifacts": files,
         "choices": choices,
         "work": _work_check(context),

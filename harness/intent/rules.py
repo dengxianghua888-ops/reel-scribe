@@ -44,6 +44,34 @@ _JUDGMENT = re.compile(
 )
 
 
+# Where the clause of an explicit operation goes on to something else: "降低3dB并淡入淡出"
+_JOINT = re.compile(
+    r"并且|(?<!合)并(?![行列排])|同时|顺便|另外|外加|以及|还要|还有|接着|而且|再|还(?!原)|和|与|跟|、|\+"
+    r"|(?i:\b(?:and|also|then|plus)\b)"
+)
+# What no edit of one segment does; not the name of a place ("转场那里") or of a segment ("加了字幕的那段")
+_EFFECT = re.compile(
+    r"(?:(?:淡入淡出|淡入|淡出|转场|倒放|定格|去噪|降噪|去杂音|调色|变调|变声|镜像|翻转|旋转|模糊|虚化|打码|马赛克|抠像|抠图)"
+    r"|(?:加|添|配|打|贴|叠)(?:上|入|个|1个|一个|段|1段|一段|点|些)*(?:[中英双][文语]?)?"
+    r"(?:字幕|水印|台标|贴纸|标题|文字|花字|特效|滤镜|片头|片尾|封面|动画|音效|背景音乐|音乐|配乐|旁白|画中画|边框))"
+    r"(?!那|处|后|前|之|时|太|过)"
+    r"|(?i:\bfad(?:e|ing) (?:in|out)|\b(?:cross-?fade|transition|denoise|blur|subtitles|watermark)\b)"
+)
+_OTHER_EDIT = re.compile(
+    r"换[成为](?!\s*[-+]?\d+(?:\.\d+)?\s*(?:倍|dB|秒|[kK]))|换掉|替换|换(?:个|1个|一个|张|段)|删掉|删除|删了|去掉|裁掉|剪掉|(?:移|挪|放|调)到(?:最|开头|结尾|第\d+段)"
+)
+_WHICH = re.compile(r"[^,;.!?]{1,14}?的(?:那|这)(?:1|一)?个?")
+# In a part of its own, words that ask for nothing or only name what the operation is about
+_NAMES = re.compile(
+    "|".join(TRACK_WORDS.values())
+    + r"|画面|片段|镜头|素材|视频|片子|成片|文件|作品|音频|音轨|图片|截图|照片|静帧|速度|时长|整体|整个|全部|所有|里面|时候|时间|位置|左右|大概|大约|分别"
+    r"|导出(?:来)?|保存|输出|渲染|存(?:下来|成)?|发给?我?|给我|转(?:换)?(?:成|为)|"
+    r"[我你它那这的把将给让也都就只先在从用是为处各要想很又]"
+    r"|(?i:\b(?:clips?|segments?|shots?|the|a|an|on|of|in|by|to|at|from|it|its|volume|music|audio|sound|voice|bgm|first|second|third"
+    r"|please|lower|raise|reduce|increase|boost|decrease|turn|down|up|set|make|change|speed|slow|play|export|save|extract|grab"
+    r"|take|frames?|screenshots?)\b)"
+)
+
 # "其他别动" asks for nothing: what the request does not name stays as it is anyway
 REST_KEPT = re.compile(
     r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|片段|镜头|内容)?(?:都|就|也)?"
@@ -97,6 +125,16 @@ _BARE = re.compile(
 )
 _UNIT = {"op.gain": r"[-+]?\d+(?:\.\d+)?\s*dB", "op.speed": r"\d+(?:\.\d+)?\s*(?:倍速?|[x×](?![A-Za-z]))"}
 _BY_STEPS = re.compile(r"(?i)逐渐|渐渐|慢慢|渐变|渐强|渐弱|过渡|之间|gradual|\bramp|\bfade")
+_BACKWARDS = re.compile(
+    r"(?<!不)(?<!不要)(?<!不用)(?<!别)(?:倒放|反放|倒带|(?:倒着|反着|反向|逆向|倒序)播?放?)"
+    r"|(?<!not )(?<!don't )(?i:\breverse[ds]?\b|\bbackwards?\b)"
+)
+# "音量调到2倍" is twice as loud, "画面放大1.5倍" is larger, "时长变成2倍" is slower
+_TIMES_OF = re.compile(
+    r"音量|声音|人声|原声|对白|旁白|音乐|配乐|(?i:bgm|volume|louder)|响|[放加变调]大|[缩变调]小|大声|小声|大到|小到"
+    r"|[大小](?=\d)|时长|长度|[变拉]长|[变缩]短|变亮|调亮|亮度"
+)
+_SPEED_WORD = re.compile(r"速|快|慢|(?i:speed|slow|fast|quick|\dx)|[x×]")
 # "加快一倍" is not 1x and "放慢2倍" is not 2x: a direction and a value that point different ways
 _ABOUT = r"(?:了|个|大概|大约|约)*\s*$"
 _FASTER = re.compile(
@@ -127,6 +165,31 @@ def load(path=None):
 
 
 _DEFAULT = None
+
+# The whole turn is about going back: "恢复到第2版", "退回上个版本吧", "撤销刚才的改动".
+_BACK = "恢复|回到|退回|回退|还原|撤回|撤销|撤掉|用回|改回|换回"
+_LEADS, _SOFT = "(?:那就|就|先|还是|请|帮我)*", "(?:吧|了|[1一]下)*"
+_LAST_EDIT = "(?:刚才|刚刚|上[1一]?[次步])(?:的|那|[1一]|[次步个处])*(?:修改|改动|操作|编辑)?"
+GOES_BACK = re.compile(_BACK)
+RESTORE_IT = re.compile(
+    rf"{_LEADS}(?:把?(?:作品|成片)?)?(?:{_BACK})(?:到|成|至)?(?:第(?P<n>\d+)个?版本?|那[1一]?个?版本?|"
+    rf"(?P<before>(?:上|前|之前)(?:的|那)*[1一]?个?版本?))?(?:的?状态)?{_SOFT}"
+)
+UNDO_IT = re.compile(rf"{_LEADS}(?:把?{_LAST_EDIT}(?:撤回|撤销|撤掉)|(?:撤回|撤销|撤掉){_LAST_EDIT}){_SOFT}")
+# "第三段也再小声一点" is a change to that part of the Work, never a step on the whole of it
+PART_OF_WORK = re.compile(r"第\d+\s*(?:个?(?:片段|镜头|画面)|段|句|条)")
+PREVIOUS = "previous"  # the version before the one the Work is at; its number is read from the Work
+# A cut is a job of its own, whatever step is named beside it; "裁剪", "剪映" and "剪好的" are none.
+CUTS = re.compile(r"(?<!裁)剪(?!映|好|完|过)|挑(?!战)|精选")
+
+
+def goes_back_to(normalized):
+    """The version a turn that only restores one names: its number, ``PREVIOUS``, or ``None``."""
+    words = normalized.strip(" ,，。.!！~")
+    said = RESTORE_IT.fullmatch(words)
+    if said and said.group("n"):
+        return int(said.group("n"))
+    return PREVIOUS if UNDO_IT.fullmatch(words) or (said and said.group("before")) else None
 
 
 def default_rules():
@@ -249,7 +312,7 @@ def delivery_mode(rules, text, *, work_exists, frozen_spans=()):
     produce_words = bool(re.search(rules["produce_words"], text)) and "PRODUCE" not in forbidden
     conflict = None
     for _, mode, rule_id in candidates:
-        if mode in forbidden:
+        if mode in forbidden or (mode == "REVISION" and "PRODUCE" in forbidden):  # a revision is rendered too
             continue
         if mode == "ANALYZE" and produce_words:
             conflict = "ANALYZE_WITH_PRODUCE_REQUEST"
@@ -343,6 +406,10 @@ def _change(rule_id, analysis, scope):
     if _BY_STEPS.search(scope):
         return {}
     if rule_id == "op.speed":
+        if _BACKWARDS.search(scope):
+            return {}  # no operation plays a clip backwards: "倒放2倍速" is not 2x forwards
+        if _TIMES_OF.search(scope) and not _SPEED_WORD.search(scope):
+            return {}
         value = _of(analysis["speeds"], span)
         if value is None:
             return {}  # a bare number whose unit went to a value left behind ("1.5-2倍速太快了")
@@ -386,10 +453,10 @@ def _params(rule, analysis, scope, attachments):
             params["edge"] = "in" if edge.group(1) == "入点" else "out"
     if rule["id"] == "op.frame":
         times = [d for d, _ in analysis["durations"]]
-        if times and not _NOT_TIMES.search(scope):
+        if times and not analysis["unread_times"] and not _NOT_TIMES.search(scope):
             params["times"] = times
     if rule["id"] == "op.audio-extract":
-        if len(analysis["durations"]) == 2:
+        if len(analysis["durations"]) == 2 and not analysis["unread_times"]:
             (start, (_, a)), (end, (b, _)) = analysis["durations"]
             if _UP_TO.search(scope[a:b]) and start < end:
                 params["start"], params["end"] = start, end
@@ -490,22 +557,101 @@ def _one_value_each(ops):
     return ops
 
 
+def _residue(words, ops):
+    """``words`` without values, politeness and the symptom an operation of the same kind fixes."""
+    words = _FILLER.sub("", _PARAM.sub("", words))
+    for param, pattern in _SYMPTOM.items():
+        if any({param, param.replace("gain_", "gain_to_")} & set(op["params"]) for op in ops):
+            words = pattern.sub("", words)
+    return words
+
+
+def effect_asked(text):
+    """The effect the words ask for that no edit of one segment gives ("淡入淡出", "加字幕"), or ``None``."""
+    plain = re.sub(_NOT.pattern + r"[^,;.!?]*", lambda m: " " * len(m.group(0)), text)
+    found = _EFFECT.search(_WHICH.sub(lambda m: " " * len(m.group(0)), plain))
+    return found and found.group(0)
+
+
+def _more_asked(rules, clause, ops):
+    """What the clause of an explicit operation asks for besides it: "淡入淡出" in "第1段降低3dB并淡入淡出".
+
+    A part joined to the operation counts when anything in it is left unread; beside the operation itself only
+    a known effect or edit does, because there every other word may be about the operation.
+    """
+    ids = {op["rule"] for op in ops}
+    does = [m.span() for r in rules["explicit_ops"] if r["id"] in ids for m in re.finditer(r["trigger"], clause)]
+    clause = _WHICH.sub(lambda m: " " * len(m.group(0)), clause)
+    cuts = [m.span() for m in _JOINT.finditer(clause) if not any(s < m.end() and m.start() < e for s, e in does)]
+    out = []
+    for start, end in zip([0, *(e for _, e in cuts)], [*(s for s, _ in cuts), len(clause)], strict=True):
+        part = clause[start:end]
+        known = [m for m in (_EFFECT.search(part), _OTHER_EDIT.search(part)) if m]
+        if "op.lut" in ids:
+            known = [m for m in known if m.group(0)[-2:] not in ("调色", "滤镜")]  # what a LUT is for
+        beside = any(s < end and start < e for s, e in does)
+        if all(op["atomic"] in READ_ONLY for op in ops):
+            more = known and not beside
+        else:
+            more = known or (not beside and len(_residue(_NAMES.sub("", part), ops)) >= 2)
+        if more:
+            at = min(m.start() for m in known) if beside else 0
+            out.append(re.match(r"[^\d]*", part[at:]).group(0).strip() if beside else part.strip())
+    return out
+
+
+_NOT_PRODUCED = re.compile(
+    r"(?:不用|不要|不需要|不必|无需|(?<![分特区个])别|先不|暂不|暂时不)[^,;。!?]{0,4}?(?:出片|导出|渲染)"
+)
+
+
+def delivery_said(text):
+    """The delivery mode the words themselves name, ``"NO_RENDER"`` when they only rule out rendering, or ``None``."""
+    rules = default_rules()
+    mode, fired, _, forbidden = delivery_mode(rules, text, work_exists=False)
+    if fired[-1] == "dm.default-when-produce-forbidden":
+        return "NO_RENDER"
+    if fired[-1] != "dm.default":
+        return mode
+    asked = _NOT_PRODUCED.sub("", text)  # "不要导出字幕" says nothing about the video
+    return "PRODUCE" if re.search(rules["produce_words"], asked) and "PRODUCE" not in forbidden else None
+
+
+_DELIVERY_WORDS = re.compile(
+    r"(?:剪辑|拍摄|修改|改版)?方案|思路|建议|分析|诊断|评估|评价|点评|出片|成片|导出|渲染|动手"
+    r"|可编辑|工程(?:文件)?|剪映|草稿|时间线(?:文件)?|EDL|XML|FCPXML"
+)
+_DELIVERY_FILLER = re.compile(
+    r"只|先|就|再|请|给我|帮我|给|要|用|需要|出|做|看看?|直接|暂时|这次|现在|不|别|急着|着急|一下|[一这]?个|一份"
+    r"|吧|行|了|即可|就好|好|的|可以|没问题|嗯|就这样|[按照]这个|\W|_"
+)
+
+
+def only_delivery(text):
+    """Whether the words say how to deliver and nothing else: "只给方案", "先不要渲染", "直接出片".
+
+    "做成15秒短视频" and "写个口播稿" name a delivery too, but also what to make: those are requests.
+    """
+    return delivery_said(text) is not None and not _DELIVERY_FILLER.sub("", _DELIVERY_WORDS.sub("", text))
+
+
 def free_clauses(rules, text, ops, spans):
-    """Clauses that ask for something beyond the explicit operations and constraints."""
+    """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
     used = {op["clause"] for op in ops}
     out = []
     for i, (clause, start) in enumerate(clauses(text)):
-        if i in used or any(s < start + len(clause) and start < e for s, e in spans):
+        if i in used:
+            kept = [(max(s - start, 0), min(e - start, len(clause))) for s, e in spans if s < start + len(clause)]
+            kept += [m.span() for m in REST_KEPT.finditer(clause)]
+            out += _more_asked(rules, _mask(clause, kept), [op for op in ops if op["clause"] == i])
+            continue
+        if any(s < start + len(clause) and start < e for s, e in spans):
             continue
         if any(re.search(r["regex"], clause) for r in rules["confirmation"]):
             continue
         # what a clause says next to how it is now still asks for something ("现在是2倍速的那段换成产品图")
         wanted = _AS_IT_IS.sub("", clause) if _only_describes(rules, clause, text, ops) else clause
-        residue = _FILLER.sub("", _PARAM.sub("", wanted))
-        for param, pattern in _SYMPTOM.items():
-            if any({param, param.replace("gain_", "gain_to_")} & set(op["params"]) for op in ops):
-                residue = pattern.sub("", residue)
-        if len(residue) >= 2:
+        if len(_residue(wanted, ops)) >= 2:
             out.append(clause)
     return out
 

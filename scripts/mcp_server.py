@@ -329,6 +329,7 @@ def _base_specs():
                     'status': {'type': 'string', 'enum': ['SUCCEEDED', 'FAILED']},
                     'receipt': {'type': 'object'},
                     'receipt_path': {'type': 'string'},
+                    'taken_on_trust': mcp_tools.OUTPUT_SCHEMA['properties']['taken_on_trust'],
                     'limit': {'type': 'string'},
                 },
                 'required': ['status', 'receipt', 'receipt_path', 'limit'],
@@ -397,6 +398,11 @@ def call_tool(name, arguments, *, cancel_event=None, progress=None, tier=None, m
             'status': receipt['status'],
             'receipt': receipt,
             'receipt_path': str(work_dir / 'receipt.json'),
+            **(
+                mcp_tools.taken_on_trust(request['operation'], request, request.get('document'))
+                if receipt['status'] == 'SUCCEEDED'
+                else {}
+            ),
             'limit': 'Runtime execution only; no human audiovisual or host acceptance.',
         }
     return _call_offered(name, arguments, cancel_event, progress)

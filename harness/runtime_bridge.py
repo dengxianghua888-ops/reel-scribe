@@ -17,6 +17,7 @@ def load():
     if str(RUNTIME) not in sys.path:
         sys.path.insert(0, str(RUNTIME))
     import acceptance
+    import color_ops
     import content_checks
     import editing_runtime
     import judgments
@@ -34,6 +35,7 @@ def load():
         memo_cache=memo_cache,
         acceptance=acceptance,
         content_checks=content_checks,
+        color_ops=color_ops,
     )
 
 

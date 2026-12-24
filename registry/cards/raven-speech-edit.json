@@ -2,7 +2,7 @@
  "schema": "capability-card/1",
  "id": "raven-speech-edit",
  "card_version": "0.1.0",
- "summary": "已有口播或知识讲解素材的语义精剪：删口误与重复 take、调整结构、风格化表达，保留说话者原意",
+ "summary": "已有口播或讲解素材的语义精剪：删口误与重复 take、调整结构，保留原意；也管按逐字稿加原语言字幕",
  "use_when": [
   "把口播里的口误和重复删掉",
   "这段讲解剪紧凑一点，别改原意",

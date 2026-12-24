@@ -11,7 +11,7 @@ after that gate, still before audio mix, visual layers and captions.
 """
 
 from fractions import Fraction
-from contract_core import ContractError, exact_keys, require
+from contract_core import ASK_FOR_COLOR, ContractError, exact_keys, require
 
 SCHEMA = 'work-color/1'
 SPACES = ('bt709-sdr', 'srgb-sdr')
@@ -57,7 +57,7 @@ def _check_input(sid, declared, media):
         observed = video.get(key)
         require(observed in unknown or observed == value, 'WORK_COLOR_METADATA_CONFLICT: %s.%s' % (sid, key))
         if declared['basis'] == 'verified-metadata':
-            require(observed == value, 'WORK_COLOR_METADATA_REQUIRED: %s.%s' % (sid, key))
+            require(observed == value, 'WORK_COLOR_METADATA_REQUIRED: %s.%s' % (sid, key), hint=ASK_FOR_COLOR)
 
 
 def verified_input(sid, media):

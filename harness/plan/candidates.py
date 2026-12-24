@@ -20,8 +20,8 @@ from harness.intent import normalize as nz
 from harness.intent import rules
 
 LOCAL_REVISION = "raven-local-revision"
-MUSIC_IDS = ("music", "bgm", "音乐", "配乐")
-SPOKEN_IDS = re.compile(r"(?i)voice|vocal|narrat|speech|dialog|人声|旁白|解说|配音|口播|对白")
+LENGTH_TOLERANCE = Fraction(1, 10**6)  # seconds, as in runtime/judgments.py
+VOICE = re.compile(r"人声|对白")
 MUSIC = re.compile(r"背景音乐|音乐|配乐|(?i:bgm|music)")
 CAPTION = re.compile(r"字幕")
 CHANGE_VERB = re.compile(r"替换成|替换为|换成|改成|改为|换为|写成|替换|换")
@@ -57,8 +57,9 @@ RAISE = re.compile(r"(?:调|放)?(?:大|响|高)(?:点声|(?:声)?(?:1|一)?(?:�
 # --- which part of a material
 RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*秒?\s*(?:到|至|-|~)\s*(\d+(?:\.\d+)?)\s*秒")
 SECONDS = re.compile(r"(\d+(?:\.\d+)?)\s*秒")
-FROM_START = re.compile(r"开头|最前面?|前面|前半")
-FROM_END = re.compile(r"后面|后半|结尾|末尾|最后")
+FROM_START = re.compile(r"开头|最前面?|前面|前半|前(?=\s*\d)")
+TO_THE_END = re.compile(r"结尾|末尾|最后面?|后(?=\s*\d)")  # ends where the material ends
+LATER_PART = re.compile(r"后面|后半")  # anywhere in its second half
 
 # --- selections
 TOP_PROTECTED = re.compile(
@@ -71,6 +72,33 @@ ALL_OF = re.compile(
     r"都要|都得|都(?:剪|放|留|收|加)(?:进|入|下|到)?|全要|全都|全部|所有|(?:1|一)个(?:都)?(?:不|别)(?:能)?(?:少|漏)"
     r"|每(?:1|一)?(?:处|个|次)|(?i:\b(?:all|every|each)\b)"
 )
+MOMENT_KINDS = {"loud": CROWD, "flash": FLASH}  # the names runtime/plan_material.py gives them
+# How a request for a highlight says which moments it wants: "欢呼的地方都要，闪光的不要".
+_MOMENT = (
+    rf"(?:{CROWD.pattern}|{FLASH.pattern})(?:声|音)?"
+    r"(?:的|那些|这些|那种|这种|地方|时刻|瞬间|时候|画面|镜头|片段|部分|场面)*"
+)
+_MOMENTS = re.compile(rf"{_MOMENT}(?:\s*(?:和|跟|与|或者?|、|以及|还有|/)\s*{_MOMENT})*")
+_MOMENT_NOT = r"(?:别|不要|不想要?|不用|不必|不需要?|不能|不许|不准|不该|无需|无须|不(?=[剪放留收加选算]))"
+_MOMENT_CUT = r"(?:去掉|去除|除去|删掉?|剪掉|剪去|砍掉?|拿掉|丢掉?|漏掉?|略过|跳过|排除|剔除|避开|错过)"
+_NOT_KEPT = rf"{_MOMENT_NOT}(?:再|给|能)?(?:{_MOMENT_CUT}|少)"  # "别漏掉": they are wanted
+_TAKE = r"(?:要|剪|放|保?留|收|加|选|挑)"
+_ALL_KINDS = r"任何|所有|全部|每[1一]?(?:个|处|次)|那些|这些"
+_MOMENT_LOST = re.compile(r"(?:没有?|无)$")
+_MOMENT_NO = re.compile(rf"[不别没勿无除]|{_MOMENT_CUT}")
+_MOMENT_HARMLESS = re.compile(  # no word on what is wanted
+    r"不错|特别|差不多|不少|不同|不管|不论|无论|没问题|别的(?=.*[都全])|不(?:超过|多于|长于)"
+    r"|(?:别|不要|不能|不用)(?=\s*(?:太|那么|这么|过于))"
+)
+_MOMENT_EXCEPT = re.compile(
+    rf"除(?:了|去|开)?\s*(?:有|带)?{_MOMENTS.pattern}\s*(?:以外|之外|外)?的?|{_MOMENTS.pattern}\s*(?:以外|之外)的?"
+)
+_MOMENT_LIST = re.compile(rf"((?:^|[,.;!?])\s*{_MOMENT})\s*,\s*(?={_MOMENT}\s*,?\s*[都全])")  # "欢呼，闪光，都要"
+_MOMENT_VERB_ALONE = re.compile(  # "闪光的，不要"
+    rf",(?=\s*(?:就|也|都|全)*(?:{_MOMENT_NOT}{_TAKE}?|{_MOMENT_CUT})(?:了|吧|的)*\s*(?:[,.;!?]|$))"
+)
+_MOMENT_CLAUSES = re.compile(r"[,;!?\n]|\.(?!\d)|但是?|不过|然后|而(?!且)")
+_OTHERS = re.compile(r"其[他它余]的?|剩下的?")
 FILLER = re.compile(r"语气词|口头禅|嗯|呃|啊")
 RETAKE = re.compile(r"口误|重复|几遍|重说|最后(?:1|一)?(?:次|遍)|说错")
 
@@ -92,7 +120,9 @@ _SPEECH = re.compile(
 _PICKS = re.compile(
     r"只(?:保留|留|剩|要(?!.*就))|留下|删|去掉|去除|清掉|剪掉|剪去|砍掉|拿掉|不要.*(?:段|句|部分|内容|话)"
 )
-_SPARES = re.compile(r"(?:别|不要|不能|不用|不许)[^,.;!?]{0,8}(?:删|剪|去掉|丢|漏|砍)")
+_WHETHER = re.compile(r"([能要用该想可是])不\1(?:以|够|该)?")  # "能不能去掉…" asks for the very thing
+_NOT_TO = r"(?:别|不要|不能|不用|不可以?|不想|不该|不许|不准|不必|不需要?|不应该?|没有?必要|无需|无须)"
+_SPARES = re.compile(_NOT_TO + r"[^,.;!?]{0,8}(?:删|剪|去掉|丢|漏|砍)")
 _UNDER_RULE = re.compile(
     r"长?停顿|卡壳|卡顿|磕巴|结巴|气口|口癖|空白|静音|沉默|嗯+|啊+|呃+|[“\"'「](?:那个|就是)[”\"'」]"
 )
@@ -100,6 +130,32 @@ _WHERE = re.compile(r"每?(?:1|一)?(?:句话?|段话?|个字)?之间|中间|多
 _ANY_SPEECH = re.compile(r"删|清|掉|下|地方|部分|句子|所有|全部?|太多|得|最|顺|好|流畅|清楚")
 _HIGHLIGHT = re.compile(
     r"从|这段|这场|这个|比赛|录像|视频|素材|里|剪|出|(?:1|一)?条|(?:1|一)?个|\d+(?:\.\d+)?\s*(?:秒|分钟)|左右|高光|集锦|声|地方|时刻|瞬间|和|与|、|以及|都|有"
+)
+# What a cleanup is told to do with each kind of thing it knows: "去掉停顿，语气词都保留".
+# The 啊 of "停顿去掉啊" is only the end of a sentence.
+_SAID_FILLER = re.compile(r"语气词|口头禅|嗯+啊*|呃+|(?:^|(?<=[、和跟与或把些,，:：\s\"“「']))啊+")
+_KINDS = {"filler": _SAID_FILLER, "retake": RETAKE, "pause": re.compile(r"停顿|气口|空白|静音|沉默")}
+_CUTS = r"(?:删|剪|去|丢|漏|砍|清|掐|拿|动(?![画态作感])|碰|管|处理)(?:掉|除|走|干净)?"
+_LAST_ONE = re.compile(  # keeping the last take is dropping the others
+    r"(?:只|仅|就)?(?:保留|留下?|要|用)那?最后的?那?(?:1|一)?(?:次|遍|个)(?:完整)?的?"
+)
+_VERBS = re.compile(
+    rf"(?P<drop>(?:{_NOT_TO}|不)再?(?:保留|留)(?:着|下)?)"
+    rf"|(?P<keep>(?:{_NOT_TO}|不)(?:再|都|全|乱|把[^,.]{{0,8}}?)?{_CUTS}|保留|留(?:着|下|住)?(?![白言意出]))"
+    r"|(?P<cut>不要了?|不想要|(?:去|删|清|剪|砍|拿|掐)(?:掉|除|干净)|删|清|(?<!精)剪(?!辑|一下|1下|个|成|得))"
+)
+_KIND_NAMES = {"filler": "语气词", "retake": "前一次说法"}
+_SPARED = re.compile(r"只|仅|除了?|以外|之外|外|(?:是|用)")
+_SOME = re.compile(r"\s*(?:下)?(?:1|一)?(?:点|些|部分|两个)|\s*(?:几个|少量|部分)")
+_ONE_TAKE = re.compile(r"[^,.]{0,8}(?:遍|次)")
+_SOME_BEFORE = re.compile(r"(?:适当|适量|稍微|少|部分|大部分|1些|一些)(?:地)?\s*$")
+_ANY_KIND = "|".join(pattern.pattern for pattern in _KINDS.values())
+_LINKS = re.compile(
+    r"[\s、和与跟及或]|以及|还有|这些|这类|这种|那些|之类|都|全部?|也|就是?|给我|的|了|请|所有|各种|长|短|[着下来掉吧啊呢]"
+)
+_LISTED = re.compile(rf"(?:^|(?<=[,，。;；:：]))((?:{_ANY_KIND}|[、和\s])+)[,，]")  # "语气词，停顿，都保留" is one list
+_VERB_ALONE = re.compile(  # "语气词，都保留"
+    r"[,，](?=\s*(?:都|全|也|统统|全部)*(?:保留|留着|留下|别[删剪动]|不要[删剪动]|去掉|删掉)\s*(?:[,，.。;；!！?？]|$))"
 )
 GAIN_STEPS = (3.0, 6.0)
 SOFT_CHANGE = (1.0, 12.0)  # "一点" is a change someone hears, not a mute
@@ -125,19 +181,18 @@ def _place_freezes(text, count):
         if said:
             where, rest = _places(said.group("where"), count)
             if where and not _left(rest, _JOIN):
-                yield (
-                    clause.span(),
-                    {i for i in where if 1 <= i <= count},
-                    bool(said.group("but") or said.groupdict().get("beyond")),
-                )
+                yield clause.span(), set(where), bool(said.group("but") or said.groupdict().get("beyond"))
 
 
 def places_left_alone(words, count):
-    """``(positions named as fixed, positions named as the only ones to change)`` among ``count`` segments."""
+    """``(positions named as fixed, positions named as the only ones to change)`` among ``count`` segments.
+
+    A position the Work does not have stays in the second set: then nothing it has may change.
+    """
     fixed, only = set(), set()
-    for _, where, but in _place_freezes(nz.normalize(words or ""), count):
+    for _, where, but in _place_freezes(nz.spoken(words or ""), count):
         (only if but else fixed).update(where)
-    return fixed, only
+    return {i for i in fixed if 1 <= i <= count}, only
 
 
 _MAY = r"(?:可以|能)(?:再)?(?:动|改|调|换|碰)"
@@ -155,7 +210,7 @@ def lifts(words, count):
     ``count`` segments), ``objects`` (frozen-object keys) and ``everything``. A row with none of the three
     ("可以动了") names nothing itself. "不能动", "第3段可以动吗" and anything unread are no permission.
     """
-    text, doc = nz.normalize(words or ""), rules.default_rules()
+    text, doc = nz.spoken(words or ""), rules.default_rules()
     for clause in re.finditer(r"[^,，。.;；!！?？]+", text):
         said = next((m for m in (p.fullmatch(clause.group(0)) for p in _PLACE_MAY) if m), None)
         if not said:
@@ -181,7 +236,7 @@ def lifts(words, count):
 
 def fixes_places(words):
     """Whether the words fix a place in the Work ("第3段别动", "结尾别动"), not just a kind of thing."""
-    text = nz.normalize(words or "")
+    text = nz.spoken(words or "")
     found = rules.extract_freeze(rules.default_rules(), text)
     ranges = any(o.startswith("range:") for o in found["frozen"] + found["all_except"])
     return ranges or any(True for _ in _place_freezes(text, 1))
@@ -189,7 +244,7 @@ def fixes_places(words):
 
 def only_fixes(words):
     """Whether the words do nothing but fix something ("字幕和第3段都别动")."""
-    text = nz.normalize(words or "")
+    text = nz.spoken(words or "")
     spans = rules.extract_freeze(rules.default_rules(), text)["spans"]
     spans = spans + [span for span, _, _ in _place_freezes(text, 1)]
     return bool(spans) and not _left(rules.REST_KEPT.sub(" ", rules._mask(text, spans)))
@@ -197,12 +252,12 @@ def only_fixes(words):
 
 def places_named(words, count):
     """The positions the words aim at, among ``count`` segments."""
-    return _places(asked(words), count)[0]
+    return _places(nz.spoken(asked(words)), count)[0]
 
 
 def named_words(words):
     """The places and kinds of thing the words aim at, as said: ``["第3段", "音乐"]``."""
-    text, found = asked(words), []
+    text, found = nz.spoken(asked(words)), []
     for pattern, _ in PLACES:
         found += [m.group(0) for m in pattern.finditer(text)]
         text = pattern.sub(" ", text)
@@ -215,7 +270,7 @@ def named_words(words):
 
 def freeze_words(words):
     """Just the part of the words that says what stays as it is."""
-    text = nz.normalize(words or "")
+    text = nz.spoken(words or "")
     return " ".join(text[a:b] for a, b in rules.extract_freeze(rules.default_rules(), text)["spans"])
 
 
@@ -223,7 +278,7 @@ def without_lifts(words):
     """The words without their permissions. "第3段可以动了" still names the place when nothing else does."""
     text = nz.normalize(words or "")
     freed = list(lifts(text, 1))
-    rest = rules._mask(text, [r["span"] for r in freed])
+    rest = rules._mask(nz.spoken(text), [r["span"] for r in freed])
     named = _places(rest, 1)[0] or any(re.search(p, rest) for p in rules.TRACK_WORDS.values())
     return rules._mask(text, [r["span" if named or r["everything"] else "may"] for r in freed])
 
@@ -234,10 +289,11 @@ def asked(words):
     "第3段可以动了" is the target only when the words name no other: "第3段可以动了，降3dB".
     """
     text = without_lifts(words)
-    doc = rules.default_rules()
-    spans = rules.extract_freeze(doc, text)["spans"] + [n["span"] for n in rules.extract_negations(doc, text)]
-    spans += [span for span, _, _ in _place_freezes(text, 1)]
-    return rules.REST_KEPT.sub(lambda m: " " * len(m.group(0)), rules._mask(text, spans))
+    doc, plain = rules.default_rules(), nz.spoken(text)  # what a caption is to say fixes nothing, and stays
+    spans = rules.extract_freeze(doc, plain)["spans"] + [n["span"] for n in rules.extract_negations(doc, plain)]
+    spans += [span for span, _, _ in _place_freezes(plain, 1)]
+    spans += [m.span() for m in rules.REST_KEPT.finditer(rules._mask(plain, spans))]
+    return rules._mask(text, spans)
 
 
 def _left(text, *patterns):
@@ -282,18 +338,18 @@ def read_targets(words, options):
     """``{"ids": {clip_ids, caption_ids, audio_ids} | None, "why": text}`` from the words alone.
 
     Every word of the part that names the target must be accounted for: "第2段前面那个镜头" is not clip 2.
+    When the words settle nothing, ``wrong`` may still list what they cannot mean: a voice-over is no music.
     """
     part, change = _split(asked(words))
     clips = [o for o in options if o["kind"] == "clip"]
-    order = {o["id"]: o["position"] for o in clips}
-    captions = sorted((o for o in options if o["kind"] == "caption"), key=lambda o: order.get(o["clip_id"], 0))
+    captions = [o for o in options if o["kind"] == "caption"]  # in the order they are seen
     tracks = [o for o in options if o["kind"] == "audio"]
 
     def ids(**found):
         return {k: found.get(k, []) for k in ("clip_ids", "caption_ids", "audio_ids")}
 
-    def unread(why):
-        return {"ids": None, "why": why}
+    def unread(why, wrong=()):
+        return {"ids": None, "why": why, "wrong": list(wrong)}
 
     quoted = QUOTED.search(part) if CAPTION.search(part) else None
     where, rest = _places(QUOTED.sub(" ", part), len(clips))
@@ -319,17 +375,22 @@ def read_targets(words, options):
             return unread("引用的字幕不唯一")
         if lines and not where:
             return {"ids": ids(caption_ids=[captions[i - 1]["id"] for i in lines]), "why": "原话点名了第几句字幕"}
-        inside = [[c["id"] for c in captions if c["clip_id"] == clips[i - 1]["id"]] for i in where]
+        inside = [[c["id"] for c in captions if c["position"] == i] for i in where]
         if where and not lines and all(len(rows) == 1 for rows in inside):
             return {"ids": ids(caption_ids=[r[0] for r in inside]), "why": "原话点名了片段位置，该段只有一句字幕"}
         return unread("原话没有说清是哪句字幕")
     if MUSIC.search(part):
-        named = [t["id"] for t in tracks if any(w in t["id"].lower() for w in MUSIC_IDS)]
-        named = named or [t["id"] for t in tracks if not SPOKEN_IDS.search(t["id"])]
+        if VOICE.search(part):
+            return unread("原话同时提到音乐和人声")
+        named = [t["id"] for t in tracks if t["role"] == "music"]
+        named = named or [t["id"] for t in tracks if t["role"] is None]
         if len(named) == 1 and not where:
             return {"ids": ids(audio_ids=named), "why": "作品里只有这一条音乐"}
-        return unread("原话提到音乐，但对不上唯一一条音轨")
+        return unread("原话提到音乐，但对不上唯一一条音轨", [t["id"] for t in tracks if t["role"] == "voice"])
     if where:
+        voices = [t["id"] for t in tracks if t["role"] != "music" and set(t["positions"]) & set(where)]
+        if voices and VOICE.search(part):
+            return unread(f"原话说的人声可能是画面自带的，也可能是音轨 {'、'.join(voices)}")
         return {"ids": ids(clip_ids=[clips[i - 1]["id"] for i in where]), "why": "原话点名了片段位置"}
     return unread("原话没有点名位置")
 
@@ -412,12 +473,16 @@ def read_change(words, targets, materials):
     source, after = _named_material(after, materials)
     if source is None:
         return unread("原话没有说清用哪个素材" if materials else "没有可以替换的素材")
+    if nz.unread_times(after):
+        return unread("原话里的时间没有说全，或是负数")
+    after = _in_seconds(after)
     span = RANGE.search(after)
     after = RANGE.sub(" ", after)
     seconds = SECONDS.search(after)
-    where = "start" if FROM_START.search(after) else "end" if FROM_END.search(after) else None
+    edges = (("start", FROM_START), ("end", TO_THE_END), ("later", LATER_PART))
+    where = next((name for name, pattern in edges if pattern.search(after)), None)
     places, after = _places(after, 0) if part == whole[CHANGE_VERB.search(whole).end() :] else ([], after)
-    left = _left(after, SECONDS, FROM_START, FROM_END, _PART, _OBJECTS)
+    left = _left(after, *(pattern for _, pattern in edges), SECONDS, _PART, _OBJECTS)
     if left:
         return unread(f"原话对新画面还有要求：“{left}”")
     return {
@@ -438,7 +503,7 @@ def sentences_chosen(words):
     Fillers, pauses and earlier takes are what the cleanup rule removes by itself; anything else that is to be
     cut is the user's own choice of content, which that rule would hold against them.
     """
-    text = nz.normalize(words or "")
+    text = _WHETHER.sub("", nz.normalize(words or ""))
     text = rules._mask(text, [n["span"] for n in rules.extract_negations(rules.default_rules(), text)])
     for clause in re.split(r"[,，。.;；!！?？:：]", text):
         if not _PICKS.search(clause) or _SPARES.search(clause):
@@ -449,16 +514,194 @@ def sentences_chosen(words):
     return None
 
 
-def named_moments(words):
-    """The kinds of moment the words name ("loud", "flash"); empty when they name none."""
-    text = nz.normalize(words or "")
-    return [f for f, rx in (("loud", CROWD), ("flash", FLASH)) if rx.search(text)]
+def _wish(clause, kind, verbs):
+    """What a clause does with the thing named at ``kind``: "keep", "drop", "some", or None when no verb says so."""
+    before = next((v for v in reversed(verbs) if v.start() < kind.start()), None)
+    after = next((v for v in verbs if v.start() >= kind.end()), None)
+    if before and kind.end() <= before.end():  # "不要把语气词删了"
+        verb = before
+    elif before and after:
+        end = next((v.start() for v in verbs if v.start() > after.start()), len(clause))
+        has_object = _LINKS.sub("", clause[after.end() : end])  # "去掉停顿保留内容": what stays is 内容
+        verb = before if has_object or _LINKS.sub("", clause[kind.end() : after.start()]) else after
+    else:
+        verb = before or after
+    if verb is None:
+        return None
+    wish = "keep" if verb.lastgroup == "keep" else "drop"
+    if _SOME.match(clause, verb.end()) or _SOME_BEFORE.search(clause[: verb.start()]):
+        return "some"
+    if kind.re is RETAKE and (
+        kind.group().startswith("最后") or wish == "keep" and _ONE_TAKE.match(clause, verb.end())
+    ):
+        return "some"  # "去掉最后一遍", "重复的保留第一遍": not the take the rule leaves
+    spared = verb is after and (
+        re.search(r"除了?[^,.]*$", clause[: kind.start()]) or re.match(r"[^,.]{0,2}(?:以|之)?外", clause[kind.end() :])
+    )  # "除了语气词都别动", "语气词以外都保留"
+    return {"keep": "drop", "drop": "keep"}[wish] if spared else wish
 
 
-def wants_every_moment(words):
-    """Whether the words ask for all the moments there are ("欢呼的地方都要有"), not for a choice among them."""
-    clauses = [(clause, ALL_OF.search(clause)) for clause, _ in rules.clauses(nz.normalize(words or ""))]
-    return any(m and not rules._NOT.search(clause[: m.start()]) for clause, m in clauses)  # "不用每个都要"
+def cleanup_wishes(words):
+    """``{"filler" | "retake" | "pause": "drop" | "keep" | "some"}`` for each kind of thing the words name.
+
+    A kind named without a verb is one to clean up ("精剪：口误、语气词"). "some" is a part of them, or words
+    that say both.
+    """
+    text = _WHETHER.sub("", nz.normalize(words or ""))
+    said = {}
+    if RETAKE.search(text) and _LAST_ONE.search(text):
+        said["retake"] = {"drop"}
+        text = _LAST_ONE.sub(lambda m: "。" * len(m.group(0)), text)
+    text = _VERB_ALONE.sub(" ", _LISTED.sub(r"\1、", text))
+    for clause in re.split(r"[,，。.;；!！?？:：]|但是?|不过|然后", text):
+        verbs = list(_VERBS.finditer(clause))
+        for name, pattern in _KINDS.items():
+            for kind in pattern.finditer(clause):
+                said.setdefault(name, set()).add(_wish(clause, kind, verbs))
+    return {
+        name: next(iter(w)) if len(w := found - {None}) == 1 else "some" if w else "drop"
+        for name, found in said.items()
+    }
+
+
+def _in_seconds(text):
+    """Every time in the words as plain seconds: "1分3秒到1:08" is "63秒到68秒"."""
+    for value, (start, end) in reversed(nz.parse_durations(text)):
+        text = text[:start] + f"{value:.3f}".rstrip("0").rstrip(".") + "秒" + text[end:]
+    return text
+
+
+def _said_before(words):
+    """What stands before a moment makes of it: "keep", "drop", "unclear", or None when it says nothing."""
+    if _MOMENT_LOST.search(words):
+        return "unclear"  # "没有闪光的地方"
+    if re.search(rf"{_NOT_KEPT}(?:了|{_ALL_KINDS})*$", words):
+        return "keep"
+    if re.search(rf"(?:不是|{_MOMENT_NOT}(?:再|有|{_TAKE})*|{_MOMENT_CUT})(?:了|有|{_ALL_KINDS})*的?$", words):
+        return "drop"
+    if _MOMENT_NO.search(words):
+        return "unclear"
+    return "keep" if re.search(rf"{_TAKE}(?:出|有|{_ALL_KINDS})*的?$", words) else None
+
+
+def _said_after(words):
+    """The same for what stands after it ("闪光的不要", "欢呼的都要")."""
+    words = re.sub(r"^(?:就|也|还是|都|全|[1一]律|统统|通通|请|先|可以|最好|\s)+(?=[^\s])", "", words)
+    if re.match(_NOT_KEPT, words) or re.match(rf"{_MOMENT_NOT}[^,]{{0,2}}(?:都|全|每)", words):
+        return "keep"  # "别漏掉", "不用都要"
+    if re.fullmatch(r"(?:别|不要)再?剪(?:了|吧)?", words):
+        return "unclear"  # not to be cut in, or not to be cut out
+    if re.fullmatch(
+        rf"(?:{_MOMENT_NOT}(?:再|有|{_TAKE})*(?:进去?|进来|入|下|上)?|{_MOMENT_CUT})(?:了|的|吧|啊|哦|哈)*", words
+    ):
+        return "drop"
+    if re.match(rf"{_TAKE}|有|{ALL_OF.pattern}", words):
+        return "keep"
+    return "unclear" if _MOMENT_NO.search(words) else None
+
+
+def _moments_in(clause):
+    """``[(kinds, said, words about them)]`` for each moment, or list of moments, that a clause names."""
+    found, at, gaps = list(_MOMENTS.finditer(clause)), 0, []
+    for m in found:
+        gaps.append(clause[at : m.start()].strip())
+        at = m.end()
+    gaps.append(clause[at:].strip())
+    before, after = [_said_before(g) for g in gaps[:-1]], [_said_after(g) for g in gaps[1:]]
+    out = []
+    for n, m in enumerate(found):
+        if len(found) == 1 and before[0] and after[0]:
+            some = re.search(rf"{_MOMENT_NOT}(?:{_ALL_KINDS})$", gaps[0])  # "不用每个欢呼都要"
+            said = "keep" if before[0] == after[0] == "keep" else "some" if some and after[0] == "keep" else "unclear"
+        elif not after[-1]:
+            said = before[n]  # "剪欢呼的不要闪光的"
+        elif not before[0]:
+            said = after[n]  # "欢呼的都要闪光的不要"
+        else:
+            said = "keep" if {*before, *after} <= {"keep", None} else "unclear"
+        near = [gaps[n]] * (n == 0 or not after[-1]) + [gaps[n + 1]] * (n == len(found) - 1 or bool(after[-1]))
+        kinds = [kind for kind, pattern in MOMENT_KINDS.items() if pattern.search(m.group(0))]
+        out.append((kinds, said, near))
+    return out
+
+
+def _wants_all(words):
+    """Whether the words ask for all there are, not for a choice among them ("不用每个都要")."""
+    return any(not rules._NOT.search(words[: m.start()]) for m in ALL_OF.finditer(words))
+
+
+def _moments_except(text):
+    """The words without "除了闪光的", and what that says of the kinds in it."""
+    said = {"keep": set(), "drop": set()}
+
+    def read(m):
+        more = re.search(r"(也|还)|都|全|所有|其[他它余]|别的|剩|只|不", re.split(r"[.;!?]", text[m.end() :])[0])
+        kinds = {kind for kind, pattern in MOMENT_KINDS.items() if pattern.search(m.group(0))}
+        said["keep" if more and more.group(1) else "drop"].update(kinds)  # "除了欢呼的，闪光的也要"
+        return ","
+
+    return _MOMENT_EXCEPT.sub(read, text), said
+
+
+def read_moments(words):
+    """Which kinds of moment (``MOMENT_KINDS``) a request for a highlight wants.
+
+    ``wanted``: the kinds that count, all but those turned down when it names none. ``unwanted``: the ones turned
+    down ("闪光的不要"). ``every``: those of which no moment may be missing. ``named``: whether it names any.
+    ``rest``: the words without what they turn down. ``unclear``: a clause that turns something down and cannot be
+    read, or None; to guess there would make moments mandatory that nobody wants.
+    """
+    text = _MOMENT_HARMLESS.sub(" ", _WHETHER.sub("", nz.spoken(words or "")))
+    text, said = _moments_except(_MOMENT_LIST.sub(r"\1、", text))
+    said |= {"some": set(), "unclear": set(), None: set()}
+    every, unclear, rest = set(), None, []
+    for clause in _MOMENT_CLAUSES.split(_MOMENT_VERB_ALONE.sub(" ", text)):
+        rows = _moments_in(clause)
+        for kinds, how, near in rows:
+            said[how].update(kinds)
+            if how == "unclear":
+                unclear = unclear or clause.strip()
+            elif how in ("keep", None):
+                every |= {k for k in kinds if any(map(_wants_all, near))}
+        if not any(how == "drop" for _, how, _ in rows):
+            rest.append(clause)
+        # "一个都不能少", "其他都要": about the moments, unlike "字幕全部去掉"
+        about = not _MOMENTS.search(text) or not _left(clause, ALL_OF, _HIGHLIGHT, _OTHERS)
+        if not rows and about and _wants_all(clause):
+            every |= set(MOMENT_KINDS)
+    down = said["drop"]
+    wanted = (said["keep"] | said["some"] | said[None]) - down or set(MOMENT_KINDS) - down
+    if (said["keep"] | said["some"]) & down or not wanted:
+        unclear = unclear or text.strip(" ,")
+    return {
+        "wanted": [k for k in MOMENT_KINDS if k in wanted],
+        "unwanted": [k for k in MOMENT_KINDS if k in down],
+        "every": [k for k in MOMENT_KINDS if k in wanted & every],
+        "named": any(said.values()),
+        "rest": ",".join(rest),
+        "unclear": unclear,
+    }
+
+
+def _read_moment_options(words, options):
+    read = read_moments(words)
+    if read["unclear"] or not read["named"]:
+        return {"must": None, "must_not": [], "why": "原话没有说清哪类时刻算高光"}
+    having = {
+        name: [o["id"] for o in options if any(o[k] for k in read[name])] for name in ("wanted", "unwanted", "every")
+    }
+    named, down = having["wanted"], having["unwanted"]
+    left = _left(_in_seconds(read["rest"]), CROWD, FLASH, ALL_OF, _HIGHLIGHT, *([_OTHERS] if read["unwanted"] else []))
+    if left:
+        must_not = [i for i in down if i not in named]
+        return {"must": None, "must_not": must_not, "least": having["every"], "why": f"原话还有别的要求：“{left}”"}
+    exact = read["every"] == read["wanted"] and not set(named) & set(down)  # a cheer with a flash is both
+    return {
+        "must": named if exact else None,
+        "must_not": [o["id"] for o in options if o["id"] not in named],
+        "least": having["every"],
+        "why": "原话点名了欢呼或闪光的地方",
+    }
 
 
 def read_select(words, options):
@@ -470,31 +713,23 @@ def read_select(words, options):
     text = nz.normalize(words or "")
     known = [o["id"] for o in options]
     if all("filler_only" in o for o in options):
-        drop = [o["id"] for o in options if FILLER.search(text) and o["filler_only"]]
-        drop += [o["id"] for o in options if RETAKE.search(text) and o["earlier_take"] and o["id"] not in drop]
-        if not (FILLER.search(text) or RETAKE.search(text)):
+        wishes = {k: w for k, w in cleanup_wishes(words).items() if k != "pause"}
+        if not wishes:
             return {"must": None, "must_not": [], "why": "原话没有说删哪一类句子"}
-        left = _left(text, FILLER, RETAKE, _SPEECH)
+        flags = {"filler": "filler_only", "retake": "earlier_take"}
+        rows = {k: [o["id"] for o in options if o[flag]] for k, flag in flags.items()}
+        drop = [i for i in known if any(w == "drop" and i in rows[k] for k, w in wishes.items())]
+        least = [i for i in known if i not in drop and any(w == "keep" and i in rows[k] for k, w in wishes.items())]
+        if "some" in wishes.values():
+            return {"must": None, "must_not": drop, "least": least, "why": "原话只要留下其中一部分"}
+        left = _left(_VERBS.sub(" ", text), FILLER, RETAKE, _SPEECH, _SPARED)
         if left:
-            return {"must": None, "must_not": drop, "why": f"原话还有别的要求：“{left}”"}
-        return {
-            "must": [i for i in known if i not in drop],
-            "must_not": drop,
-            "why": "语气词和前一次说法按原话删掉，其余原话没有要求删",
-        }
+            return {"must": None, "must_not": drop, "least": least, "why": f"原话还有别的要求：“{left}”"}
+        said = {"drop": "删掉", "keep": "保留"}
+        named = "，".join(f"{_KIND_NAMES[k]}按原话{said[w]}" for k, w in wishes.items())
+        return {"must": [i for i in known if i not in drop], "must_not": drop, "why": f"{named}，其余原话没有要求删"}
     if all("flash" in o and "loud" in o for o in options):
-        flags = named_moments(words)
-        if not flags:
-            return {"must": None, "must_not": [], "why": "原话没有说哪类时刻算高光"}
-        named = [o["id"] for o in options if any(o[f] for f in flags)]
-        left = _left(text, CROWD, FLASH, ALL_OF, _HIGHLIGHT)
-        if left:
-            return {"must": None, "must_not": [], "why": f"原话还有别的要求：“{left}”"}
-        return {
-            "must": named if ALL_OF.search(text) else None,
-            "must_not": [i for i in known if i not in named],
-            "why": "原话点名了欢呼或闪光的地方",
-        }
+        return _read_moment_options(words, options)
     if all("margin_v" in o for o in options):
         drop = ["top"] if TOP_PROTECTED.search(text) and "top" in known else []
         left = [i for i in known if i not in drop]
@@ -507,7 +742,7 @@ def read_scenario(words, options, context):
     """A named place in an existing Work plus a readable change, and nothing else, is a local revision."""
     if not context.get("work_exists") or LOCAL_REVISION not in options:
         return None
-    text = asked(words)
+    text = nz.spoken(asked(words))
     part, change = _split(text)
     named, rest = _places(QUOTED.sub(" ", part), 0)
     if not (named or LINE_PLACE.search(rest) or MUSIC.search(part)):
@@ -554,12 +789,17 @@ def _assess_edit(edit, change, rows, offered):
             return CONTRADICTS, f"原话说的素材是 {change['source']}。"
         if change["span"] and [float(new["start"]), float(new["end"])] != change["span"]:
             return CONTRADICTS, f"原话点名用 {change['span'][0]:g} 到 {change['span'][1]:g} 秒。"
-        if change["seconds"] is not None and abs(change["seconds"] - row["length_seconds"]) > 1e-6:
-            return UNKNOWN, f"原话说 {change['seconds']:g} 秒，但这段长 {row['length_seconds']:g} 秒，长度又要保持不变"
+        length = new["end"] - new["start"]  # of the material; a clip with a speed plays longer or shorter
+        if change["seconds"] is not None and abs(change["seconds"] - length) > 1e-6:
+            return UNKNOWN, f"原话说 {change['seconds']:g} 秒，但这段要用 {length:g} 秒，长度又要保持不变"
         limit = (offered["material_info"].get(new["source"]) or {}).get("duration_seconds")
         if not change["span"] and change["where"] == "start" and new["start"] > 0.05:
             return CONTRADICTS, "原话说用素材的开头，start 应为 0。"
-        if not change["span"] and change["where"] == "end" and limit and new["start"] < limit / 2 - 1e-6:
+        if not change["span"] and change["where"] in ("end", "later") and not limit:
+            return UNKNOWN, "素材有多长不知道，核对不了是不是后面的部分"
+        if not change["span"] and change["where"] == "end" and abs(new["end"] - limit) > 0.05:
+            return CONTRADICTS, f"原话说用素材的结尾，end 应为 {limit:g}。"
+        if not change["span"] and change["where"] == "later" and new["start"] < limit / 2 - 1e-6:
             return CONTRADICTS, f"原话说用素材后面的部分，start 不应早于 {limit / 2:g} 秒。"
         return AGREES, ""
     if new.get("text") != change["text"]:
@@ -573,7 +813,8 @@ def assess(request, answer):
     if op == "locate":
         read = read_targets(words, options)
         if read["ids"] is None:
-            return UNKNOWN, read["why"]
+            wrong = [i for i in read["wrong"] if i in answer.get("audio_ids", [])]
+            return (CONTRADICTS, f"原话说的是音乐，{'、'.join(wrong)} 是人声。") if wrong else (UNKNOWN, read["why"])
         if all(sorted(answer.get(k, [])) == sorted(v) for k, v in read["ids"].items()):
             return AGREES, read["why"]
         want = "、".join(i for v in read["ids"].values() for i in v)
@@ -600,9 +841,9 @@ def assess(request, answer):
         wrong = [i for i in picked if i in read["must_not"]]
         if wrong:
             return CONTRADICTS, f"{read['why']}：不该选 {'、'.join(wrong)}。"
-        if read["must"] is None:
+        missing = [i for i in read["must"] or read.get("least", []) if i not in picked]
+        if read["must"] is None and not missing:
             return UNKNOWN, read["why"]
-        missing = [i for i in read["must"] if i not in picked]
         if missing:
             return CONTRADICTS, f"{read['why']}：还缺 {'、'.join(missing)}。"
         return AGREES, read["why"]
@@ -628,28 +869,33 @@ def _windows(length, info, change, limit=5):
     total = info["duration_seconds"]
     if change["span"]:
         a, b = (Fraction(str(x)) for x in change["span"])
-        spans = [(a, b)] if b - a == length else []
+        spans = [(a, b)] if abs(b - a - length) <= LENGTH_TOLERANCE else []
     elif total is None:
         spans = []
     else:
-        total = Fraction(int(total * 1000), 1000)
+        whole, total = Fraction(str(total)), Fraction(int(total * 1000), 1000)
         starts = []
         while len(starts) < 50 and (len(starts) + 1) * length <= total:
             starts.append(len(starts) * length)
         if starts and total - length not in starts:
             starts.append(total - length)
+        if not starts and length <= whole + LENGTH_TOLERANCE:
+            starts = [Fraction(0)]  # as long as the segment itself
         if change["where"] == "start":
             starts = starts[:1]
         elif change["where"] == "end":
+            starts = [total - length] if starts else []
+        elif change["where"] == "later":
             starts = [s for s in starts if s >= total / 2] or starts[-1:]
         spans = [(s, s + length) for s in starts]
-    free = [(a, b) for a, b in spans if not any(a < y and x < b for x, y in info["used"])]
-    return [[_plain(a), _plain(b)] for a, b in free[:limit]]
+    spans = [(_plain(a), _plain(b)) for a, b in spans]
+    return [[a, b] for a, b in spans if not any(a < y and x < b for x, y in info["used"])][:limit]
 
 
 def _plain(value):
+    """The nearest number JSON can carry: a segment cut at 1001/300 s keeps its length to the last digit."""
     value = float(value)
-    return int(value) if value == int(value) else round(value, 6)
+    return int(value) if value == int(value) else value
 
 
 def _offer_edits(request):
@@ -694,15 +940,15 @@ def _offer_edits(request):
 
 def _offer_targets(options):
     keys = {"clip": "clip_ids", "caption": "caption_ids", "audio": "audio_ids"}
-    clips = {o["id"]: o["position"] for o in options if o["kind"] == "clip"}
+    roles = {"music": "（音乐）", "voice": "（人声）", None: ""}
     found = []
     for o in options:
         if o["kind"] == "clip":
             label = f"第 {o['position']} 段画面（{o['id']}）"
         elif o["kind"] == "caption":
-            label = f"第 {clips.get(o['clip_id'], '?')} 段的字幕“{o['text']}”"
+            label = f"第 {o['position']} 段的字幕“{o['text']}”"
         else:
-            label = f"音轨 {o['id']}"
+            label = f"音轨 {o['id']}{roles[o['role']]}"
         found.append((label, {keys[o["kind"]]: [o["id"]]}))
     return found
 
@@ -718,6 +964,8 @@ def _offer_sets(request):
             ("只去掉语气词，重复说法都留", spoken),
             ("全部保留", options),
         ]
+        if cleanup_wishes(request.get("request")).get("filler") == "keep":
+            named.append(("重复说法只留最后一次，语气词都留", [o for o in options if not o["earlier_take"]]))
     elif all("flash" in o and "loud" in o for o in options):
         named = [
             ("所有欢呼或闪光的时刻", [o for o in options if o["flash"] or o["loud"]]),
@@ -752,6 +1000,20 @@ def offer(request):
     return [_choice(n, label, answer) for n, (label, answer) in enumerate(rows, start=1)]
 
 
+def describe(request, answer):
+    """An answer in the words of the numbered choices, or ``None`` when no choices spell it out."""
+    rows = offer(request)
+    whole = next((c["label"] for c in rows if c["answer"] == answer), None)
+    if whole or request["op"] != "locate":
+        return whole
+    wanted = {(k, i) for k, ids in answer.items() for i in ids}
+    named = [(c["label"], {(k, i) for k, ids in c["answer"].items() for i in ids}) for c in rows]
+    parts = [(label, ids) for label, ids in named if ids <= wanted]
+    if not wanted or set().union(*(ids for _, ids in parts)) != wanted:
+        return None
+    return "、".join(label for label, _ in parts)
+
+
 def merge(request, picked):
     """One answer from the picked choices (only ``locate`` may take more than one)."""
     if request["op"] != "locate":
@@ -772,7 +1034,10 @@ def program_answer(request):
         read = read_select(words, options)
         if read["must"]:
             return {"ids": read["must"]}
-        rows = [c for c in offer(request) if not set(c["answer"]["ids"]) & set(read["must_not"])]
+        least = set(read.get("least", []))
+        rows = [
+            c for c in offer(request) if not (ids := set(c["answer"]["ids"])) & set(read["must_not"]) and least <= ids
+        ]
         return rows[0]["answer"] if rows else None
     if op == "choose":
         rows = offer(request)

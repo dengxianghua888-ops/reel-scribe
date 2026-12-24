@@ -2,7 +2,7 @@
 
 from fractions import Fraction
 import json, math
-from contract_core import exact_keys, frame_rate, number, require, sha256, source, write_json
+from contract_core import ASK_FOR_COLOR, exact_keys, frame_rate, number, require, sha256, source, write_json
 from process_core import exec_tool
 
 # Source pixel format -> (bit depth, RGB working format for lut3d, output pixel format).
@@ -253,6 +253,25 @@ def frame_clock(path, tools):
     return times
 
 
+def lut_picture(video):
+    """What a LUT needs of a probed picture before its colors: ``(bits, working format, output format)``."""
+    require(video.get('pix_fmt') in PIXEL_FORMATS, 'COLOR_PIXEL_FORMAT_UNSUPPORTED')
+    require(video['width'] % 2 == 0 and video['height'] % 2 == 0, 'EVEN_DIMENSION_REQUIRED')
+    rotations = [video.get('tags', {}).get('rotate', 0)] + [
+        s.get('rotation', 0) for s in video.get('side_data_list', [])
+    ]
+    require(all(float(x) % 360 == 0 for x in rotations), 'ROTATED_COLOR_SOURCE_UNSUPPORTED')
+    return PIXEL_FORMATS[video['pix_fmt']]
+
+
+def lut_rate(video):
+    """The one frame rate of a probed picture that a LUT can be put on."""
+    fps = frame_rate(video.get('avg_frame_rate'))
+    require(0 < fps <= 120, 'COLOR_FRAME_RATE_UNSUPPORTED')
+    require(frame_rate(video.get('r_frame_rate')) == fps, 'COLOR_CFR_REQUIRED')
+    return fps
+
+
 def apply_lut(request, directory, tools):
     keys = ['operation', 'source', 'input_color', 'interpolation']
     exact_keys(request, keys + ['lut', 'strength', 'layers'], keys)
@@ -278,15 +297,9 @@ def apply_lut(request, directory, tools):
     media = tools.probe(asset['path'])
     video = next((s for s in media['streams'] if s['codec_type'] == 'video'), None)
     require(video is not None, 'VIDEO_STREAM_REQUIRED')
-    require(video.get('pix_fmt') in PIXEL_FORMATS, 'COLOR_PIXEL_FORMAT_UNSUPPORTED')
-    bits, working, out_fmt = PIXEL_FORMATS[video['pix_fmt']]
+    bits, working, out_fmt = lut_picture(video)
     if layered:
         working = 'gbrpf32le'  # stacked layers stay in float between LUTs
-    require(video['width'] % 2 == 0 and video['height'] % 2 == 0, 'EVEN_DIMENSION_REQUIRED')
-    rotations = [video.get('tags', {}).get('rotate', 0)] + [
-        s.get('rotation', 0) for s in video.get('side_data_list', [])
-    ]
-    require(all(float(x) % 360 == 0 for x in rotations), 'ROTATED_COLOR_SOURCE_UNSUPPORTED')
     expected = {
         'color_space': 'bt709',
         'color_transfer': trc,
@@ -298,12 +311,10 @@ def apply_lut(request, directory, tools):
         observed = video.get(key)
         require(observed in unknown or observed == value, 'COLOR_METADATA_CONFLICT: ' + key)
         if color['basis'] == 'verified-metadata':
-            require(observed == value, 'COLOR_METADATA_REQUIRED: ' + key)
+            require(observed == value, 'COLOR_METADATA_REQUIRED: ' + key, hint=ASK_FOR_COLOR)
     if video['pix_fmt'].startswith('yuvj'):
         require(color['range'] == 'full', 'COLOR_METADATA_CONFLICT: full-range pixel format')
-    fps = frame_rate(video.get('avg_frame_rate'))
-    require(0 < fps <= 120, 'COLOR_FRAME_RATE_UNSUPPORTED')
-    require(frame_rate(video.get('r_frame_rate')) == fps, 'COLOR_CFR_REQUIRED')
+    fps = lut_rate(video)
     times = frame_clock(asset['path'], tools)
     require(
         all(abs(t - float(Fraction(i, 1) / fps)) <= 0.00001 for i, t in enumerate(times)),

@@ -12,7 +12,9 @@
       "$ref": "#/$defs/file_ref"
     },
     "input_color": {
-      "type": "string"
+      "enum": [
+        "bt709-sdr-limited"
+      ]
     },
     "layers": {
       "type": "array"

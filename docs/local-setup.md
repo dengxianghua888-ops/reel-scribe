@@ -42,9 +42,10 @@ python3 -m pip install -e ".[color,still,dev]"   # 再加测试、格式化与�
 | `T1`、`T2`、`T3` | 按模型档位：T3 只给 `inspect`、`plan`、`work`（28 个工具），T2 再加渲染、音频、调色、字幕（54 个），T1 全部 |
 | `all` | 全部 63 个 |
 
-工具清单会占用模型的上下文，估算 T3 约 1.6 万 token、T2 约 3.0 万、全部约 3.5 万，所以按需打开。必须同时设置 `EDITING_SKILL_WORK_ROOT`。
+工具清单会占用模型的上下文，估算 T3 约 1.7 万 token、T2 约 3.2 万、全部约 3.7 万，所以按需打开。必须同时设置 `EDITING_SKILL_WORK_ROOT`。
 
 - **哈希与版本由服务保管**：只写文件路径，服务会填 SHA-256；`work_version_read` 读到的版本自动带进之后的修改。文件自上次使用后变过，第一次会以 `SOURCE_CHANGED_SINCE_LAST_USE` 拒绝并说明，再次调用才接受新内容；作品被别处改过会以 `WORK_VERSION_CONFLICT` 要求重新读取；没读过作品就修改会以 `WORK_NOT_READ` 拒绝；
+- **没人给过的值不替模型兜底**：给出的文件不存在时，一次列出全部缺的文件（`SOURCE_NOT_FOUND`），并提示去问用户；素材没标色彩时，提示先问用户再写 `caller-declared`。执行成功的结果里，`taken_on_trust` 列出程序没有逐项核实、只以调用方说法为准的参数，例如用户口头说的色彩、相机 Log 格式、`author: human`；用户没说过的，要在答复里写明是假设。`run_operation` 的结果同样列出；
 - 相对路径从工作根目录算起，不能用它指到根目录之外；每次运行的输出目录由服务新建；
 - 四个注解由操作清单里登记的副作用生成。`generate` 组的发送动作可能付费，仍需单独授权；
 - 工具与 `run_operation` 走同一个执行器，检查与回执相同；

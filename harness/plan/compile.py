@@ -15,6 +15,7 @@ fills what the request, the Work and the probes already state, and records each 
 """
 
 from fractions import Fraction
+import math
 import re
 from pathlib import Path
 
@@ -142,15 +143,21 @@ def _work_sources(document):
     return [unique[k] for k in sorted(unique)]
 
 
-MUSIC_WORDS = ("music", "bgm", "音乐", "配乐")
+def _role(track_id, track):
+    """What one track is taken for when the words want it changed: "music", "voice" or ``None``."""
+    return runtime_bridge.load().judgments.track_role(track_id, track)
 
 
 def _is_music(track_id, track):
-    return any(w in (track_id + " " + track["source"]["path"]).lower() for w in MUSIC_WORDS)
+    """Whether "音乐别动" covers a track: also when its name says both."""
+    named = runtime_bridge.load().judgments.MUSIC_NAME.search(track_id + " " + Path(track["source"]["path"]).name)
+    return bool(named) or _role(track_id, track) == "music"
 
 
 def _is_spoken(track_id, track):
-    return bool(candidates.SPOKEN_IDS.search(track_id + " " + Path(track["source"]["path"]).name))
+    """Whether "人声别动" covers a track: also when its name says both."""
+    named = runtime_bridge.load().judgments.VOICE_NAME.search(track_id + " " + Path(track["source"]["path"]).name)
+    return bool(named) or _role(track_id, track) == "voice"
 
 
 VOICE_OVER = re.compile(r"人声|旁白|解说|配音|对白|口播")
@@ -171,48 +178,70 @@ def _clip_spans(document):
     return spans
 
 
-def _fixed_by(row, spans, earlier):
-    """The ids of the clips one turn's words put out of reach.
+def _halves(spans):
+    """``{(clip id, half)}`` for the clips given: one that crosses the middle of the picture has a piece in both.
 
-    How far "开头" and "前半" reach is read on the careful side: a clip that is partly in the first half counts
-    when that half is to stay, and does not when it is all that may change. "前面别动" means before whatever that
-    turn changes: in the turn itself it rules out no clip, later on the clips before that place.
+    Words fix and free pieces, and a clip may change only when none of its pieces is fixed, because an edit
+    changes the whole clip.
     """
-    ids, middle = list(spans), max(end for _, end in spans.values()) / 2
-    fixed, only = candidates.places_left_alone(row["said"], len(ids))
-    fixed, only = {ids[i - 1] for i in fixed}, {ids[i - 1] for i in only}
+    middle = max(end for _, end in spans.values()) / 2
+    return {(i, 0) for i, (start, _) in spans.items() if start < middle} | {
+        (i, 1) for i, (_, end) in spans.items() if end > middle
+    }
+
+
+def _fixed_by(row, spans, earlier):
+    """The pieces of the clips one turn's words put out of reach.
+
+    "前半" is the half by time, "开头" the first clip. "前面别动" means before whatever that turn changes: in the
+    turn itself it rules out no clip, later on the clips before that place. When what alone may change is not
+    there ("除了第9段以外都别动" with three clips), nothing may.
+    """
+    pieces, at = _halves(spans), {i: n for n, i in enumerate(spans, 1)}
+    first_half = {p for p in pieces if p[1] == 0}
+    begin = {p for p in pieces if at[p[0]] == 1}
+    finish = {p for p in pieces if at[p[0]] == len(at)}
+    said_fixed, said_only = candidates.places_left_alone(row["said"], len(at))
+    fixed = {p for p in pieces if at[p[0]] in said_fixed}
+    only, excepts = {p for p in pieces if at[p[0]] in said_only}, bool(said_only)
     words = candidates.freeze_words(row["said"])
     opening, front = "开头" in words, bool(re.search(r"前半|前段", words))
     if "range:end" in row["frozen"]:
-        fixed.add(ids[-1])
+        fixed |= finish
     if "range:before-target" in row["frozen"]:
+        ahead, near = opening, front
         if "前面" in words and earlier:
-            places = [i for i in candidates.places_named(row["said"], len(ids)) if 1 <= i <= len(ids)]
-            fixed |= set(ids[: min(places) - 1]) if places else set()
-            opening = front = opening or not places
-        fixed |= {ids[0]} if opening else set()
-        fixed |= {i for i in ids if spans[i][0] < middle} if front else set()
+            places = [i for i in candidates.places_named(row["said"], len(at)) if 1 <= i <= len(at)]
+            fixed |= {p for p in pieces if at[p[0]] < min(places)} if places else set()
+            ahead = near = opening or not places
+        fixed |= (begin if ahead else set()) | (first_half if near else set())
     if "range:end" in row["frozen_all_except"]:
-        only.add(ids[-1])
+        only, excepts = only | finish, True
     if "range:before-target" in row["frozen_all_except"]:
-        only |= {ids[0]} | ({i for i in ids if spans[i][1] <= middle} if not opening else set())
-    return fixed | (set(ids) - only if only else set())
+        only |= (begin if opening else set()) | (first_half if front or not opening else set())
+        excepts = True
+    return fixed | (pieces - only if excepts else set())
 
 
 def _freed_by(said, spans):
-    """The ids of the clips "第3段可以动了" or "都可以动了" sets free."""
-    ids, middle = list(spans), max(end for _, end in spans.values()) / 2
-    free = set()
-    for row in candidates.lifts(said, len(ids)):
-        free |= set(ids) if row["everything"] else {ids[i - 1] for i in row["places"] if 1 <= i <= len(ids)}
-        free |= {ids[-1]} if "range:end" in row["objects"] else set()
+    """The pieces of the clips "第3段可以动了", "前半段可以动了" or "都可以动了" sets free."""
+    pieces, at, free = _halves(spans), {i: n for n, i in enumerate(spans, 1)}, set()
+    first_half = {p for p in pieces if p[1] == 0}
+    for row in candidates.lifts(said, len(at)):
+        free |= {p for p in pieces if row["everything"] or at[p[0]] in row["places"]}
+        free |= {p for p in pieces if at[p[0]] == len(at)} if "range:end" in row["objects"] else set()
         if "range:before-target" in row["objects"]:
-            free |= {ids[0]} | ({i for i in ids if spans[i][0] < middle} if "开头" not in said else set())
+            if "开头" in said:
+                free |= {p for p in pieces if at[p[0]] == 1}
+            elif re.search(r"前半|前段", said):
+                free |= first_half
+            else:  # "前面" is no exact place: every clip that begins in the first half
+                free |= {p for p in pieces if (p[0], 0) in first_half}
     return free
 
 
-def _clips_left_alone(spec, document, earlier=False):
-    """The ids of the clips the words put out of reach: "结尾别动", "第3段别动", "除了结尾以外都别动".
+def _pieces_left_alone(spec, document, earlier=False):
+    """What the words put out of reach ("结尾别动", "第3段别动", "除了前半段以外都别动"), as ``_halves``.
 
     In a conversation what earlier turns fixed still counts until the user frees it; ``earlier=True`` leaves out
     what this turn's own words fix.
@@ -220,13 +249,18 @@ def _clips_left_alone(spec, document, earlier=False):
     session, spans = spec.get("session") or {}, _clip_spans(document)
     rows = session.get("fixed_places")
     if rows is None:
-        rows = [{"said": nz.normalize(spec["query"]), **{k: spec[k] for k in ("frozen", "frozen_all_except")}}]
+        rows = [{"said": nz.spoken(spec["query"]), **{k: spec[k] for k in ("frozen", "frozen_all_except")}}]
     fixed = set()
     for row in rows:
-        now = row["said"] == nz.normalize(spec["query"])
+        now = row["said"] == nz.spoken(spec["query"])
         fixed |= set() if now and earlier else _fixed_by(row, spans, not now)
         fixed -= _freed_by(row["said"], spans)
     return fixed
+
+
+def _clips_left_alone(spec, document, earlier=False):
+    """The ids of the clips that have a piece out of reach."""
+    return {i for i, _ in _pieces_left_alone(spec, document, earlier)}
 
 
 def _kept_apart(spec, document):
@@ -302,10 +336,10 @@ def frozen_targets(spec, document):
         kept = {"but": sorted(_all_except(spec)), "ids": captions + audio, "clips": _kept_in_clips(spec, document)}
         notes.append({"object": "all-except", "resolved": True, **kept})
     if clips:
-        # what is laid over a clip belongs to it: its captions, and every audio track heard during it
+        # what is laid over a clip belongs to it: every caption seen and every audio track heard during it
         over = {t for c in document["plan"]["clips"] if c["id"] in clips for t in _sounds_over(document, c)}
         targets["clip_ids"] += clips
-        targets["caption_ids"] += [i for i, row in document["captions"].items() if row["clip_id"] in clips]
+        targets["caption_ids"] += {i for c in clips for i in _captions_over(document, c)}
         targets["audio_ids"] += over
         notes.append({"object": "clips", "resolved": True, "ids": sorted(clips)})
     return {k: sorted(set(v)) for k, v in targets.items()}, notes
@@ -321,7 +355,7 @@ def _fixed_earlier(spec, *keys):
     """
     if not spec.get("session"):
         return []
-    own = rules.extract_freeze(rules.default_rules(), nz.normalize(spec["query"]))
+    own = rules.extract_freeze(rules.default_rules(), nz.spoken(spec["query"]))
     found = [_KINDS[k] for k in keys if k in spec["frozen"] and k not in own["frozen"]]
     but, said = (
         rules.reached(k for k in found if not k.startswith("range:"))
@@ -329,6 +363,12 @@ def _fixed_earlier(spec, *keys):
     )
     unnamed = but and not but & set(keys) and (not said or said & set(keys)) and not set(keys) & set(spec["frozen"])
     return [_KINDS[keys[-1]]] if unnamed else found
+
+
+def _may_change(spec, *keys):
+    """The end of a question about what this turn's own words hold: the answer that frees it."""
+    held = [_KINDS[k] for k in keys if k in (*spec["frozen"], *spec["protected"])] or [_KINDS[keys[-1]]]
+    return f"可以的话，回我“{'和'.join(held)}可以动了”。"
 
 
 def _contradiction(question, names):
@@ -346,8 +386,10 @@ def _check_reach(spec, document, frozen, writes):
         return
     names, before = [], _clips_left_alone(spec, document, earlier=True)
     for n, clip in enumerate(document["plan"]["clips"], 1):
-        captions = {i for i, row in document["captions"].items() if row["clip_id"] == clip["id"]}
-        over = captions & hit["caption_ids"] or set(_sounds_over(document, clip)) & hit["audio_ids"]
+        over = (
+            _captions_over(document, clip["id"]) & hit["caption_ids"]
+            or set(_sounds_over(document, clip)) & hit["audio_ids"]
+        )
         if clip["id"] in before and (clip["id"] in hit["clip_ids"] or over):
             names.append(f"第{n}段")
     names += _fixed_earlier(spec, "captions") if hit["caption_ids"] else []
@@ -357,7 +399,13 @@ def _check_reach(spec, document, frozen, writes):
         kinds.add("music" if _is_music(track_id, row) else "voice" if _is_spoken(track_id, row) else "sound")
     for kind in sorted(kinds):
         names += [n for n in _fixed_earlier(spec, "sound", *({kind} - {"sound"})) if n not in names]
-    raise _contradiction("原话要改的地方，也在原话说不动的范围里。到底要改哪里？", names)
+    spans, kept = _clip_spans(document), _pieces_left_alone(spec, document)
+    loose = {i for i, half in _halves(spans) if (i, half) not in kept}
+    partly = [f"第{n}段" for n, i in enumerate(spans, 1) if i in hit["clip_ids"] and i in loose]
+    question = "原话要改的地方，也在原话说不动的范围里。到底要改哪里？"
+    if partly:
+        question = f"{'、'.join(partly)}跨着前后两半，整段一起改会动到原话说不动的那一半。到底要改哪里？"
+    raise _contradiction(question, names)
 
 
 # ---------------------------------------------------------------- media fast paths
@@ -410,6 +458,9 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "frame-extract":
         times = params["times"]
+        _inside(
+            material, [t for t in times if t >= material["probe"]["duration"]], "第 {times} 秒处没有画面。要截哪几秒？"
+        )
         b.add(
             "frames",
             "frame-extract",
@@ -444,6 +495,9 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "audio-extract":
         request = {k: params[k] for k in ("start", "end", "sample_rate", "channels")}
+        # Whether the sound itself reaches that far shows only when it is decoded: the step checks it.
+        late = [t for t in (params["end"],) if t > material["probe"]["duration"] + 1e-6]
+        _inside(material, late, "到不了第 {times} 秒。要提取哪一段声音？")
         b.add(
             "extract",
             "audio-extract",
@@ -477,23 +531,11 @@ def _fast_media(b, spec, intent, materials, thresholds):
         return assumptions
     if op == "color-lut-apply":
         stream = next(s for s in material["probe"]["streams"] if s.get("codec_type") == "video")
-        tagged = all(stream.get(k) == "bt709" for k in ("color_primaries", "color_transfer", "color_space"))
-        known_range = stream.get("color_range") in ("tv", "pc")
-        if tagged and known_range:
-            color = {
-                "space": "bt709-sdr",
-                "range": "limited" if stream["color_range"] == "tv" else "full",
-                "basis": "verified-metadata",
-            }
-        else:
-            color = {"space": "bt709-sdr", "range": "limited", "basis": "caller-declared"}
-            assumptions.append(
-                {
-                    "field": "input_color",
-                    "value": color,
-                    "why": "素材没有完整的 BT.709 标记，按 SDR BT.709 有限范围处理",
-                }
-            )
+        color, missing = _lut_source(b.bridge, stream)
+        if missing:
+            assumed = f"{COLOR_SPACES[color['space']]} {COLOR_RANGES[color['range']]}"
+            why = f"素材没有标明{'、'.join(missing)}，按 {assumed}处理"
+            assumptions.append({"field": "input_color", "value": color, "why": why})
         assumptions.append({"field": "interpolation", "value": "tetrahedral", "why": "原话没有指定插值方式"})
         b.add(
             "grade",
@@ -530,6 +572,83 @@ def _fast_media(b, spec, intent, materials, thresholds):
         )
         return assumptions
     raise CompileError("PLAN_TEMPLATE_UNAVAILABLE: fast-path/" + str(op))
+
+
+COLOR_SPACES = {"bt709-sdr": "BT.709 SDR", "srgb-sdr": "sRGB SDR"}  # those a LUT can be put on
+COLOR_RANGES = {"limited": "有限范围", "full": "全范围"}
+_COLOR_TAGS = {
+    "color_transfer": ("传递特性", {"bt709": "bt709-sdr", "iec61966-2-1": "srgb-sdr"}),
+    "color_range": ("亮度范围", {"tv": "limited", "pc": "full"}),
+    "color_primaries": ("色域", {"bt709": "bt709"}),
+    "color_space": ("色彩矩阵", {"bt709": "bt709"}),
+}
+
+
+def _inside(material, beyond, question):
+    """Ask ``question`` ("…{times}…") when the request names seconds the material does not have."""
+    if beyond:
+        length = f"{material['probe']['duration']:.2f}".rstrip("0").rstrip(".")
+        said = question.format(times="、".join(f"{t:g}" for t in beyond))
+        raise CompileError("PLAN_TIME_OUT_OF_RANGE", f"{material['name']} 只有 {length} 秒，{said}")
+
+
+# Why runtime/color_ops.py refuses a picture, in words for the user.
+_NO_LUT = {
+    "COLOR_PIXEL_FORMAT_UNSUPPORTED": "像素格式是 {pix_fmt}",
+    "EVEN_DIMENSION_REQUIRED": "画面尺寸 {width}×{height} 不是偶数",
+    "ROTATED_COLOR_SOURCE_UNSUPPORTED": "带有旋转标记（手机竖拍常见）",
+    "COLOR_FRAME_RATE_UNSUPPORTED": "帧率不在 120 以内",
+    "COLOR_CFR_REQUIRED": "帧率不固定（手机录像常见）",
+}
+
+
+def _lut_source(bridge, stream):
+    """``_input_color`` of a picture that the LUT step accepts by the same checks it makes when it runs."""
+    try:
+        bridge.color_ops.lut_picture(stream)
+        color = _input_color(stream)
+        bridge.color_ops.lut_rate(stream)
+    except ValueError as exc:
+        why = _NO_LUT.get(str(exc).split(":")[0], "画面参数读不出来").format(
+            **{**stream, "pix_fmt": stream.get("pix_fmt") or "未知"}
+        )
+        raise CompileError(
+            "PLAN_LUT_SOURCE_UNSUPPORTED", f"这段素材{why}，还不能直接套 LUT。要先转换素材再套，还是换一段素材？"
+        ) from exc
+    return color
+
+
+def _input_color(stream):
+    """What a LUT is told about the colors of its source, and the names of the tags the file does not carry.
+
+    What the file says is kept: a declaration against it is refused when the LUT is applied. Only a missing tag is
+    filled in, with BT.709 in limited range; a tag no LUT step can take is a question.
+    """
+    read, missing, refused = {}, [], []
+    for tag, (name, known) in _COLOR_TAGS.items():
+        value = stream.get(tag)
+        if value in (None, "unknown", "unspecified"):
+            missing.append(name)
+        elif value in known:
+            read[tag] = known[value]
+        else:
+            refused.append(f"{name} {value}")
+    if str(stream.get("pix_fmt")).startswith("yuvj"):  # a pixel format that is full range by definition
+        if read.setdefault("color_range", "full") != "full":
+            refused.append("亮度范围 tv（像素格式却是全范围）")
+        missing = [name for name in missing if name != _COLOR_TAGS["color_range"][0]]
+    if refused:
+        raise CompileError(
+            "PLAN_COLOR_UNSUPPORTED",
+            f"这段素材标的是{'、'.join(refused)}，LUT 只能直接套在 BT.709 或 sRGB 的 SDR 画面上。"
+            "要先把它转成 BT.709 SDR 再套，还是换一段素材？",
+        )
+    color = {
+        "space": read.get("color_transfer", "bt709-sdr"),
+        "range": read.get("color_range", "limited"),
+        "basis": "caller-declared" if missing else "verified-metadata",
+    }
+    return color, missing
 
 
 # ---------------------------------------------------------------- Work spine
@@ -809,6 +928,119 @@ def _sounds_over(document, clip):
     return found
 
 
+def _captions_over(document, clip_id):
+    """The ids of the captions anchored to a clip or seen during it for more than one frame."""
+    spans, seen, _ = runtime_bridge.load().judgments.played(document)
+    (a, b), frame = spans[clip_id], 1 / Fraction(str(document["plan"]["fps"]))
+    return {
+        i
+        for i, (start, end) in seen.items()
+        if document["captions"][i]["clip_id"] == clip_id or min(b, end) - max(a, start) > frame
+    }
+
+
+_SOUND = r"(?:人声|原声|对白|旁白|解说|口播|声音|音频|(?i:\b(?:voice|sound|audio)))"
+_PICTURE = r"(?:画面|影像|图像)"
+_ITS_SPEED = r"(?:的?(?:播放)?(?:速度|语速|倍速))?(?:也|都|再|稍微|稍|单独|给我|要|能|可以|\s)*"
+_FASTER = r"(?:加速|减速|加快|放慢|提速|变速|快进|调快|调慢|变快|变慢)"
+_GETS_A_SPEED = (  # "人声改成1.5倍", "声音的速度再快点"; not "人声太慢了，改成1.5倍速": that is about the whole segment
+    rf"{_ITS_SPEED}(?:(?:改|调|设|变|用|以|按|{_FASTER}|(?i:to|at|play))?(?:成|为|到|至)?\s*\d+(?:\.\d+)?\s*(?:倍|[x×])"
+    rf"|(?:{_FASTER}|[快慢](?:一|1)?[点些])(?!了))"
+)
+_SOUND_RETIMED = re.compile(
+    rf"{_SOUND}{_GETS_A_SPEED}|(?i:\b(?:speed|slow)\b[^,;.!?]{{0,16}}\b(?:voice|sound|audio)\b)"
+)
+_WITH_PICTURE = re.compile(
+    rf"(?:画面|视频|镜头|整段)[^,;.!?]{{0,6}}{_SOUND}{_ITS_SPEED}|[连同]画面|画面(?:也|一起|同步)"
+)
+# Not "一只猫的画面", "灯光画面".
+_ONLY = (
+    r"(?:(?<![一二两三四五六七八九十几每这那半不\d])[只仅]|(?<![灯阳日月逆背侧闪曝])光(?=[把将让给改调动变第画])|单独)"
+)
+_PICTURE_RETIMED_ALONE = re.compile(
+    rf"{_ONLY}[^,;.!?换留删剪裁]{{0,20}}?(?:{_PICTURE}{_GETS_A_SPEED}|{_FASTER}[^,;.!?]{{0,10}}?{_PICTURE})"
+    rf"|{_PICTURE}\s*(?:单独|自己){_GETS_A_SPEED}"
+)
+_PICTURE_ONLY = re.compile(  # said beside the speed: "第一段改成1.5倍速，只变画面"
+    rf"(?:^|[,;.!?])\s*(?:但|就)?{_ONLY}(?:[是要让]|[改变动调]的?)?{_PICTURE}(?:[改变动]|就?[行好])?\s*(?:$|[,;.!?])"
+    r"|(?i:\b(?:only|just)\s+(?:the\s+)?(?:picture|visuals?|image)\b|\b(?:picture|visuals?|image)\s+only\b)"
+)
+_SOUND_NOT_RETIMED = re.compile(  # "声音保持原速", "人声别变速"; "声音不变" is frozen by the intent rules
+    rf"{_SOUND}(?:的?(?:速度|语速))?(?:还是|还|仍然?|依然|就|要)?(?:保持|维持|用|按)?"
+    r"(?:原速|原来的?(?:速度|语速|倍速)|正常(?:速度|语速|倍速))"
+    rf"|{_SOUND}的?(?:速度|语速)不变|{_SOUND}(?!不变)[不别][要用能]?(?:跟着|变速|加速|减速|加快|放慢)|[不别][要能]?影响{_SOUND}"
+)
+_PICTURE_SWAPPED_ALONE = re.compile(
+    rf"{_ONLY}[^,;.!?留删剪裁]{{0,20}}?(?:{_PICTURE}(?:给我|\s)*(?:替换|换|[往向][前后]|提前|推后|推迟|延后)|(?:替换|换)(?!成)[^,;.!?]{{0,14}}?{_PICTURE})"
+    r"|(?i:\b(?:replace|swap)\s+(?:only|just)\s+(?:the\s+)?(?:picture|visuals?|image)\b)"
+)
+_SOUND_NOT_SWAPPED = re.compile(  # "声音还用原来的", "换画面不换声音"
+    rf"{_SOUND}(?:还是|还|仍然?|依然|就|继续)?(?:保持|保留|维持|用|是)?(?:原来的|原样|原声)"
+    rf"|{_SOUND}[不别][要用能]?换|[不别][要用能]?换{_SOUND}"
+)
+_ANY_SPEED = re.compile(rf"\d\s*(?:倍|[x×])|{_FASTER}|(?i:\b(?:speed|slow|faster|slower)\b)")
+_WITH_SOUND = re.compile(
+    rf"{_SOUND}(?:也|都|跟着|跟随|随着|一起|同步|一并)(?!不|别|保持)|(?<!不)[连带含][同着上]?{_SOUND}"
+    rf"|{_SOUND}[^,;.!?]{{0,3}}{_PICTURE}|{_PICTURE}\s*(?:和|跟|与|及|、|以及|加)\s*{_SOUND}"
+)
+
+
+def _sound_alone_retimed(words, frozen, place):
+    """Ask when the words want only the sound of a segment faster or slower: a clip has one speed for both."""
+    if _SOUND_RETIMED.search(words) and not _WITH_PICTURE.search(words) and "video" not in frozen:
+        raise CompileError(
+            "PLAN_SOUND_SPEED_NOT_SEPARATE",
+            f"{place}的声音不能单独变速，画面会跟着一起变。要整段一起变速的话，请连位置和倍速一起说，"
+            "比如“第2段整段改成1.5倍速”。",
+        )
+
+
+def _sound_held(spec):
+    return bool({"voice", "sound"} & {*spec["frozen"], *spec["protected"]})
+
+
+def _sound_freed(spec):
+    """Whether these words held the sound and the user has since said that it may change ("声音可以动了")."""
+    return not _sound_held(spec) and _sound_held(rules.extract_freeze(rules.default_rules(), spec["normalized"]))
+
+
+def _picture_alone_retimed(spec, words, place):
+    """Ask when the words want only the picture of a segment that is heard faster or slower."""
+    beside = _PICTURE_ONLY.search(words) or _SOUND_NOT_RETIMED.search(words)
+    alone = _PICTURE_RETIMED_ALONE.search(words) or (beside and _ANY_SPEED.search(words))
+    if not alone or _WITH_SOUND.search(words) or _sound_freed(spec):
+        return
+    why = f"{place}的画面不能单独变速，自带的声音会跟着一起变。"
+    if {"voice", "sound"} & set(spec["frozen"]):
+        raise _contradiction(why + _may_change(spec, "voice", "sound"), _fixed_earlier(spec, "voice", "sound"))
+    raise CompileError(
+        "PLAN_PICTURE_SPEED_NOT_SEPARATE",
+        f"{why}要整段一起变速的话，请连位置和倍速一起说，比如“第2段整段改成1.5倍速”。",
+    )
+
+
+def _picture_alone_swapped(spec, words):
+    """Ask when the words want other footage under the sound a segment has: a clip has one source and place for both."""
+    beside = _PICTURE_ONLY.search(words) or _SOUND_NOT_SWAPPED.search(words)
+    alone = _PICTURE_SWAPPED_ALONE.search(words) or (beside and candidates.replaces_picture(words))
+    if alone and not _WITH_SOUND.search(words) and not _sound_held(spec) and not _sound_freed(spec):
+        raise CompileError(
+            "PLAN_PICTURE_SOURCE_NOT_SEPARATE",
+            "画面和自带的声音在同一个片段里，换素材或挪位置时会一起变，现在还不能只动画面、留下原声。"
+            "要整段一起改的话，请连位置和改法一起说，比如“第2段整段换成 b.mp4”。",
+        )
+
+
+def _only_picture_named(words):
+    """Whether the words say "画面" and nothing of the sound that comes with it: the plan then says so."""
+    return bool(re.search(_PICTURE, words)) and not _WITH_SOUND.search(words)
+
+
+def _is_heard(clip):
+    """Whether a clip's own sound may be heard: a render leaves out a muted one and one at -120 dB."""
+    return not clip.get("mute") and float(clip.get("gain_db", 0)) > -120
+
+
 def _patched_track(spec, document, position, clip, params):
     """The audio track a one-step change is about, or ``None`` for the clip itself.
 
@@ -819,15 +1051,17 @@ def _patched_track(spec, document, position, clip, params):
     if named == "captions" or (named == "music" and "speed" in params):
         what = "字幕" if named == "captions" else "音乐"
         raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"第 {position} 段的{what}不能单独这样改。要改的是这一段画面吗？")
+    if named in ("voice", "audio") and "speed" in params:
+        _sound_alone_retimed(spec["normalized"], spec["frozen"], f"第 {position} 段")
     heard = _sounds_over(document, clip)
-    music = [t for t in heard if _is_music(t, document["audio_tracks"][t])]
+    music = [t for t in heard if _role(t, document["audio_tracks"][t]) == "music"]
     others = [t for t in heard if t not in music]
     if named == "music":
         if {"music", "sound"} & set(spec["frozen"]) or (but and not but & {"music", "sound"}):
             question = "原话既要改音乐，又说音乐不动。到底要改哪一条声音？"
             raise _contradiction(question, _fixed_earlier(spec, "music"))
         if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
-            music = [t for t, row in document["audio_tracks"].items() if _is_music(t, row)]
+            music = [t for t, row in document["audio_tracks"].items() if _role(t, row) == "music"]
             if len(music) == 1 and params["segment"]["index"] in (1, -1):
                 return music[0]
             named = f"作品里的音乐有：{'、'.join(music)}" if music else "作品里没有单独的音乐轨"
@@ -846,11 +1080,16 @@ def _patched_track(spec, document, position, clip, params):
         question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(others)}。要改原声还是音轨？"
         raise CompileError("PLAN_VOICE_AMBIGUOUS", question)
     kept = _kept_in_clips(spec, document)
-    if "sound" in kept and not (clip.get("mute") and "speed" in params):  # a muted clip has no sound to retime
+    if "sound" in kept and "speed" in params and _is_heard(clip):
+        question = f"原话说声音不动，可变速会连第 {position} 段自带的声音一起变。" + _may_change(spec, "voice", "sound")
+        raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
+    if "speed" in params and _is_heard(clip):
+        _picture_alone_retimed(spec, spec["normalized"], f"第 {position} 段")
+    if "sound" in kept and "speed" not in params:
         question = f"原话说声音不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
         raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
     if "picture" in kept and "speed" in params:
-        question = f"原话说画面不动，可变速会改动第 {position} 段画面。还要变速吗？"
+        question = f"原话说画面不动，可变速会改动第 {position} 段画面。" + _may_change(spec, "video")
         raise _contradiction(question, _fixed_earlier(spec, "video"))
     return None
 
@@ -974,7 +1213,11 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     changed = ["patch"] if track is None else []
     _work_tail(b, store, spec, writes, frozen, thresholds, changed, intent["id"], audio_backend=after)
     if "gain_db" not in change:
-        return [timing] if timing else []
+        words, notes = spec["normalized"], [timing] if timing else []
+        if _is_heard(clip) and _only_picture_named(words):
+            why = "一个片段只有一个速度：画面变速时，这一段自带的声音也一起变"
+            notes.append({"field": "sound_speed", "value": change["speed"], "why": why})
+        return notes
     relative, level = "“降/提高 N dB”按当前增益的相对变化计算", "原话给的是目标值，直接设成这个增益"
     if applied:
         relative += f"；共 {float(params['gain_db']):+g} dB，其中 {float(applied):+g} dB 前面已经写入"
@@ -984,8 +1227,36 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     return notes + ([timing] if timing else [])
 
 
+_TEXT_UNQUOTED = re.compile(rf"(?:{candidates.TEXT_VERB.pattern})(?!\s*:?\s*[\"「『']).*")
+
+
+def _within_a_revision(spec, materials, heard=True):
+    """Ask when the words want what no edit of a segment gives, before anything is judged or written.
+
+    ``heard``: whether any clip of the Work has a sound of its own to hear.
+    """
+    words = spec["normalized"]
+    for m in materials:  # "换成淡入淡出.mp4" names a file
+        words = re.sub(re.escape(nz.normalize(Path(m["name"]).stem)), " ", words, flags=re.I)
+    if candidates.CAPTION.search(words):
+        words = _TEXT_UNQUOTED.sub("", words)  # what a caption is to say asks for nothing; quoted, it is blank here
+    _sound_alone_retimed(words, spec["frozen"], "这一段")
+    if heard:
+        _picture_alone_retimed(spec, words, "这一段")
+        _picture_alone_swapped(spec, words)
+    found = rules.effect_asked(words)
+    if found:
+        raise CompileError(
+            "PLAN_EFFECT_UNSUPPORTED",
+            f"改一段画面现在只能换素材、改长短、调音量、变速和改字幕文字，还不能“{found}”。"
+            "先不做这一项的话，请把其余的改动再说一遍。",
+        )
+
+
 def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):
     document, store = work["state"]["document"], work["store"]
+    heard = any(_is_heard(c) for c in document["plan"]["clips"])
+    _within_a_revision(spec, materials, heard)
     media = {}
     for m in _media(materials):
         if media.setdefault(m["name"], m["ref"])["sha256"] != m["ref"]["sha256"]:
@@ -995,7 +1266,8 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
         question = (
             "原话说画面不动，又要换画面。到底要改什么？"
             if "picture" in kept
-            else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。声音也一起换吗？"
+            else "换素材会连这一段自带的声音一起换掉，现在还不能只换画面、留下原声。"
+            + _may_change(spec, "voice", "sound")
         )
         names = _fixed_earlier(spec, "video") if "picture" in kept else []
         names += _fixed_earlier(spec, "voice", "sound") if {"sound", "recording"} & set(kept) else []
@@ -1066,7 +1338,11 @@ def _local_revision(b, spec, intent, work, materials, frozen, thresholds, conten
         content=content,
         candidate=candidate,
     )
-    return [{"field": "freeze", "value": "others", "why": "局部修订默认只改点名的目标，其他片段的位置和时长保持不变"}]
+    notes = [{"field": "freeze", "value": "others", "why": "局部修订默认只改点名的目标，其他片段的位置和时长保持不变"}]
+    if heard and candidates.replaces_picture(spec["query"]) and _only_picture_named(spec["normalized"]):
+        why = "一个片段的画面和声音来自同一个素材：换素材时，这一段自带的声音也一起换"
+        notes.append({"field": "sound_source", "value": "new material", "why": why})
+    return notes
 
 
 # ---------------------------------------------------------------- new Works from material (batch 6)
@@ -1084,6 +1360,7 @@ HIGHLIGHT_SCAN = {
     "video": {"width": 32, "height": 18, "delta_threshold": 40},
     "audio": {"sample_rate": 16000, "window_samples": 1600, "rms_threshold_db": -26},
 }
+SCAN_ROWS = (200_000, 500_000)  # the row limit of an ordinary scan, and the most that one scan is planned for
 CAPTION_POLICY = {"phrase_gap": 0.18, "max_chars": 16, "max_cps": 9, "hold_seconds": 0.25, "gap_seconds": 0.04}
 TITLE_BAND = 0.22
 
@@ -1193,16 +1470,33 @@ def _new_work_tail(b, store, template, intent_id, thresholds, content, content_i
     )
 
 
-def _speech_cleanup(b, spec, intent, materials, store, thresholds):
-    # A5 holds the result to the rule below: every sentence that is no filler and no earlier take stays.
+def _within_speech_rule(spec, intent):
+    """Ask when the words want more than the cleanup rule does; name only what it would really cut for them.
+
+    Pauses between two sentences are always closed, and either all fillers (or earlier takes) go or none.
+    """
     wanted = candidates.sentences_chosen(spec["query"])
     seconds = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
-    if wanted or seconds:
-        beyond = f"按“{wanted}”挑句子" if wanted else f"保证剪到 {seconds:g} 秒"
-        raise CompileError(
-            "PLAN_SPEECH_RULE_ONLY",
-            f"口播精剪现在只会去掉语气词、停顿和重说的前几遍，还不能{beyond}。先只做前面这几样吗？",
-        )
+    wishes = candidates.cleanup_wishes(spec["query"])
+    names = {"filler": "语气词", "retake": "重说的前几遍"}
+    partly = [name for kind, name in names.items() if wishes.get(kind) == "some"]
+    if wanted:
+        beyond = f"按“{wanted}”挑句子"
+    elif seconds:
+        beyond = f"保证剪到 {seconds:g} 秒"
+    elif wishes.get("pause", "drop") != "drop":
+        beyond = "保留停顿"
+    elif partly:
+        beyond = "只留一部分" + "和".join(partly)
+    else:
+        return
+    cuts = "、".join(["停顿", *(name for kind, name in names.items() if wishes.get(kind) != "keep")])
+    raise CompileError("PLAN_SPEECH_RULE_ONLY", f"口播精剪现在能去掉的是{cuts}，还不能{beyond}。先只做前面说的这些吗？")
+
+
+def _speech_cleanup(b, spec, intent, materials, store, thresholds):
+    # A5 holds the result to the rule below: every sentence that is no filler and no earlier take stays.
+    _within_speech_rule(spec, intent)
     video = _one_material(materials)
     transcript = _one_file(
         materials, lambda n: n.endswith(".json"), "PLAN_TRANSCRIPT_REQUIRED", "请提供逐字稿（带每个词时间的 JSON）。"
@@ -1319,12 +1613,27 @@ def _assembled():
     }
 
 
+def _scan_rows(material, fps):
+    """The row limit for scanning a whole recording: its frames or sound windows, whichever are more, and a tenth."""
+    duration, audio = float(material["probe"]["duration"]), HIGHLIGHT_SCAN["audio"]
+    per_second = max(Fraction(fps), Fraction(audio["sample_rate"], audio["window_samples"]))
+    usual, most = SCAN_ROWS
+    if duration * per_second > most:
+        whole, piece = f"{duration / 3600:.1f}", math.floor(most / per_second / 360) / 10
+        raise CompileError(
+            "PLAN_MATERIAL_TOO_LONG",
+            f"{material['name']} 有 {whole} 小时，一次最多能找 {piece:g} 小时里的高光时刻。"
+            "请先截成几段，要先剪哪一段？",
+        )
+    return max(usual, math.ceil(duration * per_second * 1.1))
+
+
 def _highlights(b, spec, intent, materials, store, thresholds):
     video = _one_material(materials)
     # a scenario settled after compiling (an answer, a model) comes without the parameters of the words
     target = intent["params"].get("target_duration_s") or task_spec.target_duration(spec["normalized"])
     if not target:
-        named = {seconds for seconds, _ in nz.parse_durations(spec["normalized"])}
+        named = {seconds for seconds, _ in nz.parse_durations(spec["normalized"]) if seconds > 0}
         if len(named) != 1:  # none, or the length of the material as well
             raise CompileError("PLAN_DURATION_REQUIRED", "高光要剪多长？")
         target = named.pop()
@@ -1332,7 +1641,11 @@ def _highlights(b, spec, intent, materials, store, thresholds):
     duration = float(video["probe"]["duration"])
     if target > duration:
         raise CompileError("PLAN_DURATION_TOO_LONG", f"素材只有 {duration:.1f} 秒，高光要剪多长？")
-    output, wanted = _output_of(video), candidates.named_moments(spec["query"])
+    output, wish = _output_of(video), candidates.read_moments(spec["query"])
+    if wish["unclear"]:
+        asked = f"“{wish['unclear']}”没有看明白：欢呼和闪光的地方，哪些要放进高光，哪些不要？"
+        raise CompileError("PLAN_MOMENTS_UNCLEAR", asked)
+    rows = _scan_rows(video, output["fps"])
     b.add(
         "snapshot",
         "source-snapshot",
@@ -1344,7 +1657,7 @@ def _highlights(b, spec, intent, materials, store, thresholds):
         "scan",
         "media-signal-scan",
         "mechanical",
-        params={"source": video["ref"], "start": 0, "end": duration, "max_rows": 200000, **HIGHLIGHT_SCAN},
+        params={"source": video["ref"], "start": 0, "end": duration, "max_rows": rows, **HIGHLIGHT_SCAN},
         outputs={"scan": _out("result", "json")},
     )
     b.add(
@@ -1353,10 +1666,11 @@ def _highlights(b, spec, intent, materials, store, thresholds):
         "mechanical",
         params={
             **{k: HIGHLIGHT_POLICY[k] for k in ("flash_luma", "loud_dbfs", "merge_seconds")},
-            **({"wanted": wanted} if wanted else {}),
+            **({k: wish[k] for k in ("wanted", "unwanted") if wish[k]} if wish["named"] else {}),
+            **({"every": wish["every"]} if wish["every"] else {}),
         },
         inputs={"scan": _in("scan.scan", "json")},
-        outputs={"options": _out("result.options", "json"), "peaks": _out("result.peaks", "json")},
+        outputs={name: _out("result." + name, "json") for name in ("options", "peaks", "required")},
     )
     b.add(
         "pick",
@@ -1383,9 +1697,12 @@ def _highlights(b, spec, intent, materials, store, thresholds):
             "output": output,
             "source": video["ref"],
             "source_id": _source_id(video),
-            **({"every": True} if candidates.wants_every_moment(spec["query"]) else {}),
         },
-        inputs={"chosen": _in("pick.chosen", "json"), "peaks": _in("moments.peaks", "json")},
+        inputs={
+            "chosen": _in("pick.chosen", "json"),
+            "peaks": _in("moments.peaks", "json"),
+            "required": _in("moments.required", "json"),
+        },
         outputs={
             "plan": _out("result.plan", "execution-plan"),
             "segments": _out("result.segments", "json"),
@@ -1564,10 +1881,17 @@ def _other_jobs(spec, template):
     return list(dict.fromkeys(rows))
 
 
+READ_ONLY_TEMPLATES = ("fast-path/media-inspect", "fast-path/frame-extract", "fast-path/audio-extract")
+
+
 def template_for(spec, work):
     """The template that covers the request. One plan does one job: a request with another job in it is
-    asked about, never compiled into a plan that leaves that job out."""
+    asked about, never compiled into a plan that leaves that job out. Every template that changes a Work or
+    makes a video renders it, so a request for a plan, an analysis or an editable project alone has none."""
     template = _template_named(spec, work)
+    if spec["delivery_mode"] not in ("PRODUCE", "REVISION") and template not in READ_ONLY_TEMPLATES:
+        editable = spec["delivery_mode"] == "EDITABLE"  # asked for, but no template makes one
+        raise CompileError("PLAN_TEMPLATE_UNAVAILABLE" if editable else "PLAN_NOTHING_TO_RENDER", None)
     others = [] if template.startswith("fast-path/") else _other_jobs(spec, template)
     if others:
         raise CompileError(

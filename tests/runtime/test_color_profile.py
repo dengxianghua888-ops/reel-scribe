@@ -171,6 +171,7 @@ def test_conflicting_and_missing_tags(tmp_path, media):
     untagged = media([((128, 128, 128), 1)], 'untagged', tags=False)
     receipt = run(tmp_path, request(untagged), 'strict')
     assert receipt['status'] == 'FAILED' and 'COLOR_PROFILE_METADATA_REQUIRED' in receipt['error']
+    assert 'Ask the user' in receipt['error_detail']['hint']
     receipt = run(tmp_path, request(untagged, input_color={**DECLARED, 'basis': 'caller-declared'}), 'declared')
     assert receipt['status'] == 'SUCCEEDED'
     assert 'color_space' in receipt['result']['stream']['unobserved_tags']

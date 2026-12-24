@@ -11,7 +11,8 @@ from pathlib import Path
 
 from harness import schema_lite
 from harness.intent import availability as avail
-from harness.intent import cards, retrieve, route, split
+from harness.intent import cards, retrieve, route, rules, split
+from harness.intent import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "contracts" / "task-spec.schema.json"
@@ -99,20 +100,16 @@ def _ask(missing, decision, mode):
     return None
 
 
-_DURATION = re.compile(
-    r"(?:(?:压缩|缩短|缩|压|剪|控制|改|变|做)(?:成|到|在)|不(?:要)?超过|限制在|保持在)\s*"
-    r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)(?![\d:])"
-)
-_DURATION_WITHIN = re.compile(r"(\d+(?:\.\d+)?)\s*(秒|s|分钟|分|min)\s*(?:以内|之内|内)")
+_LENGTH_AFTER = re.compile(r"(?:(?:压缩|缩短|缩|压|剪|控制|改|变|做)(?:成|到|在)|不(?:要)?超过|限制在|保持在)\s*$")
+_LENGTH_BEFORE = re.compile(r"\s*(?:以内|之内|内)")
 
 
 def target_duration(normalized):
-    """Target length in seconds named for the whole piece (``压缩到1分钟``, ``90秒以内``), else None."""
-    m = _DURATION.search(normalized) or _DURATION_WITHIN.search(normalized)
-    if not m:
-        return None
-    value = float(m.group(1))
-    return value * 60 if m.group(2) in ("分钟", "分", "min") else value
+    """Target length in seconds named for the whole piece (``压缩到1分30秒``, ``90秒以内``), else None."""
+    rows = nz.parse_lengths(normalized)
+    named = [value for value, (start, _) in rows if _LENGTH_AFTER.search(normalized[:start])]
+    named += [value for value, (_, end) in rows if _LENGTH_BEFORE.match(normalized, end)]
+    return named[0] if named else None
 
 
 def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, keep_ask=False):
@@ -123,7 +120,8 @@ def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, k
     intents = split.order(intents)
     spec = dict(spec, intents=intents, scenario=scenario)
     spec["routing"] = dict(spec["routing"], chosen=scenario, resolved_by=resolved_by, needs_model=False)
-    spec["missing"] = [m for m in spec["missing"] if m != "scenario"]
+    done = {"scenario"} if any(not i["complete"] for i in intents) else {"scenario", "params"}
+    spec["missing"] = [m for m in spec["missing"] if m not in done]
     if not keep_ask and spec["ask"] and spec["ask"]["reason"] in ("scenario", "disambiguation"):
         spec["ask"] = None
     if intents and all(i["kind"] == "atomic" and i["complete"] for i in intents):
@@ -140,36 +138,121 @@ def reshape(spec, *, intents, scenario, resolved_by, work_exists, materials=0, k
     return validate(spec)
 
 
-ATOMIC_MIN_SCORE = 0.65  # chosen on dev (docs/architecture-v3/09 §十一): 9 right, 0 wrong
-ATOMIC_MARGIN = 1.2
-
-
-def _atomic_fallback(r1, decision, retriever):
-    if decision["kind"] != "ask" or decision.get("missing") != ["scenario"] or r1["explicit_ops"]:
-        return None
-    found = [
-        c
-        for c in retriever.search(r1["normalized"], k=3, layers=("atomic",))["candidates"]
-        if c["source"] == "retrieval"
-    ]
-    if not found or found[0]["score"] < ATOMIC_MIN_SCORE:
-        return None
-    if len(found) > 1 and found[0]["score"] < ATOMIC_MARGIN * found[1]["score"]:
-        return None
-    target = found[0]["id"]
+def restore_step(version, source):
+    """Going back to a version: its number, ``rules.PREVIOUS`` (the one before the current), or ``None``."""
     return {
         "id": "",
         "kind": "atomic",
-        "target": target,
-        "candidates": [c["id"] for c in found[1:]],
-        "params": {},
-        "stage": split.stage_of(target),
+        "target": "work-version",
+        "candidates": [],
+        "params": {} if version is None else {"version": version},
+        "stage": split.stage_of("work-version"),
         "depends_on": [],
-        "anchor": "materials",
-        "complete": False,
-        "missing": ["params"],
-        "source": "retrieval:atomic",
+        "anchor": "base_version",
+        "complete": version is not None,
+        "missing": [] if version is not None else ["version"],
+        "source": source,
     }
+
+
+# Chosen on dev (docs/architecture-v3/09 §十二): of 56 requests for one step 32 are found, none as the wrong
+# step, and none of 272 other requests is taken for a step.
+STEP_MIN_SCORE = 0.5
+STEP_OVER_SCENARIO = 1.2  # how much better than the best scenario the words must fit the step
+STEP_OVER_STEP = 1.15  # and than the next step
+
+
+def _steps_allowed(mode, work_exists):
+    """The operations a person asks for by themselves; the others are steps inside a workflow."""
+    steps = rules.default_rules()["single_steps"]
+    if mode in READ_ONLY_MODES:
+        return set(steps["read_only"])
+    # "音乐小声一点" on a Work is a revision of it, kept in its versions, not another file beside it
+    either = steps["needs_a_work"] if work_exists else steps["changes_the_picture_or_sound"]
+    return {*steps["read_only"], *steps["makes_a_file"], *either}
+
+
+_A_SINGLE = re.compile(r"(?<![第\d.])1(?=\s*[句条个张段行])")  # the number in "加1句字幕" says nothing about the step
+
+
+def _step_named(text, allowed, retriever):
+    """``[step, runners-up]`` when the words fit one of the allowed operations clearly best, else ``[]``."""
+    layer = {i: row["layer"] for i, row in _rows().items()}
+    text = _A_SINGLE.sub(" ", text)
+    ranked = retriever.search(text, k=len(layer), layers=("atomic", *SCENARIO_LAYERS))["candidates"]
+    ranked = [c for c in ranked if c["source"] == "retrieval"]
+    scenario = next((c["score"] for c in ranked if layer[c["id"]] != "atomic"), 0)
+    found = [c for c in ranked if c["id"] in allowed][:3]
+    if not found or found[0]["score"] < max(STEP_MIN_SCORE, STEP_OVER_SCENARIO * scenario):
+        return []
+    if len(found) > 1 and found[0]["score"] < STEP_OVER_STEP * found[1]["score"]:
+        return []
+    return [c["id"] for c in found]
+
+
+def _plain_steps(r1, decision, retriever, work_exists):
+    """The plain operations the words ask for ("给片子打上台标"), or ``[]`` when they may want a workflow.
+
+    What the material looks like has no say: it makes a scenario likelier, never the words about one step.
+    """
+    asks = decision["kind"] == "ask" and set(decision.get("missing", ())) <= {"scenario", "materials"}
+    if not (asks or decision["kind"] in ("route", "disambiguate")) or r1["explicit_ops"]:
+        return []
+    if rules.CUTS.search(r1["normalized"]) or (work_exists and rules.PART_OF_WORK.search(r1["normalized"])):
+        return []
+    allowed = _steps_allowed(r1["delivery_mode"], work_exists)
+    if rules.GOES_BACK.search(r1["normalized"]):
+        allowed.discard("work-version")  # "第一段恢复到第2版的音量" is about one clip, not the whole Work
+    whole, clauses = _step_named(r1["normalized"], allowed, retriever), r1["free_clauses"]
+    parts = [_step_named(c, allowed, retriever) for c in clauses] if len(clauses) > 1 else []
+    if not whole and not (parts and all(parts)):
+        return []
+    named = {}
+    for ids in parts if parts and all(parts) else [whole, *parts]:  # "加个台标，再把字幕压进画面" is two
+        if ids:
+            named.setdefault(ids[0], ids[1:])
+    for row in split.clause_scenarios(r1, retriever, SCENARIO_LAYERS) if parts else ():
+        # "转成竖屏，再配上英文字幕": the clause beside the step is a job of its own and must not get lost
+        here = retriever.search(row["clause"], k=len(_rows()), layers=("atomic", *SCENARIO_LAYERS))["candidates"]
+        if next((c["id"] for c in here if c["id"] == row["target"] or c["id"] in named), None) == row["target"]:
+            return []
+    return [
+        {
+            "id": "",
+            "kind": "atomic",
+            "target": target,
+            "candidates": others,
+            "params": {},
+            "stage": split.stage_of(target),
+            "depends_on": [],
+            "anchor": "materials",
+            "complete": False,
+            "missing": ["params"],
+            "source": "retrieval:atomic",
+        }
+        for target, others in named.items()
+    ]
+
+
+def redeliver(spec, said, *, work_exists, materials=0):
+    """``spec`` delivered as words said after it ask (``rules.delivery_said``); ``None`` changes nothing."""
+    mode, writes = spec["delivery_mode"], ("PRODUCE", "REVISION")
+    if said == "NO_RENDER":
+        said = "PLAN" if mode in writes else None
+    elif said == "PRODUCE":
+        said = None if mode in writes else "REVISION" if work_exists else "PRODUCE"
+    route = _production_route(said or mode, spec["scenario"], spec["requires_confirmation"], materials, work_exists)
+    spec = dict(spec, production_route=route)
+    if said in (None, mode):
+        return spec
+    return dict(
+        spec,
+        delivery_mode=said,
+        degrade_policy=DEGRADE[said],
+        assumptions=[a for a in spec["assumptions"] if a["field"] != "delivery_mode"],
+        locked_fields=sorted({*spec["locked_fields"], "delivery_mode"}),
+        provenance=dict(spec["provenance"], delivery_mode="session"),
+    )
 
 
 def _complexity(decision, intents, brief):
@@ -264,12 +347,13 @@ def compile_spec(
             )
             provenance["scenario"] = "material"
     intents = split.build_intents(r1, decision, secondary)
-    atomic = _atomic_fallback(r1, decision, retriever)
-    if atomic:
-        # no scenario named, one atomic operation clearly named: plan that operation and leave its
-        # parameters to slot filling (R4) instead of asking what kind of video this is
-        intents = split.order([atomic])
-        decision = {"kind": "atomic", "capability": atomic["target"], "was": "ask"}
+    steps = [] if split_by or secondary else _plain_steps(r1, res["decision"], retriever, work_exists)
+    if steps:
+        # plain operations clearly named: plan those and leave their parameters to slot filling (R4)
+        # instead of picking a workflow or asking what kind of video this is
+        intents = split.order(steps)
+        decision = {"kind": "atomic", "capability": steps[0]["target"], "was": decision["kind"]}
+        assumptions = [a for a in assumptions if a["field"] != "scenario"]
         resolved_by, needs_model = "retrieval", True
         provenance["intents"] = "retrieval"
     target_s = target_duration(r1["normalized"])
@@ -338,7 +422,8 @@ def compile_spec(
         "locked_fields": sorted(set(locked)),
         "requires_confirmation": r1["requires_confirmation"],
         "routing": {
-            "decision": res["decision"]["kind"],
+            # a single step still has to be told its parameters
+            "decision": "ask" if decision["kind"] == "atomic" else res["decision"]["kind"],
             "chosen": scenario if decision["kind"] == "route" else None,
             "candidates": [
                 {"id": c["id"], "score": c["score"], "source": c["source"]} for c in res["retrieval"]["candidates"]
@@ -357,4 +442,8 @@ def compile_spec(
         "injection_flags": res["injection_flags"],
         "provenance": provenance,
     }
+    back = rules.goes_back_to(r1["normalized"]) if work_exists else None
+    if back is not None:
+        row = restore_step(back, "rule:op.restore")
+        return reshape(spec, intents=[row], scenario=None, resolved_by="rules", work_exists=True, materials=materials)
     return validate(spec)

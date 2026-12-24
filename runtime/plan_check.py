@@ -41,7 +41,8 @@ TYPES = (
     'choice',
     'gate-result',
 )
-# Operations whose product is picture or sound for someone to watch or hear.
+# Operations whose product is picture or sound for someone to watch or hear. Frames and audio taken out as
+# evidence, and a still made ready for a render, are not: a plan that only analyses may hold them.
 RENDER_OPS = frozenset(
     {
         'timeline-render',
@@ -58,7 +59,10 @@ RENDER_OPS = frozenset(
         'color-input-transform',
         'color-grade-adjust',
         'result-preview-compile',
-        'style-preview',
+        'style-recipe-preview',
+        'screen-focus',
+        'audio-envelope',
+        'tts-macos',
     }
 )
 WORK_WRITES = {
@@ -560,7 +564,7 @@ def check(plan):
     # 6. gate coverage
     gates = [n for n in plan['nodes'] if n['kind'] == 'gate']
     for n in plan['nodes']:
-        writing = n['effects'] in ('work', 'paid') or (n['op'] in RENDER_OPS and n.get('role') == 'deliverable')
+        writing = n['effects'] in ('work', 'paid') or n.get('role') == 'deliverable'  # whatever makes it
         if not writing:
             continue
         if not any(n['id'] in g.get('covers', ()) and n['id'] in up[g['id']] for g in gates):

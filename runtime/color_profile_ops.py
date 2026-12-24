@@ -9,7 +9,7 @@ import hashlib
 import math
 
 from color_numerics import LUMA_709, lab_from_rgb01, rgb01_from_lab, numpy as _numpy
-from contract_core import exact_keys, number, require, source, span, write_json
+from contract_core import ASK_FOR_COLOR, exact_keys, number, require, source, span, write_json
 
 SCHEMA = 'color-profile/1'
 MAX_SAMPLES = 600
@@ -343,7 +343,7 @@ def _validate_stream(video, input_color):
     for key, value in expected.items():
         require(observed[key] in UNKNOWN or observed[key] == value, 'COLOR_PROFILE_METADATA_CONFLICT: ' + key)
         if input_color['basis'] == 'verified-metadata':
-            require(observed[key] == value, 'COLOR_PROFILE_METADATA_REQUIRED: ' + key)
+            require(observed[key] == value, 'COLOR_PROFILE_METADATA_REQUIRED: ' + key, hint=ASK_FOR_COLOR)
     return {
         'pix_fmt': pix_fmt,
         'observed_tags': observed,

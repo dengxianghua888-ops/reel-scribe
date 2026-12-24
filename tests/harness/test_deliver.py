@@ -101,6 +101,81 @@ def test_a_target_the_words_do_not_name_ends_in_an_editable_plan_that_can_be_fin
 
 
 @needs_media
+@pytest.mark.parametrize("task_id", ["U03", "U04"])
+def test_a_middle_model_asks_where_and_finishes_after_one_confirmation(fixture, tmp_path, task_id):
+    task = TASKS[task_id]
+    row, report, model = attempt(fixture, tmp_path / "a", task, model=tier_batch.MIDDLE)
+    assert (row["status"], row["rung"]) == ("DOWNGRADED", "editable-plan"), row
+    assert row["report_problems"] == [] and row["a6"] == "passed" and report["delivery"]["work"]["unchanged"]
+    reply = (tmp_path / "a" / "reply.txt").read_text(encoding="utf-8")
+    place = {"U03": "第 2 段的字幕“第二句”", "U04": "第 2 段画面（b）"}[task_id]
+    assert f"待你确认：要改的是{place}，对吗？" in reply and "确认后继续执行" in reply
+    path, tools = tmp_path / "a" / "editable-plan.json", runtime_bridge.tools()
+    with pytest.raises(deliver.EditablePlanError, match="STILL_OPEN"):  # the model may not settle it alone
+        deliver.resume(path, {}, tmp_path / "x", tools, judge=model)
+    where = report["delivery"]["choices"][0]
+    again = tier_batch.make_judge(task, "perfect", "t", model=tier_batch.MIDDLE)
+    _, run = deliver.resume(path, {where["node"]: where["answer"]}, tmp_path / "resumed", tools, judge=again)
+    assert run["status"] == "SUCCEEDED", run["failed_node"]
+    by = {j["node"]: j["by"] for j in run["judgments"]}
+    assert by == {"locate": "user:editable-plan", "choose": "model:" + tier_batch.MIDDLE}
+    assert not any(s["op"] == "locate" for s in again.steps)
+
+
+def test_an_answer_that_rests_on_a_replaced_one_is_asked_again(tmp_path):
+    def node(name, kind="mechanical", *refs):
+        return {"id": name, "kind": kind, "op": name, "params": {}, "inputs": {r: {"ref": r + ".result"} for r in refs}}
+
+    names = {"locate": "b", "choose": "edit b", "apart": "x"}
+    plan = {
+        "base": None,
+        "nodes": [
+            node("locate", "judgment"),
+            node("targets", "mechanical", "locate"),
+            node("choose", "judgment", "targets"),
+            node("apart", "judgment"),
+        ],
+    }
+    rows = [{"node": n, "status": "answered", "answer": a} for n, a in names.items()]
+    path = tmp_path / "editable-plan.json"
+    data = {"schema": deliver.EDITABLE_SCHEMA, "plan": plan, "template": "t", "judgments": rows}
+
+    class Model:
+        name = "model:m"
+
+        def __call__(self, request):
+            return "new " + request["node_id"]
+
+    def run(plan, directory, tools, judge):
+        return {n: (judge({"node_id": n}), judge.by(n)) for n in names}
+
+    def resumed(answers, why=None, **options):
+        path.write_text(json.dumps({**data, "why": {"node": why}}), encoding="utf-8")
+        return deliver.resume(path, answers, tmp_path, None, execute=run, **options)[1]
+
+    user = "user:editable-plan"
+    settled = {n: (a, user) for n, a in names.items()}
+    assert resumed({}) == settled and resumed({"locate": "b"}) == settled  # the same answer again changes nothing
+    with pytest.raises(deliver.EditablePlanError, match="STILL_OPEN: choose .*asked again.*choose"):
+        resumed({"locate": "c"})
+    both = resumed({"locate": "c", "choose": "edit c"})
+    assert both == settled | {"locate": ("c", user), "choose": ("edit c", user)}
+    for why in (None, "choose"):  # the plan stopped at the question it had then, which is another one now
+        found = resumed({"locate": "c"}, why, judge=Model())
+        assert found == settled | {"locate": ("c", user), "choose": ("new choose", "model:m")}
+
+
+def test_only_an_open_place_that_does_not_contradict_the_words_becomes_a_question():
+    asked = question("把那个绿色的镜头换掉")
+    assert deliver._to_confirm(asked, {"clip_ids": ["b"]}) == "要改的是第 2 段画面（b），对吗？"
+    both = {"clip_ids": ["a", "c"]}
+    assert deliver._to_confirm(asked, both) == "要改的是第 1 段画面（a）、第 3 段画面（c），对吗？"
+    assert deliver._to_confirm(asked, {"clip_ids": ["gone"]}) is None
+    assert deliver._to_confirm(question("第三段换掉"), {"clip_ids": ["b"]}) is None
+    assert deliver._to_confirm({**asked, "op": "choose", "options": {}}, {"edits": []}) is None
+
+
+@needs_media
 def test_without_a_scenario_the_material_is_analysed_and_the_question_is_asked(fixture, tmp_path):
     task = {**TASKS["F01"], "utterance": "给这个视频按逐字稿加字幕，不要挡住顶部标题。"}
     row, report, _ = attempt(fixture, tmp_path / "a", task, script=["outage"] * 40)
@@ -108,6 +183,18 @@ def test_without_a_scenario_the_material_is_analysed_and_the_question_is_asked(f
     text = (tmp_path / "a" / "analysis.md").read_text(encoding="utf-8")
     assert "clip.mkv" in text and "需要你回答" in text and report["plan_digest"] is None
     assert row["report_problems"] == [] and row["a6"] == "passed"
+
+
+@needs_media
+def test_a_change_that_must_not_be_rendered_is_told_and_leaves_the_work_as_it_was(fixture, tmp_path):
+    task = {"id": "P1", "suite": "fast-path", "utterance": "第二段降3dB，先不要渲染", "work": True, "expect": {}}
+    row, report, _ = attempt(fixture, tmp_path / "a", task)
+    assert (row["status"], row["rung"]) == ("DOWNGRADED", "text-plan"), row
+    assert report["delivery"]["reason"]["code"] == "PLAN_NOTHING_TO_RENDER"
+    assert report["delivery"]["work"]["unchanged"] and not (tmp_path / "a" / "run").exists()
+    text = (tmp_path / "a" / "text-plan.md").read_text(encoding="utf-8")
+    assert "先不要渲染" in text and "没有改动作品，也没有渲染" in text
+    assert "出片" in (tmp_path / "a" / "reply.txt").read_text(encoding="utf-8")
 
 
 @needs_media
@@ -128,9 +215,10 @@ def test_a_scenario_no_template_covers_ends_in_a_text_plan(fixture, tmp_path):
 
 def work():
     sources = {n: {"path": f"/fixture/{n}.mkv", "sha256": "0" * 64} for n in "abc"}
+    clips = [{"id": n, "source_id": n, "start": 0, "end": 2} for n in "abc"]
     document = {
         "schema": "work-document/1",
-        "plan": {"sources": sources, "clips": [{"id": n, "source_id": n, "start": 0, "end": 2} for n in "abc"]},
+        "plan": {"fps": "25", "sources": sources, "clips": clips},
         "captions": {},
         "audio_tracks": {},
     }

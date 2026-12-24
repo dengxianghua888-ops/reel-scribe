@@ -1,6 +1,7 @@
 """What judgment nodes offer and which answers they accept (roadmap batch 7, K6)."""
 
 import copy
+from fractions import Fraction
 from pathlib import Path
 import sys
 
@@ -9,9 +10,18 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runtime'))
 import judgments  # noqa: E402
 
+MUSIC = {
+    'source': {'path': '/m/a.mp3', 'sha256': 'c' * 64},
+    'start': 0,
+    'end': 4,
+    'anchor_clip_id': 'c2',
+    'offset': 0,
+    'gain_db': -8,
+}
 DOCUMENT = {
     'schema': 'work-document/1',
     'plan': {
+        'fps': '25',
         'sources': {'s1': {'path': '/m/a.mkv', 'sha256': 'a' * 64}, 's2': {'path': '/m/b.mkv', 'sha256': 'b' * 64}},
         'clips': [
             {'id': 'c1', 'source_id': 's1', 'start': 0, 'end': 2, 'gain_db': 0},
@@ -20,7 +30,7 @@ DOCUMENT = {
         ],
     },
     'captions': {'k1': {'clip_id': 'c1', 'start': 0, 'end': 1, 'text': '你好'}},
-    'audio_tracks': {'music': {'gain_db': -8}},
+    'audio_tracks': {'music': MUSIC},
 }
 MATERIALS = {'a.mkv': {'path': '/m/a.mkv', 'sha256': 'a' * 64}, 'd.mkv': {'path': '/m/d.mkv', 'sha256': 'd' * 64}}
 
@@ -99,6 +109,32 @@ def test_clip_edits_the_runtime_would_refuse_are_refused_with_a_way_out(change, 
     refused({'edits': [{'clip_id': 'c2', 'set': change}]}, code, clips=['c2'])
 
 
+def test_a_length_that_is_no_round_decimal_can_be_kept():
+    document = copy.deepcopy(DOCUMENT)
+    document['plan']['fps'] = '30000/1001'
+    document['plan']['clips'][1].update(start=0, end=1001 / 300)  # 100 frames
+    targets = {'clip_ids': ['c2'], 'caption_ids': [], 'audio_ids': [], 'tracks': []}
+    options = judgments.options(
+        choose_node(material_seconds={'a.mkv': 9.0, 'd.mkv': 20.0}), {'targets': targets, 'document': document}
+    )
+
+    def keeps(start, end):
+        answer = {'edits': [{'clip_id': 'c2', 'set': {'source': 'd.mkv', 'start': start, 'end': end}}]}
+        return judgments.validate('choose', options, answer) == answer
+
+    assert keeps(0, 1001 / 300) and keeps(10, 13.336667) and keeps(1001 / 300, 2002 / 300)
+    for end in (13.3366, 13.3367, 13.34):
+        with pytest.raises(judgments.JudgmentError, match='EDIT_LENGTH_CHANGED'):
+            keeps(10, end)
+
+
+def test_the_same_length_is_as_many_output_frames():
+    frame, half = Fraction(1, 30), Fraction(1, 60)
+    assert judgments.same_length(2 * frame, 2 * frame + Fraction(1, 10**7), 30)
+    assert not judgments.same_length(frame + half, frame + half - Fraction(1, 10**7), 30)  # 2 frames and 1
+    assert not judgments.same_length(2 * frame, 3 * frame, 30) and not judgments.same_length(1, 1 + frame / 100, 30)
+
+
 def test_same_length_counts_playing_time_at_the_clips_speed():
     good = {'edits': [{'clip_id': 'c3', 'set': {'source': 'd.mkv', 'start': 0, 'end': 3}}]}
     assert judgments.validate('choose', offered(clips=['c3']), good) == good
@@ -164,6 +200,23 @@ def test_locate_names_only_what_the_work_holds(answer, code):
         'audio_ids': ['music'],
         'tracks': [],
     }
+
+
+def test_locate_says_when_a_caption_is_seen_and_where_a_track_is_heard():
+    captions = {
+        'k1': {'clip_id': 'c1', 'start': 2.5, 'end': 3.5, 'text': '压在第二段上'},
+        'k2': {'clip_id': 'c1', 'start': 1, 'end': 2.02, 'text': '第一段'},
+    }
+    rows = judgments.options(
+        {'id': 'l', 'op': 'locate', 'params': {}}, {'document': {**DOCUMENT, 'captions': captions}}
+    )
+    assert [(r['id'], r['position']) for r in rows if r['kind'] == 'clip'] == [('c1', 1), ('c2', 2), ('c3', 3)]
+    assert [r for r in rows if r['kind'] == 'caption'] == [
+        {'id': 'k2', 'kind': 'caption', 'position': 1, 'from_seconds': 1.0, 'to_seconds': 2.02, 'text': '第一段'},
+        {'id': 'k1', 'kind': 'caption', 'position': 2, 'from_seconds': 2.5, 'to_seconds': 3.5, 'text': '压在第二段上'},
+    ]
+    # c2 plays 2 to 4.12 s and the music 2 to 6 s
+    assert rows[-1] == {'id': 'music', 'kind': 'audio', 'role': 'music', 'positions': [2, 3]}
 
 
 def test_options_without_ids_and_unknown_judgments_are_refused():

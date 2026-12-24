@@ -154,18 +154,32 @@ class Retriever:
     def __init__(self, index, embedder=None, cache=None):
         self.rows = {r["id"]: r for r in index["entries"]}
         self.bm25 = BM25(index["entries"])
-        self.embedder, self.vector_error = embedder, None
+        self.embedder, self.cache, self.vector_error = embedder, cache, None
         self.backend = "bm25"
         self._vectors, self.background = None, 0.0
         if embedder is not None:
-            texts = [doc_text(r) for r in self.rows.values()]
             try:
-                vectors = (cache or embedder).embed(texts)
-                self._vectors = dict(zip(self.rows, vectors, strict=True))
-                self.background = _background(vectors)
+                self._embed_cards()
                 self.backend = "bm25+" + getattr(embedder, "model_id", "embedder")
             except Exception as exc:  # fall back to BM25 only
                 self._vectors, self.vector_error = None, _error_name(exc)
+
+    def _embed_cards(self, size=None):
+        texts = [doc_text(r) for r in self.rows.values()]
+        vectors = self.cache.embed(texts, size) if self.cache else self.embedder.embed(texts)
+        self._vectors = dict(zip(self.rows, vectors, strict=True))
+        self.background = _background(vectors)
+
+    def _embed_request(self, query):
+        """The vector of the request. A model that changed its size under the same name has its cards embedded
+        again; one that still disagrees with itself takes no further part."""
+        found = self.embedder.embed([query])[0]
+        if any(len(v) != len(found) for v in self._vectors.values()):
+            self._embed_cards(len(found))
+            if any(len(v) != len(found) for v in self._vectors.values()):
+                self._vectors, self.vector_error = None, "EMBEDDING_SIZE_UNSTABLE"
+                raise ValueError(self.vector_error)
+        return found
 
     def _similarity(self, query):
         """Evidence from the vectors per card, or ``None`` when the request could not be embedded.
@@ -177,7 +191,7 @@ class Retriever:
         if self._vectors is None:
             return None, self.vector_error
         try:
-            qv = self.embedder.embed([query])[0]
+            qv = self._embed_request(query)
             span = 1.0 - self.background
             return {c: max(0.0, (_cos(qv, v) - self.background) / span) for c, v in self._vectors.items()}, None
         except Exception as exc:

@@ -16,6 +16,226 @@ def test_normalize_units_numerals_and_english():
     assert "1点" not in nz.normalize("再短一点")
 
 
+@pytest.mark.parametrize(
+    "words, seconds",
+    [
+        ("在1小时2分3秒截图", [3723]),
+        ("在一个小时两分三秒截图", [3723]),
+        ("在1时2分3秒截图", [3723]),
+        ("在1小时零3秒截图", [3603]),
+        ("在1分零5秒截图", [65]),
+        ("在1小时2分截图", [3720]),
+        ("1.5小时", [5400]),
+        ("一个半小时", [5400]),
+        ("半个小时", [1800]),
+        ("1小时半", [5400]),
+        ("两分半截图", [150]),
+        ("3分钟半以内", [210]),
+        ("at 1h2m3s", [3723]),
+        ("at 2 min 5 sec", [125]),
+        ("at 1 hour 2 minutes 3 seconds", [3723]),
+        ("1:02:03和1:02.5", [3723, 62.5]),
+        ("在1小时2分3秒和1小时5分10秒截图", [3723, 3910]),
+        ("在10秒、20秒、1分钟截图", [10, 20, 60]),
+        ("2小时的素材剪成3分钟", [7200, 180]),
+        ("在0:05。两倍速", [5]),  # the full stop is no decimal point
+        ("10秒半透明字幕", [10]),
+        ("在1:01和2:00截图", [61, 120]),
+        ("把第3:04的画面截图", [184]),
+        ("在1:20和2:00的画面截图", [80, 120]),
+        ("从1:20裁到2:00", [80, 120]),
+        ("在9:16截图", [556]),
+        ("截9:16那一帧，再从2:00到9:16提取音频", [556, 120, 556]),
+        ("从2:00到9:16提取音频", [120, 556]),
+        ("抽30秒、3:15两帧出来", [30, 195]),
+        ("做成9:16竖屏，在1:01截图", [61]),
+        ("裁成9:16，16:9的也要一版", []),
+        ("竖版9:16，画面截到人物", []),
+        ("要竖版，1:20截图", [80]),
+    ],
+)
+def test_a_time_is_read_whole(words, seconds):
+    analysis = nz.analyze(words)
+    assert [d for d, _ in analysis["durations"]] == seconds and not analysis["unread_times"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "在1分30截图",
+        "在3分20秒5截图",
+        "在2分和2分5秒截图",
+        "晚上8时5分拍的",
+        "at 5m and 10s",
+        "在负3秒截图",
+        "在-1:20截图",
+        "从-5秒到10秒提取音频",
+        "抽一张9:16的截图",
+        "9:16截图",
+    ],
+)
+def test_a_time_that_is_not_read_is_said_to_be_there(words):
+    assert nz.analyze(words)["unread_times"]
+
+
+def test_a_ratio_is_still_a_ratio():
+    for words, ratios in (
+        ("导出9:16和16:9两版", ["9:16", "16:9"]),
+        ("make it 9:16", ["9:16"]),
+        ("裁成1:1", ["1:1"]),
+        ("在1:01和2:00截图", []),
+        ("在9:16截图", []),
+    ):
+        assert [r for r, _ in nz.analyze(words)["ratios"]] == ratios
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "把第一句字幕改成“字幕别动”",
+        "把第一句字幕改成「第一段降低3dB」",
+        "把第一句字幕改成“先别剪，给个方案”",
+        "把第一句字幕改成“提取第3秒的音频”",
+        "字幕“别动画面”改成“你好”",
+        "把“音乐别动”这句字幕改成“你好”",
+        "“音乐别动”字幕改成“你好”",
+        "把第一句字幕改一下，改成“画面别动”",
+        "加一句字幕“不要加转场”",
+        "标题写“恢复到第2版”",
+        'change the first caption to "keep the music, mute clip 2"',
+    ],
+)
+def test_the_quoted_words_of_a_caption_are_no_part_of_the_request(words):
+    r = rules.apply(words, work_exists=True, materials=1)
+    assert (r["frozen"], r["protected"], r["negations"], r["explicit_ops"]) == ([], [], [], [])
+    assert r["delivery_mode"] == "REVISION" and len(nz.spoken(words)) == len(nz.normalize(words))
+    assert nz.spoken(nz.spoken(words)) == nz.spoken(words)
+
+
+def test_what_stands_outside_the_quotes_and_other_quotes_still_count():
+    assert rules.apply("把第一句字幕改成“画面别动”，音乐别动", work_exists=True)["frozen"] == ["music"]
+    assert rules.apply("把第一句字幕改成你好，画面别动", work_exists=True)["frozen"] == ["video"]
+    for words in ("第一段改成“2倍速”", "第一段速度改成“2倍速”"):
+        assert rules.apply(words, work_exists=True)["fast_path"][0]["params"]["speed"] == 2.0
+    for words in (
+        "字幕“别动”，第一段降3dB",
+        "我说过“画面别动”",
+        "我说“画面别动”字幕随便",
+        "don't touch clip 2, it's fine",
+    ):
+        assert nz.spoken(words) == nz.normalize(words)
+
+
+@pytest.mark.parametrize("words", ["提取3秒-5秒的音频", "提取3秒 - 5秒的音频", "提取0:03 -0:05的音频", "3s-5s"])
+def test_the_dash_of_a_range_is_no_minus(words):
+    assert [d for d, _ in nz.analyze(words)["durations"]] == [3, 5] and not nz.analyze(words)["unread_times"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第一段改成-2倍速",
+        "第一段−2倍速",
+        "第一段改成负二倍速",
+        "第一段 -1.5x",
+        "speed clip 1 to -2x",
+        "speed clip 1 -2x",
+        "第一段倒放2倍速",
+        "第一段2倍速，倒着放",
+        "play clip 1 backwards at 2x",
+        "第一段音量调到两倍",
+        "第一段声音放大1.5倍",
+        "第一段人声大1.5倍",
+        "第一段画面放大到1.5倍",
+        "第一段时长变成两倍",
+    ],
+)
+def test_what_is_no_speed_forwards_is_asked_about(words):
+    ops = [op for op in rules.apply(words, work_exists=True)["explicit_ops"] if op["rule"] == "op.speed"]
+    assert ops and all("speed" in op["missing"] and "speed" not in op["params"] for op in ops)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第一段+2倍速",
+        "第一段—2倍速",
+        "第一段2倍速，不要倒放",
+        "speed up clip 1 to 2x",
+        "第一段大概2倍",
+        "第一段加快到2倍，声音别变调",
+    ],
+)
+def test_a_speed_above_zero_is_still_taken(words):
+    ops = [op for op in rules.apply(words, work_exists=True)["explicit_ops"] if op["rule"] == "op.speed"]
+    assert [op["params"]["speed"] for op in ops] == [2.0]
+
+
+@pytest.mark.parametrize(
+    "words, params",
+    [
+        ("第二段改成一点五倍速", {"speed": 1.5}),
+        ("第二段改成零点八倍速", {"speed": 0.8}),
+        ("第二段调到1点25倍", {"speed": 1.25}),
+        ("第二段改成一倍半", {"speed": 1.5}),
+        ("第二段降低两点五分贝", {"gain_db": -2.5}),
+        ("第二段降低三分贝半", {"gain_db": -3.5}),
+        ("第二段降低三个半分贝", {"gain_db": -3.5}),
+        ("第二段声音调低一点，降三分贝", {"gain_db": -3.0}),
+        ("第二段入点挪到三点五秒", {"time": 3.5, "edge": "in"}),
+        ("第二段入点挪到一分零五秒", {"time": 65.0, "edge": "in"}),
+    ],
+)
+def test_a_spoken_number_is_read_whole(words, params):
+    spec = task_spec.compile_spec(words, work={"exists": True})
+    assert spec["routing"]["decision"] == "fast_path"
+    [intent] = spec["intents"]
+    assert {k: v for k, v in intent["params"].items() if k != "segment"} == params
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第二段改成二分之一倍速",
+        "第二段改成1/2倍速",
+        "第二段快一点五倍速",
+        "第二段降低两三分贝",
+        "第一二段降低三分贝",
+        "第二段入点挪到1分30",
+        "在二三十秒和5秒截图",
+        "在2分和2分5秒截图",
+    ],
+)
+def test_a_number_with_more_than_one_reading_is_never_carried_out(words):
+    spec = task_spec.compile_spec(words, work={"exists": True})
+    assert spec["routing"]["decision"] != "fast_path"
+    assert not any(i["kind"] == "atomic" and i["complete"] for i in spec["intents"])
+
+
+@pytest.mark.parametrize(
+    "words, seconds",
+    [
+        ("压缩到1分30秒以内", 90),
+        ("1分30秒以内", 90),
+        ("剪到1.5小时以内", 5400),
+        ("控制在一个半小时", 5400),
+        ("剪到两分半", 150),
+        ("剪到3分", 180),
+        ("5min以内", 300),
+        ("把2小时的素材剪成3分钟", 180),
+        ("压缩到1分30", None),
+    ],
+)
+def test_the_length_asked_for_is_read_whole(words, seconds):
+    assert task_spec.target_duration(nz.normalize(words)) == seconds
+
+
+@pytest.mark.parametrize("words", ["3分屏", "占3分之1", "2个分镜", "第1段降3分贝", "1080p", "44100Hz", "16:9竖屏"])
+def test_what_only_looks_like_a_time_is_none(words):
+    analysis = nz.analyze(words)
+    assert not analysis["durations"] and not analysis["unread_times"]
+
+
 def test_fast_path_single_and_multi_clause():
     r = rules.apply("第二段BGM降三分贝", work_exists=True)
     assert r["delivery_mode"] == "REVISION"
@@ -78,6 +298,52 @@ def test_what_an_exception_names_is_free_and_not_fixed(said, frozen, but):
     r = rules.apply(said + "，第二段改成2倍速", work_exists=True)
     assert (r["frozen"], r["frozen_all_except"]) == (frozen, but)
     assert not r["free_clauses"] or "小声" in said
+
+
+@pytest.mark.parametrize(
+    "words, mode",
+    [
+        ("第二段降3dB，先不要渲染", "PLAN"),
+        ("第二段降3dB，不要导出", "PLAN"),
+        ("第二段降3dB，先别出片", "PLAN"),
+        ("第二段降3dB，先别急着出片", "PLAN"),
+        ("第二段降3dB，暂时不渲染", "PLAN"),
+        ("第二段降3dB，先别动手", "PLAN"),
+        ("第二段降3dB，不要渲染，给我剪映草稿", "EDITABLE"),
+        ("第二段降3dB，不要重新渲染整片", "REVISION"),
+        ("第二段降3dB，不要导出字幕", "REVISION"),
+        ("第二段降3dB，不要导出4K", "REVISION"),
+        ("把三段分别渲染，第二段降3dB", "REVISION"),
+        ("第二段降3dB，直接导出", "REVISION"),
+    ],
+)
+def test_a_revision_that_must_not_be_rendered_is_only_planned(words, mode):
+    assert rules.apply(words, work_exists=True)["delivery_mode"] == mode
+
+
+@pytest.mark.parametrize(
+    "words, said, only",
+    [
+        ("只给方案", "PLAN", True),
+        ("先给方案看看", "PLAN", True),
+        ("不要导出成片，只要方案", "PLAN", True),
+        ("先分析一下", "ANALYZE", True),
+        ("给我剪映草稿", "EDITABLE", True),
+        ("可以，出片吧", "PRODUCE", True),
+        ("先别渲染", "NO_RENDER", True),
+        ("先别渲染，再小声一点", "NO_RENDER", False),
+        ("把方案改短", "PLAN", False),
+        ("写个搞笑的口播稿", "PLAN", False),
+        ("做成15秒短视频", "PRODUCE", False),
+        ("剪成竖屏短片", "PRODUCE", False),
+        ("导出1080p", "PRODUCE", False),
+        ("只分析第三段", "ANALYZE", False),
+        ("不要导出字幕", None, False),
+        ("再小声一点", None, False),
+    ],
+)
+def test_what_words_say_about_the_delivery(words, said, only):
+    assert (rules.delivery_said(words), rules.only_delivery(words)) == (said, only)
 
 
 def test_freeze_negation_confirmation_and_modes():
@@ -222,6 +488,54 @@ def test_words_with_more_than_one_reading_of_a_value_are_not_run_by_rule(said):
     assert r["fast_path"] is None and r["explicit_ops"] and not any(op["complete"] for op in r["explicit_ops"])
     values = {"speed", "gain_db", "gain_to_db", "time", "start", "end", "times"}
     assert not any(values & set(op["params"]) for op in r["explicit_ops"])
+
+
+@pytest.mark.parametrize(
+    "said, more",
+    [
+        ("第一段降低3dB并淡入淡出", "淡入淡出"),
+        ("第一段降3dB淡入淡出", "淡入淡出"),
+        ("第一段淡入淡出并降低3dB", "第1段淡入淡出"),
+        ("第一段降3dB并加字幕", "加字幕"),
+        ("第一段降低3dB同时换成产品图", "换成产品图"),
+        ("第二段改成1.5倍速并加转场", "加转场"),
+        ("第一段降3dB再调亮一点", "调亮一点"),
+        ("第一段2倍速并放到最后", "放到最后"),
+        ("第一段降3dB并导出竖版", "导出竖版"),
+        ("第一段入点推后2秒并淡入", "淡入"),
+        ("第一段倒放2倍速", "倒放"),
+        ("在第3秒截图并加水印", "加水印"),
+        ("提取第3秒到第5秒的音频并降噪", "降噪"),
+        ("lower clip 1 by 6dB and add captions", "add captions"),
+    ],
+)
+def test_a_second_request_in_the_clause_of_an_operation_is_not_lost(said, more):
+    r = rules.apply(said, work_exists=True, materials=1)
+    assert r["explicit_ops"] and r["free_clauses"] == [more] and r["fast_path"] is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "第一段太吵了并且降低3dB",
+        "第一段加快并设为1.5倍速",
+        "第一段人声和音乐都降3dB",
+        "第一段降3dB并改成1.5倍速",
+        "第一段降3dB并导出",
+        "第一段降3dB并且其他别动",
+        "第一段降3dB并且不要加转场",
+        "加了字幕的那个第二段降3dB",
+        "把第一段的1.5倍速换成2倍速",
+        "把合并后的第一段降3dB",
+        "把第3秒和第5秒的画面截图",
+        "提取第3秒到第5秒的音频并转成16k单声道",
+        "用film.cube这个LUT调一下色",
+        "lower clip 1 and clip 2 by 3dB",
+    ],
+)
+def test_words_about_the_operation_itself_are_no_second_request(said):
+    r = rules.apply(said, work_exists=True, materials=1)
+    assert r["explicit_ops"] and r["free_clauses"] == []
 
 
 def test_how_it_is_now_asks_for_nothing_by_itself():

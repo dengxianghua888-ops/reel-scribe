@@ -75,8 +75,11 @@ def test_routing_picks_the_template_from_scenario_and_request():
         ("把这段口播精剪一下，只保留最后一句", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
         ("把这段口播精剪一下，把讲价格的那段删掉", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
         ("把这段口播精剪一下，剪到30秒", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
+        ("口播精剪，去掉语气词，保留停顿", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
+        ("口播精剪，口头禅留一点", "raven-speech-edit", TALK, "PLAN_SPEECH_RULE_ONLY"),
         (CAPTIONS, "raven-speech-edit", TALK, "PLAN_FONT_REQUIRED"),
         ("从这段比赛录像里剪一条高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_REQUIRED"),
+        ("从这段比赛录像里剪0秒高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_REQUIRED"),
         ("剪一条 90 秒的高光", "raven-event-highlights", TALK[:1], "PLAN_DURATION_TOO_LONG"),
         (CLEANUP, "raven-speech-edit", [TALK[1]], "PLAN_MATERIAL_REQUIRED"),
     ],
@@ -85,6 +88,33 @@ def test_a_template_asks_instead_of_guessing(utterance, scenario, materials, cod
     with pytest.raises(plan_compile.CompileError) as asked:
         compiled(utterance, scenario, materials, tmp_path)
     assert asked.value.code == code and asked.value.question
+
+
+def test_the_question_does_not_offer_to_cut_what_is_to_stay(tmp_path):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled("口播精剪，停顿和语气词都保留", "raven-speech-edit", TALK, tmp_path)
+    assert "还不能保留停顿" in asked.value.question and "语气词" not in asked.value.question
+    assert compiled("口播精剪，去掉长停顿，语气词都保留", "raven-speech-edit", TALK, tmp_path)["nodes"]
+
+
+def recording(hours, rate="30/1"):
+    entry = material("match.mkv", video=True)
+    entry["probe"]["duration"] = hours * 3600.0
+    entry["probe"]["streams"][0]["avg_frame_rate"] = rate
+    return [entry]
+
+
+@pytest.mark.parametrize("hours, rate, frames", [(0.01, "30/1", 0), (2, "30/1", 216_000), (4, "30000/1001", 431_569)])
+def test_the_scan_of_a_long_recording_has_room_for_all_its_frames(hours, rate, frames, tmp_path):
+    scan = nodes(compiled(HIGHLIGHT, "raven-event-highlights", recording(hours, rate), tmp_path))["scan"]["params"]
+    assert scan["end"] == hours * 3600 and scan["max_rows"] >= max(200_000, frames)
+
+
+@pytest.mark.parametrize("hours, rate, said", [(5, "30/1", "4.6 小时"), (2.5, "60/1", "2.3 小时")])
+def test_a_recording_too_long_for_one_scan_is_asked_about(hours, rate, said, tmp_path):
+    with pytest.raises(plan_compile.CompileError) as asked:
+        compiled(HIGHLIGHT, "raven-event-highlights", recording(hours, rate), tmp_path)
+    assert asked.value.code == "PLAN_MATERIAL_TOO_LONG" and said in asked.value.question
 
 
 def test_a_new_work_template_needs_a_place_for_the_work():
@@ -147,6 +177,17 @@ def test_the_length_of_a_highlight_is_read_however_it_is_written(tmp_path, utter
     else:
         by_id = nodes(compiled(utterance, "raven-event-highlights", TALK[:1], tmp_path))
         assert by_id["cut"]["params"]["target_seconds"] == seconds
+
+
+def test_a_highlight_is_told_which_moments_are_wanted_and_asks_when_a_no_cannot_be_read(tmp_path):
+    utterance = "从这段比赛录像里剪4秒高光，欢呼的地方都要，闪光的不要"
+    by_id = nodes(compiled(utterance, "raven-event-highlights", TALK[:1], tmp_path))
+    told = {k: by_id["moments"]["params"].get(k) for k in ("wanted", "unwanted", "every")}
+    assert told == {"wanted": ["loud"], "unwanted": ["flash"], "every": ["loud"]}
+    assert by_id["cut"]["inputs"]["required"]["ref"] == "moments.required"
+    with pytest.raises(plan_compile.CompileError, match="PLAN_MOMENTS_UNCLEAR") as info:
+        compiled("剪一条4秒的高光，不要只剪闪光的", "raven-event-highlights", TALK[:1], tmp_path)
+    assert "不要只剪闪光的" in info.value.question
 
 
 def test_highlights_take_the_target_from_the_request_and_captions_protect_a_named_title(tmp_path):
