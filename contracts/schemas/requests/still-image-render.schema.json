@@ -36,7 +36,10 @@
       "type": "boolean"
     },
     "input_color": {
-      "type": "string"
+      "enum": [
+        "srgb",
+        "bt709"
+      ]
     }
   },
   "required": [

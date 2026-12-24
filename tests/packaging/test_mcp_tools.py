@@ -280,6 +280,96 @@ def synthesize(path, colour):
     )
 
 
+# ---------------------------------------------------------------- what nobody told the model
+
+
+def test_how_a_picture_is_read_is_spelled_out_and_not_left_to_a_guess():
+    found = {}
+    for tool in TOOLS.values():
+        schema = tool.input_schema()
+        for name in ('input_color', 'input', 'reference', 'target'):
+            node = mcp_tools._resolve(schema['properties'].get(name, {}), schema.get('$defs', {}))
+            if name in ('input_color', 'input') and node:
+                assert 'enum' in node or node['required'] == list(node['properties']), (tool.name, name)
+                found[tool.name] = node
+            elif tool.name == 'color_reference_fit' and node:
+                assert set(node['required']) == {'source', 'input_color', 'frames'}
+    checked = {'color_lut_apply', 'color_profile_scan', 'color_consistency_check', 'film_texture_apply'}
+    assert checked | {'color_input_transform'} == {
+        n for n, node in found.items() if 'basis' in node.get('properties', {})
+    }
+    assert all('only when the user said' in found[name]['description'] for name in checked)
+    assert 'ask' in found['color_log_transform']['description']
+
+
+def test_every_color_refusal_that_a_declaration_would_silence_says_to_ask():
+    text = ''.join(p.read_text(encoding='utf-8') for p in (ROOT / 'runtime').glob('*.py'))
+    codes = set(re.findall(r"'([A-Z_]*COLOR[A-Z_]*_METADATA_REQUIRED)", text))
+    assert len(codes) == 4 and all('先问用户' in mcp_tools.HINTS[code] for code in codes)
+
+
+GRADED = {'color': {'inputs': {'a': {'space': 'bt709-sdr', 'range': 'limited', 'basis': 'caller-declared'}}}}
+CHECKED = {'color': {'inputs': {'a': {'space': 'bt709-sdr', 'range': 'limited', 'basis': 'verified-metadata'}}}}
+
+
+@pytest.mark.parametrize(
+    'key, arguments, current, named',
+    [
+        ('color-lut-apply', {'input_color': GRADED['color']['inputs']['a']}, None, ['input_color']),
+        ('color-lut-apply', {'input_color': CHECKED['color']['inputs']['a']}, None, []),
+        (
+            'color-reference-fit',
+            {'target': {'input_color': GRADED['color']['inputs']['a']}},
+            None,
+            ['target.input_color'],
+        ),
+        ('color-log-transform', {'input': {'colorspace': 'Apple Log'}}, None, ['input']),
+        ('color-input-transform', {'input': {'transfer': 'pq', 'basis': 'verified-metadata'}}, None, []),
+        ('timeline-revise', {'candidate': GRADED}, CHECKED, ['candidate.color.inputs.a']),
+        ('timeline-revise', {'candidate': GRADED, 'document': GRADED}, GRADED, []),  # said before, not now
+        ('work-version:init', {'document': GRADED, 'author': 'agent'}, GRADED, ['document.color.inputs.a']),
+        ('work-version:commit', {'author': 'human', 'message': 'm'}, None, ['author']),
+        ('work-version:set-protection', {'change_basis': 'the user agreed'}, None, ['change_basis']),
+        ('media-inspect', {'source': {'path': 'a.mp4'}}, None, []),
+    ],
+)
+def test_a_result_names_what_only_the_caller_vouches_for(key, arguments, current, named):
+    said = mcp_tools.taken_on_trust(key, arguments, current)
+    assert said.get('taken_on_trust', {}).get('arguments', []) == named and bool(said) == bool(named)
+
+
+@needs_ffmpeg
+def test_made_up_files_and_colors_are_sent_back_to_the_user(tmp_path):
+    work_root = tmp_path / 'runs'
+    work_root.mkdir()
+    synthesize(work_root / 'a.mp4', 'red')  # carries no color tags
+    source = {'path': 'a.mp4'}
+    speech = {'source': source, 'audio_stream': 1, 'start': 0, 'end': 1, 'language': 'zh', 'beam_size': 5}
+    speech |= {'vad_filter': False, 'condition_on_previous_text': False, 'cpu_threads': 2}
+    speech |= {name: {'path': f'/w/{name}.json'} for name in ('model_lock', 'environment_lock')}
+    segments = [{'id': 's', 'start_frame': 0, 'end_frame': 20}]
+    check = {'reference': source, 'candidate': source, 'segments': segments, 'samples_per_segment': 2}
+    color = {'space': 'bt709-sdr', 'range': 'limited'}
+    with Client(work_root, EDITING_MCP_GROUPS='all') as client:
+        refused = client.call('speech_transcribe_local', speech)
+        assert refused['run_id'] is None and '问清' in refused['error']['hint']
+        assert refused['error']['message'] == (
+            'SOURCE_NOT_FOUND: model_lock = /w/model_lock.json; environment_lock = /w/environment_lock.json'
+        )
+        untagged = {**check, 'input_color': {**color, 'basis': 'verified-metadata'}}
+        refused = client.call('color_consistency_check', untagged)
+        assert refused['error']['code'] == 'COLOR_PROFILE_METADATA_REQUIRED' and '先问用户' in refused['error']['hint']
+        assert 'taken_on_trust' not in refused
+        declared = {**check, 'input_color': {**color, 'basis': 'caller-declared'}}
+        done = client.call('color_consistency_check', declared)
+        assert done['status'] == 'SUCCEEDED' and done['taken_on_trust']['arguments'] == ['input_color']
+        direct = {'operation': 'color-consistency-check', **declared}
+        whole = {'path': str(work_root / 'a.mp4'), 'sha256': done['result']['reference']['sha256']}
+        direct |= {'reference': whole, 'candidate': whole}
+        done = client.call('run_operation', {'request': direct, 'work_dir': str(work_root / 'direct')})
+        assert done['status'] == 'SUCCEEDED' and done['taken_on_trust']['arguments'] == ['input_color']
+
+
 @needs_ffmpeg
 def test_a_revision_without_a_single_hash_from_the_model(tmp_path):
     work_root, media = tmp_path / 'runs', tmp_path / 'media'

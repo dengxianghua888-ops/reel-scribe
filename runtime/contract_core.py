@@ -41,6 +41,17 @@ class OperationCancelled(ContractError):
     pass
 
 
+# A caller that is a model fills a gap with something plausible unless the refusal says to ask.
+ASK_FOR_FILE = (
+    'No such file. Use only paths that the user or an earlier result gave. If the user gave this one, say that it is '
+    'missing; if nobody did, ask the user for it. Do not try another path.'
+)
+ASK_FOR_COLOR = (
+    'The file does not say how its picture is to be read. Ask the user how it was recorded or exported, and write '
+    'caller-declared only once they have said so.'
+)
+
+
 def require(condition, message, **detail):
     if not condition:
         raise ContractError(message, **detail)
@@ -137,7 +148,7 @@ def source(ref, hash_required=True):
     p = Path(ref['path']).expanduser()
     require(p.is_absolute(), 'ABSOLUTE_SOURCE_PATH_REQUIRED', retryable=False)
     p = p.resolve()
-    require(p.is_file(), 'SOURCE_NOT_FOUND: ' + str(p))
+    require(p.is_file(), 'SOURCE_NOT_FOUND: ' + str(p), hint=ASK_FOR_FILE)
     digest = sha256(p)
     require(not ref.get('sha256') or ref['sha256'] == digest, 'SOURCE_HASH_MISMATCH: ' + str(p))
     return {'path': str(p), 'sha256': digest, 'bytes': p.stat().st_size}

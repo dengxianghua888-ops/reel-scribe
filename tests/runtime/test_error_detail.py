@@ -108,6 +108,11 @@ def test_field_errors_list_the_fields(tmp_path):
     ]
 
 
+def test_a_missing_file_says_to_ask_and_not_to_try_another_path(tmp_path):
+    detail = _run({'operation': 'media-inspect', 'source': {'path': ABSENT}}, tmp_path)['error_detail']
+    assert detail['code'] == 'SOURCE_NOT_FOUND' and 'ask the user' in detail['hint']
+
+
 def test_a_non_string_path_is_a_contract_error_not_a_type_error(tmp_path):
     receipt = _run({'operation': 'media-inspect', 'source': {'path': 5}}, tmp_path)
     assert receipt['error'] == 'SOURCE_PATH_REQUIRED'

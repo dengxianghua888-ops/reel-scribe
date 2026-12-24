@@ -2,7 +2,7 @@
 
 from fractions import Fraction
 import json, math
-from contract_core import exact_keys, frame_rate, number, require, sha256, source, write_json
+from contract_core import ASK_FOR_COLOR, exact_keys, frame_rate, number, require, sha256, source, write_json
 from process_core import exec_tool
 
 # Source pixel format -> (bit depth, RGB working format for lut3d, output pixel format).
@@ -298,7 +298,7 @@ def apply_lut(request, directory, tools):
         observed = video.get(key)
         require(observed in unknown or observed == value, 'COLOR_METADATA_CONFLICT: ' + key)
         if color['basis'] == 'verified-metadata':
-            require(observed == value, 'COLOR_METADATA_REQUIRED: ' + key)
+            require(observed == value, 'COLOR_METADATA_REQUIRED: ' + key, hint=ASK_FOR_COLOR)
     if video['pix_fmt'].startswith('yuvj'):
         require(color['range'] == 'full', 'COLOR_METADATA_CONFLICT: full-range pixel format')
     fps = frame_rate(video.get('avg_frame_rate'))
