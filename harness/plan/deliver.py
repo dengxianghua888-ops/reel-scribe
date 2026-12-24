@@ -317,26 +317,41 @@ class _Answers:
         return self.name if node in self.known else self.model.name
 
 
+def _asked_after(plan, replaced):
+    """The judgments whose question is made from the answers of ``replaced``, directly or through other nodes."""
+    reads = {n["id"]: {i["ref"].partition(".")[0] for i in n["inputs"].values()} for n in plan["nodes"]}
+    reached, more = set(), set(replaced)
+    while more - reached:
+        reached |= more
+        more = {n for n, sources in reads.items() if sources & reached}
+    return {n["id"] for n in plan["nodes"] if n["kind"] == "judgment" and n["id"] in reached} - set(replaced)
+
+
 def resume(path, answers, directory, tools, *, judge=None, execute=None):
     """Run an editable plan: ``answers`` fills open judgments (``{node: answer}``) and may replace settled
-    ones. With ``judge`` (a ``ModelJudge``) the user only has to settle what the plan stopped at: the model
-    answers the rest under its own tier's rules, K10 included. The Work must still be the version the plan
-    was made for. A plan that makes a new Work puts it beside the one its first run left behind, which
-    stays as it is; the returned plan names the file."""
+    ones. A settled answer that rests on a replaced one is open again, because its question is another one
+    now, unless ``answers`` holds it too. With ``judge`` (a ``ModelJudge``) the user only has to settle what
+    the plan stopped at: the model answers the rest under its own tier's rules, K10 included. The Work must
+    still be the version the plan was made for. A plan that makes a new Work puts it beside the one its first
+    run left behind, which stays as it is; the returned plan names the file."""
     bridge = runtime_bridge.load()
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if data.get("schema") != EDITABLE_SCHEMA:
         raise EditablePlanError("EDITABLE_PLAN_SCHEMA_UNSUPPORTED")
     plan = data["plan"]
-    known = {j["node"]: j["answer"] for j in data["judgments"] if j["status"] == "answered"}
-    unknown = sorted(set(answers) - {j["node"] for j in data["judgments"]})
+    rows = {j["node"]: j for j in data["judgments"]}
+    known = {n: j["answer"] for n, j in rows.items() if j["status"] == "answered"}
+    unknown = sorted(set(answers) - set(rows))
     if unknown:
         raise EditablePlanError("EDITABLE_PLAN_NODE_UNKNOWN: " + ", ".join(unknown))
-    known.update(answers)
-    still_open = sorted({j["node"] for j in data["judgments"]} - set(known))
+    asked_anew = _asked_after(plan, [n for n, answer in answers.items() if n in known and answer != known[n]])
+    known = {n: answer for n, answer in known.items() if n not in asked_anew} | answers
+    still_open = sorted(set(rows) - set(known))
     stopped_at = (data.get("why") or {}).get("node")
-    if still_open and (judge is None or stopped_at in still_open):
-        raise EditablePlanError("EDITABLE_PLAN_STILL_OPEN: " + ", ".join(still_open))
+    if still_open and (judge is None or stopped_at in set(still_open) - asked_anew):
+        again = sorted(asked_anew & set(still_open))
+        why = f" (asked again, because an answer before it was replaced: {', '.join(again)})" if again else ""
+        raise EditablePlanError("EDITABLE_PLAN_STILL_OPEN: " + ", ".join(still_open) + why)
     if still_open:
         if not data.get("template"):
             raise EditablePlanError("EDITABLE_PLAN_TEMPLATE_UNKNOWN: answer every open judgment yourself")

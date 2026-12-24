@@ -60,7 +60,7 @@
 - 改现有作品的计划在第一次读作品时核对版本与文档摘要（`read_work` 的 `expect` 等于计划的 `base`）。计划生成后作品又被改过，就停在这里：不提问、不渲染、不写入，要重新编译。片段位置和冻结目标都是按旧版本算出来的，不能套到新版本上。
 - `json-read` 的 `about` 是这份 JSON 必须描述的媒体；逐字稿的 `source` 与它的内容哈希不一致时报 `TRANSCRIPT_OF_ANOTHER_SOURCE`。
 - 换素材时按文件名起素材 id（`m-<名字>`）；同一个 id 只给同一份内容，文件名撞上或全是中文时带上内容哈希。
-- 一份计划只做一件事：任务单里还有这个模板不做的事（局部修订之外再提取音频、再出一个竖版），编译器报 `PLAN_SEVERAL_JOBS` 并问先做哪一件，不编出漏掉一半的计划。
+- 一份计划只做一件事：任务单里还有这个模板不做的事（局部修订之外再提取音频、再出一个竖版），编译器报 `PLAN_SEVERAL_JOBS` 并问先做哪一件，不编出漏掉一半的计划。同一个分句里跟在明确操作后面的要求（“降低3dB并换成产品图”）也算；其中有改一段画面做不到的效果（淡入淡出、转场、加字幕、降噪……）时先问（`PLAN_EFFECT_UNSUPPORTED`）。
 - 作品里已有变速片段时，基线、候选与成品的渲染用同一个明确选择的变速后端。
 - 判断节点只把程序列出的选项交给代理；回答不在选项内即失败。判断记录写入 `plan-run.json` 与 `trace.jsonl`。
 - 目录：`plan.json`、`trace.jsonl`、`plan-run.json`（`plan-run/1`：状态、失败节点、每节点记录、输出、判断、计数、墙钟时间）、`nodes/<id>/receipt.json`。
@@ -129,7 +129,7 @@
 - **何时降级**：判断节点没有可用答案；选出来的内容编不成成片或没通过 A2、A3、A5；或者档位旋钮 K10 不允许这个模板直接交付成片（T3 只允许 `registry/harness-tiers.json` 里 `t3_safe` 列出的模板；备用模型作答时按备用模型的档位算）。工具坏了、提交失败属于故障，仍是 `FAILED`，不算降级。
 - **候选**：编译成 `delivery: candidate` 的计划，经过同样的门。局部修订停在提交之前，末尾用 A4 的 `work-unchanged` 检查读回原作，确认版本没有变；新建作品写进单独的文件夹。改哪里都无法从原话核对出来时不渲染候选。
 - **可编辑计划** `editable-plan/1`：检查过的计划、它的模板、空着的判断及其选项、已有的提议；补上答案后 `resume` 继续执行。空着的是“改哪里”、模型的提议又不与原话矛盾时，交付说明把提议写成一句可以直接回答的话：“待你确认：要改的是第 2 段画面，对吗？”。
-- **用户确认后由模型做完**：`resume` 带上 `ModelJudge` 时，用户的回答只用在计划停下的那一处，其余判断由模型按自己的规则作答，K10 照样生效；判断记录的 `by` 分别写明是用户还是哪个模型。用户没有回答到停下的那一处报 `EDITABLE_PLAN_STILL_OPEN`，计划没写模板报 `EDITABLE_PLAN_TEMPLATE_UNKNOWN`。
+- **用户确认后由模型做完**：`resume` 带上 `ModelJudge` 时，用户的回答只用在计划停下的那一处，其余判断由模型按自己的规则作答，K10 照样生效；判断记录的 `by` 分别写明是用户还是哪个模型。用户换掉了一处已有的答案时，靠它提问的后续判断重新作答（没带模型就列进 `EDITABLE_PLAN_STILL_OPEN`），除非用户把那几处也一起给了。用户没有回答到停下的那一处报 `EDITABLE_PLAN_STILL_OPEN`，计划没写模板报 `EDITABLE_PLAN_TEMPLATE_UNKNOWN`。
 - **文字方案与分析**：已经理解的内容、缺什么、要回答的那个问题。
 - 每一级都写明原因与怎样拿到成片；报告状态是 `DOWNGRADED`，不会写成完成。
 
@@ -151,7 +151,7 @@
 
 整句只说恢复版本时，任务单给出一个 `work-version` 单步，`params.version` 是编号，或 `previous`：当前版本的前一版（“恢复到上一版”“撤回刚才的修改”），具体编号由执行的 Agent 从作品历史里读。刚才那个要求还没有执行就说撤回，只取消那个要求，不动作品。只恢复其中一部分（“第一段恢复到第 2 版的音量”）不算恢复版本。恢复版本没有计划模板，由 Agent 按 [work-version](../atomic/work-version/SKILL.md) 执行。
 
-单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）。速度超出 0.5–2 倍、增益超出 -120–24 dB 时也先问（`PLAN_VALUE_OUT_OF_RANGE`）；“再快一点”最多走到 2 倍速，已经到头就直接问要改成多少。
+单步改动（`fast-path/timeline-patch`）点名音乐时改音乐轨，不改片段自带的声音：那条音乐只在这一段里响，就把改动写进 `edit-propose` 的 `edits` 参数，写入范围只有这条音轨。做不到只改它时先问：音乐还在别的段落响（`PLAN_MUSIC_REACHES_FURTHER`）、没有单独的音乐轨（`PLAN_MUSIC_NOT_SEPARATE`）、有几条（`PLAN_MUSIC_AMBIGUOUS`）、人声可能指另一条音轨（`PLAN_VOICE_AMBIGUOUS`）、要改的正是原话说不动的（`PLAN_CONTRADICTS_FREEZE`）、对字幕或音乐变速（`PLAN_TARGET_NOT_A_CLIP`）、只要人声或声音变速而画面不变（`PLAN_SOUND_SPEED_NOT_SEPARATE`）。速度超出 0.5–2 倍、增益超出 -120–24 dB 时也先问（`PLAN_VALUE_OUT_OF_RANGE`）；“再快一点”最多走到 2 倍速，已经到头就直接问要改成多少。
 
 ## 验收
 

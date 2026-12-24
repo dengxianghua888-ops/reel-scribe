@@ -81,14 +81,29 @@ def test_the_dash_of_a_range_is_no_minus(words):
         "第一段倒放2倍速",
         "第一段2倍速，倒着放",
         "play clip 1 backwards at 2x",
+        "第一段音量调到两倍",
+        "第一段声音放大1.5倍",
+        "第一段人声大1.5倍",
+        "第一段画面放大到1.5倍",
+        "第一段时长变成两倍",
     ],
 )
-def test_a_speed_below_zero_is_asked_about_not_played_forwards(words):
+def test_what_is_no_speed_forwards_is_asked_about(words):
     ops = [op for op in rules.apply(words, work_exists=True)["explicit_ops"] if op["rule"] == "op.speed"]
     assert ops and all("speed" in op["missing"] and "speed" not in op["params"] for op in ops)
 
 
-@pytest.mark.parametrize("words", ["第一段+2倍速", "第一段—2倍速", "第一段2倍速，不要倒放", "speed up clip 1 to 2x"])
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第一段+2倍速",
+        "第一段—2倍速",
+        "第一段2倍速，不要倒放",
+        "speed up clip 1 to 2x",
+        "第一段大概2倍",
+        "第一段加快到2倍，声音别变调",
+    ],
+)
 def test_a_speed_above_zero_is_still_taken(words):
     ops = [op for op in rules.apply(words, work_exists=True)["explicit_ops"] if op["rule"] == "op.speed"]
     assert [op["params"]["speed"] for op in ops] == [2.0]
@@ -365,6 +380,54 @@ def test_words_with_more_than_one_reading_of_a_value_are_not_run_by_rule(said):
     assert r["fast_path"] is None and r["explicit_ops"] and not any(op["complete"] for op in r["explicit_ops"])
     values = {"speed", "gain_db", "gain_to_db", "time", "start", "end", "times"}
     assert not any(values & set(op["params"]) for op in r["explicit_ops"])
+
+
+@pytest.mark.parametrize(
+    "said, more",
+    [
+        ("第一段降低3dB并淡入淡出", "淡入淡出"),
+        ("第一段降3dB淡入淡出", "淡入淡出"),
+        ("第一段淡入淡出并降低3dB", "第1段淡入淡出"),
+        ("第一段降3dB并加字幕", "加字幕"),
+        ("第一段降低3dB同时换成产品图", "换成产品图"),
+        ("第二段改成1.5倍速并加转场", "加转场"),
+        ("第一段降3dB再调亮一点", "调亮一点"),
+        ("第一段2倍速并放到最后", "放到最后"),
+        ("第一段降3dB并导出竖版", "导出竖版"),
+        ("第一段入点推后2秒并淡入", "淡入"),
+        ("第一段倒放2倍速", "倒放"),
+        ("在第3秒截图并加水印", "加水印"),
+        ("提取第3秒到第5秒的音频并降噪", "降噪"),
+        ("lower clip 1 by 6dB and add captions", "add captions"),
+    ],
+)
+def test_a_second_request_in_the_clause_of_an_operation_is_not_lost(said, more):
+    r = rules.apply(said, work_exists=True, materials=1)
+    assert r["explicit_ops"] and r["free_clauses"] == [more] and r["fast_path"] is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "第一段太吵了并且降低3dB",
+        "第一段加快并设为1.5倍速",
+        "第一段人声和音乐都降3dB",
+        "第一段降3dB并改成1.5倍速",
+        "第一段降3dB并导出",
+        "第一段降3dB并且其他别动",
+        "第一段降3dB并且不要加转场",
+        "加了字幕的那个第二段降3dB",
+        "把第一段的1.5倍速换成2倍速",
+        "把合并后的第一段降3dB",
+        "把第3秒和第5秒的画面截图",
+        "提取第3秒到第5秒的音频并转成16k单声道",
+        "用film.cube这个LUT调一下色",
+        "lower clip 1 and clip 2 by 3dB",
+    ],
+)
+def test_words_about_the_operation_itself_are_no_second_request(said):
+    r = rules.apply(said, work_exists=True, materials=1)
+    assert r["explicit_ops"] and r["free_clauses"] == []
 
 
 def test_how_it_is_now_asks_for_nothing_by_itself():

@@ -205,6 +205,13 @@ def test_music_named_in_a_segment_is_changed_on_its_own_track():
         ("第二条音乐降低3dB", {"music_a": ("b", 0, 1), "music_b": ("c", 0, 1)}, "PLAN_MUSIC_AMBIGUOUS"),
         ("第二段音乐加速到1.5倍", {"music": ("b", 0, 2)}, "PLAN_TARGET_NOT_A_CLIP"),
         ("第二段字幕加速到1.5倍", {}, "PLAN_TARGET_NOT_A_CLIP"),
+        ("只把第一段人声改成1.5倍速", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("第一段声音的速度调到1.5倍速", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("第二段人声加速到1.5倍", {"narration": ("b", 0, 2)}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("第一段人声加快一点", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("speed up the voice of clip 1 to 1.5x", {}, "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("第一段降低3dB并淡入淡出", {}, "PLAN_EFFECT_UNSUPPORTED"),
+        ("第一段降低3dB，淡入淡出", {}, "PLAN_EFFECT_UNSUPPORTED"),
         ("第二段人声降低3dB", {"narration": ("b", 0, 2)}, "PLAN_VOICE_AMBIGUOUS"),
         ("第二段降低3dB，原声别动", {}, "PLAN_CONTRADICTS_FREEZE"),
         ("第二段改成1.5倍速，画面别动", {}, "PLAN_CONTRADICTS_FREEZE"),
@@ -225,6 +232,31 @@ def test_a_sound_that_cannot_be_changed_alone_is_asked_about(said, tracks, code)
     with pytest.raises(plan_compile.CompileError) as info:
         plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding(**tracks))
     assert info.value.code == code and info.value.question
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["第一段画面和声音都改成1.5倍速", "第一段整段改成1.5倍速", "第一段人声太慢了改成1.5倍速", "第一段改成1.5倍速"],
+)
+def test_a_segment_may_get_another_speed_as_a_whole(said):
+    plan = plan_compile.compile_plan(spec_for(said), trace_id="t", work=sounding())
+    patch = next(n for n in plan["nodes"] if n["id"] == "patch")
+    assert patch["params"]["changes"] == [{"clip_id": "a", "set": {"speed": "3/2"}}]
+
+
+def test_an_effect_that_is_only_mentioned_is_not_asked_for():
+    asks = plan_compile._within_a_revision
+    asks(spec_for("第二段换成淡入淡出.mp4"), [material("淡入淡出.mp4")])
+    for said in (
+        "第二段的字幕改成“转场教程”",
+        "第二段降低3dB，不要转场",
+        "转场后面那段小声一点",
+        "加了水印的那段小声一点",
+    ):
+        asks(spec_for(said), [])
+    for said in ("第二段换个镜头并加转场", "第二段小声一点，再加个字幕", "第二段倒放"):
+        with pytest.raises(plan_compile.CompileError, match="PLAN_EFFECT_UNSUPPORTED"):
+            asks(spec_for(said), [])
 
 
 def test_a_voice_over_in_a_music_folder_is_not_lowered_as_the_music():

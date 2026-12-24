@@ -122,6 +122,49 @@ def test_a_middle_model_asks_where_and_finishes_after_one_confirmation(fixture, 
     assert not any(s["op"] == "locate" for s in again.steps)
 
 
+def test_an_answer_that_rests_on_a_replaced_one_is_asked_again(tmp_path):
+    def node(name, kind="mechanical", *refs):
+        return {"id": name, "kind": kind, "op": name, "params": {}, "inputs": {r: {"ref": r + ".result"} for r in refs}}
+
+    names = {"locate": "b", "choose": "edit b", "apart": "x"}
+    plan = {
+        "base": None,
+        "nodes": [
+            node("locate", "judgment"),
+            node("targets", "mechanical", "locate"),
+            node("choose", "judgment", "targets"),
+            node("apart", "judgment"),
+        ],
+    }
+    rows = [{"node": n, "status": "answered", "answer": a} for n, a in names.items()]
+    path = tmp_path / "editable-plan.json"
+    data = {"schema": deliver.EDITABLE_SCHEMA, "plan": plan, "template": "t", "judgments": rows}
+
+    class Model:
+        name = "model:m"
+
+        def __call__(self, request):
+            return "new " + request["node_id"]
+
+    def run(plan, directory, tools, judge):
+        return {n: (judge({"node_id": n}), judge.by(n)) for n in names}
+
+    def resumed(answers, why=None, **options):
+        path.write_text(json.dumps({**data, "why": {"node": why}}), encoding="utf-8")
+        return deliver.resume(path, answers, tmp_path, None, execute=run, **options)[1]
+
+    user = "user:editable-plan"
+    settled = {n: (a, user) for n, a in names.items()}
+    assert resumed({}) == settled and resumed({"locate": "b"}) == settled  # the same answer again changes nothing
+    with pytest.raises(deliver.EditablePlanError, match="STILL_OPEN: choose .*asked again.*choose"):
+        resumed({"locate": "c"})
+    both = resumed({"locate": "c", "choose": "edit c"})
+    assert both == settled | {"locate": ("c", user), "choose": ("edit c", user)}
+    for why in (None, "choose"):  # the plan stopped at the question it had then, which is another one now
+        found = resumed({"locate": "c"}, why, judge=Model())
+        assert found == settled | {"locate": ("c", user), "choose": ("new choose", "model:m")}
+
+
 def test_only_an_open_place_that_does_not_contradict_the_words_becomes_a_question():
     asked = question("把那个绿色的镜头换掉")
     assert deliver._to_confirm(asked, {"clip_ids": ["b"]}) == "要改的是第 2 段画面（b），对吗？"

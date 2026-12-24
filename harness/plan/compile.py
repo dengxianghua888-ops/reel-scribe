@@ -861,6 +861,29 @@ def _captions_over(document, clip_id):
     }
 
 
+_SOUND_IS = (  # the sound itself is what gets a speed: "人声改成", "声音的速度再"
+    r"(?:人声|原声|对白|旁白|解说|口播|声音|音频|(?i:\b(?:voice|sound|audio)))"
+    r"(?:的?(?:速度|语速|倍速))?(?:也|都|再|稍微|稍|单独|给我|要|能|可以|\s)*"
+)
+_FASTER = r"(?:加速|减速|加快|放慢|提速|变速|快进|调快|调慢|变快|变慢)"
+_SOUND_RETIMED = re.compile(  # not "人声太慢了，改成1.5倍速": how fast somebody talks is about the whole segment
+    _SOUND_IS + rf"(?:改|调|设|变|{_FASTER}|(?i:to|at|play))?(?:成|为|到|至)?\s*\d+(?:\.\d+)?\s*(?:倍|[x×])"
+    rf"|{_SOUND_IS}(?:{_FASTER}|[快慢](?:一|1)?[点些])(?!了)"
+    r"|(?i:\b(?:speed|slow)\b[^,;.!?]{0,16}\b(?:voice|sound|audio)\b)"
+)
+_WITH_PICTURE = re.compile(r"(?:画面|视频|镜头|整段)[^,;.!?]{0,6}" + _SOUND_IS + r"|[连同]画面|画面(?:也|一起|同步)")
+
+
+def _sound_alone_retimed(words, frozen, place):
+    """Ask when the words want only the sound of a segment faster or slower: a clip has one speed for both."""
+    if _SOUND_RETIMED.search(words) and not _WITH_PICTURE.search(words) and "video" not in frozen:
+        raise CompileError(
+            "PLAN_SOUND_SPEED_NOT_SEPARATE",
+            f"{place}的声音不能单独变速，画面会跟着一起变。要整段一起变速的话，请连位置和倍速一起说，"
+            "比如“第2段整段改成1.5倍速”。",
+        )
+
+
 def _patched_track(spec, document, position, clip, params):
     """The audio track a one-step change is about, or ``None`` for the clip itself.
 
@@ -871,6 +894,8 @@ def _patched_track(spec, document, position, clip, params):
     if named == "captions" or (named == "music" and "speed" in params):
         what = "字幕" if named == "captions" else "音乐"
         raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"第 {position} 段的{what}不能单独这样改。要改的是这一段画面吗？")
+    if named in ("voice", "audio") and "speed" in params:
+        _sound_alone_retimed(spec["normalized"], spec["frozen"], f"第 {position} 段")
     heard = _sounds_over(document, clip)
     music = [t for t in heard if _role(t, document["audio_tracks"][t]) == "music"]
     others = [t for t in heard if t not in music]
@@ -1036,7 +1061,25 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     return notes + ([timing] if timing else [])
 
 
+def _within_a_revision(spec, materials):
+    """Ask when the words want what no edit of a segment gives, before anything is judged or written."""
+    words = spec["normalized"]
+    for m in materials:  # "换成淡入淡出.mp4" names a file
+        words = re.sub(re.escape(nz.normalize(Path(m["name"]).stem)), " ", words, flags=re.I)
+    dictated = candidates.TEXT_VERB.search(words) if candidates.CAPTION.search(words) else None
+    words = words[: dictated.start()] if dictated else words  # what a caption is to say asks for nothing
+    _sound_alone_retimed(words, spec["frozen"], "这一段")
+    found = rules.effect_asked(words)
+    if found:
+        raise CompileError(
+            "PLAN_EFFECT_UNSUPPORTED",
+            f"改一段画面现在只能换素材、改长短、调音量、变速和改字幕文字，还不能“{found}”。"
+            "先不做这一项的话，请把其余的改动再说一遍。",
+        )
+
+
 def _local_revision(b, spec, intent, work, materials, frozen, thresholds, content=False, candidate=False):
+    _within_a_revision(spec, materials)
     document, store = work["state"]["document"], work["store"]
     media = {}
     for m in _media(materials):
