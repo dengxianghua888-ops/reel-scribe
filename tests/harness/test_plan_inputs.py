@@ -2,6 +2,7 @@
 replacement file that was named, and the files given to ``route_request``."""
 
 import importlib.util
+import json
 import os
 import random
 import shutil
@@ -97,7 +98,9 @@ def test_a_transcript_of_another_video_is_refused(tmp_path):
     transcript.write_text('{"source": {"path": "/material/other.mkv", "sha256": "' + "1" * 64 + '"}, "words": []}')
     file = {"path": str(transcript), "sha256": contract_core.sha256(transcript)}
     moved = {**other, "path": "/elsewhere/same-bytes.mkv"}
-    assert plan_material.json_read({"params": {"file": file, "about": moved}}, {})["data"]["words"] == []
+    read = plan_material.json_read({"params": {"file": file, "about": moved}}, {})["data"]
+    assert read == {"source": moved, "words": []}  # the same media, where it is now
+    assert contract_core.sha256(transcript) == file["sha256"]
     assert plan_material.json_read({"params": {"file": file}}, {})["data"]["source"] == other
     with pytest.raises(plan_material.MaterialError, match="TRANSCRIPT_OF_ANOTHER_SOURCE: .*other.mkv.*talk.mkv"):
         plan_material.json_read(
@@ -217,6 +220,36 @@ def test_a_transcript_that_fills_the_source_compiles(tmp_path):
     }
     done = bridge.rt.run(request, tmp_path / "compile", tools)
     assert done["status"] == "SUCCEEDED", done.get("error")
+
+
+@needs_media
+@pytest.mark.parametrize("left_behind", [None, b"another file"], ids=["gone", "replaced"])
+def test_a_transcript_moved_with_its_video_is_read_with_the_video_where_it_is_now(tmp_path, left_behind):
+    old, new = tmp_path / "old" / "talk.mkv", tmp_path / "new" / "talk.mkv"
+    old.parent.mkdir()
+    new.parent.mkdir()
+    filters = ["-f", "lavfi", "-i", "testsrc2=s=64x36:r=25:d=1", "-f", "lavfi", "-i", "sine=d=1:r=48000"]
+    subprocess.run([FFMPEG, "-v", "error", *filters, "-c:v", "ffv1", "-c:a", "pcm_s16le", str(old)], check=True)
+    transcript = {
+        "schema": "word-transcript/1",
+        "source": {"path": str(old), "sha256": bridge.rt.sha256(old)},
+        "language": "zh",
+        "timing": "human-checked",
+        "origin": {"method": "synthetic", "reference": "test"},
+        "words": words_of((0.1, 0.5)),
+    }
+    file = new.parent / "transcript.json"
+    file.write_text(json.dumps(transcript, ensure_ascii=False), encoding="utf-8")
+    old.rename(new)
+    if left_behind:
+        old.write_bytes(left_behind)
+    refs = {key: {"path": str(p), "sha256": bridge.rt.sha256(p)} for key, p in (("file", file), ("about", new))}
+    read = plan_material.json_read({"params": refs}, {})["data"]
+    request = {"operation": "transcript-import", "transcript": read}
+    done = bridge.rt.run(request, tmp_path / "import", runtime_bridge.tools())
+    assert done["status"] == "SUCCEEDED", done.get("error")
+    assert done["result"]["source"]["path"] == str(new.resolve())
+    assert json.loads(file.read_text(encoding="utf-8")) == transcript  # the user's file still says what it said
 
 
 # ---------------------------------------------------------------- highlight windows

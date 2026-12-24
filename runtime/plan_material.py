@@ -37,6 +37,8 @@ def json_read(node, inputs):
 
     ``about`` names the media file the JSON must describe: a transcript carries its own ``source``, and
     the document is built from that, so a transcript of another video would put that video in the cut.
+    The hash says whether it is the same media. The path it was written with may be gone since, so the
+    data goes on with the path of ``about``; the file itself is not changed.
     """
     path = _ref(node['params']['file'], 'MATERIAL')
     data = json.loads(path.read_text(encoding='utf-8'))
@@ -48,6 +50,7 @@ def json_read(node, inputs):
             raise MaterialError(
                 f'TRANSCRIPT_OF_ANOTHER_SOURCE: {path.name} describes {found.get("path")}, not {about["path"]}'
             )
+        data = {**data, 'source': {**found, 'path': about['path']}}
     return {'data': data, 'sha256': node['params']['file']['sha256']}
 
 
