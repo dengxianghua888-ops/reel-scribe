@@ -2,10 +2,10 @@
 # Dependabot pull request is tested with the versions it proposes.
 # numpy, Pillow and opencolorio come from the list users install from.
 -r ../../runtime/requirements-analysis.txt
-pytest==8.4.2
-ruff==0.16.8
-pydantic==2.14.1
-PyYAML==6.0.3
+pytest==9.2.0
+ruff==0.17.7
+pydantic==2.14.4
+PyYAML==6.0.5
 # docs/architecture-v2/reports/coverage-baseline.json was recorded with this version; change both together.
 coverage==7.6.10
 # Test-only: request schema differential tests (tests/runtime/test_request_schemas.py). The runtime never imports it.
