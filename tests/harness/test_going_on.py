@@ -148,9 +148,47 @@ def test_the_original_sound_and_the_narration_are_two_sounds(turns, tracks, last
 def test_another_sound_gets_the_same_change_only_when_it_is_another():
     both = {**VOICE_IN_C, **MUSIC_OVER_ALL}
     assert talk(["背景音乐降3dB", "旁白也一样"], both)[0][-1] == {"voice": -5.0}
-    assert talk(["背景音乐降3dB", "第三段也一样"], MUSIC_OVER_ALL)[0][-1] == {"c": -3.0}
     out, state = talk(["第二段降3dB", "旁白也一样"])  # it may be heard in the clip that was just turned down
     assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "旁白降3dB" in question(state)
+
+
+@pytest.mark.parametrize(
+    ("first", "words", "reply"),
+    [
+        *[(first, "第三段也一样", "第3段降3dB") for first in ("原声降3dB", "整体降3dB", "声音小一点", "人声降3dB")],
+        ("除了音乐，其他声音降3dB", "第三段也一样", "第3段降3dB"),
+        ("原声降3dB", "其他段也一样", "每段降3dB"),
+        ("整体降3dB", "音乐也一样", "音乐降3dB"),
+        ("整体降3dB", "第三段的原声也一样", "第3段的原声降3dB"),
+        ("背景音乐降3dB", "第三段音乐也一样", "第3段的音乐降3dB"),
+    ],
+)
+def test_a_sound_changed_all_through_is_not_changed_again_in_one_clip(first, words, reply):
+    out, state = talk([first, words], {} if first == "人声降3dB" else MUSIC_OVER_ALL)
+    assert out[0] and out[1] == "PLAN_BLOCKED_BY_QUESTION"
+    assert "已经一起改了" in question(state) and f"“{reply}”" in question(state)
+
+
+@pytest.mark.parametrize("first", ["背景音乐降3dB", "旁白降3dB", "除了原声，其他声音降3dB"])
+@pytest.mark.parametrize(
+    ("words", "reply", "clips"),
+    [
+        ("第三段也一样", "第3段的原声也一样", "c"),
+        ("其他段也一样", "每段的原声也一样", "abc"),
+        ("除了第三段，其他段也一样", "除了第3段,其他段的原声也一样", "ab"),
+    ],
+)
+def test_after_music_or_narration_the_sound_of_a_clip_is_changed_only_when_it_is_named(first, words, reply, clips):
+    both = {**NARRATED, **MUSIC_OVER_ALL}
+    out, state = talk([first, words], both)
+    assert out[1] == "PLAN_BLOCKED_BY_QUESTION" and f"“{reply}”" in question(state)
+    assert talk([first, words, reply], both)[0][2] == dict.fromkeys(clips, -3.0)
+    assert talk([first, reply], both)[0][1] == dict.fromkeys(clips, -3.0)
+
+
+def test_only_the_last_change_tells_what_is_to_be_the_same():
+    assert talk(["整体降3dB", "第二段降2dB", "第三段也一样"])[0][-1] == {"c": -2.0}  # as much more as the 2nd got
+    assert talk(["音轨 music 降3dB", "第三段的原声也一样"], MUSIC_OVER_ALL)[0][-1] == {"c": -3.0}
 
 
 @pytest.mark.parametrize(

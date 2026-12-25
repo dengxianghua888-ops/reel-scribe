@@ -2,7 +2,7 @@
 
 import pytest
 
-from harness.intent import answers, session
+from harness.intent import answers, rules, session
 from harness.plan import compile as plan_compile
 from test_vertical_slice import sounding
 
@@ -248,6 +248,79 @@ def test_a_track_is_changed_by_its_id():
     turns, _ = talk(["第一段音轨 music 降3dB", "要"], MUSIC_OVER_ALL)
     assert turns == [(None, "PLAN_TRACK_REACHES_FURTHER"), ({"music": -5.0}, None)]
     assert talk(["音轨 drums 降3dB"], MUSIC_OVER_ALL)[0] == [(None, "PLAN_TRACK_NOT_FOUND")]
+
+
+TWO_VOICES = {"旁白": ("a", 0, 6), "voice": ("a", 0, 6)}
+
+
+@pytest.mark.parametrize(
+    ("first", "answer", "done"),
+    [
+        *[("人声降3dB", said, {"旁白": -5.0}) for said in ("第一条", "旁白", "旁白那条", "音轨 旁白")],
+        ("人声降3dB", "第二条", {"voice": -5.0}),
+        ("人声降3dB", "两条都改", {"旁白": -5.0, "voice": -5.0}),  # not the clips' own sound as well
+        ("人声降3dB", "都要", {"旁白": -5.0, "voice": -5.0, "a": -3.0, "b": -3.0, "c": -3.0}),
+        ("人声小一点", "第一条", {"旁白": -5.0}),
+        ("音轨 旁白 降3dB", None, {"旁白": -5.0}),
+        ("音轨“旁白”小一点", None, {"旁白": -5.0}),
+        ("旁白降3dB", None, {"旁白": -5.0, "voice": -5.0}),
+    ],
+)
+def test_one_track_called_like_a_kind_of_sound_is_that_track(first, answer, done):
+    rows, _ = talk([first, *([answer] if answer else [])], TWO_VOICES)
+    assert rows[-1] == (done, None)
+
+
+ODD_IDS = (
+    "旁白-第二段",
+    "背景音乐",
+    "1",
+    "第1条",
+    "music 1",
+    "bed-10s",
+    "take-2x",
+    "a，b；c",
+    "“引号”",
+    "-6dB",
+    "别动",
+    "id_cfgh",
+)
+
+
+@pytest.mark.parametrize("track", ["music-a", "BGM", "final-cut", "voice.", "🎵", "除了第二段", "先给方案", *ODD_IDS])
+def test_an_id_is_read_back_from_the_words_for_it_whatever_it_says(track):
+    named = rules.track_named(track)
+    for request in ("{}降3dB", "第2段{}小一点", "除了第2段,{}音量设为-6dB", "第3段原声降2dB,{}升1dB"):
+        read = rules.apply(request.format(named), work_exists=True)["fast_path"]
+        assert track in [op["params"]["segment"].get("audio_id") for op in read or []]
+
+
+@pytest.mark.parametrize("track", ["旁白-第二段", "bed-10s", "1", "第1条"])
+def test_a_yes_to_the_whole_of_a_track_reaches_it_whatever_its_id_says(track):
+    rows, _ = talk(["第二段音乐降3dB", "第一条", "可以"], {track: ("a", 0, 6)})
+    assert [code for _, code in rows] == ["PLAN_MUSIC_NOT_SEPARATE", "PLAN_TRACK_REACHES_FURTHER", None]
+    assert rows[-1][0] == {track: -5.0}
+
+
+@pytest.mark.parametrize(
+    ("first", "answer", "value"),
+    [
+        *[("第二段降3dB", said, 6.0) for said in ("+6dB", "是+6dB", "＋6 dB", "改成+6dB")],
+        *[("第二段升3dB", said, -6.0) for said in ("-6dB", "改成-6dB")],
+        ("第二段降3dB", "6dB", -6.0),
+        ("第二段升3dB", "6dB", 6.0),
+        ("第二段降3dB", "-6dB", -6.0),
+    ],
+)
+def test_a_sign_in_an_answer_goes_before_the_way_the_request_went(first, answer, value):
+    assert talk([first, answer], {})[0][-1] == ({"b": value}, None)
+
+
+def test_a_signed_answer_to_a_level_without_a_sign_is_that_level():
+    for query in ("第二段声音降到6dB", "第二段音量设为6dB"):
+        assert answers.completed(query, "-6dB") == "第2段音量设为-6dB"
+        assert answers.completed(query, "+6dB") == "第2段音量设为+6dB"
+    assert answers.completed("第二段降3dB", "-6dB") == "第2段降6dB"
 
 
 def test_a_first_turn_that_only_fixes_a_place_is_noted():

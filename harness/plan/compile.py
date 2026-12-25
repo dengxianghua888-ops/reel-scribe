@@ -1249,7 +1249,7 @@ def _voice_over(document, position, params, heard, several):
         raise CompileError("PLAN_VOICE_AMBIGUOUS", question, _which_sound(params["segment"], heard))
     if not heard[over[0]]:
         question = f"这条旁白不只在第 {position} 段响，{_not_alone(several)}。要整条旁白一起改吗？"
-        raise CompileError("PLAN_VOICE_REACHES_FURTHER", question, {"yes": f"音轨 {over[0]} ", "of": "旁白"})
+        raise CompileError("PLAN_VOICE_REACHES_FURTHER", question, {"yes": rules.track_named(over[0]), "of": "旁白"})
     return over[0]
 
 
@@ -1258,12 +1258,12 @@ def _which_sound(segment, tracks, own=True):
     question or, when it is the only one, "音轨"."""
     place = {k: v for k, v in segment.items() if k not in ("track", "own", "audio_id")}
     where = "" if segment.get("whole") else answers.aim(place)
-    told = {t: f"{where}音轨 {t} " for t in tracks}
+    told = {t: where + rules.track_named(t) for t in tracks}
     told |= {f"第{n}{kind}": told[t] for n, t in enumerate(tracks, 1) for kind in ("条", "个")}
     if len(tracks) == 1:
         told |= dict.fromkeys(("音轨", "旁白", "音乐"), told[next(iter(tracks))])
     told |= {"原声": answers.aim(segment, "原声")} if own else {}
-    every = [f"{where}音轨 {t} " for t in tracks] + ([told["原声"]] if own else [])
+    every = [*map(told.get, tracks)] + ([told["原声"]] if own else [])
     return told | ({"both": every} if len(every) > 1 else {})
 
 
@@ -1286,7 +1286,7 @@ def _music_over(document, position, params, music, others, heard, several):
         raise CompileError("PLAN_MUSIC_AMBIGUOUS", question, _which_sound(params["segment"], music, own=False))
     if not heard[music[0]]:
         question = f"这条音乐不只在第 {position} 段响，{_not_alone(several)}。要整条音乐一起改吗？"
-        raise CompileError("PLAN_MUSIC_REACHES_FURTHER", question, {"yes": f"音轨 {music[0]} ", "of": "音乐"})
+        raise CompileError("PLAN_MUSIC_REACHES_FURTHER", question, {"yes": rules.track_named(music[0]), "of": "音乐"})
     return music[0]
 
 
@@ -1526,15 +1526,28 @@ def _one_track(document, params, words):
     if not over or not all(heard[c["id"]].get(track, True) for _, c in clips):
         why = f"不只在第 {over[0]} 段响，{_not_alone(len(clips) > 1)}" if over else f"在{places.words(segment)}没有声音"
         question = f"音轨 {track} {why}。要整条一起改吗？"
-        raise CompileError("PLAN_TRACK_REACHES_FURTHER", question, {"yes": f"音轨 {track} "})
+        raise CompileError("PLAN_TRACK_REACHES_FURTHER", question, {"yes": rules.track_named(track)})
     return [(over[0], None, track)]
+
+
+def _called_by_id(document, segment, words):
+    """``segment`` about the one track whose id stands behind "音轨", where the words alone read it as a kind of
+    sound: in a Work with a track "旁白", "音轨 旁白" is not every narration."""
+    found = set()
+    for m in re.finditer(r"音轨\s*[“\"]?", words) if "audio_id" not in segment else ():
+        ids = [t for t in document["audio_tracks"] if words.startswith(nz.spoken(t), m.end())]
+        ids = [t for t in ids if not re.match(r"[\w-]", words[m.end() + len(nz.spoken(t)) :], re.ASCII)]
+        found |= {max(ids, key=len)} if ids else set()
+    if len(found) != 1:
+        return segment
+    return {k: v for k, v in segment.items() if k != "own"} | {"track": "audio", "audio_id": found.pop()}
 
 
 def _aimed_at(spec, document, params, words):
     """``[(position, clip, track id)]`` one change of the request is about; ``track id`` is ``None`` for a clip."""
-    segment = params.get("segment") or {}
+    segment = _called_by_id(document, params.get("segment") or {}, words)
     if "audio_id" in segment:
-        return _one_track(document, params, words)
+        return _one_track(document, dict(params, segment=segment), words)
     if segment.get("whole"):
         found = _all_through(spec, document, params)
         if not found:

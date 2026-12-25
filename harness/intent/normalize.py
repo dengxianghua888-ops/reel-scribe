@@ -273,6 +273,11 @@ def parse_gain_to_db(text):
     return [(float(n) + 0.0, span) for n, span in found if n[0] in "+-" or float(n) == 0]
 
 
+def level_without_sign(text):
+    """Whether the words set a level that ``parse_gain_to_db`` leaves unread: "降到 6dB"."""
+    return any(m.group(1)[0] not in "+-" and float(m.group(1)) for m in _GAIN_LEVEL.finditer(text))
+
+
 def parse_gain_db(text):
     """Signed dB changes: 降3dB → -3, 提高 2.5 dB → +2.5, 音量 -6dB → -6. A level to set is not a change."""
     text = _GAIN_LEVEL.sub(lambda m: " " * len(m.group(0)), text)

@@ -36,7 +36,9 @@ _OF_A_YES = re.compile(
     r"|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please)\b)|[\W_]"
 )
 _AGREE = ("yes", "together", "both", "of")
-_BOTH = re.compile(r"(?:[2-9两几]|所有)?[条个种]?声?音?都(?:想?要|选|改|变|降|升|调|动)?(?:[吧啊了呀的\s])*")
+_BOTH = re.compile(
+    r"(?:(?P<count>[2-9两])|几|所有)?[条个种]?声?音?都(?:想?要|选|改|变|降|升|调|动)?(?:[吧啊了呀的\s])*"
+)
 _NAMED = re.compile(r"声音|音乐|旁白|原声|人声|画面")
 _SOUNDS = {"原声": "原声", "旁白|配音|解说|画外音": "旁白", "背景音乐|音乐|配乐|(?i:bgm)": "音乐", "声音|音量": "声音"}
 _TOO = re.compile(r"也(?!可以|行|好|没)|还有|再加上")  # "第3段也降": the place joins the one before
@@ -58,7 +60,7 @@ def aim(segment, sound=None):
         sound = {"music": "音乐", "voice": "人声"}.get(segment.get("track"), "")
         sound = {True: "原声", False: "旁白"}.get(segment.get("own"), sound)
         if segment.get("audio_id"):
-            return f"{places.words(segment) if _has_a_place(segment) else ''}音轨 {segment['audio_id']} "
+            return (places.words(segment) if _has_a_place(segment) else "") + rules.track_named(segment["audio_id"])
         if segment.get("without"):
             return f"除了{aim(segment['without'])}以外的声音"
         if segment.get("whole") and not sound:
@@ -80,7 +82,8 @@ def _change(op):
     if "gain_db" in params:
         return f"{'升' if params['gain_db'] > 0 else '降'}{abs(params['gain_db']):g}dB"
     if "gain_to_db" in params:
-        return f"音量设为{params['gain_to_db']:g}dB"
+        level = params["gain_to_db"]
+        return f"音量设为{'+' if level > 0 else ''}{level:g}dB"  # without its sign no level is read
     return f"改成{params['speed']:g}倍速" if "speed" in params else None
 
 
@@ -101,8 +104,13 @@ def _value(words, query, ops):
     if not found:
         return None, words
     rest = words[: found.start()] + "," + words[found.end() :]
-    (op, *more) = rules.explicit_ops(rules.default_rules(), nz.analyze("第1段" + found.group(0)), materials=0) or [None]
+    (op, *more) = rules.explicit_ops(rules.default_rules(), nz.analyze("第1段 " + found.group(0)), materials=0) or [
+        None
+    ]
     if op and not more and op["complete"]:
+        unset = not any({"gain_db", "gain_to_db"} & set(op["params"]) for op in ops)
+        if "gain_db" in op["params"] and unset and nz.level_without_sign(nz.spoken(query)):
+            op = {"rule": op["rule"], "params": {"gain_to_db": op["params"]["gain_db"]}}  # "-6dB" after "降到6dB"
         return _change(op), rest
     level = re.search(r"(?<![-\d.])(\d+(?:\.\d+)?)\s*dB", found.group(0))
     ways = {value > 0 for value, _ in nz.analyze(query)["gains_db"]}
@@ -128,11 +136,17 @@ def _left_alone(said, ops):
 def _aimed(words, segment, asked):
     """``(what an answer says is to change, how it says so)``: "asked", "place" or "sound"; ``(None, None)``."""
     core = _core(words)
-    if "both" in asked and _BOTH.fullmatch(words[_LEAD_IN.match(words).end() :]):
-        return asked["both"], "asked"
-    for reply, means in asked.items():
-        if core and core.lower() == reply.lower():
-            return means, "asked"
+    if "both" in asked and (every := _BOTH.fullmatch(words[_LEAD_IN.match(words).end() :])):
+        count = every["count"] and int(every["count"].replace("两", "2"))
+        if count in (None, len(asked["both"])):
+            return asked["both"], "asked"
+        tracks = [one for one in asked["both"] if one != asked.get("原声")]  # "两条都改" beside the clips' own sound
+        return (tracks, "asked") if count == len(tracks) else (None, None)
+    called = {core, words, re.sub(r"^音轨\s*(?=\S)", "", core)} - {""}  # "音轨 旁白", as the question calls it
+    for alike in (str, str.lower):  # "Music" and "music" may be two tracks
+        for reply, means in asked.items():
+            if alike(nz.spoken(reply)) in map(alike, called):
+                return means, "asked"
     plain = not _NO.search(words) and "?" not in words and not _OF_A_YES.sub("", words)
     for reply, says in (("together", _TOGETHER.search(words)), ("yes", _YES.search(words) or _TOGETHER.search(words))):
         repeats = set(_NAMED.findall(words)) <= set(_NAMED.findall(asked.get("of") or asked.get(reply, "")))

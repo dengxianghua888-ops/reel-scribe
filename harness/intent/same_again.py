@@ -53,6 +53,8 @@ SEVERAL_PLACES = "要照着刚才那样改的不止一处，我一次只能接�
 WHICH = "要照着刚才那样改的是哪几段，我拿不准。请直接说第几段，比如“第3段也一样”或“其他段也一样”。"
 WHOLE = "刚才改的是整个声音，{}如果在里面，已经一起改了。{}另有单独一条的话，请连同数值再说一遍，比如“{}降3dB”。"
 ONE_TRACK = "刚才改的是音轨 {} 这一条。别处要改哪种声音、改多少，请说出来，比如“第3段音乐降3dB”。"
+ALL_OF_IT = "刚才改的是{}，{}已经一起改了。还要再改的话，请连同数值再说一遍，比如“{}降3dB”。"
+NOT_THE_CLIPS = "刚才改的是{}，不分段。{}要改的如果是原声，请回我“{}的原声也一样”。"
 DONE = "{}刚才已经这样改过了。还要改别的地方的话，请说第几段。"
 
 
@@ -239,6 +241,24 @@ def spare(spec, changes):
     return spec
 
 
+def _after_all_of_it(segment, where, sound):
+    """The question after a change of one sound all through the piece, or ``None`` when ``sound`` was not in it.
+
+    A clip named without a sound is about its own. Only the last change counts: an earlier one of that kind is in
+    every clip alike.
+    """
+    whose, was = rules.named_sound(sound or "原声"), answers.aim(segment)
+    where = "每段" if where and _all_the_others(where) else where  # there are no others after a change of it all
+
+    def holds(one):
+        return one.get("track") in (None, "audio", whose["track"]) and one.get("own") in (None, whose.get("own"))
+
+    if not holds(segment) or (segment.get("without") and holds(segment["without"])):
+        return None if sound else NOT_THE_CLIPS.format(was, where, where)
+    named = f"{where}的{sound}" if where and sound else where or sound
+    return None if was == f"整条{named}" else ALL_OF_IT.format(was, named, named)
+
+
 def _there(params, where, sound, before, kept):
     """``((the change with its segment there, the sound to name), None)`` or ``(None, question)``."""
     segment = params.get("segment") or {}
@@ -249,6 +269,8 @@ def _there(params, where, sound, before, kept):
     inside = sound in ("原声", "旁白") and segment.get("track") in (None, "voice") and segment.get("own") is None
     if inside and not (where and clips):
         return None, WHOLE.format(sound, sound, sound)
+    if segment.get("whole") and not segment.get("audio_id") and (question := _after_all_of_it(segment, where, sound)):
+        return None, question
     aim, told = {"whole": True}, {}
     if where:
         aim = _aim(where)

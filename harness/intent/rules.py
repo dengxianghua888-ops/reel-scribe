@@ -417,6 +417,7 @@ LEVEL_STEP = 3.0  # dB for "小一点", as for "再小声一点" in a conversati
 
 def level_step(clause):
     """The change of level a clause asks for without a number ("背景音乐小一点"), or ``None`` when any of it is unread."""
+    clause = TRACK_ID.sub("声音", clause)
     found = [m for m in _LOUDER_OR_NOT.finditer(clause) if m["verb"] or m["bit"] or m["few"]]
     analysis = nz.analyze(clause)
     if len(found) != 1 or any(analysis[k] for k in ("durations", "speeds", "gains_db", "gains_to_db", "unread_times")):
@@ -449,6 +450,31 @@ _BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVE
 
 # An audio track by its id: "音轨 music-a 降3dB"
 TRACK_ID = re.compile(r"音轨\s*[“\"]?(?P<id>[A-Za-z][A-Za-z0-9_.\-]*)[”\"]?")
+_SPELLED = "id_"
+_LETTERS = "cfghjkmnpqrtvwyz"  # for four bits each: without vowels, "b", "s" and "x" they make no word and no unit
+
+
+def _spelled_out(word):
+    """The id that ``track_named`` spelled in letters; any other word is the id itself."""
+    pairs = re.fullmatch(rf"{_SPELLED}((?:[{_LETTERS}]{{2}})+)", word)
+    if not pairs:
+        return word
+    half = [_LETTERS.index(letter) for letter in pairs.group(1)]
+    try:
+        return bytes(a << 4 | b for a, b in zip(half[::2], half[1::2], strict=True)).decode("utf-8", "surrogatepass")
+    except UnicodeDecodeError:
+        return word
+
+
+def track_named(track_id):
+    """The words for one audio track. An id that would be read as something else ("旁白", "bed-10s") is spelled in
+    letters: it names this track, not every narration."""
+    plain = f"音轨 {track_id} "
+    read = apply(f"{plain}降3dB", work_exists=True)["fast_path"] or []
+    if [(op["params"].get("segment") or {}).get("audio_id") for op in read] == [track_id]:
+        return plain
+    letters = (_LETTERS[byte >> 4] + _LETTERS[byte & 15] for byte in track_id.encode("utf-8", "surrogatepass"))
+    return f"音轨 {_SPELLED}{''.join(letters)} "
 
 
 def named_sound(text):
@@ -458,7 +484,7 @@ def named_sound(text):
     """
     track, by_id = _track(text), TRACK_ID.search(text)
     if by_id:
-        return {"track": "audio", "audio_id": by_id["id"]}
+        return {"track": "audio", "audio_id": _spelled_out(by_id["id"])}
     if track != "voice" or _BOTH_VOICES.search(text):
         return {"track": track}
     own, over = "原声" in text, bool(_NARRATION.search(text))
