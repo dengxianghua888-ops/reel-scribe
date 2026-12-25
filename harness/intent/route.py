@@ -6,6 +6,7 @@ candidates and the card questions are what a model, or the user, chooses from.
 
 from harness import config as harness_config
 from harness.intent import cards, embed, guard, material_brief, retrieve, rules
+from harness.plan.candidates import LOCAL_REVISION
 
 MARGIN = 1.3  # top-1 must beat top-2 by this ratio; chosen on dev split (see docs/architecture-v3/09)
 SCENARIO_LAYERS = ("complex",)
@@ -75,6 +76,8 @@ def route(
         decision = {"kind": "ask", "missing": r1["missing"]}
     elif r1["fast_path"]:
         decision = {"kind": "fast_path", "ops": r1["fast_path"]}
+    elif r1["planned_edit"] and work_exists:
+        decision = {"kind": "route", "capability": LOCAL_REVISION}
     elif not ranked:
         decision = {"kind": "ask", "missing": ["scenario"]}
     elif len(ranked) == 1 or ranked[0]["score"] >= MARGIN * ranked[1]["score"]:

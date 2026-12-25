@@ -27,9 +27,9 @@ import copy
 import json
 import re
 
+from harness.intent import agreement, answers, route, rules, same_again, step_values, task_spec, voices
 from harness.intent import normalize as nz
 from harness.intent import places as clip_places
-from harness.intent import route, rules, step_values, task_spec
 from harness.plan import candidates
 
 LOCAL_REVISION = candidates.LOCAL_REVISION
@@ -38,6 +38,13 @@ NAMED_MIN_SCORE = 0.3  # below this the turn is treated as naming no scenario of
 CORRECTION_QUESTION = "哪里不对？可以直接说要改成什么，比如“是第三段”或“我要的是竖版”。"
 WHICH_CHANGE_QUESTION = "上一轮改了不止一处，是哪一处不对？请把对的改法整句再说一遍，比如“第1段降3dB，第3段降6dB”。"
 NOTED_QUESTION = "好，记下了。要做什么改动？"
+PERHAPS_PLANNED = (
+    "方案还没执行，里面改的是{}；{}和它是不是同一条，我拿不准，所以没有动。"
+    "请连同一共要改多少一起说，比如“{}降6dB”，要先看方案就加一句“先给方案”。"
+)
+_ENDS = " ,.!，。！"
+_MAKES_ONE = re.compile(r"做|剪|拍|视频|片子|短片|(?i:\b(?:make|cut|edit|video)\b)")  # a new wish, not an answer
+KEPT_QUESTION = "好，作品保持现在这一版。还要改什么，直接说就行。"
 DROPPED_QUESTION = "刚才那个要求还没有执行，已经取消，作品没有变。要做什么改动？"
 STEPS = {"target_duration_s": 0.2, "speed": 0.25, "gain_db": 3.0}  # the duration step is a ratio
 SPEEDS = (0.5, 2.0)  # what the runtime can render (``judgments.SPEED_RANGE``)
@@ -52,6 +59,8 @@ WORDS = {
 }
 _KEYS = {"gain_db": ("gain_db", "gain_to_db")}  # "设为-4dB" states a volume as much as "降3dB" does
 _BIT = r"[一1]?(?:点|些)"
+_HEARD = "(?:声音|音量|(?<=[音配]乐)|(?<=[人原]声)|(?<=旁白)|(?<=解说)|(?<=配音)|(?<=bgm))"  # "音乐再小一点"
+_BY_ID = re.compile(rules.TRACK_ID.pattern + r"\s*")
 RELATIVE = [
     (
         re.compile(
@@ -67,8 +76,12 @@ RELATIVE = [
     ),
     (re.compile(rf"再快{_BIT}|\bfaster\b", re.IGNORECASE), "speed", 1),
     (re.compile(rf"再慢{_BIT}|\bslower\b", re.IGNORECASE), "speed", -1),
-    (re.compile(rf"再(?:大声|响){_BIT}|(?:声音|音量)再大{_BIT}|\blouder\b", re.IGNORECASE), "gain_db", 1),
-    (re.compile(rf"再(?:小声|轻){_BIT}|(?:声音|音量)再小{_BIT}|\b(?:quieter|softer)\b", re.IGNORECASE), "gain_db", -1),
+    (re.compile(rf"再(?:大声|响){_BIT}|{_HEARD}再(?:调|开)?大{_BIT}|\blouder\b", re.IGNORECASE), "gain_db", 1),
+    (
+        re.compile(rf"再(?:小声|轻){_BIT}|{_HEARD}再(?:调|关)?[小低]{_BIT}|\b(?:quieter|softer)\b", re.IGNORECASE),
+        "gain_db",
+        -1,
+    ),
 ]
 # Words around a relative change that name no place of their own: "老板说整体还能再短一点吗", "make it a bit faster"
 _NOWHERE = re.compile(
@@ -117,6 +130,9 @@ _CORRECT = re.compile(
     r"^\s*(?:不对|不是这样|不是这个(?:意思)?|错了|搞错了|弄错了|理解错了|no\b(?!\s+\w+er\b)|nope\b|not that\b)[\s,.!。！]*",
     re.IGNORECASE,
 )
+_NOT_GOOD = re.compile(
+    r"(?:还是|这样|这版)?不(?:太|大|是很)?(?:行|好|可以|满意|喜欢|理想)[啊呀吧了的哦\s,.!]*"
+)  # of what was made
 _MEANT = re.compile(r"^\s*(?:我说的是|我要的是|我指的是|我是说|应该是|i meant|i mean)\s*", re.IGNORECASE)
 _NOT_X_BUT_Y = re.compile(r"^\s*不是(?P<x>[^,]{1,16}?)[,\s]*(?:而)?是(?P<y>.+)$")
 _LEAD = re.compile(r"^[\s,]*(?:而)?是\s*")
@@ -163,6 +179,7 @@ def _relative_words(text):
     In doubt a change counts as forbidden: a question costs less than an edit the user said no to.
     """
     out = []
+    text = _BY_ID.sub(lambda m: "声音".rjust(len(m.group(0))), text)  # "音轨 bed 再小一点" is about a sound
     for clause, start in rules.clauses(_YES_NO.sub(lambda m: " " * len(m.group(0)), text)):
         for pattern, param, sign in RELATIVE:
             for m in pattern.finditer(clause):
@@ -207,8 +224,28 @@ def _spot(params):
     For several segments the first is what ``places.where`` makes of them.
     """
     segment = params.get("segment") or {}
-    track = segment.get("track")
-    return clip_places.where(segment), None if track == "audio" else track
+    return clip_places.where(segment), None if _sound(segment) == "audio" else _sound(segment)
+
+
+def _sound(segment):
+    """What tells one sound from another: its track, and which voice ("voice:own") or which one by its id it is."""
+    track, own = segment.get("track"), segment.get("own")
+    if segment.get("audio_id"):
+        return f"audio:{segment['audio_id']}"
+    return track if own is None else f"{track}:{'own' if own else 'over'}"
+
+
+def _segment(sound):
+    """The part of a segment ``_sound`` makes ``sound`` of."""
+    track, _, more = sound.partition(":")
+    if track == "audio" and more:
+        return {"track": track, "audio_id": more}
+    return {"track": track, "own": more == "own"} if more else {"track": track}
+
+
+def _may_mean(named, sound):
+    """Whether words for a sound may mean this one: "人声" may be the clip's own as well as one laid over it."""
+    return named in (None, sound) or (named == "voice" and (sound or "").startswith("voice:"))
 
 
 def _is_about(params, named):
@@ -216,7 +253,7 @@ def _is_about(params, named):
     if not named:
         return named is None
     segment = params.get("segment") or {}
-    return named[0] in (None, clip_places.where(segment)) and named[1] in (None, segment.get("track"))
+    return named[0] in (None, clip_places.where(segment)) and _may_mean(named[1], _sound(segment))
 
 
 def valued_track(normalized):
@@ -224,8 +261,9 @@ def valued_track(normalized):
     changes = [span for _, _, span, ok in _relative_words(normalized) if ok]
     for clause, start in rules.clauses(candidates.asked(normalized)):
         found = [k for k, words in rules.TRACK_WORDS.items() if k != "audio" and re.search(words, clause)]
+        found = ["audio"] if rules.TRACK_ID.search(clause) else found
         if found and re.search(r"\d", clause) and not any(start <= a < start + len(clause) for a, _ in changes):
-            return found[0]
+            return _sound({**rules.named_sound(clause), "track": found[0]})
     return None
 
 
@@ -237,14 +275,16 @@ def named_place(normalized):
     index, tracks, at_change = [], [], False
     for clause, start in rules.clauses(text):
         spans = [(a - start, b - start) for _, (a, b) in changes if start <= a < start + len(clause)]
-        at_change = at_change or bool(spans)
-        rest = rules._mask(clause, spans)
+        at_change, by_id = at_change or bool(spans), [*rules.TRACK_ID.finditer(clause)]
+        rest = rules._mask(clause, [*spans, *(m.span() for m in by_id)])
         # "第一，再短一点" and "最后再短一点" order the work; only a noun or "开头", "结尾" makes a place
         places = [o for o in nz.parse_ordinals(rest) if o["noun"] or rest[slice(*o["span"])][:2] in _EDGES]
         rest = rules._mask(rest, [o["span"] for o in places])
         found = [k for k, words in rules.TRACK_WORDS.items() if k != "audio" and re.search(words, rest)]
         if all(param == "target_duration_s" for param, _ in changes):
             found = [k for k in found if k != "voice"]  # "口播再短一点" is the piece itself
+        found = [_sound({**rules.named_sound(rest), "track": k}) if k == "voice" else k for k in found]
+        found += [_sound(rules.named_sound(m.group(0))) for m in by_id]
         if spans:
             for words in (*rules.TRACK_WORDS.values(), _REF_LAST, _REF_N, _NOWHERE):
                 rest = re.sub(words, " ", rest)
@@ -258,6 +298,8 @@ def named_place(normalized):
             continue  # "音乐挺好，再短一点", "再短一点，第二段加个字幕": not what this change is aimed at
         index += [o["index"] for o in places]
         tracks += found
+    if any(t.startswith("voice:") for t in tracks):  # "人声太大了，原声再小一点": the plainer word is no other sound
+        tracks = [t for t in tracks if t != "voice"]
     if len(set(index)) > 1 or len(set(tracks)) > 1:
         return False
     return (index[0] if index else None, tracks[0] if tracks else None) if index or tracks else None
@@ -474,9 +516,8 @@ def _segment_only(text):
 
 def _place_words(segment):
     """A segment as words the next turn understands: "第1段音乐"."""
-    track = {"music": "音乐", "voice": "人声"}.get((segment or {}).get("track"), "")
-    track = "原声" if (segment or {}).get("own") else track
-    return clip_places.words({} if "unread" in (segment or {}) else segment) + track
+    known = segment and "unread" not in segment
+    return answers.aim(segment) if known else clip_places.words({})
 
 
 def _may_be_one(places, others):
@@ -500,7 +541,7 @@ class Session:
     def __init__(self, *, work_exists=False, retriever=None):
         self.retriever = retriever or route.default_retriever()
         self.work = bool(work_exists)
-        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected"}
+        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats"}
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
         self.fixed_places = []  # turns that fix or free places: {"said", "frozen", "frozen_all_except", "moved"}
 
@@ -554,6 +595,153 @@ class Session:
         names = route.names_of(brief or self.turns[-1]["given"]["brief"])
         return step_values.answered(prev["query"], utterance, given=brief is not None, names=names)
 
+    def asked(self, question):
+        """Tell the session what the compiler asked about the latest turn (a ``CompileError``).
+
+        The next words may then be as short as "可以" or "原声". Without this, answers that name a clip, a sound or a
+        value are still understood.
+        """
+        self.turns[-1]["question"] = {
+            "answers": dict(question.answers),
+            "segment": question.segment,
+            "text": question.question,
+            # said again after that, it is to be done once more, or all the same
+            "had": question.code not in ("PLAN_ALREADY_CHANGED", "PLAN_OTHER_WAY"),
+        }
+
+    def _open(self):
+        """The turn that waits for an answer: the last one, or the one whose question that one had to repeat."""
+        last = self.turns[-1] if self.turns else None
+        return last["repeats"] if last and last.get("repeats") else last
+
+    def _asks(self, turn):
+        """Whether the compiler asked something about this turn that is still open."""
+        ask = turn and turn["spec"]["ask"]
+        return bool(turn and turn.get("question", {}).get("text")) and not (ask and ask["blocking"])
+
+    def _asked_again(self, prev, spec, utterance, kw):
+        """The spec that repeats an open question to words nobody can read as an answer ("后一个"), or ``None``.
+
+        A place alone that answers nothing, like "第2条" where one track was named, asks for nothing either.
+        """
+        place = prev and not prev["rejected"] and clip_places.named_only(nz.spoken(utterance).strip(_ENDS))
+        if not self._asks(prev) or not (place or self._lost(spec, utterance, ("scenario", "disambiguation"))):
+            return None
+        return self._nothing_to_do(utterance, f"“{utterance.strip(_ENDS)}”我没听明白。{prev['question']['text']}", kw)
+
+    def _not_understood(self, prev, utterance, spec, kw):
+        """The spec that asks what is to change, or once more what the turn before asked."""
+        ask, words = prev["spec"]["ask"], f"“{utterance.strip(_ENDS)}”我没听明白。"
+        if not ask or ask["reason"] in ("change", "correction"):
+            return self._nothing_to_do(utterance, f"{words}要做什么改动？", kw)
+        question = words + ask["question"].rpartition("我没听明白。")[2]
+        if not ask["options"]:
+            return self._nothing_to_do(utterance, question, kw)
+        return dict(copy.deepcopy(prev["spec"]), ask=dict(ask, question=question))
+
+    @staticmethod
+    def _lost(spec, utterance, reasons=("scenario",)):
+        """Whether a few words led to nothing but the question what kind of video to make."""
+        asks = spec["ask"] and spec["ask"]["reason"] in reasons and not any(i["target"] for i in spec["intents"])
+        words = utterance.strip(_ENDS)
+        return bool(asks) and len(words) <= 10 and not _MAKES_ONE.search(words)
+
+    def _short_answer(self, utterance):
+        """The open request with the short answer in it ("原声", "第3段", "6dB"), or ``None``."""
+        prev = self._open()
+        if not self.work or not prev or prev["version"] or prev["rejected"]:
+            return None
+        spec, question = prev["spec"], prev.get("question") or {"answers": {}, "segment": None}
+        said = None if spec["ask"] and spec["ask"]["blocking"] else self._in_words(prev)
+        names = route.names_of(prev["given"]["brief"])
+        return said and answers.completed(
+            said, utterance, asked=question["answers"], segment=question["segment"], names=names
+        )
+
+    def _in_words(self, turn):
+        """What a turn asks for in words of its own: "第1段音乐降3dB" for "不对，是音乐" after "第1段原声降3dB".
+
+        ``None`` when that takes more than changes of sound or speed, or an older version than the current one.
+        """
+        spec = turn["spec"]
+        follows = spec["session"]["relative"] or spec["session"]["correction"]
+        if not follows and rules.apply(spec["query"], work_exists=True)["explicit_ops"]:
+            return spec["query"]
+        if turn["base_turn"] != self._last_delivered() or any(i["target"] != "timeline-patch" for i in spec["intents"]):
+            return None
+        said = [answers.request(i["params"]) for i in spec["intents"]]
+        planned = ["先只给方案"] if spec["delivery_mode"] == "PLAN" else []
+        return ",".join([*said, *planned]) if said and all(said) else None
+
+    def _same_again(self, utterance):
+        """``same_again.asked`` for "第3段也一样" after a change that was carried out, or three times ``None``."""
+        ask = self.turns[-1]["spec"]["ask"] if self.turns else None
+        if not self.work or not self.turns or (ask and ask["options"]) or self._asks(self._open()):
+            return None, None, None
+        done, last = [], self.active(looks=False)
+        for turn in reversed(self.turns):
+            rows = turn["spec"]["intents"]
+            if turn["version"] and not all(i["target"] in rules.READ_ONLY for i in rows):
+                done.append(rows)
+        if not last or not last["version"] or not done or done[0] is not last["spec"]["intents"]:
+            return None, None, None
+        return same_again.asked(nz.spoken(utterance), done) or (None, None, None)
+
+    def _had_it(self):
+        """The changes of the open request if the segment of one tells more than its words (``same_again.beyond_words``):
+        with those of its other sounds, which that does not hold for."""
+        turn = self._open()
+        rows = [i["params"] for i in turn["spec"]["intents"] if i["params"].get("segment")]
+        known = any(same_again.beyond_words(params) for params in rows)
+        return rows if known and turn.get("question", {}).get("had", True) else []
+
+    def _agreed(self, utterance):
+        """What words that only agree mean here: ``"go"`` for a plan, ``"kept"`` for the piece as it is.
+
+        ``"heard"`` when something else was asked: they are then no more than "可以". ``None`` for other words.
+        """
+        prev, last = self.turns[-1] if self.turns else None, self.active(looks=False)
+        out = agreement.wants_it_out(utterance)
+        if not out and not agreement.agrees(utterance):
+            return None
+        ask, other = prev and prev["spec"]["ask"], None if out else "heard"
+        if self._asks(self._open()) or (ask and ask["reason"] != "change"):
+            return other
+        if prev and prev is last and self.work and self._still_to_do(prev) and not ask:
+            read = prev["spec"]["delivery_mode"] == "ANALYZE"  # "好的" to an analysis asks for no change
+            return "go" if out or not read or agreement.goes_ahead(utterance) else "kept"
+        return "kept" if self.work and (last["version"] if last else not out) else other
+
+    def _carried_out(self, prev, utterance, materials, kw):
+        """The request of ``prev`` once more, to be done now instead of planned.
+
+        A plan of one change ("第2段降3dB，先给方案") becomes that change; anything more keeps its scenario.
+        """
+        mode = prev["spec"]["delivery_mode"]
+        step = self._planned_step(prev, kw) if mode != "EDITABLE" else None  # an editable draft stays one
+        more = f"{utterance}，直接出片" if mode in ("PLAN", "ANALYZE") else utterance
+        return step or self._also_said(copy.deepcopy(prev["spec"]), more, materials, kw)
+
+    def _planned_step(self, turn, kw):
+        """What a turn plans as a spec of its own when that is one step, without its scenario, or ``None``."""
+        root, before = turn, self.turns[: self.turns.index(turn)]
+        while (root["spec"]["session"]["relative"] or root["spec"]["session"]["correction"]) and before:
+            root = before.pop()
+        rows = [i for i in turn["spec"]["intents"] if i["kind"] == "atomic"]
+        words = agreement.apart(root["spec"]["query"])[0]
+        plain = words and rows and self._one_step(words, kw)
+        if plain and root is not turn:  # "再小声一点" after the plan: the values are those of the last turn
+            said = [answers.request(i["params"]) for i in rows]
+            plain = None if None in said else self._one_step(",".join(said), kw)
+        return plain if plain and [i["target"] for i in plain["intents"]] == [i["target"] for i in rows] else None
+
+    def _one_step(self, words, kw):
+        """The spec of ``words`` when they are changes that need no scenario, or ``None``."""
+        spec = task_spec.compile_spec(
+            words, work={"exists": self.work}, retriever=self.retriever, settled_mode="REVISION", **kw
+        )
+        return spec if spec["routing"]["decision"] == "fast_path" and not spec["ask"] else None
+
     # --- one turn --------------------------------------------------------------------------------
 
     def compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
@@ -564,9 +752,20 @@ class Session:
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
             before = _without_version(self.turns[-1]["utterance"]).strip(" ,，")
             utterance = ",".join([before, *more])
-        filled = self._values_answer(utterance, brief)
+        filled = self._values_answer(utterance, brief) or (None if which or brief else self._short_answer(utterance))
+        still = []  # "音乐别动" beside "可以" to "可以动的话，回我“原声可以动了”"
+        if filled and filled.endswith(answers.FREES):
+            still = [clause for clause in filled.split(",") if candidates.only_fixes(clause)]
+            utterance, filled = ",".join(c for c in filled.split(",") if c not in still), None
+        skipped = which or filled or brief
+        again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
+        utterance = again or utterance
+        agreed = None if which or filled or again or unclear or brief else self._agreed(utterance)
+        had = self._had_it() if filled or agreed == "go" else had
+        utterance = "可以" if agreed == "heard" else utterance
         if filled:  # "5秒、10秒" after "要截第几秒的画面？"
-            self.turns[-1]["rejected"], utterance = True, filled
+            self.turns[-1]["rejected"] = self._open()["rejected"] = True
+            utterance = filled
         normalized = nz.spoken(utterance)  # what a caption is to say asks for nothing
         materials = len(brief["assets"]) + len(brief.get("attachments", [])) if brief else 0
         kw = {"brief": brief, "material_text": material_text, "unavailable": unavailable, "availability": availability}
@@ -575,13 +774,13 @@ class Session:
         info["answered"] = {"restore": "先恢复到那一版", "change": "直接在现在这一版上改"}.get(which)
         base_turn = self._last_delivered()
         if (which or filled) and prev and brief is None:
-            kw, materials = self._given(prev)
+            kw, materials = self._given(self._open())
         versions = versions_named(normalized)
         making = versions and self._turn_of_version(versions[0]) is None and _MAKES_VERSIONS.search(normalized)
         if not self.work or making:  # "做两版，第1版短一点": versions still to be made
             versions = []
 
-        said, answer = normalized, None
+        said, answer, repeats = normalized, None, None
         if prev and prev["spec"]["ask"] and prev["spec"]["ask"]["options"] and which is None:
             answer = read_answer(utterance, prev["spec"]["ask"]["options"])
         if (
@@ -593,8 +792,18 @@ class Session:
         corrected, rest, mention = split_correction(whole) if active else (False, whole, None)
         if active and not corrected and prev["spec"]["ask"] and prev["spec"]["ask"]["reason"] == "correction":
             corrected, rest = True, _LEAD.sub("", whole).strip()  # the answer to "哪里不对？"
+        elif active and active["version"] and _NOT_GOOD.fullmatch(whole):
+            corrected, rest = True, ""
 
-        if which == "restore":
+        if unclear:
+            spec = self._nothing_to_do(utterance, unclear, kw)
+        elif agreed == "kept":
+            spec = self._nothing_to_do(utterance, KEPT_QUESTION, kw)
+        elif agreed == "go":
+            info["inherited"].append("intents")
+            kw, materials = self._given(prev)
+            spec, base_turn = self._carried_out(prev, utterance, materials, kw), prev["base_turn"]
+        elif which == "restore":
             spec = self._go_back(utterance, normalized, prev, more, materials, kw)
         elif which == "drop":
             prev["rejected"] = True
@@ -612,8 +821,9 @@ class Session:
         elif corrected:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
         elif prev and len(list(candidates.lifts(normalized, 1))) == len(rules.clauses(normalized)):
-            said, spec, base_turn = self._free(prev, normalized, utterance, info, kw)
-        elif prev and self._still_to_do(prev) and rules.only_delivery(normalized):
+            said, spec, base_turn = self._free(self._open(), normalized, utterance, info, kw)
+            said = ",".join([said, *still])
+        elif prev and self._still_to_do(prev) and self._goes_with(prev, normalized):
             # "先不要渲染" about a request nobody has done yet: the same request, delivered another way
             info["inherited"].append("intents")
             if brief is None:
@@ -622,8 +832,12 @@ class Session:
             spec = self._also_said(copy.deepcopy(prev["spec"]), utterance, materials, kw)
         elif active and calls_off(normalized):
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
-        elif active and active["version"] and candidates.only_fixes(normalized):
+        elif self.work and (active is None or active["version"]) and candidates.only_fixes(normalized):
             spec = self._nothing_to_do(utterance, NOTED_QUESTION, kw)
+        elif self.work and self._asks(self._open()) and candidates.only_fixes(normalized):
+            # "第2段别动" while a question is open: noted, and the question stays
+            repeats = self._open()
+            spec = self._nothing_to_do(utterance, f"好，记下了。{repeats['question']['text']}", kw)
         elif self.work and len(versions) > 1:
             text = f"原话提到了{'和'.join(f'第 {v} 版' for v in versions)}。要在哪一版的基础上改？请连同要做的改动再说一遍。"
             spec, versions = self._nothing_to_do(utterance, text, kw), []
@@ -635,6 +849,11 @@ class Session:
             spec["query"] = utterance
             changes = relative_changes(normalized)
             active = self.active(looks=False) if changes and not versions else active
+            alone = self._level_alone(words, active, changes, normalized, kw)
+            if unsure := self._perhaps_planned(active, changes, normalized):
+                spec, changes = self._nothing_to_do(utterance, unsure, kw), []
+            elif alone:
+                spec, changes = dict(alone, query=utterance), []
             stated = self._stated(spec, active, changes, normalized)
             against = self._against(changes, stated) if active else None
             if against:
@@ -666,11 +885,15 @@ class Session:
                         # "只给方案", then "再小声一点": still a plan, until they ask for more than that
                         spec = task_spec.redeliver(spec, "PLAN", work_exists=self.work, materials=materials)
                 spec = dict(spec, assumptions=[*spec["assumptions"], *jobs["notes"]])
+            elif repeated := self._asked_again(self._open(), spec, heard, kw):
+                spec, repeats = repeated, self._open()
             elif active and self._names_nothing(spec, utterance):
                 spec = self._inherit(spec, active, materials, info)
                 base_turn = active["base_turn"]
+            if self.work and prev and not versions and self._lost(spec, heard):
+                spec = self._not_understood(prev, heard, spec, kw)
 
-        if not versions and (answer or corrected or info["inherited"] or info["relative"]):
+        if not versions and (filled or answer or corrected or info["inherited"] or info["relative"]):
             # what goes on from a request nobody has done yet starts from the version that one named
             before = active if corrected or info["relative"] else prev
             versions = [] if before["version"] or which else self._version_of(before)
@@ -685,6 +908,7 @@ class Session:
             if named not in (None, self._last_delivered()):
                 info["base_turn"], info["applied"], info["base_is_older"] = named, {}, True
         spec = self._carry_constraints(spec, nz.spoken(said), info)
+        spec = same_again.spare(spec, had) if had else spec
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
             {
@@ -694,6 +918,7 @@ class Session:
                 "base_turn": base_turn,
                 "version": None,
                 "rejected": False,
+                "repeats": repeats,
             }
         )
         return spec
@@ -715,7 +940,8 @@ class Session:
             rows = {}
             for i in intents if all(i["kind"] == "atomic" for i in intents) else ():
                 segment = i["params"].get("segment") or {}
-                rows[i["target"], tuple(sorted(i["params"])), clip_places.where(segment), segment.get("track")] = i
+                sound = _sound(segment), segment.get("audio_id")
+                rows[i["target"], tuple(sorted(i["params"])), clip_places.where(segment), sound] = i
             return rows if len(rows) == len(intents) else {}
 
         mine = by_place(spec["intents"])
@@ -802,7 +1028,7 @@ class Session:
         held = {*request["frozen"], *request["protected"]}
         fixed = {k for k in kinds if not k.startswith("range:") and (k in held or (but and k not in but))}
         rows = [i["params"].get("segment") or {} for i in request["intents"]]
-        names = [nz.spoken(clip_places.words(r)) for r in rows if r.get("index") or "places" in r]
+        names = [nz.spoken(clip_places.words(r)) for r in rows if r.get("index") or "places" in r or "whole" in r]
         names += [] if any("places" in r for r in rows) else candidates.named_words(request["query"])
         names = list(dict.fromkeys(names))
         if not names and self._still_to_do(prev):  # "口播去掉停顿，画面别动" aims at the whole piece
@@ -821,6 +1047,22 @@ class Session:
                     return said, copy.deepcopy(prev["spec"]), prev["base_turn"]
         return said, self._nothing_to_do(utterance, NOTED_QUESTION, kw), self._last_delivered()
 
+    def _level_alone(self, words, active, changes, normalized, kw):
+        """The spec of "原声再小一点" where no turn before changed that sound: a change of the Work as it is.
+
+        ``None`` when there is a value to go on from, or when the words are more than one change of level.
+        """
+        if not self.work or not changes or any(param != "gain_db" for param, _ in changes):
+            return None
+        if active and not self._elsewhere(active, changes, normalized):
+            made = not any(_states("gain_db", i["params"]) for i in active["spec"]["intents"])
+            if not (made and active["version"]):
+                return None
+        plain = re.sub(r"再(?=(?:[调关开])?(?:[小大]|响|轻|低))", "", words)
+        spec = task_spec.compile_spec(plain, work={"exists": True}, retriever=self.retriever, **kw)
+        found = spec["routing"]["decision"] == "fast_path" and not spec["ask"]
+        return spec if found and all(i["target"] == "timeline-patch" for i in spec["intents"]) else None
+
     def _elsewhere(self, active, changes, normalized):
         """Whether a relative change names another place or track than those the active turn changed."""
         named = named_place(normalized)
@@ -830,6 +1072,21 @@ class Session:
         if not rows:
             return self.work  # the active turn made the whole piece; one place in it is a revision
         return not any(_is_about(r["params"], named) for r in rows)
+
+    def _perhaps_planned(self, active, changes, normalized):
+        """The question when a plan nobody has carried out yet is about "音乐" and the words are about "音轨 music", or
+        the other way round, else ``None``: only the Work tells whether they are one, and so from which value to go on."""
+        waits = active and active["spec"]["delivery_mode"] == "PLAN" and not active["version"]
+        named = named_place(normalized) if waits and any(param == "gain_db" for param, _ in changes) else None
+        if not named or not named[1] or not self._elsewhere(active, changes, normalized):
+            return None
+        for segment in (r["params"].get("segment") or {} for r in active["spec"]["intents"]):
+            said, planned = _segment(named[1]), {k: segment[k] for k in ("track", "own", "audio_id") if k in segment}
+            for one, other in ((said, planned), (planned, said)):
+                if "audio_id" in one and "audio_id" not in other and rules.may_be(one["audio_id"], other):
+                    now = answers.aim({"whole": True, **said})
+                    return PERHAPS_PLANNED.format(answers.aim(segment).strip(), now, now)
+        return None
 
     def _stated(self, spec, active, changes, normalized):
         """``{param: rows}`` this turn gives a value for where its relative change is aimed: "再大声一点，调大6dB".
@@ -849,12 +1106,13 @@ class Session:
             def sets(row, aim, sound=sound):  # one that names no place and no track means the same as before
                 index, track = _spot(row)
                 track = track if "segment" in row else valued_track(normalized)
-                return index in (None, aim[0]) and (not sound or track == aim[1] or (index, track) == (None, None))
+                same = _may_mean(track, aim[1]) if track else aim[1] is None or index is None
+                return index in (None, aim[0]) and (not sound or same)
 
             if active:
                 aims = [_spot(i["params"]) for i in active["spec"]["intents"] if _states(param, i["params"])]
                 if named:
-                    aims = [a for a in aims if named[0] in (None, a[0]) and named[1] in (None, a[1])] or [named]
+                    aims = [a for a in aims if named[0] in (None, a[0]) and _may_mean(named[1], a[1])] or [named]
                 found = [[row for row in values if sets(row, aim)] for aim in aims or [(None, None)]]
                 values = [row for rows_there in found for row in rows_there] if all(found) else []
             if values:
@@ -987,6 +1245,11 @@ class Session:
         named = turn["spec"]["scenario"] or any(i["target"] or i["candidates"] for i in turn["spec"]["intents"])
         return bool(named) and not turn["version"] and not turn["rejected"]
 
+    def _goes_with(self, turn, words):
+        """Whether the words only add to a request nobody has done yet how to deliver it, or what a plan is to leave."""
+        planned = self.work and turn["spec"]["delivery_mode"] == "PLAN" and not turn["spec"]["ask"]
+        return rules.only_delivery(words) or (planned and candidates.only_fixes(words))
+
     def _also_said(self, spec, more, materials, kw):
         """``spec`` with what else an answer says, read by the same rules as a request."""
         own = rules.apply(more, work_exists=self.work, names=route.names_of(kw.get("brief")))
@@ -1048,7 +1311,7 @@ class Session:
             for row in intents:
                 if row["kind"] == "atomic":
                     was = row["params"].get("segment") or {"noun": "段", "track": None}
-                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own") if k in was})
+                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own", "audio_id", "way") if k in was})
                     row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"
@@ -1063,6 +1326,12 @@ class Session:
                 materials=materials,
             )
             kind = "segment"
+        elif said := self._corrected_words(active, atomic, rest, kw):  # "不对，降5dB", "不对，是原声"
+            spec = task_spec.compile_spec(said, work={"exists": self.work}, retriever=self.retriever, **kw)
+            spec = dict(spec, query=utterance, provenance=dict(spec["provenance"], intents="session"))
+            for row in spec["intents"]:
+                row.update(anchor="base_version", source="session:correction")
+            kind = "value"
         elif segment is not None and atomic or not _FILLER.sub("", rest):
             wrong = CORRECTION_QUESTION if segment is None else WHICH_CHANGE_QUESTION
             # a bare "不对", or "不对，是第三段" when two segments changed: ask what to change, do not guess
@@ -1107,6 +1376,15 @@ class Session:
         )
         return spec, active["base_turn"]
 
+    def _corrected_words(self, turn, atomic, rest, kw):
+        """The change of a turn said again with another value or sound, or ``None`` when ``rest`` is not just that."""
+        ops = [i for i in atomic if i["target"] == "timeline-patch"]
+        planned = turn["spec"]["delivery_mode"] == "PLAN" and not turn["version"]
+        alone = self._planned_step(turn, kw) if planned else len(turn["spec"]["intents"]) == 1
+        said = answers.request(ops[0]["params"]) if self.work and len(ops) == 1 and alone else None
+        said = said and answers.completed(said, rest, correcting=True)
+        return f"{said},先只给方案" if said and planned else said
+
     def _relative(self, spec, active, changes, length, jobs, materials, info, kw):
         """``(spec, base turn)``: the active turn with its values stepped, and what else this turn asks for.
 
@@ -1114,6 +1392,11 @@ class Session:
         """
         others = jobs["rows"]
         intents = copy.deepcopy(active["spec"]["intents"])
+        for row in intents:  # "第3段也降" was said about the level it was to get then
+            way = (row["params"].get("segment") or {}).pop("way", None)
+            sign = next((s for param, s in changes if {*_KEYS.get(param, (param,))} & {*row["params"]}), None)
+            if way and sign and not active["version"]:  # not done yet: "再快一点" is to be faster than it is now
+                row["params"]["segment"]["way"] = same_again.way_of(row["params"], sign)
         assumptions = list(spec["assumptions"])
         applied, base_turn = False, active["base_turn"]
         # Another job is meant for the Work as it is now, so with one the whole turn is told from there.
@@ -1271,7 +1554,13 @@ class Session:
                 out["provenance"] = dict(out["provenance"], **{field: "session"})
             if len(merged) > len(mine):
                 info["inherited"].append(field)
-        return out
+        held = voices.carried(last, own, out, {k for r in freed for k in r["voices"]}, everything)
+        for field, kinds in held.items():
+            if kinds and "voice" not in out[field]:  # "旁白可以动了" leaves "原声别动" as it is
+                out[field] = [*out[field], "voice"]
+                out["provenance"] = dict(out["provenance"], **{field: "session"})
+        out.pop("voices", None)
+        return dict(out, voices=held) if held else out
 
     @staticmethod
     def _still_allowed(before, mine, freed):

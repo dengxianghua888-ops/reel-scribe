@@ -135,7 +135,7 @@ jobs:
           python -m ruff check --select C901 --config 'lint.mccabe.max-complexity=25'
           runtime/drama_domain.py runtime/batch_ops.py runtime/work_ops.py scripts/resource_edges.py
   vertical-slice:
-    # Roadmap batch 3 release check: 10 fast-path and 10 local-revision tasks, three attempts each, on a
+    # Roadmap batch 3 release check: 13 fast-path and 10 local-revision tasks, three attempts each, on a
     # deterministic synthetic fixture with a scripted agent. Program gates only; no keys, no model calls.
     # Since batch 5 local revisions also pass the A5 content gate (numpy, Pillow).
     runs-on: ubuntu-latest
@@ -162,7 +162,7 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python -m pytest -q tests/harness/test_vertical_slice.py --durations=10
-      - name: Twenty tasks, three attempts each (pass^3, replay identity, report honesty, trace linking)
+      - name: Every task, three attempts each (pass^3, replay identity, report honesty, trace linking)
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python scripts/run_vertical_tasks.py --out "${RUNNER_TEMP}/vertical" --repeat 3

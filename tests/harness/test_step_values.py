@@ -283,6 +283,8 @@ def by_name(names, *turns):
         (["第五集.mp4", "第六集.mp4"], ("从第五集.mp4截图", "五秒"), "第五集.mp4 在5秒截图"),
         (["我的视频2.mp4", "b.mp4"], ("从我的视频2.mp4截图", "5秒"), "我的视频2.mp4 在5秒截图"),
         (["clip5s.mp4", "b.mp4"], ("从clip5s.mp4截图", "5秒"), "clip5s.mp4 在5秒截图"),
+        (["旅行vlog.mp4", "b.mp4"], ("旅行vlog.mp4 截图", "5秒"), "旅行vlog.mp4 在5秒截图"),
+        (["去停顿 v2.mp4", "b.mp4"], ("从去停顿 v2.mp4截图", "5秒"), "去停顿 v2.mp4 在5秒截图"),
     ],
 )
 def test_a_file_keeps_its_name_when_the_times_come_later(names, turns, query):

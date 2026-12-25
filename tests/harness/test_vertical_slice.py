@@ -325,11 +325,11 @@ def test_new_footage_brings_its_own_sound_and_the_plan_says_so():
     ("said", "answer"),
     [
         ("只把第一段画面改成1.5倍速，声音不变", "声音可以动了"),
-        ("第一段改成1.5倍速，原声不变", "人声可以动了"),
+        ("第一段改成1.5倍速，原声不变", "原声可以动了"),
         ("第一段改成1.5倍速，画面别动", "画面可以动了"),
         ("第一段改成1.5倍速，除了画面以外都别动", "声音可以动了"),
         ("第一段换成b.mp4，声音不变", "声音可以动了"),
-        ("第一段换成b.mp4，保留原声", "人声可以动了"),
+        ("第一段换成b.mp4，保留原声", "原声可以动了"),
     ],
 )
 def test_the_answer_a_question_suggests_settles_it(said, answer):
@@ -570,7 +570,7 @@ FIXED = ("第一段降3dB，第三段别动", True)
         ([("第一段降3dB，除了第一段都别动", True), ("第二段降3dB", False)], "第2段"),
         ([("第一段降3dB，结尾别动", True), ("第三段降3dB", False)], "第3段"),
         ([("第三段降3dB，前面别动", True), ("第二段降3dB", False)], "第2段"),
-        ([("第一段降3dB，原声别动", False), ("第二段降3dB", False)], "人声"),
+        ([("第一段降3dB，原声别动", False), ("第二段降3dB", False)], "原声"),
     ],
 )
 def test_what_an_earlier_turn_fixed_is_asked_about_with_the_words_that_free_it(turns, fixed):
@@ -713,11 +713,12 @@ def revision(*turns, tracks=(("narration", "a", 2), ("music", "b", 2), ("rain", 
         ("音乐小声一点，除了音乐，其他都别动", True, ["narration", "rain"]),
         ("旁白小声一点，除了人声都别动", True, ["music", "rain"]),
         ("音乐小声一点，除了声音以外都别动", True, []),
+        ("音乐太吵了，除了音乐，其他都别动", True, ["narration", "rain"]),
     ],
 )
 def test_all_that_an_exception_does_not_name_is_out_of_reach(said, captions, audio):
     plan = revision(said + "?")
-    assert plan["template"] == "local-revision"
+    assert plan["template"] == ("fast-path/timeline-patch" if "小声" in said else "local-revision")
     assert plan["frozen_targets"]["caption_ids"] == (["cap-a", "cap-b", "cap-c"] if captions else [])
     assert plan["frozen_targets"]["audio_ids"] == audio
     note = next(n for n in plan["frozen_notes"] if n["object"] == "all-except")
@@ -740,7 +741,7 @@ def test_all_that_an_exception_does_not_name_is_out_of_reach(said, captions, aud
 def test_a_change_outside_the_exception_is_asked_about(said):
     with pytest.raises(plan_compile.CompileError) as asked:
         revision(said + "?")
-    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and "到底要改哪里" in asked.value.question
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and "到底要改哪" in asked.value.question
 
 
 @pytest.mark.parametrize(
@@ -1082,12 +1083,23 @@ def test_segment_outside_the_work_and_blocking_questions_do_not_compile():
     assert info.value.code == "PLAN_BLOCKED_BY_QUESTION"
 
 
-def test_task_file_is_twenty_tasks_in_two_suites_of_ten():
+def test_the_task_file_has_ten_tasks_or_more_in_each_suite():
     tasks = vertical.load_tasks(Path(__file__).resolve().parents[2] / "evals" / "tasks" / "vertical-slice.json")[
         "tasks"
     ]
-    assert [t["suite"] for t in tasks].count("fast-path") == 10
+    assert [t["suite"] for t in tasks].count("fast-path") == 13
     assert [t["suite"] for t in tasks].count("local-revision") == 10
+
+
+def test_every_task_on_a_work_still_reaches_its_suite():
+    """The batch run needs FFmpeg and minutes; a wording that is read another way now shows here at once."""
+    tasks = vertical.load_tasks(Path(__file__).resolve().parents[2] / "evals" / "tasks" / "vertical-slice.json")
+    for t in (t for t in tasks["tasks"] if t["work"]):
+        spec = spec_for(t["utterance"])
+        direct = spec["routing"]["decision"] == "fast_path"
+        assert direct == (t["suite"] == "fast-path") == (t["expect"]["judgments"] == 0), (t["id"], t["utterance"])
+        offered = [spec["scenario"]] + [c["id"] for c in spec["routing"]["candidates"]]
+        assert direct or "raven-local-revision" in offered, (t["id"], t["utterance"])
 
 
 # ---------------------------------------------------------------- with media

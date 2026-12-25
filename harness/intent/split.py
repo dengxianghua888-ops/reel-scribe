@@ -63,7 +63,7 @@ SEQUENCE_CUE = re.compile(
 
 
 def stage_of(target, rule=None):
-    if rule == "op.gain":
+    if rule in ("op.gain", "op.level"):
         return "mix"
     for stage, ids in STAGE_OF.items():
         if target in ids:
