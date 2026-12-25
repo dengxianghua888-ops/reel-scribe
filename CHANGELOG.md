@@ -376,6 +376,7 @@
 - `scripts/activate_v2.py` 多一道检查（2026-12-24）：入口或两张场景卡的旧版在 v2 写成之后又改过时拒绝启用，免得新规则被悄悄盖掉。
 - E2 的采用条件去掉“写入调用减少 30%”，只看总 token 与成功率，两套都达标时取总 token 更少的（2026-12-25，未运行）；`decide.py --round-one` 在第一轮后判断要不要接着跑。
 - 批跑器 `evals/harness/run.py` 按轮跑，同一轮里各组轮流先跑；新增 `--resume`、`--rounds`、`--only` 与清单的 `stop`（用量停线、连续故障停线）。Codex 拒绝审批时记为 `host-error`，不再算“完成”。停掉批跑器时，正在跑的宿主一并停下。
+- Codex 宿主脚本 `evals/harness/codex_host.py` 在配置写了 `default_permissions` 时不再传 `--sandbox`，因为它会盖掉权限方案，让被测 Agent 读到判定器。
 - 精简入口进插件包（2026-12-25），默认仍关闭：装插件的用户也能用 `slim_entry` 打开。`route_request` 多返回 `library_root`；`composite`、`drilldown` 两档下，入口里讲工具的一节改用那两档的工具名；素材测量不再导入未入包的计划模块。
 - E2 改为在精简入口下比较 `run_operation`、#54 工具组与 v2 `drilldown`（2026-12-25，未运行），三组共用一张不写工具名的场景卡；E3 取消，E5 推迟到 E2 之后。
 - 三套入口比完（2026-12-25，DeepSeek Flash，135 题）：留 #54 的精简入口（87.4%，长路由 79.3%，v2 57.8%），v2 入口不采用；默认行为不变，精简入口仍默认关闭。见 `evals/reports/2026-12-25-entry-choice/README.md`。

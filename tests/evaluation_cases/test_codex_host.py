@@ -91,6 +91,12 @@ def test_the_card_all_tiers_share_names_no_tool_and_every_map_answers_the_same_s
         assert all(step in text for text in maps.values()), step
 
 
+def test_a_permission_profile_in_the_configuration_is_not_overridden(start):
+    (start.home / 'config.toml').write_text('model = "m"\ndefault_permissions = "r07"\n', encoding='utf-8')
+    argv = start('E2', 'T01', 'atomic')[3]['argv']
+    assert '--sandbox' not in argv and argv[:4] == ['exec', '--json', '--ephemeral', '--skip-git-repo-check']
+
+
 @pytest.mark.parametrize('task_id,name', [('LR-T01', 'raven-local-revision'), ('S18', 'raven-speech-edit')])
 def test_e5_gives_the_card_to_one_arm_only(start, task_id, name):
     _, task, _, given = start('E5', task_id, 'with-card')

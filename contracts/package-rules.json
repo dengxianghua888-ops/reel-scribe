@@ -111,6 +111,8 @@
         "harness/models/client.py",
         "harness/models/egress.py",
         "harness/models/strict.py",
+        "harness/plan/__init__.py",
+        "harness/plan/named_files.py",
         "registry/capability-index.json",
         "registry/entry-slim*.md",
         "registry/intent-rules.json",
@@ -123,7 +125,7 @@
       "exclude": [
         "harness/intent/session.py"
       ],
-      "reason": "多轮澄清依赖不入包的 harness/plan/，route_request 不用它"
+      "reason": "多轮澄清依赖 harness/plan/ 里不入包的模块，route_request 不用它"
     },
     {
       "include": [

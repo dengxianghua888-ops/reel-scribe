@@ -17,6 +17,7 @@ runner's process group and time limit apply to it unchanged.
 import argparse
 import json
 import os
+import tomllib
 from pathlib import Path
 
 CHOSEN = "用户已经选定下面这个场景。先读完随附的场景卡和说明，再完成最后的委托。"
@@ -58,6 +59,14 @@ def check_withheld(codex_home, skills):
             raise SystemExit(f"CARD_STILL_INSTALLED: {found[0]}; this arm needs its own CODEX_HOME without that file")
 
 
+def sandbox(codex_home):
+    """`--sandbox` overrides a permission profile set in the configuration and lets the agent read the whole disk,
+    the judge and its answers included (seen in R0.7 with CLI 0.180). So it is given only when there is none."""
+    config = Path(codex_home) / "config.toml"
+    settings = tomllib.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
+    return [] if settings.get("default_permissions") else ["--sandbox", "workspace-write"]
+
+
 def parser(description):
     p = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--arm", required=True)
@@ -93,8 +102,7 @@ def main(argv=None):
             "--json",
             "--ephemeral",
             "--skip-git-repo-check",
-            "--sandbox",
-            "workspace-write",
+            *sandbox(env["CODEX_HOME"]),
             prompt,
         ],
         env,
