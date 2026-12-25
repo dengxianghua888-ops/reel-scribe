@@ -304,7 +304,7 @@ def test_no_offered_choice_fits_is_asked_twice_and_then_believed():
 # ---------------------------------------------------------------- confirmation and votes
 
 
-def test_a_place_the_words_do_not_confirm_is_only_proposed_unless_the_model_is_strong():
+def test_a_place_the_words_do_not_confirm_is_only_proposed_by_a_model_of_any_tier():
     words = "把那个绿色的镜头换掉"
     j, _ = make([text('{"pick": [2]}')], primary=WEAK)
     with pytest.raises(judge.NoAnswer) as caught:
@@ -312,13 +312,13 @@ def test_a_place_the_words_do_not_confirm_is_only_proposed_unless_the_model_is_s
     assert caught.value.code == "ANSWER_NOT_CONFIRMED_BY_REQUEST" and caught.value.proposal == B
     j, _ = make([text('{"pick": [2]}')], primary=WEAK)
     assert j.ask(locate(words), for_candidate=True) == B
-    j, _ = make([tool(B)], primary=MIDDLE)
-    with pytest.raises(judge.NoAnswer) as caught:
-        j(locate(words))
-    assert caught.value.code == "ANSWER_NOT_CONFIRMED_BY_REQUEST" and caught.value.proposal == B
-    assert j.proposals == {"locate": B} and not j.accepted
-    j, _ = make([tool(B)], primary=STRONG)
-    assert j(locate(words)) == B and j.summary()["steps"][0]["verdict"] == "unknown"
+    for model, tier in ((MIDDLE, "T2"), (STRONG, "T1")):
+        j, _ = make([tool(B)], primary=model)
+        with pytest.raises(judge.NoAnswer) as caught:
+            j(locate(words))
+        assert caught.value.code == "ANSWER_NOT_CONFIRMED_BY_REQUEST" and caught.value.proposal == B
+        assert j.proposals == {"locate": B} and not j.accepted
+        assert j.seat.tier == tier and j.summary()["steps"][0]["verdict"] == "unknown"
 
 
 def test_a_middle_model_is_only_held_to_the_words_for_the_place_to_change():
@@ -329,8 +329,6 @@ def test_a_middle_model_is_only_held_to_the_words_for_the_place_to_change():
         j(choose("第二段处理一下"))
     j, _ = make([tool(B)], primary=MIDDLE)
     assert j(locate()) == B and j.summary()["steps"][0]["verdict"] == "agrees"
-    j, _ = make([tool(B), tool({"clip_ids": ["c"]})], primary=MIDDLE, escalation=[STRONG])
-    assert j(locate("把那个绿色的镜头换掉")) == {"clip_ids": ["c"]}
 
 
 def profile(accuracy):
@@ -410,9 +408,14 @@ def test_two_failed_retries_hand_the_step_to_the_stronger_model():
     assert "api.openai.com" in sent[-1].url
 
 
-def test_an_unconfirmed_weak_answer_also_goes_up():
-    j, _ = make([text('{"pick": [2]}'), tool({"clip_ids": ["c"]})], primary=WEAK, escalation=[STRONG])
-    assert j(locate("把那个绿色的镜头换掉")) == {"clip_ids": ["c"]}
+def test_the_stronger_model_may_propose_another_place_but_not_settle_it():
+    """No model sees the picture here, so a stronger one's guess is still a guess; it is the one shown."""
+    for model, first in ((WEAK, text('{"pick": [2]}')), (MIDDLE, tool(B))):
+        j, sent = make([first, tool({"clip_ids": ["c"]})], primary=model, escalation=[STRONG])
+        with pytest.raises(judge.NoAnswer) as caught:
+            j(locate("把那个绿色的镜头换掉"))
+        assert caught.value.code == "ANSWER_NOT_CONFIRMED_BY_REQUEST" and len(sent) == 2
+        assert caught.value.proposal == {"clip_ids": ["c"]} and not j.accepted
 
 
 def test_escalations_are_capped_per_task():

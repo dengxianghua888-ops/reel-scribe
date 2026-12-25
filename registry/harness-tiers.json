@@ -1,8 +1,8 @@
 {
  "schema": "harness-tiers/1",
- "version": "0.2.0",
- "as_of": "2026-12-24",
- "basis": "设计起点（docs/architecture-v3/03-model-tiers.md）。2026-12-23 用 DeepSeek Flash 与 V4 Pro 实测（evals/reports/2026-12-23-deepseek/README.md）：两个都是 T2。按结果改了两处：K12 的 T2 单次输出上限 2048 → 4096，因为 Pro 的思考会用完 2048；K6 的 T2 从 contradiction 改为 target，因为 Pro 有 2 个任务改错了地方却照常交付（2026-12-24 改）。两处改后都没有用真实模型重测。其余阈值与旋钮保持原样。T1、T3 两档和其他厂商的模型没有实测。",
+ "version": "0.3.0",
+ "as_of": "2026-12-25",
+ "basis": "设计起点（docs/architecture-v3/03-model-tiers.md）。2026-12-23 用 DeepSeek Flash 与 V4 Pro 实测（evals/reports/2026-12-23-deepseek/README.md），2026-12-25 用 OpenAI gpt-6-luna 与 gpt-6.2-sol 实测（evals/reports/2026-12-25-openai/README.md）：四个都是 T2。按结果改了三处：K12 的 T2 单次输出上限 2048 → 4096，因为 Pro 的思考会用完 2048；K6 的 T2 从 contradiction 改为 target，因为 Pro 有 2 个任务改错了地方却照常交付，改后两个 OpenAI 模型按 T2 跑都没有再出现；K6 的 T1 也从 contradiction 改为 target（2026-12-25），因为 Sol 按 T1 的旋钮跑时又有 1 个，而且 T2 升级到 T1 时会绕开这道检查。T1 的改动只有程序测试，没有再调用模型。其余阈值与旋钮保持原样。没有模型实测达到 T1，T3 与其他厂商的模型没有实测。",
  "unknown_model_tier": "T2",
  "probe_rules": [
   {
@@ -127,10 +127,10 @@
    "name": "校验与重试",
    "status": "active",
    "code": "harness/models/judge.py",
-   "note": "corroborate：contradiction 只拦与原话矛盾的答案；target 还要求要改的地方能从原话核对出来，核对不出就停下来请用户确认；required 要求目标、改动与挑选的内容都核对得出来，否则不采用到原作",
+   "note": "corroborate：contradiction 只拦与原话矛盾的答案；target 还要求要改的地方能从原话核对出来，核对不出就停下来请用户确认（T1 与 T2）；required 要求目标、改动与挑选的内容都核对得出来，否则不采用到原作",
    "T1": {
     "retries": 1,
-    "corroborate": "contradiction"
+    "corroborate": "target"
    },
    "T2": {
     "retries": 2,
