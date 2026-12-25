@@ -29,7 +29,7 @@ _SOUND = re.compile(
 # When the thing to take happens, in words: "主角出场时", "高潮部分"; what else is wanted has its own verbs
 _MOMENT = re.compile(
     r"[^\s,;。、剪删去掉加换调改配压拼做]{1,12}?(?:的?时候|的?那?1?(?:时刻|瞬间|刻)|的?部分|的?(?:地方|位置)|那[里儿]|时(?=[截抽提]|\s*$))"
-    r"|每隔?\s*\d*\s*秒?|整[条段个首]|全[部片程]|高潮|精彩|随便|任意"
+    r"|每隔?\s*\d*\s*秒?|整[条段个首]|全[部片程]|高潮|精彩|随便|任意|[最1]开始"
 )
 _FILE = re.compile(r"(?i)[^\s,;、的在从把]+\.(?:mp4|mov|mkv|webm|avi|m4v|mxf|wav|mp3|m4a|aac|flac|ogg)")
 _SOUND_FILE = re.compile(r"(?i)wav|mp3|m4a|aac|flac|ogg")
@@ -47,6 +47,7 @@ _THE_JOB = re.compile(
 )
 
 
+_WHEN = re.compile(rf"\d|开始|结束|[前半]|(?<![然随])后(?!缀)|{time_list._PLACES.pattern}", re.IGNORECASE)
 _LOOK = re.compile(
     r"检查|核对|列出|查下?|看下?|只|有|高不高|确认|验证|告诉|知道|报|多[少长大高]|是?什么|对不对|是不是|是否|符不符合|结果|信息|参数|规格"
     r"|时长|分辨率|帧率|编码|码率|哈希|格式|声道|宽高|导出的?|(?i:sha\d*)|\d{3,4}p(?![a-z])|4k"
@@ -143,7 +144,10 @@ def answered(said, answer, given=False):
     picture should be like. ``given`` says that files came with the answer, which may be all there is to it.
     """
     answer = nz.spoken(answer).strip(" ,。!")
-    if not (_says_when(answer) or not _residue(answer)) or rules.apply(answer)["explicit_ops"]:
+    if (
+        any(_residue(part) and not _says_when(part) for part in answer.split(","))
+        or rules.apply(answer)["explicit_ops"]
+    ):
         return None
     if len(rules.apply(said)["explicit_ops"]) != 1:
         return None  # which of the two is it for? The question asked for all of it again
@@ -153,8 +157,9 @@ def answered(said, answer, given=False):
     words = re.sub(
         rf"({_FILE.pattern[4:]})|{_FORMAT.pattern[4:]}", lambda m: m.group(1) or " ", words, flags=re.IGNORECASE
     )
-    if timed:  # "这个视频,5秒,10秒"
-        words = "、".join(part for part in words.split(",") if re.search(r"\d", part)).strip(" 、")
+    if timed:  # "这个视频,5秒,10秒"; "5秒,片尾" keeps both, so that the one no time was read from is asked about
+        parts = [part for part in words.split(",") if _WHEN.search(part) or _says_when(part)]
+        words = "、".join(parts).strip(" 、")
     elif not (sound or forms or _says_when(answer) or time_list._PLACES.search(answer)):
         return said if given else None
     files = "".join(f"{m.group(0)} " for m in _FILE.finditer(said))

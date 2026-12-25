@@ -475,7 +475,14 @@ def _segment_only(text):
 def _place_words(segment):
     """A segment as words the next turn understands: "第1段音乐"."""
     track = {"music": "音乐", "voice": "人声"}.get((segment or {}).get("track"), "")
+    track = "原声" if (segment or {}).get("own") else track
     return clip_places.words({} if "unread" in (segment or {}) else segment) + track
+
+
+def _may_be_one(places, others):
+    """Whether places counted among 1000 clips may meet in a shorter Work: "倒数第2段" is the 2nd clip of three."""
+    late, late_too = ({n > 500 for n in row} for row in (places, others))
+    return bool(late and late_too) and late != late_too
 
 
 def _merge_unique(*lists):
@@ -794,26 +801,21 @@ class Session:
         held = {*request["frozen"], *request["protected"]}
         fixed = {k for k in kinds if not k.startswith("range:") and (k in held or (but and k not in but))}
         rows = [i["params"].get("segment") or {} for i in request["intents"]]
-        names = [f"第{r['index']}段" if r["index"] > 0 else "最后1段" for r in rows if r.get("index")]
-        reach = {n for r in rows if "places" in r for n in clip_places.positions(r, 1000) or ()}
-        for row in self.fixed_places if reach else ():  # "第3段别动", "除了第1段都降3dB", "可以动了"
-            held_there = candidates.places_left_alone(row["said"], 1000)[0] & reach
-            names += [f"第{n}段" if n < 1000 else "最后1段" for n in sorted(held_there)]
-        names = list(dict.fromkeys(names + candidates.named_words(request["query"])))
+        names = [nz.spoken(clip_places.words(r)) for r in rows if r.get("index") or "places" in r]
+        names += [] if any("places" in r for r in rows) else candidates.named_words(request["query"])
+        names = list(dict.fromkeys(names))
         if not names and self._still_to_do(prev):  # "口播去掉停顿，画面别动" aims at the whole piece
             names = [kinds[k].split("|")[0] for k in sorted(fixed)]
         held = "和".join(names) + "可以动了"
         if not prev["version"] and names:
             aim = next(candidates.lifts(held, 1000), {"places": [], "objects": []})
+            wanted = {*aim["places"], *aim["objects"], *fixed}
             for row in list(candidates.lifts(said, 1000)):
                 named = row["everything"] or row["places"] or row["objects"]
                 if not named:
                     said = held
-                if (
-                    not named
-                    or row["everything"]
-                    or {*row["places"], *row["objects"]} & {*aim["places"], *reach, *aim["objects"], *fixed}
-                ):
+                freed = {*row["places"], *row["objects"]}
+                if not named or row["everything"] or freed & wanted or _may_be_one(row["places"], aim["places"]):
                     info["inherited"].append("intents")
                     return said, copy.deepcopy(prev["spec"]), prev["base_turn"]
         return said, self._nothing_to_do(utterance, NOTED_QUESTION, kw), self._last_delivered()
@@ -1045,7 +1047,7 @@ class Session:
             for row in intents:
                 if row["kind"] == "atomic":
                     was = row["params"].get("segment") or {"noun": "段", "track": None}
-                    now = dict(segment, noun=was["noun"], track=was["track"])
+                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own") if k in was})
                     row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"
@@ -1299,7 +1301,11 @@ class Session:
             before = set(candidates.places_left_alone(row["said"], 1000)[0])
             return fixes or any(r["everything"] or (before and before <= set(r["places"])) for r in freed)
 
-        self.fixed_places = [row for row in self.fixed_places if not (row["moved"] and settled(row))]
+        self.fixed_places = [
+            row
+            for row in self.fixed_places
+            if not ((row["moved"] or candidates.unplaced(row["said"])) and settled(row))
+        ]
         row = {"said": said, "frozen": own["frozen"], "frozen_all_except": own["all_except"], "moved": False}
         self.fixed_places.append(row)
 

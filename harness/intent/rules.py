@@ -352,7 +352,18 @@ def _segment(analysis, text):
     ordinal = next((o for o in analysis["ordinals"] if o["noun"] or o["index"] not in (1, -1)), None)
     if ordinal is None:
         return None
-    return {"index": ordinal["index"], "noun": ordinal["noun"], "track": _track(text)}
+    return {"index": ordinal["index"], "noun": ordinal["noun"], **named_sound(text)}
+
+
+_OVER_VOICE = r"(?:人声|旁白|解说|配音|对白)"
+_BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVER_VOICE}(?:和|跟|与|、|以及)[^,;。]{{0,6}}原声")
+
+
+def named_sound(text):
+    """``{"track"}``: what the words name in a segment; with ``own`` when it is the clip's own recording ("原声")."""
+    track = _track(text)
+    own = track == "voice" and "原声" in text and not _BOTH_VOICES.search(text)
+    return {"track": track, "own": True} if own else {"track": track}
 
 
 def clauses(text):
@@ -540,17 +551,19 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
         lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k]), 0)
         own_segment = _segment(sub, ",".join(plain[s : s + len(c)] for c, s in parts[lead:j]))
         if own_segment:
-            itself = _track(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
-            if itself not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
-                own_segment["track"] = itself
+            itself = named_sound(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
+            if itself["track"] not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
+                own_segment = {"index": own_segment["index"], "noun": own_segment["noun"], **itself}
             if kept[i] is not True or not last_segment:  # "第1段降3dB，第3段别动，再改成1.5倍速"
                 last_segment = own_segment
-        elif last_segment and (track := _track(clause)) not in (None, "audio"):
-            last_segment = {**last_segment, "track": track}  # "第2段音乐降3dB，人声升2dB"
+        elif last_segment and (sound := named_sound(clause))["track"] not in (None, "audio"):
+            last_segment = {
+                **{k: v for k, v in last_segment.items() if k != "own"},
+                **sound,
+            }  # "第2段音乐降3dB，人声升2dB"
         if aim := aims.get(i):
-            over = places.segment(
-                aim, own_segment["track"] if own_segment else _track(plain[start : start + len(clause)])
-            )
+            sound = own_segment or named_sound(plain[start : start + len(clause)])
+            over = places.segment(aim, sound["track"]) | ({"own": True} if sound.get("own") else {})
             if not last_segment or places.where(over) != places.where(last_segment):
                 last_segment = over
         for rule in triggered[i]:

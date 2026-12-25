@@ -1,10 +1,14 @@
 """Which clips a change of sound or speed is about: the clip named, several, the others, or nobody can tell."""
 
+import copy
+import time
+
 import pytest
 
 from harness import runtime_bridge
 from harness.intent import normalize as nz
 from harness.intent import places, rules, session, task_spec
+from harness.plan import candidates
 from harness.plan import compile as plan_compile
 from test_vertical_slice import sounding, work
 
@@ -277,3 +281,110 @@ def test_freeing_a_clip_answers_the_question_about_all_but_one():
     for answer in ("可以动了", "第三段可以动了"):
         held, done = talk("?第三段别动", "除了第一段都降3dB", answer)[0][1:]
         assert held[0] == "PLAN_CONTRADICTS_FREEZE" and "第3段" in held[1] and done == by(-3.0, "bc")
+
+
+@pytest.mark.parametrize(
+    ("said", "clips"),
+    [
+        ("最后两段别动", "bc"),
+        ("前两段别动", "ab"),
+        ("别动后面两段", "bc"),
+        ("倒数第二段别动", "b"),
+        ("第二段之后的都别动", "c"),
+        ("第二段以后别动", "c"),
+        ("第二段前面都别动", "a"),
+        ("从第二段开始都别动", "bc"),
+        ("第二段到最后别动", "bc"),
+        ("第1-2段别动", "ab"),
+        ("第一段和最后两段别动", "abc"),
+        ("每段都别动", "abc"),
+        ("除了前两段都别动", "c"),
+        ("只能动前两段", "c"),
+        ("第二段后半段别动", "b"),
+        ("字幕和第三段都别动", "c"),
+        ("最后两段和音乐都别动", "bc"),
+    ],
+)
+def test_clips_left_alone_stay_so_whatever_way_they_were_named(said, clips):
+    for n, clip in enumerate("abc", 1):
+        found = changed(f"第{n}段降3dB", stack=told(said))
+        if clip in clips:
+            assert found[0] == "PLAN_CONTRADICTS_FREEZE" and f"第{n}段可以动了" in found[1]
+        else:
+            assert found == by(-3.0, clip)
+    stack = told(said)
+    code, question = changed("每段降3dB", stack=stack)
+    assert code == "PLAN_CONTRADICTS_FREEZE" and all(f"第{'abc'.index(c) + 1}段" in question for c in clips)
+    assert changed("可以动了", stack=stack) == by(-3.0, "abc")  # what the held-up request names
+
+
+def told(*turns):
+    stack = session.Session(work_exists=True)
+    for said in turns:
+        stack.compile(said)
+    return stack
+
+
+def test_leaving_the_captions_and_a_clip_alone_fixes_both():
+    assert told("字幕和第三段都别动").turns[-1]["spec"]["frozen"] == ["captions"]
+    assert candidates.only_fixes("字幕和第三段都别动")
+
+
+@pytest.mark.parametrize("said", ["选中的片段别动", "那几段别动", "有人说话的每一段都别动"])
+def test_clips_to_leave_alone_that_nobody_can_tell_are_asked_about(said):
+    stack = told(said)
+    code, question = changed("第三段降3dB", stack=stack)
+    assert code == "PLAN_FIXED_PLACE_UNCLEAR" and nz.normalize(said) in question
+    assert changed("第二段别动，第三段降3dB", stack=stack) == by(-3.0, "c")
+    assert changed("都可以动了，第三段降3dB", stack=told(said)) == by(-3.0, "c")
+
+
+@pytest.mark.parametrize("said", ["其他片段别动", "第二段时长不变", "第二段的音乐别动", "镜头别动", "节奏别动"])
+def test_what_is_no_choice_of_clips_fixes_none(said):
+    assert not candidates.places_left_alone(said, 3)[0] and not candidates.unplaced(said)
+
+
+def test_freeing_some_clips_answers_the_question_about_them_only():
+    held = ("倒数第二段别动", "第二段降3dB")
+    for said in ("可以动了", "第二段可以动了", "倒数第二段可以动了", "前两段可以动了"):
+        assert changed(said, stack=told(*held)) == by(-3.0, "b")
+    spec = told(*held, "第三段可以动了").turns[-1]["spec"]
+    assert not spec["intents"] and spec["ask"]["reason"] == "change"
+
+
+def test_each_change_of_a_request_is_read_from_its_own_words():
+    def held():
+        return sounding(voice=("c", 0, 1))
+
+    code, question = changed("第一段原声降3dB，第三段人声降6dB", held())
+    assert code == "PLAN_VOICE_AMBIGUOUS" and "第 3 段" in question
+    both = {**by(-3.0, "a"), **by(-6.0, "c")}
+    assert changed("第一段人声降3dB，第三段原声降6dB", held()) == both
+    assert changed("第三段原声和旁白都降3dB", held())[0] == "PLAN_VOICE_AMBIGUOUS"
+    stack = session.Session(work_exists=True)
+    changed("第三段原声降6dB", held(), stack)
+    stack.delivered("v2")
+    assert changed("再小声一点", held(), stack) == by(-3.0, "c")  # still the recorded sound; 6 dB are in the Work
+
+
+def test_the_sound_of_one_clip_is_not_sped_up_on_the_words_for_another():
+    said = "第三段声音加速到1.5倍，第一段画面和声音都改成2倍速"
+    code, question = changed(said, sounding())
+    assert code == "PLAN_SOUND_SPEED_NOT_SEPARATE" and "第 3 段" in question
+    assert changed("第三段改成1.5倍速，第一段画面和声音都改成2倍速", sounding()) == {
+        "a": {"speed": "2"},
+        "c": {"speed": "3/2"},
+    }
+
+
+def test_a_change_of_a_thousand_clips_is_planned_in_a_moment():
+    w = work()
+    document = w["state"]["document"]
+    clip, caption = document["plan"]["clips"][0], next(iter(document["captions"].values()))
+    more = [f"more-{n}" for n in range(1000)]
+    document["plan"]["clips"] += [dict(copy.deepcopy(clip), id=i) for i in more]
+    document["captions"].update({f"cap-{i}": dict(copy.deepcopy(caption), clip_id=i) for i in more})
+    since = time.monotonic()
+    assert len(changed("每段都降3dB", w)) == 1003
+    assert changed("第一段别动，每段都降3dB", w)[0] == "PLAN_CONTRADICTS_FREEZE"
+    assert time.monotonic() - since < 15  # it took minutes when every clip was laid out anew for each of them

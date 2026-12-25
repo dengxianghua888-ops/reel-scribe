@@ -248,3 +248,15 @@ def test_a_work_is_no_file_to_take_a_frame_from():
     spec = talk("在第5秒截图", given=None, work=True)
     assert spec["ask"]["reason"] == "materials" and "最近导出的成片" in spec["ask"]["question"]
     assert task_spec.validate(spec)
+
+
+@pytest.mark.parametrize("answer", ["5秒，片尾", "5秒，中间", "5秒，最开始", "5秒，他跳起来的时候", "片尾，5秒"])
+def test_a_place_without_a_time_in_an_answer_is_not_dropped(answer):
+    question = asked(talk("截图", answer))
+    assert "我没有读全" in question and next(p for p in answer.split("，") if "5" not in p) in question
+    assert ran(talk("截图", answer, "5秒，10秒"))[1] == {"times": [5.0, 10.0]}
+
+
+def test_an_answer_about_sound_keeps_every_place_too():
+    assert "“提取从5秒到10秒、片尾的音频”里从哪里到哪里，我没有读全" in asked(talk("提取音频", "从5秒到10秒，片尾"))
+    assert ran(talk("截图", "然后，5秒"))[1] == {"times": [5.0]}

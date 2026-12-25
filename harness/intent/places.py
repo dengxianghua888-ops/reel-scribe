@@ -265,8 +265,7 @@ def read(clause, also=()):
     ``also`` are the places the rest of the request names: "其他段" are the clips without them.
     """
     found, others, unread = groups(clause), OTHERS.search(clause), {"unread": clause.strip()}
-    spans = [g["span"] for g in found]
-    every = [g for g in _counted(clause) if not any(a < g["span"][1] and g["span"][0] < b for a, b in spans)]
+    every = [g for g in _counted(clause) if not any(_meet(g, f) for f in found)]
     if not found and not every:
         if not others:
             return None
@@ -302,6 +301,65 @@ def _named_alone(clause):
     for g in reversed(groups(clause)):
         left = left[: g["span"][0]] + "," + left[g["span"][1] :]
     return left != clause and bool(_ONLY_A_PLACE.fullmatch(left))
+
+
+_BESIDE = re.compile(r"[\s,的和、也都把将对是呢吧这那些里先就还有]*")
+_JOINED = re.compile(rf"{_AND}$", re.IGNORECASE)
+_SOME_CLIPS = re.compile(  # "选中的片段", "那几段"; the bare "镜头" is a kind of thing
+    rf".(?:片段|镜头)$|(?:[几\d]|[这那]些)个?段$|^[这那][1一]?个?段$|段的?往[后前]|\b(?:these|those|selected)\b.*\b{_EN}$",
+    re.IGNORECASE,
+)
+
+
+def named(words):
+    """``{"places", "but"}`` for words that say which clips and nothing else, whatever is then said about them:
+    "最后2段", "第2段之后的", "第1段和最后2段", "除了第2段以外的各段". For a part of a clip it is that clip, with
+    ``part``. ``{"unread": words}`` when they are about clips that cannot be told ("选中的片段"), ``None`` when they
+    name none or are about something of them ("第2段的时长").
+    """
+    words = words.strip().replace("个画面", "个片段")
+    unread = {"unread": words} if _SOME_CLIPS.search(re.sub(r"的?(?:以外|之外|外)?$", "", words)) else None
+    text = re.sub(r"(?<=段)的?以(?=[后前])", "之", words)
+    text += " 都" if words.isascii() else "都"  # "第2段后面都" is all that follow it
+    found = groups(text)
+    counted = [g for g in _counted(text) if not any(_meet(g, f) for f in found)]
+    if not found and (not counted or re.fullmatch(_CLIP, words)):
+        return unread
+    out, but, left = [], False, text
+    for g in sorted([*found, *counted], key=lambda g: g["span"]):
+        start = g["span"][0]
+        if out and (link := _JOINED.search(left[:start])):  # "第1段和最后2段": no "like the last two"
+            left = left[: link.start()] + "," * (start - link.start()) + left[start:]
+        related = _related(left, g)
+        if related is None:
+            return unread
+        places, excluded, (start, end) = related
+        if g in counted and _some_of_them(" " * start + left[start:] if excluded else left, g):
+            return unread
+        if excluded:
+            but, out = True, []  # "除了第2段以外的各段": the clips are all but these
+        left = left[:start] + " " * (end - start) + left[end:]
+        out += places if excluded or not but else []
+    every = any(g["places"] == [[1, -1]] for g in counted)
+    if (but and len(found) > 1) or (every and found and not but):
+        return unread
+    if not _BESIDE.fullmatch(left):
+        part = len(found) == 1 and not counted and not but and _BESIDE.fullmatch(_PIECE.sub("", left))
+        return {"places": out, "but": False, "part": True} if part else unread
+    return {"places": out, "but": but}
+
+
+def among(aim, count):
+    """The positions of ``named`` places among ``count`` clips, also those that are not there, like the 5th of 3."""
+    out = set()
+    for first, last in aim["places"]:
+        first, last = (n if n >= 0 else count + 1 + n for n in (first, last))
+        out |= set(range(first, last + 1))
+    return sorted(set(range(1, count + 1)) - out if aim["but"] else out)
+
+
+def _meet(one, other):
+    return one["span"][0] < other["span"][1] and other["span"][0] < one["span"][1]
 
 
 def takes_out(clause):
