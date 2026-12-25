@@ -83,7 +83,8 @@ def test_e2_gives_every_tier_the_same_card_its_own_tool_map_and_its_folder(start
 
 def test_the_card_all_tiers_share_names_no_tool_and_every_map_answers_the_same_steps():
     folder = ROOT / 'evals/tasks/e2-revision'
-    assert not re.search('[a-z]+[_-][a-z]+', (folder / 'card.md').read_text(encoding='utf-8'))
+    named = re.findall('[a-z]+(?:[_-][a-z]+)+', (folder / 'card.md').read_text(encoding='utf-8'))
+    assert named == ['raven-local-revision']  # the library's own card, which this one replaces
     maps = {path.stem: path.read_text(encoding='utf-8') for path in (folder / 'tool-maps').glob('*.md')}
     assert sorted(maps) == ['atomic', 'drilldown', 'groups']
     for step in ('读作品与历史', '按词删改', '缩短停顿', '撤销某一次修改', '预览', '检查', '丢弃', '删除偏好记录'):

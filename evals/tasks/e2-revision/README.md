@@ -8,7 +8,7 @@
 | [setup_state.py](setup_state.py) | 每次运行前生成作品：R0.7 的三个版本，再加第 6 段口播与逐词稿；例外任务按需加上租约、未提交的提议、偏好记录或后来的手改 | 不看 |
 | [tasks.json](tasks.json) | 30 个委托与各自允许改动的部分 | 只看原话 |
 | [judge.py](judge.py) | 判定 | 不看 |
-| [decide.py](decide.py) | 按预注册 §5 判定：给一个模型的结果时，说要不要跑第二个；给两个时，得出采用哪一档 | 不看 |
+| [decide.py](decide.py) | 按预注册 §5 判定：第一轮后说要不要接着跑；给一个模型的结果时，说要不要跑第二个；给两个时，得出采用哪一档 | 不看 |
 | [card.md](card.md) | 三档共用的场景卡正文，由 v2 局部修订卡改写，不写工具名 | 看 |
 | [tool-maps/](tool-maps/) | 三档各一页工具对照，附在场景卡正文之后 | 看本档那一页 |
 
@@ -51,9 +51,13 @@
 ## 运行
 
 ```sh
-python3 evals/harness/run.py evals/prereg/E2.manifest.json --out runs/E2-<日期>
-python3 evals/tasks/e2-revision/judge.py runs/E2-<日期>/runs.jsonl > runs/E2-<日期>/verdicts.jsonl
-python3 evals/harness/summarize.py runs/E2-<日期>/runs.jsonl --verdicts runs/E2-<日期>/verdicts.jsonl
+R=runs/E2-<日期>
+python3 evals/harness/run.py evals/prereg/E2.manifest.json --out $R --rounds 1   # 第一轮，90 次
+python3 evals/tasks/e2-revision/judge.py $R/runs.jsonl > $R/verdicts.jsonl
+python3 evals/tasks/e2-revision/decide.py --round-one $R                         # 停，还是接着跑
+python3 evals/harness/run.py evals/prereg/E2.manifest.json --out $R --resume     # 另外两轮；中断或停线后也用它
+python3 evals/tasks/e2-revision/judge.py $R/runs.jsonl > $R/verdicts.jsonl       # 全部重判一遍
+python3 evals/harness/summarize.py $R/runs.jsonl --verdicts $R/verdicts.jsonl
 python3 evals/tasks/e2-revision/decide.py runs/E2-<模型甲>                    # 第一段：停，还是跑第二个模型
 python3 evals/tasks/e2-revision/decide.py runs/E2-<模型甲> runs/E2-<模型乙>   # 两个模型都判定后
 ```

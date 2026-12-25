@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply the E2 decision rules (evals/prereg/E2.md section 5) to judged batches, one per model.
 
+  python3 evals/tasks/e2-revision/decide.py --round-one runs/E2-<model A>          # after 90 runs: is it worth going on
   python3 evals/tasks/e2-revision/decide.py runs/E2-<model A>                      # stage one: is a second model worth it
   python3 evals/tasks/e2-revision/decide.py runs/E2-<model A> runs/E2-<model B>    # the decision
   python3 evals/tasks/e2-revision/decide.py --power 0.05 0.10     # how often rule 2 can pass, before running
@@ -23,7 +24,8 @@ REGULAR = [t for t in TASKS if not t.startswith('X')]
 TIER_LIMITED = ['X07', 'X08']  # only drilldown can do them: listed on their own, not part of rule 3
 EXCEPTIONS = [t for t in TASKS if t.startswith('X') and t not in TIER_LIMITED]
 BASE, TIERS, REPEATS = 'atomic', ('groups', 'drilldown'), 3
-MARGIN, FEWER_CALLS, FEWER_TOKENS, MAX_CALLS, MIN_PASS = -0.10, 0.30, 0.20, 4, 0.95
+MARGIN, FEWER_TOKENS, MAX_CALLS, MIN_PASS = -0.10, 0.20, 4, 0.95
+HOPE = 0.10  # a tier that saves less than this in round one is not going to save FEWER_TOKENS over three
 BASE_FAILURES = 1  # more failed tasks than this in direct calls and 30 tasks may be too few: work the power out again
 SIZES = (30, 45, 60, 90)
 SERVER = 'editing-skill-library'
@@ -114,11 +116,11 @@ def _by_run(rows, name):
     return out
 
 
-def load(folder, arms, tasks):
+def load(folder, arms, tasks, repeats=REPEATS):
     """(model, runs, verdicts) of one batch, keyed by (arm, task, repeat); stops unless every run is there and judged."""
     folder = Path(folder)
     runs, verdicts = _by_run(_rows(folder / 'runs.jsonl'), 'RUN'), _by_run(_rows(folder / 'verdicts.jsonl'), 'VERDICT')
-    wanted = {(arm, task, r) for arm in arms for task in tasks for r in range(1, REPEATS + 1)}
+    wanted = {(arm, task, r) for arm in arms for task in tasks for r in range(1, repeats + 1)}
     for name, have in (('RUNS', runs), ('VERDICTS', verdicts)):
         if set(have) != wanted:
             raise SystemExit(
@@ -144,10 +146,10 @@ def _mean(values):
     return sum(values) / len(values) if values and None not in values else None
 
 
-def read_model(folder):
+def read_model(folder, repeats=REPEATS):
     """{arm: measurements} for one model's batch."""
     folder = Path(folder)
-    model, runs, verdicts = load(folder, (BASE, *TIERS), TASKS)
+    model, runs, verdicts = load(folder, (BASE, *TIERS), TASKS, repeats)
     out = {'model': model}
     for arm in (BASE, *TIERS):
         passed, calls, used = {}, {}, {}
@@ -159,7 +161,7 @@ def read_model(folder):
         }
         for task in TASKS:
             ok, counts, spent = [], [], []
-            for repeat in range(1, REPEATS + 1):
+            for repeat in range(1, repeats + 1):
                 run, verdict = runs[arm, task, repeat], verdicts[arm, task, repeat]
                 measured['by_status'][run['status']] += 1
                 measured['violations'] += bool(verdict['locked_violation'])
@@ -173,7 +175,11 @@ def read_model(folder):
             passed[task], calls[task] = all(ok), _mean(counts)
             used[task] = _mean([n for n in spent if n is not None])
         measured.update(
-            passed=passed, calls=calls, mean_calls=_mean(list(calls.values())), mean_tokens=_mean(list(used.values()))
+            passed=passed,
+            calls=calls,
+            used=used,
+            mean_calls=_mean(list(calls.values())),
+            mean_tokens=_mean(list(used.values())),
         )
     return out
 
@@ -194,7 +200,7 @@ def compare(model, tier):
     lost = sum(base['passed'][t] and not arm['passed'][t] for t in TASKS)
     bound = lower_bound(gained, lost, len(TASKS))
     fewer, cheaper = _saved(arm, base, 'mean_calls'), _saved(arm, base, 'mean_tokens')
-    leaner = None not in (fewer, cheaper) and fewer >= FEWER_CALLS - 1e-9 and cheaper >= FEWER_TOKENS - 1e-9
+    leaner = cheaper is not None and cheaper >= FEWER_TOKENS - 1e-9
     return {
         'pass_hat_3': _rate(arm, TASKS),
         'base_pass_hat_3': _rate(base, TASKS),
@@ -227,6 +233,32 @@ def gate(models, tier):
         'at_most_4_calls_per_regular_task': not over,
     }
     return {'passed': all(checks.values()), **checks, 'tasks_over_4_calls': over}
+
+
+def round_one(model):
+    """After every task ran once in every arm: go on, unless no tier can still be adopted. A tier can be if it kept
+    the locked objects and saves HOPE of the tokens, or if direct calls already fail and leave it something to win."""
+    failed, tiers = [t for t in TASKS if not model[BASE]['passed'][t]], {}
+    for tier in TIERS:
+        both = [t for t in TASKS if None not in (model[tier]['used'][t], model[BASE]['used'][t])]
+        spent = [sum(model[arm]['used'][t] for t in both) for arm in (tier, BASE)]
+        saved = 1 - spent[0] / spent[1] if both else None
+        tiers[tier] = {
+            'fewer_tokens': saved,
+            'tasks_with_tokens': len(both),
+            'violations': model[tier]['violations'],
+            'passed': [sum(model[arm]['passed'].values()) for arm in (tier, BASE)],
+            'mean_write_calls': [model[arm]['mean_calls'] for arm in (tier, BASE)],
+            'can_still_win': not model[tier]['violations'] and (saved is None or saved >= HOPE - 1e-9 or bool(failed)),
+        }
+    return {
+        'stage': 'round one',
+        'model': model['model'],
+        'next': 'finish-stage-one' if any(t['can_still_win'] for t in tiers.values()) else 'stop-and-keep-atomic',
+        'base_failed_tasks': failed,
+        'tiers': tiers,
+        'by_status': {arm: dict(model[arm]['by_status']) for arm in (BASE, *TIERS)},
+    }
 
 
 def first_stage(model):
@@ -268,8 +300,8 @@ def decide(models):
     good = [tier for tier in TIERS if all(meets[tier])]
     retest = [tier for tier in TIERS if meets[tier] == [True, True, False]]
     chosen = None
-    if good:  # fewer calls first; on a tie the groups, whose tools the slim entry already names
-        chosen = min(good, key=lambda tier: (sum(m[tier]['mean_calls'] or math.inf for m in models), tier != 'groups'))
+    if good:  # fewer tokens first; on a tie the groups, whose tools the slim entry already names
+        chosen = min(good, key=lambda tier: (sum(m[tier]['mean_tokens'] or math.inf for m in models), tier != 'groups'))
     return {
         'decision': f'adopt-{chosen}' if chosen else 'reword-tools-and-retest-exceptions' if retest else 'keep-atomic',
         'retest': [] if chosen else retest,
@@ -282,6 +314,7 @@ def decide(models):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('folders', nargs='*', help='one batch folder for stage one, two (one per model) for the decision')
+    p.add_argument('--round-one', metavar='FOLDER', help='a batch stopped after round one (run.py --rounds 1)')
     p.add_argument(
         '--power',
         nargs='+',
@@ -292,6 +325,8 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.power:
         result = {f'discordance {d}': {f'{n} tasks': round(power(n, d), 2) for n in SIZES} for d in a.power}
+    elif a.round_one:
+        result = round_one(read_model(a.round_one, 1))
     elif len(a.folders) == 1:
         result = first_stage(read_model(a.folders[0]))
     elif len(a.folders) == 2:

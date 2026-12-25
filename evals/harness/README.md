@@ -8,6 +8,10 @@
 - 可选的 `host.setup` 在宿主之前运行，用来现场生成每次运行的状态（如带历史的本地作品），参照文件可写到工作目录之外的 `{run_dir}`；失败记 `setup-error`，留在分母里；
 - 每次尝试都写进 `runs.jsonl`（`eval-run-record/1`），超时、宿主报错、无法启动都留在分母里；
 - token、轮数、工具调用数与金额按 `host.usage` 从宿主输出读取：`codex-jsonl`（Codex `exec --json`）、`claude-json`（Claude Code `-p --output-format json` 或 `stream-json`）、`stdout-json`（通用）；读不到的记 `NOT_RECORDED`，不按零计。各字段的来源与核对状态见 [../telemetry.md](../telemetry.md)；
+- 按轮跑：所有任务与组别各 1 次，再来下一轮；同一轮里哪一组先跑随任务轮换，所以在一轮结束处停下的数据仍然对称。`--rounds 1` 只跑第一轮；
+- 清单可写 `stop`：累计 token 超过 `max_tokens`，或连续 `faults` 次 `setup-error`、`host-error`、`crash`、`timeout` 就停；审批被拒、MCP 服务没连上（记在 `fault`）出现一次就停；
+- `--resume` 接着跑被停下或中断的批次，清单除 `stop` 外必须没变。触发停止的失败运行移到 `set-aside.jsonl` 并重跑，超时除外；中断时没记录的那次移到 `interrupted/`；
+- `--only T01` 只跑指定任务，用于正式开跑前的空跑；
 - 不判分：`verdict` 留空，由预注册写明的判定步骤另行写成判定文件。
 
 ```sh

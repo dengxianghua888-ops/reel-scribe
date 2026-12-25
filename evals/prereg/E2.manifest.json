@@ -37,6 +37,10 @@
   "timeout_s": 900,
   "usage": "codex-jsonl"
  },
+ "stop": {
+  "max_tokens": 150000000,
+  "faults": 3
+ },
  "arms": [
   {
    "id": "atomic",
