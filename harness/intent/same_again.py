@@ -65,9 +65,8 @@ MAYBE = "前面按编号改过音轨 {}，{}如果就是这一条，已经一起
 DONE = "{}刚才已经这样改过了。还要改别的地方的话，请说第几段；要再改一次，请连同数值再说一遍。"
 
 
-def _heard(words):
-    """``(where, way, kept)`` for words that ask for the same again: the direction they name, if any, and the clauses
-    beside it that leave something alone or tell the delivery ("第3段也一样，但音乐别动", "先给方案")."""
+def _wishes(words):
+    """``(the clauses that ask for something, those beside them)``: "其他别动", "但音乐别动", "先给方案"."""
     said = [clause.strip() for clause, _ in rules.clauses(words)]  # "好的，第3段也一样，其他别动" is one wish
     said = [clause for clause in said if clause and not agreement.agrees(clause)]
     kept = {clause: _YET.sub("", clause) for clause in said}
@@ -76,7 +75,14 @@ def _heard(words):
         for clause, plain in kept.items()
         if rules.REST_KEPT.fullmatch(plain) or candidates.only_fixes(plain) or rules.only_delivery(plain)
     }
-    words, kept = ",".join(clause for clause in said if clause not in kept), [*kept.values()]
+    return [clause for clause in said if clause not in kept], [*kept.values()]
+
+
+def heard(words):
+    """``(where, way, kept)`` for words that ask for the same again: the direction they name, if any, and the clauses
+    beside it that leave something alone or tell the delivery."""
+    said, kept = _wishes(words)
+    words = ",".join(said)
     for pattern in (_SAME, _LIKE_THIS, _AND_ALSO, *_ENGLISH):
         if said := pattern.fullmatch(words):
             way = next((name for name in _WAYS if said.groupdict().get(name)), None)
@@ -225,15 +231,27 @@ def _left_alone(kept):
 
 
 def asked(words, turns):
+    """What ``_asked`` tells, also for several wishes of that kind: "第3段也一样，第1段也一样"."""
+    words = words.strip(" ,.!。")
+    one, (said, kept) = _asked(words, turns), _wishes(words)
+    if one is None or one[0] or len(said) < 2:
+        return one
+    each = [_asked(clause, turns) for clause in said]
+    if any(row is None or not row[0] for row in each):
+        return one
+    return ",".join([*(row[0] for row in each), *kept]), None, [params for row in each for params in row[2]]
+
+
+def _asked(words, turns):
     """``(request, None, had)``, ``(None, question, None)``, or ``None`` when the words do not ask for the same again.
 
     ``turns`` are the intents of the latest turns that were carried out, the newest first. ``had`` are the parameters
     of the changes whose segment tells what the words of the request cannot (``beyond_words``), for ``spare``.
     """
-    heard, last = _heard(words.strip(" ,.!。")), _changes(turns[0]) if turns else None
-    if not heard or not last:
+    again, last = heard(words), _changes(turns[0]) if turns else None
+    if not again or not last:
         return None
-    (where, way, kept), sound = heard, None
+    (where, way, kept), sound = again, None
     if named := _SOUND.fullmatch(where):
         where, sound = named.group("rest"), _SAID.get(named.group("sound"), "音乐")
         if _AND.search(where):

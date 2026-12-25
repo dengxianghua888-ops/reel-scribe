@@ -27,7 +27,7 @@ import copy
 import json
 import re
 
-from harness.intent import agreement, answers, route, rules, same_again, step_values, task_spec, voices
+from harness.intent import agreement, answers, in_full, route, rules, same_again, step_values, task_spec, voices
 from harness.intent import normalize as nz
 from harness.intent import places as clip_places
 from harness.plan import candidates
@@ -665,8 +665,9 @@ class Session:
         """
         spec = turn["spec"]
         follows = spec["session"]["relative"] or spec["session"]["correction"]
-        if not follows and rules.apply(spec["query"], work_exists=True)["explicit_ops"]:
-            return spec["query"]
+        query = in_full.said(spec["query"])
+        if not follows and rules.apply(query, work_exists=True)["explicit_ops"]:
+            return query
         if turn["base_turn"] != self._last_delivered() or any(i["target"] != "timeline-patch" for i in spec["intents"]):
             return None
         said = [answers.request(i["params"]) for i in spec["intents"]]

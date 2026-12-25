@@ -974,6 +974,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         rules, analysis, materials=materials, attachments=attachments, negations=negations, work_exists=work_exists
     )
     constraint_spans = freeze["spans"] + [n["span"] for n in negations]
+    constraint_spans += [(s, s + len(c)) for c, s in clauses(joined_exception(text)) if PLACE_KEPT.fullmatch(c)]
 
     def beyond():  # "先给方案" is read already, as the delivery mode
         return [c for c in free_clauses(rules, text, ops, constraint_spans) if not only_delivery(c)]
@@ -982,7 +983,6 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         not all(op["complete"] for op in ops) or beyond()
     ):  # without a number only a request read to the last word is one change of level
         ops = [op for op in ops if op["rule"] != "op.level"]
-    constraint_spans += [(s, s + len(c)) for c, s in clauses(joined_exception(text)) if PLACE_KEPT.fullmatch(c)]
     free = free_clauses(rules, text, ops, constraint_spans)
     mode_ok = mode in ("PRODUCE", "REVISION") or (mode == "ANALYZE" and all(op["atomic"] in READ_ONLY for op in ops))
     fast_path = None

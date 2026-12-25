@@ -360,7 +360,7 @@ def test_each_change_of_a_request_is_read_from_its_own_words():
     assert code == "PLAN_VOICE_AMBIGUOUS" and "第 3 段" in question
     both = {**by(-3.0, "a"), **by(-6.0, "c")}
     assert changed("第一段人声降3dB，第三段原声降6dB", held()) == both
-    assert changed("第三段原声和旁白都降3dB", held())[0] == "PLAN_VOICE_AMBIGUOUS"
+    assert changed("第三段原声和旁白都降3dB", held()) == {**by(-3.0, "c"), "voice": {"gain_db": -5.0}}
     stack = session.Session(work_exists=True)
     changed("第三段原声降6dB", held(), stack)
     stack.delivered("v2")

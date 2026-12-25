@@ -1,0 +1,94 @@
+"""One request that leaves words out, said in full: "旁白和音乐都降3dB", "第2段降3dB，第3段也一样".
+
+Two sounds that share a change get a clause each, "也一样" gets the change it stands for, and "原声降3dB，第1段别动" the
+clips it is about, so that the rules read nothing but plain changes. Words that cannot be put so stay as they are, for the rules to ask about.
+"""
+
+import re
+
+from harness.intent import normalize as nz
+from harness.intent import places, rules, same_again
+
+_ONE = rf"(?:{rules.TRACK_WORDS['music']}|人声|原声|口播|对白|旁白|解说|配音)"
+_BESIDE = r"\s*(?:和|跟|与|及|以及|还有|、|\+)\s*"
+_SOUNDS = re.compile(
+    rf"(?P<sounds>{_ONE}(?:的?(?:声音|音量))?(?:{_BESIDE}{_ONE}(?:的?(?:声音|音量))?)+)(?:[1一]起|两[条个]|都|全)*"
+)
+_LEFT_OUT = re.compile(r"[除比像](?:了|如)?[^,]*$|不|别")
+
+
+def _ops(text):
+    """The changes of sound or speed the words ask for when that is all they do, or ``None``."""
+    found = rules.apply(text, work_exists=True)
+    ops = found["explicit_ops"]
+    plain = ops and all(op["complete"] and op["rule"] in rules._OVER_CLIPS for op in ops)
+    return ops if plain and all(rules.only_delivery(clause) for clause in found["free_clauses"]) else None
+
+
+def _changes(text):
+    return [op["params"] for op in rules.apply(text, work_exists=True)["explicit_ops"]]
+
+
+def _each_sound(clause, before, after):
+    """The clause once for every sound it joins: "第3段旁白降3dB,第3段音乐降3dB".
+
+    What is said around it has to mean the same for each as when it is named alone: the end of "旁白和音乐都降3dB,
+    第1段除外" would only reach the music, so that one stays as it is.
+    """
+    said = _SOUNDS.search(clause)
+    if not said or _SOUNDS.search(clause, said.end()) or _LEFT_OUT.search(clause[: said.start()]):
+        return clause
+    sounds = re.split(_BESIDE, said.group("sounds"))
+    each = [clause[: said.start()] + sound + clause[said.end() :] for sound in sounds]
+    ops = [_ops(one) for one in each]
+    if not all(row and len(row) == 1 and row[0]["rule"] in rules._LEVELS for row in ops):
+        return clause
+    alone, joined = [_changes(",".join([*before, one, *after])) for one in each], ",".join(each)
+    together = _changes(",".join([*before, joined, *after]))
+    same = all(params in together for row in alone for params in row)
+    return joined if same and len(together) == len(alone[0]) + len(each) - 1 else clause
+
+
+def _before(text):
+    """The changes of the words so far as ``same_again.asked`` takes them: those of the last place, then the others."""
+    rows = [{"target": op["atomic"], "candidates": [], "params": op["params"]} for op in _ops(text) or ()]
+    where = [places.where(row["params"].get("segment")) for row in rows]
+    first = next((n for n in range(len(rows), 0, -1) if where[n - 1] != where[-1]), 0)
+    return [rows[first:], *([row] for row in reversed(rows[:first]))] if rows else []
+
+
+def _but_those_kept(clauses):
+    """ "原声降3dB,第1段别动" is about every clip but the 1st: ``clauses`` with "除了第1段" before the change.
+
+    Music and narration are tracks of their own, which one clip cannot be taken out of; and "第1段别换" keeps the
+    picture, which says nothing about its sound.
+    """
+    kept = [c for c in clauses if rules.PLACE_KEPT.fullmatch(c) and not re.search("除|外", c)]
+    changing = [n for n, c in enumerate(clauses) if c not in kept and not rules.only_delivery(c)]
+    ops = _ops(clauses[changing[0]]) if kept and len(changing) == 1 else None
+    segment = ops[0]["params"].get("segment") or {} if ops and len(ops) == 1 else {}
+    if (
+        any("换" in clause for clause in kept)
+        or not segment.get("whole")
+        or segment.get("without")
+        or not (segment.get("own") or segment["track"] == "audio")
+    ):
+        return clauses
+    stay = {"places": [place for c in kept for group in places.groups(c) for place in group["places"]]}
+    return [*clauses[: changing[0]], f"除了{places.words(stay)}", *clauses[changing[0] :]]
+
+
+def said(utterance):
+    """``utterance`` with what it leaves out, or as it is when nothing is left out or it quotes a text."""
+    text = nz.normalize(utterance)
+    if nz.spoken(utterance) != text:
+        return utterance
+    clauses, out = [clause for clause, _ in rules.clauses(text)], []
+    for n, clause in enumerate(clauses):
+        clause, after, again = _each_sound(clause, out, clauses[n + 1 :]), clauses[n + 1 :], None
+        taken_out = any(places.takes_out(later) for later in after)  # from both, or from the last one?
+        if out and not taken_out and same_again.heard(clause) and (before := _before(",".join(out))):
+            again = same_again.asked(clause, before)
+        out.append(again[0] if again and again[0] else clause)
+    out = _but_those_kept(out)
+    return ",".join(out) if out != clauses else utterance

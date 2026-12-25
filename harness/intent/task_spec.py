@@ -11,7 +11,7 @@ from pathlib import Path
 
 from harness import schema_lite
 from harness.intent import availability as avail
-from harness.intent import cards, retrieve, route, rules, split, step_values
+from harness.intent import cards, in_full, retrieve, route, rules, split, step_values
 from harness.intent import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -314,7 +314,7 @@ def compile_spec(
     work_exists = bool(work.get("exists"))
     retriever = retriever or route.default_retriever()
     res = route.route(
-        utterance,
+        in_full.said(utterance) if work_exists else utterance,
         work_exists=work_exists,
         brief=brief,
         material_text=material_text,
