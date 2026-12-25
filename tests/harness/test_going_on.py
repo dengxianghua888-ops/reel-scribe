@@ -1,5 +1,7 @@
 """What goes on from a change or a plan without saying it again: "第三段也一样", "可以", "没问题", "导出吧"."""
 
+import copy
+
 import pytest
 
 from harness.intent import agreement, session
@@ -210,6 +212,7 @@ VOICE_IN_B = {"voice": ("b", 0, 1)}
             VOICE_IN_C | MUSIC_OVER_ALL,
             "旁白降3dB",
         ),  # not once more in the 3rd
+        ("旁白降3dB", "第三段降3dB", "第二段的旁白也一样", VOICE_IN_B, "已经一起改了"),
         ("音轨 voice 降3dB", "第二段原声降3dB", "第二段旁白也一样", VOICE_IN_B, "音轨 voice"),
         ("最后一段原声降3dB", "背景音乐降3dB", "第三段原声也一样", MUSIC_OVER_ALL, "PLAN_ALREADY_CHANGED"),
         ("第二段原声降3dB", "第二段旁白降3dB", "第三段原声也一样", VOICE_IN_B, {"c": -3.0}),
@@ -227,6 +230,25 @@ def test_a_sound_that_had_the_change_before_the_last_one_is_not_changed_again(fi
         assert out[2] == last
     else:
         assert out[2] == "PLAN_BLOCKED_BY_QUESTION" and last in question(state)
+
+
+CHANGED = ["旁白", "原声", "音乐", "第二段", "第三段", "第二段旁白", "最后一段音乐"]
+
+
+@pytest.mark.parametrize("first", CHANGED)
+def test_whatever_two_changes_came_before_no_sound_is_changed_twice(first):
+    tracks = VOICE_IN_B | {"music": ("c", 0, 1)}
+    level = {"voice": -2.0, "music": -2.0}
+    for second in CHANGED:
+        out, state = talk([f"{first}降3dB", f"{second}降3dB"], tracks)
+        assert all(isinstance(done, dict) for done in out)
+        had = [name for done in out for name in done]
+        if len(had) != len(set(had)):
+            continue  # said twice in so many words
+        for where in ("原声", "旁白", "音乐", "第二段", "第二段的旁白", "第三段的原声", "第三段的音乐", "其他段的原声"):
+            done, _ = told(copy.deepcopy(state), f"{where}也一样", tracks)
+            assert not set(done or {}) & set(had), (first, second, where)
+            assert all(value == level.get(name, 0) - 3 for name, value in (done or {}).items())
 
 
 @pytest.mark.parametrize(

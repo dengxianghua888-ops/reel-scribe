@@ -145,7 +145,9 @@ def _had_it(params, sound, before):
     last, alike = params["segment"], [p["segment"] for p in before if _alike(p, params)]
     rows = [segment for segment in (last, *alike) if "unread" not in segment]
     everywhere = [segment for segment in rows if segment.get("whole") and _holds(segment, sound)]
-    of = sound if _holds(last, sound) else None if last.get("audio_id") or last.get("without") else _called(last)
+    named = last.get("whole") or last.get("track")  # "第3段降3dB" was of the clip's own sound, not of a narration
+    of = sound if named and _holds(last, sound) else _called(last)
+    of = None if last.get("audio_id") or last.get("without") else of
     due = 1 + sum(1 for s in rows[1:] if of and s.get("whole") and _holds(s, of)) - len(everywhere)
     if due < 1:
         return everywhere[0], []
