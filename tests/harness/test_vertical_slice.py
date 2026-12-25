@@ -1083,12 +1083,23 @@ def test_segment_outside_the_work_and_blocking_questions_do_not_compile():
     assert info.value.code == "PLAN_BLOCKED_BY_QUESTION"
 
 
-def test_task_file_is_twenty_tasks_in_two_suites_of_ten():
+def test_the_task_file_has_ten_tasks_or_more_in_each_suite():
     tasks = vertical.load_tasks(Path(__file__).resolve().parents[2] / "evals" / "tasks" / "vertical-slice.json")[
         "tasks"
     ]
-    assert [t["suite"] for t in tasks].count("fast-path") == 10
+    assert [t["suite"] for t in tasks].count("fast-path") == 13
     assert [t["suite"] for t in tasks].count("local-revision") == 10
+
+
+def test_every_task_on_a_work_still_reaches_its_suite():
+    """The batch run needs FFmpeg and minutes; a wording that is read another way now shows here at once."""
+    tasks = vertical.load_tasks(Path(__file__).resolve().parents[2] / "evals" / "tasks" / "vertical-slice.json")
+    for t in (t for t in tasks["tasks"] if t["work"]):
+        spec = spec_for(t["utterance"])
+        direct = spec["routing"]["decision"] == "fast_path"
+        assert direct == (t["suite"] == "fast-path") == (t["expect"]["judgments"] == 0), (t["id"], t["utterance"])
+        offered = [spec["scenario"]] + [c["id"] for c in spec["routing"]["candidates"]]
+        assert direct or "raven-local-revision" in offered, (t["id"], t["utterance"])
 
 
 # ---------------------------------------------------------------- with media

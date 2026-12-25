@@ -1,7 +1,7 @@
 {
  "schema": "vertical-tasks/1",
  "version": 1,
- "about": "Batch 3 vertical slice: 10 fast-path and 10 local-revision tasks on the synthetic fixture (harness/evals/vertical_fixtures.py). Answers are the scripted agent's fixed replies to the plan's judgment questions; expectations are checked by measurement. Not a routing set: phrasings were chosen to reach each template, and the routing gaps found while choosing them are recorded in docs/architecture-v3/10-roadmap.md.",
+ "about": "Batch 3 vertical slice: 13 fast-path and 10 local-revision tasks on the synthetic fixture (harness/evals/vertical_fixtures.py). Answers are the scripted agent's fixed replies to the plan's judgment questions; expectations are checked by measurement. Not a routing set: phrasings were chosen to reach each template, and the routing gaps found while choosing them are recorded in docs/architecture-v3/10-roadmap.md. F11-F13 carry the wordings L05, L07 and L10 had until a change of sound without a number (\"小一点\") became a one-step change of 3 dB; those three now use wordings that still need a judgment, with the same answers.",
  "tasks": [
   {
    "id": "F01",
@@ -194,6 +194,75 @@
    }
   },
   {
+   "id": "F11",
+   "suite": "fast-path",
+   "utterance": "背景音乐小一点，其他别动",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "changed_clip_ids": [],
+    "changed_audio_ids": [
+     "music"
+    ],
+    "audio_gain_db": {
+     "music": -3.0
+    }
+   }
+  },
+  {
+   "id": "F12",
+   "suite": "fast-path",
+   "utterance": "第三段声音大一点，别的不要动",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "changed_clip_ids": [
+     "c"
+    ],
+    "clip_fields": {
+     "c": {
+      "gain_db": 3.0
+     }
+    },
+    "rms_delta_db": {
+     "clip": "c",
+     "min": 2.5,
+     "max": 3.5
+    }
+   }
+  },
+  {
+   "id": "F13",
+   "suite": "fast-path",
+   "utterance": "第三段太吵了，小声一点，其他保持不变",
+   "work": true,
+   "materials": [],
+   "attachments": [],
+   "answers": {},
+   "expect": {
+    "judgments": 0,
+    "changed_clip_ids": [
+     "c"
+    ],
+    "clip_fields": {
+     "c": {
+      "gain_db": -3.0
+     }
+    },
+    "rms_delta_db": {
+     "clip": "c",
+     "min": -3.5,
+     "max": -2.5
+    }
+   }
+  },
+  {
    "id": "L01",
    "suite": "local-revision",
    "utterance": "第二段换个镜头，其他别动",
@@ -368,7 +437,7 @@
   {
    "id": "L05",
    "suite": "local-revision",
-   "utterance": "背景音乐小一点，其他别动",
+   "utterance": "背景音乐太抢戏了，其他别动",
    "work": true,
    "materials": [],
    "attachments": [],
@@ -446,7 +515,7 @@
   {
    "id": "L07",
    "suite": "local-revision",
-   "utterance": "第三段声音大一点，别的不要动",
+   "utterance": "第三段声音太小了，别的不要动",
    "work": true,
    "materials": [
     "D.mkv"
@@ -570,7 +639,7 @@
   {
    "id": "L10",
    "suite": "local-revision",
-   "utterance": "第三段太吵了，小声一点，其他保持不变",
+   "utterance": "第三段太吵了，其他保持不变",
    "work": true,
    "materials": [
     "D.mkv"
