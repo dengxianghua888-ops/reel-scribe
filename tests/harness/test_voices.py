@@ -95,6 +95,22 @@ def test_a_yes_counts_beside_what_it_leaves_alone():
     assert talk([*asked, "音乐不动，好的"], {"music": ("a", 0, 6)})[0][-1] == STOPS
 
 
+@pytest.mark.parametrize(
+    ("turns", "done"),
+    [
+        (["原声别动，整体降3dB"], {"music": -5.0}),
+        (["原声别动", "整体降3dB"], {"music": -5.0}),
+        (["原声别动", "音轨 原声 降3dB"], STOPS),
+        (["旁白别动，整体降3dB"], {"music": -5.0}),  # no narration in this Work: the one voice there is
+        (["除了原声以外都别动", "音轨 原声 降3dB"], {"原声": -5.0}),
+        (["除了原声以外都别动", "音乐降3dB"], STOPS),
+    ],
+)
+def test_a_track_called_original_sound_is_that_sound_too(turns, done):
+    """The clips' sound laid out as a track of its own keeps its name: "原声别动" holds both."""
+    assert talk(turns, {"原声": ("a", 0, 6), "music": ("a", 0, 6)})[0][-1] == done
+
+
 @pytest.mark.parametrize("last", ["第二段降3dB", "旁白降3dB"])
 def test_two_exceptions_that_share_no_voice_leave_both_alone(last):
     assert talk(["除了旁白以外都别动", "除了原声以外都别动", last], THROUGH)[0][-1] == STOPS

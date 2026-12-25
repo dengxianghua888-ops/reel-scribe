@@ -254,6 +254,13 @@ def _voices(spec, document, field):
     return out
 
 
+def _voice_tracks(spec, document, field):
+    """The tracks that the voices of one list cover: "旁白" what is spoken over the clips, "原声" one called that."""
+    kinds = _voices(spec, document, field)
+    tracks = document["audio_tracks"].items()
+    return {t for t, row in tracks if ("over" in kinds and _is_spoken(t, row)) or ("own" in kinds and "原声" in t)}
+
+
 def _all_except(spec):
     """The objects "除了…以外都别动" lets change; places ("除了结尾") are for ``_clips_left_alone``."""
     return {o for o in spec["frozen_all_except"] if not o.startswith("range:")}
@@ -363,8 +370,7 @@ def _kept_apart(spec, document):
     free = set(tracks) if "sound" in but else set()
     if "music" in but:  # one that is not called music is the music when nothing else is
         free |= {t for t, row in tracks.items() if _is_music(t, row)} or set(tracks) - spoken
-    if "over" in _voices(spec, document, "frozen_all_except"):
-        free |= spoken
+    free |= _voice_tracks(spec, document, "frozen_all_except")
     captions = [] if "captions" in but else sorted(document["captions"])
     return captions, sorted(set(tracks) - free)
 
@@ -402,9 +408,7 @@ def frozen_targets(spec, document):
             targets["caption_ids"] += ids
             notes.append({"object": obj, "resolved": True, "ids": ids})
         elif obj in ("voice", "sound") and document is not None:
-            over = "over" in _voices(spec, document, "frozen")
-            spoken = {t for t, row in document["audio_tracks"].items() if over and _is_spoken(t, row)}
-            ids = sorted(document["audio_tracks"] if obj == "sound" else spoken)
+            ids = sorted(document["audio_tracks"] if obj == "sound" else _voice_tracks(spec, document, "frozen"))
             targets["audio_ids"] += ids
             notes.append({"object": obj, "resolved": True, "ids": ids, "clips": _kept_in_clips(spec, document)})
         elif obj == "video" and document is not None:
@@ -1415,7 +1419,7 @@ def _all_through(spec, document, params):
     fixed, but, out = set(spec["frozen"]), _all_except(spec), params["segment"].get("without") or {}
     over = {field: "over" in _voices(spec, document, field) for field in voices.FIELDS}
     spared = "sound" in fixed or over["frozen"] or (but and "sound" not in but and not over["frozen_all_except"])
-    kept = {*others} if spared else set()
+    kept = {*others} if spared else _voice_tracks(spec, document, "frozen")
     kept |= {t for t in music if stops["music"]}
     if out:  # a track whose name says both is left out too
         kept |= {t for t in tracks if (_is_music if out["track"] == "music" else _is_spoken)(t, tracks[t])}
