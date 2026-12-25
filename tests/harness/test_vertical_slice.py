@@ -1106,6 +1106,23 @@ def fixture(tmp_path_factory):
 
 
 @needs_media
+@pytest.mark.parametrize("name", ("vertical-slice", "acceptance-set"))
+def test_a_scenario_judgment_is_counted_only_where_the_scenario_is_open(fixture, tmp_path, name):
+    """The batches count judgments exactly: which clip, what to put there, and the scenario if the words leave it."""
+    briefs = {(): None}
+    tasks = Path(__file__).resolve().parents[2] / "evals" / "tasks" / f"{name}.json"
+    for t in json.loads(tasks.read_text(encoding="utf-8"))["tasks"]:
+        names = tuple(t["materials"])
+        if t["suite"] != "local-revision" or not t["expect"]["judgments"] or not set(names) <= set(fixture["media"]):
+            continue
+        if names not in briefs:
+            paths = [fixture["media"][n]["path"] for n in names]
+            briefs[names] = material_files.from_files(paths, tmp_path / str(len(briefs)), runtime_bridge.tools())[0]
+        spec = spec_for(t["utterance"], brief=briefs[names])
+        assert t["expect"]["judgments"] == 2 + (spec["scenario"] is None), (t["id"], t["utterance"])
+
+
+@needs_media
 def test_material_brief_from_files_measures_with_receipts(fixture, tmp_path):
     media = fixture["media"]
     brief, materials = material_files.from_files(
