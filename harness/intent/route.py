@@ -75,6 +75,8 @@ def route(
         decision = {"kind": "ask", "missing": r1["missing"]}
     elif r1["fast_path"]:
         decision = {"kind": "fast_path", "ops": r1["fast_path"]}
+    elif r1["planned_edit"] and work_exists:
+        decision = {"kind": "route", "capability": named_change.LOCAL_REVISION}
     elif not ranked:
         decision = {"kind": "ask", "missing": ["scenario"]}
     elif len(ranked) == 1 or ranked[0]["score"] >= MARGIN * ranked[1]["score"]:

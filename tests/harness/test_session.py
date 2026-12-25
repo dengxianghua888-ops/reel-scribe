@@ -203,16 +203,13 @@ def test_a_volume_that_was_set_and_one_that_was_changed_both_go_on(stack):
     [
         ("再小声一点，第三段降2dB", [(1, {"gain_to_db": -7.0}), (3, {"gain_db": -2.0})]),
         ("再小声一点，第一段设为-10dB", [(1, {"gain_to_db": -10.0})]),
-        ("音乐再小声一点", None),  # another sound than the one that was set
-        ("第三段再小声一点", None),
+        ("音乐再小声一点", [(None, {"gain_db": -3.0})]),  # another sound than the one that was set
+        ("第三段再小声一点", [(3, {"gain_db": -3.0})]),
     ],
 )
 def test_what_a_step_after_a_set_volume_is_about(stack, said, rows):
     say(stack, "第一段音量设为-4dB", deliver=True)
     spec = say(stack, said)
-    if rows is None:
-        assert spec["scenario"] == "raven-local-revision" and spec["session"]["relative"] == []
-        return
     found = [(i["params"]["segment"]["index"], i["params"]) for i in spec["intents"]]
     assert [(n, {k: v for k, v in p.items() if k != "segment"}) for n, p in found] == rows
 
@@ -666,10 +663,7 @@ def test_what_a_relative_change_is_aimed_at(said, place):
     [
         ("第一段改成1.5倍速", "第二段再快一点"),
         ("第一段改成1.5倍速", "make the second clip faster"),
-        ("第二段降3dB", "音乐再小声一点"),
-        ("第二段降3dB", "第三段也再小声一点"),
         ("压缩到一分钟", "第二段再短一点"),
-        ("旅行素材剪个vlog", "音乐再小声一点"),
     ],
 )
 def test_a_follow_up_on_another_place_is_a_revision_of_its_own(stack, first, said):
@@ -678,6 +672,24 @@ def test_a_follow_up_on_another_place_is_a_revision_of_its_own(stack, first, sai
     assert spec["scenario"] == "raven-local-revision" and [i["params"] for i in spec["intents"]] == [{}]
     assert spec["ask"] is None and spec["routing"]["decision"] == "route" and spec["query"] == said
     assert spec["session"]["relative"] == [] and spec["session"]["base_turn"] == 0
+
+
+@pytest.mark.parametrize(
+    "first, said, segment",
+    [
+        ("第二段降3dB", "音乐再小声一点", {"index": None, "whole": True, "track": "music"}),
+        ("第二段降3dB", "第三段也再小声一点", {"index": 3, "track": None}),
+        ("旅行素材剪个vlog", "音乐再小声一点", {"index": None, "whole": True, "track": "music"}),
+        ("旅行素材剪个vlog", "声音再大一点", {"index": None, "whole": True, "track": "audio"}),
+    ],
+)
+def test_a_step_of_a_sound_nobody_changed_yet_starts_from_the_work(stack, first, said, segment):
+    say(stack, first, deliver=True)
+    spec = say(stack, said)
+    (row,) = spec["intents"]
+    assert row["target"] == "timeline-patch" and abs(row["params"]["gain_db"]) == 3.0 and spec["query"] == said
+    assert {k: v for k, v in row["params"]["segment"].items() if k != "noun"} == segment
+    assert spec["routing"]["decision"] == "fast_path" and spec["session"]["relative"] == []
 
 
 def test_the_same_place_named_again_keeps_its_value(stack):

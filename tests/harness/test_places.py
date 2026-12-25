@@ -252,11 +252,11 @@ def test_what_the_work_holds_of_several_changes_is_not_added_again():
     assert others == by(-3.0, "ac") and stack.turns[1]["spec"]["session"]["applied"] == {"gain_db": -3.0}
 
 
-def test_another_clip_after_a_change_of_the_others_is_a_revision_of_its_own():
+def test_another_clip_after_a_change_of_the_others_is_a_change_of_its_own():
     stack = session.Session(work_exists=True)
     stack.compile("除了第二段，其他都降3dB")
     stack.delivered()
-    assert stack.compile("第二段再小声一点")["scenario"] == "raven-local-revision"
+    assert changed("第二段再小声一点", stack=stack) == by(-3.0, "b")
 
 
 @pytest.mark.parametrize(
@@ -377,6 +377,28 @@ def test_the_sound_of_one_clip_is_not_sped_up_on_the_words_for_another():
     }
 
 
+@pytest.mark.parametrize(
+    ("said", "clips"),
+    [
+        ("每段降3dB，但第二段别动", "ac"),
+        ("每段都降3dB，但是第二段不要动", "ac"),
+        ("第二段别动，每段降3dB", "ac"),
+        ("所有片段降3dB，不过第一段和第三段别动", "b"),
+        ("前三段降3dB，第二段别动", "ac"),
+        ("第一段到第三段降3dB，但第三段别动", "ab"),
+    ],
+)
+def test_a_clip_that_stays_as_it_is_is_taken_out_of_a_stretch(said, clips):
+    assert changed(said) == by(-3.0, clips)
+
+
+@pytest.mark.parametrize(
+    "said", ["第二段降3dB，但第二段别动", "第二段和第三段降3dB，第三段别动", "每段降3dB，除了第二段都别动"]
+)
+def test_a_clip_said_to_change_and_to_stay_is_asked_about(said):
+    assert changed(said)[0] == "PLAN_CONTRADICTS_FREEZE"
+
+
 def test_a_change_of_a_thousand_clips_is_planned_in_a_moment():
     w = work()
     document = w["state"]["document"]
@@ -386,7 +408,10 @@ def test_a_change_of_a_thousand_clips_is_planned_in_a_moment():
     document["captions"].update({f"cap-{i}": dict(copy.deepcopy(caption), clip_id=i) for i in more})
     since = time.monotonic()
     assert len(changed("每段都降3dB", w)) == 1003
-    assert changed("第一段别动，每段都降3dB", w)[0] == "PLAN_CONTRADICTS_FREEZE"
+    assert len(changed("第一段别动，每段都降3dB", w)) == 1002
+    stack = session.Session(work_exists=True)
+    changed("第一段别动", w, stack)
+    assert changed("每段都降3dB", w, stack)[0] == "PLAN_CONTRADICTS_FREEZE"
     assert time.monotonic() - since < 15  # it took minutes when every clip was laid out anew for each of them
 
 

@@ -123,9 +123,13 @@
     },
     {
       "exclude": [
-        "harness/intent/session.py"
+        "harness/intent/agreement.py",
+        "harness/intent/answers.py",
+        "harness/intent/same_again.py",
+        "harness/intent/session.py",
+        "harness/intent/voices.py"
       ],
-      "reason": "多轮澄清依赖 harness/plan/ 里不入包的模块，route_request 不用它"
+      "reason": "多轮澄清及只有它用的模块，依赖 harness/plan/ 里不入包的模块；route_request 不用它们"
     },
     {
       "include": [

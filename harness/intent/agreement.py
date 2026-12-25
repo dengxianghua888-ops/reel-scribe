@@ -1,0 +1,56 @@
+"""Words that agree and ask for nothing new: "可以", "没问题", "就这么改", "行，就用这一版", "looks good".
+
+After a plan they mean "do it"; once the change is made, that the piece may stay as it is. They name no scenario,
+whatever a search over the scenarios makes of "没问题".
+"""
+
+import re
+
+from harness.intent import normalize as nz
+from harness.intent import rules
+
+_THIS = r"(?:这(?:个|[1一]?[版份条]|样|么)?|你说的|你的|上面的?|刚才的?|刚刚的?)"
+_FINE = r"(?:可以|没问题|没毛病|不错|满意|完美|漂亮|好[看听]|到位|[行好赞棒])"
+_UNITS = re.compile(
+    rf"(?:就|先|直接)?[按照]{_THIS}?(?:方案|思路|计划|建议)?(?:[做改来办]|执行)?"
+    rf"|{_THIS}?(?:方案|思路|计划|建议){_FINE}"
+    rf"|(?:用|要|定|选|就)+这[1一]?(?:版|个)|这[1一]?(?:版|个)(?=[就也都很挺]*{_FINE})"
+    rf"|这[样么](?:[做改来办]|{_FINE})?|(?:执行|开始|动手)(?:[做改])?|(?:直接|(?<![\u4e00-\u9fff]))[做改](?=[吧了])"
+    rf"|{_FINE}|嗯+|对|是的|同意|确认|辛苦|谢谢你?|多谢|感谢"
+    r"|(?i:\b(?:ok|okay|yes|yep|sure|great|good|nice|perfect|fine|thanks|thank\s+you|go\s+ahead|do\s+it|love\s+it"
+    r"|(?:that\s+|it\s+)?(?:looks|sounds)\s+(?:good|great|fine)|lgtm)\b)"
+)
+_FILLER = re.compile(
+    r"[吧啊呀哦呢了的就那很挺真太先也都我你]|非常|直接|觉得|感觉|(?i:\b(?:please|then|now)\b)|[\s,.!~]"
+)
+_WONDERS = re.compile(r"(?:怎么样|如何|行不行|好不好|可不可以|(?:可以|行|好|合适)吗)\s*\??$")
+
+
+def agrees(words):
+    """Whether the words agree and say nothing else."""
+    said = nz.spoken(words).strip()
+    if not said or len(said) > 30:
+        return False
+    left = _UNITS.sub("", said)
+    return left != said and not _FILLER.sub("", left)
+
+
+def goes_ahead(words):
+    """Whether words that agree also say to do it: "就这么改", and not only "好的"."""
+    return bool(re.search(r"[改做办]|执行|开始|动手|(?i:\b(?:go\s+ahead|do\s+it)\b)", nz.spoken(words)))
+
+
+def wants_it_out(words):
+    """Whether the words only ask for the finished piece: "导出吧", "就这样，出片"."""
+    said = _UNITS.sub("", nz.spoken(words))
+    return rules.only_delivery(said) and rules.delivery_said(said) == "PRODUCE"
+
+
+def apart(query):
+    """``(the request, its words for how to deliver it)``: "第2段降3dB", "先给方案"; ``(None, "")`` with a quoted text."""
+    said = nz.spoken(query)
+    if said != nz.normalize(query):
+        return None, ""
+    clauses = [clause for clause, _ in rules.clauses(said) if clause.strip()]
+    asked = [_WONDERS.sub("", clause) for clause in clauses if not rules.only_delivery(clause)]
+    return ",".join(asked) or None, ",".join(clause for clause in clauses if rules.only_delivery(clause))

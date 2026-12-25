@@ -7,6 +7,7 @@ import pytest
 from harness import schema_lite
 from harness.evals.materials import archetype
 from harness.intent import cards, route, rules, split, task_spec
+from harness.intent import normalize as nz
 
 
 @pytest.fixture(scope="module")
@@ -345,7 +346,48 @@ def test_adding_captions_from_a_transcript_is_said_to_be_the_talk_scenarios_job(
         assert any(r["go_to"] == talk["id"] and "逐字稿" in r["pattern"] for r in rows[other]["not_when"])
 
 
-@pytest.mark.parametrize("utterance", ["第三段声音小一点", "第二段画面暗了点", "第三句字幕错了", "第五段颜色太黄"])
+@pytest.mark.parametrize("utterance", ["第三段声音小了一点", "第二段画面暗了点", "第三句字幕错了", "第五段颜色太黄"])
 def test_a_complaint_about_one_part_keeps_the_local_revision_in_the_choice(retriever, utterance):
     spec = compile_(utterance, retriever, work_exists=True)
     assert any("raven-local-revision" in (i["target"], *i["candidates"]) for i in spec["intents"])
+
+
+def _with_file(said, name, retriever):
+    brief = archetype("generic-video")
+    brief["assets"][0]["name"] = name
+    return task_spec.compile_spec(said, work={"exists": False}, brief=brief, retriever=retriever)
+
+
+@pytest.mark.parametrize("name", ["旅行vlog.mp4", "访谈第3集.mp4", "my film 2.mp4", "调色后.mp4", "加速2倍 降3dB.mp4"])
+@pytest.mark.parametrize(
+    ("said", "target", "params"),
+    [
+        ("把{}的第5秒截图", "frame-extract", {"times": [5.0]}),
+        ("查看{}的时长", "media-inspect", {}),
+        (
+            "提取{} 5秒到10秒的音频，16k，单声道",
+            "audio-extract",
+            {"start": 5.0, "end": 10.0, "sample_rate": 16000, "channels": 1},
+        ),
+    ],
+)
+def test_the_words_in_the_name_of_a_file_ask_for_nothing(said, target, params, name, retriever):
+    spec = _with_file(said.format(name), name, retriever)
+    assert spec["routing"]["decision"] == "fast_path"
+    assert [(i["target"], i["params"]) for i in spec["intents"]] == [(target, params)]
+    assert spec["query"] == said.format(name), "the words themselves are kept: the name is looked up in them"
+
+
+@pytest.mark.parametrize("name", ["口播去停顿.mp4", "a.mp4"])
+def test_a_scenario_is_not_steered_by_the_name_of_a_file(name, retriever):
+    spec = _with_file(f"把{name} 做成影视解说", name, retriever)
+    assert spec["routing"]["decision"] == "route"
+    assert [i["target"] for i in spec["intents"]] == ["raven-film-recap"]
+
+
+def test_a_name_that_only_says_what_a_file_is_for_still_counts():
+    assert nz.spoken("把背景音乐.mp3加进去", ["背景音乐.mp3"]) == "把背景音乐.mp3加进去"
+    assert nz.spoken("用 voice_02.wav 配音", ["voice_02.wav"]) == "用 voice___.wav 配音"
+    assert nz.spoken("把旅行vlog.mp4截图", ["旅行vlog.mp4"]) == "把____.mp4截图"
+    assert nz.spoken("把旅行vlog.mp4截图", ["vlog.mp4x"]) == "把旅行vlog.mp4截图"
+    assert nz.to_quote("给____.mp4加字幕") == "给….mp4加字幕"

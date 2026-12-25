@@ -15,7 +15,7 @@ RULE = "named-change"
 
 _THING = r"(?:个?(?:片段|镜头|画面)|段|条(?:字幕)?|句(?:字幕)?)"
 _PLACE = re.compile(
-    rf"(?:倒数)?第\s*\d+\s*{_THING}|(?:最后|结尾|开头)的?那?1?{_THING}|片[头尾]字幕"
+    rf"(?:倒数)?第\s*\d+\s*{_THING}|(?:最后|结尾|开头|中间)的?那?[1一]?{_THING}|(?<![说讲提])的那[1一]?{_THING}|片[头尾]字幕"
     r"|\b(?:clip|segment|shot|caption)\s*#?\d+\b"
     r"|\b(?:first|second|third|fourth|fifth|last)\s+(?:clip|segment|shot|caption)\b",
     re.IGNORECASE,

@@ -217,7 +217,7 @@ def test_no_number_in_the_name_of_a_file_is_a_value():
     ):
         found = nz.analyze(said, names)
         assert {k: [row[0] for row in found[k]] for k in read} == read, said
-        assert len(found["text"]) == len(nz.normalize(said))
+        assert len(nz.spoken(said)) == len(nz.normalize(said)), "only the names supplied are made short"
 
 
 MOMENT_WORDS = ("", "时刻", "的时刻", "那一刻", "附近", "左右", "那个点", "的瞬间", "整", "（开场）", "主角回头的地方")
@@ -366,7 +366,6 @@ def test_a_spoken_number_is_read_whole(words, params):
         "第二段改成1/2倍速",
         "第二段快一点五倍速",
         "第二段降低两三分贝",
-        "第一二段降低三分贝",
         "第二段入点挪到1分30",
         "在二三十秒和5秒截图",
         "在2分和2分5秒截图",
@@ -376,6 +375,14 @@ def test_a_number_with_more_than_one_reading_is_never_carried_out(words):
     spec = task_spec.compile_spec(words, work={"exists": True})
     assert spec["routing"]["decision"] != "fast_path"
     assert not any(i["kind"] == "atomic" and i["complete"] for i in spec["intents"])
+
+
+@pytest.mark.parametrize("words", ["第一二段降低三分贝", "降3dB吧", "把选中的片段降3dB", "0:30 那里降3dB"])
+def test_a_level_for_a_place_nobody_can_tell_keeps_the_words_for_the_question(words):
+    """The compiler then asks which clips are meant (``PLAN_SEGMENT_UNCLEAR``) instead of what kind of video."""
+    [intent] = task_spec.compile_spec(words, work={"exists": True})["intents"]
+    assert intent["target"] == "timeline-patch"
+    assert "unread" in intent["params"]["segment"]
 
 
 @pytest.mark.parametrize(

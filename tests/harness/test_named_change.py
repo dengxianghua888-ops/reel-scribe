@@ -28,6 +28,9 @@ SAID_IN_FULL = (
     "把第3段的声音关掉",
     "第5段和第7段合并",
     "字幕加粗",
+    "把有猫的那段去掉",
+    "讲价格的那段字幕改成红色",
+    "中间那段删掉",
     "delete the third clip",
     "mute clip 4",
 )
@@ -49,6 +52,8 @@ SOMETHING_ELSE = (
     "音乐换成5首里最燃的那首",
     "字幕换个好看的颜色",
     "第3段不要删",
+    "我说的那段删掉",
+    "把最精彩的那段剪成15秒预告",
     "第2集的开头删掉重写",
 )
 
@@ -82,9 +87,41 @@ def test_without_a_work_there_is_nothing_to_revise():
     assert not by_rule(task_spec.compile_spec("第3条字幕删掉"))
 
 
-def test_an_unnamed_place_is_still_asked_for():
-    spec = task_spec.compile_spec("把那段删掉", work={"exists": True})
+@pytest.mark.parametrize(
+    "said",
+    ("把那段删掉", "把那段的声音调小一点", "那段声音小一点", "那段的字幕删了", "把那句字幕改一下", "那两段的字幕去掉"),
+)
+def test_an_unnamed_place_is_still_asked_for(said):
+    """Also when only its sound or its caption is to change: that once led to a multicam interview."""
+    spec = task_spec.compile_spec(said, work={"exists": True})
     assert spec["ask"]["reason"] == "target" and spec["ask"]["blocking"]
+
+
+@pytest.mark.parametrize("said", ("那段的声音再小一点", "那段再小声一点", "它再小声一点"))
+def test_that_clip_is_the_one_just_changed(said):
+    talk = session.Session(work_exists=True)
+    talk.compile("第二段降3dB")
+    spec = talk.compile(said)
+    assert spec["ask"] is None and spec["missing"] == [] and spec["routing"]["decision"] == "fast_path"
+    assert spec["intents"][0]["params"] == {"gain_db": -6.0, "segment": {"index": 2, "noun": "段", "track": None}}
+
+
+@pytest.mark.parametrize(
+    "before, said",
+    (
+        ("第1段降3dB，第2段降6dB", "那段再小声一点"),  # one of two
+        ("第二段降3dB", "那段再小声一点，把那段删掉"),  # deleting is not a step of what was just done
+    ),
+)
+def test_that_clip_is_asked_for_where_it_could_be_another(before, said):
+    talk = session.Session(work_exists=True)
+    talk.compile(before)
+    assert talk.compile(said)["ask"]["reason"] == "target"
+
+
+@pytest.mark.parametrize("said", ("那段音乐小一点", "这段口播剪一下", "第3段的声音小一点"))
+def test_words_that_name_their_object_are_not_asked_for_a_clip(said):
+    assert "target" not in task_spec.compile_spec(said, work={"exists": True})["missing"]
 
 
 def test_a_plan_can_be_asked_for_next_without_answering_a_question_first():
