@@ -147,6 +147,26 @@ def test_agreeing_to_what_was_made_changes_nothing(words):
     assert told(state, "再小声一点", {}) == ({"b": -3.0}, None)  # and the talk goes on from the last change
 
 
+@pytest.mark.parametrize(
+    ("first", "words", "mode"),
+    [
+        ("只分析一下这条视频的节奏，不要改", "好的", None),
+        ("只分析一下这条视频的节奏，不要改", "可以，就这么改", "REVISION"),
+        ("把这条做成竖版，先给方案", "好的", "REVISION"),
+        ("把这条做成竖版，给我剪映草稿", "好的", "EDITABLE"),
+        ("第二段降3dB，给我剪映草稿", "没问题", "EDITABLE"),
+    ],
+)
+def test_agreeing_changes_how_it_is_delivered_only_after_a_plan(first, words, mode):
+    state = session.Session(work_exists=True)
+    before = state.compile(first)
+    spec = state.compile(words)
+    if mode is None:
+        assert before["delivery_mode"] == "ANALYZE" and spec["intents"] == [] and question(state) == KEPT
+    else:
+        assert (spec["delivery_mode"], spec["scenario"]) == (mode, before["scenario"])
+
+
 @pytest.mark.parametrize("words", ["不好", "不行", "不太满意"])
 def test_a_bare_no_to_what_was_made_asks_what_is_wrong(words):
     out, state = talk(["第二段降3dB", words])

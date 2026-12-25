@@ -649,7 +649,8 @@ class Session:
         if self._asks(self._open()) or (ask and ask["reason"] != "change"):
             return other
         if prev and prev is last and self.work and self._still_to_do(prev) and not ask:
-            return "go"
+            read = prev["spec"]["delivery_mode"] == "ANALYZE"  # "好的" to an analysis asks for no change
+            return "go" if out or not read or agreement.goes_ahead(utterance) else "kept"
         return "kept" if self.work and (last["version"] if last else not out) else other
 
     def _carried_out(self, prev, utterance, materials, kw):
@@ -657,9 +658,10 @@ class Session:
 
         A plan of one change ("第2段降3dB，先给方案") becomes that change; anything more keeps its scenario.
         """
-        return self._planned_step(prev, kw) or self._also_said(
-            copy.deepcopy(prev["spec"]), f"{utterance}，直接出片", materials, kw
-        )
+        mode = prev["spec"]["delivery_mode"]
+        step = self._planned_step(prev, kw) if mode != "EDITABLE" else None  # an editable draft stays one
+        more = f"{utterance}，直接出片" if mode in ("PLAN", "ANALYZE") else utterance
+        return step or self._also_said(copy.deepcopy(prev["spec"]), more, materials, kw)
 
     def _planned_step(self, turn, kw):
         """What a turn plans as a spec of its own when that is one step, without its scenario, or ``None``."""

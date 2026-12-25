@@ -35,6 +35,11 @@ def agrees(words):
     return left != said and not _FILLER.sub("", left)
 
 
+def goes_ahead(words):
+    """Whether words that agree also say to do it: "就这么改", and not only "好的"."""
+    return bool(re.search(r"[改做办]|执行|开始|动手|(?i:\b(?:go\s+ahead|do\s+it)\b)", nz.spoken(words)))
+
+
 def wants_it_out(words):
     """Whether the words only ask for the finished piece: "导出吧", "就这样，出片"."""
     said = _UNITS.sub("", nz.spoken(words))
