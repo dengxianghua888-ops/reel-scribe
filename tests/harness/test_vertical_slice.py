@@ -325,11 +325,11 @@ def test_new_footage_brings_its_own_sound_and_the_plan_says_so():
     ("said", "answer"),
     [
         ("只把第一段画面改成1.5倍速，声音不变", "声音可以动了"),
-        ("第一段改成1.5倍速，原声不变", "人声可以动了"),
+        ("第一段改成1.5倍速，原声不变", "原声可以动了"),
         ("第一段改成1.5倍速，画面别动", "画面可以动了"),
         ("第一段改成1.5倍速，除了画面以外都别动", "声音可以动了"),
         ("第一段换成b.mp4，声音不变", "声音可以动了"),
-        ("第一段换成b.mp4，保留原声", "人声可以动了"),
+        ("第一段换成b.mp4，保留原声", "原声可以动了"),
     ],
 )
 def test_the_answer_a_question_suggests_settles_it(said, answer):
@@ -570,7 +570,7 @@ FIXED = ("第一段降3dB，第三段别动", True)
         ([("第一段降3dB，除了第一段都别动", True), ("第二段降3dB", False)], "第2段"),
         ([("第一段降3dB，结尾别动", True), ("第三段降3dB", False)], "第3段"),
         ([("第三段降3dB，前面别动", True), ("第二段降3dB", False)], "第2段"),
-        ([("第一段降3dB，原声别动", False), ("第二段降3dB", False)], "人声"),
+        ([("第一段降3dB，原声别动", False), ("第二段降3dB", False)], "原声"),
     ],
 )
 def test_what_an_earlier_turn_fixed_is_asked_about_with_the_words_that_free_it(turns, fixed):

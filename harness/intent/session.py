@@ -27,7 +27,7 @@ import copy
 import json
 import re
 
-from harness.intent import agreement, answers, route, rules, same_again, step_values, task_spec
+from harness.intent import agreement, answers, route, rules, same_again, step_values, task_spec, voices
 from harness.intent import normalize as nz
 from harness.intent import places as clip_places
 from harness.plan import candidates
@@ -605,7 +605,8 @@ class Session:
             "answers": dict(question.answers),
             "segment": question.segment,
             "text": question.question,
-            "had": question.code != "PLAN_ALREADY_CHANGED",  # said again after that, it is to be done once more
+            # said again after that, it is to be done once more, or all the same
+            "had": question.code not in ("PLAN_ALREADY_CHANGED", "PLAN_OTHER_WAY"),
         }
 
     def _open(self):
@@ -619,8 +620,12 @@ class Session:
         return bool(turn and turn.get("question", {}).get("text")) and not (ask and ask["blocking"])
 
     def _asked_again(self, prev, spec, utterance, kw):
-        """The spec that repeats an open question to words nobody can read as an answer ("后一个"), or ``None``."""
-        if not self._asks(prev) or not self._lost(spec, utterance, ("scenario", "disambiguation")):
+        """The spec that repeats an open question to words nobody can read as an answer ("后一个"), or ``None``.
+
+        A place alone that answers nothing, like "第2条" where one track was named, asks for nothing either.
+        """
+        place = prev and not prev["rejected"] and clip_places.named_only(nz.spoken(utterance).strip(_ENDS))
+        if not self._asks(prev) or not (place or self._lost(spec, utterance, ("scenario", "disambiguation"))):
             return None
         return self._nothing_to_do(utterance, f"“{utterance.strip(_ENDS)}”我没听明白。{prev['question']['text']}", kw)
 
@@ -683,9 +688,9 @@ class Session:
         return same_again.asked(nz.spoken(utterance), done) or (None, None, None)
 
     def _had_it(self):
-        """The changes of the open request whose segment tells which clips already ``had`` them."""
+        """The changes of the open request whose segment tells more than its words, see ``same_again.beyond_words``."""
         turn = self._open()
-        rows = [i["params"] for i in turn["spec"]["intents"] if "had" in (i["params"].get("segment") or {})]
+        rows = [i["params"] for i in turn["spec"]["intents"] if same_again.beyond_words(i["params"])]
         return rows if turn.get("question", {}).get("had", True) else []
 
     def _agreed(self, utterance):
@@ -746,8 +751,10 @@ class Session:
             before = _without_version(self.turns[-1]["utterance"]).strip(" ,，")
             utterance = ",".join([before, *more])
         filled = self._values_answer(utterance, brief) or (None if which or brief else self._short_answer(utterance))
+        still = []  # "音乐别动" beside "可以" to "可以动的话，回我“原声可以动了”"
         if filled and filled.endswith(answers.FREES):
-            utterance, filled = filled, None
+            still = [clause for clause in filled.split(",") if candidates.only_fixes(clause)]
+            utterance, filled = ",".join(c for c in filled.split(",") if c not in still), None
         skipped = which or filled or brief
         again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
         utterance = again or utterance
@@ -813,6 +820,7 @@ class Session:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
         elif prev and len(list(candidates.lifts(normalized, 1))) == len(rules.clauses(normalized)):
             said, spec, base_turn = self._free(self._open(), normalized, utterance, info, kw)
+            said = ",".join([said, *still])
         elif prev and self._still_to_do(prev) and self._goes_with(prev, normalized):
             # "先不要渲染" about a request nobody has done yet: the same request, delivered another way
             info["inherited"].append("intents")
@@ -1301,7 +1309,7 @@ class Session:
             for row in intents:
                 if row["kind"] == "atomic":
                     was = row["params"].get("segment") or {"noun": "段", "track": None}
-                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own", "audio_id") if k in was})
+                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own", "audio_id", "way") if k in was})
                     row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"
@@ -1382,6 +1390,8 @@ class Session:
         """
         others = jobs["rows"]
         intents = copy.deepcopy(active["spec"]["intents"])
+        for row in intents:  # "第3段也降" was said about the level it was to get then
+            (row["params"].get("segment") or {}).pop("way", None)
         assumptions = list(spec["assumptions"])
         applied, base_turn = False, active["base_turn"]
         # Another job is meant for the Work as it is now, so with one the whole turn is told from there.
@@ -1539,7 +1549,13 @@ class Session:
                 out["provenance"] = dict(out["provenance"], **{field: "session"})
             if len(merged) > len(mine):
                 info["inherited"].append(field)
-        return out
+        held = voices.carried(last, own, out, {k for r in freed for k in r["voices"]}, everything)
+        for field, kinds in held.items():
+            if kinds and "voice" not in out[field]:  # "旁白可以动了" leaves "原声别动" as it is
+                out[field] = [*out[field], "voice"]
+                out["provenance"] = dict(out["provenance"], **{field: "session"})
+        out.pop("voices", None)
+        return dict(out, voices=held) if held else out
 
     @staticmethod
     def _still_allowed(before, mine, freed):

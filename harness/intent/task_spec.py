@@ -437,6 +437,7 @@ def compile_spec(
         "frozen": r1["frozen"],
         "protected": r1["protected"],
         "frozen_all_except": r1["frozen_all_except"],
+        **({"voices": r1["voices"]} if r1["voices"] else {}),
         "negations": r1["negations"],
         "style_intent": sorted(set(STYLE_WORDS.findall(r1["normalized"]))),
         "budget": None,

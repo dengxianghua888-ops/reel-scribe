@@ -271,6 +271,43 @@ def test_one_track_called_like_a_kind_of_sound_is_that_track(first, answer, done
     assert rows[-1] == (done, None)
 
 
+WORDS_FOR_ANSWERS = ["both", "yes", "together", "of", "places", "tracks", "anyway", "原声", "都改", "可以", "第2条"]
+
+
+@pytest.mark.parametrize("name", WORDS_FOR_ANSWERS)
+def test_a_track_called_like_an_answer_is_told_from_it(name):
+    """An id may be any word: "both" was the track and the clip's own sound, and every "places" was left alone."""
+    named = {name: ("c", 0, 1)} | VOICE_IN_C
+    for said in (f"音轨 {name}", "第一条", "第1条", f"音轨 {name} 那条", f"音轨“{name}”"):
+        assert talk(["第三段人声降3dB", said], named)[0][-1] == ({name: -5.0}, None), said
+    assert talk(["第三段人声降3dB", "voice"], named)[0][-1] == ({"voice": -5.0}, None)
+    assert talk(["第三段人声降3dB", "两条都改"], named)[0][-1] == ({name: -5.0, "voice": -5.0}, None)
+
+
+@pytest.mark.parametrize(
+    ("name", "answer"), [("both", "both"), ("both", "Both"), ("原声", "原声"), ("原声", "改原声"), ("第2条", "第2条")]
+)
+def test_an_answer_that_may_be_a_track_or_something_else_is_asked_about_again(name, answer):
+    rows, state = talk(["第三段人声降3dB", answer, f"音轨 {name}"], {name: ("c", 0, 1)} | VOICE_IN_C)
+    assert [code for _, code in rows] == ["PLAN_VOICE_AMBIGUOUS", "PLAN_BLOCKED_BY_QUESTION", None]
+    assert "我没听明白" in state.turns[1]["spec"]["ask"]["question"]
+    assert rows[-1][0] == {name: -5.0}
+
+
+def test_an_answer_that_means_one_thing_is_that_whatever_the_track_is_called():
+    for said, done in {"both": {"c": -3.0, "voice": -5.0}, "both of them": {"c": -3.0, "voice": -5.0}}.items():
+        assert talk(["第三段人声降3dB", said], VOICE_IN_C)[0][-1] == (done, None)
+    # a yes is no answer to "要改原声还是音轨？", so it can only be the track
+    assert talk(["第三段人声降3dB", "ok"], {"ok": ("c", 0, 1)} | VOICE_IN_C)[0][-1] == ({"ok": -5.0}, None)
+
+
+def test_a_number_of_a_track_that_is_not_there_is_no_clip():
+    rows, state = talk(["第三段人声降3dB", "第2条", "第一条"], VOICE_IN_C)
+    assert [code for _, code in rows] == ["PLAN_VOICE_AMBIGUOUS", "PLAN_BLOCKED_BY_QUESTION", None]
+    assert "要改原声还是音轨？" in state.turns[1]["spec"]["ask"]["question"]
+    assert rows[-1][0] == {"voice": -5.0}  # the only one there is
+
+
 VOICE_AND_MUSIC = VOICE_IN_C | {"music": ("c", 0, 1)}
 
 

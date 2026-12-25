@@ -90,6 +90,22 @@
     "type": "string"
    }
   },
+  "voices": {
+   "description": "Present when a voice is among the three lists above: which one each names. own: the sound the clips were recorded with (\"原声\"); over: a track laid over it (\"旁白\"); any: either (\"人声\").",
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "frozen": {
+     "$ref": "#/$defs/voices"
+    },
+    "protected": {
+     "$ref": "#/$defs/voices"
+    },
+    "frozen_all_except": {
+     "$ref": "#/$defs/voices"
+    }
+   }
+  },
   "negations": {
    "type": "array",
    "items": {
@@ -424,6 +440,16 @@
   }
  },
  "$defs": {
+  "voices": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "own",
+     "over",
+     "any"
+    ]
+   }
+  },
   "intent": {
    "type": "object",
    "additionalProperties": false,

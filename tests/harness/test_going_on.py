@@ -58,6 +58,63 @@ def test_the_value_and_the_kind_of_change_are_those_of_the_last_one(turns, last)
     assert talk(turns)[0][-1] == last
 
 
+OTHER_WAY = "PLAN_OTHER_WAY"
+
+
+@pytest.mark.parametrize(
+    ("first", "words", "done"),
+    [
+        ("第二段音量设为-6dB", "第三段也降", {"c": -6.0}),  # it is at 0 dB
+        ("第二段音量设为-6dB", "第三段也调低", {"c": -6.0}),
+        ("第二段音量设为-6dB", "第三段也升", OTHER_WAY),
+        ("第二段降到-6dB", "第三段也调大", OTHER_WAY),
+        ("第二段降到-6dB", "其他段也调高", OTHER_WAY),
+        ("第二段音量设为+6dB", "第三段也降", OTHER_WAY),
+        ("第二段音量设为+6dB", "第三段也升", {"c": 6.0}),
+        ("第二段音量设为0dB", "第三段也降", OTHER_WAY),  # as loud as it is
+        ("第二段音量设为-6dB", "第三段也一样", {"c": -6.0}),
+        ("背景音乐设为-6dB", "原声也降", dict.fromkeys("abc", -6.0)),
+        ("背景音乐设为-6dB", "原声也升", OTHER_WAY),
+        ("第二段原声设为-1dB", "音轨 music 降到-6dB", {"music": -6.0}),
+    ],
+)
+def test_a_level_that_was_set_goes_the_way_that_is_said_now(first, words, done):
+    assert talk([first, words], MUSIC_OVER_ALL)[0][-1] == done
+
+
+@pytest.mark.parametrize(
+    ("answer", "done"),
+    [
+        ("可以", {"c": -6.0}),
+        ("好的，就这样", {"c": -6.0}),
+        ("升3dB", {"c": 3.0}),
+        ("3dB", {"c": 3.0}),  # the way that was said, not the way of the change before
+        ("第3段升3dB", {"c": 3.0}),
+        ("设成2dB", {"c": 2.0}),
+        ("第三段", "PLAN_BLOCKED_BY_QUESTION"),
+        ("原声", "PLAN_BLOCKED_BY_QUESTION"),
+        ("不对，是第一段", OTHER_WAY),
+    ],
+)
+def test_a_level_that_would_go_the_other_way_is_set_only_after_a_yes(answer, done):
+    out, state = talk(["第二段音量设为-6dB", "第三段也升", answer])
+    assert out[1:] == [OTHER_WAY, done]
+    asked = state.turns[1]["question"]["text"]
+    assert "第3段现在是 0 dB" in asked and "仍然要设成 -6 dB 吗？" in asked and "第3段升3dB" in asked
+
+
+def test_the_way_is_checked_for_what_an_answer_puts_in_its_place():
+    turns = ["第二段音量设为-6dB", "音乐也升", "可以", "可以"]
+    assert talk(turns, MUSIC_OVER_ALL)[0][1:] == ["PLAN_MUSIC_REACHES_FURTHER", OTHER_WAY, {"music": -6.0}]
+    assert talk(["第二段音量设为-6dB", "音乐也降", "可以"], MUSIC_OVER_ALL)[0][-1] == {"music": -6.0}
+    assert talk(["第二段音量设为-6dB", "第三段也升，先给方案", "可以"])[0][1:] == [PLANNED, OTHER_WAY]
+
+
+def test_the_way_was_said_about_one_level_only():
+    assert talk(["第二段音量设为-6dB", "第三段也降", "再大声一点"])[0][-1] == {"c": -3.0}
+    assert talk(["第二段音量设为-6dB", "第三段也降", "第一段也一样"])[0][-1] == {"a": -6.0}
+
+
 def test_a_clip_that_had_the_change_is_not_changed_twice():
     assert talk(["第二段降3dB", "第三段也一样", "其他段也一样"])[0][-1] == {"a": -3.0}
     assert talk(["第一段降3dB", "第二段降3dB", "其他段也一样"])[0][-1] == {"c": -3.0}

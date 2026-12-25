@@ -3,7 +3,7 @@
 The words hold no value of their own, so the request is said again with the one from before ("第3段降3dB") and read
 like any other. Clips that already had the same change are left out: a second "降3dB" would lower them twice. "第3段"
 and "最后一段" may be one clip, which only the Work tells, so there the segment says who ``had`` it and the compiler
-leaves them out.
+leaves them out. "第3段也降" after a level was set outright says the ``way`` it is to go, which it checks as well.
 """
 
 import re
@@ -82,7 +82,7 @@ def _heard(words):
 
 
 def _goes(params, way):
-    """Whether a change goes the way that was named; a level that was set outright may be either."""
+    """Whether a change goes the way that was named; a level that was set outright may be either, see ``_with_way``."""
     if way in ("down", "up"):
         return "gain_to_db" in params or ("gain_db" in params and (params["gain_db"] > 0) == (way == "up"))
     if way in ("fast", "slow"):
@@ -225,7 +225,7 @@ def asked(words, turns):
     """``(request, None, had)``, ``(None, question, None)``, or ``None`` when the words do not ask for the same again.
 
     ``turns`` are the intents of the latest turns that were carried out, the newest first. ``had`` are the parameters
-    of the changes whose segment tells which clips ``had`` them, for ``spare``.
+    of the changes whose segment tells what the words of the request cannot (``beyond_words``), for ``spare``.
     """
     heard, last = _heard(words.strip(" ,.!。")), _changes(turns[0]) if turns else None
     if not heard or not last:
@@ -253,21 +253,40 @@ def asked(words, turns):
     ]
     if question := next((text for _, text in out if text), None):
         return None, question, None
+    out = [((_with_way(p, way), said), None) for (p, said), _ in out]
     request = ",".join([*(answers.aim(p["segment"], said) + answers.amount(p) for (p, said), _ in out), *kept])
-    return request, None, [p for (p, _), _ in out if "had" in p["segment"]]
+    return request, None, [p for (p, _), _ in out if beyond_words(p)]
+
+
+def _with_way(params, way):
+    """The change with the ``way`` it is to go in its segment, where only the Work tells: a level that is set."""
+    if "gain_to_db" not in params or way not in ("down", "up"):
+        return params
+    return dict(params, segment=dict(params["segment"], way=way))
+
+
+def beyond_words(params):
+    """What a segment tells that no words of a request do: which clips ``had`` the change, the ``way`` it is to go."""
+    segment = params.get("segment") or {}
+    return {k: segment[k] for k in ("had", "way") if k in segment}
 
 
 def spare(spec, changes):
-    """``spec`` with the clips left out that had one of these changes: the same values, for the same place."""
+    """``spec`` with what ``beyond_words`` tells about these changes: the same values, for the same place.
+
+    The way holds wherever an answer puts the change: "可以" to "要整条音乐一起改吗？" goes the way that was said.
+    """
 
     def told(params):
-        return [params.get(k) for k in _KEYS], places.where(params.get("segment"))
+        return [params.get(k) for k in _KEYS]
 
     for intent in spec["intents"]:
-        same = [p for p in changes if intent["kind"] == "atomic" and told(p) == told(intent["params"])]
-        if same:
-            segment = dict(intent["params"]["segment"], had=same[0]["segment"]["had"])
-            intent["params"] = dict(intent["params"], segment=segment)
+        params = intent["params"]
+        alike = [p for p in changes if intent["kind"] == "atomic" and told(p) == told(params)]
+        same = [beyond_words(p) for p in alike if places.where(p["segment"]) == places.where(params.get("segment"))]
+        ways = [{"way": p["segment"]["way"]} for p in alike if "way" in p["segment"]]
+        if more := (same + ways)[:1]:
+            intent["params"] = dict(params, segment=dict(params.get("segment") or {}, **more[0]))
     return spec
 
 

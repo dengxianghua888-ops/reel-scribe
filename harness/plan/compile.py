@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 
 from harness import runtime_bridge
-from harness.intent import answers, cards, material_brief, places, rules, task_spec
+from harness.intent import answers, cards, material_brief, places, rules, task_spec, voices
 from harness.intent import normalize as nz
 from harness.plan import beyond, candidates, named_files
 
@@ -236,7 +236,22 @@ def _is_spoken(track_id, track):
     return bool(named) or _role(track_id, track) == "voice"
 
 
-VOICE_OVER = re.compile(r"人声|旁白|解说|配音|对白|口播")
+def _voices(spec, document, field):
+    """Which voices one list of the spec covers in this Work: ``own``, the sound of its clips, ``over``, a track.
+
+    "人声" is the track when the Work has one, but said in an earlier turn it holds the clips' own as well: a
+    question too many costs less than a sound the user wanted left alone. Of two voices, a Work with one has that.
+    """
+    kinds = set(voices.named(spec, field))
+    out = kinds - {"any"}
+    if "any" in kinds:
+        said = rules.extract_freeze(rules.default_rules(), spec["normalized"])["voices"][field]
+        out |= {"over"} if "any" in said or field == "frozen_all_except" else {"own", "over"}
+    if "over" in out and not any(_is_spoken(t, row) for t, row in document["audio_tracks"].items()):
+        out.add("own")
+    if "own" in out and not any(_is_heard(c) for c in document["plan"]["clips"]):
+        out.add("over")
+    return out
 
 
 def _all_except(spec):
@@ -340,7 +355,7 @@ def _clips_left_alone(spec, document, earlier=False):
 
 def _kept_apart(spec, document):
     """``(caption ids, audio ids)`` that "除了…以外都别动" leaves alone: whatever it does not name."""
-    but, words = _all_except(spec), spec["normalized"]
+    but = _all_except(spec)
     if not but:
         return [], []
     tracks = document["audio_tracks"]
@@ -348,7 +363,7 @@ def _kept_apart(spec, document):
     free = set(tracks) if "sound" in but else set()
     if "music" in but:  # one that is not called music is the music when nothing else is
         free |= {t for t, row in tracks.items() if _is_music(t, row)} or set(tracks) - spoken
-    if "voice" in but and (VOICE_OVER.search(words) or "原声" not in words):  # "原声" is the clip's own sound
+    if "over" in _voices(spec, document, "frozen_all_except"):
         free |= spoken
     captions = [] if "captions" in but else sorted(document["captions"])
     return captions, sorted(set(tracks) - free)
@@ -359,18 +374,16 @@ def _kept_in_clips(spec, document):
 
     ``sound``: the recorded sound and its level; ``picture``: the footage and its speed; ``recording``: the
     footage only ("保留原声" may still be turned down). A clip has one source for picture and sound, so new
-    footage changes both. "人声" means the voice-over when the Work has one, "原声" always the clip's own sound.
-    "除了…以外都别动" leaves alone whatever it does not name.
+    footage changes both. "除了…以外都别动" leaves alone whatever it does not name.
     """
-    frozen, words, but = set(spec["frozen"]), spec["normalized"], _all_except(spec)
-    spoken = any(_is_spoken(t, row) for t, row in document["audio_tracks"].items())
-    own = {"sound"} if spoken and VOICE_OVER.search(words) and "原声" not in words else {"voice", "sound"}
+    frozen, protected, but = set(spec["frozen"]), set(spec["protected"]), _all_except(spec)
+    own = {field: "own" in _voices(spec, document, field) for field in voices.FIELDS}
     if but:
-        frozen |= ({"video"} - but) | (set() if but & own else {"sound"})
+        frozen |= ({"video"} - but) | (set() if "sound" in but or own["frozen_all_except"] else {"sound"})
     kept = {
-        "sound": frozen & own,
-        "picture": frozen & {"video"},
-        "recording": set(spec["protected"]) & (own | {"video"}),
+        "sound": "sound" in frozen or own["frozen"],
+        "picture": "video" in frozen,
+        "recording": protected & {"video", "sound"} or own["protected"],
     }
     return [k for k, found in kept.items() if found]
 
@@ -389,7 +402,9 @@ def frozen_targets(spec, document):
             targets["caption_ids"] += ids
             notes.append({"object": obj, "resolved": True, "ids": ids})
         elif obj in ("voice", "sound") and document is not None:
-            ids = sorted(t for t, row in document["audio_tracks"].items() if obj == "sound" or _is_spoken(t, row))
+            over = "over" in _voices(spec, document, "frozen")
+            spoken = {t for t, row in document["audio_tracks"].items() if over and _is_spoken(t, row)}
+            ids = sorted(document["audio_tracks"] if obj == "sound" else spoken)
             targets["audio_ids"] += ids
             notes.append({"object": obj, "resolved": True, "ids": ids, "clips": _kept_in_clips(spec, document)})
         elif obj == "video" and document is not None:
@@ -430,12 +445,19 @@ _KINDS = {"music": "音乐", "captions": "字幕", "voice": "人声", "sound": "
 def _fixed_earlier(spec, *keys):
     """The kinds of thing an earlier turn fixed and this one's words do not, by name.
 
-    The last of ``keys`` is the name for what "除了画面以外都别动" fixed without naming it.
+    The last of ``keys`` is the name for what "除了画面以外都别动" fixed without naming it; "除了旁白以外都别动" fixed
+    the clips' own voice.
     """
     if not spec.get("session"):
         return []
     own = rules.extract_freeze(rules.default_rules(), nz.spoken(spec["query"]))
-    found = [_KINDS[k] for k in keys if k in spec["frozen"] and k not in own["frozen"]]
+    before = [k for k in voices.named(spec, "frozen") if k not in own["voices"]["frozen"]]
+    found = [_KINDS[k] for k in keys if k != "voice" and k in spec["frozen"] and k not in own["frozen"]]
+    found = [*(voices.CALLED[k] for k in before if "voice" in keys), *found]
+    only_voices = "voice" in keys and "sound" not in spec["frozen_all_except"]
+    let = set(voices.named(spec, "frozen_all_except")) if only_voices else set()
+    if not found and len(let) == 1 and not let & {"any", *own["voices"]["frozen_all_except"]}:
+        return [voices.CALLED[{"own": "over", "over": "own"}[let.pop()]]]
     but, said = (
         rules.reached(k for k in found if not k.startswith("range:"))
         for found in (spec["frozen_all_except"], own["all_except"])
@@ -446,7 +468,9 @@ def _fixed_earlier(spec, *keys):
 
 def _may_change(spec, *keys):
     """The end of a question about what this turn's own words hold: the answer that frees it."""
-    held = [_KINDS[k] for k in keys if k in (*spec["frozen"], *spec["protected"])] or [_KINDS[keys[-1]]]
+    said = dict.fromkeys(k for field in ("frozen", "protected") for k in voices.named(spec, field) if "voice" in keys)
+    held = [_KINDS[k] for k in keys if k != "voice" and k in (*spec["frozen"], *spec["protected"])]
+    held = [*(voices.CALLED[k] for k in said), *held] or [_KINDS[keys[-1]]]
     return f"可以的话，回我“{'和'.join(held)}可以动了”。"
 
 
@@ -1258,16 +1282,16 @@ def _which_sound(document, segment, tracks, own=True):
     question or, when it is the only one, "音轨" and the kind of sound it is or, as nothing else is, may be."""
     place = {k: v for k, v in segment.items() if k not in ("track", "own", "audio_id")}
     where = "" if segment.get("whole") else answers.aim(place)
-    told = {t: where + rules.track_named(t) for t in tracks}
-    told |= {f"第{n}{kind}": told[t] for n, t in enumerate(tracks, 1) for kind in ("条", "个")}
+    named = {t: where + rules.track_named(t) for t in tracks}  # an id may be any word, "both" and "原声" too
+    told = {f"第{n}{kind}": named[t] for n, t in enumerate(tracks, 1) for kind in ("条", "个")}
     if len(tracks) == 1:
         (only,), roles = tracks, {t: _role(t, row) for t, row in document["audio_tracks"].items()}
         kinds = {"voice": "旁白", "music": "音乐"}
         may_be = [roles[only]] if roles[only] else [kind for kind in kinds if kind not in roles.values()]
-        told |= dict.fromkeys(["音轨", *map(kinds.get, may_be)], told[only])
+        told |= dict.fromkeys(["音轨", *map(kinds.get, may_be)], named[only])
     told |= {"原声": answers.aim(segment, "原声")} if own else {}
-    every = [*map(told.get, tracks)] + ([told["原声"]] if own else [])
-    return told | ({"both": every} if len(every) > 1 else {})
+    every = [*named.values()] + ([told["原声"]] if own else [])
+    return told | {"tracks": named} | ({"both": every} if len(every) > 1 else {})
 
 
 def _music_over(document, position, params, music, others, heard, several):
@@ -1389,7 +1413,9 @@ def _all_through(spec, document, params):
         )
     stops = {kind: _level_left_alone(spec, document, kind) for kind in ("music", "voice")}
     fixed, but, out = set(spec["frozen"]), _all_except(spec), params["segment"].get("without") or {}
-    kept = {t for t in others if {"voice", "sound"} & fixed or (but and not but & {"voice", "sound"})}
+    over = {field: "over" in _voices(spec, document, field) for field in voices.FIELDS}
+    spared = "sound" in fixed or over["frozen"] or (but and "sound" not in but and not over["frozen_all_except"])
+    kept = {*others} if spared else set()
     kept |= {t for t in music if stops["music"]}
     if out:  # a track whose name says both is left out too
         kept |= {t for t in tracks if (_is_music if out["track"] == "music" else _is_spoken)(t, tracks[t])}
@@ -1421,6 +1447,28 @@ def _same_level(document, params, found):
             "要整体降低或提高多少？比如“整体降3dB”。"
         )
         raise CompileError("PLAN_LEVELS_DIFFER", question)
+
+
+def _the_way_said(document, params, found):
+    """Ask before "第3段也降" after "第2段音量设为-6dB" makes louder what is at -10 dB now: ``way`` is what was said."""
+    way = (params.get("segment") or {}).get("way")
+    if not way or "gain_to_db" not in params:
+        return
+    level, wrong = float(params["gain_to_db"]), {}
+    for n, clip, track in found:
+        row, name = (clip, f"第{n}段") if track is None else (document["audio_tracks"][track], f"音轨 {track} ")
+        now = float(row.get("gain_db", 0))
+        if not (level < now if way == "down" else level > now):
+            wrong.setdefault(now, []).append(name)
+    if wrong:
+        told = [f"{'、'.join(names[:5])}{'等' * (len(names) > 5)}现在是 {now:g} dB" for now, names in wrong.items()]
+        place = answers.aim(params["segment"])
+        question = (
+            f"{'，'.join(told)}。刚才是把音量设成 {level:g} dB，照着设就不是{'降低' if way == 'down' else '提高'}了。"
+            f"仍然要设成 {level:g} dB 吗？不要的话，请说要{'降' if way == 'down' else '升'}多少，"
+            f"比如“{place}{'降' if way == 'down' else '升'}3dB”。"
+        )
+        raise CompileError("PLAN_OTHER_WAY", question, {"anyway": place})
 
 
 def _placed(document):
@@ -1569,6 +1617,7 @@ def _patched_targets(b, spec, document):
         params, words, done = intent["params"], _own_words(spec, intent), set()
         try:
             aims = _aimed_at(spec, document, params, words)
+            _the_way_said(document, params, aims)
         except CompileError as exc:
             exc.segment = params.get("segment")
             if exc.code in ("PLAN_SOUND_SPEED_NOT_SEPARATE", "PLAN_PICTURE_SPEED_NOT_SEPARATE"):

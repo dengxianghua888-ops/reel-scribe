@@ -233,25 +233,36 @@ def reached(kinds):
     return set(kinds) | ({"music", "voice"} if "sound" in kinds else set())
 
 
+def voice_named(word):
+    """Whose voice a word for one is: ``own``, the clips' ("原声"), ``over``, laid over them ("旁白"), or ``any``."""
+    return {True: "own", False: "over", None: "any"}[named_sound(word).get("own")]
+
+
 def extract_freeze(rules, text):
+    """What the words leave alone (``frozen``), keep ("保留", ``protected``) or let change alone (``all_except``).
+
+    ``voices`` tells for each of the three, by its name in a task spec, which voices they name.
+    """
     text = joined_exception(text)
     frozen, protected, all_except, fired, spans = [], [], [], [], []
+    voices = {"frozen": [], "protected": [], "frozen_all_except": []}
     for pattern in rules["_freeze"]:
         for m in pattern["compiled"].finditer(text):
             if any(s <= m.start() < e for s, e in spans):
                 continue
-            keys = [
-                _object_key(rules, m.group(g))
-                for g in ("obj", "obj2", "obj3")
-                if g in pattern["compiled"].groupindex and m.group(g)
-            ]
+            groups = [g for g in ("obj", "obj2", "obj3") if g in pattern["compiled"].groupindex and m.group(g)]
             target = {"freeze": frozen, "protect": protected, "all-except": all_except}[pattern["kind"]]
-            for key in keys:
+            field = {"freeze": "frozen", "protect": "protected", "all-except": "frozen_all_except"}[pattern["kind"]]
+            for word in (m.group(g) for g in groups):
+                key = _object_key(rules, word)
                 if key and key not in target:
                     target.append(key)
+                if key == "voice" and voice_named(word) not in voices[field]:
+                    voices[field].append(voice_named(word))
             fired.append(pattern["id"])
             spans.append(m.span())
-    return {"frozen": frozen, "protected": protected, "all_except": all_except, "fired": fired, "spans": spans}
+    found = {"frozen": frozen, "protected": protected, "all_except": all_except, "voices": voices}
+    return dict(found, fired=fired, spans=spans)
 
 
 def _without_freezes(rules, text):
@@ -1003,6 +1014,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         "frozen": freeze["frozen"],
         "protected": freeze["protected"],
         "frozen_all_except": freeze["all_except"],
+        "voices": {field: kinds for field, kinds in freeze["voices"].items() if kinds},
         "negations": [{k: n[k] for k in ("action", "object", "rule")} for n in negations],
         "explicit_ops": ops,
         "free_clauses": free,

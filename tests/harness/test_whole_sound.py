@@ -42,6 +42,10 @@ def muted(**tracks):
         ("音乐太吵了，调低一点，降3dB", "", ["music"]),
         ("小声一点", "abc", ["music", "voice"]),
         ("音乐别动，整体降3dB", "abc", ["voice"]),
+        ("旁白别动，整体降3dB", "abc", ["music"]),
+        ("原声别动，整体降3dB", "", ["music", "voice"]),
+        ("旁白和音乐别动，原声降3dB", "abc", []),
+        ("原声别动，旁白降3dB", "", ["voice"]),
         ("除了音乐，其他声音降3dB", "abc", ["voice"]),
         ("除了音乐都降3dB", "abc", ["voice"]),
         ("除了旁白以外的声音都降3dB", "abc", ["music"]),
@@ -95,6 +99,10 @@ def test_several_sounds_and_places_in_one_request(said, expected):
         ("前两段旁白降3dB", THROUGH, "PLAN_VOICE_REACHES_FURTHER", "要整条旁白一起改吗"),
         ("第一段旁白降3dB", {"voice": ("c", 0, 1)}, "PLAN_VOICE_AMBIGUOUS", "没有单独的旁白"),
         ("音乐别动，背景音乐降3dB", THROUGH, "PLAN_CONTRADICTS_FREEZE", "哪一条声音"),
+        ("旁白别动，旁白降3dB", THROUGH, "PLAN_CONTRADICTS_FREEZE", "要改哪里"),
+        ("除了原声以外都别动，旁白降3dB", THROUGH, "PLAN_CONTRADICTS_FREEZE", "要改哪里"),
+        ("除了旁白以外都别动，原声降3dB", THROUGH, "PLAN_CONTRADICTS_FREEZE", "哪一条声音"),
+        ("旁白别动，原声降3dB", {}, "PLAN_CONTRADICTS_FREEZE", "哪一条声音"),  # it can only be heard in the clips
         ("整体降3dB，音乐再降3dB", THROUGH, "PLAN_TWO_VALUES", "说了两次"),
         ("第一段降3dB，音乐设为-20dB", THROUGH, "PLAN_MUSIC_REACHES_FURTHER", "第 1 段"),
         ("声音设为-6dB", THROUGH, "PLAN_LEVELS_DIFFER", "整体降3dB"),
@@ -151,7 +159,7 @@ def test_the_plan_tells_the_step_it_took_and_what_it_left_alone():
     assert any("先按 3 dB 算" in why for why in notes("背景音乐小一点", sounding(**THROUGH)))
     assert not any("先按 3 dB 算" in why for why in notes("背景音乐降3dB", sounding(**THROUGH)))
     told = notes("原声别动，整体降3dB", sounding(**THROUGH))
-    assert "按原话没有动：旁白 voice、画面自带的原声" in told
+    assert "按原话没有动：画面自带的原声" in told
     assert not any("没有一起改" in why for why in told)
 
 

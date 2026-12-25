@@ -3,11 +3,13 @@
 The request before is said again with the answer in it ("第3段原声降3dB"), so that the same rules read both. Only a
 request nobody has done yet can be completed, and only by words that are such an answer and nothing else.
 
-``asked`` maps answers to what they mean, as the compiler gives them (``CompileError.answers``): ``yes``,
-``together`` ("整段一起改"), ``both`` ("两条都改") or a word of the question ("原声", "music-a"), each to the words for
-what is to change, or to several such. ``of`` are the sounds a yes may repeat ("好，整条音乐一起改"), those of what it
-means otherwise: "整段声音一起改" is no yes to "要整条音乐一起改吗？". With ``places`` the question was which clips to
-leave alone.
+``asked`` maps answers to what they mean, as the compiler gives them (``CompileError.answers``): ``yes``, ``anyway``
+("仍然要设成 -6 dB 吗？", where nothing but a yes or a value will do), ``together`` ("整段一起改"), ``both``
+("两条都改") or a word of the question ("原声", "第1条"), each to the words for what is to change, or to several such.
+``tracks`` does so for the ids of the tracks it names, which may be any word: an answer that is one of them and means
+something else as well is asked about again. ``of`` are the sounds a yes may repeat ("好，整条音乐一起改"), those of
+what it means otherwise: "整段声音一起改" is no yes to "要整条音乐一起改吗？". With ``places`` the question was which
+clips to leave alone.
 """
 
 import re
@@ -23,23 +25,31 @@ _INSTEAD = re.compile(
     r"(?:(?:不(?:是|要|用|用了|行|对)?|别)(?:[动改变])?(?P<this>声音|音乐|旁白|原声|人声)?|"
     r"(?P<that>声音|音乐|旁白|原声|人声)(?:先|就|都)?(?:不动|别动|不改|别改|不变|不要动))[,\s]+"
 )
+# "原声不动", "别动原声": beside an answer it goes on being so
+_STAYS = re.compile(
+    r"(?:但是?|不过|[,\s])*(?:(?P<that>声音|音乐|旁白|原声|人声)(?:先|就|都)?(?:不动|别动|不改|别改|不变|不要动)"
+    r"|(?:先?别|先?不要?)(?:动|改)(?P<this>声音|音乐|旁白|原声|人声))"
+)
 _LEAD_IN = re.compile(
     r"(?:那|还有|再加上|不过|但是?|就|还是|先|应该|我|你|要|想|改|用|按|选|换|动|只|是|成|到|为|好的?|行|嗯|可以|没问题|对|[,\s])*"
 )
 _LET_GO = re.compile(
     r"(?:[吧啊呀了哦呢的也]|[1一]样|[这那]样|要|就好|就行|即可|也行|也可以|也好|那?(?<!第)(?<!第\d)[1一]?[条个种]|[1一]起|[都全]|改|变速?|降|调|动|[,.!\s])*$"
 )
-_YES = re.compile(r"好|行|可以|没问题|嗯|是|对|要|同意|确认|(?i:\b(?:ok|okay|yes|sure)\b)")
-_TOGETHER = re.compile(r"[1一]起|整[条首段个体]|都|全部")
+_YES = re.compile(r"好|行|可以|没问题|嗯|是|对|要|同意|确认|确定|(?i:\b(?:ok|okay|yes|sure)\b)")
+_TOGETHER = re.compile(r"[1一]起|整[条首段个体]|都|全部|(?i:\b(?:together|both|all)\b)")
 _OF_A_YES = re.compile(
-    r"没问题|可以|同意|确认|不过|但是?|就?这样|整[条首段个体]|全部|[1一]起|声音|音乐|旁白|原声|人声|画面|变速"
-    r"|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please)\b)|[\W_]"
+    r"没问题|可以|同意|确认|确定|不过|但是?|就?这样|整[条首段个体]|全部|[1一]起|声音|音乐|旁白|原声|人声|画面|变速"
+    r"|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please|together|both|all)\b)|[\W_]"
 )
-_AGREE = ("yes", "together", "both", "of")
+_AGREE = ("yes", "anyway", "together", "both", "of")
+_NO_WORD = (*_AGREE, "places", "tracks")  # what the compiler calls an answer, not what one is
 _BOTH = re.compile(
     r"(?:(?P<count>[2-9两])|几|所有)?[条个种]?声?音?都(?:想?要|选|改|变|降|升|调|动)?(?:[吧啊了呀的\s])*"
+    r"|(?i:both(?: of (?:them|these))?)"
 )
 _NAMED = re.compile(r"声音|音乐|旁白|原声|人声|画面")
+_WIDE = {"声音": ["原声", "旁白", "音乐"], "人声": ["原声", "旁白"]}
 _SOUNDS = {"原声": "原声", "旁白|配音|解说|画外音": "旁白", "背景音乐|音乐|配乐|(?i:bgm)": "音乐", "声音|音量": "声音"}
 _TOO = re.compile(r"也(?!可以|行|好|没)|还有|再加上")  # "第3段也降": the place joins the one before
 _HEARD = re.compile(r"声|音|旁白|配乐|(?i:bgm)")
@@ -98,8 +108,9 @@ def request(params):
     return where + what if where and what else None
 
 
-def _value(words, query, ops):
-    """``(the words for the value an answer gives, the rest of it)``; a bare "6dB" goes the way the request went."""
+def _value(words, query, ops, way=None):
+    """``(the words for the value an answer gives, the rest of it)``; a bare "6dB" goes the way the request went, which
+    is ``way`` where a level was set."""
     found = _VALUE.search(words)
     if not found:
         return None, words
@@ -114,7 +125,7 @@ def _value(words, query, ops):
         return _change(op), rest
     level = re.search(r"(?<![-\d.])(\d+(?:\.\d+)?)\s*dB", found.group(0))
     ways = {value > 0 for value, _ in nz.analyze(query)["gains_db"]}
-    ways |= {op["params"]["gain_db"] > 0 for op in ops if "gain_db" in op["params"]}
+    ways |= {op["params"]["gain_db"] > 0 for op in ops if "gain_db" in op["params"]} | ({way == "up"} if way else set())
     if level and "-" not in found.group(0) and len(ways) == 1:
         return f"{'升' if ways.pop() else '降'}{float(level.group(1)):g}dB", rest
     return None, words
@@ -133,22 +144,75 @@ def _left_alone(said, ops):
     return ",".join([places.words(places.segment(named, None)) + "别动", *(where + what for where, what in changes)])
 
 
+def _kept(said):
+    """``(the rest of an answer, the clauses that leave a sound alone)``: "原声不动，改音轨", "改音轨，原声别动"."""
+    rest, kept = [], []
+    for clause, _ in rules.clauses(said):
+        if stays := _STAYS.fullmatch(clause.strip()):
+            kept.append(f"{stays['that'] or stays['this']}别动")
+        elif candidates.only_fixes(clause):
+            kept.append(clause.strip())
+        else:
+            rest.append(clause)
+    return (",".join(rest), kept) if rest and kept else (said, [])
+
+
+def _at_odds(kept, freed):
+    """Whether an answer leaves alone what it lets change: "原声不动，好的" to "原声可以动的话……"."""
+
+    def sounds(words):
+        return {one for name in _NAMED.findall(words) for one in _WIDE.get(name, [name])}
+
+    names = freed[: -len(FREES)].split("和")
+    return any(sounds(freed) & sounds(clause) or any(name in clause for name in names) for clause in kept)
+
+
 def _aimed(words, segment, asked):
     """``(what an answer says is to change, how it says so)``: "asked", "place" or "sound"; ``(None, None)``."""
     core = _core(words)
+    track, by_id = _track(words, core, asked.get("tracks") or {})
+    if by_id:
+        return track, "asked"
+    means, how = _meant(words, core, segment, asked)
+    if track is None:
+        return means, how
+    return (track, "asked") if how != "asked" or means == track else (None, None)  # "both" may be a track, or both
+
+
+def _called(named, words):
+    """What one of ``words`` stands for, or ``None``; "Music" and "music" may be two."""
+    for alike in (str, str.lower):
+        for name, means in named.items():
+            if alike(nz.spoken(name)) in map(alike, words - {""}):
+                return means
+    return None
+
+
+def _track(words, core, tracks):
+    """``(the track an answer names by its id, whether it calls it a track as the question does: "音轨 旁白")``."""
+    by_id = {found[1] for one in (core, words) if (found := re.match(r"音轨[\s\"“]*(?=\S)(.+?)[\s\"”]*$", one))}
+    by_id |= {re.sub(r"[\s\"”]*[那这][1一]?[条个][吧啊呀]?$", "", one) for one in by_id}  # "音轨 都改 那条"
+    if means := _called(tracks, by_id):
+        return means, True
+    return _called(tracks, {core, words}), False
+
+
+def _meant(words, core, segment, asked):
+    """``_aimed`` for the words of an answer that are no id of a track."""
     if "both" in asked and (every := _BOTH.fullmatch(words[_LEAD_IN.match(words).end() :])):
         count = every["count"] and int(every["count"].replace("两", "2"))
         if count in (None, len(asked["both"])):
             return asked["both"], "asked"
         tracks = [one for one in asked["both"] if one != asked.get("原声")]  # "两条都改" beside the clips' own sound
         return (tracks, "asked") if count == len(tracks) else (None, None)
-    called = {core, words, re.sub(r"^音轨\s*(?=\S)", "", core)} - {""}  # "音轨 旁白", as the question calls it
-    for alike in (str, str.lower):  # "Music" and "music" may be two tracks
-        for reply, means in asked.items():
-            if alike(nz.spoken(reply)) in map(alike, called):
-                return means, "asked"
+    called = {core, words, re.sub(r"^音轨\s*(?=\S)", "", core)}  # "音轨 旁白" where no track is called so
+    if means := _called({k: v for k, v in asked.items() if k not in _NO_WORD}, called):
+        return means, "asked"
+    if asked.get("tracks") and re.fullmatch(r"第\d+[条个]", core):
+        return None, None  # "第2条" where there is one track is no clip
     plain = not _NO.search(words) and "?" not in words and not _OF_A_YES.sub("", words)
-    for reply, says in (("together", _TOGETHER.search(words)), ("yes", _YES.search(words) or _TOGETHER.search(words))):
+    plain_yes = _YES.search(words) or _TOGETHER.search(words)
+    for reply, says in (("together", _TOGETHER.search(words)), ("yes", plain_yes), ("anyway", plain_yes)):
         repeats = set(_NAMED.findall(words)) <= set(_NAMED.findall(asked.get("of") or asked.get(reply, "")))
         if plain and says and repeats and reply in asked:
             return asked[reply], "asked"
@@ -197,6 +261,7 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
     said = nz.spoken(answer).strip(" ,.!。")
     if "places" in asked:
         return _left_alone(said, ops)
+    said, kept = _kept(said) if asked else (said, [])
     segment = (asked and segment) or ops[0]["params"].get("segment")
     of = [op for op in ops if _same_aim(op, segment)]
     others = [(aim(op["params"].get("segment")), _change(op)) for op in ops if op not in of]
@@ -204,21 +269,22 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
         return None
     was = _change(of[0]) if len(of) == 1 else None  # two values for one place are no value yet
     instead = _INSTEAD.match(said) if asked else None
-    value, rest = _value(said[instead.end() :] if instead else said, query, of)
+    way = (segment or {}).get("way")
+    value, rest = _value(said[instead.end() :] if instead else said, query, of, way)
+    kept += [f"{instead['that']}别动"] if instead and instead["that"] else []
     place, how = _aimed(rest, segment or {}, {k: v for k, v in asked.items() if not instead or k not in _AGREE})
     if value and not place and not _core(rest):
         place, how = aim(segment), "value"
     if place and place[-len(FREES) :] == FREES:
-        return None if value else place
+        return None if value or _at_odds(kept, place) else ",".join([*kept, place])
     if value and not correcting and (how == "place" or (how == "sound" and value != was)):
         return None  # "音乐降5dB" after "第1段人声降3dB" is a request of its own
-    if not place or not (value or was):
-        return None
+    if not place or not (value or was) or ("anyway" in asked and how != "asked" and not value):
+        return None  # "第3段" is no yes to "仍然要设成 -6 dB 吗？"
     aims = [place] if isinstance(place, str) else [*place]
     if how == "place" and _TOO.search(rest):
         aims.insert(0, aim(segment))
     value = value or was
-    kept = ["音乐别动"] if instead and instead["that"] == "音乐" else []  # "原声" would hold what is laid over it too
     if value in _BITS:  # "第2段小一点" could be about the picture
         aims = [one if _HEARD.search(one) else f"{one}声音" for one in aims]
     return ",".join([*(where + what for where, what in others), *(one + value for one in aims), *kept])

@@ -245,7 +245,8 @@ def lifts(words, count):
     """What the words set free again: "第3段可以动了", "可以动音乐了", "都可以动了".
 
     One row per clause: ``span``, the span of the permission itself (``may``), ``places`` (positions among
-    ``count`` segments), ``objects`` (frozen-object keys) and ``everything``. A row with none of the three
+    ``count`` segments), ``objects`` (frozen-object keys), ``voices`` (which ones, when a voice is among them, see
+    ``harness.intent.voices``) and ``everything``. A row with neither a place, a kind of thing nor everything
     ("可以动了") names nothing itself. "不能动", "第3段可以动吗" and anything unread are no permission.
     """
     text, doc = nz.spoken(words or ""), rules.default_rules()
@@ -254,11 +255,12 @@ def lifts(words, count):
         if not said:
             continue
         places, rest = _places(said.group("where"), count)
-        objects = []
+        objects, voices = [], set()
         for word, key in doc["_object_lookup"]:
             if word in rest:
                 rest = rest.replace(word, " ")
                 objects.append(key)
+                voices |= {rules.voice_named(word)} if key == "voice" else set()
         if _left(rest, _JOIN, _EVERYTHING, re.compile(r"现在|这次|那")) or BEFORE_A_CLIP.search(said.group("where")):
             kinds = {w: k for w, k in doc["_object_lookup"] if k in objects and not k.startswith("range:")}
             clips = _JOIN.sub(" ", said.group("where")) if kinds else said.group("where")
@@ -275,6 +277,7 @@ def lifts(words, count):
             "may": (at + said.start("may"), at + said.end("may")),
             "places": places,
             "objects": sorted(set(objects)),
+            "voices": sorted(voices),
             "everything": everything,
         }
 
