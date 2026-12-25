@@ -241,7 +241,9 @@ def voice_named(word):
 def extract_freeze(rules, text):
     """What the words leave alone (``frozen``), keep ("保留", ``protected``) or let change alone (``all_except``).
 
-    ``voices`` tells for each of the three, by its name in a task spec, which voices they name.
+    ``voices`` tells for each of the three, by its name in a task spec, which voices they name, ``tracks`` the ids of
+    the tracks that are left alone ("音轨 bed 别动"). One called like a kind of sound leaves that alone too: only the
+    Work tells whether it has such a track.
     """
     text = joined_exception(text)
     frozen, protected, all_except, fired, spans = [], [], [], [], []
@@ -261,17 +263,30 @@ def extract_freeze(rules, text):
                     voices[field].append(voice_named(word))
             fired.append(pattern["id"])
             spans.append(m.span())
-    found = {"frozen": frozen, "protected": protected, "all_except": all_except, "voices": voices}
+    tracks = []
+    for m in TRACK_KEPT.finditer(text):
+        for one in TRACK_ID.finditer(m.group(0)):
+            name = one.group("id")
+            tracks += [name] if name not in tracks else []
+            key = kind_of(name)
+            frozen += [key] if key and key not in frozen else []
+            if key == "voice" and voice_named(name) not in voices["frozen"]:
+                voices["frozen"].append(voice_named(name))
+        fired.append("track-by-id")
+        spans.append(m.span())
+    found = {"frozen": frozen, "protected": protected, "all_except": all_except, "voices": voices, "tracks": tracks}
     return dict(found, fired=fired, spans=spans)
 
 
 def _without_freezes(rules, text):
-    """The text without the negations whose object is complete ("画面别动", "其他不要改")."""
+    """The text without the negations whose object is complete ("画面别动", "其他不要改", "别动音乐,"); what is only
+    kept ("保留原声") may still be meant to change."""
     done = [m.span() for m in REST_KEPT.finditer(text)]
     done += [
         (s, e)
         for s, e in extract_freeze(rules, text)["spans"]
-        if text[e - 1] in "动碰改换" and text[e : e + 1] not in ("成", "到", "为")
+        if (text[e - 1] in "动碰改换" and text[e : e + 1] not in ("成", "到", "为"))
+        or (text[e : e + 1] in ("", *",.;!?") and not text[s:e].startswith("保留"))
     ]
     return _mask(text, done)
 
@@ -462,6 +477,13 @@ _BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVE
 # An audio track by its id: "音轨 music-a 降3dB". "音轨 旁白" may be one too; only the Work tells, see ``of_a_kind``
 _KINDS_OF_SOUND = "背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|配音"
 TRACK_ID = re.compile(rf"音轨\s*[“\"]?(?P<id>[A-Za-z][A-Za-z0-9_.\-]*|(?:{_KINDS_OF_SOUND})(?![A-Za-z0-9_\-]))[”\"]?")
+_BY_ID = TRACK_ID.pattern.replace("?P<id>", "?:")
+_TRACKS = rf"{_BY_ID}(?:\s*(?:和|跟|与|、|以及)\s*{_BY_ID})*"
+_NO_TOUCH = r"(?:别|不要|不许|不用|不能|千万别)(?:动|改|换|碰|调)"
+TRACK_KEPT = re.compile(
+    rf"{_TRACKS}\s*(?:都|也|就|先)?(?:{_NO_TOUCH}(?!得?(?:太|过|那么|这么))|保持不变|保持原样|原样保留|不变)"
+    rf"|(?:先)?{_NO_TOUCH}\s*{_TRACKS}"
+)
 _SPELLED = "id_"
 _LETTERS = "cfghjkmnpqrtvwyz"  # for four bits each: without vowels, "b", "s" and "x" they make no word and no unit
 
@@ -476,6 +498,11 @@ def _spelled_out(word):
         return bytes(a << 4 | b for a, b in zip(half[::2], half[1::2], strict=True)).decode("utf-8", "surrogatepass")
     except UnicodeDecodeError:
         return word
+
+
+def kind_of(name):
+    """The kind of thing a track id is the word for: "music" for "配乐", ``None`` for "bed"."""
+    return named_sound(name)["track"] if re.fullmatch(_KINDS_OF_SOUND, name) else None
 
 
 def of_a_kind(segment):
@@ -1015,6 +1042,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         "protected": freeze["protected"],
         "frozen_all_except": freeze["all_except"],
         "voices": {field: kinds for field, kinds in freeze["voices"].items() if kinds},
+        "frozen_tracks": freeze["tracks"],
         "negations": [{k: n[k] for k in ("action", "object", "rule")} for n in negations],
         "explicit_ops": ops,
         "free_clauses": free,

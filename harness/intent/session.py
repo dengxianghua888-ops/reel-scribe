@@ -1037,12 +1037,12 @@ class Session:
         held = "和".join(names) + "可以动了"
         if not prev["version"] and names:
             aim = next(candidates.lifts(held, 1000), {"places": [], "objects": []})
-            wanted = {*aim["places"], *aim["objects"], *fixed}
+            wanted = {*aim["places"], *aim["objects"], *fixed, *(f"音轨 {t}" for t in request.get("frozen_tracks", []))}
             for row in list(candidates.lifts(said, 1000)):
-                named = row["everything"] or row["places"] or row["objects"]
+                named = row["everything"] or row["places"] or row["objects"] or row["tracks"]
                 if not named:
                     said = held
-                freed = {*row["places"], *row["objects"]}
+                freed = {*row["places"], *row["objects"], *(f"音轨 {t}" for t in row["tracks"])}
                 if not named or row["everything"] or freed & wanted or _may_be_one(row["places"], aim["places"]):
                     info["inherited"].append("intents")
                     return said, copy.deepcopy(prev["spec"]), prev["base_turn"]
@@ -1560,7 +1560,11 @@ class Session:
             if kinds and "voice" not in out[field]:  # "旁白可以动了" leaves "原声别动" as it is
                 out[field] = [*out[field], "voice"]
                 out["provenance"] = dict(out["provenance"], **{field: "session"})
-        out.pop("voices", None)
+        for field in ("voices", "frozen_tracks"):
+            out.pop(field, None)
+        tracks = _merge_unique([] if everything else last.get("frozen_tracks", []), own["tracks"])
+        tracks = [t for t in tracks if t not in {t for r in freed for t in r["tracks"]}]
+        out |= {"frozen_tracks": tracks} if tracks else {}
         return dict(out, voices=held) if held else out
 
     @staticmethod

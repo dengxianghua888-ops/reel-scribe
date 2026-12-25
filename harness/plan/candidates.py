@@ -246,7 +246,7 @@ def lifts(words, count):
 
     One row per clause: ``span``, the span of the permission itself (``may``), ``places`` (positions among
     ``count`` segments), ``objects`` (frozen-object keys), ``voices`` (which ones, when a voice is among them, see
-    ``harness.intent.voices``) and ``everything``. A row with neither a place, a kind of thing nor everything
+    ``harness.intent.voices``), ``tracks`` (the ids of single ones) and ``everything``. A row with neither a place, a kind of thing nor everything
     ("可以动了") names nothing itself. "不能动", "第3段可以动吗" and anything unread are no permission.
     """
     text, doc = nz.spoken(words or ""), rules.default_rules()
@@ -254,8 +254,10 @@ def lifts(words, count):
         said = next((m for m in (p.fullmatch(clause.group(0)) for p in _PLACE_MAY) if m), None)
         if not said:
             continue
-        places, rest = _places(said.group("where"), count)
-        objects, voices = [], set()
+        tracks = [m.group("id") for m in rules.TRACK_ID.finditer(said.group("where"))]
+        places, rest = _places(rules.TRACK_ID.sub(" ", said.group("where")), count)
+        objects = [key for t in tracks if (key := rules.kind_of(t))]  # "音轨 旁白别动" held the narration as well
+        voices = {rules.voice_named(t) for t in tracks if rules.kind_of(t) == "voice"}
         for word, key in doc["_object_lookup"]:
             if word in rest:
                 rest = rest.replace(word, " ")
@@ -270,7 +272,7 @@ def lifts(words, count):
             if not aim or "unread" in aim or aim.get("part"):
                 continue
             places, objects = clip_places.among(aim, count), list(kinds.values())
-        everything = not places and not objects and bool(_EVERYTHING.search(clause.group(0)))
+        everything = not places and not objects and not tracks and bool(_EVERYTHING.search(clause.group(0)))
         at = clause.start()
         yield {
             "span": clause.span(),
@@ -278,6 +280,7 @@ def lifts(words, count):
             "places": places,
             "objects": sorted(set(objects)),
             "voices": sorted(voices),
+            "tracks": tracks,
             "everything": everything,
         }
 

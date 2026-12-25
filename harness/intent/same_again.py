@@ -54,6 +54,7 @@ _ALL = {"whole": True}
 
 SEVERAL = "刚才改了不止一处，照哪一处来改，我拿不准。请把改法说出来，比如“第3段降3dB”。"
 OTHER_KIND = "刚才那次改动里没有可以照着用的数值。请说清楚要改多少，比如“第3段降3dB”或“第3段改成1.5倍速”。"
+BY_ID = "要把{}也这样改的话，请连同数值再说一遍，比如“{}”。"
 SEVERAL_PLACES = "要照着刚才那样改的不止一处，我一次只能接一处。请分开说，比如先说“第3段也一样”。"
 WHICH = "要照着刚才那样改的是哪几段，我拿不准。请直接说第几段，比如“第3段也一样”或“其他段也一样”。"
 WHOLE = "刚才改的是整个声音，{}如果在里面，已经一起改了。{}另有单独一条的话，请连同数值再说一遍，比如“{}降3dB”。"
@@ -252,11 +253,12 @@ def _asked(words, turns):
     if not again or not last:
         return None
     (where, way, kept), sound = again, None
-    if named := _SOUND.fullmatch(where):
+    by_id = rules.TRACK_ID.search(where)
+    if not by_id and (named := _SOUND.fullmatch(where)):
         where, sound = named.group("rest"), _SAID.get(named.group("sound"), "音乐")
         if _AND.search(where):
             return None, SEVERAL_PLACES, None
-    if (where or not sound) and _named(where) is None and not _all_the_others(where):
+    if (where or not sound) and not by_id and _named(where) is None and not _all_the_others(where):
         return None  # "第3段的字幕也一样" is about something else
     if len({places.where(p.get("segment")) for p in last}) > 1:
         return None, SEVERAL, None
@@ -265,6 +267,9 @@ def _asked(words, turns):
         wanted = [p for p in wanted if _holds(p.get("segment") or {}, sound)] or wanted
     if not wanted:
         return None, OTHER_KIND, None
+    if by_id:  # which sound that is, and whether it had the change, only the Work tells
+        track = f"音轨 {by_id.group('id')}"
+        return None, BY_ID.format(f"{track} ", f"{track} {answers.amount(wanted[0])}"), None
     before = []
     for rows in turns[1:]:
         if (changed := _changes(rows)) is None:

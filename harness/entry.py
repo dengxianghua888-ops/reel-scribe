@@ -93,7 +93,7 @@ def cut(spec, utterance):
             {"id": i["target"], "params": i["params"], "entry": _entries()[i["target"]]} for i in operations
         ],
         "question": spec["ask"],
-        "frozen": spec["frozen"],
+        "frozen": [*spec["frozen"], *(f"音轨 {t}" for t in spec.get("frozen_tracks", []))],
         "frozen_all_except": spec["frozen_all_except"],
         "negations": spec["negations"],
         "requires_confirmation": spec["requires_confirmation"],

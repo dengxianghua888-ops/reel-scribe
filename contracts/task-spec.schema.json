@@ -90,6 +90,13 @@
     "type": "string"
    }
   },
+  "frozen_tracks": {
+   "description": "Present when single audio tracks are left alone by their ids (\"音轨 bed 别动\"): those ids.",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
   "voices": {
    "description": "Present when a voice is among the three lists above: which one each names. own: the sound the clips were recorded with (\"原声\"); over: a track laid over it (\"旁白\"); any: either (\"人声\").",
    "type": "object",
