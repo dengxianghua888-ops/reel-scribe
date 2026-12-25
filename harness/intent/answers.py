@@ -125,7 +125,9 @@ def _value(words, query, ops, way=None):
         return _change(op), rest
     level = re.search(r"(?<![-\d.])(\d+(?:\.\d+)?)\s*dB", found.group(0))
     ways = {value > 0 for value, _ in nz.analyze(query)["gains_db"]}
-    ways |= {op["params"]["gain_db"] > 0 for op in ops if "gain_db" in op["params"]} | ({way == "up"} if way else set())
+    ways |= {op["params"]["gain_db"] > 0 for op in ops if "gain_db" in op["params"]} | (
+        {way == "up"} if way in ("up", "down") else set()
+    )
     if level and "-" not in found.group(0) and len(ways) == 1:
         return f"{'升' if ways.pop() else '降'}{float(level.group(1)):g}dB", rest
     return None, words

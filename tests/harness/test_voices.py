@@ -149,3 +149,24 @@ def test_every_word_for_a_voice_has_an_owner():
     named = {w: rules.voice_named(w) for w, key in rules.default_rules()["_object_lookup"] if key == "voice"}
     assert {w for w, kind in named.items() if kind == "own"} == {"原声"}
     assert {w for w, kind in named.items() if kind == "over"} == {"旁白", "解说"}
+
+
+DETACHED = {"原声": ("a", 0, 6), "voice": ("a", 0, 6), "music": ("a", 0, 6)}
+SILENT = {clip: {"mute": True} for clip in "abc"}
+
+
+@pytest.mark.parametrize("clips", [{}, SILENT])
+@pytest.mark.parametrize(
+    ("words", "ids"),
+    [
+        ("除了原声，其他声音降3dB", ["voice", "music"]),
+        ("除了原声以外的声音都降3dB", ["voice", "music"]),
+        ("原声别动，整体降3dB", ["voice", "music"]),
+        ("除了旁白，其他声音降3dB", ["原声", "music"]),
+        ("除了人声，其他声音降3dB", ["music"]),
+        ("除了音乐，其他声音降3dB", ["原声", "voice"]),
+    ],
+)
+def test_the_sound_that_is_left_out_may_be_a_track(words, ids, clips):
+    own = {} if clips or not words.startswith(("除了旁白", "除了音乐")) else dict.fromkeys("abc", -3.0)
+    assert talk([words], DETACHED, **clips)[0] == [dict.fromkeys(ids, -5.0) | own]

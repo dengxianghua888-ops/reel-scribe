@@ -4,18 +4,27 @@ import pytest
 
 from harness.intent import answers, rules, session
 from harness.plan import compile as plan_compile
-from test_vertical_slice import sounding
+from test_vertical_slice import bridge, sounding
 
 VOICE_IN_C = {"voice": ("c", 0, 1)}
 MUSIC_OVER_ALL = {"music": ("a", 0, 6)}
 TWO_SONGS = {"music_a": ("a", 0, 1.5), "music_b": ("a", 0, 1)}
 
 
-def told(state, words, tracks, *, listens=True):
+def with_clips(work, **clips):
+    """The Work where some clips are set otherwise: ``{clip id: {"speed": "2"}}``."""
+    document = work["state"]["document"]
+    for clip in document["plan"]["clips"]:
+        clip.update(clips.get(clip["id"], {}))
+    work["state"]["document_sha256"] = bridge.rt.fingerprint(document)
+    return work
+
+
+def told(state, words, tracks, *, listens=True, clips=None):
     """One turn: ``({clip or track: value}, None)`` for a plan, or ``(None, code of the question)``."""
     spec = state.compile(words)
     try:
-        plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding(**tracks))
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=with_clips(sounding(**tracks), **(clips or {})))
     except plan_compile.CompileError as exc:
         if listens:
             state.asked(exc)

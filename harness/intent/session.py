@@ -688,10 +688,12 @@ class Session:
         return same_again.asked(nz.spoken(utterance), done) or (None, None, None)
 
     def _had_it(self):
-        """The changes of the open request whose segment tells more than its words, see ``same_again.beyond_words``."""
+        """The changes of the open request if the segment of one tells more than its words (``same_again.beyond_words``):
+        with those of its other sounds, which that does not hold for."""
         turn = self._open()
-        rows = [i["params"] for i in turn["spec"]["intents"] if same_again.beyond_words(i["params"])]
-        return rows if turn.get("question", {}).get("had", True) else []
+        rows = [i["params"] for i in turn["spec"]["intents"] if i["params"].get("segment")]
+        known = any(same_again.beyond_words(params) for params in rows)
+        return rows if known and turn.get("question", {}).get("had", True) else []
 
     def _agreed(self, utterance):
         """What words that only agree mean here: ``"go"`` for a plan, ``"kept"`` for the piece as it is.
@@ -1391,7 +1393,10 @@ class Session:
         others = jobs["rows"]
         intents = copy.deepcopy(active["spec"]["intents"])
         for row in intents:  # "第3段也降" was said about the level it was to get then
-            (row["params"].get("segment") or {}).pop("way", None)
+            way = (row["params"].get("segment") or {}).pop("way", None)
+            sign = next((s for param, s in changes if {*_KEYS.get(param, (param,))} & {*row["params"]}), None)
+            if way and sign and not active["version"]:  # not done yet: "再快一点" is to be faster than it is now
+                row["params"]["segment"]["way"] = same_again.way_of(row["params"], sign)
         assumptions = list(spec["assumptions"])
         applied, base_turn = False, active["base_turn"]
         # Another job is meant for the Work as it is now, so with one the whole turn is told from there.

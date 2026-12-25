@@ -12,11 +12,11 @@ PLANNED = "PLAN_NOTHING_TO_RENDER"
 NARRATED = {"narration": ("a", 0, 6)}
 
 
-def talk(turns, tracks=None):
+def talk(turns, tracks=None, **clips):
     """What each turn does, where every change is carried out before the next turn is said."""
     state, out = session.Session(work_exists=True), []
     for words in turns:
-        done, code = told(state, words, tracks or {})
+        done, code = told(state, words, tracks or {}, clips=clips)
         if done:
             state.delivered()
         out.append(done or code)
@@ -108,6 +108,55 @@ def test_the_way_is_checked_for_what_an_answer_puts_in_its_place():
     assert talk(turns, MUSIC_OVER_ALL)[0][1:] == ["PLAN_MUSIC_REACHES_FURTHER", OTHER_WAY, {"music": -6.0}]
     assert talk(["第二段音量设为-6dB", "音乐也降", "可以"], MUSIC_OVER_ALL)[0][-1] == {"music": -6.0}
     assert talk(["第二段音量设为-6dB", "第三段也升，先给方案", "可以"])[0][1:] == [PLANNED, OTHER_WAY]
+
+
+FAST, SLOW = {"c": {"speed": "2"}}, {"c": {"speed": "1/2"}}
+
+
+@pytest.mark.parametrize(
+    ("first", "words", "clips", "done"),
+    [
+        ("第二段改成1.5倍速", "第三段也加速", {}, {"c": "3/2"}),
+        ("第二段改成1.5倍速", "第三段也加速", FAST, OTHER_WAY),
+        ("第二段改成1.5倍速", "第三段也减速", FAST, {"c": "3/2"}),
+        ("第二段改成1.5倍速", "第三段也减速", {}, OTHER_WAY),
+        ("第二段改成0.8倍速", "第三段也放慢", {}, {"c": "4/5"}),
+        ("第二段改成0.8倍速", "第三段也放慢", SLOW, OTHER_WAY),
+        ("第二段改成0.8倍速", "第三段也加快", SLOW, {"c": "4/5"}),
+        ("第二段改成1.5倍速", "其他段也加速", FAST, OTHER_WAY),
+        ("第二段改成1.5倍速", "第三段也一样", FAST, {"c": "3/2"}),  # no way is said: as it was done there
+    ],
+)
+def test_a_speed_goes_the_way_that_is_said_now(first, words, clips, done):
+    assert talk([first, words], **clips)[0][-1] == done
+
+
+@pytest.mark.parametrize(
+    ("answer", "done"),
+    [
+        ("可以", {"c": "3/2"}),
+        ("1.8倍速", {"c": "9/5"}),
+        ("第3段改成2倍速", {"c": "2"}),
+        ("第三段", "PLAN_BLOCKED_BY_QUESTION"),
+        ("再快一点", {"c": "7/4"}),
+        ("再慢一点", {"c": "5/4"}),
+    ],
+)
+def test_a_speed_that_would_go_the_other_way_is_set_only_after_a_yes(answer, done):
+    out, state = talk(["第二段改成1.5倍速", "第三段也加速", answer], c={"speed": "8/5"})
+    assert out[1:] == [OTHER_WAY, done]
+    asked = state.turns[1]["question"]["text"]
+    assert "第3段现在是 1.6 倍速" in asked and "仍然要改成 1.5 倍速吗？" in asked and "第3段改成2倍速" in asked
+
+
+def test_a_step_before_anything_was_done_goes_on_from_what_is_there():
+    for turns in (
+        ["第二段改成1.5倍速", "第三段也加速", "再快一点"],
+        ["第二段改成1.5倍速", "第三段也加速", "再快一点", "再快一点"],
+    ):
+        out, state = talk(turns, **FAST)
+        assert out[2] == OTHER_WAY and "比如" not in state.turns[1]["question"]["text"]  # as fast as can be
+    assert talk(["第二段音量设为-6dB", "第三段也升", "再大声一点"])[0][1:] == [OTHER_WAY, OTHER_WAY]
 
 
 def test_the_way_was_said_about_one_level_only():
@@ -208,8 +257,8 @@ def test_the_original_sound_and_the_narration_are_two_sounds(turns, tracks, last
 def test_another_sound_gets_the_same_change_only_when_it_is_another():
     both = {**VOICE_IN_C, **MUSIC_OVER_ALL}
     assert talk(["背景音乐降3dB", "旁白也一样"], both)[0][-1] == {"voice": -5.0}
-    out, state = talk(["第二段降3dB", "旁白也一样"])  # it may be heard in the clip that was just turned down
-    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "旁白降3dB" in question(state)
+    out, state = talk(["第二段降3dB", "旁白也一样"])  # it is heard in the clip that was just turned down
+    assert out[-1] == "PLAN_ALREADY_CHANGED" and "没有单独的旁白" in state.turns[-1]["question"]["text"]
 
 
 @pytest.mark.parametrize(
@@ -482,3 +531,80 @@ def test_a_plan_for_a_sound_that_may_be_the_track_named_is_not_carried_out(plann
 @pytest.mark.parametrize("words", ["第二段降3dB，直接出片", "第二段降3dB，导出", "第二段降3dB，然后导出"])
 def test_words_for_the_delivery_ask_for_nothing_else(words):
     assert talk([words])[0] == [{"b": -3.0}]
+
+
+NARRATIONS = {f"voice-{clip}": (clip, 0, 1) for clip in "abc"}
+IN_B = {"voice-b": ("b", 0, 1)}
+
+
+def test_the_clips_that_had_the_change_are_told_for_each_sound():
+    turns = ["最后一段原声降3dB", "倒数第二段旁白降3dB", "第一段原声降3dB，第一段旁白降3dB", "第二段和第三段也一样"]
+    assert talk(turns, NARRATIONS)[0][-1] == {"b": -3.0, "voice-c": -5.0}
+    turns[1] = "倒数第三段旁白降3dB"
+    turns[2] = "第二段原声降3dB，第二段旁白降3dB"
+    turns[3] = "第一段和第三段也一样"
+    assert talk(turns, NARRATIONS)[0][-1] == {"a": -3.0, "voice-c": -5.0}
+
+
+def test_one_of_two_sounds_gets_the_change_once():
+    first = "第一段原声降3dB，第一段旁白降3dB"
+    assert talk([first, "第二段旁白也一样"], NARRATIONS)[0][-1] == {"voice-b": -5.0}
+    assert talk([first, "第二段原声也一样"], NARRATIONS)[0][-1] == {"b": -3.0}
+    first = "第一段原声降3dB，第一段旁白降6dB"
+    assert talk([first, "第二段旁白也一样"], NARRATIONS)[0][-1] == {"voice-b": -8.0}
+    assert talk([first, "第二段原声也一样"], NARRATIONS)[0][-1] == {"b": -3.0}
+    assert talk(["第三段降3dB", first, "其他段旁白也一样"], NARRATIONS)[0][-1] == {"voice-b": -8.0, "voice-c": -8.0}
+
+
+@pytest.mark.parametrize("between", [[], ["背景音乐降3dB"]])
+@pytest.mark.parametrize(
+    ("first", "words"),
+    [
+        ("第二段降3dB", "第二段旁白也一样"),
+        ("第二段原声降3dB", "第二段旁白也一样"),
+        ("第二段降3dB", "第二段配音也这样"),
+        ("第二段降3dB", "旁白也一样"),
+        ("每段降3dB", "第二段旁白也一样"),
+        ("倒数第二段降3dB", "第二段旁白也一样"),
+    ],
+)
+def test_a_narration_is_not_changed_with_the_sound_of_its_clip(first, words, between):
+    turns = [first, *between, words]
+    assert talk(turns, {**IN_B, **MUSIC_OVER_ALL})[0][-1] == {"voice-b": -5.0}
+    if between and words == "旁白也一样":
+        return  # then it is about all of it, see below
+    out, state = talk([*turns, "可以"], MUSIC_OVER_ALL)  # without one, it is the sound that had the change
+    assert out[-2:] == ["PLAN_ALREADY_CHANGED", "PLAN_BLOCKED_BY_QUESTION"]
+    assert "没有单独的旁白" in state.turns[-2]["question"]["text"]
+
+
+@pytest.mark.parametrize(
+    ("turns", "asked_about", "last"),
+    [
+        (["第二段原声降3dB", "第二段和第三段旁白也一样"], "第 3 段没有单独的旁白", {"c": -3.0}),
+        (["最后一段降3dB", "第一段和第三段旁白也一样"], "第 1 段没有单独的旁白", {"a": -3.0}),
+        (["第二段降3dB", "背景音乐降3dB", "旁白也一样"], "作品里没有单独的旁白", {"a": -3.0, "c": -3.0}),
+    ],
+)
+def test_only_the_clips_that_did_not_have_it_yet_are_asked_about(turns, asked_about, last):
+    out, state = talk([*turns, "可以"], MUSIC_OVER_ALL)
+    assert out[-2:] == ["PLAN_VOICE_AMBIGUOUS", last]
+    assert asked_about in state.turns[-2]["question"]["text"]
+
+
+def test_what_one_sound_was_told_is_not_taken_on_for_the_next():
+    turns = ["最后一段原声降3dB", "第二段和第三段原声也一样", "旁白也一样"]
+    assert talk(turns, NARRATIONS)[0][-1] == {"voice-b": -5.0, "voice-c": -5.0}
+
+
+def test_the_others_are_those_that_were_not_just_changed():
+    music = {f"music-{clip}": (clip, 0, 1) for clip in "abc"}
+    others = {"voice-a": -5.0, "voice-c": -5.0}
+    assert talk(["第二段降3dB", "其他段旁白也一样"], NARRATIONS)[0][-1] == others
+    assert talk(["第二段原声降3dB", "其他段旁白也一样"], NARRATIONS)[0][-1] == others
+    assert talk(["第二段旁白降3dB", "其他段原声也一样"], NARRATIONS)[0][-1] == {"a": -3.0, "c": -3.0}
+    assert talk(["第二段降3dB", "其他段音乐也一样"], music)[0][-1] == {"music-a": -5.0, "music-c": -5.0}
+    assert talk(["倒数第二段降3dB", "其他段旁白也一样"], NARRATIONS)[0][-1] == others
+    assert talk(["第一段降3dB", "第二段降3dB", "其他段旁白也一样"], NARRATIONS)[0][-1] == {"voice-c": -5.0}
+    every = dict.fromkeys(NARRATIONS, -5.0)
+    assert talk(["第二段降3dB", "每段旁白也一样"], NARRATIONS)[0][-1] == every
