@@ -13,7 +13,7 @@ leave alone.
 import re
 
 from harness.intent import normalize as nz
-from harness.intent import places, rules
+from harness.intent import agreement, places, rules
 from harness.plan import candidates
 
 FREES = "可以动了"  # what an answer means when it frees something instead of completing the request
@@ -27,7 +27,7 @@ _LEAD_IN = re.compile(
     r"(?:那|还有|再加上|不过|但是?|就|还是|先|应该|我|你|要|想|改|用|按|选|换|动|只|是|成|到|为|好的?|行|嗯|可以|没问题|对|[,\s])*"
 )
 _LET_GO = re.compile(
-    r"(?:[吧啊呀了哦呢的也]|要|就好|就行|即可|也行|也可以|也好|那?(?<!第)(?<!第\d)[1一]?[条个种]|[1一]起|[都全]|改|变速?|降|调|动|[,.!\s])*$"
+    r"(?:[吧啊呀了哦呢的也]|[1一]样|[这那]样|要|就好|就行|即可|也行|也可以|也好|那?(?<!第)(?<!第\d)[1一]?[条个种]|[1一]起|[都全]|改|变速?|降|调|动|[,.!\s])*$"
 )
 _YES = re.compile(r"好|行|可以|没问题|嗯|是|对|要|同意|确认|(?i:\b(?:ok|okay|yes|sure)\b)")
 _TOGETHER = re.compile(r"[1一]起|整[条首段个体]|都|全部")
@@ -80,9 +80,14 @@ def _change(op):
     return f"改成{params['speed']:g}倍速" if "speed" in params else None
 
 
+def amount(params):
+    """The value of an intent as words of a request: "降3dB"; ``None`` when it has none."""
+    return _change({"rule": "op.gain", "params": params})
+
+
 def request(params):
     """The change of an intent as words of a request: "第2段音乐降3dB"; ``None`` when they cannot be put so."""
-    where, what = aim(params.get("segment")), _change({"rule": "op.gain", "params": params})
+    where, what = aim(params.get("segment")), amount(params)
     return where + what if where and what else None
 
 
@@ -162,6 +167,10 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
     "不对，降5dB", where a value and a sound together are no request of their own either. ``names`` are the files
     supplied.
     """
+    request, delivery = agreement.apart(query)
+    if request and delivery:  # "第2段降3dB,先给方案", then "不对,降5dB": still a plan
+        out = completed(request, answer, asked=asked, segment=segment, correcting=correcting, names=names)
+        return f"{out},{delivery}" if out and not out.endswith(FREES) else out
     asked, found = asked or {}, rules.apply(query, work_exists=True, names=names)
     ops = found["explicit_ops"]
     if not _only_that(found, asked):
