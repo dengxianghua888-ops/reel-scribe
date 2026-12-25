@@ -43,9 +43,10 @@ BLIND = {
 FINDINGS = ('negative', 'not-significant', 'positive')  # weakest first
 
 
-def interval(values, scale):
-    """95% percentile bootstrap interval of the mean of integers / scale over tasks. The resampling distribution is
-    computed in full instead of being sampled, so the same data always give the same interval."""
+def interval(values, scale, tail=0.025):
+    """Percentile bootstrap interval of the mean of integers / scale over tasks, ``tail`` left out at each end. The
+    resampling distribution is computed in full instead of being sampled, so the same data always give the same
+    interval."""
     low, n = min(values), len(values)
     one = [values.count(v) / n for v in range(low, max(values) + 1)]
     total = [1.0]
@@ -58,7 +59,7 @@ def interval(values, scale):
     bounds, below = [], 0.0
     for i, share in enumerate(total):
         below += share
-        while len(bounds) < 2 and below >= (0.025, 0.975)[len(bounds)] - 1e-12:
+        while len(bounds) < 2 and below >= (tail, 1 - tail)[len(bounds)] - 1e-12:
             bounds.append((low * n + i) / (scale * n))
     return bounds
 

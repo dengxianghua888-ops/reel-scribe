@@ -30,7 +30,7 @@ python3 evals/e6/prepare.py build --lock evals/materials/materials.lock.json --c
 
 `build` 的规则：
 
-- **剪辑结果**：一个片段，从第一个词前 0.25 秒到“留够 30 秒的最后一个完整句”后 0.35 秒，取整帧。首段按固定时长截取，结尾常在半句里，所以不取最后一个词。字幕按句末标点、逗号、0.4 秒以上的停顿与 18 字切条，去掉两端标点、句内逗号换空格；样式就是 B1-P 的 `cap-baseline-plain`，B1-A 从与 B1-P 相同的起点开始。
+- **剪辑结果**：一个片段，从第一个词前 0.25 秒到“留够 30 秒的最后一个完整句”后 0.35 秒，取整帧。首段按固定时长截取，结尾常在半句里，所以不取最后一个词。字幕按句末标点、逗号、0.4 秒以上的停顿切条，太长的再按词平分：横屏每条不超过 16 字，竖屏 12 字，条间至少隔 2 帧，停留不到 5/6 秒的并入相邻分句重切；去掉两端标点、句内逗号换空格。这几个数取自发布技术门：各组共用这份字幕，它自己过不了，就没有包能过（2026-12-25 前按 18 字切、首尾相接，模拟口播 600 段没有一段能过）；样式就是 B1-P 的 `cap-baseline-plain`，B1-A 从与 B1-P 相同的起点开始。
 - **信号**：数值与规格对由规则抽取（`runtime/content_signals.py`）；主张、转折、引语、限制、强调词等是模型观察（`content-observations/1`，带模型身份与置信度，只作候选）。没有答案时只有规则信号：依赖模型观察的指标（论证占比等）不写而不是记 0，需要主张的观点大字随之不合格。
 - **人脸**：每秒一帧，取最大的正脸（OpenCV Haar 级联，`runtime/subject_zones.py`）；按头肩宽（脸宽的 3 倍）看左右哪侧空出三成画面；正脸出现在不到一半的帧里时不判断空侧。检测框不是真值，遮挡仍要看成片。
 - **分配**：`style-route` 对全部包求资格与适配分；资格为 `eligible` 或 `eligible-degraded` 且适配分不低于 0.35 的包分到这条素材（预注册第 3 节）。
@@ -49,12 +49,12 @@ python3 evals/e6/arms.py --store m01/work.sqlite3 --version <版本> --profile m
 | 组 | 怎么来 |
 | --- | --- |
 | B1-P | 剪辑结果去掉全部 `style.` 风格图层，字幕换成 `cap-baseline-plain`（[b1p.json](b1p.json)） |
-| 每个包 | 用该包把风格计划编译到同一剪辑结果并应用（`runtime/style_apply.py`），字幕同样是 `cap-baseline-plain`；整屏组件出现时，字幕条在其区间内的部分让位：整条落在区间内的去掉，部分重叠的裁掉重叠部分（区间在条中间时分成两段），不足 0.3 秒的残段也去掉 |
+| 每个包 | 用该包把风格计划编译到同一剪辑结果并应用（`runtime/style_apply.py`），字幕同样是 `cap-baseline-plain`；整屏组件出现时，字幕条在其区间内的部分让位：整条落在区间内的去掉，部分重叠的裁掉重叠部分（区间在条中间时分成两段），短到读不完的残段也去掉（不足 5/6 秒，或每秒超过 9 字） |
 
 各组都经 `work-render` 的预览候选渲染（作品本身不变），再做同一步交付：FFmpeg `loudnorm` 两遍归一到 −14 LUFS、真峰值 −1 dBTP，画面直接复制。输出：
 
 - `<组>/delivered.mp4` 与各组的风格计划、候选文档、渲染回执；
-- `arms.json`：每组的文档摘要、计划摘要、事件统计、整条让位的字幕条（`suppressed_captions`）与被裁切的字幕条及其分段（`clipped_captions`）、渲染与交付文件的哈希、交付前后的响度；
+- `arms.json`：每组的文档摘要、计划摘要、事件统计、整条让位的字幕条（`suppressed_captions`）与被裁切的字幕条及其分段（`clipped_captions`）、渲染与交付文件的哈希、交付前后的响度、剪辑是否与共用的一致（`same_cut`）、交付文件过发布技术门的结果（`release_checks`：B0 与中文排版；合规门要交接文件，这里不跑）；
 - `blind/<字母>.mp4` 与 `blind.json` 给评审：只按字母命名，路径里没有组名。B1-A 与其他组一起抽字母，`blind.json` 里每个字母都只是一个路径；B1-A 的字母只写在 `arms.json`（`b1a_letter`）与 `unblind.json` 里，组织者把宿主交付的文件复制成 `blind/<该字母>.mp4` 后再把 `blind/` 交给评审；
 - `unblind.json`：字母到组。评审结束前不给评审看。
 
@@ -84,6 +84,25 @@ python3 evals/harness/run.py runs/E6/b1a/manifest.json --out runs/E6/b1a/runs
 任务单冻结剪辑（片段范围与总时长），包装由宿主自行判断。宿主命令要加载 [`evals/variants/no-pack/`](../variants/no-pack/SKILL.md) 作入口，不加载插件自带的入口与场景卡。清单为 B1-A 设定 `drilldown` 档，并用 `EDITING_SKILL_HIDE_TOOLS` 隐藏风格卡与导引检索；组件可经 `style_components` 与 `add_component` 直接使用（E6 决定 D1、D2）。
 
 每次运行前清单里的 `host.setup`（`b1a.py setup`）在运行目录里重建作品：批跑器复制的初态里，作品仍按准备目录的绝对路径指向素材，分组工具会以 `PATH_OUTSIDE_WORKSPACE` 拒绝；setup 把这些路径改指运行目录里的副本（字节须一致），用同一作品编号重新建库，把提示词里的版本换成新版本，并把准备时的版本与新版本写到 `<run_dir>/work-binding.json`。
+
+## 判定：`decide.py`
+
+评审答完后，按预注册第 5 节逐包下结论，揭盲也在这一步：
+
+```sh
+python3 evals/e6/decide.py --prepared ~/eval-media/e6/prepared.json --runs ~/eval-media/runs/E6 --answers ~/eval-media/e6/answers.jsonl
+python3 evals/e6/decide.py --power   # 不需要数据：某种水平的包有多大机会放行
+```
+
+`answers.jsonl` 每行是一位观众对一组对比的回答，只写字母，格式见脚本开头；它留在仓库外。内容问题每位观众对一条素材只答一次，答的是先看的那一版：各版说的是同一段话，看第二版时考的是记忆。答案不全、同一人重复作答、试跑用的替代字体、素材用了不同版本的 B1-P 定义，都会停止判定并说明原因。
+
+| 结论 | 含义 |
+| --- | --- |
+| `more-materials` | 还没有定论，`why` 写明总共要多少条 |
+| `not-released` | 规则 1–3 有一条没过 |
+| `not-on-the-shelf` | 胜过 B1-P，但没有证明不输给 B1-A |
+| `limited-trial` | 可上货架 |
+| `default` | 对 B1-A 也胜出，作默认推荐 |
 
 ## 预注册
 

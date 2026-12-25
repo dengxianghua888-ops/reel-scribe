@@ -12,7 +12,7 @@ For each arm this builds a candidate document, renders it with work-render's pre
 
 Outputs in --out:
   <arm>/delivered.mp4   two-pass loudnorm to the definition's target, picture copied
-  arms.json             per arm: document digest, plan digest, render and delivery digests, loudness
+  arms.json             per arm: document digest, plan digest, render and delivery digests, loudness, release checks
   blind/<letter>.mp4    copies of the delivered files under letters only
   blind.json            letter -> blind/<letter>.mp4 for every letter, B1-A's included, for reviewers
   unblind.json          letter -> arm; keep it away from reviewers until judgments are in
@@ -36,6 +36,7 @@ import subprocess
 import sys
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'runtime'))
@@ -44,6 +45,7 @@ import review_gates  # noqa: E402
 import style_apply  # noqa: E402
 import style_pack_compile as spc  # noqa: E402
 import style_route  # noqa: E402
+import tool_groups  # noqa: E402
 import write_channel  # noqa: E402
 
 DEFINITION = Path(__file__).resolve().parent / 'b1p.json'
@@ -76,7 +78,7 @@ def load_definition(path=DEFINITION):
 
 
 # What is left of a cue beside a full-screen component is kept only if at least this long (b1p.json pack_arm_captions).
-MIN_PIECE_S = load_definition()['pack_arm_captions']['min_piece_s']
+GIVE_WAY = load_definition()['pack_arm_captions']
 
 
 def find_font(names, dirs=FONT_DIRS):
@@ -159,10 +161,10 @@ def _cue_times(doc, norm):
     }
 
 
-def give_way(doc, norm, ranges_ms, min_piece_s=MIN_PIECE_S):
+def give_way(doc, norm, ranges_ms, rule=GIVE_WAY):
     """Captions give way to full-screen components (b1p.json pack_arm_captions): each cue loses the part inside any
-    window; what is left outside stays, split into pieces when a window falls inside the cue. Pieces shorter than
-    min_piece_s are dropped rather than flashed. Returns {'removed': ids, 'clipped': {id: piece ids}}; doc is changed."""
+    window; what is left outside stays, split into pieces when a window falls inside the cue. Pieces too short to be
+    read are dropped rather than flashed. Returns {'removed': ids, 'clipped': {id: piece ids}}; doc is changed."""
     windows = sorted((lo / 1000, hi / 1000) for lo, hi in ranges_ms)
     starts = {c['id']: c['output_start'] for c in norm['clips']}
     removed, clipped = [], {}
@@ -175,8 +177,9 @@ def give_way(doc, norm, ranges_ms, min_piece_s=MIN_PIECE_S):
             pieces.append((left, lo))
             left = max(left, hi)
         pieces.append((left, b))
-        pieces = [(x, y) for x, y in pieces if y - x >= min_piece_s]
         cue = doc['captions'].pop(cid)
+        needs = max(rule['min_piece_s'], review_gates.count_chars(cue['text']) / rule['max_chars_per_s'])
+        pieces = [(x, y) for x, y in pieces if y - x >= needs]
         if not pieces:
             removed.append(cid)
             continue
@@ -188,7 +191,7 @@ def give_way(doc, norm, ranges_ms, min_piece_s=MIN_PIECE_S):
     return {'removed': removed, 'clipped': clipped}
 
 
-def pack_document(cut, norm, profile, pack, style, tools, cache, root=ROOT, min_piece_s=MIN_PIECE_S):
+def pack_document(cut, norm, profile, pack, style, tools, cache, root=ROOT, rule=GIVE_WAY):
     """(document, plan, captions that gave way) for one pack on the cut."""
     base = b1p_document(cut, style)
     plan = spc.compile_pack(pack, profile, spc.edit_map_from_document(base), norm['width'], norm['height'], root=root)
@@ -199,7 +202,27 @@ def pack_document(cut, norm, profile, pack, style, tools, cache, root=ROOT, min_
     doc = copy.deepcopy(base)
     doc.setdefault('visual_layers', {}).update(applied['layers'])
     doc['notes']['style_plan'] = applied['note']
-    return doc, plan, give_way(doc, norm, plan['captions']['suppressed_ranges_ms'], min_piece_s)
+    return doc, plan, give_way(doc, norm, plan['captions']['suppressed_ranges_ms'], rule)
+
+
+def release_checks(doc, video, tools):
+    """What the prereg's technical gate reads (E6.md section 5, rule 1): review_check's B0 and typography gates for a
+    release, on the delivered file. Its compliance gate needs a handoff, which these versions do not have."""
+    summary, plan = tool_groups.summarize(doc, SimpleNamespace(show=str)), doc['plan']
+    expected = {'duration': summary['duration_s'], **{k: plan[k] for k in ('width', 'height', 'fps')}}
+    shown = tool_groups.presented(doc, summary['captions'])
+    size = (plan['width'], plan['height'])
+    b0 = review_gates.b0_media(tools, video, expected, 'release')
+    b0 += review_gates.b0_captions(shown, doc['caption_style'], size, plan['fps'])
+    gates = {'B0': b0, 'typography': review_gates.typography(shown)}
+    return {
+        name: {
+            'status': review_gates.gate(name, rows, 'release')['status'],
+            'failed': {r['name']: r.get('detail') for r in rows if r['status'] == 'fail'},
+            'not_run': [r['name'] for r in rows if r['status'] == 'not-run'],
+        }
+        for name, rows in gates.items()
+    }
 
 
 def render(store, version, head_doc, doc, folder, tools):
@@ -317,9 +340,7 @@ def build(
     arms = {}
     docs = {'B1-P': (b1p_document(cut, style), None, {'removed': [], 'clipped': {}})}
     for pack in packs or style_route.registry(root):
-        docs[pack] = pack_document(
-            cut, norm, profile, pack, style, tools, cache, root, definition['pack_arm_captions']['min_piece_s']
-        )
+        docs[pack] = pack_document(cut, norm, profile, pack, style, tools, cache, root, definition['pack_arm_captions'])
     for arm, (doc, plan, gave_way) in docs.items():
         folder = out / arm_folder(arm)
         video = render(store, version, cut, doc, folder, tools)
@@ -336,6 +357,8 @@ def build(
             'render': {'path': str(video), 'sha256': runtime.sha256(video)},
             'delivered': {'path': str(delivered), 'sha256': runtime.sha256(delivered)},
             'loudness': loudness,
+            'same_cut': all(doc[k] == cut[k] for k in ('plan', 'audio_tracks')),
+            'release_checks': release_checks(doc, delivered, tools),
         }
         if plan is not None:
             runtime.write_json(folder / 'style-plan.json', plan)

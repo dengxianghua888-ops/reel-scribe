@@ -51,6 +51,7 @@ sys.path.insert(0, str(HERE))
 import content_signals as cs  # noqa: E402
 import editing_runtime as runtime  # noqa: E402
 import material_profile as mp  # noqa: E402
+import review_gates  # noqa: E402
 import style_route  # noqa: E402
 import subject_zones  # noqa: E402
 import work_ops  # noqa: E402
@@ -61,7 +62,9 @@ BRIEF = '这是一段口播的开头，帮我做一版适合发布的包装。'
 GOAL = 'explain'
 FPS = 25
 LEAD_S, TAIL_S, GUARD_S, MIN_CUT_S = 0.25, 0.35, 0.3, 30.0
-CAPTION_CHARS, CAPTION_PAUSE_S, CAPTION_MIN_S = 18, 0.4, 0.7
+# Caption limits of the release gate (review_gates.b0_captions): characters in a line, seconds on screen, frames between.
+CAPTION_CHARS, CAPTION_MIN_S, CAPTION_GAP_FRAMES = {'landscape': 16, 'portrait': 12}, 0.835, 2
+CAPTION_PAUSE_S = 0.4
 SOFT_BREAK = '，、；：,;:'
 ASR_PACKAGES = ('faster-whisper', 'ctranslate2', 'av', 'tokenizers', 'numpy', 'onnxruntime', 'huggingface-hub')
 MODEL_FILES = (
@@ -313,41 +316,64 @@ def cut_window(words, duration):
     return start, _frame(min(duration, end + TAIL_S)), how
 
 
-def caption_cues(words, start, end):
-    """Sentence-sized cues on clip c1, times relative to the clip start; split at punctuation, pauses and length."""
-    inside = [w for w in words if start <= w['start'] and w['end'] <= end]
-    groups, current = [], []
-    for w in inside:
-        text = re.sub(r'\s+', '', ''.join(x['text'] for x in current + [w]))
-        if current and (len(text) > CAPTION_CHARS or w['start'] - current[-1]['end'] >= CAPTION_PAUSE_S):
-            groups.append(current)
+def _in_lines(clause, limit):
+    """A clause as groups of words of about the same length, each at most ``limit`` characters where words allow."""
+    size = lambda ws: review_gates.count_chars(''.join(w['text'] for w in ws))  # noqa: E731
+    total = size(clause)
+    for parts in range(max(1, math.ceil(total / limit)), len(clause) + 1):
+        groups, done = [[]], 0
+        for w in clause:
+            here = size([w])
+            if groups[-1] and len(groups) < parts and done + here / 2 > total * len(groups) / parts:
+                groups.append([])
+            groups[-1].append(w)
+            done += here
+        if all(size(g) <= limit for g in groups):
+            return groups
+    return [[w] for w in clause]
+
+
+def caption_cues(words, start, end, portrait=False):
+    """One-line cues on clip c1, times relative to the clip start; split at punctuation, pauses and line length.
+
+    They keep the release gate's caption rules (review_gates.b0_captions) unless the speech itself is too fast: every
+    arm shows these captions, so one that broke a rule here would hold back every pack for what is not the pack's."""
+    clauses, current = [], []
+    for w in (w for w in words if start <= w['start'] and w['end'] <= end):
+        if current and w['start'] - current[-1]['end'] >= CAPTION_PAUSE_S:
+            clauses.append(current)
             current = []
         current.append(w)
         mark = w['text'].strip()[-1:]
-        if (
-            mark
-            and (mark in cs.SENTENCE_END or mark in SOFT_BREAK)
-            and len(re.sub(r'\s+', '', ''.join(x['text'] for x in current))) >= 6
-        ):
-            groups.append(current)
+        said = review_gates.count_chars(''.join(x['text'] for x in current))
+        if mark and (mark in cs.SENTENCE_END or mark in SOFT_BREAK) and said >= 6:
+            clauses.append(current)
             current = []
     if current:
-        groups.append(current)
-    cues, length = [], round(end - start, 3)
-    for group in groups:
-        text = re.sub(f'[{re.escape(SOFT_BREAK)}]', ' ', cs.clean(''.join(w['text'] for w in group)))
-        text = re.sub(r'\s+', ' ', text).strip()
-        if not text:
-            continue
-        a = round(max(0.0, group[0]['start'] - start), 3)
-        b = round(min(length, group[-1]['end'] - start + 0.1), 3)
-        cues.append([a, b, text])
-    for k in range(len(cues) - 1):  # no overlap; stretch short cues into the gap that follows
-        nxt = cues[k + 1][0]
-        cues[k][1] = min(max(cues[k][1], min(cues[k][0] + CAPTION_MIN_S, nxt)), nxt)
+        clauses.append(current)
+    length, apart = round(end - start, 3), CAPTION_GAP_FRAMES / FPS
+    while True:
+        cues = []
+        for k, clause in enumerate(clauses):
+            for group in _in_lines(clause, CAPTION_CHARS['portrait' if portrait else 'landscape']):
+                text = re.sub(f'[{re.escape(SOFT_BREAK)}]', ' ', cs.clean(''.join(w['text'] for w in group)))
+                text = re.sub(r'\s+', ' ', text).strip()
+                if text:
+                    cues.append([max(0.0, group[0]['start'] - start), group[-1]['end'] - start + 0.1, text, k])
+        for cue, after in zip(cues, cues[1:] + [None], strict=True):
+            limit = after[0] - apart if after else length
+            cue[1] = min(max(cue[1], cue[0] + CAPTION_MIN_S), limit)
+        # too short to read, with speech right after it: split again together with the clause that follows (the last
+        # one: that precedes). A clause of three lines or more is short of time because the speech is fast.
+        lines = [c[3] for c in cues]
+        short = [c[3] for c in cues if c[1] - c[0] < CAPTION_MIN_S - 1e-6 and lines.count(c[3]) <= 2]
+        if not short or len(clauses) == 1:
+            break
+        k = min(short[0], len(clauses) - 2)
+        clauses[k : k + 2] = [clauses[k] + clauses[k + 1]]
     return {
-        f'cap{k + 1:03d}': {'clip_id': 'c1', 'start': a, 'end': b, 'text': text}
-        for k, (a, b, text) in enumerate(cues)
+        f'cap{k + 1:03d}': {'clip_id': 'c1', 'start': round(a, 3), 'end': math.floor(b * 1000) / 1000, 'text': text}
+        for k, (a, b, text, _) in enumerate(cues)
         if b > a
     }
 
@@ -377,7 +403,7 @@ def build_work(entry, media, words, folder, tools, definition, allow_font_substi
             'sources': {'talk': ref(talk)},
             'clips': [{'id': 'c1', 'source_id': 'talk', 'start': start, 'end': end, 'gain_db': 0}],
         },
-        'captions': caption_cues(words, start, end),
+        'captions': caption_cues(words, start, end, portrait=height > width),
         'caption_style': arms.baseline_caption_style(definition, width, height, font, family),
         'audio_tracks': {},
         'style_bindings': {},
