@@ -9,7 +9,7 @@ read, whatever is known not to be done is asked about, and a clause that says no
 import re
 
 from harness.intent import normalize as nz
-from harness.intent import rules, task_spec, time_list
+from harness.intent import rules, step_values, task_spec, time_list
 
 _READ = "\0"  # stands for what the template has read, or what describes the material
 
@@ -45,16 +45,12 @@ _STRONG = (  # how strong a LUT is, in words that give no value
 _FILE = (  # what a sound file is written as, or changed by, that extracting it does not do
     r"mp3|aac|m4a|flac|ogg|opus|wma|[左右]边?声道|\d+\s*(?:bit|位)|人声|伴奏|分离|响度|lufs|\b(?:left|right) channel|vocals?"
 )
-_STILL = (
-    r"jpe?g|webp|bmp|tiff?|[方竖横圆][形图]|正方|[左右上下]半|宫格|拼[图成]|局部|黑白|放大|缩小|裁[成切剪掉到]|马赛克|打码"
-    r"|[调提变][亮暗]|调色|滤镜|美颜|去(?:掉|除)?(?:字幕|水印|logo)|加上?(?:字幕|水印|标题|文字)|\b(?:cropped|square|vertical)\b"
-)
 _WISHES = {
     "color-lut-apply": re.compile(
         "|".join([_STRONG, _SHAPE, _SOUND, _EFFECT.replace("|滤镜|调色", "").replace("|换[成掉]", ""), _TEXT])
     ),
     "audio-extract": re.compile("|".join([_FILE, _SOUND, _EFFECT])),
-    "frame-extract": re.compile(_STILL),
+    "frame-extract": re.compile(step_values.STILL),
     "highlights": re.compile("|".join([_SHAPE, _SOUND, _EFFECT, _TEXT, _ENGLISH])),
     "speech-cleanup": re.compile("|".join([_SHAPE, _SOUND, _EFFECT, _TEXT, _ENGLISH])),
     "captions": re.compile("|".join([_SHAPE, _SOUND, _EFFECT, _LOOK, _ENGLISH])),

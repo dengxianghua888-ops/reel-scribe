@@ -14,13 +14,15 @@ the readback (A4). The compiler never decides content; it only
 fills what the request, the Work and the probes already state, and records each assumption.
 """
 
+from bisect import bisect_right
 from fractions import Fraction
+from itertools import groupby
 import math
 import re
 from pathlib import Path
 
 from harness import runtime_bridge
-from harness.intent import cards, material_brief, rules, task_spec
+from harness.intent import cards, material_brief, places, rules, task_spec
 from harness.intent import normalize as nz
 from harness.plan import beyond, candidates, named_files
 
@@ -255,6 +257,9 @@ def _halves(spans):
     }
 
 
+_AHEAD = re.compile(rules.default_rules()["freeze"]["objects"]["range:before-target"])
+
+
 def _fixed_by(row, spans, earlier):
     """The pieces of the clips one turn's words put out of reach.
 
@@ -269,11 +274,12 @@ def _fixed_by(row, spans, earlier):
     said_fixed, said_only = candidates.places_left_alone(row["said"], len(at))
     fixed = {p for p in pieces if at[p[0]] in said_fixed}
     only, excepts = {p for p in pieces if at[p[0]] in said_only}, bool(said_only)
-    words = candidates.freeze_words(row["said"])
-    opening, front = "开头" in words, bool(re.search(r"前半|前段", words))
+    # "第2段前面都别动" is among the places already; "前半段别动" beside it still counts
+    words = candidates.freeze_words(candidates.BEFORE_A_CLIP.sub("", nz.spoken(row["said"])))
+    opening, front, nearer = "开头" in words, bool(re.search(r"前半|前段", words)), _AHEAD.search(words)
     if "range:end" in row["frozen"]:
         fixed |= finish
-    if "range:before-target" in row["frozen"]:
+    if "range:before-target" in row["frozen"] and nearer:
         ahead, near = opening, front
         if "前面" in words and earlier:
             places = [i for i in candidates.places_named(row["said"], len(at)) if 1 <= i <= len(at)]
@@ -282,7 +288,7 @@ def _fixed_by(row, spans, earlier):
         fixed |= (begin if ahead else set()) | (first_half if near else set())
     if "range:end" in row["frozen_all_except"]:
         only, excepts = only | finish, True
-    if "range:before-target" in row["frozen_all_except"]:
+    if "range:before-target" in row["frozen_all_except"] and nearer:
         only |= (begin if opening else set()) | (first_half if front or not opening else set())
         excepts = True
     return fixed | (pieces - only if excepts else set())
@@ -406,10 +412,10 @@ def frozen_targets(spec, document):
         notes.append({"object": "all-except", "resolved": True, **kept})
     if clips:
         # what is laid over a clip belongs to it: every caption seen and every audio track heard during it
-        over = {t for c in document["plan"]["clips"] if c["id"] in clips for t in _sounds_over(document, c)}
+        sounds, captions = _sounds_over(document), _captions_over(document)
         targets["clip_ids"] += clips
-        targets["caption_ids"] += {i for c in clips for i in _captions_over(document, c)}
-        targets["audio_ids"] += over
+        targets["caption_ids"] += {i for c in clips for i in captions[c]}
+        targets["audio_ids"] += {t for c in clips for t in sounds[c]}
         notes.append({"object": "clips", "resolved": True, "ids": sorted(clips)})
     return {k: sorted(set(v)) for k, v in targets.items()}, notes
 
@@ -454,12 +460,10 @@ def _check_reach(spec, document, frozen, writes):
     if not any(hit.values()):
         return
     names, before = [], _clips_left_alone(spec, document, earlier=True)
-    for n, clip in enumerate(document["plan"]["clips"], 1):
-        over = (
-            _captions_over(document, clip["id"]) & hit["caption_ids"]
-            or set(_sounds_over(document, clip)) & hit["audio_ids"]
-        )
-        if clip["id"] in before and (clip["id"] in hit["clip_ids"] or over):
+    sounds, captions = _sounds_over(document), _captions_over(document)
+    for n, i in enumerate(sounds, 1):
+        over = captions[i] & hit["caption_ids"] or set(sounds[i]) & hit["audio_ids"]
+        if i in before and (i in hit["clip_ids"] or over):
             names.append(f"第{n}段")
     names += _fixed_earlier(spec, "captions") if hit["caption_ids"] else []
     kinds = set()
@@ -1019,36 +1023,57 @@ def _work_tail(
     )
 
 
-def _segment_clip(document, segment):
-    """``(position, clip)`` of the segment the words name; -1 is the last one, -2 the one before it."""
-    clips = document["plan"]["clips"]
-    index = (segment or {}).get("index")
-    position = index + len(clips) + 1 if isinstance(index, int) and index < 0 else index
-    if not isinstance(position, int) or not 1 <= position <= len(clips):
-        raise CompileError("PLAN_SEGMENT_NOT_FOUND", f"作品只有 {len(clips)} 段，要改哪一段？")
-    return position, clips[position - 1]
+def _segment_clips(document, segment):
+    """``[(position, clip)]`` of what the words name: one clip, several, or every clip but these."""
+    clips, segment = document["plan"]["clips"], segment or {}
+    if "unread" in segment:
+        said = " ".join(segment["unread"].split())
+        if places.names_a_piece(said):
+            question = f"“{said}”说的是一段里的一部分，或者其中一种声音，现在只能整段一起改。要整段一起改的话，请说“第2段降3dB”这样的话。"
+        else:
+            question = f"“{said}”要改的是哪几段，我拿不准。请直接说第几段，比如“第2段和第3段降3dB”或“除了第2段，其他段都降3dB”。"
+        raise CompileError("PLAN_SEGMENT_UNCLEAR", question)
+    found = places.positions(segment, len(clips))
+    if found is None:
+        wide = f"，和“{places.words(segment)}”对不上" if "places" in segment else ""
+        raise CompileError("PLAN_SEGMENT_NOT_FOUND", f"作品只有 {len(clips)} 段{wide}，要改哪一段？")
+    return [(n, clips[n - 1]) for n in found]
 
 
-def _sounds_over(document, clip):
-    """``{track id: whether it sounds within this clip only}`` for the audio tracks heard during the clip."""
+def _sounds_over(document, among=()):
+    """``{clip id: {track id: whether it sounds within this clip only}}`` for the audio tracks heard during each.
+
+    ``among`` are the ids of clips that change together: a track may then reach into those next to one another.
+    """
     spans, _, heard = runtime_bridge.load().judgments.played(document)
-    a, b = spans[clip["id"]]
     slack, found = 1 / Fraction(str(document["plan"]["fps"])), {}
-    for track_id, (start, end) in heard.items():
-        if start < b and end > a:
-            found[track_id] = a - slack <= start and end <= b + slack
+    for together, row in groupby(spans, key=lambda i: i in among):
+        row = list(row)
+        for i in row:
+            a, b = spans[i]
+            since, until = (spans[row[0]][0], spans[row[-1]][1]) if together else (a, b)
+            found[i] = {
+                track: since - slack <= start and end <= until + slack
+                for track, (start, end) in heard.items()
+                if start < b and end > a
+            }
     return found
 
 
-def _captions_over(document, clip_id):
-    """The ids of the captions anchored to a clip or seen during it for more than one frame."""
+def _captions_over(document):
+    """``{clip id: the ids of the captions anchored to it or seen during it for more than one frame}``."""
     spans, seen, _ = runtime_bridge.load().judgments.played(document)
-    (a, b), frame = spans[clip_id], 1 / Fraction(str(document["plan"]["fps"]))
-    return {
-        i
-        for i, (start, end) in seen.items()
-        if document["captions"][i]["clip_id"] == clip_id or min(b, end) - max(a, start) > frame
-    }
+    order, frame, found = list(spans), 1 / Fraction(str(document["plan"]["fps"])), {i: set() for i in spans}
+    ends = [spans[i][1] for i in order]
+    for caption, (start, end) in seen.items():
+        found[document["captions"][caption]["clip_id"]].add(caption)
+        for i in order[bisect_right(ends, start) :]:
+            a, b = spans[i]
+            if a >= end:
+                break
+            if min(b, end) - max(a, start) > frame:
+                found[i].add(caption)
+    return found
 
 
 _SOUND = r"(?:人声|原声|对白|旁白|解说|口播|声音|音频|(?i:\b(?:voice|sound|audio)))"
@@ -1153,10 +1178,40 @@ def _is_heard(clip):
     return not clip.get("mute") and float(clip.get("gain_db", 0)) > -120
 
 
-def _patched_track(spec, document, position, clip, params):
+def _own_words(spec, intent):
+    """The part of the request that one of its several changes was read from; all of it when that cannot be told.
+
+    "第1段画面和声音都2倍速，第3段只把声音加快" is no leave to retime the picture of clip 3. Words between two
+    changes go with the next one when they name a place, and with the one before otherwise.
+    """
+    text = rules.joined_exception(spec["normalized"])
+    if len(spec["intents"]) < 2:
+        return text
+
+    def aim(params):
+        return places.where(params.get("segment")), sorted({"gain_db", "gain_to_db", "speed"} & set(params))
+
+    ops = rules.explicit_ops(rules.default_rules(), nz.analyze(spec["query"]), materials=0)
+    found = {
+        op["clause"] for op in ops if op["atomic"] == intent["target"] and aim(op["params"]) == aim(intent["params"])
+    }
+    if len(found) != 1:
+        return text
+    mine, own, changes = found.pop(), [], {op["clause"] for op in ops}
+    for k, (clause, _) in enumerate(rules.clauses(text)):
+        whose = max((c for c in changes if c <= k), default=None)
+        following = min((c for c in changes if c >= k), default=None)
+        if whose is None or (following is not None and places.groups(clause)):
+            whose = following
+        if whose == mine:
+            own.append(clause)
+    return ",".join(own)
+
+
+def _patched_track(spec, document, position, clip, params, heard, words, several=False):
     """The audio track a one-step change is about, or ``None`` for the clip itself.
 
-    A clip carries its own recorded sound; music and voice-over are separate tracks with one gain each. Words
+    ``heard`` is what ``_sounds_over`` tells of the clip, ``words`` what the request says of this change. A clip carries its own recorded sound; music and voice-over are separate tracks with one gain each. Words
     that name something this change cannot reach alone, or that they also say to leave alone, become a question.
     """
     named, but = params["segment"].get("track"), _all_except(spec)
@@ -1164,8 +1219,7 @@ def _patched_track(spec, document, position, clip, params):
         what = "字幕" if named == "captions" else "音乐"
         raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"第 {position} 段的{what}不能单独这样改。要改的是这一段画面吗？")
     if named in ("voice", "audio") and "speed" in params:
-        _sound_alone_retimed(spec["normalized"], spec["frozen"], f"第 {position} 段")
-    heard = _sounds_over(document, clip)
+        _sound_alone_retimed(words, spec["frozen"], f"第 {position} 段")
     music = [t for t in heard if _role(t, document["audio_tracks"][t]) == "music"]
     others = [t for t in heard if t not in music]
     if named == "music":
@@ -1185,10 +1239,11 @@ def _patched_track(spec, document, position, clip, params):
         if len(music) > 1:
             raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"第 {position} 段有几条音乐：{'、'.join(music)}。要改哪一条？")
         if not heard[music[0]]:
-            question = f"这条音乐不只在第 {position} 段响，单独改这一段做不到。要整条音乐一起改吗？"
+            only = "单独改这一段做不到" if not several else "没说要改的段里也有，单独改这几段做不到"
+            question = f"这条音乐不只在第 {position} 段响，{only}。要整条音乐一起改吗？"
             raise CompileError("PLAN_MUSIC_REACHES_FURTHER", question)
         return music[0]
-    if named == "voice" and others and "原声" not in spec["normalized"]:
+    if named == "voice" and others and not params["segment"].get("own"):
         question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(others)}。要改原声还是音轨？"
         raise CompileError("PLAN_VOICE_AMBIGUOUS", question)
     kept = _kept_in_clips(spec, document)
@@ -1196,7 +1251,7 @@ def _patched_track(spec, document, position, clip, params):
         question = f"原话说声音不动，可变速会连第 {position} 段自带的声音一起变。" + _may_change(spec, "voice", "sound")
         raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
     if "speed" in params and _is_heard(clip):
-        _picture_alone_retimed(spec, spec["normalized"], f"第 {position} 段")
+        _picture_alone_retimed(spec, words, f"第 {position} 段")
     if "sound" in kept and "speed" not in params:
         question = f"原话说声音不动，可这样会改动第 {position} 段自带的声音。要改的是哪一条声音？"
         raise _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
@@ -1226,23 +1281,27 @@ def _placed(document):
     return {k: v for k, v in starts.items() if k is not None}, laid, at / fps
 
 
-def _retimed(document, position, clip, speed):
+def _retimed(document, speeds):
     """The note on what keeps its own time while the picture and speech under it change, or ``None``.
 
+    ``speeds`` maps the ids of the clips that change to their new speed.
     A caption, a track or a badge keeps its seconds when a clip gets another speed, and the clips after it move.
     One that would then run past the end, or two captions that would meet, cannot be rendered; cutting them is
     not what the words ask for, so that is a question.
     """
     after = dict(document, plan=dict(document["plan"]))
-    after["plan"]["clips"] = [dict(c, speed=speed) if c["id"] == clip["id"] else c for c in document["plan"]["clips"]]
+    after["plan"]["clips"] = [
+        dict(c, speed=speeds.get(c["id"], c.get("speed", "1"))) for c in document["plan"]["clips"]
+    ]
     (was, laid, _), (now, placed, end) = _placed(document), _placed(after)
     cues = sorted((span, t) for (kind, t), span in placed.items() if kind == "字幕")
     met = [f"字幕 {t} 和 {u}" for ((_, stop), t), ((start, _), u) in zip(cues, cues[1:], strict=False) if stop > start]
     over = [f"{kind} {t}" for (kind, t), (_, stop) in placed.items() if stop > end + Fraction(1, 10**8)]
     if met or over:
         trouble = [f"{'、'.join(rows)} {what}" for rows, what in ((met, "会叠在一起"), (over, "会超出片尾")) if rows]
+        which = "、".join(str(n) for n, c in enumerate(document["plan"]["clips"], 1) if c["id"] in speeds)
         question = (
-            f"第 {position} 段变速后会变短，{'，'.join(trouble)}，现在还不能连它们一起调整。"
+            f"第 {which} 段变速后会变短，{'，'.join(trouble)}，现在还不能连它们一起调整。"
             "要先改好它们的时间，还是换一种改法？"
         )
         raise CompileError("PLAN_RUNS_PAST_THE_END", question)
@@ -1251,7 +1310,7 @@ def _retimed(document, position, clip, speed):
         f"{kind} {t}"
         for (kind, t), (start, stop) in placed.items()
         if any(
-            start < ends[c] and stop > now[c] and (c == clip["id"] or start - now[c] != laid[kind, t][0] - was[c])
+            start < ends[c] and stop > now[c] and (c in speeds or start - now[c] != laid[kind, t][0] - was[c])
             for c in now
         )
     ]
@@ -1261,19 +1320,20 @@ def _retimed(document, position, clip, speed):
     return {"field": "timing", "value": "、".join(loose), "why": why}
 
 
-def _fast_patch(b, spec, intent, work, frozen, thresholds):
-    document, store = work["state"]["document"], work["store"]
-    params = intent["params"]
-    position, clip = _segment_clip(document, params.get("segment"))
-    track = _patched_track(spec, document, position, clip, params)
-    target = clip if track is None else document["audio_tracks"][track]
-    # A conversation gives the total against its base version; what the Work already holds of it is taken off.
-    applied = (spec.get("session") or {}).get("applied", {}).get("gain_db", 0)
-    change = {}
+def _already_held(spec, intent):
+    """How much of the gain change the Work holds already: a conversation gives totals against its base version."""
+    applied = (spec.get("session") or {}).get("applied", {})
+    return applied.get("gain_db" if len(spec["intents"]) == 1 else f"{intent['id']}.gain_db", 0)
+
+
+def _patched_values(b, spec, intent, document, target):
+    """What one intent sets on a clip or an audio track, within the range that can be rendered."""
+    params, change = intent["params"], {}
     if "gain_to_db" in params:
         change["gain_db"] = float(params["gain_to_db"])
     elif "gain_db" in params:
-        change["gain_db"] = round(float(target.get("gain_db", 0)) + float(params["gain_db"]) - float(applied), 6)
+        applied = float(_already_held(spec, intent))
+        change["gain_db"] = round(float(target.get("gain_db", 0)) + float(params["gain_db"]) - applied, 6)
     if "speed" in params:
         change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
     if not change:
@@ -1288,55 +1348,127 @@ def _fast_patch(b, spec, intent, work, frozen, thresholds):
     if "speed" in change and document.get("evidence_protection"):
         question = "这个作品的画面和解说依据是逐条绑定的，变速后要重新核对依据，现在还不能自动做。要改成别的调整吗？"
         raise CompileError("PLAN_EVIDENCE_REVIEW_REQUIRED", question)
-    timing = _retimed(document, position, clip, change["speed"]) if "speed" in change else None
-    rt = b.bridge.rt
-    writes = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
-    writes["clip_ids" if track is None else "audio_ids"] = [clip["id"] if track is None else track]
+    return change
+
+
+def _patched_targets(b, spec, document):
+    """``{("clip" | "track", id): {"set", "at", "intents", "why"}}`` for everything the intents of a request change.
+
+    ``at`` is the position of the clip the words name, ``why`` tells how each value came about.
+    """
+    out = {}
+    for intent in spec["intents"]:
+        params, words, done = intent["params"], _own_words(spec, intent), set()
+        clips = _segment_clips(document, params.get("segment"))
+        heard = _sounds_over(document, {c["id"] for _, c in clips})
+        for position, clip in clips:
+            track = _patched_track(
+                spec, document, position, clip, params, heard[clip["id"]], words, several=len(clips) > 1
+            )
+            key = ("clip", clip["id"]) if track is None else ("track", track)
+            if key in done:
+                continue  # one piece of music under two of the clips
+            done.add(key)
+            change = _patched_values(
+                b, spec, intent, document, clip if track is None else document["audio_tracks"][track]
+            )
+            row = out.setdefault(key, {"set": {}, "at": position, "intents": [], "why": {}})
+            for param in set(change) & set(row["set"]):
+                what = "音量" if param == "gain_db" else "速度"
+                which = f"第 {position} 段的{what}" if track is None else f"音乐 {track} 的音量"
+                raise CompileError(
+                    "PLAN_TWO_VALUES", f"这句话给{which}说了两次，不知道按哪一个改。请每一段只说一个值。"
+                )
+            row["set"].update(change)
+            row["intents"].append(intent["id"])
+            if "gain_db" in change:
+                row["why"]["gain_db"] = _gain_told(spec, intent)
+            if "speed" in change:
+                row["why"]["speed"] = _only_picture_named(words)
+    return out
+
+
+def _gain_told(spec, intent):
+    if "gain_to_db" in intent["params"]:
+        return "原话给的是目标值，直接设成这个增益"
+    why, applied = "“降/提高 N dB”按当前增益的相对变化计算", float(_already_held(spec, intent))
+    if applied:
+        why += f"；共 {float(intent['params']['gain_db']):+g} dB，其中 {applied:+g} dB 前面已经写入"
+    return why
+
+
+def _patch_notes(spec, document, targets, timing):
+    """What the user is told about the values, when the words alone do not say it."""
+    notes, several = [], len(targets) > 1
+    for (kind, target), row in targets.items():
+        if "gain_db" in row["set"]:
+            where = f"第 {row['at']} 段：" if several and kind == "clip" else f"音乐 {target}：" if several else ""
+            notes.append({"field": "gain_db", "value": row["set"]["gain_db"], "why": where + row["why"]["gain_db"]})
+        if kind == "track":
+            why = "这一段里单独的音乐轨；片段自带的声音不变"
+            notes.append({"field": "audio_track", "value": target, "why": why})
+    notes += [timing] if timing else []
+    clips = {c["id"]: c for c in document["plan"]["clips"]}
+    retimed = {i: row["set"]["speed"] for (kind, i), row in targets.items() if kind == "clip" and "speed" in row["set"]}
+    if any(_is_heard(clips[i]) and targets["clip", i]["why"]["speed"] for i in retimed):
+        why = "一个片段只有一个速度：画面变速时，这一段自带的声音也一起变"
+        notes.append({"field": "sound_speed", "value": "、".join(dict.fromkeys(retimed.values())), "why": why})
+    louder = [i for (kind, i), row in targets.items() if kind == "clip" and "gain_db" in row["set"]]
+    left = [t for t in document["audio_tracks"] if ("track", t) not in targets]
+    if len(louder) > 1 and left:
+        why = "改的是各段自带的声音；单独的音轨没有一起改，要改的话请单独说"
+        notes.append({"field": "audio_tracks", "value": "、".join(left), "why": why})
+    return notes
+
+
+def _fast_patch(b, spec, work, frozen, thresholds):
+    document, store, rt = work["state"]["document"], work["store"], b.bridge.rt
+    targets = _patched_targets(b, spec, document)
+    clips = {i: row for (kind, i), row in targets.items() if kind == "clip"}
+    tracks = {i: row for (kind, i), row in targets.items() if kind == "track"}
+    speeds = {i: row["set"]["speed"] for i, row in clips.items() if "speed" in row["set"]}
+    timing = _retimed(document, speeds) if speeds else None
+    ordered = [c["id"] for c in document["plan"]["clips"] if c["id"] in clips]
+    writes = {"clip_ids": ordered, "caption_ids": [], "audio_ids": sorted(tracks), "tracks": []}
     _check_reach(spec, document, frozen, writes)
-    before, after = _audio_backends(b, document, {clip["id"]: change["speed"]} if "speed" in change else None)
+
+    def by(rows):  # one step may do what several parts of the request ask for
+        ids = [i["id"] for i in spec["intents"] if any(i["id"] in row["intents"] for row in rows)]
+        return ids[0] if len(ids) == 1 else ids
+
+    before, after = _audio_backends(b, document, speeds or None)
     _work_head(b, work, document, [], before)
     propose = {"document": _in("read_work.document", "work-document")}
-    if track is None:
+    if clips:
         b.add(
             "patch",
             "timeline-patch",
             "mechanical",
-            writes=writes,
-            intent=intent["id"],
+            writes=dict(writes, audio_ids=[]),
+            intent=by(clips.values()),
             params={
                 "expected_revision": rt.fingerprint(document["plan"]),
-                "allowed_clip_ids": [clip["id"]],
-                "changes": [{"clip_id": clip["id"], "set": change}],
+                "allowed_clip_ids": ordered,
+                "changes": [{"clip_id": i, "set": clips[i]["set"]} for i in ordered],
             },
             inputs={"plan": _in("read_work.plan", "execution-plan")},
             outputs={"plan": _out("artifact-json:execution-plan.json", "execution-plan")},
         )
         propose["plan"] = _in("patch.plan", "execution-plan")
+    edits = [{"audio_id": i, "set": row["set"]} for i, row in tracks.items()]
     b.add(
         "propose",
         "edit-propose",
         "mechanical",
         writes=writes,
-        **({"intent": intent["id"]} if track else {}),
-        params={"freeze": None} | ({"edits": [{"audio_id": track, "set": change}]} if track else {}),
+        **({"intent": by(tracks.values())} if tracks else {}),
+        params={"freeze": None} | ({"edits": edits} if edits else {}),
         inputs=propose,
         outputs={"candidate": _out("result.candidate", "work-document"), "scope": _out("result.scope", "json")},
     )
-    changed = ["patch"] if track is None else []
-    _work_tail(b, store, spec, writes, frozen, thresholds, changed, intent["id"], audio_backend=after)
-    if "gain_db" not in change:
-        words, notes = spec["normalized"], [timing] if timing else []
-        if _is_heard(clip) and _only_picture_named(words):
-            why = "一个片段只有一个速度：画面变速时，这一段自带的声音也一起变"
-            notes.append({"field": "sound_speed", "value": change["speed"], "why": why})
-        return notes
-    relative, level = "“降/提高 N dB”按当前增益的相对变化计算", "原话给的是目标值，直接设成这个增益"
-    if applied:
-        relative += f"；共 {float(params['gain_db']):+g} dB，其中 {float(applied):+g} dB 前面已经写入"
-    notes = [{"field": "gain_db", "value": change["gain_db"], "why": level if "gain_to_db" in params else relative}]
-    if track:
-        notes.append({"field": "audio_track", "value": track, "why": "这一段里单独的音乐轨；片段自带的声音不变"})
-    return notes + ([timing] if timing else [])
+    changed = ["patch"] if clips else []
+    _work_tail(b, store, spec, writes, frozen, thresholds, changed, by(targets.values()), audio_backend=after)
+    return _patch_notes(spec, document, targets, timing)
 
 
 _TEXT_UNQUOTED = re.compile(rf"(?:{candidates.TEXT_VERB.pattern})(?!\s*:?\s*[\"「『']).*")
@@ -2173,7 +2305,9 @@ def template_for(spec, work):
 
 def _template_named(spec, work):
     atomic = [i for i in spec["intents"] if i["kind"] == "atomic"]
-    if spec["routing"]["decision"] == "fast_path" and len(spec["intents"]) == 1 and atomic and atomic[0]["complete"]:
+    whole = len(atomic) == len(spec["intents"]) and all(i["complete"] for i in atomic)
+    kinds = {i["target"] for i in atomic}
+    if spec["routing"]["decision"] == "fast_path" and whole and (len(atomic) == 1 or kinds == {"timeline-patch"}):
         return "fast-path/" + atomic[0]["target"]
     if spec.get("scenario") == LOCAL_REVISION and work is not None:
         return "local-revision"
@@ -2244,6 +2378,17 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
         session = spec.get("session") or {}
         _from_this_version(session, work["state"])
         moved = [row["said"] for row in session.get("fixed_places", ()) if row["moved"]]
+        unclear = [
+            row["said"][a:b].strip()
+            for row in session.get("fixed_places", ())
+            for a, b in candidates.unplaced(row["said"])
+        ]
+        if unclear and not moved:
+            question = (
+                f"“{'”“'.join(dict.fromkeys(unclear))}”是哪几段，我看不出来。请用第几段说，比如“第2段和第3段别动”，"
+                "连同要做的改动；都可以动的话，说“都可以动了”。"
+            )
+            raise CompileError("PLAN_FIXED_PLACE_UNCLEAR", question)
         if moved:
             question = (
                 f"前面说过“{'”“'.join(moved)}”，之后片段的数量或顺序可能变过。现在是第几段别动？"
@@ -2277,7 +2422,7 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
     elif template == "fast-path/timeline-patch":
         if work is None:
             raise CompileError("PLAN_WORK_REQUIRED", "要改哪个作品？请先打开或创建作品。")
-        assumptions = _fast_patch(b, spec, spec["intents"][0], work, frozen, thresholds)
+        assumptions = _fast_patch(b, spec, work, frozen, thresholds)
     else:
         assumptions = _fast_media(b, spec, spec["intents"][0], materials, thresholds)
     plan = {

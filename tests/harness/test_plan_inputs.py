@@ -518,6 +518,29 @@ def cues(*spans, **options):
     return list(caption_material(*spans, **options)["captions"].values())
 
 
+def test_a_caption_stays_until_the_last_of_its_words_is_over(monkeypatch):
+    monkeypatch.setattr(plan_material, "_ref", lambda *_: None)
+    monkeypatch.setattr(plan_material, "font_family", lambda _: "Test")
+    # two people at once: the word that begins last is over first
+    [cue] = cues((0.1, 2.0), (0.5, 1.0))
+    assert cue["start"] == 0.1 and cue["end"] >= 2.0
+    # nobody has stopped talking at 1.7, so that is no pause, and no caption takes the place of a word still heard
+    [cue] = cues((0.1, 2.0), (0.5, 1.0), (1.7, 2.2))
+    assert cue["end"] >= 2.2
+
+
+def test_a_cut_keeps_the_whole_of_a_word_another_speaker_talks_over():
+    words = words_of((0.1, 2.0), (0.5, 1.0), (3.0, 3.4))
+    [option, _] = plan_material.speech_options(
+        {"params": {"fillers": ["嗯"], "phrase_gap": 0.6, "source_id": "s"}},
+        {"transcript": {"words": words, "source": {}}},
+    )["options"]
+    assert option["end"] == 2.0
+    [first] = cut(words, [["w0", "w1"]], 4.0)
+    [last] = cut(words, [["w2"]], 4.0, pad=1.5)
+    assert first["end"] >= 2.0 and last["start"] >= 2.0
+
+
 @pytest.mark.parametrize("space", ["", " "])
 def test_english_captions_keep_the_spaces_between_their_words(monkeypatch, space):
     monkeypatch.setattr(plan_material, "_ref", lambda *_: None)
@@ -672,6 +695,29 @@ def test_sound_is_extracted_from_a_sound_file(fixture, tmp_path):
 def supplied(name, *kinds, folder="fixture"):
     ref = {"path": f"/{folder}/{name}", "sha256": contract_core.fingerprint([folder, name])}
     return {"name": name, "ref": ref, "probe": {"streams": [{"codec_type": k} for k in kinds]}, "receipts": []}
+
+
+def test_phrases_part_where_all_speakers_are_silent_and_look_at_each_word_once():
+    rng, reads = random.Random(7), 0
+
+    class Word(dict):
+        def __getitem__(self, key):
+            nonlocal reads
+            reads += 1
+            return dict.__getitem__(self, key)
+
+    words, at = [], 0.0
+    for n in range(3000):  # some words outlast the ones that begin after them
+        words.append(Word(id=str(n), text="a", start=at, end=at + rng.choice([0.1, 0.2, 3.0 if n % 50 == 0 else 0.2])))
+        at += rng.choice([0.05, 0.2, 0.3, 0.9 if n % 40 == 0 else 0.2])
+    found = plan_material.phrases(words, 0.5)
+    assert reads <= 4 * len(words)
+    slow, current = [], []
+    for word in words:
+        if current and word["start"] - max(w["end"] for w in current) >= 0.5:
+            slow, current = [*slow, current], []
+        current.append(word)
+    assert found == [*slow, current] and len(found) > 5
 
 
 def pick(op, *materials, said=""):
@@ -933,6 +979,9 @@ def test_a_lut_strength_that_cannot_be_used_is_asked_about(strength):
         ("在第2秒截一张jpg图", "jpg"),
         ("在第2秒截一张方形图", "方形"),
         ("在第2秒截一张黑白图", "黑白"),
+        ("把第2秒的截图水平翻转", "翻转"),
+        ("在第2秒截一张镜像图", "镜像"),
+        ("把第2秒的截图旋转一下", "旋转"),
         ("从黑白视频第2秒截图", None),
         ("在第2秒转场的地方截图，不要字幕", None),
     ],

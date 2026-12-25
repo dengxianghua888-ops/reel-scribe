@@ -744,6 +744,12 @@ def gate_a1(run):
     return _gate_result('A1', checks)
 
 
+def _does(node, intent_id):
+    """Whether a plan node does what an intent asks for; one node may do what several ask."""
+    named = node.get('intent')
+    return intent_id in named if isinstance(named, list) else named == intent_id
+
+
 def build_report(
     *,
     task_id,
@@ -819,7 +825,7 @@ def build_report(
         status = PASSED
     intents = []
     for intent in (spec or {}).get('intents', []):
-        own = [n['id'] for n in (plan or {}).get('nodes', []) if n.get('intent') == intent['id']]
+        own = [n['id'] for n in (plan or {}).get('nodes', []) if _does(n, intent['id'])]
         records = {r['id']: r for r in (run or {}).get('nodes', [])}
         readbacks = [g for g in node_gates.values() if g['gate'] == 'A4' and set(g['covers']) & set(own)]
         verified = bool(readbacks) and all(g['status'] == 'passed' for g in readbacks)
