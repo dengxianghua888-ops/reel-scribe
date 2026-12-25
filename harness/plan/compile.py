@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 
 from harness import runtime_bridge
-from harness.intent import cards, material_brief, places, rules, task_spec
+from harness.intent import answers, cards, material_brief, places, rules, task_spec
 from harness.intent import normalize as nz
 from harness.plan import beyond, candidates, named_files
 
@@ -30,11 +30,15 @@ LOCAL_REVISION = "raven-local-revision"
 
 
 class CompileError(Exception):
-    """The request cannot become a plan yet; ``code`` says why and ``question`` what to ask."""
+    """The request cannot become a plan yet; ``code`` says why and ``question`` what to ask.
 
-    def __init__(self, code, question=None):
+    ``answers`` are the short answers the question may get and what each means (``harness/intent/answers.py``),
+    ``segment`` the place of the change it is about. ``Session.asked`` takes them on.
+    """
+
+    def __init__(self, code, question=None, answers=None):
         super().__init__(code)
-        self.code, self.question = code, question
+        self.code, self.question, self.answers, self.segment = code, question, answers or {}, None
 
 
 def _in(ref, kind, **extra):
@@ -451,6 +455,7 @@ def _contradiction(question, names):
     if names:
         said = "和".join(names)
         question = f"前面说过{said}别动，这次要改的地方在里面。可以动的话，回我“{said}可以动了”，我就照这次说的改。"
+        return CompileError("PLAN_CONTRADICTS_FREEZE", question, {"yes": f"{said}{answers.FREES}"})
     return CompileError("PLAN_CONTRADICTS_FREEZE", question)
 
 
@@ -1027,11 +1032,17 @@ def _segment_clips(document, segment):
     """``[(position, clip)]`` of what the words name: one clip, several, or every clip but these."""
     clips, segment = document["plan"]["clips"], segment or {}
     if "unread" in segment:
-        said = " ".join(segment["unread"].split())
+        said = " ".join(nz.to_quote(segment["unread"]).split())
         if places.names_a_piece(said):
             question = f"“{said}”说的是一段里的一部分，或者其中一种声音，现在只能整段一起改。要整段一起改的话，请说“第2段降3dB”这样的话。"
-        else:
-            question = f"“{said}”要改的是哪几段，我拿不准。请直接说第几段，比如“第2段和第3段降3dB”或“除了第2段，其他段都降3dB”。"
+            named = {row["index"] for row in nz.parse_ordinals(nz.normalize(said)) if row["noun"]}
+            replies = (
+                {"yes": answers.aim({"index": named.pop(), "noun": "段"}), "of": "声音"} if len(named) == 1 else {}
+            )
+            raise CompileError("PLAN_SEGMENT_UNCLEAR", question, replies)
+        question = (
+            f"“{said}”要改的是哪几段，我拿不准。请直接说第几段，比如“第2段和第3段降3dB”或“除了第2段，其他段都降3dB”。"
+        )
         raise CompileError("PLAN_SEGMENT_UNCLEAR", question)
     found = places.positions(segment, len(clips))
     if found is None:
@@ -1191,7 +1202,7 @@ def _own_words(spec, intent):
     def aim(params):
         return places.where(params.get("segment")), sorted({"gain_db", "gain_to_db", "speed"} & set(params))
 
-    ops = rules.explicit_ops(rules.default_rules(), nz.analyze(spec["query"]), materials=0)
+    ops = rules.explicit_ops(rules.default_rules(), nz.analyze(spec["normalized"]), materials=0, work_exists=True)
     found = {
         op["clause"] for op in ops if op["atomic"] == intent["target"] and aim(op["params"]) == aim(intent["params"])
     }
@@ -1208,44 +1219,93 @@ def _own_words(spec, intent):
     return ",".join(own)
 
 
+def _not_alone(several):
+    return "没说要改的段里也有，单独改这几段做不到" if several else "单独改这一段做不到"
+
+
+def _voice_over(document, position, params, heard, several):
+    """The track laid over a clip that words for a voice mean, or ``None`` when only the clip's own sound is there.
+
+    ``heard`` are the tracks over the clip that are not music. "旁白" is one of those, "人声" may be either.
+    """
+    tracks, laid_over = document["audio_tracks"], params["segment"].get("own") is False
+    over = [t for t in heard if _role(t, tracks[t]) == "voice"]
+    if not heard:
+        if laid_over and any(_role(t, row) == "voice" for t, row in tracks.items()):
+            question = f"第 {position} 段没有单独的旁白，只有画面自带的原声。要改这一段的原声吗？"
+            raise CompileError("PLAN_VOICE_AMBIGUOUS", question, {"yes": answers.aim(params["segment"], "原声")})
+        return None
+    if len(over) != 1 or not laid_over or "speed" in params:
+        question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(heard)}。要改原声还是音轨？"
+        raise CompileError("PLAN_VOICE_AMBIGUOUS", question, _which_sound(params["segment"], heard))
+    if not heard[over[0]]:
+        question = f"这条旁白不只在第 {position} 段响，{_not_alone(several)}。要整条旁白一起改吗？"
+        raise CompileError("PLAN_VOICE_REACHES_FURTHER", question, {"yes": f"音轨 {over[0]} ", "of": "旁白"})
+    return over[0]
+
+
+def _which_sound(segment, tracks, own=True):
+    """What the answers to "要改原声还是音轨？" mean: the clip's own sound, or a track by its id, its place in the
+    question or, when it is the only one, "音轨"."""
+    where = "" if segment.get("whole") else answers.aim({k: v for k, v in segment.items() if k not in ("track", "own")})
+    told = {t: f"{where}音轨 {t} " for t in tracks}
+    told |= {f"第{n}{kind}": told[t] for n, t in enumerate(tracks, 1) for kind in ("条", "个")}
+    if len(tracks) == 1:
+        told |= dict.fromkeys(("音轨", "旁白", "音乐"), told[next(iter(tracks))])
+    told |= {"原声": answers.aim(segment, "原声")} if own else {}
+    every = [f"{where}音轨 {t} " for t in tracks] + ([told["原声"]] if own else [])
+    return told | ({"both": every} if len(every) > 1 else {})
+
+
+def _music_over(document, position, params, music, others, heard, several):
+    """The one piece of music that words for a clip's music mean: heard over it, and over nothing else."""
+    if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
+        music = [t for t, row in document["audio_tracks"].items() if _role(t, row) == "music"]
+        if len(music) == 1 and params["segment"]["index"] in (1, -1):
+            return music[0]
+        named = f"作品里的音乐有：{'、'.join(music)}" if music else "作品里没有单独的音乐轨"
+        replies = _which_sound({"whole": True}, music, own=False)
+        raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"{named}。要改哪一条声音？", replies)
+    if not music:
+        why = f"只另有音轨：{'、'.join(others)}" if others else "音乐和原声混在一起"
+        question = f"第 {position} 段没有单独的音乐轨（{why}）。要改哪一条声音，还是整段声音一起改？"
+        replies = _which_sound(params["segment"], others) | {"together": answers.aim(params["segment"], "声音")}
+        raise CompileError("PLAN_MUSIC_NOT_SEPARATE", question, replies)
+    if len(music) > 1:
+        question = f"第 {position} 段有几条音乐：{'、'.join(music)}。要改哪一条？"
+        raise CompileError("PLAN_MUSIC_AMBIGUOUS", question, _which_sound(params["segment"], music, own=False))
+    if not heard[music[0]]:
+        question = f"这条音乐不只在第 {position} 段响，{_not_alone(several)}。要整条音乐一起改吗？"
+        raise CompileError("PLAN_MUSIC_REACHES_FURTHER", question, {"yes": f"音轨 {music[0]} ", "of": "音乐"})
+    return music[0]
+
+
 def _patched_track(spec, document, position, clip, params, heard, words, several=False):
     """The audio track a one-step change is about, or ``None`` for the clip itself.
 
-    ``heard`` is what ``_sounds_over`` tells of the clip, ``words`` what the request says of this change. A clip carries its own recorded sound; music and voice-over are separate tracks with one gain each. Words
-    that name something this change cannot reach alone, or that they also say to leave alone, become a question.
+    ``heard`` is what ``_sounds_over`` tells of the clip, ``words`` what the request says of this change. A clip
+    carries its own recorded sound; music and voice-over are separate tracks with one gain each. Words that name
+    something this change cannot reach alone, or that they also say to leave alone, become a question.
     """
-    named, but = params["segment"].get("track"), _all_except(spec)
+    named = params["segment"].get("track")
     if named == "captions" or (named == "music" and "speed" in params):
-        what = "字幕" if named == "captions" else "音乐"
-        raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"第 {position} 段的{what}不能单独这样改。要改的是这一段画面吗？")
+        what, instead = "字幕" if named == "captions" else "音乐", "画面" if "speed" in params else "声音"
+        question = f"第 {position} 段的{what}不能单独这样改。要改的是这一段的{instead}吗？"
+        whole = answers.aim(params["segment"], "" if "speed" in params else "声音")
+        raise CompileError("PLAN_TARGET_NOT_A_CLIP", question, {"yes": whole, instead: whole})
     if named in ("voice", "audio") and "speed" in params:
         _sound_alone_retimed(words, spec["frozen"], f"第 {position} 段")
     music = [t for t in heard if _role(t, document["audio_tracks"][t]) == "music"]
     others = [t for t in heard if t not in music]
     if named == "music":
-        if {"music", "sound"} & set(spec["frozen"]) or (but and not but & {"music", "sound"}):
-            question = "原话既要改音乐，又说音乐不动。到底要改哪一条声音？"
-            raise _contradiction(question, _fixed_earlier(spec, "music"))
-        if params["segment"]["noun"] in ("条", "首"):  # "第1条音乐" counts the music, not the segments
-            music = [t for t, row in document["audio_tracks"].items() if _role(t, row) == "music"]
-            if len(music) == 1 and params["segment"]["index"] in (1, -1):
-                return music[0]
-            named = f"作品里的音乐有：{'、'.join(music)}" if music else "作品里没有单独的音乐轨"
-            raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"{named}。要改哪一条声音？")
-        if not music:
-            why = f"只另有音轨：{'、'.join(others)}" if others else "音乐和原声混在一起"
-            question = f"第 {position} 段没有单独的音乐轨（{why}）。要改哪一条声音，还是整段声音一起改？"
-            raise CompileError("PLAN_MUSIC_NOT_SEPARATE", question)
-        if len(music) > 1:
-            raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"第 {position} 段有几条音乐：{'、'.join(music)}。要改哪一条？")
-        if not heard[music[0]]:
-            only = "单独改这一段做不到" if not several else "没说要改的段里也有，单独改这几段做不到"
-            question = f"这条音乐不只在第 {position} 段响，{only}。要整条音乐一起改吗？"
-            raise CompileError("PLAN_MUSIC_REACHES_FURTHER", question)
-        return music[0]
-    if named == "voice" and others and not params["segment"].get("own"):
-        question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(others)}。要改原声还是音轨？"
-        raise CompileError("PLAN_VOICE_AMBIGUOUS", question)
+        stop = _level_left_alone(spec, document, "music")
+        if stop:
+            raise stop
+        return _music_over(document, position, params, music, others, heard, several)
+    if named == "voice" and params["segment"].get("own") is not True:
+        over = _voice_over(document, position, params, {t: heard[t] for t in others}, several)
+        if over:
+            return over
     kept = _kept_in_clips(spec, document)
     if "sound" in kept and "speed" in params and _is_heard(clip):
         question = f"原话说声音不动，可变速会连第 {position} 段自带的声音一起变。" + _may_change(spec, "voice", "sound")
@@ -1259,6 +1319,86 @@ def _patched_track(spec, document, position, clip, params, heard, words, several
         question = f"原话说画面不动，可变速会改动第 {position} 段画面。" + _may_change(spec, "video")
         raise _contradiction(question, _fixed_earlier(spec, "video"))
     return None
+
+
+def _level_left_alone(spec, document, kind):
+    """The question when the words change a sound they, or an earlier turn, leave alone; ``None`` when they do not."""
+    but, fixed = _all_except(spec), {"music", "sound"} if kind == "music" else {"voice", "sound"}
+    if kind == "music" and (fixed & set(spec["frozen"]) or (but and not but & fixed)):
+        question = "原话既要改音乐，又说音乐不动。到底要改哪一条声音？"
+        return _contradiction(question, _fixed_earlier(spec, "music"))
+    if kind == "voice" and "sound" in _kept_in_clips(spec, document):
+        question = "原话说声音不动，可这样会改动画面自带的声音。要改的是哪一条声音？"
+        return _contradiction(question, _fixed_earlier(spec, "voice", "sound"))
+    return None
+
+
+def _all_through(spec, document, params):
+    """``[(position, clip, track id)]`` for a change of one sound all through the piece ("背景音乐降3dB").
+
+    Its own tracks, the sound the clips were recorded with, or both; ``track id`` is ``None`` for a clip.
+    "整体降3dB" goes on around what the words leave alone.
+    """
+    named, own, tracks = params["segment"]["track"], params["segment"].get("own"), document["audio_tracks"]
+    clips = [(n, c, None) for n, c in enumerate(document["plan"]["clips"], 1) if _is_heard(c)]
+    music = [t for t, row in tracks.items() if _role(t, row) == "music"]
+    others = [t for t in tracks if t not in music]
+    if named == "music":
+        stop = _level_left_alone(spec, document, "music")
+        if stop:
+            raise stop
+        if not music:
+            why = f"只另有音轨：{'、'.join(others)}" if others else "音乐和原声混在一起"
+            question = f"作品里没有单独的音乐轨（{why}）。要改哪一条声音，还是整体声音一起改？"
+            replies = _which_sound(params["segment"], others) | {"together": "整体声音"}
+            raise CompileError("PLAN_MUSIC_NOT_SEPARATE", question, replies)
+        return [(None, None, t) for t in music]
+    if named == "voice":
+        over = [t for t in others if _role(t, tracks[t]) == "voice"]
+        if own or not others:
+            stop = _level_left_alone(spec, document, "voice")
+            if stop:
+                raise stop
+            return clips
+        if over and (own is False or (not clips and over == others)):
+            return [(None, None, t) for t in over]
+        first = "除了画面自带的原声，还有" if clips else "有"
+        question = f"作品里{first}音轨：{'、'.join(others)}。要改{'原声还是音轨' if clips else '哪一条'}？"
+        raise CompileError("PLAN_VOICE_AMBIGUOUS", question, _which_sound(params["segment"], others, own=bool(clips)))
+    stops = {kind: _level_left_alone(spec, document, kind) for kind in ("music", "voice")}
+    fixed, but, out = set(spec["frozen"]), _all_except(spec), params["segment"].get("without") or {}
+    kept = {t for t in others if {"voice", "sound"} & fixed or (but and not but & {"voice", "sound"})}
+    kept |= {t for t in music if stops["music"]}
+    if out:  # a track whose name says both is left out too
+        kept |= {t for t in tracks if (_is_music if out["track"] == "music" else _is_spoken)(t, tracks[t])}
+        kept -= {t for t in others if out.get("own")}
+    found = [] if stops["voice"] or (out.get("track") == "voice" and out.get("own") is not False) else clips
+    found += [(None, None, t) for t in tracks if t not in kept]
+    if not found and (stops["voice"] or stops["music"]):
+        raise stops["voice"] or stops["music"]
+    return found
+
+
+def _nothing_to_hear(spec, document, params):
+    """The question when no sound of the Work is what the words change."""
+    tracks, muted = document["audio_tracks"], not any(_is_heard(c) for c in document["plan"]["clips"])
+    has = [_track_called(document, t) for t in tracks] + ([] if muted else ["画面自带的原声"])
+    why = f"作品里现在有声音的只有：{'、'.join(has)}" if has else "作品里各段都是静音，也没有别的音轨"
+    return CompileError("PLAN_NOTHING_TO_HEAR", f"{why}，没有找到这句话要改的声音。要改哪一条？")
+
+
+def _same_level(spec, document, params):
+    """Ask before one level is set for everything heard: it would undo how loud the parts are to one another."""
+    if "gain_to_db" not in params or params["segment"]["track"] != "audio":
+        return
+    rows = [c for c in document["plan"]["clips"] if _is_heard(c)] + list(document["audio_tracks"].values())
+    if len({float(row.get("gain_db", 0)) for row in rows}) > 1:
+        level = f"{float(params['gain_to_db']):g}"
+        question = (
+            f"各段和各条音轨现在的音量不一样，全部设成 {level} dB 会打乱它们之间的大小。"
+            "要整体降低或提高多少？比如“整体降3dB”。"
+        )
+        raise CompileError("PLAN_LEVELS_DIFFER", question)
 
 
 def _placed(document):
@@ -1351,6 +1491,50 @@ def _patched_values(b, spec, intent, document, target):
     return change
 
 
+def _track_called(document, track):
+    kind = {"music": "音乐", "voice": "旁白"}.get(_role(track, document["audio_tracks"][track]), "音轨")
+    return f"{kind} {track}"
+
+
+def _one_track(document, params, words):
+    """``[(position, clip, track id)]`` for a track the words name by its id, on its own or as heard over some clips."""
+    segment, tracks, track = params["segment"], document["audio_tracks"], params["segment"]["audio_id"]
+    if track not in tracks:
+        has = f"有：{'、'.join(tracks)}" if tracks else "没有单独的音轨"
+        question = f"作品里没有音轨 {track}，{has}。要改哪一条？"
+        raise CompileError("PLAN_TRACK_NOT_FOUND", question, _which_sound(segment, tracks))
+    if "speed" in params:
+        raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"音轨 {track} 不能单独变速。要改的是哪一段？")
+    if segment.get("whole"):
+        return [(None, None, track)]
+    clips = _segment_clips(document, segment)
+    heard = _sounds_over(document, {c["id"] for _, c in clips})
+    over = [n for n, c in clips if track in heard[c["id"]]]
+    if not over or not all(heard[c["id"]].get(track, True) for _, c in clips):
+        why = f"不只在第 {over[0]} 段响，{_not_alone(len(clips) > 1)}" if over else f"在{places.words(segment)}没有声音"
+        question = f"音轨 {track} {why}。要整条一起改吗？"
+        raise CompileError("PLAN_TRACK_REACHES_FURTHER", question, {"yes": f"音轨 {track} "})
+    return [(over[0], None, track)]
+
+
+def _aimed_at(spec, document, params, words):
+    """``[(position, clip, track id)]`` one change of the request is about; ``track id`` is ``None`` for a clip."""
+    segment = params.get("segment") or {}
+    if "audio_id" in segment:
+        return _one_track(document, params, words)
+    if segment.get("whole"):
+        _same_level(spec, document, params)
+        found = _all_through(spec, document, params)
+        if not found:
+            raise _nothing_to_hear(spec, document, params)
+        return found
+    clips = _segment_clips(document, params.get("segment"))
+    heard, several = _sounds_over(document, {c["id"] for _, c in clips}), len(clips) > 1
+    return [
+        (n, c, _patched_track(spec, document, n, c, params, heard[c["id"]], words, several=several)) for n, c in clips
+    ]
+
+
 def _patched_targets(b, spec, document):
     """``{("clip" | "track", id): {"set", "at", "intents", "why"}}`` for everything the intents of a request change.
 
@@ -1359,12 +1543,14 @@ def _patched_targets(b, spec, document):
     out = {}
     for intent in spec["intents"]:
         params, words, done = intent["params"], _own_words(spec, intent), set()
-        clips = _segment_clips(document, params.get("segment"))
-        heard = _sounds_over(document, {c["id"] for _, c in clips})
-        for position, clip in clips:
-            track = _patched_track(
-                spec, document, position, clip, params, heard[clip["id"]], words, several=len(clips) > 1
-            )
+        try:
+            aims = _aimed_at(spec, document, params, words)
+        except CompileError as exc:
+            exc.segment = params.get("segment")
+            if exc.code in ("PLAN_SOUND_SPEED_NOT_SEPARATE", "PLAN_PICTURE_SPEED_NOT_SEPARATE"):
+                exc.answers = {"yes": answers.aim(exc.segment, "") + "整段", "of": "声音和画面"}
+            raise
+        for position, clip, track in aims:
             key = ("clip", clip["id"]) if track is None else ("track", track)
             if key in done:
                 continue  # one piece of music under two of the clips
@@ -1375,22 +1561,27 @@ def _patched_targets(b, spec, document):
             row = out.setdefault(key, {"set": {}, "at": position, "intents": [], "why": {}})
             for param in set(change) & set(row["set"]):
                 what = "音量" if param == "gain_db" else "速度"
-                which = f"第 {position} 段的{what}" if track is None else f"音乐 {track} 的音量"
+                which = f"第 {position} 段的{what}" if track is None else f"{_track_called(document, track)} 的音量"
                 raise CompileError(
                     "PLAN_TWO_VALUES", f"这句话给{which}说了两次，不知道按哪一个改。请每一段只说一个值。"
                 )
             row["set"].update(change)
             row["intents"].append(intent["id"])
             if "gain_db" in change:
-                row["why"]["gain_db"] = _gain_told(spec, intent)
+                row["why"]["gain_db"] = _gain_told(spec, intent, words)
             if "speed" in change:
                 row["why"]["speed"] = _only_picture_named(words)
     return out
 
 
-def _gain_told(spec, intent):
+_LEVEL = re.compile(r"\d\s*(?:dB|分贝)", re.IGNORECASE)
+
+
+def _gain_told(spec, intent, words):
     if "gain_to_db" in intent["params"]:
         return "原话给的是目标值，直接设成这个增益"
+    if any(rules.level_step(c) is not None for c, _ in rules.clauses(spec["normalized"])) and not _LEVEL.search(words):
+        return f"原话没说多少，“一点”先按 {rules.LEVEL_STEP:g} dB 算；要多少可以直接说数字"
     why, applied = "“降/提高 N dB”按当前增益的相对变化计算", float(_already_held(spec, intent))
     if applied:
         why += f"；共 {float(intent['params']['gain_db']):+g} dB，其中 {applied:+g} dB 前面已经写入"
@@ -1400,13 +1591,23 @@ def _gain_told(spec, intent):
 def _patch_notes(spec, document, targets, timing):
     """What the user is told about the values, when the words alone do not say it."""
     notes, several = [], len(targets) > 1
+    own = any(kind == "clip" and "gain_db" in row["set"] for (kind, _), row in targets.items())
     for (kind, target), row in targets.items():
         if "gain_db" in row["set"]:
-            where = f"第 {row['at']} 段：" if several and kind == "clip" else f"音乐 {target}：" if several else ""
+            where = f"第 {row['at']} 段：" if kind == "clip" else f"{_track_called(document, target)}："
+            where = where if several else ""
             notes.append({"field": "gain_db", "value": row["set"]["gain_db"], "why": where + row["why"]["gain_db"]})
         if kind == "track":
-            why = "这一段里单独的音乐轨；片段自带的声音不变"
+            what = _track_called(document, target).split()[0]
+            why = f"单独的{what}{'轨' if what != '音轨' else ''}，整条一起改" + ("" if own else "；片段自带的声音不变")
             notes.append({"field": "audio_track", "value": target, "why": why})
+    aims = [i["params"].get("segment") or {} for i in spec["intents"]]
+    everything = any(aim.get("whole") and aim["track"] == "audio" for aim in aims)
+    if everything:
+        rest = [_track_called(document, t) for t in document["audio_tracks"] if ("track", t) not in targets]
+        rest += [] if own or not any(_is_heard(c) for c in document["plan"]["clips"]) else ["画面自带的原声"]
+        if rest:
+            notes.append({"field": "gain_db", "value": 0, "why": f"按原话没有动：{'、'.join(rest)}"})
     notes += [timing] if timing else []
     clips = {c["id"]: c for c in document["plan"]["clips"]}
     retimed = {i: row["set"]["speed"] for (kind, i), row in targets.items() if kind == "clip" and "speed" in row["set"]}
@@ -1415,7 +1616,7 @@ def _patch_notes(spec, document, targets, timing):
         notes.append({"field": "sound_speed", "value": "、".join(dict.fromkeys(retimed.values())), "why": why})
     louder = [i for (kind, i), row in targets.items() if kind == "clip" and "gain_db" in row["set"]]
     left = [t for t in document["audio_tracks"] if ("track", t) not in targets]
-    if len(louder) > 1 and left:
+    if len(louder) > 1 and left and not everything:
         why = "改的是各段自带的声音；单独的音轨没有一起改，要改的话请单独说"
         notes.append({"field": "audio_tracks", "value": "、".join(left), "why": why})
     return notes
@@ -2388,13 +2589,13 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
                 f"“{'”“'.join(dict.fromkeys(unclear))}”是哪几段，我看不出来。请用第几段说，比如“第2段和第3段别动”，"
                 "连同要做的改动；都可以动的话，说“都可以动了”。"
             )
-            raise CompileError("PLAN_FIXED_PLACE_UNCLEAR", question)
+            raise CompileError("PLAN_FIXED_PLACE_UNCLEAR", question, {"places": "别动"})
         if moved:
             question = (
                 f"前面说过“{'”“'.join(moved)}”，之后片段的数量或顺序可能变过。现在是第几段别动？"
                 "请像“第2段别动”这样再说一遍，连同要做的改动；都可以动的话，说“都可以动了”。"
             )
-            raise CompileError("PLAN_FIXED_PLACE_MOVED", question)
+            raise CompileError("PLAN_FIXED_PLACE_MOVED", question, {"places": "别动"})
     b = Builder(bridge)
     materials = list(materials)
     if template == "local-revision":

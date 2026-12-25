@@ -169,11 +169,11 @@ AGREES, CONTRADICTS, UNKNOWN = "agrees", "contradicts", "unknown"
 _STAYS = r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)"
 _PLACE_STAYS = (
     re.compile(
-        r"\s*(?P<but>除了?)?(?P<where>.+?)(?P<beyond>以外|之外|外)*的?(?:其他|其它|别的|其余|剩下)?的?"
+        rules.AND_YET + r"(?P<but>除了?)?(?P<where>.+?)(?P<beyond>以外|之外|外)*的?(?:其他|其它|别的|其余|剩下)?的?"
         r"(?:地方|部分|内容)?(?:都|全|也|就|先)*" + _STAYS + r"[吧啊了]?\s*"
     ),
-    re.compile(r"\s*(?P<but>)(?:别|不要|不许|千万别)(?:动|改|换|碰)(?P<where>.+)"),
-    re.compile(r"\s*(?P<but>(?<!不)只(?:能|可以|许|准|允许)(?:动|改|换|碰|调))(?P<where>.+?)[吧啊了]?\s*"),
+    re.compile(rules.AND_YET + r"(?P<but>)(?:别|不要|不许|千万别)(?:动|改|换|碰)(?P<where>.+)"),
+    re.compile(rules.AND_YET + r"(?P<but>(?<!不)只(?:能|可以|许|准|允许)(?:动|改|换|碰|调))(?P<where>.+?)[吧啊了]?\s*"),
 )
 
 

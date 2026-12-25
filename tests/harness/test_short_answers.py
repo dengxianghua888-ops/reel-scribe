@@ -1,0 +1,255 @@
+"""Short answers to what the compiler asked about a change of sound or speed: "原声", "第三段", "6dB", "可以"."""
+
+import pytest
+
+from harness.intent import answers, session
+from harness.plan import compile as plan_compile
+from test_vertical_slice import sounding
+
+VOICE_IN_C = {"voice": ("c", 0, 1)}
+MUSIC_OVER_ALL = {"music": ("a", 0, 6)}
+TWO_SONGS = {"music_a": ("a", 0, 1.5), "music_b": ("a", 0, 1)}
+
+
+def told(state, words, tracks, *, listens=True):
+    """One turn: ``({clip or track: value}, None)`` for a plan, or ``(None, code of the question)``."""
+    spec = state.compile(words)
+    try:
+        plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding(**tracks))
+    except plan_compile.CompileError as exc:
+        if listens:
+            state.asked(exc)
+        return None, exc.code
+    nodes = {n["id"]: n["params"] for n in plan["nodes"]}
+    rows = [(r["clip_id"], r["set"]) for r in nodes.get("patch", {}).get("changes", [])]
+    rows += [(r["audio_id"], r["set"]) for r in nodes.get("propose", {}).get("edits", [])]
+    return {name: next(iter(new.values())) for name, new in rows}, None
+
+
+def talk(turns, tracks, **kw):
+    state = session.Session(work_exists=True)
+    return [told(state, words, tracks, **kw) for words in turns], state
+
+
+@pytest.mark.parametrize(
+    ("first", "tracks", "code", "replies"),
+    [
+        (
+            "第三段人声降3dB",
+            VOICE_IN_C,
+            "PLAN_VOICE_AMBIGUOUS",
+            {
+                **dict.fromkeys(["原声", "改原声", "是原声吧", "原声降3dB"], {"c": -3.0}),
+                **dict.fromkeys(["音轨", "旁白", "旁白那条", "改音轨", "voice", "原声不动，改音轨"], {"voice": -5.0}),
+                **dict.fromkeys(["两个都改", "都要"], {"c": -3.0, "voice": -5.0}),
+            },
+        ),
+        (
+            "第一段音乐降3dB",
+            MUSIC_OVER_ALL,
+            "PLAN_MUSIC_REACHES_FURTHER",
+            {
+                **dict.fromkeys(["要", "是的", "可以", "好的，整条一起改", "整条音乐都改", "OK"], {"music": -5.0}),
+                **dict.fromkeys(["行吧，就这样", "不过可以"], {"music": -5.0}),
+                **dict.fromkeys(["可以，降2dB", "可以，不过只降2dB"], {"music": -4.0}),
+                **dict.fromkeys(["整段声音一起改", "改原声吧", "那就整段的声音"], {"a": -3.0}),
+                **dict.fromkeys(["不，只改原声", "不要音乐，改原声", "音乐不动，改原声"], {"a": -3.0}),
+            },
+        ),
+        (
+            "第一段音乐降3dB",
+            {},
+            "PLAN_MUSIC_NOT_SEPARATE",
+            dict.fromkeys(["整段声音一起改", "那就整段一起改", "原声", "好，声音也行"], {"a": -3.0}),
+        ),
+        (
+            "第一段音乐降3dB",
+            TWO_SONGS,
+            "PLAN_MUSIC_AMBIGUOUS",
+            {
+                "music-a": {"music-a": -5.0},
+                "第一条": {"music-a": -5.0},
+                "第二条": {"music-b": -5.0},
+                "两条都改": {"music-a": -5.0, "music-b": -5.0},
+            },
+        ),
+        (
+            "第一段声音加速到1.5倍",
+            {},
+            "PLAN_SOUND_SPEED_NOT_SEPARATE",
+            dict.fromkeys(["整段一起变速", "可以", "那就一起变"], {"a": "3/2"}),
+        ),
+        (
+            "第一段只把画面改成1.5倍速",
+            {},
+            "PLAN_PICTURE_SPEED_NOT_SEPARATE",
+            dict.fromkeys(["可以", "声音一起变也行", "那声音也一起变吧"], {"a": "3/2"}),
+        ),
+        (
+            "第二段最后1秒降3dB",
+            {},
+            "PLAN_SEGMENT_UNCLEAR",
+            {
+                **dict.fromkeys(["整段降吧", "可以", "整个第二段"], {"b": -3.0}),
+                "第二段和第三段": {"b": -3.0, "c": -3.0},
+            },
+        ),
+        ("第三段的字幕降3dB", {}, "PLAN_TARGET_NOT_A_CLIP", dict.fromkeys(["声音", "是声音", "对"], {"c": -3.0})),
+        (
+            "选中的片段别动，第三段降3dB",
+            {},
+            "PLAN_FIXED_PLACE_UNCLEAR",
+            dict.fromkeys(["第二段", "第二段别动", "是第一段和第二段"], {"c": -3.0}),
+        ),
+    ],
+)
+def test_what_an_answer_means_comes_with_the_question(first, tracks, code, replies):
+    for reply, expected in replies.items():
+        (asked, done), _ = talk([first, reply], tracks)
+        assert asked == (None, code)
+        assert done == (expected, None), reply
+
+
+@pytest.mark.parametrize(
+    ("first", "reply", "expected"),
+    [
+        ("选中的片段降3dB", "第二段和第三段", {"b": -3.0, "c": -3.0}),
+        ("选中的片段降3dB", "前两段", {"a": -3.0, "b": -3.0}),
+        ("选中的片段降3dB", "除了第二段", {"a": -3.0, "c": -3.0}),
+        ("选中的片段降3dB", "全部", {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("降3dB吧", "第二段", {"b": -3.0}),
+        ("第五段降3dB", "最后一段", {"c": -3.0}),
+        ("第二段降3dB，第二段降6dB", "6dB", {"b": -6.0}),
+        ("第二段降3dB还是6dB", "按6dB", {"b": -6.0}),
+        ("第二段升3dB还是6dB", "6dB", {"b": 6.0}),
+        ("第二段改成4倍速", "那就2倍", {"b": "2"}),
+        ("第二段降3dB", "第三段也降", {"b": -3.0, "c": -3.0}),
+        ("第二段降3dB", "还有第三段", {"b": -3.0, "c": -3.0}),
+        ("第二段声音小一点", "第三段", {"c": -3.0}),
+    ],
+)
+def test_a_place_or_a_value_completes_the_request_without_the_question(first, reply, expected):
+    (_, done), state = talk([first, reply], {}, listens=False)
+    assert done == (expected, None)
+    assert state.turns[0]["rejected"], "the request before was never done, so nothing goes on from it"
+
+
+def test_yes_means_nothing_when_the_question_was_not_passed_on():
+    (_, done), _ = talk(["第一段音乐降3dB", "可以"], MUSIC_OVER_ALL, listens=False)
+    assert done[0] is None
+
+
+def test_yes_to_what_was_fixed_earlier_frees_it():
+    turns, _ = talk(["第三段别动", "每段降3dB", "可以", "第三段升3dB"], {})
+    assert turns[1] == (None, "PLAN_CONTRADICTS_FREEZE")
+    assert turns[2] == ({"a": -3.0, "b": -3.0, "c": -3.0}, None)
+
+
+@pytest.mark.parametrize(
+    ("first", "tracks", "mumbled", "then", "expected"),
+    [
+        (["第一段音乐降3dB"], MUSIC_OVER_ALL, "后一个", "可以", {"music": -5.0}),
+        (["第三段人声降3dB"], VOICE_IN_C, "随便", "原声", {"c": -3.0}),
+        (["第三段人声降3dB"], VOICE_IN_C, "不是原声", "音轨", {"voice": -5.0}),
+        (["第一段音乐降3dB"], MUSIC_OVER_ALL, "可以？", "可以", {"music": -5.0}),
+        (["第三段别动", "每段降3dB"], {}, "嗯哼", "可以", {"a": -3.0, "b": -3.0, "c": -3.0}),
+        (["第二段改成4倍速"], {}, "最多多少就多少", "那就2倍", {"b": "2"}),
+    ],
+)
+def test_words_that_are_no_answer_get_the_same_question_again(first, tracks, mumbled, then, expected):
+    turns, state = talk([*first, mumbled], tracks)
+    again = state.turns[-1]["spec"]["ask"]["question"]
+    assert turns[-1] == (None, "PLAN_BLOCKED_BY_QUESTION")
+    assert again == f"“{mumbled}”我没听明白。{state.turns[-2]['question']['text']}"
+    assert told(state, then, tracks) == (expected, None)
+
+
+def test_something_fixed_while_a_question_is_open_is_noted_and_the_question_stays():
+    turns, state = talk(["选中的片段降3dB", "第二段别动", "全部"], {})
+    assert state.turns[1]["spec"]["ask"]["question"].startswith("好，记下了。“选中的片段降3dB”")
+    assert turns[2] == (None, "PLAN_CONTRADICTS_FREEZE")
+    assert told(state, "第一段和第三段降3dB", {}) == ({"a": -3.0, "c": -3.0}, None)
+
+
+def test_several_changes_are_all_kept_when_the_question_is_about_one():
+    assert talk(["第一段音乐降3dB，第二段降6dB", "要"], MUSIC_OVER_ALL)[0][1] == ({"b": -6.0, "music": -5.0}, None)
+    assert talk(["第三段人声降3dB，第一段人声降6dB", "原声"], VOICE_IN_C)[0][1] == ({"a": -6.0, "c": -3.0}, None)
+
+
+def test_a_new_wish_is_no_answer_to_repeat_the_question_for():
+    _, state = talk(["第三段人声降3dB", "帮我做个视频"], VOICE_IN_C)
+    assert "没听明白" not in state.turns[-1]["spec"]["ask"]["question"]
+
+
+@pytest.mark.parametrize("reply", ["不用了", "算了", "不要"])
+def test_no_changes_nothing(reply):
+    (_, done), _ = talk(["第一段音乐降3dB", reply], MUSIC_OVER_ALL)
+    assert done[0] is None
+
+
+@pytest.mark.parametrize(
+    ("first", "reply"),
+    [
+        ("第三段人声降3dB，再加上字幕", "原声"),
+        ("第二段降3dB，截个图", "第三段"),
+        ("帮我剪成口播，第二段降3dB", "第三段"),
+    ],
+)
+def test_a_request_with_other_jobs_is_not_said_again_without_them(first, reply):
+    assert answers.completed(first, reply) is None
+
+
+@pytest.mark.parametrize(
+    "reply", ["第一段音乐降5dB", "音乐降5dB", "把第三段换成 b.mp4", "第三段加个字幕", "再小声一点", "为什么"]
+)
+def test_a_request_of_its_own_is_no_answer(reply):
+    assert answers.completed("第二段降3dB", reply) is None
+
+
+def test_what_was_fixed_before_stays_fixed():
+    (_, done), state = talk(["第三段人声降3dB，字幕别动", "原声"], VOICE_IN_C)
+    assert done == ({"c": -3.0}, None)
+    assert "captions" in state.turns[-1]["spec"]["frozen"]
+    (_, done), _ = talk(["第二段降3dB，第一段别动", "第一段"], {})
+    assert done == (None, "PLAN_CONTRADICTS_FREEZE")
+
+
+@pytest.mark.parametrize(
+    ("first", "reply", "expected"),
+    [
+        ("第二段降3dB", "不对，降5dB", {"b": -5.0}),
+        ("第二段降3dB", "不对，是6dB", {"b": -6.0}),
+        ("第二段降3dB", "不对，是升3dB", {"b": 3.0}),
+        ("背景音乐降3dB", "不对，降5dB", {"music": -7.0}),
+        ("背景音乐降3dB", "不对，是原声", {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("除了音乐，其他声音降3dB", "不对，降5dB", {"a": -5.0, "b": -5.0, "c": -5.0}),
+        ("整体降3dB", "不对，是第二段", {"b": -3.0}),
+    ],
+)
+def test_a_corrected_value_or_sound_keeps_the_rest(first, reply, expected):
+    (_, done), state = talk([first, reply], MUSIC_OVER_ALL)
+    assert done == (expected, None)
+    assert state.turns[-1]["spec"]["session"]["correction"]["kind"] in ("value", "segment")
+
+
+def test_a_corrected_value_after_delivery_takes_off_what_the_work_has():
+    state = session.Session(work_exists=True)
+    told(state, "第二段降3dB", {})
+    state.delivered()
+    # the Work of the test never changes: -5 dB in all is 2 dB less than the 3 dB written before
+    assert told(state, "不对，降5dB", {}) == ({"b": -2.0}, None)
+
+
+def test_a_track_is_changed_by_its_id():
+    assert talk(["音轨 music 降3dB"], MUSIC_OVER_ALL)[0] == [({"music": -5.0}, None)]
+    assert talk(["第三段音轨 voice 降3dB"], VOICE_IN_C)[0] == [({"voice": -5.0}, None)]
+    turns, _ = talk(["第一段音轨 music 降3dB", "要"], MUSIC_OVER_ALL)
+    assert turns == [(None, "PLAN_TRACK_REACHES_FURTHER"), ({"music": -5.0}, None)]
+    assert talk(["音轨 drums 降3dB"], MUSIC_OVER_ALL)[0] == [(None, "PLAN_TRACK_NOT_FOUND")]
+
+
+def test_a_first_turn_that_only_fixes_a_place_is_noted():
+    turns, state = talk(["最后两段别动", "每段降3dB"], {})
+    assert turns[0] == (None, "PLAN_BLOCKED_BY_QUESTION")
+    assert state.turns[0]["spec"]["ask"]["question"] == session.NOTED_QUESTION
+    assert turns[1][1] == "PLAN_CONTRADICTS_FREEZE" or set(turns[1][0]) == {"a"}

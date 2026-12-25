@@ -713,11 +713,12 @@ def revision(*turns, tracks=(("narration", "a", 2), ("music", "b", 2), ("rain", 
         ("音乐小声一点，除了音乐，其他都别动", True, ["narration", "rain"]),
         ("旁白小声一点，除了人声都别动", True, ["music", "rain"]),
         ("音乐小声一点，除了声音以外都别动", True, []),
+        ("音乐太吵了，除了音乐，其他都别动", True, ["narration", "rain"]),
     ],
 )
 def test_all_that_an_exception_does_not_name_is_out_of_reach(said, captions, audio):
     plan = revision(said + "?")
-    assert plan["template"] == "local-revision"
+    assert plan["template"] == ("fast-path/timeline-patch" if "小声" in said else "local-revision")
     assert plan["frozen_targets"]["caption_ids"] == (["cap-a", "cap-b", "cap-c"] if captions else [])
     assert plan["frozen_targets"]["audio_ids"] == audio
     note = next(n for n in plan["frozen_notes"] if n["object"] == "all-except")
@@ -740,7 +741,7 @@ def test_all_that_an_exception_does_not_name_is_out_of_reach(said, captions, aud
 def test_a_change_outside_the_exception_is_asked_about(said):
     with pytest.raises(plan_compile.CompileError) as asked:
         revision(said + "?")
-    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and "到底要改哪里" in asked.value.question
+    assert asked.value.code == "PLAN_CONTRADICTS_FREEZE" and "到底要改哪" in asked.value.question
 
 
 @pytest.mark.parametrize(

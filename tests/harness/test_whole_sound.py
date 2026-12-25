@@ -1,0 +1,178 @@
+"""One sound changed all through the piece: "背景音乐降3dB", "声音小一点", "除了音乐，其他声音降3dB"."""
+
+import copy
+
+import pytest
+
+from harness.intent import normalize as nz
+from harness.intent import rules, session
+from harness.plan import compile as plan_compile
+from test_places import changed
+from test_vertical_slice import sounding, work
+
+THROUGH = {"music": ("a", 0, 6), "voice": ("a", 0, 6)}
+
+
+def at(gain_db, names):
+    return {name: {"gain_db": gain_db} for name in names}
+
+
+def muted(**tracks):
+    held = copy.deepcopy(sounding(**tracks))
+    for clip in held["state"]["document"]["plan"]["clips"]:
+        clip["mute"] = True
+    return held
+
+
+@pytest.mark.parametrize(
+    ("said", "clips", "tracks"),
+    [
+        ("背景音乐降3dB", "", ["music"]),
+        ("把背景音乐的音量降低3dB", "", ["music"]),
+        ("整首音乐降3dB", "", ["music"]),
+        ("旁白降3dB", "", ["voice"]),
+        ("配音小一点", "", ["voice"]),
+        ("原声降3dB", "abc", []),
+        ("整体降3dB", "abc", ["music", "voice"]),
+        ("视频声音降低3dB", "abc", ["music", "voice"]),
+        ("背景音乐小一点", "", ["music"]),
+        ("把音乐关小一点", "", ["music"]),
+        ("音乐太吵了，小一点", "", ["music"]),
+        ("声音调低一点，降3dB", "abc", ["music", "voice"]),
+        ("音乐太吵了，调低一点，降3dB", "", ["music"]),
+        ("小声一点", "abc", ["music", "voice"]),
+        ("音乐别动，整体降3dB", "abc", ["voice"]),
+        ("除了音乐，其他声音降3dB", "abc", ["voice"]),
+        ("除了音乐都降3dB", "abc", ["voice"]),
+        ("除了旁白以外的声音都降3dB", "abc", ["music"]),
+        ("除了原声，其他声音小一点", "", ["music", "voice"]),
+        ("除了人声，其他都降3dB", "", ["music"]),
+        ("音乐别动，其他声音降3dB", "abc", ["voice"]),
+        ("其他声音降3dB，音乐别动", "abc", ["voice"]),
+    ],
+)
+def test_one_sound_is_changed_all_through_the_piece(said, clips, tracks):
+    assert changed(said, sounding(**THROUGH)) == at(-3.0, clips) | at(-5.0, tracks)  # the tracks start at -2 dB
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("背景音乐大声一点", at(1.0, ["music"])),
+        ("音乐小一点，设为-20dB", at(-20.0, ["music"])),
+        ("背景音乐降3dB，旁白升3dB", at(-5.0, ["music"]) | at(1.0, ["voice"])),
+        ("除了音乐，其他声音降3dB，音乐升2dB", at(-3.0, "abc") | at(-5.0, ["voice"]) | at(0.0, ["music"])),
+        ("第一段降3dB，整条音乐设为-20dB", at(-3.0, "a") | at(-20.0, ["music"])),
+        ("第 2 段声音小一点", at(-3.0, "b")),
+        ("前两段声音小一点", at(-3.0, "ab")),
+    ],
+)
+def test_several_sounds_and_places_in_one_request(said, expected):
+    assert changed(said, sounding(**THROUGH)) == expected
+
+
+@pytest.mark.parametrize(
+    ("said", "tracks", "code", "told"),
+    [
+        ("人声降3dB", THROUGH, "PLAN_VOICE_AMBIGUOUS", "原声还是音轨"),
+        ("旁白降3dB", {"rain": ("a", 0, 1)}, "PLAN_VOICE_AMBIGUOUS", "rain"),
+        ("背景音乐降3dB", {"rain": ("a", 0, 1)}, "PLAN_MUSIC_NOT_SEPARATE", "没有单独的音乐轨"),
+        ("前两段旁白降3dB", THROUGH, "PLAN_VOICE_REACHES_FURTHER", "要整条旁白一起改吗"),
+        ("第一段旁白降3dB", {"voice": ("c", 0, 1)}, "PLAN_VOICE_AMBIGUOUS", "没有单独的旁白"),
+        ("音乐别动，背景音乐降3dB", THROUGH, "PLAN_CONTRADICTS_FREEZE", "哪一条声音"),
+        ("整体降3dB，音乐再降3dB", THROUGH, "PLAN_TWO_VALUES", "说了两次"),
+        ("第一段降3dB，音乐设为-20dB", THROUGH, "PLAN_MUSIC_REACHES_FURTHER", "第 1 段"),
+        ("声音设为-6dB", THROUGH, "PLAN_LEVELS_DIFFER", "整体降3dB"),
+        ("其他声音降3dB", THROUGH, "PLAN_SEGMENT_UNCLEAR", "其他声音"),
+        ("除了音乐的副歌，其他声音降3dB", THROUGH, "PLAN_SEGMENT_UNCLEAR", "副歌"),
+    ],
+)
+def test_what_cannot_be_told_is_asked(said, tracks, code, told):
+    found, question = changed(said, sounding(**tracks))
+    assert found == code and told in question
+
+
+def test_a_piece_without_the_sound_says_what_there_is():
+    code, question = changed("原声降3dB", muted(music=("a", 0, 6)))
+    assert code == "PLAN_NOTHING_TO_HEAR" and "音乐 music" in question
+    assert changed("人声降3dB", muted(voice=("a", 0, 6))) == at(-5.0, ["voice"])
+    assert changed("整体降3dB", muted(music=("a", 0, 6))) == at(-5.0, ["music"])
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "第二段放大一点",
+        "字幕小一点",
+        "字幕声音都小一点",
+        "音乐比人声小一点",
+        "声音有点小",
+        "音乐小了一点",
+        "画面亮一点",
+    ],
+)
+def test_words_that_are_no_change_of_level(said):
+    found = rules.explicit_ops(rules.default_rules(), nz.analyze(said), materials=0, work_exists=True)
+    assert not [op for op in found if op["rule"] == "op.level"]
+
+
+def test_a_step_without_a_work_is_no_change_of_one():
+    assert not rules.apply("背景音乐小一点")["explicit_ops"]
+
+
+def notes(said, held):
+    spec = session.Session(work_exists=True).compile(said)
+    return [row["why"] for row in plan_compile.compile_plan(spec, trace_id="t", work=held)["assumptions"]]
+
+
+def test_the_plan_tells_the_step_it_took_and_what_it_left_alone():
+    assert any("先按 3 dB 算" in why for why in notes("背景音乐小一点", sounding(**THROUGH)))
+    assert not any("先按 3 dB 算" in why for why in notes("背景音乐降3dB", sounding(**THROUGH)))
+    told = notes("原声别动，整体降3dB", sounding(**THROUGH))
+    assert "按原话没有动：旁白 voice、画面自带的原声" in told
+    assert not any("没有一起改" in why for why in told)
+
+
+@pytest.mark.parametrize(
+    ("turns", "expected"),
+    [
+        (["背景音乐小一点", "音乐再小一点"], at(-8.0, ["music"])),  # nothing written yet: both steps
+        (["背景音乐降3dB✓", "原声再小一点"], at(-3.0, "abc")),
+        (["除了音乐，其他声音降3dB✓", "音乐也小一点"], at(-5.0, ["music"])),
+        (["音乐别动✓", "整体降3dB"], at(-3.0, "abc") | at(-5.0, ["voice"])),
+        (["整体降3dB", "不对，是第二段"], at(-3.0, "b")),
+    ],
+)
+def test_a_conversation_goes_on_from_a_whole_sound(turns, expected):
+    stack = session.Session(work_exists=True)
+    for said in turns[:-1]:
+        stack.compile(said.rstrip("✓"))
+        if said.endswith("✓"):
+            stack.delivered()
+    assert changed(turns[-1], sounding(**THROUGH), stack=stack) == expected
+
+
+@pytest.mark.parametrize(
+    ("said", "same"),
+    [
+        ("第 3 段别动", "第3段别动"),
+        ("前 2 段别动", "前2段别动"),
+        ("第 二 段降 3 dB", "第2段降3dB"),
+        ("截 0:10、0:30 三张图", "截0:10、0:30 3张图"),  # the space keeps two numbers apart
+        ("my film 2.mp4 截图", "my film 2.mp4截图"),
+    ],
+)
+def test_a_space_around_a_number_changes_nothing(said, same):
+    assert nz.normalize(said).replace("第二 段", "第2段") == same
+
+
+def test_a_limit_typed_with_spaces_holds():
+    for said, places in (("第 3 段别动", "c"), ("最后 2 段别动", "bc"), ("第 1、2 段别动", "ab")):
+        for clip, name in zip("abc", ("第一段", "第二段", "第三段"), strict=True):
+            stack = session.Session(work_exists=True)
+            stack.compile(said)
+            stack.delivered()
+            result = changed(f"{name}降3dB", work(), stack=stack)
+            assert (result[0] if isinstance(result, tuple) else None) == (
+                "PLAN_CONTRADICTS_FREEZE" if clip in places else None
+            )

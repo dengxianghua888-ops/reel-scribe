@@ -369,7 +369,7 @@ def compile_spec(
         assumptions = [a for a in assumptions if a["field"] != "scenario"]
         resolved_by, needs_model = "retrieval", True
         provenance["intents"] = "retrieval"
-    unfinished = step_values.unfinished(r1)
+    unfinished = step_values.unfinished(r1, [f["name"] for f in [*brief["assets"], *brief.get("attachments", [])]])
     if unfinished:
         # frames or sound alone: what is not known are their times, not the kind of film
         intents = split.order([i for i in intents if i["kind"] == "atomic"])

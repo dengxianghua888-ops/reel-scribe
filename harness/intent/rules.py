@@ -16,7 +16,7 @@ RULES_PATH = ROOT / "registry" / "intent-rules.json"
 MODES = ("ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION")
 TRACK_WORDS = {
     "music": "背景音乐|音乐|BGM|配乐|(?i:music|bgm)",
-    "voice": "人声|原声|口播|对白|旁白|解说|(?i:voice|dialogue|vocals?)",
+    "voice": "人声|原声|口播|对白|旁白|解说|配音(?=的?(?:声音|音量|都|也|再|先|就|太|有点|稍|[降升调小大轻响低高减加提压关开]))|(?i:voice|dialogue|vocals?)",
     "captions": "字幕|花字",
     "audio": "音量|声音",
 }
@@ -61,6 +61,8 @@ _EFFECT = re.compile(
 _OTHER_EDIT = re.compile(
     r"换[成为](?!\s*[-+]?\d+(?:\.\d+)?\s*(?:倍|dB|秒|[kK]))|换掉|替换|换(?:个|1个|一个|张|段)|删掉|删除|删了|去掉|裁掉|剪掉|(?:移|挪|放|调)到(?:最|开头|结尾|第\d+段)"
 )
+# "有点小", "越来越大", "比人声小一点": how it is, or how it compares; "再小一点" goes on from the turn before
+_SAID_FIRST = re.compile(r"(?:有点|有些|太|偏|过|好|很|挺|够|越|再|比[^,]{0,8})$")
 _WHICH = re.compile(r"[^,;.!?]{1,14}?的(?:那|这)(?:1|一)?个?")
 # In a part of its own, words that ask for nothing or only name what the operation is about
 _NAMES = re.compile(
@@ -80,8 +82,10 @@ REST_KEPT = re.compile(
 )
 # "第3段和第5段都别动", "除了第2段以外都不要动": a whole clause that fixes places by number
 _PLACE = r"(?:(?:倒数)?第\d+\s*|(?:最后|开头)(?:的|那)*[1一]?)(?:个?(?:片段|镜头|画面)|段|个)"
+AND_YET = r"\s*(?:但是?|不过|可是|只是|而且?|并且|同时|另外|然后|还有)?\s*"  # before a clause: "每段降3dB，但第2段别动"
 PLACE_KEPT = re.compile(
-    r"\s*(?:除了?)?"
+    AND_YET
+    + r"(?:除了?)?"
     + _PLACE
     + r"(?:\s*(?:和|跟|与|、|以及)\s*"
     + _PLACE
@@ -343,11 +347,90 @@ _UP_TO = re.compile(r"(?i)到|至|~|-|结束|终点|\b(?:to|until|till)\b")
 # "每隔2秒", "最后3秒", "第3秒到第5秒之间": the numbers are not the times of the frames
 _NOT_TIMES = re.compile(r"每|隔|之间|均匀|平均|(?:前|后|倒数第?|[片开]头|[片结]尾|末尾)的?\s*\d")
 _TAKES_TIMES = ("op.frame", "op.audio-extract")
-_OVER_CLIPS = ("op.gain", "op.speed")  # one value may go to several clips
+_LEVELS = ("op.gain", "op.level")
+_OVER_CLIPS = (*_LEVELS, "op.speed")  # one value may go to several clips
 
 
 def _track(text):
     return next((key for key, words in TRACK_WORDS.items() if re.search(words, text)), None)
+
+
+# The whole piece, or all of one sound: "整首音乐", "全片的声音", "整体"
+_EVERYWHERE = re.compile(r"整[首条个体片](?:视频|片子|影片|作品|成片)?|全[部片程]|所有|从头到尾")
+_ABOUT_IT = re.compile(  # beside the name of a sound; what is left over is more than its level
+    r"视频|片子|影片|成片|作品|里面?|[把将给让的都也就先请它中上]|音轨|轨道?|部分|声音|音量|音频|响度|增益|整体|稍微?|略微?"
+    r"|设置?|调整?|改|变|弄|控制|减少?|增加?|升|降|加|压|拉|放|开|关|[成为到至在以约]|[+-]"
+)
+
+
+def _whole_sound(words):
+    """The segment for words about one sound all through the piece ("背景音乐降3dB", "整体降3dB"), or ``None``.
+
+    A clip, a part of the sound ("副歌部分") or a second sound beside it is not that.
+    """
+    everywhere, named, by_id = _EVERYWHERE.search(words), named_sound(words), TRACK_ID.search(words)
+    words = _mask(words, [by_id.span()]) if by_id else words
+    kinds = [k for k, names in TRACK_WORDS.items() if k != "audio" and re.search(names, words)]
+    if len(kinds) > 1 or named["track"] == "captions" or not (everywhere or by_id or _SOUND.search(words)):
+        return None
+    if places.names_a_clip(words) or any(o["noun"] for o in nz.parse_ordinals(words)):
+        return None
+    rest = _LOUDER_OR_NOT.sub(" ", re.sub("|".join(TRACK_WORDS.values()), " ", _EVERYWHERE.sub(" ", words)))
+    rest = _SYMPTOM["gain_db"].sub("", _FILLER.sub("", _ABOUT_IT.sub(" ", re.sub(r"\d+(?:\.\d+)?\s*dB", " ", rest))))
+    if re.sub(r"[\W_]+", "", rest):
+        return None
+    return {"index": None, "noun": "段", "whole": True, **named, "track": named["track"] or "audio"}
+
+
+# "除了音乐,其他声音都降3dB"; "音乐别动,其他声音降3dB" says what "其他" leaves out in a clause of its own
+_BUT_A_SOUND = re.compile(
+    rf"(?<![删去清移扣])(?:除[了开去]?)(?P<sound>{TRACK_WORDS['music']}|人声|原声|对白|旁白|解说|配音|(?i:\bvoice\b))"
+    r"(?:之外|以外|外)?[,的]?\s*(?:其[他它余]|别的|剩下)?的?(?:声音|音轨)?"
+)
+_OTHER_SOUNDS = re.compile(r"(?:其[他它余]|剩下)的?(?:声音|音轨)")
+
+
+def _sounds_left_out(rules, text, plain):
+    """``(plain without the words for "every sound but this one", their span, the sound)``.
+
+    The sound is ``{}`` when a clause of its own leaves it alone. Beside a clip such words stay unread.
+    """
+    but, others = _BUT_A_SOUND.search(plain), _OTHER_SOUNDS.search(plain)
+    kept = {"music", "voice"} & set(extract_freeze(rules, text)["frozen"])
+    found = but or (others if kept and "sound" not in kept else None)
+    if not found:
+        return plain, None, None
+    rest = _mask(plain, [found.span()])
+    if places.names_a_clip(rest):
+        return plain, None, None
+    return rest, found.span(), named_sound(but["sound"]) if but else {}
+
+
+# "小声一点", "把音乐关小", "音量调低一些"; "小了一点" and "有点小" say how it is, which asks for the opposite
+_LOUDER_OR_NOT = re.compile(
+    r"(?P<verb>[调关压放开弄改降拉提加升减])?(?:(?P<down>[小低轻弱])|[大高响])"
+    r"(?:(?P<few>点|些)(?=声|音))?(?P<voice>声|音量?)?(?P<bit>[一1]?(?:点|些)|[一1]下)?(?!了|的)"
+)
+_SOUND = re.compile("|".join(v for k, v in TRACK_WORDS.items() if k != "captions") + "|[声音吵响]")
+LEVEL_STEP = 3.0  # dB for "小一点", as for "再小声一点" in a conversation
+
+
+def level_step(clause):
+    """The change of level a clause asks for without a number ("背景音乐小一点"), or ``None`` when any of it is unread."""
+    found = [m for m in _LOUDER_OR_NOT.finditer(clause) if m["verb"] or m["bit"] or m["few"]]
+    analysis = nz.analyze(clause)
+    if len(found) != 1 or any(analysis[k] for k in ("durations", "speeds", "gains_db", "gains_to_db", "unread_times")):
+        return None
+    (start, end), sound = found[0].span(), re.compile("|".join(TRACK_WORDS.values()))
+    if _SAID_FIRST.search(clause[:start]) or re.search(TRACK_WORDS["captions"], clause):
+        return None
+    named = _mask(clause, [m.span() for m in sound.finditer(clause) if m.end() <= start or m.start() >= end])
+    rest = named[:start] + "," + named[end:]
+    rest = places.blanked(rest)
+    if "%" in rest or re.search(r"\d", rest):
+        return None
+    rest = _FILLER.sub("", _ABOUT_IT.sub(" ", _EVERYWHERE.sub(" ", sound.sub(" ", rest))))
+    return None if re.sub(r"[\W_]+", "", rest) else -LEVEL_STEP if found[0]["down"] else LEVEL_STEP
 
 
 def _segment(analysis, text):
@@ -360,14 +443,26 @@ def _segment(analysis, text):
 
 
 _OVER_VOICE = r"(?:人声|旁白|解说|配音|对白)"
+_NARRATION = re.compile(r"旁白|解说|配音|画外音|(?i:\bnarration\b|\bvoice-?over\b)")
 _BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVER_VOICE}(?:和|跟|与|、|以及)[^,;。]{{0,6}}原声")
 
 
+# An audio track by its id: "音轨 music-a 降3dB"
+TRACK_ID = re.compile(r"音轨\s*[“\"]?(?P<id>[A-Za-z][A-Za-z0-9_.\-]*)[”\"]?")
+
+
 def named_sound(text):
-    """``{"track"}``: what the words name in a segment; with ``own`` when it is the clip's own recording ("原声")."""
-    track = _track(text)
-    own = track == "voice" and "原声" in text and not _BOTH_VOICES.search(text)
-    return {"track": track, "own": True} if own else {"track": track}
+    """``{"track"}``: what the words name in a segment, with ``audio_id`` when it is one track by its id.
+
+    ``own`` tells which voice it is when the words do: the clip's own recording ("原声"), or one laid over it ("旁白").
+    """
+    track, by_id = _track(text), TRACK_ID.search(text)
+    if by_id:
+        return {"track": "audio", "audio_id": by_id["id"]}
+    if track != "voice" or _BOTH_VOICES.search(text):
+        return {"track": track}
+    own, over = "原声" in text, bool(_NARRATION.search(text))
+    return {"track": track, "own": own} if own != over else {"track": track}
 
 
 def clauses(text):
@@ -405,6 +500,8 @@ def _triggered(rules, clause, text):
         if rule.get("context") and not re.search(rule["context"], text):
             continue
         if rule.get("excludes") and re.search(rule["excludes"], text):
+            continue
+        if rule["id"] == "op.level" and level_step(clause) is None:
             continue
         out.append(rule)
     return out
@@ -542,23 +639,51 @@ def _times_whole(rules, rule, parts, triggered, i, scope):
     return time_list.wholly_read(scope, lead, lambda words: any(re.search(r["trigger"], words) for r in others))
 
 
-def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
+_AT_AN_END = re.compile(r"开头|开场|结尾|收尾")  # looked for in the piece as a local revision
+
+
+def _over_all(said, scope, segment, left_out, found):
+    """The segment of a change of level that names no clip itself: one sound all through the piece, or ``segment``.
+
+    ``said`` are its words without what stays as it is, ``segment`` the place named before it, ``left_out`` the
+    sound that "其他声音" leaves out (``None`` without such words) and ``found`` the operations before it.
+    """
+    whole = None
+    if not segment or _EVERYWHERE.search(said) or TRACK_ID.search(said):
+        whole = _whole_sound(said if left_out is None else said + "声音")
+    if left_out is not None:
+        unread = {"index": None, "noun": "段", "track": None, "unread": scope.strip()}
+        return dict(whole, **({"without": left_out} if left_out else {})) if whole else unread
+    if not whole and found and not _SOUND.search(said):  # "背景音乐调低一点,降3dB"
+        before = found[-1]["params"].get("segment") or {}
+        whole = before if before.get("whole") else None
+    if whole or segment or _AT_AN_END.search(said):
+        return whole or segment
+    # "降5dB吧", "把选中的片段降3dB": a change of level, and no telling of what
+    return {"index": None, "noun": "段", "track": None, "unread": scope.strip()}
+
+
+def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), work_exists=False):
     """Explicit-parameter operations, scoped clause by clause.
 
     An operation's scope is the clause that triggers it plus following clauses that trigger
     nothing (``提取…音频，16k，单声道``). A segment named in an earlier clause carries forward
     (``第二段降 3dB，再改成 1.5 倍速``). An operation the words forbid is not one of them, and one that
     rules a value out is never complete: reading it takes more than a rule. A change of sound or speed may be
-    about several segments ("除了第二段，其他都降3dB"); ``places`` reads which.
+    about several segments ("除了第二段，其他都降3dB"); ``places`` reads which. In a Work a change of sound that
+    names no segment is about all of the sound it names ("背景音乐降3dB").
     """
     forbidden = {(n["clause"], n["op"]) for n in negations if n["rule"] == "ng.no-operation"}
     text = joined_exception(analysis["text"])
-    plain = _without_freezes(rules, text)
+    plain, others, left_out = _sounds_left_out(rules, text, _without_freezes(rules, text))
     parts = clauses(text)
     triggered = [_triggered(rules, c, text) for c, _ in parts]
+    if not work_exists:
+        triggered = [[rule for rule in row if rule["id"] != "op.level"] for row in triggered]
     kept = [bool(PLACE_KEPT.fullmatch(c)) or (plain[s : s + len(c)] != c and "partly") for c, s in parts]
     changing = [any(rule["id"] in _OVER_CLIPS for rule in row) for row in triggered]
-    aims = places.aims([plain[s : s + len(c)] for c, s in parts], changing, kept)
+    shown = _mask(plain, [m.span() for m in TRACK_ID.finditer(plain)])
+    aims = places.aims([shown[s : s + len(c)] for c, s in parts], changing, kept)
     found, last_segment = [], None
     for i, (clause, start) in enumerate(parts):
         j, scope = i + 1, clause
@@ -584,17 +709,25 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
             }  # "第2段音乐降3dB，人声升2dB"
         if aim := aims.get(i):
             sound = own_segment or named_sound(plain[start : start + len(clause)])
-            over = places.segment(aim, sound["track"]) | ({"own": True} if sound.get("own") else {})
+            over = places.segment(aim, sound["track"]) | {k: sound[k] for k in ("own", "audio_id") if k in sound}
             if not last_segment or places.where(over) != places.where(last_segment):
                 last_segment = over
         for rule in triggered[i]:
             if (start, rule["id"]) in forbidden or _describes(rule["id"], sub, scope):
                 continue
             params = _params(rule, sub, scope, attachments)
+            if rule["id"] == "op.level":
+                params["gain_db"] = level_step(clause)
             if rule["id"] in _TAKES_TIMES and not _times_whole(rules, rule, parts, triggered, i, scope):
                 params = {k: v for k, v in params.items() if k not in ("times", "start", "end")}
-            if rule["id"] in ("op.gain", "op.speed", "op.trim") and last_segment:
-                params["segment"] = last_segment
+            segment, said = last_segment, plain[parts[lead][1] : parts[j - 1][1] + len(parts[j - 1][0])]
+            all_but = others and others[0] < parts[j - 1][1] + len(parts[j - 1][0]) and others[1] > parts[lead][1]
+            if rule["id"] == "op.level" and not (all_but or _SOUND.search(said)):
+                continue  # "第2段放大一点" is about the picture
+            if rule["id"] in _LEVELS and work_exists and not own_segment and not aims.get(i):
+                segment = _over_all(said, scope, segment, left_out if all_but else None, found)
+            if rule["id"] in (*_OVER_CLIPS, "op.trim") and segment:
+                params["segment"] = segment
             if materials:
                 params["materials"] = True
             given = {*params, *(["gain_db"] if "gain_to_db" in params else [])}
@@ -613,7 +746,22 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
                     "clause": i,
                 }
             )
-    return _one_value_each(found)
+    return _one_value_each(_without_lead_ins(found))
+
+
+def _without_lead_ins(ops):
+    """``ops`` without "声音调低一点" where a number follows for the same place: "声音调低一点,降3dB" is 3 dB."""
+    spot = {id(op): (places.where(s := op["params"].get("segment")), (s or {}).get("track")) for op in ops}
+
+    def told(op):
+        return any(
+            o["rule"] == "op.gain"
+            and spot[id(o)] == spot[id(op)]
+            and ("gain_to_db" in o["params"] or o["params"].get("gain_db", 0) * op["params"]["gain_db"] > 0)
+            for o in ops
+        )
+
+    return [op for op in ops if op["rule"] != "op.level" or not told(op)]
 
 
 def _one_value_each(ops):
@@ -623,7 +771,8 @@ def _one_value_each(ops):
         for key in {"gain_db", "gain_to_db", "speed", "time"} & set(op["params"]):
             segment = op["params"].get("segment") or {}
             kind = op["params"].get("edge") if key == "time" else key.replace("gain_to_", "gain_")
-            place = (kind, places.where(segment), segment.get("track") if kind == "gain_db" else None)
+            sound = segment.get("audio_id"), segment.get("track")
+            place = (kind, places.where(segment), sound if kind == "gain_db" else None)
             by_place.setdefault(place, []).append((op, key))
     for rows in by_place.values():
         if len(rows) > 1:
@@ -761,8 +910,14 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
     )
     if settled_mode:
         mode, conflict = settled_mode, None
-    ops = explicit_ops(rules, analysis, materials=materials, attachments=attachments, negations=negations)
+    ops = explicit_ops(
+        rules, analysis, materials=materials, attachments=attachments, negations=negations, work_exists=work_exists
+    )
     constraint_spans = freeze["spans"] + [n["span"] for n in negations]
+    if any(op["rule"] == "op.level" for op in ops) and (
+        not all(op["complete"] for op in ops) or free_clauses(rules, text, ops, constraint_spans)
+    ):  # without a number only a request read to the last word is one change of level
+        ops = [op for op in ops if op["rule"] != "op.level"]
     constraint_spans += [(s, s + len(c)) for c, s in clauses(joined_exception(text)) if PLACE_KEPT.fullmatch(c)]
     free = free_clauses(rules, text, ops, constraint_spans)
     mode_ok = mode in ("PRODUCE", "REVISION") or (mode == "ANALYZE" and all(op["atomic"] in READ_ONLY for op in ops))

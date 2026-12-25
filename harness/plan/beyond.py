@@ -317,7 +317,7 @@ def passed_over(spec, template, *, names=(), seconds=None, read=(), default_colo
             missed.append(said)
         elif not (wishes or _READ in clause or _OWN[template].search(clause)) and _SAID.sub("", clause):
             silent.append(said)
-    return list(dict.fromkeys(missed)), silent
+    return [nz.to_quote(said) for said in dict.fromkeys(missed)], [nz.to_quote(said) for said in silent]
 
 
 def bounds_the_source(spec, names=(), read=()):

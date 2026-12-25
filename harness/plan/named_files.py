@@ -61,6 +61,15 @@ def _says_stem(words, stem):
     return False
 
 
+def without(words, names, stems=True):
+    """The words without the ``names`` they give in full, and with ``stems`` without the suffix."""
+    words = whole_names(_composed(words), [_composed(n) for n in names])[1]
+    for stem in sorted({Path(_composed(n)).stem for n in names if stems}, key=len, reverse=True):
+        if _says_stem(words, stem):
+            words = says(stem).sub(" ", words)
+    return words
+
+
 def read(query, names):
     """``(supplied names the words give, file names they give that nobody supplied)``.
 

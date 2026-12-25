@@ -86,10 +86,11 @@ _SPARE = re.compile(
     r"|的|都|也|统统|一律|均|分别|再|还|要|想|需要|请|麻烦|帮我|给我|我|就|先|把|将|给|让|它|这|那|里面?|本身|统一|统1"
     r"|应该|应当|最好|可不可以|可以|能不能|能否|能|必须|得|该|继续|接着|往[上下]|向[上下]|最多|至少|大概|大约|约|差不多|尽量|真的|确实"
     r"|(?:说话|讲话|主持人|嘉宾|采访|受访者|[我你他她]们?)的?(?:声音?|音量)?|素材|内容|节奏"  # who speaks in it
-    r"|(?:背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|口播|声音|音量|音频|响度|增益|播放|语速|速度|倍速|视频|画面|字幕)[和与跟及、]?"
+    r"|(?:背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|配音|口播|声音|音量|音频|响度|增益|播放|语速|速度|倍速|视频|画面|字幕)[和与跟及、]?"
     r"|(?![往以之后前上下外到至起开直接和与跟或除])[^,\d]{1,8}?(?:画面|镜头|片段)"  # what it shows: "第1段那只猫的画面"
     r"|听(?:起来|着|上去)|感觉|觉得|显得|好像|有1?[点些]|太|过于|偏|比较|实在|很|1?[点些](?=[吵响大小轻低高快慢])"
-    r"|(?:大声|小声|拖沓|[吵响闷弱强拖])了?|[大小轻低高快慢](?=\s*(?:$|,))|[大小轻低高快慢]了(?=\s*(?:$|,))"
+    r"|(?:大声|小声|拖沓|[吵响闷弱强拖])了?|[大小轻低高快慢长短]了?(?=\s*(?:$|,))"
+    r"|[讲说念拍录唱]得(?=[^,]{1,8}(?:$|,))|(?:不[太够]?好|难听|无聊|平淡|[乱卡])了?(?=\s*(?:$|,))"
     r"|稍微?|稍稍|略微?|整体|单独|直接|适当|一起|同时|一下|现在|目前"
     r"|(?i:bgm|\b(?:volume|audio|sound|music|voice|speed|level|gain|is|are|too|a|bit|little|loud|quiet|fast|slow"
     rf"|please|by|the|its?|both|all|just|only|{_EN})\b)"
@@ -120,7 +121,7 @@ _NO_CHOICE = re.compile(
     r"|(?:[减调升提增加压拉放降][大小低高快慢轻响]?|[变改设置换用按恢还])(?![的了过])"
 )
 _ITS_SOUND = re.compile(
-    r"背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|声音|音量|音频|响度|增益|播放|语速|速度|倍速|字幕|画面"
+    r"背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|配音|声音|音量|音频|响度|增益|播放|语速|速度|倍速|字幕|画面"
 )
 
 
@@ -296,9 +297,10 @@ _ONLY_A_PLACE = re.compile(r"[\s,的和、也都把将对是呢吧]*")
 
 
 def _named_alone(clause):
-    """Whether the clause is a place and nothing else: "第3段" in "第2段降3dB,第3段"."""
-    left = clause
-    for g in reversed(groups(clause)):
+    """Whether the clause is a place and nothing else: "第3段" in "第2段降3dB,第3段", "前两段"."""
+    left, found = clause, groups(clause)
+    found += [g for g in _counted(clause) if not any(_meet(g, f) for f in found)]
+    for g in sorted(found, key=lambda g: g["span"], reverse=True):
         left = left[: g["span"][0]] + "," + left[g["span"][1] :]
     return left != clause and bool(_ONLY_A_PLACE.fullmatch(left))
 
@@ -362,6 +364,19 @@ def _meet(one, other):
     return one["span"][0] < other["span"][1] and other["span"][0] < one["span"][1]
 
 
+def names_a_clip(words):
+    """Whether the words name a clip, several, the others, or a part of one: anything but the whole piece."""
+    return bool(groups(words) or _counted(words) or OTHERS.search(words) or _PIECE.search(words))
+
+
+def blanked(words):
+    """``words`` with what says which clips left blank: "除了第2段，其他小声一点" keeps "小声一点"."""
+    for g in sorted([*groups(words), *_counted(words)], key=lambda g: g["span"], reverse=True):
+        start, end = g["span"]
+        words = words[:start] + " " * (end - start) + words[end:]
+    return OTHERS.sub(" ", re.sub(r"除了|除开|除去|以外|之外|外(?=其|别的|剩|都|的)", " ", words))
+
+
 def takes_out(clause):
     """Whether the clause only takes a place out of what the others say: "除了第2段", "第2段除外"."""
     found = groups(clause)
@@ -419,7 +434,29 @@ def aims(parts, asks, kept):
             continue
         trail = [k for k in trail if groups(parts[k])]
         out[i] = read(",".join(parts[k] for k in [*lead, i, *trail]), also)
-    return out
+    fixed = [clause for k, clause in enumerate(parts) if kept[k] is True and "除" not in clause]
+    stay = [p for clause in fixed for g in groups(clause) for p in g["places"]]
+    alone = all(first == last > 0 for first, last in stay)
+    return {i: _without(aim, stay) if aim and stay and alone else aim for i, aim in out.items()}
+
+
+def _without(aim, stay):
+    """``aim`` without the clips that stay as they are: "每段降3dB,但第2段别动" changes the others.
+
+    Only a stretch of clips gives some up. "第2段降3dB,第2段别动" says two things, which is for the user to settle.
+    """
+    if "unread" in aim or aim["but"]:
+        return aim
+    if aim["places"] == [[1, -1]]:
+        return {**aim, "places": stay, "but": True}
+    out, off = [], {first for first, _ in stay}
+    for first, last in aim["places"]:
+        if not isinstance(first, int) or not 0 < first < last:
+            out.append([first, last])
+            continue
+        left = [n for n in range(first, last + 1) if n not in off]
+        out += [[n, n] for n in left] if len(left) <= last - first else [[first, last]]
+    return {**aim, "places": out} if out else aim
 
 
 def segment(aim, track):
@@ -438,6 +475,8 @@ def where(segment):
         return (segment or {}).get("index")
     if "places" in segment:
         return "but" if segment["but"] else "of", tuple(tuple(p) for p in segment["places"])
+    if segment.get("whole"):
+        return "whole"
     return ("unread", segment["unread"]) if "unread" in segment else None
 
 
@@ -463,6 +502,8 @@ def words(segment):
 
     if "unread" in (segment or {}):
         return segment["unread"]
+    if "whole" in (segment or {}):
+        return "每一段"
     index, rows = (segment or {}).get("index") or 1, []
     for first, last in (segment or {}).get("places") or [[index, index]]:
         if [first, last] == [1, -1]:

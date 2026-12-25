@@ -340,6 +340,7 @@
        "type": "string",
        "enum": [
         "segment",
+        "value",
         "scenario",
         "mode",
         "unspecified"

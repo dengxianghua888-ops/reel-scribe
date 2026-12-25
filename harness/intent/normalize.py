@@ -110,6 +110,14 @@ def _percent(match):
     return whole + ("." + "".join(str(CN_DIGITS[ch]) for ch in match.group(2)) if match.group(2) else "") + "%"
 
 
+# "第 2 段", "前 2 段", "降 3 dB": Chinese set with a space around its numbers says the same as without
+# (not in "0:30 三张图", where the space keeps two numbers apart)
+_SET_APART = re.compile(
+    r"(?<=[\u4e00-\u9fff])[ \t\u00a0]+(?=\d)|(?<=\d)[ \t\u00a0]+(?![零〇一二两三四五六七八九十百])(?=[\u4e00-\u9fff])"
+    r"|(?<=第)[ \t\u00a0]+(?=[一二两三四五六七八九十])|(?<=第[一二三四五六七八九十])[ \t\u00a0]+(?=[\u4e00-\u9fff])"
+)
+
+
 def normalize(text):
     """Half-width punctuation, known speech-input homophones and Chinese numerals next to units."""
     text = re.sub(r"(?<=\d)。(?=[\d零〇一二两三四五六七八九十])", "。 ", text)  # "0:05。2倍速" is no 5.2 seconds
@@ -117,6 +125,7 @@ def normalize(text):
     for wrong, right in HOMOPHONES.items():
         text = text.replace(wrong, right)
     text = re.sub(r"(?i)(?<![A-Za-z])db(?![A-Za-z])|分贝", "dB", text)
+    text = _SET_APART.sub("", text)
 
     text = _CN_DECIMAL.sub(_decimal, _PERCENT.sub(_percent, text))
 
@@ -444,15 +453,36 @@ _FILE_NAME = (
 )
 
 
+# A name that only says what the file is for: "背景音乐.mp3", "voice_02.wav"
+_ITS_PART = re.compile(
+    r"(?:背景|音乐|配乐|旁白|配音|解说|原声|人声|录音|字幕|台词|逐字稿|音频|视频|素材|封面|参考|bgm|music|voice|over|narration"
+    r"|audio|video|subtitles?|captions?|transcript|lut|cover|reference|[\d\s_\-()])+",
+    re.I,
+)
+
+
 def without_digits(name):
-    """How ``spoken`` writes the name of a file."""
     return re.sub(r"\d", "_", name)
 
 
-def _names_out(text, names):
-    """``text`` with the digits in file names blanked out: "clip5s.mp4的1秒处" names one time, not two.
+def as_a_name(stem):
+    """How ``spoken`` writes the name of a file supplied, without its suffix: "旅行vlog" asks for no travel vlog.
 
-    ``names`` are the files supplied. One counts without its suffix too where that is no time by itself.
+    It is short, so that a verb and its object stay together: "提取(a very long name).mp4的音频".
+    """
+    return without_digits(stem) if _ITS_PART.fullmatch(stem) else "_" * min(len(stem), 4)
+
+
+def to_quote(words):
+    """Words of ``spoken`` as a question repeats them: the name of a file, blank there, is left out."""
+    return re.sub(rf"_+(?=\.{_SUFFIXES}(?![A-Za-z0-9]))", "…", words, flags=re.I)
+
+
+def _names_out(text, names):
+    """``text`` with the names of the files supplied (``names``) blanked out, and the digits in those of others.
+
+    "clip5s.mp4的1秒处" names one time, not two, and "调色后.mp4 截图" asks for no colors. A name counts without its
+    suffix too where that would read as a time.
     """
 
     def blank(m):
@@ -462,15 +492,17 @@ def _names_out(text, names):
         stem, _, suffix = name.rpartition(".")
         if not stem:
             continue
-        text = re.sub(rf"{re.escape(stem)}(?=\.{re.escape(suffix)})", blank, text, flags=re.I)
+        whole = rf"{re.escape(stem)}(?=\.{re.escape(suffix)}(?![A-Za-z0-9]))"
+        text = re.sub(whole, lambda m: as_a_name(m.group(0)), text, flags=re.I)
         if re.match(r"[A-Za-z]", stem) and stem.isascii() and (parse_durations(stem) or unread_times(stem)):
             text = re.sub(rf"(?<![A-Za-z0-9_\-.]){re.escape(stem)}(?![A-Za-z0-9_\-])", blank, text, flags=re.I)
     return _FILE_NAME.sub(blank, text)
 
 
 def spoken(text, names=()):
-    """``normalize(text)`` without what is not said about the edit, at the same length: names of files lose
-    their digits, and the quoted words of a caption or title are blanked out.
+    """``normalize(text)`` without what is not said about the edit: names of files lose their digits, those supplied
+    (``names``) all of their letters, and the quoted words of a caption or title are blanked out. Without ``names``
+    the length stays the same.
 
     In "把第1句字幕改成“音乐别动”" the quote is what the caption is to say: it fixes, asks for and names nothing.
     Other quotes stay ("第1段改成“2倍速”", "字幕“别动”"): losing a limit is worse than a question too many.

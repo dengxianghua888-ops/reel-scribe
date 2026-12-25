@@ -85,8 +85,21 @@ def _of_the_step(clause, free, look):
     return not _residue(clause, _WISH, _MOMENT, *look) or _listed(clause)
 
 
-def unfinished(r1):
-    """``[(intent target, [missing parameters])]`` when such steps are all the words ask for, or ``[]``."""
+def _without_names(words, names, free):
+    """The normalized words without the files supplied: "从第5集截图" asks for no more than "截图".
+
+    In a clause of its own (``free``) "去停顿" is a job, whatever a file is called.
+    """
+    read = [nz.normalize(name) for name in names]
+    blank = [nz.as_a_name(stem) + "." + suffix for stem, _, suffix in (name.rpartition(".") for name in read)]
+    return named_files.without(words, [*read, *blank], stems=not free)
+
+
+def unfinished(r1, names=()):
+    """``[(intent target, [missing parameters])]`` when such steps are all the words ask for, or ``[]``.
+
+    ``names`` are those of the files supplied.
+    """
     ops, free = r1["explicit_ops"], set(r1["free_clauses"])
     if not ops or any(op["atomic"] not in STEPS or "ruled-out-value" in op["missing"] for op in ops):
         return []
@@ -95,7 +108,8 @@ def unfinished(r1):
     if set(r1["missing"]) - {"materials"}:
         return []
     look = (rules.EDITED, _LOOK) if any(op["atomic"] in LOOKS for op in ops) else ()
-    if not all(_of_the_step(clause, clause in free, look) for clause, _ in rules.clauses(r1["normalized"])):
+    clauses = [clause for clause, _ in rules.clauses(r1["normalized"])]
+    if not all(_of_the_step(_without_names(clause, names, clause in free), clause in free, look) for clause in clauses):
         return []
     return [(op["atomic"], op["missing"]) for op in ops]
 
