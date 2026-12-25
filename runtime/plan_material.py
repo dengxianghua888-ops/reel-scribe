@@ -66,11 +66,12 @@ def _spoken_until(words):
 
 def phrases(words, gap):
     """Split a word list where nobody speaks for at least ``gap`` seconds."""
-    groups, current = [], []
+    groups, current, until = [], [], 0.0
     for word in words:
-        if current and word['start'] - _spoken_until(current) >= gap:
+        if current and word['start'] - until >= gap:
             groups.append(current)
             current = []
+        until = max(until, word['end']) if current else word['end']
         current.append(word)
     return groups + ([current] if current else [])
 
@@ -112,14 +113,13 @@ def speech_options(node, inputs):
     }
 
 
-def _speech_span(words, first, last, duration, fps, pad, margin, taken=0.0):
+def _speech_span(words, first, last, before, duration, fps, pad, margin, taken=0.0):
     """``(start, end)`` around ``words[first..last]``: whole frames, no neighbouring word, every chosen word whole.
 
-    Padding keeps clear of a neighbouring word; the ends of the source are no neighbours, so padding may reach them.
+    ``before`` is when the words ahead of them are over. Padding keeps clear of a neighbouring word; the ends of the source are no neighbours, so padding may reach them.
     ``taken`` is where the segment before this one ends: two phrases a short pause apart share that pause.
     """
     head, tail = words[first]['start'], _spoken_until(words[first : last + 1])
-    before = _spoken_until(words[:first]) if first else 0.0
     floor = max(before, taken) if first else 0.0
     ceiling = words[last + 1]['start'] if last + 1 < len(words) else duration
     a = max(head - pad, before + 0.03, taken) if first else max(head - pad, 0.0)
@@ -145,15 +145,15 @@ def speech_cut(node, inputs):
     params, words, duration = node['params'], inputs['transcript']['words'], float(inputs['duration'])
     fps, pad, margin = float(Fraction(str(params['fps']))), float(params['pad']), float(params['margin'])
     index = {w['id']: i for i, w in enumerate(words)}
-    segments = []
+    segments, over = [], [0.0, *itertools.accumulate((w['end'] for w in words), max)]
     for n, option in enumerate(inputs['chosen']):
         first, last = index[option['word_ids'][0]], index[option['word_ids'][-1]]
         taken = segments[-1]['end'] if segments else 0.0
-        start, end = _speech_span(words, first, last, duration, fps, pad, margin, taken)
+        start, end = _speech_span(words, first, last, over[first], duration, fps, pad, margin, taken)
         less = round(taken - 1 / fps, 4)
-        if segments and start == taken and _off_frame(end - start, fps) and less >= _spoken_until(words[:first]):
+        if segments and start == taken and _off_frame(end - start, fps) and less >= over[first]:
             segments[-1]['end'] = less  # the pause before has a frame to spare, the end of the source has none
-            start, end = _speech_span(words, first, last, duration, fps, pad, margin, less)
+            start, end = _speech_span(words, first, last, over[first], duration, fps, pad, margin, less)
         segments.append(
             {
                 'id': f'k{n + 1}',

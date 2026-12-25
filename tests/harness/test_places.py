@@ -56,6 +56,13 @@ def by(gain_db, clips):
         ("前两段降3dB", "ab"),
         ("后面两段降3dB", "bc"),
         ("每段都降3dB", "abc"),
+        ("所有片段都降3dB", "abc"),
+        ("把片段都降3dB", "abc"),
+        ("现在这个视频里所有的片段都降3dB", "abc"),
+        ("把视频里每个片段的音量降低3dB", "abc"),
+        ("声音太大把每段都降3dB", "abc"),
+        ("每段对白都降3dB", "abc"),
+        ("视频的前两段降3dB", "ab"),
         ("lower clips 1 and 3 by 3 dB", "ac"),
         # the words around the number are about the whole clip
         ("第二段降3dB以外都别动", "b"),
@@ -92,6 +99,19 @@ def test_a_change_goes_to_the_clips_the_words_mean(said, clips):
         ("比第二段降3dB", False),
         ("前三段都降3dB，除了第二段", False),
         ("除了第二段的音乐，其他都降3dB", False),
+        # some of the clips, and nothing says which: never all of them
+        ("选中的片段都降3dB", False),
+        ("音量太大的片段都降3dB", False),
+        ("有人说话的每一段都降3dB", False),
+        ("所有太吵的片段都降3dB", False),
+        ("太吵的所有片段都降3dB", False),
+        ("放慢的每段都降3dB", False),
+        ("改过的片段都降3dB", False),
+        ("这些片段都降3dB", False),
+        ("前面的片段都降3dB", False),
+        ("说话的前两段降3dB", False),
+        ("除了选中的片段都降3dB", False),
+        ("除了第二段，选中的每段都降3dB", False),
     ],
 )
 def test_words_that_do_not_settle_the_clips_are_asked_about(said, part):

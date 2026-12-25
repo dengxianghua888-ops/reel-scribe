@@ -697,6 +697,29 @@ def supplied(name, *kinds, folder="fixture"):
     return {"name": name, "ref": ref, "probe": {"streams": [{"codec_type": k} for k in kinds]}, "receipts": []}
 
 
+def test_phrases_part_where_all_speakers_are_silent_and_look_at_each_word_once():
+    rng, reads = random.Random(7), 0
+
+    class Word(dict):
+        def __getitem__(self, key):
+            nonlocal reads
+            reads += 1
+            return dict.__getitem__(self, key)
+
+    words, at = [], 0.0
+    for n in range(3000):  # some words outlast the ones that begin after them
+        words.append(Word(id=str(n), text="a", start=at, end=at + rng.choice([0.1, 0.2, 3.0 if n % 50 == 0 else 0.2])))
+        at += rng.choice([0.05, 0.2, 0.3, 0.9 if n % 40 == 0 else 0.2])
+    found = plan_material.phrases(words, 0.5)
+    assert reads <= 4 * len(words)
+    slow, current = [], []
+    for word in words:
+        if current and word["start"] - max(w["end"] for w in current) >= 0.5:
+            slow, current = [*slow, current], []
+        current.append(word)
+    assert found == [*slow, current] and len(found) > 5
+
+
 def pick(op, *materials, said=""):
     streams = plan_compile.READS.get(op, ("video",))
     plan_compile._check_named_source({"query": said}, materials, streams)

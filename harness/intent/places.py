@@ -37,6 +37,7 @@ _FRONT = re.compile(
     re.IGNORECASE,
 )
 _EN_COUNT = {"two": 2, "three": 3, "four": 4}
+_WHOLE = r"(?:每[1一]?个?|所有|全部|各个?|全体)"
 _EVERY = re.compile(
     rf"每[1一]?{_CLIP}|(?:所有|全部|各个?|全体)的?{_CLIP}"
     rf"|\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+)?{_EN}\b|\beverything(?=\s*,?\s*(?:except|but|other\s+than|excluding|apart|besides)\b)",
@@ -111,6 +112,17 @@ _PIECE = re.compile(
     re.IGNORECASE,
 )
 
+# What may stand before "每段" or "片段都" without saying that only some of them are meant
+_NO_CHOICE = re.compile(
+    rf"[\s:的和、]|(?:[这那本][1一]?[个条部支])?(?:视频|片子|影片|成片|作品|时间线|素材)|{_WHOLE}|里面?|[中上内在]|整[个体条]?"
+    r"|请|麻烦|帮我?|我|你|要|想|需要|希望|先|再|还|就|也|都|继续|接着|然后|最后(?!面)|现在|目前|直接|一起|同时|统[1一]"
+    r"|应该|应当|最好|必须|得|可不可以|可以|能不能|能否|能"
+    r"|(?:[减调升提增加压拉放降][大小低高快慢轻响]?|[变改设置换用按恢还])(?![的了过])"
+)
+_ITS_SOUND = re.compile(
+    r"背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|声音|音量|音频|响度|增益|播放|语速|速度|倍速|字幕|画面"
+)
+
 
 def _at(m):
     """``(clip number, noun)`` of one place; -1 is the last clip, -2 the one before it."""
@@ -164,6 +176,18 @@ def _counted(text):
                 out.append({"places": [ends(n)], "noun": "段", "span": m.span()})
     every = _EVERY if groups(text) else re.compile(f"{_EVERY.pattern}|{_ALL_OF_THEM.pattern}", re.IGNORECASE)
     return out or [{"places": [[1, -1]], "noun": "段", "span": m.span()} for m in every.finditer(text)]
+
+
+def _some_of_them(clause, group):
+    """Whether words before "每段", "前2段" or "片段都" pick some of the clips: "选中的片段都", "有人说话的每段".
+
+    Which ones those are is not known here. English says it after the noun, where ``_all_read`` sees it.
+    """
+    start, end = group["span"]
+    before = _NO_CHOICE.sub("", re.split(r"[,;。!?把将给让]|对(?![白话])", clause[:start])[-1])
+    if not re.match(_CLIP, clause[start:end]):  # "音乐每段都降", but "音乐片段都降" may be some of them
+        before = _ITS_SOUND.sub("", before)
+    return bool(re.search(r"[\u4e00-\u9fff]", before))
 
 
 def _related(clause, group):
@@ -262,6 +286,8 @@ def read(clause, also=()):
     if excluded and any(g["places"] != [[1, -1]] for g in every):
         return unread  # "前3段,除了第2段"
     left = clause[:start] + " " * (end - start) + clause[end:]
+    if any(_some_of_them(left[: g["span"][0]] + clause[slice(*g["span"])], g) for g in every):
+        return unread
     if not all(_all_read(left[g["span"][1] :]) for g in [group, *every]) or _PIECE.search(left):
         return unread
     return _said(places, excluded, group["noun"])

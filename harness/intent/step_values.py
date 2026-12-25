@@ -40,7 +40,7 @@ _TIME_WORDS = re.compile(
 )
 _THE_JOB = re.compile(
     r"能不能|能否|可不可以|可以|[1一]下|第[\d一二三四五六七八九十]+步|然后|随后|最后|并且?|另外|顺便|左右|附近|大概|大约|差不多"
-    r"|[当做作](?:封面|头图|头像|壁纸)|发朋友圈|桌面|相册|文件夹|本地|高清|清晰"
+    r"|[当做作](?:封面|头图|头像|壁纸)|发朋友圈|格式|后缀|桌面|相册|文件夹|本地|高清|清晰"
     r"|音频|声音|音轨|视频|素材|片子|影片|原片|成片|单独|时间点?|时刻|处|抓"
     r"|[1一]?些|[几多两二三四五六七八九十]|[要想需里内中段条用是那就吧它这]"
     r"|(?i:\b(?:audio|sound|video|clip)\b)"
@@ -149,16 +149,27 @@ def answered(said, answer, given=False):
         return None  # which of the two is it for? The question asked for all of it again
     timed = bool(nz.parse_durations(answer) or nz.unread_times(answer))
     sound, words = [m.group(0) for m in _SOUND.finditer(answer)], _SOUND.sub(" ", answer)
+    forms = [m.group(0) for m in _FORMAT.finditer(_FILE.sub(" ", answer))]  # "5秒,要jpg"
+    words = re.sub(
+        rf"({_FILE.pattern[4:]})|{_FORMAT.pattern[4:]}", lambda m: m.group(1) or " ", words, flags=re.IGNORECASE
+    )
     if timed:  # "这个视频,5秒,10秒"
         words = "、".join(part for part in words.split(",") if re.search(r"\d", part)).strip(" 、")
-    elif not (sound or _says_when(answer) or time_list._PLACES.search(answer)):
+    elif not (sound or forms or _says_when(answer) or time_list._PLACES.search(answer)):
         return said if given else None
     files = "".join(f"{m.group(0)} " for m in _FILE.finditer(said))
     if not re.search(r"音频|声音|音轨", said):
-        wishes = "".join(m.group(0) for m in _WISH.finditer(_FILE.sub(" ", said)))
-        return None if sound else f"{files}在{words}截图{wishes}"
+        if sound or any(_SOUND_FILE.fullmatch(form) for form in forms):
+            return None
+        wishes = [m.group(0) for m in _WISH.finditer(_FILE.sub(" ", said))]
+        if forms and not timed:
+            return ",".join([said, *forms])
+        return f"{files}在{words}截图{''.join([*wishes, *forms])}"
+    if not all(_SOUND_FILE.fullmatch(form) for form in forms):
+        return None
     if not timed:
+        said = re.sub(r"音频|声音|音轨", lambda m: "".join([*forms, m.group(0)]), said, count=1)
         return ",".join([said, *sound])
     rest = _FILE.sub(" ", said)
-    form, kept = "".join(_SOUND_FILE.findall(rest)), [m.group(0) for m in _SOUND.finditer(rest)]
+    form, kept = "".join([*_SOUND_FILE.findall(rest), *forms]), [m.group(0) for m in _SOUND.finditer(rest)]
     return ",".join([f"提取{files}{words}的{form}音频", *kept, *sound])

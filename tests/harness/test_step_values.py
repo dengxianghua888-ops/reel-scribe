@@ -176,6 +176,34 @@ def test_words_that_want_the_file_changed_are_no_look_at_it(said):
         ran(talk(said))
 
 
+@pytest.mark.parametrize(
+    ("said", "answer", "form"),
+    [
+        ("截图", "5秒，要jpg", "jpg"),
+        ("截图", "jpg格式，5秒", "jpg"),
+        ("截图", "5秒、10秒，都要webp", "webp"),
+        ("提取音频", "5秒到10秒，48k，立体声，要mp3", "mp3"),
+        ("提取5秒到10秒的音频", "48k，立体声，mp3", "mp3"),
+    ],
+)
+def test_a_file_format_given_with_the_values_is_not_dropped(said, answer, form):
+    with pytest.raises(plan_compile.CompileError) as stopped:
+        ran(talk(said, answer))
+    assert stopped.value.code == "PLAN_BEYOND_TEMPLATE" and f"“{form}”" in stopped.value.question
+
+
+def test_the_format_that_is_made_anyway_changes_nothing():
+    assert ran(talk("截图", "5秒，png")) == ("fast-path/frame-extract", {"times": [5.0]})
+    sound = {"start": 5.0, "end": 10.0, "sample_rate": 48000, "channels": 2}
+    assert ran(talk("提取音频", "5秒到10秒，48k，立体声，wav")) == ("fast-path/audio-extract", sound)
+    assert ran(talk("提取5秒到10秒的音频", "48k，立体声，wav格式")) == ("fast-path/audio-extract", sound)
+
+
+def test_a_format_alone_is_kept_while_the_time_is_asked_again():
+    spec = talk("截图", "jpg")
+    assert "第几秒" in asked(spec) and "jpg" in spec["query"]
+
+
 @pytest.mark.parametrize("said", ["改好的视频多长", "压缩后的视频码率是多少", "转码后分辨率多少", "剪完的视频时长多少"])
 def test_a_file_that_was_changed_can_be_looked_at(said):
     assert ran(talk(said))[0] == "fast-path/media-inspect"
