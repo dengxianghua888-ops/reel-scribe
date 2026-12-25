@@ -100,6 +100,8 @@ def plan_scenarios(r1, decision, retriever, layers):
     When two or more clauses each name a different scenario, the request asks for several jobs,
     not for a choice between them: the structure-stage job leads, the others follow by stage.
     """
+    if decision.get("rule"):
+        return decision, [], None  # the words said it; a clause of theirs is no second job
     hits = clause_scenarios(r1, retriever, layers)
     distinct = []
     for row in hits:

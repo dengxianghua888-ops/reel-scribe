@@ -209,7 +209,7 @@ def _plain_steps(r1, decision, retriever, work_exists):
     What the material looks like has no say: it makes a scenario likelier, never the words about one step.
     """
     asks = decision["kind"] == "ask" and set(decision.get("missing", ())) <= {"scenario", "materials"}
-    if not (asks or decision["kind"] in ("route", "disambiguate")) or r1["explicit_ops"]:
+    if not (asks or decision["kind"] in ("route", "disambiguate")) or r1["explicit_ops"] or decision.get("rule"):
         return []
     if rules.CUTS.search(r1["normalized"]) or (work_exists and rules.PART_OF_WORK.search(r1["normalized"])):
         return []
@@ -330,6 +330,8 @@ def compile_spec(
     margin = round(ranked[0]["score"] / ranked[1]["score"], 3) if len(ranked) > 1 and ranked[1]["score"] > 0 else None
     assumptions, provenance = [], {}
     resolved_by = {"fast_path": "rules", "route": "retrieval", "disambiguate": "none", "ask": "none"}[decision["kind"]]
+    if decision.get("rule"):
+        resolved_by = provenance["scenario"] = "rules"
     needs_model = decision["kind"] == "disambiguate"
 
     decision, secondary, split_by = split.plan_scenarios(r1, decision, retriever, SCENARIO_LAYERS)
@@ -347,7 +349,7 @@ def compile_spec(
                 "why": "只读交付，先按最可能的场景给出分析或方案，说错了可以一句话改",
             }
         )
-    if decision["kind"] == "route" and decision.get("was") is None and ranked:
+    if decision["kind"] == "route" and not (decision.get("was") or decision.get("rule")) and ranked:
         top = ranked[0]
         if top["bm25"] == 0:
             assumptions.append(

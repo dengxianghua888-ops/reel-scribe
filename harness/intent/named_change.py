@@ -1,0 +1,82 @@
+"""A change to the finished work whose place and outcome are both said: "第2条字幕提前0.2秒结束".
+
+Retrieval compares such words with whole workflows and finds two about equally near, so the user was asked
+"是只改这一处，还是整体节奏都要调整？" although they had said it. ``settle`` answers for them: every clause that
+asks for something names a place in the work and what becomes of it, and none speaks of the whole film, another
+version, language or style. Anything less stays as retrieval left it.
+"""
+
+import re
+
+from . import rules
+
+LOCAL_REVISION = "raven-local-revision"
+RULE = "named-change"
+
+_THING = r"(?:个?(?:片段|镜头|画面)|段|条(?:字幕)?|句(?:字幕)?)"
+_PLACE = re.compile(
+    rf"(?:倒数)?第\s*\d+\s*{_THING}|(?:最后|结尾|开头)的?那?1?{_THING}|片[头尾]字幕"
+    r"|\b(?:clip|segment|shot|caption)\s*#?\d+\b"
+    r"|\b(?:first|second|third|fourth|fifth|last)\s+(?:clip|segment|shot|caption)\b",
+    re.IGNORECASE,
+)
+_CHANGE = re.compile(
+    r"删|去掉|去除|拿掉|剪掉|裁掉|切掉|撤(?:掉|回|销|了)|取消|恢复|换(?:成|为|掉|上|[1一]?下?位置)|替换|对调|互换|交换"
+    r"|(?:改|调|变|写|设)(?:成|为|到|[大小高低快慢])|静音|消音|关(?:掉|了|闭)|合并|[挪移]到|加粗|居中|定格|倒放|提前|推[迟后]|延[后迟]|[早晚]\s*[\d半]"
+    r"|缩(?:短|到|成|小)|拉长|延长|加长|放大|往[上下左右前后]|[上下左右]移|去\s*\d|剪\s*\d"
+    r"|[降升加减压提](?:低|高|到|掉)?\s*-?\d|\b(?:delete|remove|mute|swap|replace|trim)\b",
+    re.IGNORECASE,
+)
+# A part that runs through the work is a place too once its new value is said: "字幕改成28号"
+_PART = re.compile(r"字幕|音乐|配乐|(?i:\bbgm\b)")
+_VALUE = re.compile(r"\d+(?![\d\s]*[种首个])|[白黑红黄蓝绿橙紫灰粉]色?|加粗|居中")  # "5首里最燃的" is no value
+# Kept as it is ("第3段不要删"), or what follows from the change by itself: "时长不变", "画面保留", "后面的往前接"
+_KEPT = re.compile(
+    r"不变|不动|(?:别|不要|不用|不许|不能)再?(?:动|改|删|剪|换|调|碰)[掉除]?|保持|保留|留着|(?:后面|前面)的?(?:往前|往后|接)"
+)
+_WIDER = re.compile(
+    r"整体|整[部条个支]|全[片部程篇]|通篇|从头|节奏|总时长|片长|(?<!段)(?<!段的)时长|版|平台|抖音|小红书|快手|视频号|B站"
+    r"|竖屏|横屏|竖版|横版|比例|\d+:\d+|译|双语|[中英日韩法德]文|[英日韩法德俄粤]语|配音|风格|模板|参考|参照|模仿|按照?第|照着|像(?!素)"
+    r"|合集|集锦|精华|混剪|高光|精彩|预告|重新?[剪做写]|生成|(?<![A-Za-z])AI(?![A-Za-z])"
+    r"|什么|怎么|哪|多[长少大久]|会不会|能不能|为何|分析|看看|吗|[?？]"
+    r"|\b(?:whole|entire|version|style|pace|pacing|translate|why|what|which|how)\b",
+    re.IGNORECASE,
+)
+
+
+# What comes along with the request and asks for nothing: "素材在 media/ 目录", "逐词稿是 talk.json"
+_WHERE_THINGS_ARE = re.compile(r"(?:是|在|位于)[^,]*(?:目录|文件夹?|作品|\.[A-Za-z][A-Za-z0-9]{1,7}\b)")
+
+
+def _asks(normalized):
+    """The clauses that ask for something, without those that say what stays or where things are."""
+    for clause, _ in rules.clauses(rules.joined_exception(normalized)):
+        changes = _CHANGE.search(_KEPT.sub(" ", clause))
+        if changes or not (_KEPT.search(clause) or _WHERE_THINGS_ARE.search(clause)):
+            yield clause, bool(changes)
+
+
+def _said_in_full(asks):
+    """Whether each clause names its place and its change, or names the place for the next one to change."""
+    place = part = waiting = False
+    for clause, changes in asks:
+        here, value = bool(_PLACE.search(clause)), bool(_VALUE.search(clause))
+        if here or _PART.search(clause):
+            place, part = here, not here
+        elif not changes:
+            return False
+        if changes and not (place or (part and value)):
+            return False
+        waiting = not changes  # "第1条字幕有错字": what is to become of it has to follow
+    return bool(asks) and not waiting
+
+
+def settle(decision, r1, *, work_exists):
+    """``decision``, or the route to a local revision when the words already say the place and the change."""
+    open_ = decision["kind"] in ("route", "disambiguate") or decision.get("missing") == ["scenario"]
+    if not work_exists or not open_ or r1["ask"] or r1["delivery_mode"] not in ("REVISION", "PLAN"):
+        return decision
+    asks = list(_asks(r1["normalized"]))
+    if any(_WIDER.search(clause) for clause, _ in asks) or not _said_in_full(asks):
+        return decision
+    return {"kind": "route", "capability": LOCAL_REVISION, "rule": RULE}

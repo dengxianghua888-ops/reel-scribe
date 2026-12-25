@@ -5,7 +5,7 @@ candidates and the card questions are what a model, or the user, chooses from.
 """
 
 from harness import config as harness_config
-from harness.intent import cards, embed, guard, material_brief, retrieve, rules
+from harness.intent import cards, embed, guard, material_brief, named_change, retrieve, rules
 
 MARGIN = 1.3  # top-1 must beat top-2 by this ratio; chosen on dev split (see docs/architecture-v3/09)
 SCENARIO_LAYERS = ("complex",)
@@ -81,6 +81,7 @@ def route(
         decision = {"kind": "route", "capability": ranked[0]["id"]}
     else:
         decision = {"kind": "disambiguate", "between": [c["id"] for c in found["candidates"][:4]]}
+    decision = named_change.settle(decision, r1, work_exists=work_exists)
     if decision["kind"] == "ask" and ranked:
         decision["likely"] = [c["id"] for c in ranked[:3]]
     if decision["kind"] in ("route", "fast_path") and r1["requires_confirmation"]:

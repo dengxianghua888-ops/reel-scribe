@@ -278,6 +278,7 @@
     "harness/intent/guard.py",
     "harness/intent/material_brief.py",
     "harness/intent/material_files.py",
+    "harness/intent/named_change.py",
     "harness/intent/normalize.py",
     "harness/intent/places.py",
     "harness/intent/retrieve.py",

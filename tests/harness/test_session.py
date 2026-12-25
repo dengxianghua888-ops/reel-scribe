@@ -136,7 +136,7 @@ WHOLE, PLACE = "raven-pacing-restructure", "raven-local-revision"
     ],
 )
 def test_the_option_turned_down_is_never_the_one_taken(said, scenario, more):
-    stack, words = session.Session(work_exists=True), "把第一句字幕改成你好"
+    stack, words = session.Session(work_exists=True), "第一句字幕太赶了"
     assert [o["go_to"] for o in say(stack, words)["ask"]["options"]] == [WHOLE, PLACE]
     spec = say(stack, said)
     assert (spec["scenario"], spec["ask"], spec["query"]) == (scenario, None, words + more)
@@ -144,7 +144,7 @@ def test_the_option_turned_down_is_never_the_one_taken(said, scenario, more):
 
 def test_answers_that_leave_the_question_open():
     stack = session.Session(work_exists=True)
-    asked = say(stack, "把第一句字幕改成你好")
+    asked = say(stack, "第一句字幕太赶了")
     for _ in range(2):
         both = say(stack, "两个都要")
         assert both["ask"]["options"] == asked["ask"]["options"] and both["scenario"] is None
@@ -152,12 +152,12 @@ def test_answers_that_leave_the_question_open():
     kept = say(stack, "第二个，音乐别动")
     assert kept["scenario"] == PLACE and kept["frozen"] == ["music"] and kept["query"] == asked["query"]
     stack = session.Session(work_exists=True)
-    say(stack, "把第一句字幕改成你好")
+    say(stack, "第一句字幕太赶了")
     neither = say(stack, "都不要")
     assert neither["ask"]["blocking"] and neither["intents"] == []
     for said in ("都不要，做成旅行 vlog", "不要第一个，做成旅行 vlog"):  # neither: something else
         stack = session.Session(work_exists=True)
-        say(stack, "把第一句字幕改成你好")
+        say(stack, "第一句字幕太赶了")
         assert say(stack, said)["scenario"] == "raven-vlog-journey"
 
 
@@ -218,9 +218,10 @@ def test_what_a_step_after_a_set_volume_is_about(stack, said, rows):
 
 
 def test_the_words_of_a_caption_leave_no_limit_behind(stack):
-    say(stack, "把第一句字幕改成“字幕别动”")
+    words = "把第一句字幕改成“字幕别动”，再紧凑一点"
+    assert say(stack, words)["ask"]
     spec = say(stack, "只改这一处")
-    assert spec["frozen"] == [] and spec["query"] == "把第一句字幕改成“字幕别动”"
+    assert spec["frozen"] == [] and spec["query"] == words
     assert say(stack, "第一段降3dB")["frozen"] == []
 
 
@@ -366,7 +367,7 @@ def test_answer_picks_the_option_and_clears_the_question(stack):
     assert spec["ask"] is None and spec["session"]["answered"] == options[1]["label"]
 
 
-CAPTION = "把第一句字幕改成“你好”"
+CAPTION = "第一句字幕太赶了"  # does not say what to change, so the user is asked
 
 
 @pytest.mark.parametrize(
