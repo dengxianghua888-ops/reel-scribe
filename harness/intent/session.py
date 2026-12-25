@@ -654,6 +654,9 @@ class Session:
         spec, question = prev["spec"], prev.get("question") or {"answers": {}, "segment": None}
         said = None if spec["ask"] and spec["ask"]["blocking"] else self._in_words(prev)
         names = route.names_of(prev["given"]["brief"])
+        waits = said and (prev.get("question") or spec["delivery_mode"] == "PLAN")
+        if waits and (again := answers.in_its_place(said, utterance, question["segment"])):
+            return again
         return said and answers.completed(
             said, utterance, asked=question["answers"], segment=question["segment"], names=names
         )
@@ -1379,6 +1382,8 @@ class Session:
 
     def _corrected_words(self, turn, atomic, rest, kw):
         """The change of a turn said again with another value or sound, or ``None`` when ``rest`` is not just that."""
+        if self.work and not turn["version"] and len(atomic) > 1 and (whole := self._in_words(turn)):
+            return answers.in_its_place(whole, rest, (turn.get("question") or {}).get("segment"))
         ops = [i for i in atomic if i["target"] == "timeline-patch"]
         planned = turn["spec"]["delivery_mode"] == "PLAN" and not turn["version"]
         alone = self._planned_step(turn, kw) if planned else len(turn["spec"]["intents"]) == 1

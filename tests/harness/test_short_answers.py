@@ -466,3 +466,54 @@ def test_a_correction_of_an_older_version_is_answered_on_the_version_chosen():
     assert told(state, "不对，是音乐", MUSIC_OVER_ALL)[1] == "PLAN_BASE_NOT_CURRENT"
     assert told(state, "直接在现在这一版上改", MUSIC_OVER_ALL)[1] == "PLAN_MUSIC_REACHES_FURTHER"
     assert told(state, "可以", MUSIC_OVER_ALL)[0] == {"music": -5.0}
+
+
+TWO = "第一段降3dB，第二段改成3倍速"
+HOW_MUCH = "PLAN_VALUE_OUT_OF_RANGE"
+BOTH_DONE = {"a": -3.0, "b": "2"}
+
+
+def outcomes(turns, **tracks):
+    return [done or code for done, code in talk(turns, tracks)[0]]
+
+
+@pytest.mark.parametrize(
+    ("reply", "done"),
+    [
+        *dict.fromkeys(["2倍速", "改成2倍速", "那就2倍吧", "第二段改成2倍速", "第2段2倍速"], BOTH_DONE).items(),
+        *dict.fromkeys(["不对，改成2倍速", "不对，第二段改成2倍速", "再慢一点"], BOTH_DONE).items(),
+        ("第二段改成2倍速，第三段降3dB", BOTH_DONE | {"c": -3.0}),
+        ("第二段改成4倍速", HOW_MUCH),
+        ("第一段降6dB", HOW_MUCH),  # the 2nd is still to be told
+        ("第二段", "PLAN_BLOCKED_BY_QUESTION"),
+        ("可以", "PLAN_BLOCKED_BY_QUESTION"),
+        ("第三段改成2倍速", {"c": "2"}),  # another request
+    ],
+)
+def test_a_value_for_one_place_keeps_what_was_asked_for_another(reply, done):
+    assert outcomes([TWO, reply]) == [HOW_MUCH, done]
+
+
+def test_values_given_one_by_one_add_up():
+    turns = [f"{TWO}，第三段降6dB", "第三段降2dB", "2倍速"]
+    assert outcomes(turns) == [HOW_MUCH, HOW_MUCH, BOTH_DONE | {"c": -2.0}]
+
+
+@pytest.mark.parametrize(
+    ("reply", "done"),
+    [
+        ("第二段原声降3dB", {"a": -3.0, "b": -3.0}),
+        ("第二段旁白降3dB", {"a": -3.0, "voice-b": -5.0}),
+        ("第三段原声降6dB", {"c": -6.0}),
+    ],
+)
+def test_the_sound_may_be_told_with_the_place_and_a_value(reply, done):
+    tracks = {"voice-b": ("b", 0, 1)}
+    assert outcomes(["第一段降3dB，第二段人声降6dB", reply], **tracks) == ["PLAN_VOICE_AMBIGUOUS", done]
+
+
+@pytest.mark.parametrize("words", ["不对，第二段降5dB", "第二段降5dB"])
+def test_a_plan_for_two_places_stays_a_plan_when_one_of_them_changes(words):
+    plan = "第一段降3dB，第二段降6dB，先给方案"
+    nothing = "PLAN_NOTHING_TO_RENDER"
+    assert outcomes([plan, words, "可以"]) == [nothing, nothing, {"a": -3.0, "b": -5.0}]

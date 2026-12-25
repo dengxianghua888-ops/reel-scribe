@@ -1637,7 +1637,9 @@ def _patched_values(b, spec, intent, document, target):
     ):
         if param in change and not low <= Fraction(str(change[param])) <= high:
             values = (float(low), float(high), float(Fraction(str(change[param]))))
-            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", asked.format(*values) + "要改成多少？请连位置一起说。")
+            raise CompileError(
+                "PLAN_VALUE_OUT_OF_RANGE", asked.format(*values) + "要改成多少？", {"value": "速度或音量"}
+            )
     if "speed" in change and document.get("evidence_protection"):
         question = "这个作品的画面和解说依据是逐条绑定的，变速后要重新核对依据，现在还不能自动做。要改成别的调整吗？"
         raise CompileError("PLAN_EVIDENCE_REVIEW_REQUIRED", question)
@@ -1705,19 +1707,18 @@ def _patched_targets(b, spec, document):
             _the_way_said(document, params, aims)
             if stop := _track_changed(spec, document, aims):
                 raise stop
+            targets = [clip if track is None else document["audio_tracks"][track] for _, clip, track in aims]
+            values = [_patched_values(b, spec, intent, document, target) for target in targets]
         except CompileError as exc:
             exc.segment = params.get("segment")
             if exc.code in ("PLAN_SOUND_SPEED_NOT_SEPARATE", "PLAN_PICTURE_SPEED_NOT_SEPARATE"):
                 exc.answers = {"yes": answers.aim(exc.segment, "") + "整段", "of": "声音和画面"}
             raise
-        for position, clip, track in aims:
+        for (position, clip, track), change in zip(aims, values, strict=True):
             key = ("clip", clip["id"]) if track is None else ("track", track)
             if key in done:
                 continue  # one piece of music under two of the clips
             done.add(key)
-            change = _patched_values(
-                b, spec, intent, document, clip if track is None else document["audio_tracks"][track]
-            )
             row = out.setdefault(key, {"set": {}, "at": position, "intents": [], "why": {}})
             for param in set(change) & set(row["set"]):
                 what = "音量" if param == "gain_db" else "速度"

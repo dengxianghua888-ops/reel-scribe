@@ -957,6 +957,26 @@ def only_delivery(text):
     return delivery_said(text) is not None and not _DELIVERY_FILLER.sub("", _DELIVERY_WORDS.sub("", text))
 
 
+_COMPLAINS = re.compile(r"太|偏|过于|有点|有些|感觉|好像|[小大轻响低高快慢吵弱]了")  # how it is, not what to do
+
+
+def of_another_clip(clause, ops):
+    """Whether a clause is about a clip that none of the operations changes.
+
+    Beside "第2段降6dB" the words of "第3段小一点" are no symptom that the 6 dB mend.
+    """
+    if "比" in clause or not places.names_a_clip(clause):
+        return False
+    many = 100  # clips there could be, to tell the last from the 3rd
+    aim = places.read(clause) or {"unread": clause}
+    if "unread" in aim:
+        aim = {"places": [place for group in places.groups(clause) for place in group["places"]], "but": False}
+    segments = [op["params"].get("segment") or {} for op in ops]
+    done = {n for one in segments for n in places.positions(one, many) or ()}
+    everywhere = any(one.get("whole") and one["track"] == "audio" and one.get("own") is not False for one in segments)
+    return not aim["places"] or not (everywhere or done.issuperset(places.among(aim, many)))
+
+
 def free_clauses(rules, text, ops, spans):
     """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
     used = {op["clause"] for op in ops}
@@ -976,7 +996,8 @@ def free_clauses(rules, text, ops, spans):
         # what a clause says next to how it is now still asks for something ("现在是2倍速的那段换成产品图")
         wanted = _AS_IT_IS.sub("", clause) if _only_describes(rules, clause, text, ops) else clause
         wanted = REST_KEPT.sub("", wanted)
-        if len(_residue(wanted, ops)) >= 2:
+        elsewhere = not _COMPLAINS.search(wanted) and of_another_clip(wanted, ops)
+        if len(_residue(wanted, [op for op in ops if op["rule"] not in _OVER_CLIPS] if elsewhere else ops)) >= 2:
             out.append(clause)
     return out
 

@@ -14,6 +14,7 @@ _BESIDE = r"\s*(?:和|跟|与|及|以及|还有|、|\+)\s*"
 _SOUNDS = re.compile(
     rf"(?P<sounds>{_ONE}(?:的?(?:声音|音量))?(?:{_BESIDE}{_ONE}(?:的?(?:声音|音量))?)+)(?:[1一]起|两[条个]|都|全)*"
 )
+_MORE_OR_LESS = re.compile(r"(?:再?稍微|略微|再|也)*(?:调|关|压|放|开|弄|改|降|拉|提|加|升|减)?[小低轻弱大高]")
 _LEFT_OUT = re.compile(r"[除比像](?:了|如)?[^,]*$|不|别")
 
 
@@ -57,6 +58,32 @@ def _before(text):
     return [rows[first:], *([row] for row in reversed(rows[:first]))] if rows else []
 
 
+def _as_heard(clauses):
+    """ "第2段降6dB,第3段小一点" with the sound the last words leave out: "第3段声音小一点".
+
+    That is what they mean beside changes of level alone; without one, "第3段小一点" may be about the picture.
+    """
+    left_out = [n for n, c in enumerate(clauses) if _MORE_OR_LESS.search(c) and _step_of_a_clip(c)]
+    others = _ops(",".join(c for n, c in enumerate(clauses) if n not in left_out)) if left_out else None
+    if not others or any(op["rule"] not in rules._LEVELS or _one_sound(op["params"]) for op in others):
+        return clauses
+    if not all(rules.of_another_clip(clauses[n], others) for n in left_out):
+        return clauses  # "第2段调小一点,降3dB" is one change
+    out = [_MORE_OR_LESS.sub(r"声音\g<0>", c, count=1) if n in left_out else c for n, c in enumerate(clauses)]
+    return out if _ops(",".join(out)) else clauses
+
+
+def _step_of_a_clip(clause):
+    unheard = not rules._SOUND.search(clause) and places.names_a_clip(clause)
+    return unheard and "unread" not in (places.read(clause) or {"unread": clause}) and rules.level_step(clause)
+
+
+def _one_sound(params):
+    """Whether a change is for one of the sounds of a clip: "第2段旁白降6dB" leaves open which "第3段小一点" is for."""
+    segment = params.get("segment") or {}
+    return "own" in segment or "audio_id" in segment or segment.get("track") == "music"
+
+
 def _but_those_kept(clauses):
     """ "原声降3dB,第1段别动" is about every clip but the 1st: ``clauses`` with "除了第1段" before the change.
 
@@ -97,7 +124,7 @@ def read(utterance):
             again = same_again.asked(clause, before)
             told += [same_again.only_the_way(params) for params in again[2]] if again and again[0] else []
         out.append(again[0] if again and again[0] else clause)
-    out = _but_those_kept(out)
+    out = _but_those_kept(_as_heard(out))
     if not any(same_again.beyond_words(params) for params in told):
         return ",".join(out) if out != clauses else utterance, []
     others = [row["params"] for rows in _before(",".join(out)) for row in rows]

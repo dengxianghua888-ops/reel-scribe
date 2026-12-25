@@ -7,6 +7,7 @@ from test_going_on import NARRATED, PLANNED, talk
 from test_short_answers import VOICE_IN_C
 
 IN_C = {"voice": ("c", 0, 1), "music": ("c", 0, 1)}
+NOT_PLAIN = "PLAN_TEMPLATE_UNAVAILABLE"  # the words ask for more than changes of level or speed
 THROUGH = {"voice": ("a", 0, 6), "music": ("a", 0, 6)}
 
 
@@ -89,6 +90,30 @@ def test_a_conversation_goes_on_from_what_was_said_in_full(turns, tracks, last):
 
 
 @pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        *dict.fromkeys(["第二段降6dB，第三段小一点", "第三段也小一点，第二段降6dB"], {"b": -6.0, "c": -3.0}).items(),
+        *dict.fromkeys(["第二段降6dB，把第三段调小一点", "第二段降6dB，最后一段调小"], {"b": -6.0, "c": -3.0}).items(),
+        ("第一段小一点，第二段降6dB，第三段大一点", {"a": -3.0, "b": -6.0, "c": 3.0}),
+        ("第二段声音小一点，第三段也小一点", {"b": -3.0, "c": -3.0}),
+        ("第一段和第三段小一点，第二段降6dB", {"a": -3.0, "b": -6.0, "c": -3.0}),
+        # one change, said twice
+        ("第二段调小一点，降3dB", {"b": -3.0}),
+        ("第二段声音太小，第二段升3dB", {"b": 3.0}),
+        # the sound or the picture, or which of the sounds? Nothing is left out without a word
+        *dict.fromkeys(["第二段改成1.5倍速，第三段小一点", "第二段降6dB，第三段快一点"], NOT_PLAIN).items(),
+        *dict.fromkeys(["第二段旁白降6dB，第三段小一点", "第二段音乐降6dB，第三段小一点"], NOT_PLAIN).items(),
+        ("第二段降6dB，第三段画面小一点", NOT_PLAIN),
+        *dict.fromkeys(["第二段改成2倍速，第三段慢放", "音乐降3dB，第二段小一点"], NOT_PLAIN).items(),
+        ("第二段降6dB，第三段声音太吵了", {"b": -6.0}),  # how it is, and no word of what to do
+    ],
+)
+def test_a_wish_without_a_value_is_not_lost_beside_a_change(words, done):
+    tracks = {"voice": ("b", 0, 1), "music": ("b", 0, 1)} if "旁白" in words or "音乐" in words else None
+    assert talk([words], tracks)[0] == [done]
+
+
+@pytest.mark.parametrize(
     ("words", "clips", "last"),
     [
         ("第二段改成1.5倍速，第三段也加速", {}, {"b": "3/2", "c": "3/2"}),
@@ -104,7 +129,11 @@ def test_the_way_told_for_the_second_place_holds(words, clips, last):
 
 @pytest.mark.parametrize(
     ("reply", "done"),
-    [("可以", {"b": "3/2", "c": "3/2"}), ("1.8倍速", {"b": "3/2", "c": "9/5"})],
+    [
+        ("可以", {"b": "3/2", "c": "3/2"}),
+        ("1.8倍速", {"b": "3/2", "c": "9/5"}),
+        ("第三段改成2倍速", {"b": "3/2", "c": "2"}),
+    ],
 )
 def test_an_answer_about_the_way_keeps_the_first_place(reply, done):
     turns = ["第二段改成1.5倍速，第三段也加速", reply]
