@@ -59,13 +59,19 @@ def json_read(node, inputs):
 # ---------------------------------------------------------------- speech
 
 
+def _spoken_until(words):
+    """When the last of the words is over. Speakers may overlap, so that need not be the word that began last."""
+    return max(w['end'] for w in words)
+
+
 def phrases(words, gap):
-    """Split a word list where the silence between two words is at least ``gap`` seconds."""
-    groups, current = [], []
+    """Split a word list where nobody speaks for at least ``gap`` seconds."""
+    groups, current, until = [], [], 0.0
     for word in words:
-        if current and word['start'] - current[-1]['end'] >= gap:
+        if current and word['start'] - until >= gap:
             groups.append(current)
             current = []
+        until = max(until, word['end']) if current else word['end']
         current.append(word)
     return groups + ([current] if current else [])
 
@@ -89,7 +95,7 @@ def speech_options(node, inputs):
                 'text': join(group),
                 'first_word': next(filter(None, (spoken(w['text']) for w in group)), ''),
                 'start': group[0]['start'],
-                'end': group[-1]['end'],
+                'end': _spoken_until(group),
                 'filler_only': only_fillers(join(group)),
                 'earlier_take': False,
             }
@@ -107,16 +113,16 @@ def speech_options(node, inputs):
     }
 
 
-def _speech_span(words, first, last, duration, fps, pad, margin, taken=0.0):
+def _speech_span(words, first, last, before, duration, fps, pad, margin, taken=0.0):
     """``(start, end)`` around ``words[first..last]``: whole frames, no neighbouring word, every chosen word whole.
 
-    Padding keeps clear of a neighbouring word; the ends of the source are no neighbours, so padding may reach them.
+    ``before`` is when the words ahead of them are over. Padding keeps clear of a neighbouring word; the ends of the source are no neighbours, so padding may reach them.
     ``taken`` is where the segment before this one ends: two phrases a short pause apart share that pause.
     """
-    head, tail = words[first]['start'], words[last]['end']
-    floor = max(words[first - 1]['end'], taken) if first else 0.0
+    head, tail = words[first]['start'], _spoken_until(words[first : last + 1])
+    floor = max(before, taken) if first else 0.0
     ceiling = words[last + 1]['start'] if last + 1 < len(words) else duration
-    a = max(head - pad, words[first - 1]['end'] + 0.03, taken) if first else max(head - pad, 0.0)
+    a = max(head - pad, before + 0.03, taken) if first else max(head - pad, 0.0)
     a = min(max(round(a, 3), floor), head)
     b = max(min(tail + pad, ceiling - margin if last + 1 < len(words) else duration), tail)
     frames = math.ceil((b - a) * fps - 1e-6)
@@ -139,15 +145,15 @@ def speech_cut(node, inputs):
     params, words, duration = node['params'], inputs['transcript']['words'], float(inputs['duration'])
     fps, pad, margin = float(Fraction(str(params['fps']))), float(params['pad']), float(params['margin'])
     index = {w['id']: i for i, w in enumerate(words)}
-    segments = []
+    segments, over = [], [0.0, *itertools.accumulate((w['end'] for w in words), max)]
     for n, option in enumerate(inputs['chosen']):
         first, last = index[option['word_ids'][0]], index[option['word_ids'][-1]]
         taken = segments[-1]['end'] if segments else 0.0
-        start, end = _speech_span(words, first, last, duration, fps, pad, margin, taken)
+        start, end = _speech_span(words, first, last, over[first], duration, fps, pad, margin, taken)
         less = round(taken - 1 / fps, 4)
-        if segments and start == taken and _off_frame(end - start, fps) and less >= words[first - 1]['end']:
+        if segments and start == taken and _off_frame(end - start, fps) and less >= over[first]:
             segments[-1]['end'] = less  # the pause before has a frame to spare, the end of the source has none
-            start, end = _speech_span(words, first, last, duration, fps, pad, margin, less)
+            start, end = _speech_span(words, first, last, over[first], duration, fps, pad, margin, less)
         segments.append(
             {
                 'id': f'k{n + 1}',
@@ -378,7 +384,9 @@ def caption_options(node, inputs):
     captions = {}
     for n, group in enumerate(groups):
         following = groups[n + 1][0]['start'] if n + 1 < len(groups) else shown
-        spoken = min(group[-1]['end'], following)  # the gap comes out of the hold, never out of the words
+        # The gap comes out of the hold, never out of the words. One caption shows at a time: only the next one,
+        # begun because this line is full, ends it while a word of an overlapping speaker is still heard.
+        spoken = min(_spoken_until(group), following)
         captions[f'cue-{n + 1:02d}'] = {
             'clip_id': 'all',
             'start': round(group[0]['start'], 3),

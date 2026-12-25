@@ -393,12 +393,12 @@ def parse_ordinals(text):
     for m in re.finditer(
         r"(?i)\bthe\s+(first|second|third|fourth|fifth|last)\s+(?:clip|segment|part|shot|section)", text
     ):
-        rows.append({"index": _EN_ORD[m.group(1).lower()], "noun": "段", "span": m.span()})
+        rows.append({"index": EN_ORDINALS[m.group(1).lower()], "noun": "段", "span": m.span()})
     rows.sort(key=lambda r: r["span"][0])
     return rows
 
 
-_EN_ORD = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "last": -1}
+EN_ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "last": -1}
 
 
 def parse_platforms(text):

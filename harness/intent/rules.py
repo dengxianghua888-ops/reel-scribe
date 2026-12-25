@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from harness.intent import normalize as nz
-from harness.intent import time_list
+from harness.intent import places, time_list
 
 ROOT = Path(__file__).resolve().parents[2]
 RULES_PATH = ROOT / "registry" / "intent-rules.json"
@@ -88,7 +88,11 @@ PLACE_KEPT = re.compile(
     + r")*(?:以外|之外|外)*的?(?:其他|其它|别的|其余|剩下)?的?(?:地方|部分|内容)?(?:都|全|也|就|先)*"
     r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)[吧啊了]?\s*"
 )
-_EXCEPT = re.compile(r"((?<![删去清移扣])除了?[^,.;!?]{1,16}),(?=\s*(?:其他|其它|别的|其余|剩下))")
+_EXCEPT = re.compile(  # "除了画面,其他…", "除了第2段,都别动"
+    r"((?<![删去清移扣])除了?[^,.;!?]{1,16}),(?=\s*(?:其他|其它|别的|其余|剩下"
+    r"|(?:都|全|全部|一律|统统|也|就|先)*(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)"
+    r"\s*[吧啊了]?\s*(?:$|[,.;!?])))"
+)
 # Words that forbid what follows them. "不要太吵" complains about the sound, it does not forbid an operation.
 _NOT = re.compile(
     r"(?:不要|不用|不必|不许|不准|不得|不需要|不想|不希望|不应该?|不该|没必要|无需|无须|禁止|切勿|请勿|勿"
@@ -339,6 +343,7 @@ _UP_TO = re.compile(r"(?i)到|至|~|-|结束|终点|\b(?:to|until|till)\b")
 # "每隔2秒", "最后3秒", "第3秒到第5秒之间": the numbers are not the times of the frames
 _NOT_TIMES = re.compile(r"每|隔|之间|均匀|平均|(?:前|后|倒数第?|[片开]头|[片结]尾|末尾)的?\s*\d")
 _TAKES_TIMES = ("op.frame", "op.audio-extract")
+_OVER_CLIPS = ("op.gain", "op.speed")  # one value may go to several clips
 
 
 def _track(text):
@@ -351,7 +356,18 @@ def _segment(analysis, text):
     ordinal = next((o for o in analysis["ordinals"] if o["noun"] or o["index"] not in (1, -1)), None)
     if ordinal is None:
         return None
-    return {"index": ordinal["index"], "noun": ordinal["noun"], "track": _track(text)}
+    return {"index": ordinal["index"], "noun": ordinal["noun"], **named_sound(text)}
+
+
+_OVER_VOICE = r"(?:人声|旁白|解说|配音|对白)"
+_BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVER_VOICE}(?:和|跟|与|、|以及)[^,;。]{{0,6}}原声")
+
+
+def named_sound(text):
+    """``{"track"}``: what the words name in a segment; with ``own`` when it is the clip's own recording ("原声")."""
+    track = _track(text)
+    own = track == "voice" and "原声" in text and not _BOTH_VOICES.search(text)
+    return {"track": track, "own": True} if own else {"track": track}
 
 
 def clauses(text):
@@ -364,9 +380,26 @@ def clauses(text):
     return out
 
 
+# What was done to a file says which one it is: "调色后的视频", "加了字幕的成片", "没压缩过的素材". Without the noun
+# after it, it is a job before the next ("调色后导出").
+_A_FILE = (
+    r"(?:(?:那|这)[1一]?[个条段版]|[1一][个条段版])?(?:新|最终)?(?:视频|片子|影片|成片|文件|素材|音频|作品|版本|录音|录像"
+    r"|时长|分辨率|帧率|码率|编码|流信息|哈希|有?多[长大高少])"
+)
+_DOING = (
+    r"(?:改|换|修|压|调|降|升|加|弄|转|提|统一|剪|缩|拉|延|变|裁|去|配|翻|处理|做|导出|渲染|合成|生成|保存|输出|制作)"
+)
+EDITED = re.compile(
+    rf"(?:没有?|未|还没有?)(?:经过?)?{_DOING}[^\s,;.!?]{{0,6}}?过?的(?={_A_FILE})"
+    rf"|{_DOING}[^\s,;.!?把将]{{0,10}}?(?:(?:之后|以后|后|[好完过])的?|[好完过了][^\s,;.!?把将]{{1,6}}?的)(?={_A_FILE})"
+)
+
+
 def _triggered(rules, clause, text):
-    out = []
+    out, whole = [], (clause, text)
+    seen = [EDITED.sub(lambda m: " " * len(m.group(0)), words) for words in whole]
     for rule in rules["explicit_ops"]:
+        clause, text = seen if rule["atomic"] == "media-inspect" else whole
         if not re.search(rule["trigger"], clause):
             continue
         if rule.get("context") and not re.search(rule["context"], text):
@@ -515,13 +548,17 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
     An operation's scope is the clause that triggers it plus following clauses that trigger
     nothing (``提取…音频，16k，单声道``). A segment named in an earlier clause carries forward
     (``第二段降 3dB，再改成 1.5 倍速``). An operation the words forbid is not one of them, and one that
-    rules a value out or names several segments is never complete: reading it takes more than a rule.
+    rules a value out is never complete: reading it takes more than a rule. A change of sound or speed may be
+    about several segments ("除了第二段，其他都降3dB"); ``places`` reads which.
     """
     forbidden = {(n["clause"], n["op"]) for n in negations if n["rule"] == "ng.no-operation"}
-    text = analysis["text"]
+    text = joined_exception(analysis["text"])
     plain = _without_freezes(rules, text)
     parts = clauses(text)
     triggered = [_triggered(rules, c, text) for c, _ in parts]
+    kept = [bool(PLACE_KEPT.fullmatch(c)) or (plain[s : s + len(c)] != c and "partly") for c, s in parts]
+    changing = [any(rule["id"] in _OVER_CLIPS for rule in row) for row in triggered]
+    aims = places.aims([plain[s : s + len(c)] for c, s in parts], changing, kept)
     found, last_segment = [], None
     for i, (clause, start) in enumerate(parts):
         j, scope = i + 1, clause
@@ -529,18 +566,27 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
             scope += "," + parts[j][0]
             j += 1
         ruled_out = _NOT_VALUE.search(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
-        places = {o["index"] for o in nz.analyze(clause)["ordinals"] if o["noun"]}
+        named = {o["index"] for o in nz.analyze(clause)["ordinals"] if o["noun"]}
         sub = nz.analyze(scope)
         # "音乐太大了，第一段降3dB": what the lead-in complains about is what the change is for
         lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k]), 0)
         own_segment = _segment(sub, ",".join(plain[s : s + len(c)] for c, s in parts[lead:j]))
         if own_segment:
-            itself = _track(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
-            if itself not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
-                own_segment["track"] = itself
-            last_segment = own_segment
-        elif last_segment and (track := _track(clause)) not in (None, "audio"):
-            last_segment = {**last_segment, "track": track}  # "第2段音乐降3dB，人声升2dB"
+            itself = named_sound(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
+            if itself["track"] not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
+                own_segment = {"index": own_segment["index"], "noun": own_segment["noun"], **itself}
+            if kept[i] is not True or not last_segment:  # "第1段降3dB，第3段别动，再改成1.5倍速"
+                last_segment = own_segment
+        elif last_segment and (sound := named_sound(clause))["track"] not in (None, "audio"):
+            last_segment = {
+                **{k: v for k, v in last_segment.items() if k != "own"},
+                **sound,
+            }  # "第2段音乐降3dB，人声升2dB"
+        if aim := aims.get(i):
+            sound = own_segment or named_sound(plain[start : start + len(clause)])
+            over = places.segment(aim, sound["track"]) | ({"own": True} if sound.get("own") else {})
+            if not last_segment or places.where(over) != places.where(last_segment):
+                last_segment = over
         for rule in triggered[i]:
             if (start, rule["id"]) in forbidden or _describes(rule["id"], sub, scope):
                 continue
@@ -555,8 +601,8 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=()):
             missing = [r for r in rule["required"] if r not in given]
             if ruled_out and rule["atomic"] not in _NEVER_WRITES:
                 missing.append("ruled-out-value")
-            if "segment" in params and len(places) > 1:
-                missing.append("one-segment")  # "第1段和第2段降3dB" is more than this one change
+            if "segment" in params and len(named) > 1 and rule["id"] not in _OVER_CLIPS:
+                missing.append("one-segment")  # "第1段和第2段入点…" is more than this one change
             found.append(
                 {
                     "rule": rule["id"],
@@ -577,7 +623,7 @@ def _one_value_each(ops):
         for key in {"gain_db", "gain_to_db", "speed", "time"} & set(op["params"]):
             segment = op["params"].get("segment") or {}
             kind = op["params"].get("edge") if key == "time" else key.replace("gain_to_", "gain_")
-            place = (kind, segment.get("index"), segment.get("track") if kind == "gain_db" else None)
+            place = (kind, places.where(segment), segment.get("track") if kind == "gain_db" else None)
             by_place.setdefault(place, []).append((op, key))
     for rows in by_place.values():
         if len(rows) > 1:
@@ -679,7 +725,7 @@ def free_clauses(rules, text, ops, spans):
     """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
     used = {op["clause"] for op in ops}
     out = []
-    for i, (clause, start) in enumerate(clauses(text)):
+    for i, (clause, start) in enumerate(clauses(joined_exception(text))):
         if i in used:
             kept = [(max(s - start, 0), min(e - start, len(clause))) for s, e in spans if s < start + len(clause)]
             kept += [m.span() for m in REST_KEPT.finditer(clause)]
@@ -689,8 +735,11 @@ def free_clauses(rules, text, ops, spans):
             continue
         if any(re.search(r["regex"], clause) for r in rules["confirmation"]):
             continue
+        if any(op["rule"] in _OVER_CLIPS for op in ops) and places.takes_out(clause):
+            continue  # "都降3dB，第2段除外": read with the change it is taken out of
         # what a clause says next to how it is now still asks for something ("现在是2倍速的那段换成产品图")
         wanted = _AS_IT_IS.sub("", clause) if _only_describes(rules, clause, text, ops) else clause
+        wanted = REST_KEPT.sub("", wanted)
         if len(_residue(wanted, ops)) >= 2:
             out.append(clause)
     return out

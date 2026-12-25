@@ -17,6 +17,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from harness.intent import normalize as nz
+from harness.intent import places as clip_places
 from harness.intent import rules
 from harness.plan import named_files
 
@@ -172,17 +173,47 @@ _PLACE_STAYS = (
         r"(?:地方|部分|内容)?(?:都|全|也|就|先)*" + _STAYS + r"[吧啊了]?\s*"
     ),
     re.compile(r"\s*(?P<but>)(?:别|不要|不许|千万别)(?:动|改|换|碰)(?P<where>.+)"),
+    re.compile(r"\s*(?P<but>(?<!不)只(?:能|可以|许|准|允许)(?:动|改|换|碰|调))(?P<where>.+?)[吧啊了]?\s*"),
 )
 
 
+def _whole_clips(words):
+    """What ``places.named`` makes of the clips the words list, or ``None``.
+
+    "字幕和第3段" names clip 3 beside the captions, "开头和第3段" beside the opening, "第2段音乐" the music alone, and
+    "其他片段" are for ``REST_KEPT``.
+    """
+    lookup = rules.default_rules()["_object_lookup"]
+    every, kinds = (
+        "|".join(re.escape(w) for w, k in lookup if ranges or not k.startswith("range:")) for ranges in (True, False)
+    )
+    words = re.sub(rf"^(?:(?:{every})(?:{_JOIN.pattern}))+|(?:(?:{_JOIN.pattern})(?:{every}))+$", "", _as_clips(words))
+    return None if re.search(kinds, words) or clip_places.OTHERS.search(words) else clip_places.named(words)
+
+
+_ENDS = {"开头": 1, "结尾": -1, "末尾": -1, "最后": -1}  # beside a clip: "除了第2段和结尾都别动"
+
+
+def _as_clips(words):
+    return words.strip().replace("个画面", "个片段")
+
+
 def _place_freezes(text, count):
-    """``(span, positions, is an exception)`` for each clause like "第3段别动" or "除了第2段以外都别动"."""
+    """``(span, positions, is an exception)`` for each clause like "第3段别动" or "除了第2段以外都别动".
+
+    The positions are ``None`` when some clips are to stay and nobody can tell which: "选中的片段别动".
+    """
     for clause in re.finditer(r"[^,，。.;；!！?？]+", rules.joined_exception(text)):
         said = next((m for m in (p.fullmatch(clause.group(0)) for p in _PLACE_STAYS) if m), None)
         if said:
             where, rest = _places(said.group("where"), count)
+            but = bool(said.group("but") or said.groupdict().get("beyond"))
             if where and not _left(rest, _JOIN):
-                yield clause.span(), set(where), bool(said.group("but") or said.groupdict().get("beyond"))
+                yield clause.span(), set(where), but
+            elif aim := _whole_clips(said.group("where")):
+                told = "unread" not in aim and not (but and (aim["but"] or aim.get("part")))
+                ends = {_ENDS[w] % (count + 1) for w in _JOIN.split(_as_clips(said.group("where"))) if w in _ENDS}
+                yield clause.span(), set(clip_places.among(aim, count)) | ends if told else None, but
 
 
 def places_left_alone(words, count):
@@ -192,10 +223,16 @@ def places_left_alone(words, count):
     """
     fixed, only = set(), set()
     for _, where, but in _place_freezes(nz.spoken(words or ""), count):
-        (only if but else fixed).update(where)
+        (only if but else fixed).update(where or ())
     return {i for i in fixed if 1 <= i <= count}, only
 
 
+def unplaced(words):
+    """The spans of the clauses that leave some clips alone without telling which: "选中的片段别动"."""
+    return [span for span, where, _ in _place_freezes(nz.spoken(words or ""), 1) if where is None]
+
+
+BEFORE_A_CLIP = re.compile(_CLIP_NOUN + r"的?前面")  # "第2段前面都别动": the clips before it, not "前面别动"
 _MAY = r"(?:可以|能)(?:再)?(?:动|改|调|换|碰)"
 _PLACE_MAY = (
     re.compile(r"\s*(?P<where>.*?)(?P<may>(?:现在|这次|也|都|又|就)*" + _MAY + r"(?:了|啦|吧)*)\s*"),
@@ -222,8 +259,15 @@ def lifts(words, count):
             if word in rest:
                 rest = rest.replace(word, " ")
                 objects.append(key)
-        if _left(rest, _JOIN, _EVERYTHING, re.compile(r"现在|这次|那")):
-            continue
+        if _left(rest, _JOIN, _EVERYTHING, re.compile(r"现在|这次|那")) or BEFORE_A_CLIP.search(said.group("where")):
+            kinds = {w: k for w, k in doc["_object_lookup"] if k in objects and not k.startswith("range:")}
+            clips = _JOIN.sub(" ", said.group("where")) if kinds else said.group("where")
+            for word in kinds:
+                clips = clips.replace(word, " ")
+            aim = clip_places.named(re.sub(r"现在|这次", "", clips).strip())
+            if not aim or "unread" in aim or aim.get("part"):
+                continue
+            places, objects = clip_places.among(aim, count), list(kinds.values())
         everything = not places and not objects and bool(_EVERYTHING.search(clause.group(0)))
         at = clause.start()
         yield {
