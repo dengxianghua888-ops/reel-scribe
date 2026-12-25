@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Switch the plugin to the architecture v2 entry, cards and tool surface (R1.6).
 
-Not run at M1 (decided 2026-12-24): only if v2 wins evals/prereg/entry-choice.md.
+Not to be applied: the v2 entry lost the comparison of the three entries on 2026-12-25
+(evals/reports/2026-12-25-entry-choice/README.md). Kept until the cards and the tool tier are decided.
 
 Driven by skills-v2/activation.json:
   1. archive the current entry and the two active cards under evals/variants/ (E3's long-router
@@ -18,7 +19,7 @@ texts were written from. Nothing is written. --apply writes only when the
 check passes, and refuses a second activation.
 
   python3 scripts/activate_v2.py            # check
-  python3 scripts/activate_v2.py --apply    # once v2 is chosen
+  python3 scripts/activate_v2.py --apply    # not since the comparison; see above
 """
 
 import argparse

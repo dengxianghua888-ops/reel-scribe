@@ -1,6 +1,6 @@
 # 架构 v2 入口（未启用）
 
-**M1 不启用（2026-12-24 决定）。** 它要先和现行入口、PR #54 的精简入口比过，只留一套，见[预注册草案](../evals/prereg/entry-choice.md)。
+**v2 入口不采用（2026-12-25）。** 三套入口实测后留 #54 的精简入口，见[报告](../evals/reports/2026-12-25-entry-choice/README.md)。两张场景卡留不留还没定，要等工具组定下来。
 
 `editing-skill-library/SKILL.md` 是 v2 的入口 Skill：只常驻硬规则与工具组摘要，场景卡与方法卡经 `guide_search` 检索、过门控再读全文（02 章 §四，工作包 R1.4）。估算常驻约 1,600 token，现行入口连同它要求通读的 `registry/router.md` 与 `registry/skills.json` 约 2.6 万 token（`python3 runtime/card_index.py tokens <文件>`，估算偏高；E0 按宿主计数记录实数）。
 

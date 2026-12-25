@@ -353,6 +353,15 @@ def test_v2_must_be_shown_better_on_both_models(flash, pro, expected):
     assert found["flash"]["v2-slim"]["scenario_only"]["n"] == 67
 
 
+def test_the_kept_result_still_gives_the_decision_in_its_report():
+    path = routing_live.ROOT / "evals/reports/2026-12-25-entry-choice/flash.json"
+    result = json.loads(path.read_text(encoding="utf-8"))
+    for group in entry_choice.STAGE_ONE:
+        assert all(row["pass"] == all(row["checks"].values()) for row in result[group]["rows"]), group
+    found = entry_choice.decide(result)
+    assert found["next"] == "keep-slim" and found["flash"]["v2-slim"]["difference"] == -29.63
+
+
 def test_a_partial_or_mismatched_result_decides_nothing(tmp_path, capsys):
     whole = entry_result(long=90, slim=110, v2=120)
     short = json.loads(json.dumps(whole))

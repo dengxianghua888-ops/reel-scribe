@@ -364,7 +364,8 @@
 - E2 的判定规则写成 `evals/tasks/e2-revision/decide.py`（2026-12-24）：数写入相关调用、查重复写入、按预注册的六条规则得出采用哪一档；预注册写定差值区间的算法与 30 个任务时的把握。E2、E5 判定器不再把超时、报错或作品读不出来的运行一律记为无违规。
 - E5 的判定规则写成 `evals/tasks/e5/decide.py`（2026-12-24）：每张场景卡按预注册给出保留、改写或退役；预注册改正盲评抽样，不再抽做对时画面不变的任务。
 - `scripts/activate_v2.py` 多一道检查（2026-12-24）：入口或两张场景卡的旧版在 v2 写成之后又改过时拒绝启用，免得新规则被悄悄盖掉。
-- 三套入口的比较程序就绪（2026-12-24，未运行）：`scripts/run_model_matrix.py --part entries` 新增 `v2` 组，`harness/evals/entry_choice.py` 按预注册给出下一步。
+- 三套入口比完（2026-12-25，DeepSeek Flash，135 题）：留 #54 的精简入口（87.4%，长路由 79.3%，v2 57.8%），v2 入口不采用；默认行为不变，精简入口仍默认关闭。见 `evals/reports/2026-12-25-entry-choice/README.md`。
+- 三套入口的比较程序（2026-12-24）：`scripts/run_model_matrix.py --part entries` 新增 `v2` 组，`harness/evals/entry_choice.py` 按预注册给出下一步。
 - 分组工具 `render_preview` 新增 `changed_only`：只渲染提议里改动的几段，前后各多看一秒，并给出每段在完整候选里的位置；`review_check` 拒绝检查这种预览。
 - `activate_v2.py` 启用后重建 `registry/capability-index.json`；只设 `EDITING_MCP_GROUPS`、没设档位时按 `atomic` 处理，不受默认档改变的影响。
 - 决定 M1 不替换入口（2026-12-24）：现行入口、#54 的精简入口与 v2 入口比较后只留一套，预注册草案见 `evals/prereg/entry-choice.md`。

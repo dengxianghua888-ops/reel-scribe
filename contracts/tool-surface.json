@@ -2,5 +2,5 @@
  "schema": "tool-surface/1",
  "default_exposure": "atomic",
  "v2_activated": false,
- "note": "MCP 服务未设置 EDITING_SKILL_TOOL_EXPOSURE 时用 default_exposure。三套入口比较（evals/prereg/entry-choice.md）采用 v2 后由 scripts/activate_v2.py 改为 drilldown，同时替换入口与两张场景卡；见 docs/architecture-v2/08-execution-plan.md R1.6。"
+ "note": "MCP 服务未设置 EDITING_SKILL_TOOL_EXPOSURE 时用 default_exposure。v2 入口经三套入口比较后不采用（evals/reports/2026-12-25-entry-choice/README.md）；默认档是否改变由 E2 决定；见 docs/architecture-v2/08-execution-plan.md R1.6。"
 }
