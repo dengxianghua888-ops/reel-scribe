@@ -881,7 +881,7 @@
     "https://developers.openai.com/api/docs/models/all",
     "https://developers.openai.com/api/docs/guides/model-selection"
    ],
-   "notes": "官方推荐 gpt-6.2-sol 为多数工作流的起点"
+   "notes": "官方推荐 gpt-6.2-sol 为多数工作流的起点；2026-12-25 用这个 ID 实际调通，实测档位 T2，见 evals/model-profiles/openai"
   },
   {
    "id": "openai/gpt-6.1-terra",
@@ -958,7 +958,7 @@
     "https://developers.openai.com/api/docs/deprecations",
     "https://openai.com/index/introducing-gpt-6-sol-and-luna/"
    ],
-   "notes": ""
+   "notes": "2026-12-25 用这个 ID 实际调通，实测档位 T2，见 evals/model-profiles/openai"
   },
   {
    "id": "openai/gpt-6.2-astra",

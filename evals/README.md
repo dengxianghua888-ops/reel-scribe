@@ -12,8 +12,8 @@
 | [telemetry.md](telemetry.md) | 成本分母各字段的来源与核对状态（R0.4） | Codex 已按源码核对；Claude Code 子字段待真实输出 |
 | [resources.md](resources.md) | 评测人员、素材与同意书要点（两仓共用） | 待组织者执行 |
 | [materials/](materials/README.md) | 公开素材：Commons 候选登记、许可核对、E6 首段短名单与开头下载、锁文件 | 2026-12-06 起可在云端运行 |
-| [reports/](reports/2026-12-23-deepseek/README.md) | 实验报告 | 1 份：DeepSeek 实测（v3 的 X1–X3 与能力探针，预注册见 [X-batch8](prereg/X-batch8.md)） |
-| [model-profiles/](model-profiles/deepseek/) | 模型画像，决定档位（[03](../docs/architecture-v3/03-model-tiers.md)） | 2 份：DeepSeek Flash 与 V4 Pro，都是 T2 |
+| reports/ | 实验报告 | 2 份，都是 v3 的 X1–X3 与能力探针：[DeepSeek](reports/2026-12-23-deepseek/README.md)（预注册 [X-batch8](prereg/X-batch8.md)）、[OpenAI](reports/2026-12-25-openai/README.md)（预注册 [X-batch8-openai](prereg/X-batch8-openai.md)） |
+| model-profiles/（[DeepSeek](model-profiles/deepseek/)、[OpenAI](model-profiles/openai/)） | 模型画像，决定档位（[03](../docs/architecture-v3/03-model-tiers.md)） | 4 份：DeepSeek Flash 与 V4 Pro、OpenAI `gpt-6-luna` 与 `gpt-6.2-sol`，都是 T2 |
 
 ## 规则
 

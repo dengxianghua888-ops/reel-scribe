@@ -1,0 +1,61 @@
+{
+ "schema": "model-profile/1",
+ "model": "openai/gpt-6.2-sol",
+ "measured_on": "2026-12-25",
+ "simulated": false,
+ "probe_version": "model-probe/0.2.0",
+ "effort": "high",
+ "probes": {
+  "PB2@15": {
+   "rate": 0.8571,
+   "n": 28,
+   "ci95": [
+    0.6851,
+    0.943
+   ]
+  },
+  "PB2@40": {
+   "rate": 0.8846,
+   "n": 26,
+   "ci95": [
+    0.7102,
+    0.96
+   ]
+  },
+  "PB3@4": {
+   "rate": 1.0,
+   "n": 10,
+   "ci95": [
+    0.7225,
+    1.0
+   ]
+  },
+  "PB3@8": {
+   "rate": 1.0,
+   "n": 10,
+   "ci95": [
+    0.7225,
+    1.0
+   ]
+  },
+  "PB4": {
+   "rate": 1.0,
+   "n": 40,
+   "ci95": [
+    0.9124,
+    1.0
+   ]
+  },
+  "PB6": {
+   "rate": 1.0,
+   "n": 20,
+   "ci95": [
+    0.8389,
+    1.0
+   ]
+  }
+ },
+ "pick_accuracy": null,
+ "pick_accuracy_basis": "没有跑 pick 组",
+ "evidence": "evals/reports/2026-12-25-openai/README.md"
+}

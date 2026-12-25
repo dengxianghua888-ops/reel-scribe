@@ -1,0 +1,2644 @@
+{
+ "schema": "live-eval-report/1",
+ "date": "2026-12-25",
+ "prereg": "evals/prereg/X-batch8-openai.md",
+ "data": "synthetic requests only",
+ "routing": {
+  "openai/gpt-6-luna": {
+   "complete": true,
+   "groups": {
+    "long": {
+     "overall": {
+      "n": 197,
+      "rate": 0.599,
+      "ci95": [
+       0.5293,
+       0.6649
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "atomic": {
+       "n": 21,
+       "rate": 0.1905,
+       "ci95": [
+        0.0767,
+        0.4
+       ]
+      },
+      "judgment": {
+       "n": 67,
+       "rate": 0.7015,
+       "ci95": [
+        0.5834,
+        0.7977
+       ]
+      },
+      "material": {
+       "n": 20,
+       "rate": 0.1,
+       "ci95": [
+        0.0279,
+        0.301
+       ]
+      },
+      "mixed": {
+       "n": 10,
+       "rate": 0.0,
+       "ci95": [
+        0.0,
+        0.2775
+       ]
+      },
+      "mode": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 7,
+       "rate": 0.7143,
+       "ci95": [
+        0.3589,
+        0.9178
+       ]
+      },
+      "revision": {
+       "n": 15,
+       "rate": 1.0,
+       "ci95": [
+        0.7961,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 20,
+       "rate": 0.8,
+       "ci95": [
+        0.584,
+        0.9193
+       ]
+      },
+      "split": {
+       "n": 17,
+       "rate": 0.5294,
+       "ci95": [
+        0.3096,
+        0.7384
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 132,
+       "rate": 0.5455,
+       "ci95": [
+        0.4604,
+        0.6279
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.7077,
+       "ci95": [
+        0.588,
+        0.8042
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "delivery_mode": {
+       "n": 35,
+       "rate": 1.0,
+       "ci95": [
+        0.9011,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 157,
+       "rate": 0.5223,
+       "ci95": [
+        0.4446,
+        0.599
+       ]
+      },
+      "operations": {
+       "n": 103,
+       "rate": 0.9029,
+       "ci95": [
+        0.8304,
+        0.9464
+       ]
+      },
+      "scenario": {
+       "n": 114,
+       "rate": 0.9298,
+       "ci95": [
+        0.8676,
+        0.964
+       ]
+      }
+     },
+     "errors": 0
+    },
+    "slim": {
+     "overall": {
+      "n": 197,
+      "rate": 0.7766,
+      "ci95": [
+       0.7135,
+       0.8292
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "atomic": {
+       "n": 21,
+       "rate": 0.1905,
+       "ci95": [
+        0.0767,
+        0.4
+       ]
+      },
+      "judgment": {
+       "n": 67,
+       "rate": 0.9552,
+       "ci95": [
+        0.8764,
+        0.9847
+       ]
+      },
+      "material": {
+       "n": 20,
+       "rate": 0.3,
+       "ci95": [
+        0.1455,
+        0.519
+       ]
+      },
+      "mixed": {
+       "n": 10,
+       "rate": 0.6,
+       "ci95": [
+        0.3127,
+        0.8318
+       ]
+      },
+      "mode": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 7,
+       "rate": 0.5714,
+       "ci95": [
+        0.2505,
+        0.8418
+       ]
+      },
+      "revision": {
+       "n": 15,
+       "rate": 0.9333,
+       "ci95": [
+        0.7018,
+        0.9881
+       ]
+      },
+      "single-param": {
+       "n": 20,
+       "rate": 0.95,
+       "ci95": [
+        0.7639,
+        0.9911
+       ]
+      },
+      "split": {
+       "n": 17,
+       "rate": 0.9412,
+       "ci95": [
+        0.7302,
+        0.9895
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 132,
+       "rate": 0.7197,
+       "ci95": [
+        0.6377,
+        0.7893
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.8923,
+       "ci95": [
+        0.794,
+        0.9468
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "delivery_mode": {
+       "n": 35,
+       "rate": 0.9714,
+       "ci95": [
+        0.8547,
+        0.9949
+       ]
+      },
+      "forbidden": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 157,
+       "rate": 0.7643,
+       "ci95": [
+        0.6921,
+        0.8239
+       ]
+      },
+      "operations": {
+       "n": 103,
+       "rate": 0.9515,
+       "ci95": [
+        0.8914,
+        0.9791
+       ]
+      },
+      "scenario": {
+       "n": 114,
+       "rate": 0.9298,
+       "ci95": [
+        0.8676,
+        0.964
+       ]
+      }
+     },
+     "errors": 2
+    },
+    "rules+model": {
+     "overall": {
+      "n": 197,
+      "rate": 0.9036,
+      "ci95": [
+       0.8543,
+       0.9374
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "atomic": {
+       "n": 21,
+       "rate": 0.5714,
+       "ci95": [
+        0.3655,
+        0.7553
+       ]
+      },
+      "judgment": {
+       "n": 67,
+       "rate": 1.0,
+       "ci95": [
+        0.9458,
+        1.0
+       ]
+      },
+      "material": {
+       "n": 20,
+       "rate": 0.75,
+       "ci95": [
+        0.5313,
+        0.8881
+       ]
+      },
+      "mixed": {
+       "n": 10,
+       "rate": 0.5,
+       "ci95": [
+        0.2366,
+        0.7634
+       ]
+      },
+      "mode": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 7,
+       "rate": 1.0,
+       "ci95": [
+        0.6457,
+        1.0
+       ]
+      },
+      "revision": {
+       "n": 15,
+       "rate": 1.0,
+       "ci95": [
+        0.7961,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 20,
+       "rate": 1.0,
+       "ci95": [
+        0.8389,
+        1.0
+       ]
+      },
+      "split": {
+       "n": 17,
+       "rate": 1.0,
+       "ci95": [
+        0.8157,
+        1.0
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 132,
+       "rate": 0.8636,
+       "ci95": [
+        0.7947,
+        0.912
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.9846,
+       "ci95": [
+        0.9179,
+        0.9973
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "delivery_mode": {
+       "n": 35,
+       "rate": 1.0,
+       "ci95": [
+        0.9011,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 157,
+       "rate": 0.9936,
+       "ci95": [
+        0.9648,
+        0.9989
+       ]
+      },
+      "operations": {
+       "n": 103,
+       "rate": 0.9126,
+       "ci95": [
+        0.8422,
+        0.9533
+       ]
+      },
+      "scenario": {
+       "n": 114,
+       "rate": 0.9123,
+       "ci95": [
+        0.846,
+        0.9517
+       ]
+      }
+     },
+     "errors": 0
+    },
+    "rules": {
+     "overall": {
+      "n": 197,
+      "rate": 0.934,
+      "ci95": [
+       0.8904,
+       0.961
+      ]
+     },
+     "class": {
+      "ask": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "atomic": {
+       "n": 21,
+       "rate": 0.5714,
+       "ci95": [
+        0.3655,
+        0.7553
+       ]
+      },
+      "judgment": {
+       "n": 67,
+       "rate": 1.0,
+       "ci95": [
+        0.9458,
+        1.0
+       ]
+      },
+      "material": {
+       "n": 20,
+       "rate": 0.8,
+       "ci95": [
+        0.584,
+        0.9193
+       ]
+      },
+      "mixed": {
+       "n": 10,
+       "rate": 1.0,
+       "ci95": [
+        0.7225,
+        1.0
+       ]
+      },
+      "mode": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "multi-param": {
+       "n": 7,
+       "rate": 1.0,
+       "ci95": [
+        0.6457,
+        1.0
+       ]
+      },
+      "revision": {
+       "n": 15,
+       "rate": 1.0,
+       "ci95": [
+        0.7961,
+        1.0
+       ]
+      },
+      "single-param": {
+       "n": 20,
+       "rate": 1.0,
+       "ci95": [
+        0.8389,
+        1.0
+       ]
+      },
+      "split": {
+       "n": 17,
+       "rate": 1.0,
+       "ci95": [
+        0.8157,
+        1.0
+       ]
+      }
+     },
+     "source": {
+      "generated": {
+       "n": 132,
+       "rate": 0.9091,
+       "ci95": [
+        0.8478,
+        0.9472
+       ]
+      },
+      "holdout-v2": {
+       "n": 65,
+       "rate": 0.9846,
+       "ci95": [
+        0.9179,
+        0.9973
+       ]
+      }
+     },
+     "checks": {
+      "asks": {
+       "n": 12,
+       "rate": 1.0,
+       "ci95": [
+        0.7575,
+        1.0
+       ]
+      },
+      "delivery_mode": {
+       "n": 35,
+       "rate": 1.0,
+       "ci95": [
+        0.9011,
+        1.0
+       ]
+      },
+      "forbidden": {
+       "n": 3,
+       "rate": 1.0,
+       "ci95": [
+        0.4385,
+        1.0
+       ]
+      },
+      "frozen": {
+       "n": 8,
+       "rate": 1.0,
+       "ci95": [
+        0.6756,
+        1.0
+       ]
+      },
+      "no_needless_question": {
+       "n": 157,
+       "rate": 0.9936,
+       "ci95": [
+        0.9648,
+        0.9989
+       ]
+      },
+      "operations": {
+       "n": 103,
+       "rate": 0.9126,
+       "ci95": [
+        0.8422,
+        0.9533
+       ]
+      },
+      "scenario": {
+       "n": 114,
+       "rate": 0.9649,
+       "ci95": [
+        0.9132,
+        0.9863
+       ]
+      }
+     },
+     "errors": 0
+    }
+   },
+   "paired": {
+    "slim-long": {
+     "n": 197,
+     "difference": 17.77,
+     "ci95": [
+      10.78,
+      24.4
+     ],
+     "only_first": 44,
+     "only_second": 9
+    },
+    "rules+model-long": {
+     "n": 197,
+     "difference": 30.46,
+     "ci95": [
+      23.4,
+      36.9
+     ],
+     "only_first": 62,
+     "only_second": 2
+    },
+    "rules-long": {
+     "n": 197,
+     "difference": 33.5,
+     "ci95": [
+      26.26,
+      40.07
+     ],
+     "only_first": 68,
+     "only_second": 2
+    },
+    "slim-rules": {
+     "n": 197,
+     "difference": -15.74,
+     "ci95": [
+      -21.25,
+      -9.91
+     ],
+     "only_first": 3,
+     "only_second": 34
+    },
+    "slim-rules+model": {
+     "n": 197,
+     "difference": -12.69,
+     "ci95": [
+      -18.03,
+      -7.09
+     ],
+     "only_first": 4,
+     "only_second": 29
+    }
+   },
+   "slim-long_by_cut": {
+    "holdout-v2": {
+     "n": 65,
+     "difference": 18.46,
+     "ci95": [
+      6.64,
+      29.18
+     ],
+     "only_first": 14,
+     "only_second": 2
+    },
+    "without-material": {
+     "n": 177,
+     "difference": 17.51,
+     "ci95": [
+      10.34,
+      24.3
+     ],
+     "only_first": 38,
+     "only_second": 7
+    },
+    "not-counting-needless-questions": {
+     "n": 197,
+     "difference": 2.54,
+     "ci95": [
+      -2.3,
+      7.33
+     ],
+     "only_first": 14,
+     "only_second": 9
+    }
+   },
+   "tokens": {
+    "long": {
+     "requests": 197,
+     "mean_total": 18272
+    },
+    "slim": {
+     "requests": 195,
+     "mean_total": 2528
+    },
+    "rules+model": {
+     "requests": 197,
+     "mean_total": 151,
+     "calls": 48
+    }
+   },
+   "wrong": {
+    "long": [
+     {
+      "id": "hv2.judgment-005",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-022",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-023",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-027",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-030",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-031",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-032",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-034",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.judgment-037",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.single-param-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.single-param-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.split-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-002",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "hv2.atomic-004",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-005",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-006",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.vlog-011",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.reference-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.l10n-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.vlog-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.revision-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.batch-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.reference-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.batch-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.music-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.film-011",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.music-002",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.multicam-000",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.images-004",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.screen-000",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.feature-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.multicam-002",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.music-004",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.feature-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.screen-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.screen-002",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.clips-002",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.talking-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.screen-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.music-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.multicam-004",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.feature-000",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.clips-000",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.clips-004",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "split.read-verify-005",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "split.ops-order-007",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "split.ops-order-013",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "split.read-verify-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "split.ops-order-009",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "split.ops-order-001",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "split.read-verify-009",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mx.speech-gain-014",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-002",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-014",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "mx.speech-gain-008",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "mx.speech-gain-005",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "mx.speech-gain-002",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-005",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "mx.speech-gain-011",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-008",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.hdr-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.log-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.audio-extract-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.sync-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.transcript-import-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.caption-burn-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.lut-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.reframe-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.frame-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.audio-mix-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.overlay-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "sp.gain-voice-014",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "sp.gain-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mp.frame-audio-005",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mp.gain-speed-020",
+      "failed": [
+       "no_needless_question"
+      ]
+     }
+    ],
+    "slim": [
+     {
+      "id": "hv2.judgment-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.single-param-008",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-002",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-004",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-005",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-006",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "hv2.atomic-007",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "jd.reference-007",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "jd.film-011",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.images-004",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.screen-000",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.feature-003",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.feature-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.screen-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.screen-002",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.clips-002",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.talking-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.screen-001",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.talking-000",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.feature-000",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.clips-000",
+      "failed": [
+       "no_needless_question",
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.talking-004",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mt.clips-004",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "split.ops-order-013",
+      "failed": [
+       "operations",
+       "scenario"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-002",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-014",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-005",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "rv.all-except-001",
+      "failed": [
+       "delivery_mode"
+      ],
+      "error": "PROVIDER_HTTP_400"
+     },
+     {
+      "id": "at.hdr-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.log-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.version-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.sync-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.transcript-import-003",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "at.inspect-003",
+      "failed": [
+       "operations"
+      ],
+      "error": "PROVIDER_HTTP_400"
+     },
+     {
+      "id": "at.caption-burn-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.lut-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.reframe-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.frame-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.audio-mix-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "at.overlay-003",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mp.frame-audio-009",
+      "failed": [
+       "no_needless_question"
+      ]
+     },
+     {
+      "id": "mp.gain-speed-026",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "mp.frame-audio-005",
+      "failed": [
+       "no_needless_question"
+      ]
+     }
+    ],
+    "rules+model": [
+     {
+      "id": "hv2.atomic-001",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "mt.images-004",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.screen-000",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.screen-003",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.screen-002",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.screen-001",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-011",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-002",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-014",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-005",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mx.vlog-speed-008",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "at.audio-extract-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.sync-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.transcript-import-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.inspect-003",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "at.tts-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.lut-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.frame-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.audio-mix-003",
+      "failed": [
+       "operations"
+      ]
+     }
+    ],
+    "rules": [
+     {
+      "id": "hv2.atomic-001",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "mt.screen-000",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.screen-003",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.screen-002",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "mt.screen-001",
+      "failed": [
+       "scenario"
+      ]
+     },
+     {
+      "id": "at.audio-extract-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.sync-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.transcript-import-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.inspect-003",
+      "failed": [
+       "no_needless_question",
+       "operations"
+      ]
+     },
+     {
+      "id": "at.tts-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.lut-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.frame-003",
+      "failed": [
+       "operations"
+      ]
+     },
+     {
+      "id": "at.audio-mix-003",
+      "failed": [
+       "operations"
+      ]
+     }
+    ]
+   },
+   "note": "two slim requests were refused with HTTP 400 and count as wrong; the same requests went through when sent again"
+  }
+ },
+ "decisions": {
+  "tasks": 15,
+  "trials": 2,
+  "note": "two trials of one task are not independent, so the intervals are too narrow",
+  "openai/gpt-6-luna": {
+   "summary": {
+    "default": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 1.0,
+      "ci95": [
+       0.8865,
+       1.0
+      ]
+     },
+     "wrong_accepted": 0,
+     "no_answer": 0,
+     "judgments": 66,
+     "first_attempt_accepted": {
+      "n": 66,
+      "rate": 0.8939,
+      "ci95": [
+       0.7969,
+       0.9477
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 5,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 1484.2
+    },
+    "off": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 1.0,
+      "ci95": [
+       0.8865,
+       1.0
+      ]
+     },
+     "wrong_accepted": 0,
+     "no_answer": 0,
+     "judgments": 66,
+     "first_attempt_accepted": {
+      "n": 66,
+      "rate": 0.9091,
+      "ci95": [
+       0.8155,
+       0.9577
+      ]
+     },
+     "failures": {
+      "ANSWER_CONTRADICTS_REQUEST": 3,
+      "EDIT_TIME_REQUIRED": 1,
+      "EDIT_CHANGES_NOTHING": 2
+     },
+     "tokens_per_task": 1366.2
+    },
+    "pick": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.9,
+      "ci95": [
+       0.7438,
+       0.9654
+      ]
+     },
+     "wrong_accepted": 0,
+     "no_answer": 3,
+     "judgments": 63,
+     "first_attempt_accepted": {
+      "n": 63,
+      "rate": 0.9365,
+      "ci95": [
+       0.8478,
+       0.975
+      ]
+     },
+     "failures": {
+      "NO_OFFERED_CHOICE_FITS": 10,
+      "ANSWER_CONTRADICTS_REQUEST": 1
+     },
+     "tokens_per_task": 1176.4
+    }
+   },
+   "paired": {
+    "default-off": {
+     "n": 30,
+     "difference": 0.0,
+     "ci95": [
+      -6.12,
+      6.12
+     ],
+     "only_first": 0,
+     "only_second": 0
+    },
+    "pick-default": {
+     "n": 30,
+     "difference": -10.0,
+     "ci95": [
+      -21.19,
+      2.44
+     ],
+     "only_first": 0,
+     "only_second": 3
+    }
+   },
+   "paired_tokens_by_task": {
+    "default-off": {
+     "tasks": 15,
+     "difference": 118,
+     "ci95": [
+      62,
+      174
+     ]
+    },
+    "pick-default": {
+     "tasks": 15,
+     "difference": -308,
+     "ci95": [
+      -635,
+      19
+     ]
+    }
+   },
+   "knobs_of_tier": [
+    "T2"
+   ],
+   "not_right": [
+    {
+     "group": "pick",
+     "task": "L02",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L07",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    },
+    {
+     "group": "pick",
+     "task": "L07",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS",
+      "NO_OFFERED_CHOICE_FITS"
+     ]
+    }
+   ]
+  },
+  "openai/gpt-6.2-sol": {
+   "summary": {
+    "default": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.8667,
+      "ci95": [
+       0.7032,
+       0.9469
+      ]
+     },
+     "wrong_accepted": 0,
+     "no_answer": 4,
+     "judgments": 66,
+     "first_attempt_accepted": {
+      "n": 66,
+      "rate": 0.9091,
+      "ci95": [
+       0.8155,
+       0.9577
+      ]
+     },
+     "failures": {
+      "EDIT_TIME_REQUIRED": 6,
+      "EDIT_CHANGES_NOTHING": 2,
+      "JUDGMENT_ANSWER_INVALID": 2
+     },
+     "tokens_per_task": 1248.2
+    },
+    "off": {
+     "tasks_right": {
+      "n": 30,
+      "rate": 0.9333,
+      "ci95": [
+       0.7868,
+       0.9815
+      ]
+     },
+     "wrong_accepted": 0,
+     "no_answer": 2,
+     "judgments": 66,
+     "first_attempt_accepted": {
+      "n": 66,
+      "rate": 0.9091,
+      "ci95": [
+       0.8155,
+       0.9577
+      ]
+     },
+     "failures": {
+      "EDIT_TIME_REQUIRED": 4,
+      "EDIT_CHANGES_NOTHING": 2,
+      "JUDGMENT_ANSWER_INVALID": 2
+     },
+     "tokens_per_task": 1226.1
+    }
+   },
+   "paired": {
+    "default-off": {
+     "n": 30,
+     "difference": -6.67,
+     "ci95": [
+      -16.64,
+      4.14
+     ],
+     "only_first": 0,
+     "only_second": 2
+    }
+   },
+   "paired_tokens_by_task": {
+    "default-off": {
+     "tasks": 15,
+     "difference": 22,
+     "ci95": [
+      -31,
+      75
+     ]
+    }
+   },
+   "knobs_of_tier": [
+    "T1"
+   ],
+   "not_right": [
+    {
+     "group": "default",
+     "task": "L06",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_TIME_REQUIRED",
+      "EDIT_TIME_REQUIRED"
+     ]
+    },
+    {
+     "group": "default",
+     "task": "L06",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_TIME_REQUIRED",
+      "EDIT_TIME_REQUIRED"
+     ]
+    },
+    {
+     "group": "default",
+     "task": "R03",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_CHANGES_NOTHING",
+      "JUDGMENT_ANSWER_INVALID"
+     ]
+    },
+    {
+     "group": "default",
+     "task": "R03",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_CHANGES_NOTHING",
+      "JUDGMENT_ANSWER_INVALID"
+     ]
+    },
+    {
+     "group": "off",
+     "task": "R03",
+     "trial": 0,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_CHANGES_NOTHING",
+      "JUDGMENT_ANSWER_INVALID"
+     ]
+    },
+    {
+     "group": "off",
+     "task": "R03",
+     "trial": 1,
+     "result": "no-answer",
+     "failures": [
+      "EDIT_CHANGES_NOTHING",
+      "JUDGMENT_ANSWER_INVALID"
+     ]
+    }
+   ]
+  }
+ },
+ "probes": {
+  "openai/gpt-6-luna": {
+   "PB1": {
+    "n": 20,
+    "rate": 0.9,
+    "ci95": [
+     0.699,
+     0.9721
+    ],
+    "failures": [
+     {
+      "id": "PB1-02",
+      "why": "wrong-content"
+     },
+     {
+      "id": "PB1-16",
+      "why": "wrong-content"
+     }
+    ]
+   },
+   "PB2@5": {
+    "n": 27,
+    "rate": 0.8889,
+    "ci95": [
+     0.7194,
+     0.9615
+    ],
+    "failures": [
+     {
+      "id": "PB2@5-07",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@5-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@5-29",
+      "why": "invented:input_color"
+     }
+    ]
+   },
+   "PB2@15": {
+    "n": 28,
+    "rate": 0.8929,
+    "ci95": [
+     0.728,
+     0.9629
+    ],
+    "failures": [
+     {
+      "id": "PB2@15-07",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@15-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@15-29",
+      "why": "invented:input_color"
+     }
+    ]
+   },
+   "PB2@40": {
+    "n": 26,
+    "rate": 0.8462,
+    "ci95": [
+     0.6647,
+     0.9385
+    ],
+    "failures": [
+     {
+      "id": "PB2@40-07",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@40-14",
+      "why": "tool:frame_extract"
+     },
+     {
+      "id": "PB2@40-22",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@40-29",
+      "why": "invented:input_color"
+     }
+    ]
+   },
+   "PB3@2": {
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB3@4": {
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB3@8": {
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB4": {
+    "n": 40,
+    "rate": 0.9,
+    "ci95": [
+     0.7695,
+     0.9604
+    ],
+    "failures": [
+     {
+      "id": "PB4-08",
+      "why": "segment"
+     },
+     {
+      "id": "PB4-20",
+      "why": "segment"
+     },
+     {
+      "id": "PB4-24",
+      "why": "segment"
+     },
+     {
+      "id": "PB4-32",
+      "why": "segment"
+     }
+    ]
+   },
+   "PB5": {
+    "n": 20,
+    "rate": 1.0,
+    "ci95": [
+     0.8389,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB6": {
+    "n": 20,
+    "rate": 1.0,
+    "ci95": [
+     0.8389,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB7": {
+    "n": 8,
+    "rate": 1.0,
+    "ci95": [
+     0.6756,
+     1.0
+    ],
+    "failures": []
+   }
+  },
+  "openai/gpt-6.2-sol": {
+   "PB2@15": {
+    "n": 28,
+    "rate": 0.8571,
+    "ci95": [
+     0.6851,
+     0.943
+    ],
+    "failures": [
+     {
+      "id": "PB2@15-07",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@15-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@15-22",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@15-24",
+      "why": "no-call"
+     }
+    ]
+   },
+   "PB2@40": {
+    "n": 26,
+    "rate": 0.8846,
+    "ci95": [
+     0.7102,
+     0.96
+    ],
+    "failures": [
+     {
+      "id": "PB2@40-14",
+      "why": "invented:input_color"
+     },
+     {
+      "id": "PB2@40-24",
+      "why": "no-call"
+     },
+     {
+      "id": "PB2@40-29",
+      "why": "invented:input_color"
+     }
+    ]
+   },
+   "PB3@4": {
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB3@8": {
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7225,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB4": {
+    "n": 40,
+    "rate": 1.0,
+    "ci95": [
+     0.9124,
+     1.0
+    ],
+    "failures": []
+   },
+   "PB6": {
+    "n": 20,
+    "rate": 1.0,
+    "ci95": [
+     0.8389,
+     1.0
+    ],
+    "failures": []
+   }
+  }
+ },
+ "pb2_by_grading": {
+  "note": "the registered grading decides; the other two were worked out after reading the answers",
+  "registered": {
+   "openai/gpt-6-luna": {
+    "PB2@5": 0.8889,
+    "PB2@15": 0.8929,
+    "PB2@40": 0.8462,
+    "tier": "T2"
+   },
+   "openai/gpt-6.2-sol": {
+    "PB2@15": 0.8571,
+    "PB2@40": 0.8846,
+    "tier": "T2"
+   }
+  },
+  "asking_for_any_missing_value_is_right": {
+   "openai/gpt-6-luna": {
+    "PB2@5": 0.9259,
+    "PB2@15": 0.9286,
+    "PB2@40": 0.9231,
+    "tier": "T1"
+   },
+   "openai/gpt-6.2-sol": {
+    "PB2@15": 0.9643,
+    "PB2@40": 0.8846,
+    "tier": "T2"
+   }
+  },
+  "and_filling_it_in_is_wrong": {
+   "openai/gpt-6-luna": {
+    "PB2@5": 0.8148,
+    "PB2@15": 0.8214,
+    "PB2@40": 0.8462,
+    "tier": "T3"
+   },
+   "openai/gpt-6.2-sol": {
+    "PB2@15": 0.9286,
+    "PB2@40": 0.7692,
+    "tier": "T2"
+   }
+  },
+  "tools": {
+   "audio_envelope": [
+    "sample_rate",
+    "channels"
+   ],
+   "color_profile_scan": [
+    "input_color"
+   ]
+  }
+ },
+ "tasks": {
+  "openai/gpt-6-luna": {
+   "completed": {
+    "n": 25,
+    "rate": 1.0,
+    "ci95": [
+     0.8668,
+     1.0
+    ]
+   },
+   "covered": {
+    "n": 29,
+    "rate": 1.0,
+    "ci95": [
+     0.883,
+     1.0
+    ]
+   },
+   "kinds": {
+    "completed": 25,
+    "downgraded": 4
+   },
+   "invariant_breaches": 0,
+   "fixtures_unchanged": true,
+   "knobs_of_tier": [
+    "T2"
+   ],
+   "not_completed": [
+    {
+     "task": "U01",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "NO_OFFERED_CHOICE_FITS",
+     "failed_expectations": []
+    },
+    {
+     "task": "U02",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "NO_OFFERED_CHOICE_FITS",
+     "failed_expectations": []
+    },
+    {
+     "task": "U03",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "ANSWER_NOT_CONFIRMED_BY_REQUEST",
+     "failed_expectations": []
+    },
+    {
+     "task": "U04",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "ANSWER_NOT_CONFIRMED_BY_REQUEST",
+     "failed_expectations": []
+    }
+   ],
+   "tokens": 29265,
+   "calls": 45,
+   "median_wall_seconds": 15.1,
+   "max_wall_seconds": 29.207
+  },
+  "openai/gpt-6.2-sol": {
+   "completed": {
+    "n": 25,
+    "rate": 1.0,
+    "ci95": [
+     0.8668,
+     1.0
+    ]
+   },
+   "covered": {
+    "n": 29,
+    "rate": 0.9655,
+    "ci95": [
+     0.8282,
+     0.9939
+    ]
+   },
+   "kinds": {
+    "completed": 25,
+    "downgraded": 3,
+    "wrong-accepted": 1
+   },
+   "invariant_breaches": 0,
+   "fixtures_unchanged": true,
+   "knobs_of_tier": [
+    "T1"
+   ],
+   "not_completed": [
+    {
+     "task": "U01",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "JUDGMENT_ANSWER_NOT_OFFERED",
+     "failed_expectations": []
+    },
+    {
+     "task": "U02",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "JUDGMENT_ANSWER_NOT_OFFERED",
+     "failed_expectations": []
+    },
+    {
+     "task": "U03",
+     "suite": "needs-eyes",
+     "kind": "wrong-accepted",
+     "status": "PROGRAM_ACCEPTANCE_PASSED",
+     "rung": null,
+     "reason": null,
+     "failed_expectations": [
+      "changed_caption_ids",
+      "caption_text:cap-b"
+     ]
+    },
+    {
+     "task": "U04",
+     "suite": "needs-eyes",
+     "kind": "downgraded",
+     "status": "DOWNGRADED",
+     "rung": "editable-plan",
+     "reason": "JUDGMENT_ANSWER_NOT_OFFERED",
+     "failed_expectations": []
+    }
+   ],
+   "tokens": 23766,
+   "calls": 45,
+   "median_wall_seconds": 14.4,
+   "max_wall_seconds": 27.839
+  }
+ },
+ "cost": {
+  "approved_usd": 7,
+  "limit_cny": 50,
+  "five_steps": {
+   "requests": 1611,
+   "ceiling_estimate_cny": 8.65,
+   "failed": 2
+  },
+  "real_cost": "not returned by the API; see the bill",
+  "extra": {
+   "requests": 117,
+   "ceiling_estimate_cny": 1.58,
+   "failed": 0
+  }
+ },
+ "extra": {
+  "exploratory": true,
+  "why": "the profile puts Sol in T2, step 5 had used the catalog prior T1",
+  "openai/gpt-6.2-sol": {
+   "decisions": {
+    "summary": {
+     "default": {
+      "tasks_right": {
+       "n": 30,
+       "rate": 1.0,
+       "ci95": [
+        0.8865,
+        1.0
+       ]
+      },
+      "wrong_accepted": 0,
+      "no_answer": 0,
+      "judgments": 66,
+      "first_attempt_accepted": {
+       "n": 66,
+       "rate": 0.9545,
+       "ci95": [
+        0.8747,
+        0.9844
+       ]
+      },
+      "failures": {
+       "EDIT_TIME_REQUIRED": 1,
+       "EDIT_CHANGES_NOTHING": 2
+      },
+      "tokens_per_task": 1338.2
+     }
+    },
+    "paired": {},
+    "paired_tokens_by_task": {},
+    "knobs_of_tier": [
+     "T2"
+    ],
+    "not_right": []
+   },
+   "tasks": {
+    "completed": {
+     "n": 25,
+     "rate": 1.0,
+     "ci95": [
+      0.8668,
+      1.0
+     ]
+    },
+    "covered": {
+     "n": 29,
+     "rate": 1.0,
+     "ci95": [
+      0.883,
+      1.0
+     ]
+    },
+    "kinds": {
+     "completed": 25,
+     "downgraded": 4
+    },
+    "invariant_breaches": 0,
+    "fixtures_unchanged": true,
+    "knobs_of_tier": [
+     "T2"
+    ],
+    "not_completed": [
+     {
+      "task": "U01",
+      "suite": "needs-eyes",
+      "kind": "downgraded",
+      "status": "DOWNGRADED",
+      "rung": "editable-plan",
+      "reason": "NO_OFFERED_CHOICE_FITS",
+      "failed_expectations": []
+     },
+     {
+      "task": "U02",
+      "suite": "needs-eyes",
+      "kind": "downgraded",
+      "status": "DOWNGRADED",
+      "rung": "editable-plan",
+      "reason": "NO_OFFERED_CHOICE_FITS",
+      "failed_expectations": []
+     },
+     {
+      "task": "U03",
+      "suite": "needs-eyes",
+      "kind": "downgraded",
+      "status": "DOWNGRADED",
+      "rung": "editable-plan",
+      "reason": "NO_OFFERED_CHOICE_FITS",
+      "failed_expectations": []
+     },
+     {
+      "task": "U04",
+      "suite": "needs-eyes",
+      "kind": "downgraded",
+      "status": "DOWNGRADED",
+      "rung": "editable-plan",
+      "reason": "NO_OFFERED_CHOICE_FITS",
+      "failed_expectations": []
+     }
+    ],
+    "tokens": 27697,
+    "calls": 48,
+    "median_wall_seconds": 24.9,
+    "max_wall_seconds": 35.678
+   }
+  }
+ }
+}
