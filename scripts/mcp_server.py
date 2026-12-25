@@ -181,7 +181,7 @@ class Surface:
             settings = _import(root, '', 'harness.config').load(environ=environ)
             if settings['slim_entry']:
                 self.entry = _import(root, '', 'harness.entry')
-                self.instructions = '\n'.join((root / f).read_text(encoding='utf-8') for f in self.entry.SLIM)
+                self.instructions = self.entry.instructions(self.tier, root)
 
     def specs(self):
         found = [s for s in _base_specs() if self.tier == 'atomic' or s['name'] != 'run_operation']
@@ -208,7 +208,7 @@ def surface():
 ROUTE_SPEC = {
     'name': 'route_request',
     'title': '判断这句话该走哪个入口',
-    'description': '把用户原话编译成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。只用规则与检索，不调用模型。',
+    'description': '把用户原话编译成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。返回的 entry 是相对 library_root 的路径。只用规则与检索，不调用模型。',
     'annotations': {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
     'inputSchema': {
         'type': 'object',
@@ -230,8 +230,9 @@ ROUTE_SPEC = {
             'candidates': {'type': 'array'},
             'operations': {'type': 'array'},
             'question': {'type': ['object', 'null']},
+            'library_root': {'type': 'string'},
         },
-        'required': ['next', 'delivery_mode', 'read', 'candidates', 'operations', 'question'],
+        'required': ['next', 'delivery_mode', 'read', 'candidates', 'operations', 'question', 'library_root'],
     },
 }
 
@@ -447,7 +448,8 @@ def _call_offered(name, arguments, cancel_event, progress):
         if set(arguments) - set(ROUTE_SPEC['inputSchema']['properties']) or 'utterance' not in arguments:
             raise ValueError('UNKNOWN_TOOL_ARGUMENTS')
         with _on_path(offered.root):
-            return offered.entry.route_request(**arguments)
+            # An installed plugin runs in the user's project, so relative entry paths need their root.
+            return {**offered.entry.route_request(**arguments), 'library_root': str(offered.root)}
     if name == mcp_tools.DESCRIBE and offered.tools:
         return mcp_tools.describe(offered.root, offered.catalog, arguments)
     if name in offered.tools:

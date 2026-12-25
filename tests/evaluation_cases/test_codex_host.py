@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -49,13 +50,14 @@ def card(name):
     return (CARDS / name / 'SKILL.md').read_text(encoding='utf-8').strip()
 
 
-@pytest.mark.parametrize('arm', ['atomic', 'composite', 'drilldown'])
+@pytest.mark.parametrize('arm', ['atomic', 'groups', 'drilldown'])
 def test_e2_gives_every_tier_the_same_card_its_own_tool_map_and_its_folder(start, arm):
     work, task, done, seen = start('E2', 'T01', arm)
     assert done.returncode == 0, done.stderr
     prompt = seen['argv'][-1]
     tool_map = (ROOT / 'evals/tasks/e2-revision/tool-maps' / f'{arm}.md').read_text(encoding='utf-8').strip()
-    assert card('raven-local-revision') in prompt and tool_map in prompt
+    shared = (ROOT / 'evals/tasks/e2-revision/card.md').read_text(encoding='utf-8').strip()
+    assert shared in prompt and tool_map in prompt
     assert prompt.endswith(task['prompt'])
     assert seen['argv'][:-1] == [
         'exec',
@@ -69,10 +71,23 @@ def test_e2_gives_every_tier_the_same_card_its_own_tool_map_and_its_folder(start
     folder = {k: seen['env'].get(k) for k in ('EDITING_SKILL_WORK_ROOT', 'EDITING_SKILL_WORKSPACE')}
     assert folder == (
         {'EDITING_SKILL_WORK_ROOT': str(work / 'ops'), 'EDITING_SKILL_WORKSPACE': None}
-        if arm == 'atomic'
+        if arm != 'drilldown'
         else {'EDITING_SKILL_WORK_ROOT': None, 'EDITING_SKILL_WORKSPACE': str(work)}
     )
-    assert (work / 'ops').is_dir() == (arm == 'atomic')
+    assert (work / 'ops').is_dir() == (arm != 'drilldown')
+    # every tier starts from the slim entry; its switch lies outside the folder the agent works in
+    settings = Path(seen['env']['EDITING_HARNESS_CONFIG'])
+    assert json.loads(settings.read_text(encoding='utf-8'))['slim_entry'] is True and work not in settings.parents
+    assert seen['env'].get('EDITING_MCP_GROUPS') == ('work,render' if arm == 'groups' else None)
+
+
+def test_the_card_all_tiers_share_names_no_tool_and_every_map_answers_the_same_steps():
+    folder = ROOT / 'evals/tasks/e2-revision'
+    assert not re.search('[a-z]+[_-][a-z]+', (folder / 'card.md').read_text(encoding='utf-8'))
+    maps = {path.stem: path.read_text(encoding='utf-8') for path in (folder / 'tool-maps').glob('*.md')}
+    assert sorted(maps) == ['atomic', 'drilldown', 'groups']
+    for step in ('读作品与历史', '按词删改', '缩短停顿', '撤销某一次修改', '预览', '检查', '丢弃', '删除偏好记录'):
+        assert all(step in text for text in maps.values()), step
 
 
 @pytest.mark.parametrize('task_id,name', [('LR-T01', 'raven-local-revision'), ('S18', 'raven-speech-edit')])

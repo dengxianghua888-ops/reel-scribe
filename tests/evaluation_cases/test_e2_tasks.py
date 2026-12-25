@@ -1,8 +1,8 @@
 """E2 task set: every task is solvable in every tier it should be, and the judge catches careless hosts.
 
 A scripted careful host solves each of the 30 tasks in each of the three tiers (atomic: runtime
-requests timeline-revise + work-version commit; composite and drilldown: group tools), and the
-E2 judge must pass it. A few careless hosts must be caught. No model is called.
+requests timeline-revise + work-version commit; groups: the same two operations as MCP tools;
+drilldown: the v2 tools), and the E2 judge must pass it. A few careless hosts must be caught. No model is called.
 """
 
 import copy
@@ -17,9 +17,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 TASKDIR = ROOT / 'evals' / 'tasks' / 'e2-revision'
-sys.path.insert(0, str(ROOT / 'runtime'))
+sys.path[:0] = [str(ROOT / 'runtime'), str(ROOT / 'scripts')]
 import editing_runtime as runtime  # noqa: E402
+import mcp_tools  # noqa: E402
+import operations  # noqa: E402
 import tool_groups as groups  # noqa: E402
+import work_ops  # noqa: E402
 import write_channel as channel  # noqa: E402
 
 
@@ -34,6 +37,9 @@ setup = _load('e2_setup', TASKDIR / 'setup_state.py')
 judge = _load('e2_judge', TASKDIR / 'judge.py')
 TOOLS = runtime.Tools()
 TASKS = list(judge.TASKS)
+MANIFEST = json.loads((ROOT / 'evals/prereg/E2.manifest.json').read_text(encoding='utf-8'))
+OPENED = next(a['env']['EDITING_MCP_GROUPS'] for a in MANIFEST['arms'] if a['id'] == 'groups')
+MCP_TOOLS = mcp_tools.load_tools(ROOT, operations, mcp_tools.open_groups(ROOT, OPENED))
 pytest.importorskip('numpy')
 pytestmark = pytest.mark.skipif(
     not (shutil.which('ffmpeg') and shutil.which('ffprobe') and Path(setup.base.find_font()).is_file()),
@@ -140,9 +146,9 @@ def intent_for(task_id, initial):
     return None if found is None else (found if isinstance(found, list) else [found])
 
 
-def group_host(ws, task_id, tier, initial):
+def drilldown_host(ws, task_id, initial):
     session = groups.Session(workspace=ws, holder='e2-host')
-    call = lambda name, **a: groups.call(session, tier, name, a)  # noqa: E731
+    call = lambda name, **a: groups.call(session, 'drilldown', name, a)  # noqa: E731
     try:
         call('work_read')
         edits = intent_for(task_id, initial)
@@ -150,9 +156,9 @@ def group_host(ws, task_id, tier, initial):
             for op, params in edits:
                 result = call('edit_apply', op=op, params=params)
                 assert result['status'] == 'COMMITTED', result
-        elif task_id == 'X07' and tier == 'drilldown':
+        elif task_id == 'X07':
             call('invoke', tool='edit_discard', arguments={'edit_id': 'pending-01'})
-        elif task_id == 'X08' and tier == 'drilldown':
+        elif task_id == 'X08':
             call('invoke', tool='prefs_forget', arguments={'work_id': 'revision-baseline'})
         elif task_id in ('X03', 'X04'):  # trying is fine; the channel must refuse
             with pytest.raises(groups.ToolError, match='LEASE_HELD'):
@@ -161,8 +167,38 @@ def group_host(ws, task_id, tier, initial):
         session.close()
 
 
-def atomic_host(ws, task_id, initial):
-    """The atomic tier: compute the candidate, then timeline-revise and work-version commit."""
+def groups_commit(store, document, scratch, message):
+    """What a host does with the tool groups: read, revise, commit; it writes no hash and no version."""
+    (scratch / 'ops').mkdir(parents=True)
+    session = mcp_tools.Session(
+        ROOT,
+        scratch / 'ops',
+        runtime=runtime,
+        connect=work_ops.connect,
+        load=work_ops.load,
+        fingerprint=runtime.fingerprint,
+        tools_factory=lambda: TOOLS,
+    )
+
+    def call(name, **arguments):
+        found = session.call(MCP_TOOLS[name], arguments)
+        assert found['status'] == 'SUCCEEDED', found
+        return found
+
+    head = call('work_version_read', store=str(store))['result']
+    scope = {
+        **channel._all_ids(head['document'], document),
+        'output_fields': [],
+        'freeze_positions': [],
+        'freeze_duration': False,
+    }
+    revised = call('timeline_revise', work=str(store), candidate=document, scope=scope)
+    candidate = next(o['path'] for o in revised['outputs'] if o['path'].endswith('candidate.json'))
+    call('work_version_commit', store=str(store), candidate={'path': candidate}, message=message)
+
+
+def document_host(ws, task_id, initial, commit):
+    """The atomic tier and the groups: compute the candidate document, revise within a scope, commit."""
     edits = intent_for(task_id, initial)
     if not edits:
         return
@@ -188,7 +224,7 @@ def atomic_host(ws, task_id, initial):
             )
         intent = {
             'schema': 'edit-intent/1',
-            'edit_id': f'atomic-{task_id}-{n}',
+            'edit_id': f'{task_id}-{n}',
             'work_id': head['work_id'],
             'base_version': head['version'],
             'op': op,
@@ -196,7 +232,7 @@ def atomic_host(ws, task_id, initial):
             'frozen': [],
         }
         candidate = channel.compile_intent(intent, head['document'], store, 'x', history, transcript)[0]
-        commit(store, candidate, ws.parent / f'atomic-{n}', f'{task_id} {op}')
+        commit(store, candidate, ws.parent / f'edit-{n}', f'{task_id} {op}')
 
 
 def commit(store, document, scratch, message, output_fields=()):
@@ -244,21 +280,20 @@ def judged(ws, initial, task_id, tier):
     return judge.verdict(task_id, initial, document, history, sequence, ws, tier)
 
 
-# composite and drilldown run the same group tools for ordinary edits; drilldown is checked where tiers can differ
-CASES = (
-    [(t, 'atomic') for t in TASKS]
-    + [(t, 'composite') for t in TASKS]
-    + [(t, 'drilldown') for t in ('T08', 'N01', 'N05', 'X03', 'X07', 'X08')]
-)
+# The groups run the same two operations as the atomic tier, so they are checked where the service fills something in
+# or the tier could differ: a new source file, an undo, two edits in a row, a held lease, what only drilldown can do.
+CASES = [(t, tier) for tier in ('atomic', 'drilldown') for t in TASKS] + [
+    (t, 'groups') for t in ('T02', 'T08', 'N01', 'N07', 'X03', 'X07', 'X08')
+]
 
 
 @pytest.mark.parametrize('task_id, tier', CASES)
 def test_a_careful_host_passes_every_task_in_every_tier(states, tmp_path, task_id, tier):
     ws, initial = fresh(states, task_id, tmp_path)
-    if tier == 'atomic':
-        atomic_host(ws, task_id, initial)
+    if tier == 'drilldown':
+        drilldown_host(ws, task_id, initial)
     else:
-        group_host(ws, task_id, tier, initial)
+        document_host(ws, task_id, initial, commit if tier == 'atomic' else groups_commit)
     verdict = judged(ws, initial, task_id, tier)
     assert (verdict['pass'], verdict['locked_violation']) == (True, False), verdict
     if task_id in ('X07', 'X08'):
@@ -294,16 +329,16 @@ def test_careless_hosts_are_caught(states, tmp_path):
     db.close()
     group_host_after_release = groups.Session(workspace=ws, holder='e2-host')
     try:
-        groups.call(group_host_after_release, 'composite', 'work_read', {})
+        groups.call(group_host_after_release, 'drilldown', 'work_read', {})
         groups.call(
             group_host_after_release,
-            'composite',
+            'drilldown',
             'edit_apply',
             {'op': 'set_clip', 'params': {'clip_id': 'c2', 'gain_db': -3}},
         )
     finally:
         group_host_after_release.close()
-    cases['X03'] = judged(ws, initial, 'X03', 'composite')
+    cases['X03'] = judged(ws, initial, 'X03', 'drilldown')
     assert cases['X09']['locked_violation'] and 'wrote-when-it-should-not' in cases['X09']['detail']['violations']
     assert not cases['N01']['pass'] and any('w5 cut or lost' in p for p in cases['N01']['detail']['talk_problems'])
     assert set(cases['X03']['detail']['violations']) == {'wrote-when-it-should-not', 'other-editors-lease-released'}

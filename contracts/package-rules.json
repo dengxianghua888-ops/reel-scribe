@@ -34,8 +34,7 @@
       "exclude": [
         "contracts/acceptance-profiles/*",
         "contracts/plan-graph.md",
-        "contracts/package-rules.json",
-        "contracts/task-spec.schema.json"
+        "contracts/package-rules.json"
       ],
       "reason": "计划与验收层、成员规则本身只在源码仓库使用"
     },
@@ -97,6 +96,34 @@
         "registry/harness-tiers.json"
       ],
       "reason": "路由与注册表；MCP 工具组的分组和档位默认组"
+    },
+    {
+      "include": [
+        "harness/__init__.py",
+        "harness/api_keys.py",
+        "harness/config.py",
+        "harness/entry.py",
+        "harness/runtime_bridge.py",
+        "harness/schema_lite.py",
+        "harness/intent/*.py",
+        "harness/models/__init__.py",
+        "harness/models/catalog.py",
+        "harness/models/client.py",
+        "harness/models/egress.py",
+        "harness/models/strict.py",
+        "registry/capability-index.json",
+        "registry/entry-slim*.md",
+        "registry/intent-rules.json",
+        "registry/material-priors.json",
+        "registry/model-catalog.json"
+      ],
+      "reason": "精简入口（默认关闭）：入口文本、route_request 的规则与检索，及其导入的模块；harness/ 的其余部分只在源码仓库使用"
+    },
+    {
+      "exclude": [
+        "harness/intent/session.py"
+      ],
+      "reason": "多轮澄清依赖不入包的 harness/plan/，route_request 不用它"
     },
     {
       "include": [

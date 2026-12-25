@@ -60,26 +60,30 @@ def option(seen, name):
     return seen['argv'][seen['argv'].index(name) + 1]
 
 
-@pytest.mark.parametrize('arm', ['atomic', 'composite', 'drilldown'])
+@pytest.mark.parametrize('arm', ['atomic', 'groups', 'drilldown'])
 def test_e2_gives_every_tier_the_same_card_its_own_tool_map_and_its_folder(start, arm):
     work, task, done, seen = start('E2', 'T01', arm)
     assert done.returncode == 0, done.stderr
-    card = (ROOT / 'skills-v2/cards/raven-local-revision/SKILL.md').read_text(encoding='utf-8').strip()
+    card = (ROOT / 'evals/tasks/e2-revision/card.md').read_text(encoding='utf-8').strip()
     tool_map = (ROOT / 'evals/tasks/e2-revision/tool-maps' / f'{arm}.md').read_text(encoding='utf-8').strip()
     dashes, prompt = seen['argv'][-2:]
     assert dashes == '--' and card in prompt and tool_map in prompt and prompt.endswith(task['prompt'])
     assert seen['cwd'] == str(work)
     server = json.loads(option(seen, '--mcp-config'))['mcpServers']['editing-skill-library']
     assert server['args'] == [str(start.library / 'scripts' / 'mcp_server.py')]
-    folder = (
-        {'EDITING_SKILL_WORK_ROOT': str(work / 'ops')} if arm == 'atomic' else {'EDITING_SKILL_WORKSPACE': str(work)}
-    )
-    assert server['env'] == {'EDITING_SKILL_TOOL_EXPOSURE': arm, **folder}
-    assert (work / 'ops').is_dir() == (arm == 'atomic')
+    settings = str(work.parent / 'library-settings.json')
+    given = {
+        'atomic': {'EDITING_SKILL_WORK_ROOT': str(work / 'ops')},
+        'groups': {'EDITING_SKILL_WORK_ROOT': str(work / 'ops'), 'EDITING_MCP_GROUPS': 'work,render'},
+        'drilldown': {'EDITING_SKILL_WORKSPACE': str(work)},
+    }[arm]
+    tier = 'drilldown' if arm == 'drilldown' else 'atomic'
+    assert server['env'] == {'EDITING_SKILL_TOOL_EXPOSURE': tier, 'EDITING_HARNESS_CONFIG': settings, **given}
+    assert (work / 'ops').is_dir() == (arm != 'drilldown')
 
 
 def test_a_run_is_fenced_in_and_learns_nothing_from_other_runs(start):
-    work, _, _, seen = start('E2', 'T01', 'composite')
+    work, _, _, seen = start('E2', 'T01', 'groups')
     settings = json.loads(option(seen, '--settings'))
     assert f'Edit(/{work}/**)' in settings['permissions']['allow'] and 'Bash' not in settings['permissions']['allow']
     assert settings['sandbox']['failIfUnavailable'] and not settings['sandbox']['allowUnsandboxedCommands']
@@ -112,5 +116,5 @@ def test_e5_no_card_arm_adds_nothing_and_needs_a_library_without_the_cards(start
     ],
 )
 def test_a_run_that_could_not_count_does_not_start(start, changes, message):
-    _, _, done, _ = start('E2', 'T01', 'composite', **changes)
+    _, _, done, _ = start('E2', 'T01', 'groups', **changes)
     assert done.returncode != 0 and message in done.stderr

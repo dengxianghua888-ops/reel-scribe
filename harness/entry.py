@@ -1,9 +1,9 @@
 """Which entry an agent starts from: the long router, or the slim entry with programmatic routing.
 
-The switch is ``slim_entry`` in the project settings (``harness/config.py``) and is off. Whether the
-slim entry routes as well as the long one is experiment X1 of batch 8; until then nothing but the
-switch turns it on. ``route_request`` is the slim entry's first step: the request goes through the
-same compiler as ``scripts/route.py --spec`` and comes back as one next action.
+The switch is ``slim_entry`` in the project settings (``harness/config.py``) and is off. The slim entry
+won the comparison of three entries (``evals/reports/2026-12-25-entry-choice``); whether it becomes the
+default is decided at the stage 1 release. ``route_request`` is the slim entry's first step: the request
+goes through the same compiler as ``scripts/route.py --spec`` and comes back as one next action.
 """
 
 import json
@@ -16,11 +16,26 @@ from harness.intent import cards, material_brief, material_files, normalize, rou
 ROOT = Path(__file__).resolve().parents[1]
 LONG = ("skills/editing-skill-library/SKILL.md", "registry/router.md", "registry/skills.json")
 SLIM = ("registry/entry-slim.md",)
+V2_TOOLS = "registry/entry-slim-v2-tools.md"  # the section on tools for the composite and drilldown tiers
+TOOLS_HEADING = "## 工具组\n"
 
 
 def files(settings):
     """What the agent reads before the first action."""
     return SLIM if settings["slim_entry"] else LONG
+
+
+def instructions(tier, root):
+    """The slim entry as the MCP server sends it: its text, with the section on tools that fits the tier.
+
+    An installed plugin runs in the user's project with the long entry still listed as a Skill, so the last
+    line says where the relative paths start and that the long entry need not be read as well.
+    """
+    text = (Path(root) / SLIM[0]).read_text(encoding="utf-8")
+    if tier != "atomic":
+        text = text.partition(TOOLS_HEADING)[0] + (Path(root) / V2_TOOLS).read_text(encoding="utf-8")
+    where = f"本库目录：`{root}`，上面的相对路径都从这里算。"
+    return f"{text}\n{where}这份说明已经代替 `editing-skill-library` 这个 Skill，不用再读它和路由表。\n"
 
 
 def estimate_tokens(text):

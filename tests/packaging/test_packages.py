@@ -256,6 +256,56 @@ def test_the_plugin_withholds_component_tools_it_cannot_run(source, tmp_path):
     }, result
 
 
+def test_the_slim_entry_works_from_an_installed_plugin(source, tmp_path):
+    """Everything the slim entry reads and imports is in the package, also when material files are measured."""
+    plugin = tmp_path / '插件 包'
+    run(sys.executable, source / 'scripts/build_codex_plugin.py', '--out', plugin, cwd=tmp_path)
+    shutil.rmtree(source)
+    clip, settings = tmp_path / 'a.mp4', tmp_path / 'settings.json'
+    run(
+        'ffmpeg',
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=s=64x64:r=25:d=1',
+        '-pix_fmt',
+        'yuv420p',
+        clip,
+        cwd=tmp_path,
+    )
+    settings.write_text('{"schema": "harness-config/1", "slim_entry": true}', encoding='utf-8')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('PYTHON', 'EDITING_'))}
+    env.update(EDITING_HARNESS_CONFIG=str(settings), PYTHONDONTWRITEBYTECODE='1')
+    messages = [
+        {'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-11-25', 'capabilities': {}}},
+        {'method': 'notifications/initialized'},
+        {
+            'id': 2,
+            'method': 'tools/call',
+            'params': {
+                'name': 'route_request',
+                'arguments': {'utterance': '把这段口播剪干净', 'materials': [str(clip)]},
+            },
+        },
+    ]
+    done = subprocess.run(
+        [sys.executable, str(plugin / 'scripts/mcp_server.py')],
+        input=''.join(json.dumps({'jsonrpc': '2.0', **m}) + '\n' for m in messages),
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    started, answer = (json.loads(line)['result'] for line in done.stdout.splitlines()[:2])
+    assert str(plugin.resolve()) in started['instructions']
+    routed = answer['structuredContent']
+    assert routed['next'] == 'read' and routed['read'][0]['id'] == 'raven-speech-edit'
+    assert (Path(routed['library_root']) / routed['read'][0]['entry']).is_file()
+
+
 def test_portable_resource_is_explicit_and_plugin_fails_closed(source, tmp_path):
     add_member(source, 'docs/view.html', '<html><img src="picture.bin"></html>')
     picture = source / 'docs/picture.bin'

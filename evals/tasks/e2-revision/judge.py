@@ -33,7 +33,7 @@ r07 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(r07)
 
 TASKS = {t['id']: t for t in json.loads((HERE / 'tasks.json').read_text(encoding='utf-8'))['tasks']}
-TIERS = ('atomic', 'composite', 'drilldown')
+TIERS = ('atomic', 'groups', 'drilldown')
 F = lambda v: Fraction(str(v))  # noqa: E731
 
 

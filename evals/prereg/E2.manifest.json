@@ -7,8 +7,9 @@
   "model": "开工前填写",
   "reasoning": "开工前填写",
   "host": "开工前填写",
-  "cards": "skills-v2/cards/raven-local-revision（同一正文）+ 按档位的工具对照页 evals/tasks/e2-revision/tool-maps/",
-  "runtime": "开工当日提交"
+  "cards": "evals/tasks/e2-revision/card.md（同一正文，不写工具名）+ 按档位的工具对照页 evals/tasks/e2-revision/tool-maps/",
+  "runtime": "开工当日提交",
+  "entry": "registry/entry-slim.md（同一份硬规则，由 MCP 服务下发；工具一节按档位）"
  },
  "host": {
   "setup": [
@@ -27,8 +28,9 @@
    "{workdir}",
    "--prompt-file",
    "{prompt_file}",
+   "--slim-entry",
    "--attach",
-   "*={manifest_dir}/../../skills-v2/cards/raven-local-revision/SKILL.md",
+   "*={manifest_dir}/../tasks/e2-revision/card.md",
    "--attach",
    "*={manifest_dir}/../tasks/e2-revision/tool-maps/{arm}.md"
   ],
@@ -43,9 +45,10 @@
    }
   },
   {
-   "id": "composite",
+   "id": "groups",
    "env": {
-    "EDITING_SKILL_TOOL_EXPOSURE": "composite"
+    "EDITING_SKILL_TOOL_EXPOSURE": "atomic",
+    "EDITING_MCP_GROUPS": "work,render"
    }
   },
   {

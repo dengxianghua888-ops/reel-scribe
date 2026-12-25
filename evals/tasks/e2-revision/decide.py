@@ -22,7 +22,7 @@ TASKS = [t['id'] for t in json.loads((Path(__file__).with_name('tasks.json')).re
 REGULAR = [t for t in TASKS if not t.startswith('X')]
 TIER_LIMITED = ['X07', 'X08']  # only drilldown can do them: listed on their own, not part of rule 3
 EXCEPTIONS = [t for t in TASKS if t.startswith('X') and t not in TIER_LIMITED]
-BASE, TIERS, REPEATS = 'atomic', ('composite', 'drilldown'), 3
+BASE, TIERS, REPEATS = 'atomic', ('groups', 'drilldown'), 3
 MARGIN, FEWER_CALLS, FEWER_TOKENS, MAX_CALLS, MIN_PASS = -0.10, 0.30, 0.20, 4, 0.95
 BASE_FAILURES = 1  # more failed tasks than this in direct calls and 30 tasks may be too few: work the power out again
 SIZES = (30, 45, 60, 90)
@@ -56,13 +56,15 @@ def is_write(tool, arguments):
     """Writes and previews, whichever way the tier sends them. A refused call counts: the agent spent it."""
     if tool == 'invoke':
         return is_write(arguments.get('tool', ''), arguments.get('arguments') or {})
+    if tool.startswith('work_version_'):  # the groups name one tool per action of the same operation
+        return tool != 'work_version_read'
     if tool == 'run_operation':
         request = arguments.get('request') or {}
         operation = request.get('operation')
         return operation in ('timeline-revise', 'work-render') or (
             operation == 'work-version' and request.get('action') != 'read'
         )
-    return tool.startswith(('edit_', 'render_')) or tool == 'work_undo_edit'
+    return tool.startswith(('edit_', 'render_')) or tool in ('work_undo_edit', 'timeline_revise', 'work_render')
 
 
 def duplicate_writes(store):
@@ -266,10 +268,8 @@ def decide(models):
     good = [tier for tier in TIERS if all(meets[tier])]
     retest = [tier for tier in TIERS if meets[tier] == [True, True, False]]
     chosen = None
-    if good:  # fewer calls first; on a tie drilldown, which keeps the way down to single operations
-        chosen = min(
-            good, key=lambda tier: (sum(m[tier]['mean_calls'] or math.inf for m in models), tier != 'drilldown')
-        )
+    if good:  # fewer calls first; on a tie the groups, whose tools the slim entry already names
+        chosen = min(good, key=lambda tier: (sum(m[tier]['mean_calls'] or math.inf for m in models), tier != 'groups'))
     return {
         'decision': f'adopt-{chosen}' if chosen else 'reword-tools-and-retest-exceptions' if retest else 'keep-atomic',
         'retest': [] if chosen else retest,

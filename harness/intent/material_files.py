@@ -48,8 +48,7 @@ def _scan(rt, tools, folder, ref, probe, seconds):
 
 def from_files(paths, folder, tools=None, *, attachments=(), scan_seconds=60):
     """Return ``(brief, materials)``; ``materials`` hold each file's ref, probe and receipt paths."""
-    bridge = runtime_bridge.load()
-    rt = bridge.rt
+    rt = runtime_bridge.editing()
     tools = tools or runtime_bridge.tools()
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)

@@ -1,6 +1,8 @@
 """The slim entry and its switch (roadmap batch 7, 06 M3.4): off by default, small, and complete."""
 
 import json
+import re
+import sys
 
 import pytest
 
@@ -30,6 +32,20 @@ def test_the_slim_entry_lists_exactly_the_tool_groups_and_real_tools():
     tools = {key.replace(":", "_").replace("-", "_") for row in groups.values() for key in row["tools"]}
     named = {"work_version_read", "timeline_revise", "work_version_commit"}
     assert named <= tools and all(f"`{name}`" in SLIM for name in named)
+
+
+def test_the_tools_the_server_names_exist_in_the_tier_it_runs():
+    """The measured text goes out unchanged with the atomic tools; the v2 tiers get their own section on tools."""
+    sys.path.insert(0, str(ROOT / "runtime"))
+    import tool_groups
+
+    assert entry.instructions("atomic", ROOT).startswith(SLIM)
+    for tier in ("composite", "drilldown"):
+        text = entry.instructions(tier, ROOT)
+        head, _, tools = text.partition(entry.TOOLS_HEADING)
+        assert SLIM.startswith(head) and "work_version_read" not in tools and "EDITING_MCP_GROUPS" not in tools
+        named = set(re.findall(r"`([a-z]+_[a-z_]+)`", tools))
+        assert named - {"work_id"} <= {s["name"] for s in tool_groups.listed_specs(tier)} and "edit_apply" in named
 
 
 def test_the_files_the_slim_entry_points_to_exist():

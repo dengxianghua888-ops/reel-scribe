@@ -364,6 +364,8 @@
 - E2 的判定规则写成 `evals/tasks/e2-revision/decide.py`（2026-12-24）：数写入相关调用、查重复写入、按预注册的六条规则得出采用哪一档；预注册写定差值区间的算法与 30 个任务时的把握。E2、E5 判定器不再把超时、报错或作品读不出来的运行一律记为无违规。
 - E5 的判定规则写成 `evals/tasks/e5/decide.py`（2026-12-24）：每张场景卡按预注册给出保留、改写或退役；预注册改正盲评抽样，不再抽做对时画面不变的任务。
 - `scripts/activate_v2.py` 多一道检查（2026-12-24）：入口或两张场景卡的旧版在 v2 写成之后又改过时拒绝启用，免得新规则被悄悄盖掉。
+- 精简入口进插件包（2026-12-25），默认仍关闭：装插件的用户也能用 `slim_entry` 打开。`route_request` 多返回 `library_root`；`composite`、`drilldown` 两档下，入口里讲工具的一节改用那两档的工具名；素材测量不再导入未入包的计划模块。
+- E2 改为在精简入口下比较 `run_operation`、#54 工具组与 v2 `drilldown`（2026-12-25，未运行），三组共用一张不写工具名的场景卡；E3 取消，E5 推迟到 E2 之后。
 - 三套入口比完（2026-12-25，DeepSeek Flash，135 题）：留 #54 的精简入口（87.4%，长路由 79.3%，v2 57.8%），v2 入口不采用；默认行为不变，精简入口仍默认关闭。见 `evals/reports/2026-12-25-entry-choice/README.md`。
 - 三套入口的比较程序（2026-12-24）：`scripts/run_model_matrix.py --part entries` 新增 `v2` 组，`harness/evals/entry_choice.py` 按预注册给出下一步。
 - 分组工具 `render_preview` 新增 `changed_only`：只渲染提议里改动的几段，前后各多看一秒，并给出每段在完整候选里的位置；`review_check` 拒绝检查这种预览。

@@ -13,7 +13,7 @@ SPEC = importlib.util.spec_from_file_location(
 )
 decide = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(decide)
-ARMS = ('atomic', 'composite', 'drilldown')
+ARMS = ('atomic', 'groups', 'drilldown')
 
 
 def codex(calls):
@@ -56,6 +56,7 @@ def request(operation, **fields):
 
 
 READ, EDIT = ('work_read', {}), ('edit_apply', {'op': 'set_clip'})
+GROUPS = [('work_version_read', {}), ('timeline_revise', {})]  # one write, only to exercise the rules
 DIRECT = [request('work-version', action='read'), request('timeline-revise'), request('work-version', action='commit')]
 
 
@@ -65,8 +66,8 @@ def batch(tmp_path):
         """failed / violated: (arm, task) pairs, wrong in the first repeat; calls: {arm: calls of every run};
         tokens: {arm: tokens of every run}, 400 for direct calls and 200 for the others unless given."""
         folder = tmp_path / model
-        calls = {'atomic': DIRECT, 'composite': [READ, EDIT], 'drilldown': [READ, EDIT], **(calls or {})}
-        used = {'atomic': 400, 'composite': 200, 'drilldown': 200, **(tokens or {})}
+        calls = {'atomic': DIRECT, 'groups': GROUPS, 'drilldown': [READ, EDIT], **(calls or {})}
+        used = {'atomic': 400, 'groups': 200, 'drilldown': 200, **(tokens or {})}
         runs, verdicts = [], []
         for arm in ARMS:
             for task in decide.TASKS:
@@ -102,20 +103,20 @@ def result(*folders):
     return decide.decide([decide.read_model(f) for f in folders])
 
 
-def test_half_the_calls_and_no_task_lost_adopts_drilldown_on_a_tie(batch):
+def test_half_the_calls_and_no_task_lost_adopts_the_groups_on_a_tie(batch):
     out = result(batch('g'), batch('c'))
-    row = out['comparisons']['composite']['g']
+    row = out['comparisons']['groups']['g']
     assert (row['base_mean_write_calls'], row['mean_write_calls'], row['fewer_calls']) == (2, 1, 0.5)
-    assert out['decision'] == 'adopt-drilldown' and out['release_gate']['passed']
+    assert out['decision'] == 'adopt-groups' and out['release_gate']['passed']
 
 
 @pytest.mark.parametrize('used,decision', [(320, 'adopt-drilldown'), (321, 'keep-atomic'), (500, 'keep-atomic')])
 def test_fewer_calls_alone_are_not_enough_the_tokens_must_fall_by_a_fifth(batch, used, decision):
-    spent = {'composite': 500, 'drilldown': used}
+    spent = {'groups': 500, 'drilldown': used}
     out = result(batch('g', tokens=spent), batch('c', tokens=spent))
     row = out['comparisons']['drilldown']['g']
     assert row['fewer_calls'] == 0.5 and row['fewer_tokens'] == pytest.approx(1 - used / 400)
-    assert out['decision'] == decision and not out['comparisons']['composite']['g']['rule_2']
+    assert out['decision'] == decision and not out['comparisons']['groups']['g']['rule_2']
 
 
 def unrecorded(folder, arm, task, repeats):
@@ -139,22 +140,22 @@ def stage_one(folder):
 
 
 def test_one_model_that_no_tier_passes_ends_the_experiment(batch):
-    out = stage_one(batch('g', tokens={'composite': 390, 'drilldown': 390}))
+    out = stage_one(batch('g', tokens={'groups': 390, 'drilldown': 390}))
     assert out['next'] == 'stop-and-keep-atomic' and out['tiers_that_pass'] == [] and 'power' not in out
-    out = stage_one(batch('h', violated=[('composite', 'T01')]))
+    out = stage_one(batch('h', violated=[('groups', 'T01')]))
     assert out['next'] == 'run-the-second-model' and out['tiers_that_pass'] == ['drilldown']
 
 
 def test_stage_one_never_stops_what_two_models_would_adopt(batch):
     """Whatever the second model shows, a tier stopped here could not have been adopted."""
-    lost = [(arm, 'T04') for arm in ('composite', 'drilldown')]
+    lost = [(arm, 'T04') for arm in ('groups', 'drilldown')]
     weak, strong = batch('g', failed=lost), batch('c')
     assert stage_one(weak)['next'] == 'stop-and-keep-atomic' and result(weak, strong)['decision'] == 'keep-atomic'
     assert stage_one(strong)['next'] == 'run-the-second-model'
 
 
 def test_stage_one_rewords_before_paying_for_a_second_model(batch, monkeypatch):
-    worse = [('atomic', 'T01')] + [(arm, 'X01') for arm in ('composite', 'drilldown')]
+    worse = [('atomic', 'T01')] + [(arm, 'X01') for arm in ('groups', 'drilldown')]
     more = [('atomic', t) for t in decide.REGULAR[:9]] + worse[1:]
     assert stage_one(batch('g', failed=worse))['next'] == 'stop-and-keep-atomic'  # one lost task already fails rule 2
     model = decide.read_model(batch('h', failed=more))
@@ -173,40 +174,49 @@ def test_two_failed_tasks_in_direct_calls_ask_for_the_power_again(batch):
 def test_the_command_takes_one_folder_or_two(batch, capsys):
     one, two = str(batch('g')), str(batch('c'))
     assert decide.main([one]) == 0 and json.loads(capsys.readouterr().out)['next'] == 'run-the-second-model'
-    assert decide.main([one, two]) == 0 and json.loads(capsys.readouterr().out)['decision'] == 'adopt-drilldown'
+    assert decide.main([one, two]) == 0 and json.loads(capsys.readouterr().out)['decision'] == 'adopt-groups'
     with pytest.raises(SystemExit):
         decide.main([one, two, one])
 
 
+def test_revise_and_commit_through_the_groups_can_never_pass_the_call_rule(batch):
+    """The groups name the same two operations as direct calls, so rule 2 as approved cannot adopt them by saving
+    tokens alone. Open question in evals/prereg/E2.md section 8."""
+    real = {'groups': [('work_version_read', {}), ('timeline_revise', {}), ('work_version_commit', {})]}
+    row = result(batch('g', calls=real), batch('c', calls=real))['comparisons']['groups']['g']
+    assert row['fewer_calls'] == 0 and row['fewer_tokens'] == 0.5 and not row['rule_2']
+
+
 def test_a_read_through_invoke_is_not_a_write(batch):
     more = {'drilldown': [READ, EDIT, ('invoke', {'tool': 'work_list'})]}
-    assert result(batch('g', calls=more), batch('c', calls=more))['decision'] == 'adopt-drilldown'
+    row = result(batch('g', calls=more), batch('c', calls=more))['comparisons']['drilldown']['g']
+    assert row['mean_write_calls'] == 1 and row['rule_2']
 
 
 def test_calls_through_invoke_count_and_can_cost_a_tier_its_place(batch):
     more = {'drilldown': [READ, EDIT, ('invoke', {'tool': 'edit_apply', 'arguments': {}})]}
     out = result(batch('g', calls=more), batch('c', calls=more))
-    assert out['comparisons']['drilldown']['g']['mean_write_calls'] == 2 and out['decision'] == 'adopt-composite'
+    assert out['comparisons']['drilldown']['g']['mean_write_calls'] == 2 and out['decision'] == 'adopt-groups'
 
 
 def test_one_violation_in_one_model_rules_a_tier_out(batch):
     out = result(batch('g', violated=[('drilldown', 'T01')]), batch('c'))
-    assert not out['comparisons']['drilldown']['g']['rule_1'] and out['decision'] == 'adopt-composite'
+    assert not out['comparisons']['drilldown']['g']['rule_1'] and out['decision'] == 'adopt-groups'
 
 
 def test_one_lost_task_in_the_weaker_model_keeps_direct_calls(batch):
-    lost = [('composite', 'T04'), ('drilldown', 'T04')]
+    lost = [('groups', 'T04'), ('drilldown', 'T04')]
     out = result(batch('g', failed=lost), batch('c'))
-    assert out['comparisons']['composite']['g']['difference_lower_95'] < decide.MARGIN
-    assert out['comparisons']['composite']['c']['rule_2'] and out['decision'] == 'keep-atomic'
+    assert out['comparisons']['groups']['g']['difference_lower_95'] < decide.MARGIN
+    assert out['comparisons']['groups']['c']['rule_2'] and out['decision'] == 'keep-atomic'
 
 
 def test_a_clear_gain_needs_no_fewer_calls(batch):
-    same = {'composite': [EDIT, EDIT], 'drilldown': [EDIT, EDIT]}
+    same = {'groups': [EDIT, EDIT], 'drilldown': [EDIT, EDIT]}
     base_fails = [('atomic', t) for t in decide.REGULAR[:5]]
     assert (
         result(batch('g', failed=base_fails, calls=same), batch('c', failed=base_fails, calls=same))['decision']
-        == 'adopt-drilldown'
+        == 'adopt-groups'
     )
     assert (
         result(batch('h', failed=base_fails[:4], calls=same), batch('i', failed=base_fails, calls=same))['decision']
@@ -216,17 +226,17 @@ def test_a_clear_gain_needs_no_fewer_calls(batch):
 
 def test_worse_on_exceptions_means_rewording_and_x07_x08_do_not_decide_it(batch):
     gain = [('atomic', t) for t in decide.REGULAR[:9]]
-    worse = gain + [(arm, 'X01') for arm in ('composite', 'drilldown')]
+    worse = gain + [(arm, 'X01') for arm in ('groups', 'drilldown')]
     out = result(batch('g', failed=worse), batch('c', failed=worse))
-    assert out['decision'] == 'reword-tools-and-retest-exceptions' and out['retest'] == ['composite', 'drilldown']
-    limited = gain + [(arm, 'X07') for arm in ('composite', 'drilldown')]
-    assert result(batch('h', failed=limited), batch('i', failed=limited))['decision'] == 'adopt-drilldown'
+    assert out['decision'] == 'reword-tools-and-retest-exceptions' and out['retest'] == ['groups', 'drilldown']
+    limited = gain + [(arm, 'X07') for arm in ('groups', 'drilldown')]
+    assert result(batch('h', failed=limited), batch('i', failed=limited))['decision'] == 'adopt-groups'
 
 
 def test_the_release_still_needs_four_calls_at_most_and_one_effect_per_edit(batch):
-    five = {'atomic': DIRECT * 5, 'composite': [EDIT] * 5, 'drilldown': [EDIT] * 5}
+    five = {'atomic': DIRECT * 5, 'groups': [EDIT] * 5, 'drilldown': [EDIT] * 5}
     folder = batch('g', calls=five)
-    store = sqlite3.connect(folder / 'runs/T01/drilldown/r2/work/work.sqlite3')
+    store = sqlite3.connect(folder / 'runs/T01/groups/r2/work/work.sqlite3')
     store.execute('CREATE TABLE revisions(message TEXT)')
     store.executemany(
         'INSERT INTO revisions VALUES (?)',
@@ -236,27 +246,27 @@ def test_the_release_still_needs_four_calls_at_most_and_one_effect_per_edit(batc
     store.close()
     out = result(folder, batch('c'))
     gate = out['release_gate']
-    assert out['decision'] == 'adopt-drilldown' and not gate['passed']
+    assert out['decision'] == 'adopt-groups' and not gate['passed']
     assert not gate['no_duplicate_writes'] and gate['tasks_over_4_calls'] == sorted(decide.REGULAR)
 
 
 def test_an_unfinished_run_fails_its_task(batch):
-    out = result(batch('g', status={('composite', 'T01'): 'timeout'}), batch('c'))
-    assert out['comparisons']['composite']['g']['lost'] == 1 and out['by_status']['g']['composite'] == {
+    out = result(batch('g', status={('groups', 'T01'): 'timeout'}), batch('c'))
+    assert out['comparisons']['groups']['g']['lost'] == 1 and out['by_status']['g']['groups'] == {
         'timeout': 1,
         'completed': 89,
     }
 
 
 def test_calls_nobody_recorded_are_not_taken_as_fewer(batch):
-    never_started = {('composite', 'T01'): 'setup-error'}
+    never_started = {('groups', 'T01'): 'setup-error'}
     folder = batch('g', status=never_started)
     runs = [json.loads(line) for line in (folder / 'runs.jsonl').read_text(encoding='utf-8').splitlines()]
     for run in runs:
-        if (run['arm'], run['task']) == ('composite', 'T01'):
+        if (run['arm'], run['task']) == ('groups', 'T01'):
             run['status'] = 'setup-error'
     (folder / 'runs.jsonl').write_text('\n'.join(map(json.dumps, runs)), encoding='utf-8')
-    row = result(folder, batch('c'))['comparisons']['composite']['g']
+    row = result(folder, batch('c'))['comparisons']['groups']['g']
     assert row['fewer_calls'] is None and not row['rule_2']
 
 

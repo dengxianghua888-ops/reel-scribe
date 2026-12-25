@@ -97,7 +97,8 @@ def test_the_slim_entry_arrives_as_server_instructions(tmp_path):
     config.write_text('{"schema": "harness-config/1", "slim_entry": true}', encoding='utf-8')
 
     async def scenario(session, started):
-        assert started.instructions == (ROOT / 'registry/entry-slim.md').read_text(encoding='utf-8')
+        text = (ROOT / 'registry/entry-slim.md').read_text(encoding='utf-8')
+        assert started.instructions.startswith(text) and str(ROOT) in started.instructions[len(text) :]
         names = [t.name for t in (await session.list_tools()).tools]
         assert names[-1] == 'route_request'
         result = await session.call_tool(
@@ -105,5 +106,6 @@ def test_the_slim_entry_arrives_as_server_instructions(tmp_path):
         )
         assert not result.is_error and result.structured_content['next'] == 'read'
         assert result.structured_content['read'][0]['id'] == 'raven-local-revision'
+        assert result.structured_content['library_root'] == str(ROOT)
 
     with_session(tmp_path, scenario, EDITING_HARNESS_CONFIG=str(config), EDITING_SKILL_TOOL_EXPOSURE='atomic')

@@ -51,9 +51,16 @@ python3 -m pip install -e ".[color,still,dev]"   # 再加测试、格式化与�
 - 工具与 `run_operation` 走同一个执行器，检查与回执相同；
 - 它与下文 `EDITING_SKILL_TOOL_EXPOSURE` 的 `composite`、`drilldown` 两档只能二选一，同时设置时服务以 `TOOL_SURFACES_EXCLUSIVE` 拒绝启动。
 
-### 瘦身入口（可选，默认关闭，只在源码仓库可用）
+### 精简入口（可选，默认关闭）
 
-默认入口是总技能说明与路由表，Agent 要常驻约 1.9 万 token。瘦身入口只留硬性规则（约 1 千 token），由程序做第一步路由：在 `EDITING_HARNESS_CONFIG` 指向的 JSON 里写 `{"schema": "harness-config/1", "slim_entry": true}`，服务就会在初始化时给出 `registry/entry-slim.md`，并多一个 `route_request` 工具，把用户原话变成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。在 DeepSeek 的两个模型上它都比长入口更准（Flash 83.8% 对 72.6%，V4 Pro 88.9% 对 80.8%，合成的说法，见[实测报告](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-23-deepseek/README.md)），用这两个模型时建议打开；其他厂商的模型还没有测，所以默认关闭。
+默认入口是总技能说明与路由表，Agent 要常驻约 1.9 万 token。精简入口只留硬性规则（约 1 千 token），由程序做第一步路由。源码仓库和插件里都能用。
+
+打开方法：新建一个 JSON 文件，内容是 `{"schema": "harness-config/1", "slim_entry": true}`，把它的绝对路径写进环境变量 `EDITING_HARNESS_CONFIG`，再重启客户端。
+
+- **打开后会怎样：** 服务在初始化说明里给出 `registry/entry-slim.md`，并多一个 `route_request` 工具，把用户原话变成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。返回的路径相对 `library_root`。
+- **旧入口：** 技能列表里仍有 `editing-skill-library`，说明的最后一行会让 Agent 不再读它。
+- **与工具档位：** `composite`、`drilldown` 两档下，讲工具的一节自动换成那两档的工具。
+- **效果：** 在 DeepSeek 的两个模型上都比长入口准：Flash 83.8% 对 72.6%，V4 Pro 88.9% 对 80.8%（[2026-12-23](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-23-deepseek/README.md)）；换一批题再测，Flash 87.4% 对 79.3%（[2026-12-25](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-25-entry-choice/README.md)）。题目都是合成的说法。用这两个模型时建议打开；其他厂商的模型还没有测，所以默认关闭。
 
 三个基础工具通过 `tools/list` 显式声明四个布尔注解，按 [MCP ToolAnnotations 规范](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) 描述实际处理器：
 

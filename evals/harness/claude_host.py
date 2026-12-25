@@ -17,7 +17,7 @@ import json
 import os
 from pathlib import Path
 
-from codex_host import _for_arm, compose, parser
+from codex_host import _for_arm, compose, library_settings, parser
 
 SERVER = "editing-skill-library"
 NEEDED = (
@@ -27,6 +27,14 @@ NEEDED = (
     "EVAL_CLAUDE_EFFORT",
     "EVAL_LIBRARY",
     "EDITING_SKILL_TOOL_EXPOSURE",
+)
+SERVED = (
+    "EDITING_SKILL_TOOL_EXPOSURE",
+    "EDITING_MCP_GROUPS",
+    "EDITING_HARNESS_CONFIG",
+    "EDITING_SKILL_HIDE_TOOLS",
+    "EDITING_FFMPEG",
+    "EDITING_FFPROBE",
 )
 ISOLATED = {
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
@@ -60,11 +68,8 @@ def main(argv=None):
     check_withheld(library, _for_arm(a.withhold, a.arm))
     attached = [Path(f).read_text(encoding="utf-8") for f in _for_arm(a.attach, a.arm)]
     prompt = compose(a.prompt_file.read_text(encoding="utf-8"), attached)
-    served = {
-        k: env[k]
-        for k in ("EDITING_SKILL_TOOL_EXPOSURE", "EDITING_SKILL_HIDE_TOOLS", "EDITING_FFMPEG", "EDITING_FFPROBE")
-        if env.get(k)
-    }
+    env.update(library_settings(a))
+    served = {k: env[k] for k in SERVED if env.get(k)}
     if env["EDITING_SKILL_TOOL_EXPOSURE"] == "atomic":
         (a.workdir / "ops").mkdir()
         served["EDITING_SKILL_WORK_ROOT"] = str(a.workdir / "ops")

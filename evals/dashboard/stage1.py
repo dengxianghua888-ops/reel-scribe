@@ -32,6 +32,7 @@ EXPERIMENTS = ('E1', 'E2', 'E3', 'E5', 'E6', 'E7')
 NR = 'NOT_RECORDED'
 STATE_NAMES = {
     'reported': '有报告',
+    'cancelled': '已取消',
     'running': '运行中',
     'preregistered': '已预注册',
     'prereg-draft': '预注册草案，未运行',
@@ -90,10 +91,13 @@ def experiment_facts(root=ROOT, runs=()):
                 if line.strip()
             )
         ]
-        draft = prereg.is_file() and '草案' in prereg.read_text(encoding='utf-8')[:400]
+        head = prereg.read_text(encoding='utf-8')[:400] if prereg.is_file() else ''
+        cancelled, draft = '已取消' in head, '草案' in head
         state = (
             'reported'
             if report.is_file()
+            else 'cancelled'
+            if cancelled
             else 'running'
             if logs
             else 'prereg-draft'
