@@ -63,6 +63,82 @@ def test_a_clip_that_had_the_change_is_not_changed_twice():
         assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "已经这样改过了" in question(state)
 
 
+@pytest.mark.parametrize(
+    ("turns", "last"),
+    [
+        (["最后一段降3dB", "第三段也一样"], "PLAN_ALREADY_CHANGED"),
+        (["第三段降3dB", "最后一段也一样"], "PLAN_ALREADY_CHANGED"),
+        (["第二段到最后一段降3dB", "第三段也一样"], "PLAN_ALREADY_CHANGED"),
+        (["最后一段降3dB", "第二段和第三段也一样"], {"b": -3.0}),
+        (["除了最后一段，其他都降3dB", "第三段也一样"], {"c": -3.0}),  # the one that had not changed yet
+        (["最后一段降3dB", "第二段降3dB", "其他段也一样"], {"a": -3.0}),
+        (["最后一段降3dB", "第二段和第三段也一样", "再小声一点"], {"b": -3.0}),  # what is still to come of the 6 dB
+        (["最后一段降3dB", "第二段和第三段也一样", "第一段和第三段也一样"], {"a": -3.0}),
+    ],
+)
+def test_the_third_clip_of_three_is_also_the_last(turns, last):
+    assert talk(turns)[0][-1] == last
+
+
+def test_a_clip_that_had_the_change_stays_out_once_a_question_is_answered():
+    out, _ = talk(["最后一段人声降3dB", "第二段和第三段也一样", "原声"], {"voice": ("b", 0, 1)})
+    assert out == [{"c": -3.0}, "PLAN_VOICE_AMBIGUOUS", {"b": -3.0}]
+
+
+@pytest.mark.parametrize("words", ["第三段降3dB", "第三段", "第三段再降3dB"])
+def test_a_clip_that_had_the_change_is_changed_once_more_when_it_is_said_again(words):
+    assert talk(["最后一段降3dB", "第三段也一样", words])[0][1:] == ["PLAN_ALREADY_CHANGED", {"c": -3.0}]
+
+
+def test_the_same_sound_of_a_clip_is_not_changed_twice():
+    tracks = {"music": ("c", 0, 1)}
+    out, state = talk(["第三段音乐降3dB", "第三段音乐也一样"], tracks)
+    assert out[1] == "PLAN_BLOCKED_BY_QUESTION" and "已经这样改过" in question(state)
+    assert talk(["第三段音乐降3dB", "第三段原声也一样"], tracks)[0][1] == {"c": -3.0}
+
+
+@pytest.mark.parametrize("words", ["第二段也一样", "旁白也一样", "其他段也一样"])
+def test_a_track_called_by_its_id_is_no_sound_of_another_place(words):
+    out, state = talk(["音轨 voice 降3dB", words], VOICE_IN_C)
+    assert out == [{"voice": -5.0}, "PLAN_BLOCKED_BY_QUESTION"] and "音轨 voice" in question(state)
+    assert talk(["音轨 voice 降3dB", "原声也一样"], VOICE_IN_C)[0][1] == dict.fromkeys("abc", -3.0)
+
+
+@pytest.mark.parametrize(
+    ("words", "then", "code"),
+    [
+        ("第三段也一样，音乐别动", "音乐降3dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第三段也一样，第一段别动", "第一段降3dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("其他段也一样，第一段别动", "第一段降3dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第三段也一样，其他别动", "第一段降3dB", {"a": -3.0}),  # "其他别动" is about this one change, as ever
+        ("第三段降3dB，其他别动", "第一段降3dB", {"a": -3.0}),
+    ],
+)
+def test_what_is_to_be_left_alone_is_heard_beside_the_same_again(words, then, code):
+    assert talk(["第二段降3dB", words, then], MUSIC_OVER_ALL)[0][1:] == [{"c": -3.0}, code]
+
+
+NARRATED = {"narration": ("a", 0, 6)}
+
+
+@pytest.mark.parametrize(
+    ("turns", "tracks", "last"),
+    [
+        (["旁白降3dB", "原声再小一点"], NARRATED, dict.fromkeys("abc", -3.0)),
+        (["原声降3dB", "旁白再小一点"], NARRATED, {"narration": -5.0}),
+        (["第一段原声降3dB", "旁白再小一点"], NARRATED, {"narration": -5.0}),
+        (["第三段原声降3dB", "第三段旁白再小一点"], VOICE_IN_C, {"voice": -5.0}),
+        (["第三段旁白降3dB", "第三段原声再小一点"], VOICE_IN_C, {"c": -3.0}),
+        (["第三段旁白降3dB", "人声太大了，原声再小一点"], VOICE_IN_C, dict.fromkeys("abc", -3.0)),
+        (["第二段原声降3dB", "原声再小声一点"], None, {"b": -3.0}),  # the same sound, 3 dB more
+        (["第二段原声降3dB", "人声再小声一点"], None, {"b": -3.0}),
+        (["第二段原声降3dB", "再小声一点，第二段人声降6dB"], None, {"b": -6.0}),
+    ],
+)
+def test_the_original_sound_and_the_narration_are_two_sounds(turns, tracks, last):
+    assert talk(turns, tracks)[0][-1] == last
+
+
 def test_another_sound_gets_the_same_change_only_when_it_is_another():
     both = {**VOICE_IN_C, **MUSIC_OVER_ALL}
     assert talk(["背景音乐降3dB", "旁白也一样"], both)[0][-1] == {"voice": -5.0}
@@ -192,3 +268,28 @@ def test_a_question_is_asked_again_when_a_few_words_do_not_answer_it():
     state = session.Session(work_exists=True)
     state.compile("把那段删了")
     assert state.compile("随便")["ask"]["question"].endswith("你说的是哪一段？可以说“第几段”，或者给出时间点。")
+
+
+@pytest.mark.parametrize(
+    ("turns", "last"),
+    [
+        (["旁白降3dB，先给方案"], PLANNED),
+        (["旁白降3dB，先给方案", "旁白再小一点"], PLANNED),  # the plan gets another value, nothing is done
+        (["旁白降3dB，先给方案", "旁白再小一点", "可以"], {"narration": -8.0}),
+        (["旁白降3dB，先给方案", "再小声一点", "可以"], {"narration": -8.0}),
+        (["旁白降3dB，先给方案", "不对，降5dB", "可以"], {"narration": -7.0}),
+        (["原声降3dB，旁白降6dB，先给方案", "可以"], dict.fromkeys("abc", -3.0) | {"narration": -8.0}),
+        (["声音小一点，先给方案", "可以"], dict.fromkeys("abc", -3.0) | {"narration": -5.0}),
+        (["旁白降3dB，不要渲染"], PLANNED),
+    ],
+)
+def test_a_plan_for_one_sound_is_a_plan_for_a_change_of_the_work(turns, last):
+    out, state = talk(turns, NARRATED)
+    assert out[-1] == last
+    if last == PLANNED:
+        assert state.turns[-1]["spec"]["scenario"] == session.LOCAL_REVISION
+
+
+@pytest.mark.parametrize("words", ["第二段降3dB，直接出片", "第二段降3dB，导出", "第二段降3dB，然后导出"])
+def test_words_for_the_delivery_ask_for_nothing_else(words):
+    assert talk([words])[0] == [{"b": -3.0}]

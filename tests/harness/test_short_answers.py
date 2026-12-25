@@ -253,3 +253,25 @@ def test_a_first_turn_that_only_fixes_a_place_is_noted():
     assert turns[0] == (None, "PLAN_BLOCKED_BY_QUESTION")
     assert state.turns[0]["spec"]["ask"]["question"] == session.NOTED_QUESTION
     assert turns[1][1] == "PLAN_CONTRADICTS_FREEZE" or set(turns[1][0]) == {"a"}
+
+
+@pytest.mark.parametrize(
+    ("replies", "last"),
+    [
+        (["6dB"], "PLAN_TRACK_REACHES_FURTHER"),  # another amount is no yes to the whole track
+        (["6dB", "可以"], {"music": -8.0}),
+        (["第三段"], "PLAN_TRACK_REACHES_FURTHER"),
+        (["可以"], {"music": -5.0}),
+    ],
+)
+def test_a_track_called_by_its_id_keeps_the_clip_it_was_named_with(replies, last):
+    rows, _ = talk(["第一段音轨 music 降3dB", *replies], MUSIC_OVER_ALL)
+    done, code = rows[-1]
+    assert rows[0][1] == "PLAN_TRACK_REACHES_FURTHER" and (done or code) == last
+
+
+def test_two_sounds_of_one_clip_are_two_changes():
+    query = "第三段原声降3dB，第三段音轨 voice 降3dB"
+    asked, segment = {"第二段": "第2段原声"}, {"index": 3, "noun": "段", "track": "voice", "own": True}
+    assert answers.completed(query, "6dB") is None  # which of the two?
+    assert "音轨 voice 降3dB" in answers.completed(query, "6dB", asked=asked, segment=segment)

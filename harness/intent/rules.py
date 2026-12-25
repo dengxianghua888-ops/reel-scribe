@@ -648,7 +648,7 @@ def _over_all(said, scope, segment, left_out, found):
     ``said`` are its words without what stays as it is, ``segment`` the place named before it, ``left_out`` the
     sound that "其他声音" leaves out (``None`` without such words) and ``found`` the operations before it.
     """
-    whole = None
+    whole, said = None, ",".join(c for c, _ in clauses(said) if not only_delivery(c))  # "...,先给方案"
     if not segment or _EVERYWHERE.search(said) or TRACK_ID.search(said):
         whole = _whole_sound(said if left_out is None else said + "声音")
     if left_out is not None:
@@ -751,12 +751,16 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
 
 def _without_lead_ins(ops):
     """``ops`` without "声音调低一点" where a number follows for the same place: "声音调低一点,降3dB" is 3 dB."""
-    spot = {id(op): (places.where(s := op["params"].get("segment")), (s or {}).get("track")) for op in ops}
+    rows = [(op, op["params"].get("segment") or {}) for op in ops]
+    spot = {id(op): (places.where(s), s.get("track"), s.get("own")) for op, s in rows}
+
+    def same(op, other):  # "原声小一点,旁白降3dB" are two sounds; "人声小一点,原声降3dB" may be one
+        return spot[id(op)][:2] == spot[id(other)][:2] and spot[id(op)][2] in (None, spot[id(other)][2])
 
     def told(op):
         return any(
             o["rule"] == "op.gain"
-            and spot[id(o)] == spot[id(op)]
+            and same(op, o)
             and ("gain_to_db" in o["params"] or o["params"].get("gain_db", 0) * op["params"]["gain_db"] > 0)
             for o in ops
         )
@@ -771,7 +775,7 @@ def _one_value_each(ops):
         for key in {"gain_db", "gain_to_db", "speed", "time"} & set(op["params"]):
             segment = op["params"].get("segment") or {}
             kind = op["params"].get("edge") if key == "time" else key.replace("gain_to_", "gain_")
-            sound = segment.get("audio_id"), segment.get("track")
+            sound = segment.get("audio_id"), segment.get("track"), segment.get("own")
             place = (kind, places.where(segment), sound if kind == "gain_db" else None)
             by_place.setdefault(place, []).append((op, key))
     for rows in by_place.values():
@@ -857,7 +861,7 @@ _DELIVERY_WORDS = re.compile(
     r"|可编辑|工程(?:文件)?|剪映|草稿|时间线(?:文件)?|EDL|XML|FCPXML"
 )
 _DELIVERY_FILLER = re.compile(
-    r"只|先|就|再|请|给我|帮我|我|给|要|用|需要|出|做|看看?|直接|暂时|这次|现在|不|别|急着|着急|一下|[一这]?个|一份"
+    r"然后|最后|只|先|就|再|请|给我|帮我|我|给|要|用|需要|出|做|看看?|直接|暂时|这次|现在|不|别|急着|着急|一下|[一这]?个|一份"
     r"|吧|行|了|即可|就好|好|的|可以|没问题|嗯|就这样|[按照]这个|\W|_"
 )
 
@@ -914,22 +918,20 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         rules, analysis, materials=materials, attachments=attachments, negations=negations, work_exists=work_exists
     )
     constraint_spans = freeze["spans"] + [n["span"] for n in negations]
+
+    def beyond():  # "先给方案" is read already, as the delivery mode
+        return [c for c in free_clauses(rules, text, ops, constraint_spans) if not only_delivery(c)]
+
     if any(op["rule"] == "op.level" for op in ops) and (
-        not all(op["complete"] for op in ops) or free_clauses(rules, text, ops, constraint_spans)
+        not all(op["complete"] for op in ops) or beyond()
     ):  # without a number only a request read to the last word is one change of level
         ops = [op for op in ops if op["rule"] != "op.level"]
     constraint_spans += [(s, s + len(c)) for c, s in clauses(joined_exception(text)) if PLACE_KEPT.fullmatch(c)]
     free = free_clauses(rules, text, ops, constraint_spans)
     mode_ok = mode in ("PRODUCE", "REVISION") or (mode == "ANALYZE" and all(op["atomic"] in READ_ONLY for op in ops))
     fast_path = None
-    if (
-        ops
-        and all(op["complete"] for op in ops)
-        and not free
-        and not _JUDGMENT.search(text)
-        and mode_ok
-        and not conflict
-    ):
+    settled = ops and all(op["complete"] for op in ops) and not beyond() and not _JUDGMENT.search(text) and not conflict
+    if settled and mode_ok:
         fast_path = [{"atomic": op["atomic"], "params": op["params"], "rule": op["rule"]} for op in ops]
     confirmation = [r["id"] for r in rules["confirmation"] if re.search(r["regex"], text)]
     missing = []
@@ -960,6 +962,8 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         "explicit_ops": ops,
         "free_clauses": free,
         "fast_path": fast_path,
+        # "背景音乐降3dB,先给方案": what is to change is as plain as without the last words
+        "planned_edit": bool(settled) and mode == "PLAN" and all(op["rule"] in _OVER_CLIPS for op in ops),
         "requires_confirmation": confirmation,
         "missing": missing,
         "ask": bool(missing),

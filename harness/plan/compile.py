@@ -1048,7 +1048,14 @@ def _segment_clips(document, segment):
     if found is None:
         wide = f"，和“{places.words(segment)}”对不上" if "places" in segment else ""
         raise CompileError("PLAN_SEGMENT_NOT_FOUND", f"作品只有 {len(clips)} 段{wide}，要改哪一段？")
-    return [(n, clips[n - 1]) for n in found]
+    had = {n for row in segment.get("had", ()) for n in places.positions(row, len(clips)) or ()}
+    if had.issuperset(found):  # "第3段也一样" after a change of the last of three
+        question = (
+            f"{'、'.join(f'第{n}段' for n in found)}刚才已经这样改过了。还要改别的地方的话，请说第几段；"
+            "要再改一次，请连同数值再说一遍。"
+        )
+        raise CompileError("PLAN_ALREADY_CHANGED", question)
+    return [(n, clips[n - 1]) for n in found if n not in had]
 
 
 def _sounds_over(document, among=()):
@@ -1200,7 +1207,9 @@ def _own_words(spec, intent):
         return text
 
     def aim(params):
-        return places.where(params.get("segment")), sorted({"gain_db", "gain_to_db", "speed"} & set(params))
+        segment = params.get("segment") or {}
+        whose = [segment.get(k) for k in ("track", "own", "audio_id")]
+        return places.where(segment), whose, sorted({"gain_db", "gain_to_db", "speed"} & set(params))
 
     ops = rules.explicit_ops(rules.default_rules(), nz.analyze(spec["normalized"]), materials=0, work_exists=True)
     found = {

@@ -65,6 +65,10 @@ def test_one_sound_is_changed_all_through_the_piece(said, clips, tracks):
         ("第一段降3dB，整条音乐设为-20dB", at(-3.0, "a") | at(-20.0, ["music"])),
         ("第 2 段声音小一点", at(-3.0, "b")),
         ("前两段声音小一点", at(-3.0, "ab")),
+        ("原声降3dB，旁白降6dB", at(-3.0, "abc") | at(-8.0, ["voice"])),
+        ("旁白大一点，原声小一点", at(-3.0, "abc") | at(1.0, ["voice"])),
+        ("原声小一点，旁白降6dB", at(-3.0, "abc") | at(-8.0, ["voice"])),  # the first is no lead-in to the second
+        ("人声小一点，原声降6dB", at(-6.0, "abc")),
     ],
 )
 def test_several_sounds_and_places_in_one_request(said, expected):

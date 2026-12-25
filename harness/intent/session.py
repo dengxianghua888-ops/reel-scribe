@@ -218,8 +218,18 @@ def _spot(params):
     For several segments the first is what ``places.where`` makes of them.
     """
     segment = params.get("segment") or {}
-    track = segment.get("track")
-    return clip_places.where(segment), None if track == "audio" else track
+    return clip_places.where(segment), None if segment.get("track") == "audio" else _sound(segment)
+
+
+def _sound(segment):
+    """What tells one sound from another: its track, and which voice it is when that is known ("voice:own")."""
+    track, own = segment.get("track"), segment.get("own")
+    return track if own is None else f"{track}:{'own' if own else 'over'}"
+
+
+def _may_mean(named, sound):
+    """Whether words for a sound may mean this one: "人声" may be the clip's own as well as one laid over it."""
+    return named in (None, sound) or (named == "voice" and (sound or "").startswith("voice:"))
 
 
 def _is_about(params, named):
@@ -227,7 +237,7 @@ def _is_about(params, named):
     if not named:
         return named is None
     segment = params.get("segment") or {}
-    return named[0] in (None, clip_places.where(segment)) and named[1] in (None, segment.get("track"))
+    return named[0] in (None, clip_places.where(segment)) and _may_mean(named[1], _sound(segment))
 
 
 def valued_track(normalized):
@@ -236,7 +246,7 @@ def valued_track(normalized):
     for clause, start in rules.clauses(candidates.asked(normalized)):
         found = [k for k, words in rules.TRACK_WORDS.items() if k != "audio" and re.search(words, clause)]
         if found and re.search(r"\d", clause) and not any(start <= a < start + len(clause) for a, _ in changes):
-            return found[0]
+            return _sound({**rules.named_sound(clause), "track": found[0]})
     return None
 
 
@@ -256,6 +266,7 @@ def named_place(normalized):
         found = [k for k, words in rules.TRACK_WORDS.items() if k != "audio" and re.search(words, rest)]
         if all(param == "target_duration_s" for param, _ in changes):
             found = [k for k in found if k != "voice"]  # "口播再短一点" is the piece itself
+        found = [_sound({**rules.named_sound(rest), "track": k}) if k == "voice" else k for k in found]
         if spans:
             for words in (*rules.TRACK_WORDS.values(), _REF_LAST, _REF_N, _NOWHERE):
                 rest = re.sub(words, " ", rest)
@@ -269,6 +280,8 @@ def named_place(normalized):
             continue  # "音乐挺好，再短一点", "再短一点，第二段加个字幕": not what this change is aimed at
         index += [o["index"] for o in places]
         tracks += found
+    if any(t.startswith("voice:") for t in tracks):  # "人声太大了，原声再小一点": the plainer word is no other sound
+        tracks = [t for t in tracks if t != "voice"]
     if len(set(index)) > 1 or len(set(tracks)) > 1:
         return False
     return (index[0] if index else None, tracks[0] if tracks else None) if index or tracks else None
@@ -574,6 +587,7 @@ class Session:
             "answers": dict(question.answers),
             "segment": question.segment,
             "text": question.question,
+            "had": question.code != "PLAN_ALREADY_CHANGED",  # said again after that, it is to be done once more
         }
 
     def _open(self):
@@ -623,18 +637,24 @@ class Session:
         )
 
     def _same_again(self, utterance):
-        """``same_again.asked`` for "第3段也一样" after a change that was carried out, or ``(None, None)``."""
+        """``same_again.asked`` for "第3段也一样" after a change that was carried out, or three times ``None``."""
         ask = self.turns[-1]["spec"]["ask"] if self.turns else None
         if not self.work or not self.turns or (ask and ask["options"]) or self._asks(self._open()):
-            return None, None
+            return None, None, None
         done, last = [], self.active(looks=False)
         for turn in reversed(self.turns):
             rows = turn["spec"]["intents"]
             if turn["version"] and not all(i["target"] in rules.READ_ONLY for i in rows):
                 done.append(rows)
         if not last or not last["version"] or not done or done[0] is not last["spec"]["intents"]:
-            return None, None
-        return same_again.asked(nz.spoken(utterance), done) or (None, None)
+            return None, None, None
+        return same_again.asked(nz.spoken(utterance), done) or (None, None, None)
+
+    def _had_it(self):
+        """The changes of the open request whose segment tells which clips already ``had`` them."""
+        turn = self._open()
+        rows = [i["params"] for i in turn["spec"]["intents"] if "had" in (i["params"].get("segment") or {})]
+        return rows if turn.get("question", {}).get("had", True) else []
 
     def _agreed(self, utterance):
         """What words that only agree mean here: ``"go"`` for a plan, ``"kept"`` for the piece as it is.
@@ -696,7 +716,9 @@ class Session:
         filled = self._values_answer(utterance, brief) or (None if which or brief else self._short_answer(utterance))
         if filled and filled.endswith(answers.FREES):
             utterance, filled = filled, None
-        again, unclear = (None, None) if which or filled or brief else self._same_again(utterance)
+        skipped = which or filled or brief
+        again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
+        had = self._had_it() if filled else had
         utterance = again or utterance
         agreed = None if which or filled or again or unclear or brief else self._agreed(utterance)
         utterance = "可以" if agreed == "heard" else utterance
@@ -842,6 +864,7 @@ class Session:
             if named not in (None, self._last_delivered()):
                 info["base_turn"], info["applied"], info["base_is_older"] = named, {}, True
         spec = self._carry_constraints(spec, nz.spoken(said), info)
+        spec = same_again.spare(spec, had) if had else spec
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
             {
@@ -873,7 +896,8 @@ class Session:
             rows = {}
             for i in intents if all(i["kind"] == "atomic" for i in intents) else ():
                 segment = i["params"].get("segment") or {}
-                rows[i["target"], tuple(sorted(i["params"])), clip_places.where(segment), segment.get("track")] = i
+                sound = _sound(segment), segment.get("audio_id")
+                rows[i["target"], tuple(sorted(i["params"])), clip_places.where(segment), sound] = i
             return rows if len(rows) == len(intents) else {}
 
         mine = by_place(spec["intents"])
@@ -1023,12 +1047,13 @@ class Session:
             def sets(row, aim, sound=sound):  # one that names no place and no track means the same as before
                 index, track = _spot(row)
                 track = track if "segment" in row else valued_track(normalized)
-                return index in (None, aim[0]) and (not sound or track == aim[1] or (index, track) == (None, None))
+                same = _may_mean(track, aim[1]) if track else aim[1] is None or index is None
+                return index in (None, aim[0]) and (not sound or same)
 
             if active:
                 aims = [_spot(i["params"]) for i in active["spec"]["intents"] if _states(param, i["params"])]
                 if named:
-                    aims = [a for a in aims if named[0] in (None, a[0]) and named[1] in (None, a[1])] or [named]
+                    aims = [a for a in aims if named[0] in (None, a[0]) and _may_mean(named[1], a[1])] or [named]
                 found = [[row for row in values if sets(row, aim)] for aim in aims or [(None, None)]]
                 values = [row for rows_there in found for row in rows_there] if all(found) else []
             if values:
@@ -1227,7 +1252,7 @@ class Session:
             for row in intents:
                 if row["kind"] == "atomic":
                     was = row["params"].get("segment") or {"noun": "段", "track": None}
-                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own") if k in was})
+                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own", "audio_id") if k in was})
                     row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"

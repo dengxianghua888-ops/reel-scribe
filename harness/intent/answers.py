@@ -58,14 +58,18 @@ def aim(segment, sound=None):
         sound = {"music": "音乐", "voice": "人声"}.get(segment.get("track"), "")
         sound = {True: "原声", False: "旁白"}.get(segment.get("own"), sound)
         if segment.get("audio_id"):
-            return f"音轨 {segment['audio_id']} "
+            return f"{places.words(segment) if _has_a_place(segment) else ''}音轨 {segment['audio_id']} "
         if segment.get("without"):
             return f"除了{aim(segment['without'])}以外的声音"
         if segment.get("whole") and not sound:
             return "整体声音"
     if segment.get("whole"):
         return f"整条{sound}"
-    return places.words(segment) + sound if segment.get("index") or "places" in segment else sound
+    return places.words(segment) + sound if _has_a_place(segment) else sound
+
+
+def _has_a_place(segment):
+    return bool(segment.get("index")) or "places" in segment
 
 
 def _change(op):
@@ -138,7 +142,7 @@ def _aimed(words, segment, asked):
         return None, None
     named = places.named_only(re.sub(r"整个?(?=第)|整段", "", core))
     if named:
-        kept = {k: segment[k] for k in ("track", "own") if k in segment and "unread" not in segment}
+        kept = {k: segment[k] for k in ("track", "own", "audio_id") if k in segment and "unread" not in segment}
         return aim({**places.segment(named, None), **kept}), "place"
     if _EVERY.fullmatch(core or words.strip(" ,")) and (not aim(segment) or "unread" in segment):
         return "每一段", "place"
@@ -149,8 +153,9 @@ def _aimed(words, segment, asked):
 
 
 def _same_aim(op, segment):
-    mine = op["params"].get("segment") or {}
-    return places.where(mine) == places.where(segment) and mine.get("track") == (segment or {}).get("track")
+    mine, segment = op["params"].get("segment") or {}, segment or {}
+    same = all(mine.get(k) == segment.get(k) for k in ("track", "own", "audio_id"))
+    return same and places.where(mine) == places.where(segment)
 
 
 def _only_that(found, asked):
