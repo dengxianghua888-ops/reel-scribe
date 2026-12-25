@@ -56,6 +56,8 @@ def talk(turns, tracks, **kw):
                 **dict.fromkeys(["不，只改原声", "不要音乐，改原声", "音乐不动，改原声"], {"a": -3.0}),
             },
         ),
+        ("旁白降3dB", {}, "PLAN_VOICE_AMBIGUOUS", dict.fromkeys(["可以", "改原声"], dict.fromkeys("abc", -3.0))),
+        ("第二段旁白降3dB", {}, "PLAN_VOICE_AMBIGUOUS", dict.fromkeys(["可以", "改原声"], {"b": -3.0})),
         (
             "第一段音乐降3dB",
             {},
@@ -280,3 +282,31 @@ def test_two_sounds_of_one_clip_are_two_changes():
 def test_the_right_id_answers_for_a_wrong_one():
     rows, _ = talk(["第三段音轨 nope 降3dB", "voice"], VOICE_IN_C)
     assert rows == [(None, "PLAN_TRACK_NOT_FOUND"), ({"voice": -5.0}, None)]
+
+
+@pytest.mark.parametrize(
+    ("turns", "tracks", "last"),
+    [
+        (["第一段原声降3dB", "不对，是音乐", "可以"], MUSIC_OVER_ALL, {"music": -5.0}),
+        (["第一段原声降3dB", "不对，是音乐，降5dB", "可以"], MUSIC_OVER_ALL, {"music": -7.0}),
+        (["第一段人声降3dB", "不对，是第三段", "原声"], VOICE_IN_C, {"c": -3.0}),
+        (["第三段人声降3dB", "不对，降5dB", "都改"], VOICE_IN_C, {"c": -5.0, "voice": -7.0}),
+        (["第三段人声降3dB", "再小声一点", "原声"], VOICE_IN_C, {"c": -6.0}),
+        (["第三段人声降3dB", "再小声一点", "再小声一点", "原声"], VOICE_IN_C, {"c": -9.0}),
+        (["第二段降3dB", "第一段音乐再小一点", "可以"], MUSIC_OVER_ALL, {"music": -5.0}),
+        (["第一段降3dB，第三段人声降6dB", "再小声一点", "原声"], VOICE_IN_C, {"a": -6.0, "c": -9.0}),
+        (["第三段换个镜头", "不对，是第二段", "原声"], VOICE_IN_C, None),  # more than a change of sound
+    ],
+)
+def test_a_question_about_a_request_said_again_takes_a_short_answer(turns, tracks, last):
+    """The turn before is "不对，是音乐" or "再小声一点": what it asks for is in its changes, not in its words."""
+    assert talk(turns, tracks)[0][-1][0] == last
+
+
+def test_a_correction_of_an_older_version_is_answered_on_the_version_chosen():
+    state = session.Session(work_exists=True)
+    told(state, "第一段原声降3dB", MUSIC_OVER_ALL)
+    state.delivered()
+    assert told(state, "不对，是音乐", MUSIC_OVER_ALL)[1] == "PLAN_BASE_NOT_CURRENT"
+    assert told(state, "直接在现在这一版上改", MUSIC_OVER_ALL)[1] == "PLAN_MUSIC_REACHES_FURTHER"
+    assert told(state, "可以", MUSIC_OVER_ALL)[0] == {"music": -5.0}

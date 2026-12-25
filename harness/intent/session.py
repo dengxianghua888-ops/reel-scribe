@@ -629,12 +629,26 @@ class Session:
         if not self.work or not prev or prev["version"] or prev["rejected"]:
             return None
         spec, question = prev["spec"], prev.get("question") or {"answers": {}, "segment": None}
-        if spec["session"]["relative"] or spec["session"]["correction"] or (spec["ask"] and spec["ask"]["blocking"]):
-            return None
+        said = None if spec["ask"] and spec["ask"]["blocking"] else self._in_words(prev)
         names = route.names_of(prev["given"]["brief"])
-        return answers.completed(
-            spec["query"], utterance, asked=question["answers"], segment=question["segment"], names=names
+        return said and answers.completed(
+            said, utterance, asked=question["answers"], segment=question["segment"], names=names
         )
+
+    def _in_words(self, turn):
+        """What a turn asks for in words of its own: "第1段音乐降3dB" for "不对，是音乐" after "第1段原声降3dB".
+
+        ``None`` when that takes more than changes of sound or speed, or an older version than the current one.
+        """
+        spec = turn["spec"]
+        follows = spec["session"]["relative"] or spec["session"]["correction"]
+        if not follows and rules.apply(spec["query"], work_exists=True)["explicit_ops"]:
+            return spec["query"]
+        if turn["base_turn"] != self._last_delivered() or any(i["target"] != "timeline-patch" for i in spec["intents"]):
+            return None
+        said = [answers.request(i["params"]) for i in spec["intents"]]
+        planned = ["先只给方案"] if spec["delivery_mode"] == "PLAN" else []
+        return ",".join([*said, *planned]) if said and all(said) else None
 
     def _same_again(self, utterance):
         """``same_again.asked`` for "第3段也一样" after a change that was carried out, or three times ``None``."""

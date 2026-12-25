@@ -752,10 +752,10 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
 def _without_lead_ins(ops):
     """``ops`` without "声音调低一点" where a number follows for the same place: "声音调低一点,降3dB" is 3 dB."""
     rows = [(op, op["params"].get("segment") or {}) for op in ops]
-    spot = {id(op): (places.where(s), s.get("track"), s.get("own")) for op, s in rows}
+    spot = {id(op): (places.where(s), s.get("track"), s.get("audio_id"), s.get("own")) for op, s in rows}
 
     def same(op, other):  # "原声小一点,旁白降3dB" are two sounds; "人声小一点,原声降3dB" may be one
-        return spot[id(op)][:2] == spot[id(other)][:2] and spot[id(op)][2] in (None, spot[id(other)][2])
+        return spot[id(op)][:3] == spot[id(other)][:3] and spot[id(op)][3] in (None, spot[id(other)][3])
 
     def told(op):
         return any(

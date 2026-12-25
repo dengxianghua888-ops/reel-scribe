@@ -1240,7 +1240,7 @@ def _voice_over(document, position, params, heard, several):
     tracks, laid_over = document["audio_tracks"], params["segment"].get("own") is False
     over = [t for t in heard if _role(t, tracks[t]) == "voice"]
     if not heard:
-        if laid_over and any(_role(t, row) == "voice" for t, row in tracks.items()):
+        if laid_over:
             question = f"第 {position} 段没有单独的旁白，只有画面自带的原声。要改这一段的原声吗？"
             raise CompileError("PLAN_VOICE_AMBIGUOUS", question, {"yes": answers.aim(params["segment"], "原声")})
         return None
@@ -1369,6 +1369,9 @@ def _all_through(spec, document, params):
             stop = _level_left_alone(spec, document, "voice")
             if stop:
                 raise stop
+            if clips and own is False:  # "旁白" names a sound the Work does not have
+                question = "作品里没有单独的旁白，人说话的声音只有画面自带的原声。要改原声吗？"
+                raise CompileError("PLAN_VOICE_AMBIGUOUS", question, {"yes": answers.aim(params["segment"], "原声")})
             return clips
         if over and (own is False or (not clips and over == others)):
             return [(None, None, t) for t in over]
@@ -1397,11 +1400,11 @@ def _nothing_to_hear(spec, document, params):
     return CompileError("PLAN_NOTHING_TO_HEAR", f"{why}，没有找到这句话要改的声音。要改哪一条？")
 
 
-def _same_level(spec, document, params):
-    """Ask before one level is set for everything heard: it would undo how loud the parts are to one another."""
+def _same_level(document, params, found):
+    """Ask before one level is set for all of ``found``: it would undo how loud the parts are to one another."""
     if "gain_to_db" not in params or params["segment"]["track"] != "audio":
         return
-    rows = [c for c in document["plan"]["clips"] if _is_heard(c)] + list(document["audio_tracks"].values())
+    rows = [clip if track is None else document["audio_tracks"][track] for _, clip, track in found]
     if len({float(row.get("gain_db", 0)) for row in rows}) > 1:
         level = f"{float(params['gain_to_db']):g}"
         question = (
@@ -1533,10 +1536,10 @@ def _aimed_at(spec, document, params, words):
     if "audio_id" in segment:
         return _one_track(document, params, words)
     if segment.get("whole"):
-        _same_level(spec, document, params)
         found = _all_through(spec, document, params)
         if not found:
             raise _nothing_to_hear(spec, document, params)
+        _same_level(document, params, found)
         return found
     clips = _segment_clips(document, params.get("segment"))
     heard, several = _sounds_over(document, {c["id"] for _, c in clips}), len(clips) > 1

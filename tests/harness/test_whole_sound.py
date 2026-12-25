@@ -69,6 +69,8 @@ def test_one_sound_is_changed_all_through_the_piece(said, clips, tracks):
         ("旁白大一点，原声小一点", at(-3.0, "abc") | at(1.0, ["voice"])),
         ("原声小一点，旁白降6dB", at(-3.0, "abc") | at(-8.0, ["voice"])),  # the first is no lead-in to the second
         ("人声小一点，原声降6dB", at(-6.0, "abc")),
+        ("音轨 music 小一点，音轨 voice 降6dB", at(-5.0, ["music"]) | at(-8.0, ["voice"])),
+        ("音轨 voice 降6dB，音轨 music 小一点", at(-5.0, ["music"]) | at(-8.0, ["voice"])),
     ],
 )
 def test_several_sounds_and_places_in_one_request(said, expected):
@@ -80,6 +82,15 @@ def test_several_sounds_and_places_in_one_request(said, expected):
     [
         ("人声降3dB", THROUGH, "PLAN_VOICE_AMBIGUOUS", "原声还是音轨"),
         ("旁白降3dB", {"rain": ("a", 0, 1)}, "PLAN_VOICE_AMBIGUOUS", "rain"),
+        (
+            "旁白降3dB",
+            {"music": ("a", 0, 6)},
+            "PLAN_VOICE_AMBIGUOUS",
+            "没有单独的旁白",
+        ),  # the clips' own is another sound
+        ("旁白降3dB", {}, "PLAN_VOICE_AMBIGUOUS", "要改原声吗"),
+        ("第二段旁白降3dB", {"music": ("a", 0, 6)}, "PLAN_VOICE_AMBIGUOUS", "没有单独的旁白"),
+        ("旁白降3dB，原声别动", {}, "PLAN_CONTRADICTS_FREEZE", "哪一条声音"),
         ("背景音乐降3dB", {"rain": ("a", 0, 1)}, "PLAN_MUSIC_NOT_SEPARATE", "没有单独的音乐轨"),
         ("前两段旁白降3dB", THROUGH, "PLAN_VOICE_REACHES_FURTHER", "要整条旁白一起改吗"),
         ("第一段旁白降3dB", {"voice": ("c", 0, 1)}, "PLAN_VOICE_AMBIGUOUS", "没有单独的旁白"),
@@ -87,6 +98,8 @@ def test_several_sounds_and_places_in_one_request(said, expected):
         ("整体降3dB，音乐再降3dB", THROUGH, "PLAN_TWO_VALUES", "说了两次"),
         ("第一段降3dB，音乐设为-20dB", THROUGH, "PLAN_MUSIC_REACHES_FURTHER", "第 1 段"),
         ("声音设为-6dB", THROUGH, "PLAN_LEVELS_DIFFER", "整体降3dB"),
+        ("除了音乐，其他声音设为-6dB", THROUGH, "PLAN_LEVELS_DIFFER", "整体降3dB"),  # the narration is at -2 dB
+        ("声音小一点，音轨 music 降6dB", THROUGH, "PLAN_TWO_VALUES", "说了两次"),
         ("其他声音降3dB", THROUGH, "PLAN_SEGMENT_UNCLEAR", "其他声音"),
         ("除了音乐的副歌，其他声音降3dB", THROUGH, "PLAN_SEGMENT_UNCLEAR", "副歌"),
     ],
@@ -94,6 +107,11 @@ def test_several_sounds_and_places_in_one_request(said, expected):
 def test_what_cannot_be_told_is_asked(said, tracks, code, told):
     found, question = changed(said, sounding(**tracks))
     assert found == code and told in question
+
+
+@pytest.mark.parametrize("said", ["除了音乐，其他声音设为-6dB", "音乐别动，声音设为-6dB"])
+def test_the_level_of_a_sound_that_stays_is_no_reason_to_ask(said):
+    assert changed(said, sounding(music=("a", 0, 6))) == at(-6.0, "abc")  # the music is at -2 dB, the clips at 0
 
 
 def test_a_piece_without_the_sound_says_what_there_is():
