@@ -309,6 +309,12 @@ def beyond_words(params):
     return {k: segment[k] for k in _BEYOND if k in segment}
 
 
+def only_the_way(params):
+    """The change without the clips that had it: those of one sentence get it together."""
+    segment = {k: v for k, v in params["segment"].items() if k not in ("had", "had_own")}
+    return dict(params, segment=segment)
+
+
 def _known_of(change, segment):
     """What ``beyond_words`` tells of a change as far as it holds for ``segment``, ``None`` if that is another sound.
 

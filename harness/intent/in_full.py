@@ -80,15 +80,32 @@ def _but_those_kept(clauses):
 
 def said(utterance):
     """``utterance`` with what it leaves out, or as it is when nothing is left out or it quotes a text."""
-    text = nz.normalize(utterance)
+    return read(utterance)[0]
+
+
+def read(utterance):
+    """``(what is said in full, its changes)``, where the changes are told only when one is to go a ``way`` that the
+    words in full do not tell: "第2段改成1.5倍速,第3段也加速". ``same_again.spare`` takes them."""
+    text, told = nz.normalize(utterance), []
     if nz.spoken(utterance) != text:
-        return utterance
+        return utterance, []
     clauses, out = [clause for clause, _ in rules.clauses(text)], []
     for n, clause in enumerate(clauses):
         clause, after, again = _each_sound(clause, out, clauses[n + 1 :]), clauses[n + 1 :], None
         taken_out = any(places.takes_out(later) for later in after)  # from both, or from the last one?
         if out and not taken_out and same_again.heard(clause) and (before := _before(",".join(out))):
             again = same_again.asked(clause, before)
+            told += [same_again.only_the_way(params) for params in again[2]] if again and again[0] else []
         out.append(again[0] if again and again[0] else clause)
     out = _but_those_kept(out)
-    return ",".join(out) if out != clauses else utterance
+    if not any(same_again.beyond_words(params) for params in told):
+        return ",".join(out) if out != clauses else utterance, []
+    others = [row["params"] for rows in _before(",".join(out)) for row in rows]
+    return ",".join(out), told + [one for one in others if not any(_same_aim(one, params) for params in told)]
+
+
+def _same_aim(change, other):
+    """Whether two changes are for one place and one sound; "第3段设为-10dB" and "第3段音量设为-10dB" are."""
+    mine, theirs = change.get("segment") or {}, other["segment"]
+    same = all(mine.get(k) == theirs.get(k) for k in ("own", "audio_id", "whole"))
+    return same and places.where(mine) == places.where(theirs)

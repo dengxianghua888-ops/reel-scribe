@@ -11,7 +11,7 @@ from pathlib import Path
 
 from harness import schema_lite
 from harness.intent import availability as avail
-from harness.intent import cards, in_full, retrieve, route, rules, split, step_values
+from harness.intent import cards, in_full, retrieve, route, rules, same_again, split, step_values
 from harness.intent import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -313,8 +313,9 @@ def compile_spec(
     unavailable = tuple((availability or {}).get("unavailable", ()))
     work_exists = bool(work.get("exists"))
     retriever = retriever or route.default_retriever()
+    words, changes = in_full.read(utterance) if work_exists else (utterance, [])
     res = route.route(
-        in_full.said(utterance) if work_exists else utterance,
+        words,
         work_exists=work_exists,
         brief=brief,
         material_text=material_text,
@@ -476,4 +477,4 @@ def compile_spec(
     if back is not None:
         row = restore_step(back, "rule:op.restore")
         return reshape(spec, intents=[row], scenario=None, resolved_by="rules", work_exists=True, materials=materials)
-    return validate(spec)
+    return validate(same_again.spare(spec, changes))

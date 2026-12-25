@@ -89,6 +89,29 @@ def test_a_conversation_goes_on_from_what_was_said_in_full(turns, tracks, last):
 
 
 @pytest.mark.parametrize(
+    ("words", "clips", "last"),
+    [
+        ("第二段改成1.5倍速，第三段也加速", {}, {"b": "3/2", "c": "3/2"}),
+        ("第二段改成1.5倍速，第三段也加速", {"c": {"speed": "1.6"}}, "PLAN_OTHER_WAY"),
+        ("第二段改成1.5倍速，第三段也减速", {"c": {"speed": "2"}}, {"b": "3/2", "c": "3/2"}),
+        ("第二段改成1.5倍速，第三段也一样", {"c": {"speed": "2"}}, {"b": "3/2", "c": "3/2"}),
+        ("第二段设为-10dB，第三段也降", {"c": {"gain_db": -20}}, "PLAN_OTHER_WAY"),
+    ],
+)
+def test_the_way_told_for_the_second_place_holds(words, clips, last):
+    assert talk([words], **clips)[0] == [last]
+
+
+@pytest.mark.parametrize(
+    ("reply", "done"),
+    [("可以", {"b": "3/2", "c": "3/2"}), ("1.8倍速", {"b": "3/2", "c": "9/5"})],
+)
+def test_an_answer_about_the_way_keeps_the_first_place(reply, done):
+    turns = ["第二段改成1.5倍速，第三段也加速", reply]
+    assert talk(turns, c={"speed": "1.6"})[0] == ["PLAN_OTHER_WAY", done]
+
+
+@pytest.mark.parametrize(
     "words",
     [
         "第二段降3dB，第三段加个字幕",
