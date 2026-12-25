@@ -2528,6 +2528,11 @@
    "requests": 117,
    "ceiling_estimate_cny": 1.58,
    "failed": 0
+  },
+  "extra_pick": {
+   "requests": 69,
+   "ceiling_estimate_cny": 0.05,
+   "failed": 0
   }
  },
  "extra": {
@@ -2638,6 +2643,44 @@
     "calls": 48,
     "median_wall_seconds": 24.9,
     "max_wall_seconds": 35.678
+   }
+  },
+  "openai/gpt-6-luna": {
+   "why": "the segment choice now says video instead of picture",
+   "decisions": {
+    "summary": {
+     "pick": {
+      "tasks_right": {
+       "n": 30,
+       "rate": 1.0,
+       "ci95": [
+        0.8865,
+        1.0
+       ]
+      },
+      "wrong_accepted": 0,
+      "no_answer": 0,
+      "judgments": 66,
+      "first_attempt_accepted": {
+       "n": 66,
+       "rate": 0.9545,
+       "ci95": [
+        0.8747,
+        0.9844
+       ]
+      },
+      "failures": {
+       "ANSWER_CONTRADICTS_REQUEST": 3
+      },
+      "tokens_per_task": 1104.5
+     }
+    },
+    "paired": {},
+    "paired_tokens_by_task": {},
+    "knobs_of_tier": [
+     "T2"
+    ],
+    "not_right": []
    }
   }
  }

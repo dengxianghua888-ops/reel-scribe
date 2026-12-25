@@ -1022,7 +1022,8 @@ def _offer_targets(options):
     found = []
     for o in options:
         if o["kind"] == "clip":
-            label = f"第 {o['position']} 段画面（{o['id']}）"
+            # "video", not "picture": a segment brings its own sound, and "第二段声音太小了" means this row
+            label = f"第 {o['position']} 段视频（{o['id']}）"
         elif o["kind"] == "caption":
             label = f"第 {o['position']} 段的字幕“{o['text']}”"
         else:

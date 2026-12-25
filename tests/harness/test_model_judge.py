@@ -125,7 +125,7 @@ def test_each_tier_asks_in_its_own_way():
     j, sent = make([text('{"pick": [2]}')], primary=WEAK)
     assert j(locate()) == {"clip_ids": ["b"]}
     assert "tools" not in sent[0].body and '"pick"' in sent[0].body["messages"][0]["content"]
-    assert "2. 第 2 段画面（b）" in user_text(sent[0]) and "例：" in user_text(sent[0])
+    assert "2. 第 2 段视频（b）" in user_text(sent[0]) and "例：" in user_text(sent[0])
 
 
 def test_the_data_classes_name_what_the_prompt_really_contains():
