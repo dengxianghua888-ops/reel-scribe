@@ -718,9 +718,9 @@ class Session:
             utterance, filled = filled, None
         skipped = which or filled or brief
         again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
-        had = self._had_it() if filled else had
         utterance = again or utterance
         agreed = None if which or filled or again or unclear or brief else self._agreed(utterance)
+        had = self._had_it() if filled or agreed == "go" else had
         utterance = "可以" if agreed == "heard" else utterance
         if filled:  # "5秒、10秒" after "要截第几秒的画面？"
             self.turns[-1]["rejected"] = self._open()["rejected"] = True

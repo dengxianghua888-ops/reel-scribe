@@ -1256,7 +1256,8 @@ def _voice_over(document, position, params, heard, several):
 def _which_sound(segment, tracks, own=True):
     """What the answers to "要改原声还是音轨？" mean: the clip's own sound, or a track by its id, its place in the
     question or, when it is the only one, "音轨"."""
-    where = "" if segment.get("whole") else answers.aim({k: v for k, v in segment.items() if k not in ("track", "own")})
+    place = {k: v for k, v in segment.items() if k not in ("track", "own", "audio_id")}
+    where = "" if segment.get("whole") else answers.aim(place)
     told = {t: f"{where}音轨 {t} " for t in tracks}
     told |= {f"第{n}{kind}": told[t] for n, t in enumerate(tracks, 1) for kind in ("条", "个")}
     if len(tracks) == 1:

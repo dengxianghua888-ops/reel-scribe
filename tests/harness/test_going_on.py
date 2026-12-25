@@ -7,6 +7,7 @@ from test_short_answers import MUSIC_OVER_ALL, VOICE_IN_C, told
 
 KEPT = session.KEPT_QUESTION
 PLANNED = "PLAN_NOTHING_TO_RENDER"
+NARRATED = {"narration": ("a", 0, 6)}
 
 
 def talk(turns, tracks=None):
@@ -97,6 +98,13 @@ def test_the_same_sound_of_a_clip_is_not_changed_twice():
     assert talk(["第三段音乐降3dB", "第三段原声也一样"], tracks)[0][1] == {"c": -3.0}
 
 
+def test_the_narration_and_the_original_sound_each_get_the_change():
+    assert talk(["第三段旁白降3dB", "第二段和第三段原声也一样"], VOICE_IN_C)[0][1] == {"b": -3.0, "c": -3.0}
+    assert talk(["旁白降3dB", "原声也一样"], NARRATED)[0][1] == dict.fromkeys("abc", -3.0)
+    out, state = talk(["旁白降3dB", "旁白也一样"], NARRATED)
+    assert out[1] == "PLAN_BLOCKED_BY_QUESTION" and "已经这样改过" in question(state)
+
+
 @pytest.mark.parametrize("words", ["第二段也一样", "旁白也一样", "其他段也一样"])
 def test_a_track_called_by_its_id_is_no_sound_of_another_place(words):
     out, state = talk(["音轨 voice 降3dB", words], VOICE_IN_C)
@@ -108,6 +116,7 @@ def test_a_track_called_by_its_id_is_no_sound_of_another_place(words):
     ("words", "then", "code"),
     [
         ("第三段也一样，音乐别动", "音乐降3dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第三段也一样，但音乐别动", "音乐降3dB", "PLAN_CONTRADICTS_FREEZE"),
         ("第三段也一样，第一段别动", "第一段降3dB", "PLAN_CONTRADICTS_FREEZE"),
         ("其他段也一样，第一段别动", "第一段降3dB", "PLAN_CONTRADICTS_FREEZE"),
         ("第三段也一样，其他别动", "第一段降3dB", {"a": -3.0}),  # "其他别动" is about this one change, as ever
@@ -116,9 +125,6 @@ def test_a_track_called_by_its_id_is_no_sound_of_another_place(words):
 )
 def test_what_is_to_be_left_alone_is_heard_beside_the_same_again(words, then, code):
     assert talk(["第二段降3dB", words, then], MUSIC_OVER_ALL)[0][1:] == [{"c": -3.0}, code]
-
-
-NARRATED = {"narration": ("a", 0, 6)}
 
 
 @pytest.mark.parametrize(
@@ -281,6 +287,9 @@ def test_a_question_is_asked_again_when_a_few_words_do_not_answer_it():
         (["原声降3dB，旁白降6dB，先给方案", "可以"], dict.fromkeys("abc", -3.0) | {"narration": -8.0}),
         (["声音小一点，先给方案", "可以"], dict.fromkeys("abc", -3.0) | {"narration": -5.0}),
         (["旁白降3dB，不要渲染"], PLANNED),
+        (["旁白降3dB", "原声也一样，先给方案"], PLANNED),
+        (["旁白降3dB", "原声也一样，先给方案", "可以"], dict.fromkeys("abc", -3.0)),
+        (["最后一段降3dB", "第二段和第三段也一样，先给方案", "可以"], {"b": -3.0}),  # the 3rd is the last
     ],
 )
 def test_a_plan_for_one_sound_is_a_plan_for_a_change_of_the_work(turns, last):

@@ -275,3 +275,8 @@ def test_two_sounds_of_one_clip_are_two_changes():
     asked, segment = {"第二段": "第2段原声"}, {"index": 3, "noun": "段", "track": "voice", "own": True}
     assert answers.completed(query, "6dB") is None  # which of the two?
     assert "音轨 voice 降3dB" in answers.completed(query, "6dB", asked=asked, segment=segment)
+
+
+def test_the_right_id_answers_for_a_wrong_one():
+    rows, _ = talk(["第三段音轨 nope 降3dB", "voice"], VOICE_IN_C)
+    assert rows == [(None, "PLAN_TRACK_NOT_FOUND"), ({"voice": -5.0}, None)]

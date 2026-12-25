@@ -41,6 +41,7 @@ _SAID = {"原声": "原声", "旁白": "旁白", "配音": "旁白", "解说": "
 _REST = re.compile(
     r"(?:的|[1一2-9几两各]?个?|段落?|片段|镜头|画面|都|那些|\s|(?i:\b(?:the|clips?|segments?|shots?|ones?)\b))*"
 )
+_YET = re.compile(rf"^{rules.AND_YET}")
 _AND = re.compile(r"(?:和|跟|与|、|以及|还有)\s*$")
 _KEYS = ("gain_db", "gain_to_db", "speed")
 _WHOSE = ("track", "own", "audio_id")  # what tells the sounds of one place apart
@@ -57,11 +58,16 @@ DONE = "{}刚才已经这样改过了。还要改别的地方的话，请说第�
 
 def _heard(words):
     """``(where, way, kept)`` for words that ask for the same again: the direction they name, if any, and the clauses
-    beside it that leave something alone ("第3段也一样，音乐别动")."""
+    beside it that leave something alone or tell the delivery ("第3段也一样，但音乐别动", "先给方案")."""
     said = [clause.strip() for clause, _ in rules.clauses(words)]  # "好的，第3段也一样，其他别动" is one wish
     said = [clause for clause in said if clause and not agreement.agrees(clause)]
-    kept = [clause for clause in said if rules.REST_KEPT.fullmatch(clause) or candidates.only_fixes(clause)]
-    words = ",".join(clause for clause in said if clause not in kept)
+    kept = {clause: _YET.sub("", clause) for clause in said}
+    kept = {
+        clause: plain
+        for clause, plain in kept.items()
+        if rules.REST_KEPT.fullmatch(plain) or candidates.only_fixes(plain) or rules.only_delivery(plain)
+    }
+    words, kept = ",".join(clause for clause in said if clause not in kept), [*kept.values()]
     for pattern in (_SAME, _LIKE_THIS, _AND_ALSO, *_ENGLISH):
         if said := pattern.fullmatch(words):
             way = next((name for name in _WAYS if said.groupdict().get(name)), None)
@@ -240,10 +246,9 @@ def _there(params, where, sound, before, kept):
     if segment.get("audio_id") and sound != "原声":  # only the Work tells what the track is and where it sounds
         return None, ONE_TRACK.format(segment["audio_id"])
     # without a track of its own, a voice is heard in the sound that was just changed
-    inside = sound in ("原声", "旁白") and segment.get("track") in (None, "voice")
+    inside = sound in ("原声", "旁白") and segment.get("track") in (None, "voice") and segment.get("own") is None
     if inside and not (where and clips):
-        same = answers.aim({"whole": True, "track": "voice", "own": segment.get("own")}, sound) == f"整条{sound}"
-        return None, WHOLE.format(sound, sound, sound) if same else DONE.format(sound)
+        return None, WHOLE.format(sound, sound, sound)
     aim, told = {"whole": True}, {}
     if where:
         aim = _aim(where)
