@@ -6,7 +6,7 @@
 Every part is resumable: replies are kept in ``--out`` and not asked for twice. ``--limit`` is a hard cap
 in CNY over everything in that folder, counted at the ceiling prices in ``harness/evals/live.py``. Keys
 come from the environment (docs/architecture-v3/07); ``--dry-run`` shows the size of a part and sends
-nothing. Preregistration: evals/prereg/X-batch8.md.
+nothing. Preregistrations: evals/prereg/X-batch8.md and X-batch8-openai.md.
 """
 
 import argparse

@@ -57,6 +57,21 @@ def tool(arguments, name="answer", finish="tool_calls"):
     return {"choices": [{"message": {"tool_calls": [call]}, "finish_reason": finish}], "usage": {"total_tokens": 10}}
 
 
+def spoken(http, payload):
+    """The scripted chat reply in the form the endpoint that was asked would send it."""
+    if http.protocol != "openai-responses":
+        return payload
+    choice = payload["choices"][0]
+    output = [
+        {"type": "function_call", "call_id": "c", **call["function"]}
+        for call in choice["message"].get("tool_calls", [])
+    ]
+    if choice["message"].get("content"):
+        output.append({"type": "message", "content": [{"type": "output_text", "text": choice["message"]["content"]}]})
+    cut = {"reason": "max_output_tokens"} if choice["finish_reason"] == "length" else None
+    return {"output": output, "incomplete_details": cut, "usage": payload["usage"]}
+
+
 def make(replies, primary=MIDDLE, alternates=(), escalation=(), profiles=None, settings=None, tmp=None):
     script = iter(replies)
     sent = []
@@ -66,7 +81,7 @@ def make(replies, primary=MIDDLE, alternates=(), escalation=(), profiles=None, s
         item = next(script)
         if isinstance(item, BaseException):
             raise item
-        return item
+        return spoken(http, item)
 
     gate = gateway.Gateway(
         client.FakeModel(answer),
@@ -80,7 +95,8 @@ def make(replies, primary=MIDDLE, alternates=(), escalation=(), profiles=None, s
 
 
 def user_text(http):
-    return next(m["content"] for m in http.body["messages"] if m["role"] == "user")
+    messages = http.body.get("messages") or http.body["input"]
+    return next(m["content"] for m in messages if m["role"] == "user")
 
 
 # ---------------------------------------------------------------- what is asked
@@ -100,8 +116,8 @@ def test_each_tier_asks_in_its_own_way():
     j, sent = make([tool(B)], primary=STRONG)
     j(locate())
     body = sent[0].body
-    assert "strict" not in body["tools"][0]["function"] and body["tool_choice"]["function"]["name"] == "answer"
-    assert body["reasoning_effort"] == "high" and "核对" not in user_text(sent[0])
+    assert body["tools"][0]["strict"] is False and body["tool_choice"]["name"] == "answer"
+    assert body["reasoning"] == {"effort": "high"} and "核对" not in user_text(sent[0])
     j, sent = make([tool(B)], primary=MIDDLE)
     j(locate())
     assert sent[0].body["tools"][0]["function"]["strict"] is True and "/beta" in sent[0].url
@@ -234,7 +250,7 @@ def test_a_new_question_forgets_the_answer_to_the_old_one():
 def test_a_format_only_retry_does_not_pay_for_thinking():
     j, sent = make([text("嗯"), tool(gain(-3))], primary=STRONG)
     j(choose())
-    assert [h.body["reasoning_effort"] for h in sent] == ["high", "low"]
+    assert [h.body["reasoning"]["effort"] for h in sent] == ["high", "low"]
 
 
 def test_a_cut_off_answer_gets_more_room():

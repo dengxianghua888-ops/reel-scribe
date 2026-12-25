@@ -53,8 +53,8 @@
    "id": "openai",
    "name": "OpenAI",
    "protocols": [
-    "openai-chat",
-    "openai-responses"
+    "openai-responses",
+    "openai-chat"
    ],
    "base_urls": {
     "global": "https://api.openai.com/v1"

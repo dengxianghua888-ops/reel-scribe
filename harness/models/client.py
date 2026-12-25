@@ -82,6 +82,38 @@ def _effort_field(entry, effort, dropped):
     return {param: levels[effort]}
 
 
+def _responses_items(messages):
+    """Chat messages as Responses input items. A turn the model took goes back as it came, reasoning included."""
+    items = []
+    for message in messages:
+        if message["role"] == "tool":
+            items.append(
+                {"type": "function_call_output", "call_id": message["tool_call_id"], "output": message["content"]}
+            )
+        elif "output" in message:
+            items += message["output"]
+        else:
+            items.append({"role": message["role"], "content": message["content"]})
+    return items
+
+
+def _responses_body(request, tools, effort):
+    """Nothing is kept at the provider (``store``), so the reasoning a next step needs is asked for, encrypted."""
+    body = {"input": _responses_items(request.messages), "store": False, "include": ["reasoning.encrypted_content"]}
+    if effort:
+        body["reasoning"] = {"effort": next(iter(effort.values()))}
+    if tools:  # "strict" is on when it is left out
+        body["tools"] = [
+            {"type": "function", "name": n, "description": d, "parameters": p, "strict": bool(request.strict)}
+            for n, d, p in tools
+        ]
+    if request.tool_choice in ("auto", "required"):
+        body["tool_choice"] = request.tool_choice
+    elif request.tool_choice:
+        body["tool_choice"] = {"type": "function", "name": request.tool_choice}
+    return body
+
+
 def build(doc, request, region=None, protocol=None):
     """Translate a ``ChatRequest`` into a provider HTTP request without credentials."""
     entry = catalog.resolve(doc, request.model_id)
@@ -89,8 +121,6 @@ def build(doc, request, region=None, protocol=None):
     protocol = protocol or prov["protocols"][0]
     if protocol not in prov["protocols"]:
         raise ClientError("PROTOCOL_UNSUPPORTED:" + protocol)
-    if protocol == "openai-responses":
-        raise ClientError("PROTOCOL_NOT_IMPLEMENTED:" + protocol)
     urls = prov["base_urls"]
     if request.strict and "strict-beta" in urls and entry.get("strict_schema") == "beta":
         base = urls["strict-beta"]
@@ -101,15 +131,24 @@ def build(doc, request, region=None, protocol=None):
     for tool in request.tools:
         params = to_strict_schema(tool["parameters"]) if request.strict else tool["parameters"]
         tools.append((tool["name"], tool.get("description", ""), params))
-    body = {"model": entry["api_model"], "max_tokens": request.max_tokens}
+    limit = "max_output_tokens" if protocol == "openai-responses" else "max_tokens"
+    if protocol == "openai-chat" and "openai-responses" in prov["protocols"]:
+        limit = "max_completion_tokens"  # OpenAI's own chat endpoint refuses the old name for reasoning models
+    body = {"model": entry["api_model"], limit: request.max_tokens}
     if request.temperature is not None:
         if entry.get("sampling_supported") is True or entry.get("sampling_supported") == "unknown":
             body["temperature"] = request.temperature
         else:
             dropped.append("temperature:" + str(entry.get("sampling_supported")))
-    body.update(_effort_field(entry, request.effort, dropped))
+    effort = _effort_field(entry, request.effort, dropped)
     headers = {"content-type": "application/json"}
     headers.update(prov.get("extra_headers", {}))
+    if protocol == "openai-responses":
+        body.update(_responses_body(request, tools, effort))
+        return HttpRequest(
+            base.rstrip("/") + "/responses", headers, body, protocol, prov.get("credential_env"), dropped
+        )
+    body.update(effort)
     if protocol == "openai-chat":
         body["messages"] = request.messages
         if tools:
@@ -144,6 +183,29 @@ def build(doc, request, region=None, protocol=None):
     return HttpRequest(url, headers, body, protocol, prov.get("credential_env"), dropped)
 
 
+def _call(name, raw, call_id):
+    """A tool call whose arguments came as JSON text; ``arguments`` is None when that text is not JSON."""
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+    except json.JSONDecodeError:
+        parsed = None
+    return {"name": name, "arguments": parsed, "raw_arguments": raw, "id": call_id}
+
+
+def _read_responses(payload):
+    """``(texts, calls, truncated, turn)`` of a Responses API payload."""
+    if payload.get("status") == "failed":
+        raise ClientError("PROVIDER_FAILED:" + str((payload.get("error") or {}).get("code")))
+    output, texts, calls = payload.get("output") or [], [], []
+    for item in output:
+        if item.get("type") == "function_call":
+            calls.append(_call(item.get("name"), item.get("arguments", "{}"), item.get("call_id")))
+        elif item.get("type") == "message":
+            texts += [part.get("text") or part.get("refusal") or "" for part in item.get("content") or []]
+    cut = (payload.get("incomplete_details") or {}).get("reason") == "max_output_tokens"
+    return texts, calls, cut, {"role": "assistant", "output": output}
+
+
 def parse(protocol, payload):
     """Canonical response: text, tool calls with dict arguments, served model, usage."""
     calls, texts, finish, turn = [], [], None, None
@@ -155,12 +217,10 @@ def parse(protocol, payload):
             texts.append(message["content"])
         for call in message.get("tool_calls") or []:
             fn = call.get("function", {})
-            args = fn.get("arguments", "{}")
-            try:
-                parsed = json.loads(args) if isinstance(args, str) else args
-            except json.JSONDecodeError:
-                parsed = None
-            calls.append({"name": fn.get("name"), "arguments": parsed, "raw_arguments": args, "id": call.get("id")})
+            calls.append(_call(fn.get("name"), fn.get("arguments", "{}"), call.get("id")))
+    elif protocol == "openai-responses":
+        texts, calls, cut, turn = _read_responses(payload)
+        finish = "length" if cut else None
     elif protocol == "anthropic-messages":
         finish = payload.get("stop_reason")
         turn = {"role": "assistant", "content": payload.get("content") or []}

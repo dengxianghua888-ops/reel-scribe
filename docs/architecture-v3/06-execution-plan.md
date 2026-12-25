@@ -179,7 +179,7 @@ M0 之后分两条轨并行：**路由轨** M1 → M2 → M3，**执行轨** M4 
 | 2 种子抽取 | 改做法：不从 `router.md` 与注册描述抽种子。注册描述正是 BM25 的索引语料，拿它出题等于开卷，所以判断类句式另行手写 | `evals/routing/templates.json` | 见 [09](09-routing-baseline.md) |
 | 3 构造用例 | 完成：667 条，9 类，含 dev/holdout、英文与中英混合 | `harness/evals/generate.py`、`evals/routing/cases.json` | `generate_route_cases.py --check` |
 | 4 变形关系与素材条件 | 完成：195 组变形对；7 种合成素材 × 5 种含糊说法 | 同上、`harness/evals/materials.py` | `eval_routing.py` |
-| 5 模型客户端、回放、假模型 | 完成：OpenAI 兼容与 Anthropic 两种协议、严格 schema、思考强度映射、回放不存鉴权头；Responses 协议未实现 | `harness/models/client.py` | `tests/harness/test_client.py`；未做任何真实调用 |
+| 5 模型客户端、回放、假模型 | 完成：OpenAI 兼容与 Anthropic 两种协议、严格 schema、思考强度映射、回放不存鉴权头；OpenAI 的 Responses 协议在第 8 批补上（2026-12-25） | `harness/models/client.py` | `tests/harness/test_client.py`；未做任何真实调用 |
 | 6 规范化器 | 完成 | `harness/intent/normalize.py` | 单测 + 评测 |
 | 7 首批硬规则 | 完成，并超出原定范围：显式参数分句取参、授权确认、缺项 | `registry/intent-rules.json`、`harness/intent/rules.py` | 单测 + 评测 |
 | 8 素材简报 v0 | 完成：接口按三个原子的输出设计；只用合成测量值测过 | `harness/intent/material_brief.py` | 单测；未跑真实文件 |

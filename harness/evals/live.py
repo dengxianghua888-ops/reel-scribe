@@ -24,12 +24,16 @@ from pathlib import Path
 
 from harness.models import client, gateway
 
-# CNY per million tokens: cached input, new input, output. The highest prices reported by the press for
-# weekday peak hours (August 2026); the provider's own page could not be read from here. They only stop
-# a run: what it really cost is the difference of the account balance before and some minutes after.
+# CNY per million tokens: cached input, new input, output. They only stop a run: what it really cost is on
+# the provider's side, in the account balance some minutes after or on the bill.
+# DeepSeek: the highest prices reported by the press for weekday peak hours (August 2026).
+# OpenAI: standard prices of December 2026 as quoted by a search of OpenAI's own pages, which could not be
+# opened from here, at 7.2 CNY to the dollar; new input a quarter dearer, in case writing the cache is charged.
 CEILING = {
     "deepseek-v4-pro": (0.6, 9.5, 28.5),
     "deepseek-flash": (0.1, 3.2, 9.5),
+    "gpt-6.2-sol": (0.72, 18.0, 72.0),
+    "gpt-6-luna": (0.072, 0.9, 3.6),
 }
 LONG_REPLY = 8192  # tokens set aside for the reply of a request that states no limit of its own
 
@@ -38,20 +42,28 @@ class BudgetSpent(RuntimeError):
     """The run's cap is reached; nothing more is sent. Never retried, never mistaken for a model error."""
 
 
+def counts(usage):
+    """``(input, cached, output)`` tokens of a usage block, whichever provider wrote it; cached is part of input."""
+    taken = usage.get("prompt_tokens") or usage.get("input_tokens") or 0
+    details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
+    cached = usage.get("prompt_cache_hit_tokens") or details.get("cached_tokens") or 0
+    return taken, cached, usage.get("completion_tokens") or usage.get("output_tokens") or 0
+
+
 def cost(model, usage):
     """Cost of one reply in CNY at the ceiling prices; an unlisted model is refused, not guessed."""
     cached, fresh, out = CEILING[model]
-    hit = usage.get("prompt_cache_hit_tokens") or 0
-    new = usage.get("prompt_cache_miss_tokens")
-    new = (usage.get("prompt_tokens") or 0) - hit if new is None else new
-    return (hit * cached + new * fresh + (usage.get("completion_tokens") or 0) * out) / 1e6
+    taken, hit, made = counts(usage)
+    miss = usage.get("prompt_cache_miss_tokens")
+    return (hit * cached + (taken - hit if miss is None else miss) * fresh + made * out) / 1e6
 
 
 def most(body):
     """What a request may cost: nothing cached, the longest reply it allows, a token for every two bytes sent."""
     _, fresh, out = CEILING[body["model"]]
     size = len(json.dumps(body, ensure_ascii=False).encode("utf-8"))
-    return round((size / 2 * fresh + (body.get("max_tokens") or LONG_REPLY) * out) / 1e6, 6)
+    longest = body.get("max_tokens") or body.get("max_output_tokens") or LONG_REPLY
+    return round((size / 2 * fresh + longest * out) / 1e6, 6)
 
 
 class Meter:
@@ -83,12 +95,13 @@ class Meter:
 
     @staticmethod
     def _booked(model, usage):
+        taken, cached, made = counts(usage)
         return {
             "requests": 1,
             "cny": cost(model, usage),
-            "prompt_tokens": usage.get("prompt_tokens") or 0,
-            "cached_tokens": usage.get("prompt_cache_hit_tokens") or 0,
-            "completion_tokens": usage.get("completion_tokens") or 0,
+            "prompt_tokens": taken,
+            "cached_tokens": cached,
+            "completion_tokens": made,
         }
 
     @staticmethod

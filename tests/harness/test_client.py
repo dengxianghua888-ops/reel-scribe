@@ -30,6 +30,45 @@ def test_strict_schema_round_trip():
     assert client.restore_optional({"id": "a", "note": None}, TOOL["parameters"]) == {"id": "a"}
 
 
+def test_openai_is_asked_through_the_responses_endpoint(doc):
+    call = {"type": "function_call", "call_id": "c1", "name": "pick", "arguments": "{\"id\": \"x\"}"}
+    thought = {"type": "reasoning", "id": "rs_1", "encrypted_content": "…"}
+    said = {"type": "message", "content": [{"type": "output_text", "text": "ok"}]}
+    usage = {"input_tokens": 7, "output_tokens": 3, "total_tokens": 10}
+    payload = {"model": "m", "status": "completed", "output": [thought, said, call], "usage": usage}
+    reply = client.parse("openai-responses", payload)
+    assert reply["text"] == "ok" and not reply["truncated"] and client.tokens_of(reply["usage"]) == 10
+    assert reply["tool_calls"][0]["arguments"] == {"id": "x"} and reply["tool_calls"][0]["id"] == "c1"
+
+    messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}, reply["turn"]]
+    messages.append({"role": "tool", "tool_call_id": "c1", "content": "done"})
+    req = client.ChatRequest(
+        "openai/gpt-6-luna", messages, tools=[TOOL], tool_choice="pick", effort="high", max_tokens=99
+    )
+    http = client.build(doc, req)
+    assert http.url.endswith("/v1/responses") and http.credential_env == "OPENAI_API_KEY"
+    body = http.body
+    assert body["max_output_tokens"] == 99 and body["reasoning"] == {"effort": "high"}
+    assert not {"max_tokens", "messages", "reasoning_effort"} & set(body)
+    # nothing is stored there, so the turn goes back whole: its reasoning, then the call, then the result
+    assert body["store"] is False and body["include"] == ["reasoning.encrypted_content"]
+    result = {"type": "function_call_output", "call_id": "c1", "output": "done"}
+    assert body["input"] == [*messages[:2], thought, said, call, result]
+    assert body["tools"][0]["name"] == "pick" and body["tools"][0]["strict"] is False
+    assert body["tool_choice"] == {"type": "function", "name": "pick"}
+
+
+def test_a_responses_reply_that_was_cut_off_refused_or_failed_is_told_apart():
+    cut = {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": []}
+    assert client.parse("openai-responses", cut)["truncated"] is True
+    no = {"output": [{"type": "message", "content": [{"type": "refusal", "refusal": "no"}]}]}
+    assert client.parse("openai-responses", no)["text"] == "no"
+    bad = {"output": [{"type": "function_call", "name": "p", "arguments": "{", "call_id": "c"}]}
+    assert client.parse("openai-responses", bad)["tool_calls"][0]["arguments"] is None
+    with pytest.raises(client.ClientError, match="PROVIDER_FAILED:server_error"):
+        client.parse("openai-responses", {"status": "failed", "error": {"code": "server_error"}, "output": []})
+
+
 def test_openai_chat_request_maps_effort_and_tools(doc):
     req = client.ChatRequest(
         "openai/gpt-6.2-sol",
@@ -39,8 +78,9 @@ def test_openai_chat_request_maps_effort_and_tools(doc):
         effort="high",
         strict=True,
     )
-    http = client.build(doc, req)
+    http = client.build(doc, req, protocol="openai-chat")
     assert http.url.endswith("/chat/completions") and http.credential_env == "OPENAI_API_KEY"
+    assert http.body["max_completion_tokens"] == 1024 and "max_tokens" not in http.body
     assert http.body["reasoning_effort"] == "high"
     assert http.body["tools"][0]["function"]["strict"] is True
     assert http.body["tool_choice"] == {"type": "function", "function": {"name": "pick"}}
