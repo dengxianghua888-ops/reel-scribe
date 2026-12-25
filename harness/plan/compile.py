@@ -1246,22 +1246,25 @@ def _voice_over(document, position, params, heard, several):
         return None
     if len(over) != 1 or not laid_over or "speed" in params:
         question = f"第 {position} 段除了画面自带的原声，还有音轨：{'、'.join(heard)}。要改原声还是音轨？"
-        raise CompileError("PLAN_VOICE_AMBIGUOUS", question, _which_sound(params["segment"], heard))
+        raise CompileError("PLAN_VOICE_AMBIGUOUS", question, _which_sound(document, params["segment"], heard))
     if not heard[over[0]]:
         question = f"这条旁白不只在第 {position} 段响，{_not_alone(several)}。要整条旁白一起改吗？"
         raise CompileError("PLAN_VOICE_REACHES_FURTHER", question, {"yes": rules.track_named(over[0]), "of": "旁白"})
     return over[0]
 
 
-def _which_sound(segment, tracks, own=True):
+def _which_sound(document, segment, tracks, own=True):
     """What the answers to "要改原声还是音轨？" mean: the clip's own sound, or a track by its id, its place in the
-    question or, when it is the only one, "音轨"."""
+    question or, when it is the only one, "音轨" and the kind of sound it is or, as nothing else is, may be."""
     place = {k: v for k, v in segment.items() if k not in ("track", "own", "audio_id")}
     where = "" if segment.get("whole") else answers.aim(place)
     told = {t: where + rules.track_named(t) for t in tracks}
     told |= {f"第{n}{kind}": told[t] for n, t in enumerate(tracks, 1) for kind in ("条", "个")}
     if len(tracks) == 1:
-        told |= dict.fromkeys(("音轨", "旁白", "音乐"), told[next(iter(tracks))])
+        (only,), roles = tracks, {t: _role(t, row) for t, row in document["audio_tracks"].items()}
+        kinds = {"voice": "旁白", "music": "音乐"}
+        may_be = [roles[only]] if roles[only] else [kind for kind in kinds if kind not in roles.values()]
+        told |= dict.fromkeys(["音轨", *map(kinds.get, may_be)], told[only])
     told |= {"原声": answers.aim(segment, "原声")} if own else {}
     every = [*map(told.get, tracks)] + ([told["原声"]] if own else [])
     return told | ({"both": every} if len(every) > 1 else {})
@@ -1274,16 +1277,20 @@ def _music_over(document, position, params, music, others, heard, several):
         if len(music) == 1 and params["segment"]["index"] in (1, -1):
             return music[0]
         named = f"作品里的音乐有：{'、'.join(music)}" if music else "作品里没有单独的音乐轨"
-        replies = _which_sound({"whole": True}, music, own=False)
+        replies = _which_sound(document, {"whole": True}, music, own=False)
         raise CompileError("PLAN_MUSIC_AMBIGUOUS", f"{named}。要改哪一条声音？", replies)
     if not music:
         why = f"只另有音轨：{'、'.join(others)}" if others else "音乐和原声混在一起"
         question = f"第 {position} 段没有单独的音乐轨（{why}）。要改哪一条声音，还是整段声音一起改？"
-        replies = _which_sound(params["segment"], others) | {"together": answers.aim(params["segment"], "声音")}
+        replies = _which_sound(document, params["segment"], others) | {
+            "together": answers.aim(params["segment"], "声音")
+        }
         raise CompileError("PLAN_MUSIC_NOT_SEPARATE", question, replies)
     if len(music) > 1:
         question = f"第 {position} 段有几条音乐：{'、'.join(music)}。要改哪一条？"
-        raise CompileError("PLAN_MUSIC_AMBIGUOUS", question, _which_sound(params["segment"], music, own=False))
+        raise CompileError(
+            "PLAN_MUSIC_AMBIGUOUS", question, _which_sound(document, params["segment"], music, own=False)
+        )
     if not heard[music[0]]:
         question = f"这条音乐不只在第 {position} 段响，{_not_alone(several)}。要整条音乐一起改吗？"
         raise CompileError("PLAN_MUSIC_REACHES_FURTHER", question, {"yes": rules.track_named(music[0]), "of": "音乐"})
@@ -1360,7 +1367,7 @@ def _all_through(spec, document, params):
         if not music:
             why = f"只另有音轨：{'、'.join(others)}" if others else "音乐和原声混在一起"
             question = f"作品里没有单独的音乐轨（{why}）。要改哪一条声音，还是整体声音一起改？"
-            replies = _which_sound(params["segment"], others) | {"together": "整体声音"}
+            replies = _which_sound(document, params["segment"], others) | {"together": "整体声音"}
             raise CompileError("PLAN_MUSIC_NOT_SEPARATE", question, replies)
         return [(None, None, t) for t in music]
     if named == "voice":
@@ -1377,7 +1384,9 @@ def _all_through(spec, document, params):
             return [(None, None, t) for t in over]
         first = "除了画面自带的原声，还有" if clips else "有"
         question = f"作品里{first}音轨：{'、'.join(others)}。要改{'原声还是音轨' if clips else '哪一条'}？"
-        raise CompileError("PLAN_VOICE_AMBIGUOUS", question, _which_sound(params["segment"], others, own=bool(clips)))
+        raise CompileError(
+            "PLAN_VOICE_AMBIGUOUS", question, _which_sound(document, params["segment"], others, own=bool(clips))
+        )
     stops = {kind: _level_left_alone(spec, document, kind) for kind in ("music", "voice")}
     fixed, but, out = set(spec["frozen"]), _all_except(spec), params["segment"].get("without") or {}
     kept = {t for t in others if {"voice", "sound"} & fixed or (but and not but & {"voice", "sound"})}
@@ -1515,7 +1524,7 @@ def _one_track(document, params, words):
     if track not in tracks:
         has = f"有：{'、'.join(tracks)}" if tracks else "没有单独的音轨"
         question = f"作品里没有音轨 {track}，{has}。要改哪一条？"
-        raise CompileError("PLAN_TRACK_NOT_FOUND", question, _which_sound(segment, tracks))
+        raise CompileError("PLAN_TRACK_NOT_FOUND", question, _which_sound(document, segment, tracks))
     if "speed" in params:
         raise CompileError("PLAN_TARGET_NOT_A_CLIP", f"音轨 {track} 不能单独变速。要改的是哪一段？")
     if segment.get("whole"):
@@ -1530,24 +1539,13 @@ def _one_track(document, params, words):
     return [(over[0], None, track)]
 
 
-def _called_by_id(document, segment, words):
-    """``segment`` about the one track whose id stands behind "音轨", where the words alone read it as a kind of
-    sound: in a Work with a track "旁白", "音轨 旁白" is not every narration."""
-    found = set()
-    for m in re.finditer(r"音轨\s*[“\"]?", words) if "audio_id" not in segment else ():
-        ids = [t for t in document["audio_tracks"] if words.startswith(nz.spoken(t), m.end())]
-        ids = [t for t in ids if not re.match(r"[\w-]", words[m.end() + len(nz.spoken(t)) :], re.ASCII)]
-        found |= {max(ids, key=len)} if ids else set()
-    if len(found) != 1:
-        return segment
-    return {k: v for k, v in segment.items() if k != "own"} | {"track": "audio", "audio_id": found.pop()}
-
-
 def _aimed_at(spec, document, params, words):
     """``[(position, clip, track id)]`` one change of the request is about; ``track id`` is ``None`` for a clip."""
-    segment = _called_by_id(document, params.get("segment") or {}, words)
+    segment = params.get("segment") or {}
+    if segment.get("audio_id") not in document["audio_tracks"] and (kind := rules.of_a_kind(segment)):
+        segment, params = kind, dict(params, segment=kind)
     if "audio_id" in segment:
-        return _one_track(document, dict(params, segment=segment), words)
+        return _one_track(document, params, words)
     if segment.get("whole"):
         found = _all_through(spec, document, params)
         if not found:

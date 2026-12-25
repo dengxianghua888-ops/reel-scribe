@@ -7,6 +7,7 @@ leaves them out.
 """
 
 import re
+from collections import Counter
 
 from harness.intent import agreement, answers, places, rules
 from harness.plan import candidates
@@ -46,6 +47,7 @@ _AND = re.compile(r"(?:和|跟|与|、|以及|还有)\s*$")
 _KEYS = ("gain_db", "gain_to_db", "speed")
 _WHOSE = ("track", "own", "audio_id")  # what tells the sounds of one place apart
 _EVERY = {"places": [[1, -1]], "but": False}
+_ALL = {"whole": True}
 
 SEVERAL = "刚才改了不止一处，照哪一处来改，我拿不准。请把改法说出来，比如“第3段降3dB”。"
 OTHER_KIND = "刚才那次改动里没有可以照着用的数值。请说清楚要改多少，比如“第3段降3dB”或“第3段改成1.5倍速”。"
@@ -53,9 +55,11 @@ SEVERAL_PLACES = "要照着刚才那样改的不止一处，我一次只能接�
 WHICH = "要照着刚才那样改的是哪几段，我拿不准。请直接说第几段，比如“第3段也一样”或“其他段也一样”。"
 WHOLE = "刚才改的是整个声音，{}如果在里面，已经一起改了。{}另有单独一条的话，请连同数值再说一遍，比如“{}降3dB”。"
 ONE_TRACK = "刚才改的是音轨 {} 这一条。别处要改哪种声音、改多少，请说出来，比如“第3段音乐降3dB”。"
-ALL_OF_IT = "刚才改的是{}，{}已经一起改了。还要再改的话，请连同数值再说一遍，比如“{}降3dB”。"
+ALL_OF_IT = "前面改的是{}，{}已经一起改了。还要再改的话，请连同数值再说一遍，比如“{}降3dB”。"
 NOT_THE_CLIPS = "刚才改的是{}，不分段。{}要改的如果是原声，请回我“{}的原声也一样”。"
-DONE = "{}刚才已经这样改过了。还要改别的地方的话，请说第几段。"
+IN_PART = "{}前面已经这样改过，再整条一起改，那里会重复。还是要整条一起改的话，请连同数值说，比如“{}降3dB”。"
+MAYBE = "前面按编号改过音轨 {}，{}如果就是这一条，已经一起改了。要改的是另一条的话，请连同数值再说一遍，比如“{}降3dB”。"
+DONE = "{}刚才已经这样改过了。还要改别的地方的话，请说第几段；要再改一次，请连同数值再说一遍。"
 
 
 def _heard(words):
@@ -98,9 +102,23 @@ def _whose(segment):
 
 
 def _called(segment):
-    """The word for the one sound a change was about, or ``None``."""
+    """The word for the one sound a change was about: a clip's own when it names none."""
     own = {True: "原声", False: "旁白"}.get(segment.get("own"))
-    return own or ("音乐" if segment.get("track") == "music" else None)
+    return own or ("音乐" if segment.get("track") == "music" else "原声")
+
+
+def _holds(segment, sound):
+    """Whether a change of ``segment`` was one of ``sound`` too: "整体降3dB" of every sound, "第2段降3dB" of the clip's
+    own, which without a track beside it has the speech in it."""
+    whose = rules.named_sound(sound)
+    several = (None, "audio") if segment.get("whole") or sound == "原声" else (None,) if sound == "旁白" else ()
+
+    def named(one):
+        return one.get("track") in (*several, whose["track"]) and one.get("own") in (None, whose.get("own"))
+
+    if segment.get("audio_id"):
+        return False  # one track, and only the Work tells which sound it is
+    return named(segment) and not (segment.get("without") and named(segment["without"]))
 
 
 def _spread(segment):
@@ -112,21 +130,28 @@ def _spread(segment):
     return out, bool(segment.get("but"))
 
 
-def _is_like(params, other):
-    """Whether two changes do the same to the same sound, wherever that is."""
-
-    def told(p):
-        segment = p.get("segment") or {}
-        return [p.get(k) for k in _KEYS], [segment.get(k) for k in _WHOSE]
-
-    return told(params) == told(other)
+def _alike(params, other):
+    """Whether two changes do the same, wherever that is."""
+    return all(params.get(k) == other.get(k) for k in _KEYS)
 
 
-def _had_it(params, before):
-    """The segments that already had this change, each once."""
-    rows = [params, *(row for row in before if _is_like(params, row))]
-    rows = [row["segment"] for row in rows if "whole" not in row["segment"] and "unread" not in row["segment"]]
-    return list({places.where(segment): segment for segment in rows}.values())
+def _had_it(params, sound, before):
+    """``(a change of all of sound, the segments)`` that gave ``sound`` as many changes like the last one as the sound
+    just changed had: there it would be one too many.
+
+    ``before`` are the changes until then, the newest first. What was done to both all through the piece, as by
+    "整体降3dB", tells them not apart.
+    """
+    last, alike = params["segment"], [p["segment"] for p in before if _alike(p, params)]
+    rows = [segment for segment in (last, *alike) if "unread" not in segment]
+    everywhere = [segment for segment in rows if segment.get("whole") and _holds(segment, sound)]
+    of = sound if _holds(last, sound) else None if last.get("audio_id") or last.get("without") else _called(last)
+    due = 1 + sum(1 for s in rows[1:] if of and s.get("whole") and _holds(s, of)) - len(everywhere)
+    if due < 1:
+        return everywhere[0], []
+    found = [segment for segment in rows if not segment.get("whole") and _holds(segment, sound)]
+    times = Counter(places.where(segment) for segment in found)
+    return None, [segment for at, segment in {places.where(s): s for s in found}.items() if times[at] >= due]
 
 
 def _told_apart(segments):
@@ -220,7 +245,10 @@ def asked(words, turns):
         if (changed := _changes(rows)) is None:
             break
         before += changed
-    out = [_there(params, where, sound, before, _left_alone(kept)) for params in wanted]
+    out = [
+        _there(params, where, sound, [*(p for p in last if p is not params), *before], _left_alone(kept))
+        for params in wanted
+    ]
     if question := next((text for _, text in out if text), None):
         return None, question, None
     request = ",".join([*(answers.aim(p["segment"], said) + answers.amount(p) for (p, said), _ in out), *kept])
@@ -241,54 +269,58 @@ def spare(spec, changes):
     return spec
 
 
-def _after_all_of_it(segment, where, sound):
-    """The question after a change of one sound all through the piece, or ``None`` when ``sound`` was not in it.
-
-    A clip named without a sound is about its own. Only the last change counts: an earlier one of that kind is in
-    every clip alike.
-    """
-    whose, was = rules.named_sound(sound or "原声"), answers.aim(segment)
-    where = "每段" if where and _all_the_others(where) else where  # there are no others after a change of it all
-
-    def holds(one):
-        return one.get("track") in (None, "audio", whose["track"]) and one.get("own") in (None, whose.get("own"))
-
-    if not holds(segment) or (segment.get("without") and holds(segment["without"])):
-        return None if sound else NOT_THE_CLIPS.format(was, where, where)
-    named = f"{where}的{sound}" if where and sound else where or sound
-    return None if was == f"整条{named}" else ALL_OF_IT.format(was, named, named)
-
-
 def _there(params, where, sound, before, kept):
     """``((the change with its segment there, the sound to name), None)`` or ``(None, question)``."""
     segment = params.get("segment") or {}
-    clips = segment.get("index") is not None or "places" in segment
+    clips = not segment.get("whole") and (segment.get("index") is not None or "places" in segment)
     if segment.get("audio_id") and sound != "原声":  # only the Work tells what the track is and where it sounds
         return None, ONE_TRACK.format(segment["audio_id"])
     # without a track of its own, a voice is heard in the sound that was just changed
     inside = sound in ("原声", "旁白") and segment.get("track") in (None, "voice") and segment.get("own") is None
     if inside and not (where and clips):
         return None, WHOLE.format(sound, sound, sound)
-    if segment.get("whole") and not segment.get("audio_id") and (question := _after_all_of_it(segment, where, sound)):
+    about = sound or (_called(segment) if clips else "原声")
+    all_of_it, had = _had_it(params, about, before)
+    if question := _not_again(params, where, sound, before, all_of_it):
         return None, question
-    aim, told = {"whole": True}, {}
     if where:
         aim = _aim(where)
-        had = _had_it(params, before) if clips and (inside or sound in (None, _called(segment))) else []
         had += kept if aim and (aim["but"] or aim == _EVERY) else []
-        if aim and had and not _told_apart([*had, *([] if aim == _EVERY else [aim])]):
-            told = {"had": [{k: row[k] for k in ("index", "places", "but") if k in row} for row in had]}
-        elif aim:
-            aim = _still_to_change(aim, had)
-        if aim is None:
-            return None, WHICH
-        if not aim:
-            return None, DONE.format(f"{where}" if places.groups(where) else "每一段")
-        aim = {**places.segment({**aim, "noun": "段"}, None), **told}
-        if clips and not sound:  # "第2段原声降3dB": the same sound of the next clip
-            aim |= _whose(segment)
-    elif sound:
-        aim = segment if clips else aim
-        if answers.aim(aim, sound) == answers.aim(segment):
-            return None, DONE.format(sound)
-    return ({**{k: v for k, v in params.items() if k in _KEYS}, "segment": aim}, sound), None
+    elif had and not clips and about != "原声":
+        return None, IN_PART.format(answers.aim(had[0], sound), sound)
+    elif had:
+        aim = dict(zip(("places", "but"), _spread(segment), strict=True)) if clips else dict(_EVERY)
+    else:
+        return ({**{k: params[k] for k in _KEYS if k in params}, "segment": segment if clips else _ALL}, sound), None
+    told = {}
+    if aim and had and not _told_apart([*had, *([] if aim == _EVERY else [aim])]):
+        told = {"had": [{k: row[k] for k in ("index", "places", "but") if k in row} for row in had]}
+    elif aim:
+        aim = _still_to_change(aim, had)
+    if aim is None:
+        return None, WHICH
+    if not aim:
+        named = (where if places.groups(where) else "每一段") if where else answers.aim(segment, sound) if clips else ""
+        return None, DONE.format(named or sound)
+    aim = {**places.segment({**aim, "noun": "段"}, None), **told}
+    if clips and not sound:  # "第2段原声降3dB": the same sound of the next clip
+        aim |= _whose(segment)
+    return ({**{k: params[k] for k in _KEYS if k in params}, "segment": aim}, sound), None
+
+
+def _not_again(params, where, sound, before, all_of_it):
+    """The question when ``sound``, or a clip named without one, is not to get the change of ``params`` without more
+    words: ``all_of_it`` is the change that gave it all through the piece."""
+    segment = params["segment"]
+    if all_of_it:
+        if not where and answers.aim(all_of_it) == f"整条{sound}":
+            return DONE.format(sound)
+        where = "每段" if where and _all_the_others(where) else where  # there are no others after a change of it all
+        named = f"{where}的{sound}" if where and sound else where or sound
+        return ALL_OF_IT.format(answers.aim(all_of_it), named, named)
+    if segment.get("whole") and not sound and not _holds(segment, "原声"):  # music and narration go on over the clips
+        where = "每段" if _all_the_others(where) else where
+        return NOT_THE_CLIPS.format(answers.aim(segment), where, where)
+    by_id = [p["segment"]["audio_id"] for p in before if _alike(p, params) and p["segment"].get("audio_id")]
+    by_id = [track for track in by_id if sound and rules.may_be(track, rules.named_sound(sound))]
+    return MAYBE.format(by_id[0], sound, sound) if by_id else None

@@ -271,6 +271,43 @@ def test_one_track_called_like_a_kind_of_sound_is_that_track(first, answer, done
     assert rows[-1] == (done, None)
 
 
+VOICE_AND_MUSIC = VOICE_IN_C | {"music": ("c", 0, 1)}
+
+
+@pytest.mark.parametrize(
+    ("first", "answer", "tracks", "done"),
+    [
+        ("第三段人声降3dB", "音乐", VOICE_AND_MUSIC, {"music": -5.0}),
+        ("第三段人声降3dB", "旁白", VOICE_AND_MUSIC, {"voice": -5.0}),
+        ("第三段人声降3dB", "音轨", VOICE_AND_MUSIC, {"voice": -5.0}),
+        ("人声降3dB", "音乐", VOICE_AND_MUSIC, {"music": -5.0}),
+        ("第三段音乐降3dB", "音轨", VOICE_IN_C, {"voice": -5.0}),
+        ("第三段音乐降3dB", "音乐", VOICE_IN_C, "PLAN_MUSIC_NOT_SEPARATE"),  # the voice is not the music
+        ("音轨 nope 降3dB", "旁白", MUSIC_OVER_ALL, "PLAN_VOICE_AMBIGUOUS"),
+        ("第三段人声降3dB", "旁白", {"bed": ("c", 0, 1)}, {"bed": -5.0}),  # its name does not tell, nothing else is
+        ("第三段音乐降3dB", "音乐", {"bed": ("c", 0, 1)}, {"bed": -5.0}),
+    ],
+)
+def test_the_one_track_offered_is_called_by_the_sound_it_is(first, answer, tracks, done):
+    state = session.Session(work_exists=True)
+    assert told(state, first, tracks)[0] is None
+    assert told(state, answer, tracks) == ((done, None) if isinstance(done, dict) else (None, done))
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("第二段音轨原声降3dB", {"b": -3.0}),
+        ("音轨旁白降3dB", {"voice": -5.0}),
+        ("第二段降3dB，音轨 旁白别动", {"b": -3.0}),
+        ("整体降3dB，音轨旁白别动", {"a": -3.0, "b": -3.0, "c": -3.0, "music": -5.0}),
+    ],
+)
+def test_a_kind_of_sound_after_the_word_for_a_track_is_that_kind_in_a_work_without_such_an_id(words, done):
+    assert told(session.Session(work_exists=True), words, NARRATION_AND_MUSIC) == (done, None)
+
+
+NARRATION_AND_MUSIC = {"voice": ("a", 0, 6), **MUSIC_OVER_ALL}
 ODD_IDS = (
     "旁白-第二段",
     "背景音乐",

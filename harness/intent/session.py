@@ -38,6 +38,10 @@ NAMED_MIN_SCORE = 0.3  # below this the turn is treated as naming no scenario of
 CORRECTION_QUESTION = "哪里不对？可以直接说要改成什么，比如“是第三段”或“我要的是竖版”。"
 WHICH_CHANGE_QUESTION = "上一轮改了不止一处，是哪一处不对？请把对的改法整句再说一遍，比如“第1段降3dB，第3段降6dB”。"
 NOTED_QUESTION = "好，记下了。要做什么改动？"
+PERHAPS_PLANNED = (
+    "方案还没执行，里面改的是{}；{}和它是不是同一条，我拿不准，所以没有动。"
+    "请连同一共要改多少一起说，比如“{}降6dB”，要先看方案就加一句“先给方案”。"
+)
 _ENDS = " ,.!，。！"
 _MAKES_ONE = re.compile(r"做|剪|拍|视频|片子|短片|(?i:\b(?:make|cut|edit|video)\b)")  # a new wish, not an answer
 KEPT_QUESTION = "好，作品保持现在这一版。还要改什么，直接说就行。"
@@ -56,6 +60,7 @@ WORDS = {
 _KEYS = {"gain_db": ("gain_db", "gain_to_db")}  # "设为-4dB" states a volume as much as "降3dB" does
 _BIT = r"[一1]?(?:点|些)"
 _HEARD = "(?:声音|音量|(?<=[音配]乐)|(?<=[人原]声)|(?<=旁白)|(?<=解说)|(?<=配音)|(?<=bgm))"  # "音乐再小一点"
+_BY_ID = re.compile(rules.TRACK_ID.pattern + r"\s*")
 RELATIVE = [
     (
         re.compile(
@@ -174,6 +179,7 @@ def _relative_words(text):
     In doubt a change counts as forbidden: a question costs less than an edit the user said no to.
     """
     out = []
+    text = _BY_ID.sub(lambda m: "声音".rjust(len(m.group(0))), text)  # "音轨 bed 再小一点" is about a sound
     for clause, start in rules.clauses(_YES_NO.sub(lambda m: " " * len(m.group(0)), text)):
         for pattern, param, sign in RELATIVE:
             for m in pattern.finditer(clause):
@@ -218,13 +224,23 @@ def _spot(params):
     For several segments the first is what ``places.where`` makes of them.
     """
     segment = params.get("segment") or {}
-    return clip_places.where(segment), None if segment.get("track") == "audio" else _sound(segment)
+    return clip_places.where(segment), None if _sound(segment) == "audio" else _sound(segment)
 
 
 def _sound(segment):
-    """What tells one sound from another: its track, and which voice it is when that is known ("voice:own")."""
+    """What tells one sound from another: its track, and which voice ("voice:own") or which one by its id it is."""
     track, own = segment.get("track"), segment.get("own")
+    if segment.get("audio_id"):
+        return f"audio:{segment['audio_id']}"
     return track if own is None else f"{track}:{'own' if own else 'over'}"
+
+
+def _segment(sound):
+    """The part of a segment ``_sound`` makes ``sound`` of."""
+    track, _, more = sound.partition(":")
+    if track == "audio" and more:
+        return {"track": track, "audio_id": more}
+    return {"track": track, "own": more == "own"} if more else {"track": track}
 
 
 def _may_mean(named, sound):
@@ -245,6 +261,7 @@ def valued_track(normalized):
     changes = [span for _, _, span, ok in _relative_words(normalized) if ok]
     for clause, start in rules.clauses(candidates.asked(normalized)):
         found = [k for k, words in rules.TRACK_WORDS.items() if k != "audio" and re.search(words, clause)]
+        found = ["audio"] if rules.TRACK_ID.search(clause) else found
         if found and re.search(r"\d", clause) and not any(start <= a < start + len(clause) for a, _ in changes):
             return _sound({**rules.named_sound(clause), "track": found[0]})
     return None
@@ -258,8 +275,8 @@ def named_place(normalized):
     index, tracks, at_change = [], [], False
     for clause, start in rules.clauses(text):
         spans = [(a - start, b - start) for _, (a, b) in changes if start <= a < start + len(clause)]
-        at_change = at_change or bool(spans)
-        rest = rules._mask(clause, spans)
+        at_change, by_id = at_change or bool(spans), [*rules.TRACK_ID.finditer(clause)]
+        rest = rules._mask(clause, [*spans, *(m.span() for m in by_id)])
         # "第一，再短一点" and "最后再短一点" order the work; only a noun or "开头", "结尾" makes a place
         places = [o for o in nz.parse_ordinals(rest) if o["noun"] or rest[slice(*o["span"])][:2] in _EDGES]
         rest = rules._mask(rest, [o["span"] for o in places])
@@ -267,6 +284,7 @@ def named_place(normalized):
         if all(param == "target_duration_s" for param, _ in changes):
             found = [k for k in found if k != "voice"]  # "口播再短一点" is the piece itself
         found = [_sound({**rules.named_sound(rest), "track": k}) if k == "voice" else k for k in found]
+        found += [_sound(rules.named_sound(m.group(0))) for m in by_id]
         if spans:
             for words in (*rules.TRACK_WORDS.values(), _REF_LAST, _REF_N, _NOWHERE):
                 rest = re.sub(words, " ", rest)
@@ -822,7 +840,9 @@ class Session:
             changes = relative_changes(normalized)
             active = self.active(looks=False) if changes and not versions else active
             alone = self._level_alone(words, active, changes, normalized, kw)
-            if alone:
+            if unsure := self._perhaps_planned(active, changes, normalized):
+                spec, changes = self._nothing_to_do(utterance, unsure, kw), []
+            elif alone:
                 spec, changes = dict(alone, query=utterance), []
             stated = self._stated(spec, active, changes, normalized)
             against = self._against(changes, stated) if active else None
@@ -1042,6 +1062,21 @@ class Session:
         if not rows:
             return self.work  # the active turn made the whole piece; one place in it is a revision
         return not any(_is_about(r["params"], named) for r in rows)
+
+    def _perhaps_planned(self, active, changes, normalized):
+        """The question when a plan nobody has carried out yet is about "音乐" and the words are about "音轨 music", or
+        the other way round, else ``None``: only the Work tells whether they are one, and so from which value to go on."""
+        waits = active and active["spec"]["delivery_mode"] == "PLAN" and not active["version"]
+        named = named_place(normalized) if waits and any(param == "gain_db" for param, _ in changes) else None
+        if not named or not named[1] or not self._elsewhere(active, changes, normalized):
+            return None
+        for segment in (r["params"].get("segment") or {} for r in active["spec"]["intents"]):
+            said, planned = _segment(named[1]), {k: segment[k] for k in ("track", "own", "audio_id") if k in segment}
+            for one, other in ((said, planned), (planned, said)):
+                if "audio_id" in one and "audio_id" not in other and rules.may_be(one["audio_id"], other):
+                    now = answers.aim({"whole": True, **said})
+                    return PERHAPS_PLANNED.format(answers.aim(segment).strip(), now, now)
+        return None
 
     def _stated(self, spec, active, changes, normalized):
         """``{param: rows}`` this turn gives a value for where its relative change is aimed: "再大声一点，调大6dB".

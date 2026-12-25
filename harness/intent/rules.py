@@ -448,8 +448,9 @@ _NARRATION = re.compile(r"旁白|解说|配音|画外音|(?i:\bnarration\b|\bvoi
 _BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVER_VOICE}(?:和|跟|与|、|以及)[^,;。]{{0,6}}原声")
 
 
-# An audio track by its id: "音轨 music-a 降3dB"
-TRACK_ID = re.compile(r"音轨\s*[“\"]?(?P<id>[A-Za-z][A-Za-z0-9_.\-]*)[”\"]?")
+# An audio track by its id: "音轨 music-a 降3dB". "音轨 旁白" may be one too; only the Work tells, see ``of_a_kind``
+_KINDS_OF_SOUND = "背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|配音"
+TRACK_ID = re.compile(rf"音轨\s*[“\"]?(?P<id>[A-Za-z][A-Za-z0-9_.\-]*|(?:{_KINDS_OF_SOUND})(?![A-Za-z0-9_\-]))[”\"]?")
 _SPELLED = "id_"
 _LETTERS = "cfghjkmnpqrtvwyz"  # for four bits each: without vowels, "b", "s" and "x" they make no word and no unit
 
@@ -466,9 +467,27 @@ def _spelled_out(word):
         return word
 
 
+def of_a_kind(segment):
+    """``segment`` read as a kind of sound when its ``audio_id`` is a word for one ("音轨 旁白"), else ``None``: what the
+    words mean in a Work without a track of that id."""
+    if not re.fullmatch(_KINDS_OF_SOUND, segment.get("audio_id", "")):
+        return None
+    return {k: v for k, v in segment.items() if k != "audio_id"} | named_sound(segment["audio_id"])
+
+
+def may_be(track_id, segment):
+    """Whether a track of this id may be the music or the voice laid over that ``segment`` names: "music-a" is no voice,
+    "bed" may be either, and the clips' own sound is no track."""
+    kinds = ["music", "voice"]
+    if segment.get("track") not in kinds or segment.get("own"):
+        return False
+    says = [kind for kind in kinds if re.search(TRACK_WORDS[kind], track_id)]
+    return len(says) != 1 or says == [segment["track"]]
+
+
 def track_named(track_id):
-    """The words for one audio track. An id that would be read as something else ("旁白", "bed-10s") is spelled in
-    letters: it names this track, not every narration."""
+    """The words for one audio track. An id that would be read as something else ("旁白-第二段", "bed-10s") is spelled in
+    letters: it names this track and nothing else."""
     plain = f"音轨 {track_id} "
     read = apply(f"{plain}降3dB", work_exists=True)["fast_path"] or []
     if [(op["params"].get("segment") or {}).get("audio_id") for op in read] == [track_id]:

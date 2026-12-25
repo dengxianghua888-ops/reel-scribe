@@ -62,6 +62,7 @@ def test_a_clip_that_had_the_change_is_not_changed_twice():
     for turns in (["第二段降3dB", "第二段也一样"], ["每段降3dB", "第三段也一样"], ["每段降3dB", "其他段也一样"]):
         out, state = talk(turns)
         assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "已经这样改过了" in question(state)
+        assert "要再改一次，请连同数值再说一遍" in question(state)
 
 
 @pytest.mark.parametrize(
@@ -189,6 +190,43 @@ def test_after_music_or_narration_the_sound_of_a_clip_is_changed_only_when_it_is
 def test_only_the_last_change_tells_what_is_to_be_the_same():
     assert talk(["整体降3dB", "第二段降2dB", "第三段也一样"])[0][-1] == {"c": -2.0}  # as much more as the 2nd got
     assert talk(["音轨 music 降3dB", "第三段的原声也一样"], MUSIC_OVER_ALL)[0][-1] == {"c": -3.0}
+
+
+VOICE_IN_B = {"voice": ("b", 0, 1)}
+
+
+@pytest.mark.parametrize(
+    ("first", "between", "words", "tracks", "last"),
+    [
+        ("第二段原声降3dB", "第二段旁白降3dB", "第二段原声也一样", VOICE_IN_B, "已经这样改过"),
+        ("第二段降3dB", "背景音乐降3dB", "第二段原声也一样", MUSIC_OVER_ALL, "已经这样改过"),
+        ("原声降3dB", "旁白降3dB", "原声也一样", NARRATED, "已经这样改过"),
+        ("背景音乐降3dB", "原声降3dB", "音乐也一样", MUSIC_OVER_ALL, "已经这样改过"),
+        ("原声降3dB", "背景音乐降3dB", "第三段原声也一样", MUSIC_OVER_ALL, "已经一起改了"),
+        (
+            "第三段旁白降3dB",
+            "背景音乐降3dB",
+            "旁白也一样",
+            VOICE_IN_C | MUSIC_OVER_ALL,
+            "旁白降3dB",
+        ),  # not once more in the 3rd
+        ("音轨 voice 降3dB", "第二段原声降3dB", "第二段旁白也一样", VOICE_IN_B, "音轨 voice"),
+        ("最后一段原声降3dB", "背景音乐降3dB", "第三段原声也一样", MUSIC_OVER_ALL, "PLAN_ALREADY_CHANGED"),
+        ("第二段原声降3dB", "第二段旁白降3dB", "第三段原声也一样", VOICE_IN_B, {"c": -3.0}),
+        ("第二段原声降3dB", "背景音乐降3dB", "其他段的原声也一样", MUSIC_OVER_ALL, {"a": -3.0, "c": -3.0}),
+        ("第二段原声降3dB", "背景音乐降3dB", "原声也一样", MUSIC_OVER_ALL, {"a": -3.0, "c": -3.0}),
+        ("第二段原声降3dB", "背景音乐降6dB", "第二段原声也一样", MUSIC_OVER_ALL, {"b": -6.0}),  # another value
+        ("整体降3dB", "第二段旁白降3dB", "第二段原声也一样", VOICE_IN_B, {"b": -3.0}),  # as often as the narration
+        ("音轨 music 降3dB", "原声降3dB", "旁白也一样", NARRATED | MUSIC_OVER_ALL, {"narration": -5.0}),
+    ],
+)
+def test_a_sound_that_had_the_change_before_the_last_one_is_not_changed_again(first, between, words, tracks, last):
+    out, state = talk([first, between, words], tracks)
+    assert isinstance(out[0], dict) and isinstance(out[1], dict)
+    if isinstance(last, dict) or last.startswith("PLAN_"):
+        assert out[2] == last
+    else:
+        assert out[2] == "PLAN_BLOCKED_BY_QUESTION" and last in question(state)
 
 
 @pytest.mark.parametrize(
@@ -335,6 +373,31 @@ def test_a_plan_for_one_sound_is_a_plan_for_a_change_of_the_work(turns, last):
     assert out[-1] == last
     if last == PLANNED:
         assert state.turns[-1]["spec"]["scenario"] == session.LOCAL_REVISION
+
+
+BEDS = {"bed": ("a", 0, 6), "low": ("a", 0, 6), "旁白": ("a", 0, 6)}
+
+
+@pytest.mark.parametrize("track", ["bed", "旁白"])
+@pytest.mark.parametrize("more", ["音轨 {} 再小声一点", "音轨 {} 再小一点", "把音轨 {} 再调低一点", "再小声一点"])
+def test_a_plan_for_one_track_by_its_id_gets_the_new_value(track, more):
+    out, _ = talk([f"音轨 {track} 降3dB，先给方案", more.format(track), "可以"], BEDS)
+    assert out == [PLANNED, PLANNED, {track: -8.0}]
+    assert talk([f"音轨 {track} 降3dB", more.format(track)], BEDS)[0] == [{track: -5.0}] * 2
+
+
+def test_one_track_by_its_id_is_no_other():
+    assert talk(["音轨 bed 降3dB", "音轨 low 再小声一点"], BEDS)[0][1] == {"low": -5.0}
+    assert talk(["音轨 bed 降3dB", "再小声一点，音轨 low 降6dB"], BEDS)[0][1] == {"bed": -5.0, "low": -8.0}
+    assert talk(["音轨 bed 降3dB", "再小声一点，音轨 bed 降5dB"], BEDS)[0][1] == {"bed": -7.0}
+
+
+@pytest.mark.parametrize(("planned", "then"), [("背景音乐", "音轨 music"), ("音轨 music", "背景音乐")])
+def test_a_plan_for_a_sound_that_may_be_the_track_named_is_not_carried_out(planned, then):
+    out, state = talk([f"{planned}降3dB，先给方案", f"{then}再小声一点"], MUSIC_OVER_ALL)
+    assert out == [PLANNED, "PLAN_BLOCKED_BY_QUESTION"] and "方案还没执行" in question(state)
+    assert told(state, f"{then}降6dB", MUSIC_OVER_ALL) == ({"music": -8.0}, None)
+    assert talk([f"{planned}降3dB", f"{then}再小声一点"], MUSIC_OVER_ALL)[0] == [{"music": -5.0}] * 2
 
 
 @pytest.mark.parametrize("words", ["第二段降3dB，直接出片", "第二段降3dB，导出", "第二段降3dB，然后导出"])
