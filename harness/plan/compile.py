@@ -257,6 +257,9 @@ def _halves(spans):
     }
 
 
+_AHEAD = re.compile(rules.default_rules()["freeze"]["objects"]["range:before-target"])
+
+
 def _fixed_by(row, spans, earlier):
     """The pieces of the clips one turn's words put out of reach.
 
@@ -271,12 +274,12 @@ def _fixed_by(row, spans, earlier):
     said_fixed, said_only = candidates.places_left_alone(row["said"], len(at))
     fixed = {p for p in pieces if at[p[0]] in said_fixed}
     only, excepts = {p for p in pieces if at[p[0]] in said_only}, bool(said_only)
-    words = candidates.freeze_words(row["said"])
-    opening, front = "开头" in words, bool(re.search(r"前半|前段", words))
+    # "第2段前面都别动" is among the places already; "前半段别动" beside it still counts
+    words = candidates.freeze_words(candidates.BEFORE_A_CLIP.sub("", nz.spoken(row["said"])))
+    opening, front, nearer = "开头" in words, bool(re.search(r"前半|前段", words)), _AHEAD.search(words)
     if "range:end" in row["frozen"]:
         fixed |= finish
-    before_a_clip = candidates.BEFORE_A_CLIP.search(nz.spoken(row["said"]))  # among the places already
-    if "range:before-target" in row["frozen"] and not before_a_clip:
+    if "range:before-target" in row["frozen"] and nearer:
         ahead, near = opening, front
         if "前面" in words and earlier:
             places = [i for i in candidates.places_named(row["said"], len(at)) if 1 <= i <= len(at)]
@@ -285,7 +288,7 @@ def _fixed_by(row, spans, earlier):
         fixed |= (begin if ahead else set()) | (first_half if near else set())
     if "range:end" in row["frozen_all_except"]:
         only, excepts = only | finish, True
-    if "range:before-target" in row["frozen_all_except"] and not before_a_clip:
+    if "range:before-target" in row["frozen_all_except"] and nearer:
         only |= (begin if opening else set()) | (first_half if front or not opening else set())
         excepts = True
     return fixed | (pieces - only if excepts else set())

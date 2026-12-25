@@ -260,3 +260,69 @@ def test_a_place_without_a_time_in_an_answer_is_not_dropped(answer):
 def test_an_answer_about_sound_keeps_every_place_too():
     assert "“提取从5秒到10秒、片尾的音频”里从哪里到哪里，我没有读全" in asked(talk("提取音频", "从5秒到10秒，片尾"))
     assert ran(talk("截图", "然后，5秒"))[1] == {"times": [5.0]}
+
+
+def by_name(names, *turns):
+    """``(the request as it stands, the file the plan works on, its parameters)`` when these files come first."""
+    files = [supplied(name, "video", "audio") for name in names]
+    for row in files:
+        row["probe"]["duration"] = 600.0
+    stack, came = session.Session(), material_brief.build([{k: f[k] for k in ("name", "probe")} for f in files])
+    for n, said in enumerate(turns):
+        spec = stack.compile(said, brief=None if n else came)
+    plan = plan_compile.compile_plan(spec, trace_id="t", materials=files)
+    used = [f["name"] for f in files if f["ref"]["path"] in str(plan)]
+    return spec["query"], used, spec["intents"][0]["params"]
+
+
+@pytest.mark.parametrize(
+    ("names", "turns", "query"),
+    [
+        (["film5.mp4", "film_.mp4"], ("从film5.mp4截图", "5秒"), "film5.mp4 在5秒截图"),
+        (["film5.mp4", "film6.mp4"], ("截图", "用film5.mp4，5秒"), "film5.mp4 在5秒截图"),
+        (["第五集.mp4", "第六集.mp4"], ("从第五集.mp4截图", "五秒"), "第五集.mp4 在5秒截图"),
+        (["我的视频2.mp4", "b.mp4"], ("从我的视频2.mp4截图", "5秒"), "我的视频2.mp4 在5秒截图"),
+        (["clip5s.mp4", "b.mp4"], ("从clip5s.mp4截图", "5秒"), "clip5s.mp4 在5秒截图"),
+    ],
+)
+def test_a_file_keeps_its_name_when_the_times_come_later(names, turns, query):
+    assert by_name(names, *turns) == (query, names[:1], {"times": [5.0]})
+
+
+def test_a_file_named_for_its_sound_keeps_its_name_too():
+    names, sound = ["音频5.mp4", "b.mp4"], {"start": 5.0, "end": 10.0, "sample_rate": 48000, "channels": 2}
+    assert by_name(names, "从音频5.mp4提取声音", "wav", "5秒到10秒，48k，立体声")[1:] == (names[:1], sound)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "查看调色后的视频分辨率",
+        "看看修复后的视频帧率",
+        "看看加了字幕的成片多长",
+        "看下降低码率后的视频帧率",
+        "看下改成竖版后的视频分辨率",
+        "未调色的视频分辨率",
+        "压到10M后的视频码率是多少",
+        "把视频压缩后的时长告诉我",
+    ],
+)
+def test_what_was_done_to_a_file_is_no_change_to_make(said):
+    assert ran(talk(said))[0] == "fast-path/media-inspect"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "降低码率后导出",
+        "把码率降低后给我",
+        "降低码率后的视频给我",
+        "调色后的视频帧率改成30",
+        "剪好后的时长控制在30秒",
+        "把调色后的视频时长缩短",
+        "把加了字幕的视频分辨率改成4K",
+    ],
+)
+def test_a_change_asked_for_beside_it_is_still_one(said):
+    with pytest.raises(plan_compile.CompileError):  # a report of the numbers is not what was asked for
+        ran(talk(said))

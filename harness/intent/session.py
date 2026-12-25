@@ -551,7 +551,8 @@ class Session:
         prev = self.turns[-1]["spec"] if self.turns else None
         if not prev or not prev["ask"] or step_values.REASON not in prev["missing"]:
             return None
-        return step_values.answered(prev["normalized"], utterance, given=brief is not None)
+        names = route.names_of(brief or self.turns[-1]["given"]["brief"])
+        return step_values.answered(prev["query"], utterance, given=brief is not None, names=names)
 
     # --- one turn --------------------------------------------------------------------------------
 

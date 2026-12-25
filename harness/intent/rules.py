@@ -88,7 +88,11 @@ PLACE_KEPT = re.compile(
     + r")*(?:以外|之外|外)*的?(?:其他|其它|别的|其余|剩下)?的?(?:地方|部分|内容)?(?:都|全|也|就|先)*"
     r"(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)[吧啊了]?\s*"
 )
-_EXCEPT = re.compile(r"((?<![删去清移扣])除了?[^,.;!?]{1,16}),(?=\s*(?:其他|其它|别的|其余|剩下))")
+_EXCEPT = re.compile(  # "除了画面,其他…", "除了第2段,都别动"
+    r"((?<![删去清移扣])除了?[^,.;!?]{1,16}),(?=\s*(?:其他|其它|别的|其余|剩下"
+    r"|(?:都|全|全部|一律|统统|也|就|先)*(?:(?:别|不要|不许|不用|不能|先别|千万别)(?:动|改|换|碰|调)|保持不变|保持原样|不变|不动)"
+    r"\s*[吧啊了]?\s*(?:$|[,.;!?])))"
+)
 # Words that forbid what follows them. "不要太吵" complains about the sound, it does not forbid an operation.
 _NOT = re.compile(
     r"(?:不要|不用|不必|不许|不准|不得|不需要|不想|不希望|不应该?|不该|没必要|无需|无须|禁止|切勿|请勿|勿"
@@ -376,9 +380,26 @@ def clauses(text):
     return out
 
 
+# What was done to a file says which one it is: "调色后的视频", "加了字幕的成片", "没压缩过的素材". Without the noun
+# after it, it is a job before the next ("调色后导出").
+_A_FILE = (
+    r"(?:(?:那|这)[1一]?[个条段版]|[1一][个条段版])?(?:新|最终)?(?:视频|片子|影片|成片|文件|素材|音频|作品|版本|录音|录像"
+    r"|时长|分辨率|帧率|码率|编码|流信息|哈希|有?多[长大高少])"
+)
+_DOING = (
+    r"(?:改|换|修|压|调|降|升|加|弄|转|提|统一|剪|缩|拉|延|变|裁|去|配|翻|处理|做|导出|渲染|合成|生成|保存|输出|制作)"
+)
+EDITED = re.compile(
+    rf"(?:没有?|未|还没有?)(?:经过?)?{_DOING}[^\s,;.!?]{{0,6}}?过?的(?={_A_FILE})"
+    rf"|{_DOING}[^\s,;.!?把将]{{0,10}}?(?:(?:之后|以后|后|[好完过])的?|[好完过了][^\s,;.!?把将]{{1,6}}?的)(?={_A_FILE})"
+)
+
+
 def _triggered(rules, clause, text):
-    out = []
+    out, whole = [], (clause, text)
+    seen = [EDITED.sub(lambda m: " " * len(m.group(0)), words) for words in whole]
     for rule in rules["explicit_ops"]:
+        clause, text = seen if rule["atomic"] == "media-inspect" else whole
         if not re.search(rule["trigger"], clause):
             continue
         if rule.get("context") and not re.search(rule["context"], text):

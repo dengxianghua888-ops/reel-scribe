@@ -388,3 +388,27 @@ def test_a_change_of_a_thousand_clips_is_planned_in_a_moment():
     assert len(changed("每段都降3dB", w)) == 1003
     assert changed("第一段别动，每段都降3dB", w)[0] == "PLAN_CONTRADICTS_FREEZE"
     assert time.monotonic() - since < 15  # it took minutes when every clip was laid out anew for each of them
+
+
+@pytest.mark.parametrize(
+    ("said", "clips"),
+    [
+        ("第二段前面都别动，前半段别动", "ab"),  # the middle of the piece is in clip 2
+        ("前半段别动，第二段前面都别动", "ab"),
+        ("第二段前面都别动，开头别动", "a"),
+        ("第三段前面和开头都别动", "ab"),
+        ("开头和第三段前面都别动", "ab"),
+        ("开头和第三段都别动", "ac"),
+        ("结尾和第一段别动", "ac"),
+        ("除了第二段，都别动", "ac"),
+        ("除了第二段以外，都不要动", "ac"),
+        ("除了第二段前面，都别动", "bc"),
+        ("除了开头和第三段，都别动", "b"),
+    ],
+)
+def test_every_place_of_a_turn_is_left_alone(said, clips):
+    for n, clip in enumerate("abc", 1):
+        stack = session.Session(work_exists=True)
+        stack.compile(said)
+        found = changed(f"第{n}段降3dB", stack=stack)
+        assert found[0] == "PLAN_CONTRADICTS_FREEZE" if clip in clips else found == by(-3.0, clip), clip

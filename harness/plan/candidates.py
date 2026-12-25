@@ -180,11 +180,18 @@ _PLACE_STAYS = (
 def _whole_clips(words):
     """What ``places.named`` makes of the clips the words list, or ``None``.
 
-    "字幕和第3段" names clip 3 beside the captions, "第2段音乐" the music alone, and "其他片段" are for ``REST_KEPT``.
+    "字幕和第3段" names clip 3 beside the captions, "开头和第3段" beside the opening, "第2段音乐" the music alone, and
+    "其他片段" are for ``REST_KEPT``.
     """
-    kinds = "|".join(re.escape(w) for w, k in rules.default_rules()["_object_lookup"] if not k.startswith("range:"))
-    words = re.sub(rf"^(?:(?:{kinds})(?:{_JOIN.pattern}))+|(?:(?:{_JOIN.pattern})(?:{kinds}))+$", "", _as_clips(words))
+    lookup = rules.default_rules()["_object_lookup"]
+    every, kinds = (
+        "|".join(re.escape(w) for w, k in lookup if ranges or not k.startswith("range:")) for ranges in (True, False)
+    )
+    words = re.sub(rf"^(?:(?:{every})(?:{_JOIN.pattern}))+|(?:(?:{_JOIN.pattern})(?:{every}))+$", "", _as_clips(words))
     return None if re.search(kinds, words) or clip_places.OTHERS.search(words) else clip_places.named(words)
+
+
+_ENDS = {"开头": 1, "结尾": -1, "末尾": -1, "最后": -1}  # beside a clip: "除了第2段和结尾都别动"
 
 
 def _as_clips(words):
@@ -205,7 +212,8 @@ def _place_freezes(text, count):
                 yield clause.span(), set(where), but
             elif aim := _whole_clips(said.group("where")):
                 told = "unread" not in aim and not (but and (aim["but"] or aim.get("part")))
-                yield clause.span(), set(clip_places.among(aim, count)) if told else None, but
+                ends = {_ENDS[w] % (count + 1) for w in _JOIN.split(_as_clips(said.group("where"))) if w in _ENDS}
+                yield clause.span(), set(clip_places.among(aim, count)) | ends if told else None, but
 
 
 def places_left_alone(words, count):

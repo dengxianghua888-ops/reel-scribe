@@ -5,9 +5,11 @@ question then; which times are is. Requests that want anything else besides ("�
 """
 
 import re
+import unicodedata
 
 from harness.intent import normalize as nz
 from harness.intent import rules, time_list
+from harness.plan import named_files
 
 REASON = "step-values"
 LOOKS = ("media-inspect", "media-qc")  # these lack nothing but the file
@@ -92,7 +94,7 @@ def unfinished(r1):
         return []
     if set(r1["missing"]) - {"materials"}:
         return []
-    look = (_LOOK,) if any(op["atomic"] in LOOKS for op in ops) else ()
+    look = (rules.EDITED, _LOOK) if any(op["atomic"] in LOOKS for op in ops) else ()
     if not all(_of_the_step(clause, clause in free, look) for clause, _ in rules.clauses(r1["normalized"])):
         return []
     return [(op["atomic"], op["missing"]) for op in ops]
@@ -137,44 +139,60 @@ def question(said, missing):
     return "".join(out) or None
 
 
-def answered(said, answer, given=False):
+def _names_apart(words, names):
+    """``(the files the words name, the words without them)``: "从film5.mp4截图" says nothing about a fifth second."""
+    words = unicodedata.normalize("NFC", words)
+    found, missing = named_files.read(words, names)
+    rest = named_files.FILE_NAME.sub(" ", named_files.whole_names(words, names)[1])
+    return [*found, *missing], nz.spoken(rest).strip(" ,。!")
+
+
+def _with_format(said, names, forms):
+    """``said`` with the format of the sound put to it: "提取wav音频"; a file called "音频.mp4" keeps its name."""
+    if not forms:
+        return said
+    keep = "|".join([re.escape(name) for name in names] or ["(?!)"])
+    spots = [m for m in re.finditer(rf"{keep}|(?P<sound>音频|声音|音轨)", said) if m["sound"]]
+    at = spots[0].start() if spots else len(said)
+    return said[:at] + "".join(forms) + said[at:]
+
+
+def answered(said, answer, given=False, names=()):
     """The request ``said`` with the values of ``answer`` put in, or ``None`` when the words are no such answer.
 
     ``unfinished`` holds for ``said``, so that all it has besides its values is the files it names and what the
     picture should be like. ``given`` says that files came with the answer, which may be all there is to it.
+    ``names`` are those of the files supplied. Both texts are the words as said: read as speech, "film5.mp4" loses
+    its number.
     """
-    answer = nz.spoken(answer).strip(" ,。!")
+    files, request = _names_apart(said, names)
+    theirs, answer = _names_apart(answer, names)
     if (
         any(_residue(part) and not _says_when(part) for part in answer.split(","))
         or rules.apply(answer)["explicit_ops"]
     ):
         return None
-    if len(rules.apply(said)["explicit_ops"]) != 1:
+    if len(rules.apply(said, names=names)["explicit_ops"]) != 1:
         return None  # which of the two is it for? The question asked for all of it again
     timed = bool(nz.parse_durations(answer) or nz.unread_times(answer))
     sound, words = [m.group(0) for m in _SOUND.finditer(answer)], _SOUND.sub(" ", answer)
-    forms = [m.group(0) for m in _FORMAT.finditer(_FILE.sub(" ", answer))]  # "5秒,要jpg"
-    words = re.sub(
-        rf"({_FILE.pattern[4:]})|{_FORMAT.pattern[4:]}", lambda m: m.group(1) or " ", words, flags=re.IGNORECASE
-    )
+    forms, words = [m.group(0) for m in _FORMAT.finditer(words)], _FORMAT.sub(" ", words)  # "5秒,要jpg"
     if timed:  # "这个视频,5秒,10秒"; "5秒,片尾" keeps both, so that the one no time was read from is asked about
         parts = [part for part in words.split(",") if _WHEN.search(part) or _says_when(part)]
         words = "、".join(parts).strip(" 、")
     elif not (sound or forms or _says_when(answer) or time_list._PLACES.search(answer)):
-        return said if given else None
-    files = "".join(f"{m.group(0)} " for m in _FILE.finditer(said))
-    if not re.search(r"音频|声音|音轨", said):
+        return ",".join([said, *theirs]) if given else None
+    prefix = "".join(f"{name} " for name in dict.fromkeys([*files, *theirs]))
+    if not re.search(r"音频|声音|音轨", request):
         if sound or any(_SOUND_FILE.fullmatch(form) for form in forms):
             return None
-        wishes = [m.group(0) for m in _WISH.finditer(_FILE.sub(" ", said))]
         if forms and not timed:
-            return ",".join([said, *forms])
-        return f"{files}在{words}截图{''.join([*wishes, *forms])}"
+            return ",".join([said, *theirs, *forms])
+        wishes = [m.group(0) for m in _WISH.finditer(request)]
+        return f"{prefix}在{words}截图{''.join([*wishes, *forms])}"
     if not all(_SOUND_FILE.fullmatch(form) for form in forms):
         return None
     if not timed:
-        said = re.sub(r"音频|声音|音轨", lambda m: "".join([*forms, m.group(0)]), said, count=1)
-        return ",".join([said, *sound])
-    rest = _FILE.sub(" ", said)
-    form, kept = "".join([*_SOUND_FILE.findall(rest), *forms]), [m.group(0) for m in _SOUND.finditer(rest)]
-    return ",".join([f"提取{files}{words}的{form}音频", *kept, *sound])
+        return ",".join([_with_format(said, files, forms), *theirs, *sound])
+    form, kept = "".join([*_SOUND_FILE.findall(request), *forms]), [m.group(0) for m in _SOUND.finditer(request)]
+    return ",".join([f"提取{prefix}{words}的{form}音频", *kept, *sound])
