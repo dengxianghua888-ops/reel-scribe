@@ -1,6 +1,6 @@
 # Test packages for the macos-evaluation-scripts job in .github/workflows/ci.yml.
-pytest==8.4.2
-numpy==2.3.5
-Pillow==12.3.0
+pytest==9.2.0
+numpy==2.4.6
+Pillow==13.0.0
 jsonschema==4.26.0
-opencv-python-headless==4.10.0.84
+opencv-python-headless==4.14.0.94
