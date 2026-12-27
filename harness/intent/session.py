@@ -707,7 +707,8 @@ class Session:
             return rows
         named = [op["params"] for op in rules.apply(nz.spoken(answer), work_exists=True)["explicit_ops"]]
         settled = [row for row in rows if any(same_again.same_thing(row, params) for params in named)]
-        settled = settled or [row for row in rows if row["segment"] == question["segment"]] or rows
+        if not settled or answers.beside_a_yes(answer)[0]:  # "可以,第3段降6dB"
+            settled += [row for row in rows if row["segment"] == question["segment"]] or rows
         return [same_again.in_words(row) if row in settled else row for row in rows]
 
     def _agreed(self, utterance):
@@ -1410,11 +1411,8 @@ class Session:
         """
         others = jobs["rows"]
         intents = copy.deepcopy(active["spec"]["intents"])
-        for row in intents:  # "第3段也降" was said about the level it was to get then
-            way = (row["params"].get("segment") or {}).pop("way", None)
-            sign = next((s for param, s in changes if {*_KEYS.get(param, (param,))} & {*row["params"]}), None)
-            if way and sign and not active["version"]:  # not done yet: "再快一点" is to be faster than it is now
-                row["params"]["segment"]["way"] = same_again.way_of(row["params"], sign)
+        for row in intents if active["version"] else ():  # "第3段也降" was said about the level it was to get then
+            (row["params"].get("segment") or {}).pop("way", None)
         assumptions = list(spec["assumptions"])
         applied, base_turn = False, active["base_turn"]
         # Another job is meant for the Work as it is now, so with one the whole turn is told from there.
@@ -1449,6 +1447,8 @@ class Session:
                         info["relative"] = []
                         return self._nothing_to_do(spec["query"], text, kw), self._last_delivered()
                     row["params"] = dict(row["params"], **{key: after})
+                    if "way" in (row["params"].get("segment") or {}):  # "再快一点" is to be faster than it is now
+                        row["params"]["segment"]["way"] = same_again.way_of(row["params"], sign)
                     row["source"] = "session:relative"
                     stepped = {"param": key, "from": before, "to": after, "step": step}
                     if stepped in info["relative"]:

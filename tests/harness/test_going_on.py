@@ -613,7 +613,7 @@ def test_the_others_are_those_that_were_not_just_changed():
 BOTH_WAYS = "第一段改成1.5倍速，第二段也加速，第三段降3dB"
 
 
-@pytest.mark.parametrize("answer", ["第三段降6dB", "不对，第三段降6dB"])
+@pytest.mark.parametrize("answer", ["第三段降6dB", "不对，第三段降6dB", "不要，第三段降6dB", "第三段再小声一点"])
 def test_the_question_about_one_clip_stays_when_the_answer_is_about_another(answer):
     out, state = talk([BOTH_WAYS, answer, "可以"], b={"speed": "2"})
     assert out == ["PLAN_OTHER_WAY", "PLAN_OTHER_WAY", {"a": "3/2", "b": "3/2", "c": -6.0}]
@@ -622,7 +622,10 @@ def test_the_question_about_one_clip_stays_when_the_answer_is_about_another(answ
 
 @pytest.mark.parametrize(
     ("answer", "speed"),
-    [("可以", "3/2"), ("第二段改成1.5倍速", "3/2"), ("不对，第二段改成1.5倍速", "3/2"), ("改成1.8倍速", "9/5")],
+    [
+        *dict.fromkeys(["可以", "仍然要", "还是要改", "第二段改成1.5倍速", "不对，第二段改成1.5倍速"], "3/2").items(),
+        ("改成1.8倍速", "9/5"),
+    ],
 )
 def test_the_clip_that_was_asked_about_is_settled_by_its_answer(answer, speed):
     out, _ = talk([BOTH_WAYS, answer], b={"speed": "2"})
@@ -636,3 +639,19 @@ def test_a_yes_about_one_clip_is_none_about_the_next():
     assert out == [*["PLAN_OTHER_WAY"] * 3, {"a": "6/5", "b": "3/2", "c": "3/2"}]
     assert ["第2段" in t["question"]["text"] for t in state.turns[:3]] == [True, False, False]
     assert talk([turns[0], "第三段改成2倍速", "可以"], **fast)[0][-1] == {"a": "3/2", "b": "3/2", "c": "2"}
+
+
+@pytest.mark.parametrize("answer", ["可以，第三段降6dB", "第三段降6dB，可以", "ok, 第三段降6dB", "仍然要，第三段降6dB"])
+def test_a_yes_beside_another_change_answers_the_question(answer):
+    out, _ = talk([BOTH_WAYS, answer], b={"speed": "2"})
+    assert out == ["PLAN_OTHER_WAY", {"a": "3/2", "b": "3/2", "c": -6.0}]
+
+
+def test_an_answer_that_wants_a_plan_keeps_the_other_changes():
+    turns = [BOTH_WAYS.replace("也加速", "降1dB"), "第三段降6dB，先给方案", "可以"]
+    assert talk([turns[0] + "，先给方案", *turns[1:]])[0][-1] == {"a": "3/2", "b": -1.0, "c": -6.0}
+    assert talk([BOTH_WAYS, *turns[1:], "可以"], b={"speed": "2"})[0][1:] == [
+        "PLAN_NOTHING_TO_RENDER",
+        "PLAN_OTHER_WAY",
+        {"a": "3/2", "b": "3/2", "c": -6.0},
+    ]

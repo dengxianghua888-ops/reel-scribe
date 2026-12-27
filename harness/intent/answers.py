@@ -40,8 +40,9 @@ _YES = re.compile(r"好|行|可以|没问题|嗯|是|对|要|同意|确认|确�
 _TOGETHER = re.compile(r"[1一]起|整[条首段个体]|都|全部|(?i:\b(?:together|both|all)\b)")
 _OF_A_YES = re.compile(
     r"没问题|可以|同意|确认|确定|不过|但是?|就?这样|整[条首段个体]|全部|[1一]起|声音|音乐|旁白|原声|人声|画面|变速"
-    r"|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please|together|both|all)\b)|[\W_]"
+    r"|仍然|仍旧?|照样|还是要|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please|together|both|all)\b)|[\W_]"
 )
+_DECLINES = re.compile(r"(?:不(?:是|要|用|用了|行|了)?|算了|(?i:no))[吧啊呀了哦\s]*")
 _AGREE = ("yes", "anyway", "together", "both", "of")
 _NO_WORD = (*_AGREE, "places", "tracks", "value")  # what the compiler calls an answer, not what one is
 _BOTH = re.compile(
@@ -246,6 +247,14 @@ def _only_that(found, asked):
     return bool(ops) and all(op["rule"] in rules._OVER_CLIPS for op in ops) and not beyond
 
 
+def beside_a_yes(answer):
+    """``(whether an answer agrees beside something else, the rest of it)``: "可以,第3段降6dB", "不要,第3段降6dB"."""
+    clauses = [clause.strip() for clause, _ in rules.clauses(nz.spoken(answer))]
+    agrees = [c for c in clauses if _YES.search(c) and not _NO.search(c) and not _OF_A_YES.sub("", c)]
+    rest = [c for c in clauses if c not in agrees and not _DECLINES.fullmatch(c)]
+    return bool(agrees and rest), ",".join(rest)
+
+
 def in_its_place(query, answer, segment=None):
     """The request with what an answer says of one of its own places, or ``None`` when that is no such answer.
 
@@ -253,7 +262,11 @@ def in_its_place(query, answer, segment=None):
     the one the question was about, whose sound the answer may tell: "第2段原声降3dB" after "第2段人声降6dB".
     """
     request, delivery = agreement.apart(query)
-    said, found = nz.spoken(answer).strip(" ,.!。"), rules.apply(request or query, work_exists=True)
+    said, now = agreement.apart(beside_a_yes(answer)[1])  # "第3段降6dB,先给方案"
+    if not said:
+        return None
+    said, delivery = said.strip(" ,.!。"), now or delivery
+    found = rules.apply(request or query, work_exists=True)
     left, told = list(found["explicit_ops"]), rules.apply(said, work_exists=True)
     of, new = len(left), told["explicit_ops"]
     if of < 2 or not all(op["complete"] for op in new) or not (_only_that(found, {}) and _only_that(told, {})):
