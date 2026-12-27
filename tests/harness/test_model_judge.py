@@ -57,6 +57,21 @@ def tool(arguments, name="answer", finish="tool_calls"):
     return {"choices": [{"message": {"tool_calls": [call]}, "finish_reason": finish}], "usage": {"total_tokens": 10}}
 
 
+def spoken(http, payload):
+    """The scripted chat reply in the form the endpoint that was asked would send it."""
+    if http.protocol != "openai-responses":
+        return payload
+    choice = payload["choices"][0]
+    output = [
+        {"type": "function_call", "call_id": "c", **call["function"]}
+        for call in choice["message"].get("tool_calls", [])
+    ]
+    if choice["message"].get("content"):
+        output.append({"type": "message", "content": [{"type": "output_text", "text": choice["message"]["content"]}]})
+    cut = {"reason": "max_output_tokens"} if choice["finish_reason"] == "length" else None
+    return {"output": output, "incomplete_details": cut, "usage": payload["usage"]}
+
+
 def make(replies, primary=MIDDLE, alternates=(), escalation=(), profiles=None, settings=None, tmp=None):
     script = iter(replies)
     sent = []
@@ -66,7 +81,7 @@ def make(replies, primary=MIDDLE, alternates=(), escalation=(), profiles=None, s
         item = next(script)
         if isinstance(item, BaseException):
             raise item
-        return item
+        return spoken(http, item)
 
     gate = gateway.Gateway(
         client.FakeModel(answer),
@@ -80,7 +95,8 @@ def make(replies, primary=MIDDLE, alternates=(), escalation=(), profiles=None, s
 
 
 def user_text(http):
-    return next(m["content"] for m in http.body["messages"] if m["role"] == "user")
+    messages = http.body.get("messages") or http.body["input"]
+    return next(m["content"] for m in messages if m["role"] == "user")
 
 
 # ---------------------------------------------------------------- what is asked
@@ -100,8 +116,8 @@ def test_each_tier_asks_in_its_own_way():
     j, sent = make([tool(B)], primary=STRONG)
     j(locate())
     body = sent[0].body
-    assert "strict" not in body["tools"][0]["function"] and body["tool_choice"]["function"]["name"] == "answer"
-    assert body["reasoning_effort"] == "high" and "核对" not in user_text(sent[0])
+    assert body["tools"][0]["strict"] is False and body["tool_choice"]["name"] == "answer"
+    assert body["reasoning"] == {"effort": "high"} and "核对" not in user_text(sent[0])
     j, sent = make([tool(B)], primary=MIDDLE)
     j(locate())
     assert sent[0].body["tools"][0]["function"]["strict"] is True and "/beta" in sent[0].url
@@ -109,7 +125,7 @@ def test_each_tier_asks_in_its_own_way():
     j, sent = make([text('{"pick": [2]}')], primary=WEAK)
     assert j(locate()) == {"clip_ids": ["b"]}
     assert "tools" not in sent[0].body and '"pick"' in sent[0].body["messages"][0]["content"]
-    assert "2. 第 2 段画面（b）" in user_text(sent[0]) and "例：" in user_text(sent[0])
+    assert "2. 第 2 段视频（b）" in user_text(sent[0]) and "例：" in user_text(sent[0])
 
 
 def test_the_data_classes_name_what_the_prompt_really_contains():
@@ -234,7 +250,7 @@ def test_a_new_question_forgets_the_answer_to_the_old_one():
 def test_a_format_only_retry_does_not_pay_for_thinking():
     j, sent = make([text("嗯"), tool(gain(-3))], primary=STRONG)
     j(choose())
-    assert [h.body["reasoning_effort"] for h in sent] == ["high", "low"]
+    assert [h.body["reasoning"]["effort"] for h in sent] == ["high", "low"]
 
 
 def test_a_cut_off_answer_gets_more_room():
@@ -288,7 +304,7 @@ def test_no_offered_choice_fits_is_asked_twice_and_then_believed():
 # ---------------------------------------------------------------- confirmation and votes
 
 
-def test_a_place_the_words_do_not_confirm_is_only_proposed_unless_the_model_is_strong():
+def test_a_place_the_words_do_not_confirm_is_only_proposed_by_a_model_of_any_tier():
     words = "把那个绿色的镜头换掉"
     j, _ = make([text('{"pick": [2]}')], primary=WEAK)
     with pytest.raises(judge.NoAnswer) as caught:
@@ -296,13 +312,13 @@ def test_a_place_the_words_do_not_confirm_is_only_proposed_unless_the_model_is_s
     assert caught.value.code == "ANSWER_NOT_CONFIRMED_BY_REQUEST" and caught.value.proposal == B
     j, _ = make([text('{"pick": [2]}')], primary=WEAK)
     assert j.ask(locate(words), for_candidate=True) == B
-    j, _ = make([tool(B)], primary=MIDDLE)
-    with pytest.raises(judge.NoAnswer) as caught:
-        j(locate(words))
-    assert caught.value.code == "ANSWER_NOT_CONFIRMED_BY_REQUEST" and caught.value.proposal == B
-    assert j.proposals == {"locate": B} and not j.accepted
-    j, _ = make([tool(B)], primary=STRONG)
-    assert j(locate(words)) == B and j.summary()["steps"][0]["verdict"] == "unknown"
+    for model, tier in ((MIDDLE, "T2"), (STRONG, "T1")):
+        j, _ = make([tool(B)], primary=model)
+        with pytest.raises(judge.NoAnswer) as caught:
+            j(locate(words))
+        assert caught.value.code == "ANSWER_NOT_CONFIRMED_BY_REQUEST" and caught.value.proposal == B
+        assert j.proposals == {"locate": B} and not j.accepted
+        assert j.seat.tier == tier and j.summary()["steps"][0]["verdict"] == "unknown"
 
 
 def test_a_middle_model_is_only_held_to_the_words_for_the_place_to_change():
@@ -313,8 +329,6 @@ def test_a_middle_model_is_only_held_to_the_words_for_the_place_to_change():
         j(choose("第二段处理一下"))
     j, _ = make([tool(B)], primary=MIDDLE)
     assert j(locate()) == B and j.summary()["steps"][0]["verdict"] == "agrees"
-    j, _ = make([tool(B), tool({"clip_ids": ["c"]})], primary=MIDDLE, escalation=[STRONG])
-    assert j(locate("把那个绿色的镜头换掉")) == {"clip_ids": ["c"]}
 
 
 def profile(accuracy):
@@ -394,9 +408,14 @@ def test_two_failed_retries_hand_the_step_to_the_stronger_model():
     assert "api.openai.com" in sent[-1].url
 
 
-def test_an_unconfirmed_weak_answer_also_goes_up():
-    j, _ = make([text('{"pick": [2]}'), tool({"clip_ids": ["c"]})], primary=WEAK, escalation=[STRONG])
-    assert j(locate("把那个绿色的镜头换掉")) == {"clip_ids": ["c"]}
+def test_the_stronger_model_may_propose_another_place_but_not_settle_it():
+    """No model sees the picture here, so a stronger one's guess is still a guess; it is the one shown."""
+    for model, first in ((WEAK, text('{"pick": [2]}')), (MIDDLE, tool(B))):
+        j, sent = make([first, tool({"clip_ids": ["c"]})], primary=model, escalation=[STRONG])
+        with pytest.raises(judge.NoAnswer) as caught:
+            j(locate("把那个绿色的镜头换掉"))
+        assert caught.value.code == "ANSWER_NOT_CONFIRMED_BY_REQUEST" and len(sent) == 2
+        assert caught.value.proposal == {"clip_ids": ["c"]} and not j.accepted
 
 
 def test_escalations_are_capped_per_task():

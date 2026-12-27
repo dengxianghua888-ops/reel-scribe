@@ -40,10 +40,11 @@ _YES = re.compile(r"好|行|可以|没问题|嗯|是|对|要|同意|确认|确�
 _TOGETHER = re.compile(r"[1一]起|整[条首段个体]|都|全部|(?i:\b(?:together|both|all)\b)")
 _OF_A_YES = re.compile(
     r"没问题|可以|同意|确认|确定|不过|但是?|就?这样|整[条首段个体]|全部|[1一]起|声音|音乐|旁白|原声|人声|画面|变速"
-    r"|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please|together|both|all)\b)|[\W_]"
+    r"|仍然|仍旧?|照样|还是要|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please|together|both|all)\b)|[\W_]"
 )
+_DECLINES = re.compile(r"(?:不(?:是|要|用|用了|行|了)?|算了|(?i:no))[吧啊呀了哦\s]*")
 _AGREE = ("yes", "anyway", "together", "both", "of")
-_NO_WORD = (*_AGREE, "places", "tracks")  # what the compiler calls an answer, not what one is
+_NO_WORD = (*_AGREE, "places", "tracks", "value")  # what the compiler calls an answer, not what one is
 _BOTH = re.compile(
     r"(?:(?P<count>[2-9两])|几|所有)?[条个种]?声?音?都(?:想?要|选|改|变|降|升|调|动)?(?:[吧啊了呀的\s])*"
     r"|(?i:both(?: of (?:them|these))?)"
@@ -52,6 +53,7 @@ _NAMED = re.compile(r"声音|音乐|旁白|原声|人声|画面")
 _WIDE = {"声音": ["原声", "旁白", "音乐"], "人声": ["原声", "旁白"]}
 _SOUNDS = {"原声": "原声", "旁白|配音|解说|画外音": "旁白", "背景音乐|音乐|配乐|(?i:bgm)": "音乐", "声音|音量": "声音"}
 _TOO = re.compile(r"也(?!可以|行|好|没)|还有|再加上")  # "第3段也降": the place joins the one before
+_STEPS = re.compile(r"再|更|又")  # goes on from a value, which "第2段改成2倍速" does not
 _HEARD = re.compile(r"声|音|旁白|配乐|(?i:bgm)")
 _EVERY = re.compile(r"全部|全都|所有|都|每[1一]?段|(?:所有|全部)的?片段")
 _VALUE = re.compile(
@@ -245,6 +247,45 @@ def _only_that(found, asked):
     return bool(ops) and all(op["rule"] in rules._OVER_CLIPS for op in ops) and not beyond
 
 
+def beside_a_yes(answer):
+    """``(whether an answer agrees beside something else, the rest of it)``: "可以,第3段降6dB", "不要,第3段降6dB"."""
+    clauses = [clause.strip() for clause, _ in rules.clauses(nz.spoken(answer))]
+    agrees = [c for c in clauses if _YES.search(c) and not _NO.search(c) and not _OF_A_YES.sub("", c)]
+    rest = [c for c in clauses if c not in agrees and not _DECLINES.fullmatch(c)]
+    return bool(agrees and rest), ",".join(rest)
+
+
+def in_its_place(query, answer, segment=None):
+    """The request with what an answer says of one of its own places, or ``None`` when that is no such answer.
+
+    "第2段改成2倍速" after "第1段降3dB,第2段改成3倍速" was asked about: the 1st is still to be turned down. ``segment`` is
+    the one the question was about, whose sound the answer may tell: "第2段原声降3dB" after "第2段人声降6dB".
+    """
+    request, delivery = agreement.apart(query)
+    said, now = agreement.apart(beside_a_yes(answer)[1])  # "第3段降6dB,先给方案"
+    if not said:
+        return None
+    said, delivery = said.strip(" ,.!。"), now or delivery
+    found = rules.apply(request or query, work_exists=True)
+    left, told = list(found["explicit_ops"]), rules.apply(said, work_exists=True)
+    of, new = len(left), told["explicit_ops"]
+    if of < 2 or not all(op["complete"] for op in new) or not (_only_that(found, {}) and _only_that(told, {})):
+        return None
+    for op in new if not _STEPS.search(said) else ():
+        alike = [old for old in left if ("speed" in old["params"]) == ("speed" in op["params"])]
+        there = [old for old in alike if _same_aim(old, op["params"].get("segment"))]
+        there = there or [old for old in alike if _same_aim(old, segment) and _same_place(old, op)]
+        left = [old for old in left if old not in there]
+    words = [(aim(op["params"].get("segment")), _change(op)) for op in left]
+    if len(left) == of or any(not where or not what for where, what in words):
+        return None
+    return ",".join([*(where + what for where, what in words), said, *([delivery] if delivery else [])])
+
+
+def _same_place(op, other):
+    return places.where(op["params"].get("segment")) == places.where(other["params"].get("segment"))
+
+
 def completed(query, answer, *, asked=None, segment=None, correcting=False, names=()):
     """The request ``query`` with ``answer`` in it, or ``None`` when the words are no such answer.
 
@@ -281,7 +322,7 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
         return None if value or _at_odds(kept, place) else ",".join([*kept, place])
     if value and not correcting and (how == "place" or (how == "sound" and value != was)):
         return None  # "音乐降5dB" after "第1段人声降3dB" is a request of its own
-    if not place or not (value or was) or ("anyway" in asked and how != "asked" and not value):
+    if not place or not (value or was) or (not value and ("value" in asked or ("anyway" in asked and how != "asked"))):
         return None  # "第3段" is no yes to "仍然要设成 -6 dB 吗？"
     aims = [place] if isinstance(place, str) else [*place]
     if how == "place" and _TOO.search(rest):

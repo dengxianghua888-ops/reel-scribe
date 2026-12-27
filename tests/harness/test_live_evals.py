@@ -9,7 +9,7 @@ import pytest
 
 from harness import config as harness_config
 from harness.evals import live, matrix, probes, routing_live, tier_batch
-from harness.models import client, gateway
+from harness.models import catalog, client, gateway
 
 FLASH = "deepseek/deepseek-flash"
 ENV = {"DEEPSEEK_API_KEY": "not-a-key"}
@@ -233,11 +233,49 @@ def test_a_request_that_was_lost_stays_booked_and_a_cut_off_file_is_counted_agai
         live.Meter(tmp_path, each, send=send)(client.HttpRequest("u", {}, body, "deepseek-chat", None, []), None)
 
 
+def test_tokens_are_priced_the_same_whichever_way_the_provider_reports_them(tmp_path):
+    openai = {"input_tokens": 1000, "input_tokens_details": {"cached_tokens": 400}, "output_tokens": 100}
+    chat = {"prompt_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 400}, "completion_tokens": 100}
+    assert live.counts(openai) == live.counts(chat) == live.counts(USAGE) == (1000, 400, 100)
+    cached, fresh, out = live.CEILING["gpt-6-luna"]
+    assert live.cost("gpt-6-luna", openai) == pytest.approx((400 * cached + 600 * fresh + 100 * out) / 1e6)
+
+    def send(http, secret):
+        assert http.url.endswith("/responses")
+        output = [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}]
+        return {"model": "gpt-6-luna", "output": output, "usage": openai}
+
+    meter = live.Meter(tmp_path, 1, send=send)
+    request = client.ChatRequest(model_id="openai/gpt-6-luna", messages=[{"role": "user", "content": "a"}])
+    gate = live.gate(meter, harness_config.load(environ={}), environ={"OPENAI_API_KEY": "not-a-key"})
+    assert gate.chat(request, ["utterance"])["text"] == "ok"
+    spent = meter.spent()
+    assert spent["cny"] == pytest.approx(live.cost("gpt-6-luna", openai), abs=1e-6)
+    assert (spent["prompt_tokens"], spent["cached_tokens"], spent["completion_tokens"]) == (1000, 400, 100)
+
+
+@pytest.mark.parametrize(
+    ("model", "protocol"),
+    [
+        ("openai/gpt-6-luna", "openai-responses"),
+        ("openai/gpt-6-luna", "openai-chat"),
+        ("deepseek/deepseek-v4-pro", "openai-chat"),
+        ("deepseek/deepseek-v4-pro", "anthropic-messages"),
+    ],
+)
+def test_the_whole_reply_a_request_allows_is_set_aside_on_every_endpoint(model, protocol):
+    longest = 50000
+    assert longest > live.LONG_REPLY
+    request = client.ChatRequest(model_id=model, messages=[{"role": "user", "content": "a"}], max_tokens=longest)
+    body = client.build(catalog.load(), request, protocol=protocol).body
+    assert live.most(body) > longest * live.CEILING[body["model"]][2] / 1e6
+
+
 def test_a_model_without_a_price_is_not_called(tmp_path):
     meter = live.Meter(tmp_path, 5, send=lambda *_: pytest.fail("sent"))
     with pytest.raises(live.BudgetSpent, match="PRICE_UNKNOWN"):
         live.gate(meter, harness_config.load(environ={}), environ={"OPENAI_API_KEY": "x"}).chat(
-            client.ChatRequest(model_id="openai/gpt-6.2-sol", messages=[]), ["utterance"]
+            client.ChatRequest(model_id="openai/gpt-6.3-astra", messages=[]), ["utterance"]
         )
 
 

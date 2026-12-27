@@ -179,12 +179,12 @@ M0 之后分两条轨并行：**路由轨** M1 → M2 → M3，**执行轨** M4 
 | 2 种子抽取 | 改做法：不从 `router.md` 与注册描述抽种子。注册描述正是 BM25 的索引语料，拿它出题等于开卷，所以判断类句式另行手写 | `evals/routing/templates.json` | 见 [09](09-routing-baseline.md) |
 | 3 构造用例 | 完成：667 条，9 类，含 dev/holdout、英文与中英混合 | `harness/evals/generate.py`、`evals/routing/cases.json` | `generate_route_cases.py --check` |
 | 4 变形关系与素材条件 | 完成：195 组变形对；7 种合成素材 × 5 种含糊说法 | 同上、`harness/evals/materials.py` | `eval_routing.py` |
-| 5 模型客户端、回放、假模型 | 完成：OpenAI 兼容与 Anthropic 两种协议、严格 schema、思考强度映射、回放不存鉴权头；Responses 协议未实现 | `harness/models/client.py` | `tests/harness/test_client.py`；未做任何真实调用 |
+| 5 模型客户端、回放、假模型 | 完成：OpenAI 兼容与 Anthropic 两种协议、严格 schema、思考强度映射、回放不存鉴权头；OpenAI 的 Responses 协议在第 8 批补上（2026-12-25） | `harness/models/client.py` | `tests/harness/test_client.py`；第 8 批用 DeepSeek 与 OpenAI 的模型实际调通 |
 | 6 规范化器 | 完成 | `harness/intent/normalize.py` | 单测 + 评测 |
 | 7 首批硬规则 | 完成，并超出原定范围：显式参数分句取参、授权确认、缺项 | `registry/intent-rules.json`、`harness/intent/rules.py` | 单测 + 评测 |
 | 8 素材简报 v0 | 完成：接口按三个原子的输出设计；只用合成测量值测过 | `harness/intent/material_brief.py` | 单测；未跑真实文件 |
 | 9 能力卡 | 超出试点：17 张，覆盖全部 17 个复杂入口与 `timeline-patch`；索引由脚本生成，CI 查新鲜度 | `registry/cards/`、`registry/capability-index.json` | `build_capability_index.py --check` |
-| 10 长路由基线与探针 | 部分完成：DeepSeek Flash 与 V4 Pro 测完，其他厂商未测 | `harness/evals/routing_live.py`、`probes.py`、`scripts/run_model_matrix.py` | [实测报告](../../evals/reports/2026-12-23-deepseek/README.md) |
+| 10 长路由基线与探针 | 部分完成：DeepSeek Flash 与 V4 Pro 测完；OpenAI 的 Luna 测完，Sol 测了定档要用的探针，没有测路由；其他厂商未测 | `harness/evals/routing_live.py`、`probes.py`、`scripts/run_model_matrix.py` | [DeepSeek](../../evals/reports/2026-12-23-deepseek/README.md)、[OpenAI](../../evals/reports/2026-12-25-openai/README.md) |
 
 之后的推进顺序见 [10 总路线图](10-roadmap.md)：先把所有免密钥部分建完，需要密钥的测试集中在第 8 批。路线图第 1 批的逐步进度记在 10 的末尾。
 

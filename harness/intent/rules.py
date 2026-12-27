@@ -241,7 +241,9 @@ def voice_named(word):
 def extract_freeze(rules, text):
     """What the words leave alone (``frozen``), keep ("保留", ``protected``) or let change alone (``all_except``).
 
-    ``voices`` tells for each of the three, by its name in a task spec, which voices they name.
+    ``voices`` tells for each of the three, by its name in a task spec, which voices they name, ``tracks`` the ids of
+    the tracks that are left alone ("音轨 bed 别动"). One called like a kind of sound leaves that alone too: only the
+    Work tells whether it has such a track.
     """
     text = joined_exception(text)
     frozen, protected, all_except, fired, spans = [], [], [], [], []
@@ -261,17 +263,29 @@ def extract_freeze(rules, text):
                     voices[field].append(voice_named(word))
             fired.append(pattern["id"])
             spans.append(m.span())
-    found = {"frozen": frozen, "protected": protected, "all_except": all_except, "voices": voices}
+    tracks = []
+    for m in TRACK_KEPT.finditer(text):
+        for name in track_ids(m.group(0)):
+            tracks += [name] if name not in tracks else []
+            key = kind_of(name)
+            frozen += [key] if key and key not in frozen else []
+            if key == "voice" and voice_named(name) not in voices["frozen"]:
+                voices["frozen"].append(voice_named(name))
+        fired.append("track-by-id")
+        spans.append(m.span())
+    found = {"frozen": frozen, "protected": protected, "all_except": all_except, "voices": voices, "tracks": tracks}
     return dict(found, fired=fired, spans=spans)
 
 
 def _without_freezes(rules, text):
-    """The text without the negations whose object is complete ("画面别动", "其他不要改")."""
+    """The text without the negations whose object is complete ("画面别动", "其他不要改", "别动音乐,"); what is only
+    kept ("保留原声") may still be meant to change."""
     done = [m.span() for m in REST_KEPT.finditer(text)]
     done += [
         (s, e)
         for s, e in extract_freeze(rules, text)["spans"]
-        if text[e - 1] in "动碰改换" and text[e : e + 1] not in ("成", "到", "为")
+        if (text[e - 1] in "动碰改换" and text[e : e + 1] not in ("成", "到", "为"))
+        or (text[e:].lstrip()[:1] in ("", *",.;!?") and not text[s:e].startswith("保留"))
     ]
     return _mask(text, done)
 
@@ -462,6 +476,13 @@ _BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVE
 # An audio track by its id: "音轨 music-a 降3dB". "音轨 旁白" may be one too; only the Work tells, see ``of_a_kind``
 _KINDS_OF_SOUND = "背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|配音"
 TRACK_ID = re.compile(rf"音轨\s*[“\"]?(?P<id>[A-Za-z][A-Za-z0-9_.\-]*|(?:{_KINDS_OF_SOUND})(?![A-Za-z0-9_\-]))[”\"]?")
+_BY_ID = TRACK_ID.pattern.replace("?P<id>", "?:")
+_TRACKS = rf"{_BY_ID}(?:\s*(?:和|跟|与|、|以及)\s*{_BY_ID})*"
+_NO_TOUCH = r"(?:别|不要|不许|不用|不能|千万别)(?:动|改|换|碰|调)"
+TRACK_KEPT = re.compile(
+    rf"{_TRACKS}\s*(?:都|也|就|先)?(?:{_NO_TOUCH}(?!得?(?:太|过|那么|这么))|保持不变|保持原样|原样保留|不变)"
+    rf"|(?:先)?{_NO_TOUCH}\s*{_TRACKS}"
+)
 _SPELLED = "id_"
 _LETTERS = "cfghjkmnpqrtvwyz"  # for four bits each: without vowels, "b", "s" and "x" they make no word and no unit
 
@@ -476,6 +497,16 @@ def _spelled_out(word):
         return bytes(a << 4 | b for a, b in zip(half[::2], half[1::2], strict=True)).decode("utf-8", "surrogatepass")
     except UnicodeDecodeError:
         return word
+
+
+def track_ids(text):
+    """The ids of the audio tracks the words name, in their order, also those ``track_named`` spelled in letters."""
+    return [_spelled_out(m["id"]) for m in TRACK_ID.finditer(text)]
+
+
+def kind_of(name):
+    """The kind of thing a track id is the word for: "music" for "配乐", ``None`` for "bed"."""
+    return named_sound(name)["track"] if re.fullmatch(_KINDS_OF_SOUND, name) else None
 
 
 def of_a_kind(segment):
@@ -930,6 +961,26 @@ def only_delivery(text):
     return delivery_said(text) is not None and not _DELIVERY_FILLER.sub("", _DELIVERY_WORDS.sub("", text))
 
 
+_COMPLAINS = re.compile(r"太|偏|过于|有点|有些|感觉|好像|[小大轻响低高快慢吵弱]了")  # how it is, not what to do
+
+
+def of_another_clip(clause, ops):
+    """Whether a clause is about a clip that none of the operations changes.
+
+    Beside "第2段降6dB" the words of "第3段小一点" are no symptom that the 6 dB mend.
+    """
+    if "比" in clause or not places.names_a_clip(clause):
+        return False
+    many = 100  # clips there could be, to tell the last from the 3rd
+    aim = places.read(clause) or {"unread": clause}
+    if "unread" in aim:
+        aim = {"places": [place for group in places.groups(clause) for place in group["places"]], "but": False}
+    segments = [op["params"].get("segment") or {} for op in ops]
+    done = {n for one in segments for n in places.positions(one, many) or ()}
+    everywhere = any(one.get("whole") and one["track"] == "audio" and one.get("own") is not False for one in segments)
+    return not aim["places"] or not (everywhere or done.issuperset(places.among(aim, many)))
+
+
 def free_clauses(rules, text, ops, spans):
     """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
     used = {op["clause"] for op in ops}
@@ -949,7 +1000,8 @@ def free_clauses(rules, text, ops, spans):
         # what a clause says next to how it is now still asks for something ("现在是2倍速的那段换成产品图")
         wanted = _AS_IT_IS.sub("", clause) if _only_describes(rules, clause, text, ops) else clause
         wanted = REST_KEPT.sub("", wanted)
-        if len(_residue(wanted, ops)) >= 2:
+        elsewhere = not _COMPLAINS.search(wanted) and of_another_clip(wanted, ops)
+        if len(_residue(wanted, [op for op in ops if op["rule"] not in _OVER_CLIPS] if elsewhere else ops)) >= 2:
             out.append(clause)
     return out
 
@@ -974,6 +1026,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         rules, analysis, materials=materials, attachments=attachments, negations=negations, work_exists=work_exists
     )
     constraint_spans = freeze["spans"] + [n["span"] for n in negations]
+    constraint_spans += [(s, s + len(c)) for c, s in clauses(joined_exception(text)) if PLACE_KEPT.fullmatch(c)]
 
     def beyond():  # "先给方案" is read already, as the delivery mode
         return [c for c in free_clauses(rules, text, ops, constraint_spans) if not only_delivery(c)]
@@ -982,7 +1035,6 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         not all(op["complete"] for op in ops) or beyond()
     ):  # without a number only a request read to the last word is one change of level
         ops = [op for op in ops if op["rule"] != "op.level"]
-    constraint_spans += [(s, s + len(c)) for c, s in clauses(joined_exception(text)) if PLACE_KEPT.fullmatch(c)]
     free = free_clauses(rules, text, ops, constraint_spans)
     mode_ok = mode in ("PRODUCE", "REVISION") or (mode == "ANALYZE" and all(op["atomic"] in READ_ONLY for op in ops))
     fast_path = None
@@ -1015,6 +1067,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         "protected": freeze["protected"],
         "frozen_all_except": freeze["all_except"],
         "voices": {field: kinds for field, kinds in freeze["voices"].items() if kinds},
+        "frozen_tracks": freeze["tracks"],
         "negations": [{k: n[k] for k in ("action", "object", "rule")} for n in negations],
         "explicit_ops": ops,
         "free_clauses": free,
