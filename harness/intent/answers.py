@@ -38,6 +38,7 @@ _LET_GO = re.compile(
 )
 _YES = re.compile(r"好|行|可以|没问题|嗯|是|对|要|同意|确认|确定|(?i:\b(?:ok|okay|yes|sure)\b)")
 _TOGETHER = re.compile(r"[1一]起|整[条首段个体]|都|全部|(?i:\b(?:together|both|all)\b)")
+_OF_THE_WORK = re.compile(r"整(?:体|片|个(?:视频|片子|影片|作品|成片))|全[片程]|从头到尾")
 _OF_A_YES = re.compile(
     r"没问题|可以|同意|确认|确定|不过|但是?|就?这样|整[条首段个体]|全部|[1一]起|声音|音乐|旁白|原声|人声|画面|变速"
     r"|仍然|仍旧?|照样|还是要|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please|together|both|all)\b)|[\W_]"
@@ -346,6 +347,8 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
         return None if value or _at_odds(kept, place) else ",".join([*kept, place])
     if value and not correcting and (how == "place" or (how == "sound" and value != was)):
         return None  # "音乐降5dB" after "第1段人声降3dB" is a request of its own
+    if value and "of" not in asked and _OF_THE_WORK.search(rest):
+        return None  # "整体降1dB" is more than the clip that was asked about
     if not place or not (value or was) or (not value and ("value" in asked or ("anyway" in asked and how != "asked"))):
         return None  # "第3段" is no yes to "仍然要设成 -6 dB 吗？"
     aims = [place] if isinstance(place, str) else [*place]

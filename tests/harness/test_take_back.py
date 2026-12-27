@@ -142,3 +142,59 @@ def test_another_change_of_the_same_clip_is_made_as_well():
         (3, None, -3.0),
         (1, None, -1.0),
     ]
+
+
+PLAN = "第二段降3dB，先给方案"
+CLASHES = ["整体降1dB", "每一段都降1dB", "前两段降1dB", "声音小一点", "除了第三段都降1dB"]
+
+
+@pytest.mark.parametrize("words", [f"第二段不改了，{more}" for more in CLASHES] + ["整体降1dB，第二段不改了"])
+def test_a_clip_taken_back_and_changed_among_others_is_asked_about(words):
+    for first, clips in ((THREE, FAST), (PLAN, {})):
+        out, state = talk([first, words, "可以"], **clips)
+        assert out[1:] == ["PLAN_BLOCKED_BY_QUESTION"] * 2, first  # a yes does not say which of the two is meant
+        assert "第2段不改了，其他段降3dB" in question(state)
+    assert talk([PLAN, words, "第二段不改了，其他段降3dB", "可以"])[0][-1] == {"a": -3.0, "c": -3.0}
+
+
+def test_only_one_clip_and_more_than_that_clip_is_asked_about():
+    for words in ("只改第一段，整体降1dB", "只改第一段，前两段降1dB", "除了第三段都降1dB，只改第一段"):
+        out, state = after(words)
+        assert out == "PLAN_BLOCKED_BY_QUESTION" and "请说“只改第1段”" in question(state)
+        assert after(words, "只改第一段")[0] == A
+    assert after("只改第三段，其他段降1dB")[0] == {"a": -1.0, "b": -1.0, "c": -3.0}
+
+
+def test_clips_counted_from_the_end_are_checked_against_the_work():
+    assert talk([PLAN, "第二段不改了，后两段降1dB", "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert after("第二段不改了，后两段降1dB", first="第一段改成1.5倍速，第二段也加速")[0] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk(["第一段降3dB，先给方案", "第一段不改了，后两段降1dB", "可以"])[0][-1] == {"b": -1.0, "c": -1.0}
+
+
+def test_the_other_clips_are_the_ones_without_the_clip_taken_back():
+    assert (
+        after("第二段和第三段不改了，其他段降2dB")[1]
+        .turns[-1]["spec"]["query"]
+        .endswith("除了第2段、第3段,其他段降2dB")
+    )
+    assert talk([PLAN, "第二段不改了，其他段降2dB", "可以"])[0][-1] == {"a": -2.0, "c": -2.0}
+    assert talk([PLAN, "第二段不改了，整条音乐降1dB", "可以"], REACHES)[0][-1] == {"music": -3.0}
+
+
+def test_a_clip_left_alone_is_kept_out_of_a_change_of_everything():
+    for words in ("第二段别动，整体降1dB", "整体降1dB，第二段别动", "第二段别动，声音降1dB"):
+        assert talk([PLAN, words])[0][-1] == {"a": -1.0, "c": -1.0}, words
+
+
+@pytest.mark.parametrize("first", ["第一段改成1.5倍速，第二段也加速", "第三段旁白降3dB"])
+def test_the_whole_work_is_more_than_the_clip_that_was_asked_about(first):
+    everything = dict.fromkeys("abc", -1.0)
+    for words, done in (
+        ("整体降1dB", everything),
+        ("全片降1dB", everything),
+        ("第一段别动，整体降1dB", {"b": -1.0, "c": -1.0}),
+    ):
+        out, state = talk([first, words], **FAST)
+        assert out[-1] == done, words
+        assert [note["field"] for note in state.turns[-1]["spec"]["assumptions"]] == ["earlier_request"]
+    assert talk(["第二段音乐降3dB", "整体降1dB"], REACHES)[0][-1] == {"music": -3.0}  # "要整条音乐一起改吗？"

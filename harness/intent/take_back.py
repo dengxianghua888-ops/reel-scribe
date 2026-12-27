@@ -33,6 +33,7 @@ _ONLY = [
     re.compile(rf"{_LEAD}@的?{_SOUND}(?:就行|就好|就可以|就够|即可){_END}"),  # "第1段和第3段就行"
 ]
 _UNSURE = re.compile(rf"{_LEAD}(?:@的?{_LEAD}(?:不用|不要){_END}|不要@{_END}|只(?:要|用|留|保留)@{_END})")
+_OTHERS = re.compile(r"(?:其[他它余]|别的|剩下)的?[几各]?(?:个?片)?段")
 _NO = re.compile(r"(?:不(?:要|用|用了)?|(?i:no(?: thanks)?))[吧啊呀哦\s]*")
 _GO_ON = re.compile(
     r"算了|不对|错了|(?:其[他它余]|别的|剩下)(?:的|[几各]?[段处个])?的?(?:都|也|还是|就)*(?:照[旧改做常样]|继续|可以|没问题|要改?|改)[改做了吧\s]*"
@@ -54,7 +55,56 @@ def unsure(answer):
             words = f"只改{this}" if only else f"{this}不改了"
             other = "把其他段删掉" if only else f"把{this}删掉"
             return f"“{clause}”是说改动，还是要{other}？只说改动的话，请说“{words}”。"
+    if (clash := _clash(_clauses(answer))) is None:
+        return None
+    only, this = clash[0], _called(clash[1])
+    if only:
+        return f"又说只改{this}，又说了一处别的段也会改到的，对不上。只改{this}的话，请说“只改{this}”。"
+    return (
+        f"又说{this}不改，又说了一处会改到{this}的，对不上。{this}不改的话，请说“{this}不改了，其他段降3dB”这样的话。"
+    )
+
+
+def _clash(clauses):
+    """``(only, clips)`` when what is said besides changes such clips among others: "第2段不改了,整体降1dB"."""
+    gone, kept = _whole(clauses, False), _whole(clauses, True)
+    said = ",".join(_besides(clause, gone) for clause in clauses if not _read(clause, None))
+    aims = [op["params"].get("segment") or {} for op in rules.apply(said, work_exists=True)["explicit_ops"]]
+    for only, clips in ((False, gone), (True, kept)):
+        if any(_reaches(aim, clips) for aim in aims):
+            return only, clips
     return None
+
+
+def _whole(clauses, which):
+    """The clips that are taken back altogether, or with ``which`` the only ones to change, not one sound or the speed.
+
+    "第1段别动" is none: the plan compiler keeps such a clip out of "整体降1dB".
+    """
+    taken = [_read(clause, None) for clause in clauses if not candidates.only_fixes(clause)]
+    return {n for only, named, *of in filter(None, taken) if only is which and of == [None, None] for n in named}
+
+
+def _from_the_end(said):
+    """Whether a place is several clips counted from the end: only the plan compiler knows which "后两段" are."""
+    aims = [op["params"].get("segment") or {} for op in rules.apply(said, work_exists=True)["explicit_ops"]]
+    return any(first < 0 and first != last for aim in aims for first, last in aim.get("places") or [])
+
+
+def _besides(clause, clips):
+    """What is said besides, with "其他段" as the clips other than the ones that are not changed."""
+    return _OTHERS.sub(f"除了{_called(clips)},其他段", clause, count=1) if clips else clause
+
+
+def _reaches(aim, clips):
+    """Whether a place holds some of the clips and others too; a clip named by itself is meant."""
+    if not clips or aim.get("whole"):
+        return bool(clips) and aim.get("track") != "music" and not aim.get("audio_id")
+    rows = aim.get("places") or []
+    held = {n for n in clips for first, last in rows if 0 < first <= n and (last < 0 or n <= last)}
+    if aim.get("but"):
+        return held != clips
+    return bool(held) and _numbers(aim) != held
 
 
 def without(query, answer, *, segment=None, asked=()):
@@ -69,22 +119,28 @@ def without(query, answer, *, segment=None, asked=()):
     left, about = found["explicit_ops"], segment if {"yes", "anyway", "together"} & set(asked) else None
     if not said or not left or not answers.plain_changes(found) or None in answers.said_again(left):
         return None
-    taken, kept, rest = 0, [], []
-    for clause in _clauses(said):
+    if _clash(clauses := _clauses(said)):
+        return None
+    taken, kept, rest = set(), [], []
+    for clause in clauses:
         if about and _NO.fullmatch(clause):  # "不,可以" is neither
-            left = None if any(map(answers.says_yes, _clauses(said))) else _without_the_asked(left, about)
+            left = None if any(map(answers.says_yes, clauses)) else _without_the_asked(left, about)
+            taken.add(None)
         elif read := _read(clause, about):
             left = _taken_from(left, *read)
+            taken |= read[1]
             kept += [f"{_called(read[1])}{read[2] or ''}别动"] if candidates.only_fixes(clause) else []
         else:
             rest += [] if agreement.agrees(clause) or _GO_ON.fullmatch(clause) else [clause]
             continue
         if left is None:
             return None
-        taken += 1
     if not taken:
         return None
-    words = _with(left, ",".join(rest), segment) if rest else answers.said_again(left)
+    more = ",".join(_besides(clause, taken - {None}) for clause in rest)
+    if (gone := _whole(clauses, False)) and _from_the_end(more):
+        kept.append(f"{_called(gone)}别动")
+    words = _with(left, more, segment) if more else answers.said_again(left)
     if words is None or not _read_alike([*words, *kept]):
         return None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
