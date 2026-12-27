@@ -384,7 +384,8 @@ def _title(target):
 
 def _understood(spec):
     lines = ["# 理解", "", f"- 原话：{spec['query']}", f"- 交付形式：{spec['delivery_mode']}"]
-    lines += [f"- 不动的部分：{'、'.join(spec['frozen'])}"] if spec["frozen"] else []
+    kept = [*spec["frozen"], *(f"音轨 {t}" for t in spec.get("frozen_tracks", []))]
+    lines += [f"- 不动的部分：{'、'.join(kept)}"] if kept else []
     lines += [f"- 按默认处理：{a['field']} = {a['value']}（{a['why']}）" for a in spec["assumptions"]]
     return lines
 

@@ -54,6 +54,7 @@ _ALL = {"whole": True}
 
 SEVERAL = "刚才改了不止一处，照哪一处来改，我拿不准。请把改法说出来，比如“第3段降3dB”。"
 OTHER_KIND = "刚才那次改动里没有可以照着用的数值。请说清楚要改多少，比如“第3段降3dB”或“第3段改成1.5倍速”。"
+BY_ID = "要把{}也这样改的话，请连同数值再说一遍，比如“{}”。"
 SEVERAL_PLACES = "要照着刚才那样改的不止一处，我一次只能接一处。请分开说，比如先说“第3段也一样”。"
 WHICH = "要照着刚才那样改的是哪几段，我拿不准。请直接说第几段，比如“第3段也一样”或“其他段也一样”。"
 WHOLE = "刚才改的是整个声音，{}如果在里面，已经一起改了。{}另有单独一条的话，请连同数值再说一遍，比如“{}降3dB”。"
@@ -65,9 +66,8 @@ MAYBE = "前面按编号改过音轨 {}，{}如果就是这一条，已经一起
 DONE = "{}刚才已经这样改过了。还要改别的地方的话，请说第几段；要再改一次，请连同数值再说一遍。"
 
 
-def _heard(words):
-    """``(where, way, kept)`` for words that ask for the same again: the direction they name, if any, and the clauses
-    beside it that leave something alone or tell the delivery ("第3段也一样，但音乐别动", "先给方案")."""
+def _wishes(words):
+    """``(the clauses that ask for something, those beside them)``: "其他别动", "但音乐别动", "先给方案"."""
     said = [clause.strip() for clause, _ in rules.clauses(words)]  # "好的，第3段也一样，其他别动" is one wish
     said = [clause for clause in said if clause and not agreement.agrees(clause)]
     kept = {clause: _YET.sub("", clause) for clause in said}
@@ -76,7 +76,14 @@ def _heard(words):
         for clause, plain in kept.items()
         if rules.REST_KEPT.fullmatch(plain) or candidates.only_fixes(plain) or rules.only_delivery(plain)
     }
-    words, kept = ",".join(clause for clause in said if clause not in kept), [*kept.values()]
+    return [clause for clause in said if clause not in kept], [*kept.values()]
+
+
+def heard(words):
+    """``(where, way, kept)`` for words that ask for the same again: the direction they name, if any, and the clauses
+    beside it that leave something alone or tell the delivery."""
+    said, kept = _wishes(words)
+    words = ",".join(said)
     for pattern in (_SAME, _LIKE_THIS, _AND_ALSO, *_ENGLISH):
         if said := pattern.fullmatch(words):
             way = next((name for name in _WAYS if said.groupdict().get(name)), None)
@@ -133,9 +140,16 @@ def _spread(segment):
     return out, bool(segment.get("but"))
 
 
-def _alike(params, other):
+def same_change(params, other):
     """Whether two changes do the same, wherever that is."""
     return all(params.get(k) == other.get(k) for k in _KEYS)
+
+
+def same_thing(params, other):
+    """Whether two changes set the same of one place, its speed or its level, whatever they set it to."""
+    mine, theirs = params.get("segment") or {}, other.get("segment") or {}
+    sound = all(mine.get(k) == theirs.get(k) for k in _WHOSE) or not any(mine.get(k) for k in _WHOSE)
+    return sound and ("speed" in params) == ("speed" in other) and places.where(mine) == places.where(theirs)
 
 
 def _had_it(params, sound, before):
@@ -145,7 +159,7 @@ def _had_it(params, sound, before):
     ``before`` are the changes until then, the newest first. What was done to both all through the piece, as by
     "整体降3dB", tells them not apart.
     """
-    last, alike = params["segment"], [p["segment"] for p in before if _alike(p, params)]
+    last, alike = params["segment"], [p["segment"] for p in before if same_change(p, params)]
     rows = [segment for segment in (last, *alike) if "unread" not in segment]
     everywhere = [segment for segment in rows if segment.get("whole") and _holds(segment, sound)]
     named = last.get("whole") or last.get("track")  # "第3段降3dB" was of the clip's own sound, not of a narration
@@ -225,20 +239,33 @@ def _left_alone(kept):
 
 
 def asked(words, turns):
+    """What ``_asked`` tells, also for several wishes of that kind: "第3段也一样，第1段也一样"."""
+    words = words.strip(" ,.!。")
+    one, (said, kept) = _asked(words, turns), _wishes(words)
+    if one is None or one[0] or len(said) < 2:
+        return one
+    each = [_asked(clause, turns) for clause in said]
+    if any(row is None or not row[0] for row in each):
+        return one
+    return ",".join([*(row[0] for row in each), *kept]), None, [params for row in each for params in row[2]]
+
+
+def _asked(words, turns):
     """``(request, None, had)``, ``(None, question, None)``, or ``None`` when the words do not ask for the same again.
 
     ``turns`` are the intents of the latest turns that were carried out, the newest first. ``had`` are the parameters
     of the changes whose segment tells what the words of the request cannot (``beyond_words``), for ``spare``.
     """
-    heard, last = _heard(words.strip(" ,.!。")), _changes(turns[0]) if turns else None
-    if not heard or not last:
+    again, last = heard(words), _changes(turns[0]) if turns else None
+    if not again or not last:
         return None
-    (where, way, kept), sound = heard, None
-    if named := _SOUND.fullmatch(where):
+    (where, way, kept), sound = again, None
+    by_id = rules.TRACK_ID.search(where)
+    if not by_id and (named := _SOUND.fullmatch(where)):
         where, sound = named.group("rest"), _SAID.get(named.group("sound"), "音乐")
         if _AND.search(where):
             return None, SEVERAL_PLACES, None
-    if (where or not sound) and _named(where) is None and not _all_the_others(where):
+    if (where or not sound) and not by_id and _named(where) is None and not _all_the_others(where):
         return None  # "第3段的字幕也一样" is about something else
     if len({places.where(p.get("segment")) for p in last}) > 1:
         return None, SEVERAL, None
@@ -247,6 +274,9 @@ def asked(words, turns):
         wanted = [p for p in wanted if _holds(p.get("segment") or {}, sound)] or wanted
     if not wanted:
         return None, OTHER_KIND, None
+    if by_id:  # which sound that is, and whether it had the change, only the Work tells
+        track = f"音轨 {by_id.group('id')}"
+        return None, BY_ID.format(f"{track} ", f"{track} {answers.amount(wanted[0])}"), None
     before = []
     for rows in turns[1:]:
         if (changed := _changes(rows)) is None:
@@ -286,6 +316,17 @@ def beyond_words(params):
     return {k: segment[k] for k in _BEYOND if k in segment}
 
 
+def in_words(params):
+    """The change without what ``beyond_words`` tells."""
+    return dict(params, segment={k: v for k, v in params["segment"].items() if k not in _BEYOND})
+
+
+def only_the_way(params):
+    """The change without the clips that had it: those of one sentence get it together."""
+    segment = {k: v for k, v in params["segment"].items() if k not in ("had", "had_own")}
+    return dict(params, segment=segment)
+
+
 def _known_of(change, segment):
     """What ``beyond_words`` tells of a change as far as it holds for ``segment``, ``None`` if that is another sound.
 
@@ -310,7 +351,7 @@ def spare(spec, changes):
     """
     for intent in spec["intents"]:
         params, segment = intent["params"], intent["params"].get("segment") or {}
-        alike = [p for p in changes if intent["kind"] == "atomic" and _alike(p, params)]
+        alike = [p for p in changes if intent["kind"] == "atomic" and same_change(p, params)]
         there = [p for p in alike if places.where(p["segment"]) == places.where(segment)]
         there.sort(key=lambda p: any(p["segment"].get(k) != segment.get(k) for k in _WHOSE))  # the same sound first
         known = [more for p in there if (more := _known_of(p, segment)) is not None]
@@ -387,6 +428,6 @@ def _not_again(params, where, sound, before, all_of_it):
     if segment.get("whole") and not sound and not _holds(segment, "原声"):  # music and narration go on over the clips
         where = "每段" if _all_the_others(where) else where
         return NOT_THE_CLIPS.format(answers.aim(segment), where, where)
-    by_id = [p["segment"]["audio_id"] for p in before if _alike(p, params) and p["segment"].get("audio_id")]
+    by_id = [p["segment"]["audio_id"] for p in before if same_change(p, params) and p["segment"].get("audio_id")]
     by_id = [track for track in by_id if sound and rules.may_be(track, rules.named_sound(sound))]
     return MAYBE.format(by_id[0], sound, sound) if by_id else None

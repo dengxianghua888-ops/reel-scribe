@@ -112,6 +112,7 @@
         "harness/models/egress.py",
         "harness/models/strict.py",
         "harness/plan/__init__.py",
+        "harness/plan/candidates.py",
         "harness/plan/named_files.py",
         "registry/capability-index.json",
         "registry/entry-slim*.md",
@@ -123,9 +124,6 @@
     },
     {
       "exclude": [
-        "harness/intent/agreement.py",
-        "harness/intent/answers.py",
-        "harness/intent/same_again.py",
         "harness/intent/session.py",
         "harness/intent/voices.py"
       ],

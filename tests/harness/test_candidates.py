@@ -227,6 +227,8 @@ def test_a_wrong_target_is_answered_with_the_right_one():
         ("第二段换个更自然的镜头", swap(0, 2), "unknown"),
         ("第一段换成第三段的画面", swap(0, 2, target="a"), "unknown"),
         ("第二段声音降6dB，再加个淡出", gain(-8), "unknown"),
+        ("第二段降3dB，再大一点", gain(-5), "unknown"),
+        ("第二段太小声了，降3dB", gain(-5), "agrees"),  # how it is and what to do: the wish counts
         ("第二段静音", gain(-120), "unknown"),
         ("第二段声音不够大", gain(3), "unknown"),
     ],
@@ -236,6 +238,64 @@ def test_a_change_is_compared_with_the_words(words, answer, verdict):
     judgments.validate("choose", request["options"], answer)
     found, message = candidates.assess(request, answer)
     assert (found, bool(message)) == (verdict, True) or (found, verdict) == ("agrees", "agrees")
+
+
+@pytest.mark.parametrize(
+    ("words", "clips", "steps"),
+    [
+        ("第二段升3dB，第三段再小一点，第一段别动", "bc", [(3, -3), (3, -6)]),
+        ("第二段降6dB，第三段声音大一点，第一段别动", "bc", [(-6, 3), (-6, 6)]),
+        ("第二段声音太小，第三段再小一点", "bc", [(3, -3), (6, -6)]),
+        ("第二段太吵了；第三段太小声了", "bc", [(-3, 3), (-6, 6)]),
+        ("第一段升3dB，最后一段再小一点", "ac", [(3, -3), (3, -6)]),
+        ("中间那段升3dB，最后一段再小一点", "bc", [(3, -3), (3, -6)]),
+        ("最后一段再小一点，中间那段升3dB", "bc", [(3, -3), (3, -6)]),
+        ("第一段升1.5dB，第二段和第三段都再小一点", "abc", [(1.5, -3, -3), (1.5, -6, -6)]),
+        ("第二段降3dB，第三段升3dB", "bc", [(-3, 3)]),
+        ("第二段太吵了，降6dB，第三段太小声了", "bc", [(-6, 3), (-6, 6)]),
+        # one change for all of them, however many clauses it takes
+        ("第二段和第三段都降3dB", "bc", [(-3, -3)]),
+        ("第二段，第三段都降3dB", "bc", [(-3, -3)]),
+        ("第二段太吵，第三段太吵，都降3dB", "bc", [(-3, -3)]),
+    ],
+)
+def test_every_clip_is_held_to_what_was_said_about_it(words, clips, steps):
+    request = choose(words, {"clip_ids": list(clips)})
+    now = [row["gain_db"] for row in request["options"]["target_details"]]
+    offered = [[e["set"]["gain_db"] for e in c["answer"]["edits"]] for c in candidates.offer(request)]
+    assert offered == [[at + step for at, step in zip(now, row, strict=True)] for row in steps]
+    for choice in candidates.offer(request):
+        assert candidates.assess(request, choice["answer"])[0] == candidates.AGREES
+        for n, edit in enumerate(choice["answer"]["edits"]):  # one clip gone the other way is refused
+            turned = json.loads(json.dumps(choice["answer"]))
+            turned["edits"][n]["set"]["gain_db"] = 2 * now[n] - edit["set"]["gain_db"]
+            verdict, message = candidates.assess(request, turned)
+            assert verdict == candidates.CONTRADICTS and message.startswith(clips[n])
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第二段升3dB，第三段太吵了，小一点就行，第一段别动",
+        "第二段升3dB，第三段太吵了，都小一点",  # both, or the last one?
+        "第二段升3dB，第三段也是，再小一点",
+        "第二段升3dB，第二段和第三段再小一点",
+        "第二段降6dB，第三段再小一点，然后加个淡出",
+        # two changes for one clip
+        "第二段降3dB然后升6dB，第三段声音小一点",
+        "第二段升3dB，第三段降3dB然后升6dB",
+        "第二段降3dB，然后大一点，第三段小一点",
+        "第二段升3dB，第二段再小一点，第三段再小一点",
+    ],
+)
+def test_no_clip_is_held_to_what_was_said_about_another(words):
+    request = choose(words, {"clip_ids": ["b", "c"]})
+    assert candidates.offer(request) == []
+    assert {change["kind"] for change in candidates.read_changes(words, request["options"]).values()} == {None}
+    both = [
+        {"clip_id": row["id"], "set": {"gain_db": row["gain_db"] + 3}} for row in request["options"]["target_details"]
+    ]
+    assert candidates.assess(request, {"edits": both})[0] != candidates.AGREES
 
 
 @pytest.mark.parametrize(

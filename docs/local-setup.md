@@ -60,7 +60,7 @@ python3 -m pip install -e ".[color,still,dev]"   # 再加测试、格式化与�
 - **打开后会怎样：** 服务在初始化说明里给出 `registry/entry-slim.md`，并多一个 `route_request` 工具，把用户原话变成下一步：读哪个入口、问哪一个问题、从哪些候选里选，或直接执行哪些操作。返回的路径相对 `library_root`。
 - **旧入口：** 技能列表里仍有 `editing-skill-library`，说明的最后一行会让 Agent 不再读它。
 - **与工具档位：** `composite`、`drilldown` 两档下，讲工具的一节自动换成那两档的工具。
-- **效果：** 在 DeepSeek 的两个模型上都比长入口准：Flash 83.8% 对 72.6%，V4 Pro 88.9% 对 80.8%（[2026-12-23](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-23-deepseek/README.md)）；换一批题再测，Flash 87.4% 对 79.3%（[2026-12-25](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-25-entry-choice/README.md)）。题目都是合成的说法。用这两个模型时建议打开；其他厂商的模型还没有测，所以默认关闭。
+- **效果：** 在测过的三个模型上都比长入口准：DeepSeek Flash 83.8% 对 72.6%，V4 Pro 88.9% 对 80.8%（[2026-12-23](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-23-deepseek/README.md)）；换一批题再测，Flash 87.4% 对 79.3%（[2026-12-25](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-25-entry-choice/README.md)）；OpenAI `gpt-6-luna` 77.7% 对 59.9%（[2026-12-25](https://github.com/dengxianghua888-ops/reel-scribe/blob/main/evals/reports/2026-12-25-openai/README.md)）。题目都是合成的说法。用这三个模型时建议打开；其他模型还没有测，所以默认关闭。
 
 三个基础工具通过 `tools/list` 显式声明四个布尔注解，按 [MCP ToolAnnotations 规范](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) 描述实际处理器：
 

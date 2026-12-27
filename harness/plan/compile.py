@@ -277,6 +277,31 @@ def _called(document, kinds):
     return {t for t, row in tracks if ("over" in kinds and _is_spoken(t, row)) or ("own" in kinds and "原声" in t)}
 
 
+def _tracks_left_alone(spec, document):
+    """The tracks of the Work that were left alone by their ids: "音轨 bed 别动"."""
+    named, tracks = spec.get("frozen_tracks", []), document["audio_tracks"]
+    if missing := [t for t in named if t not in tracks and not rules.kind_of(t)]:
+        has = f"只有：{'、'.join(tracks)}" if tracks else "也没有别的音轨"
+        gone = "和".join(rules.track_named(t).strip() for t in missing)
+        question = (
+            f"原话说{gone}别动，可作品里没有，{has}。不用管的话，回我“{gone}{answers.FREES}”；"
+            "不能动的是另一条的话，请照它的编号再说一遍。"
+        )
+        raise CompileError("PLAN_TRACK_NOT_FOUND", question, {"yes": f"{gone}{answers.FREES}"})
+    return [t for t in tracks if t in named]
+
+
+def _track_changed(spec, document, aims):
+    """The question when a change reaches a track that was left alone by its id, or ``None``."""
+    kept = _tracks_left_alone(spec, document)
+    if not (hit := [t for t in kept if any(t == track for _, _, track in aims)]):
+        return None
+    said = rules.extract_freeze(rules.default_rules(), spec["normalized"])["tracks"]
+    names = [rules.track_named(t).strip() for t in hit]
+    question = f"原话说{'、'.join(names)}不动，可要改的就是它。到底要改哪一条？"
+    return _contradiction(question, names if not {*hit} & {*said} else [])
+
+
 def _all_except(spec):
     """The objects "除了…以外都别动" lets change; places ("除了结尾") are for ``_clips_left_alone``."""
     return {o for o in spec["frozen_all_except"] if not o.startswith("range:")}
@@ -414,6 +439,9 @@ def frozen_targets(spec, document):
     """Map the spec's frozen objects onto ids in this Work; report what cannot be mapped."""
     targets = {"clip_ids": [], "caption_ids": [], "audio_ids": [], "tracks": []}
     clips, notes = _clips_left_alone(spec, document) if document is not None else set(), []
+    if document is not None and (tracks := _tracks_left_alone(spec, document)):
+        targets["audio_ids"] += tracks
+        notes.append({"object": "tracks", "resolved": True, "ids": tracks})
     for obj in spec.get("frozen", []):
         if obj == "music" and document is not None:
             ids = sorted(a for a, t in document["audio_tracks"].items() if _is_music(a, t))
@@ -1462,7 +1490,7 @@ def _all_through(spec, document, params):
     over = {field: "over" in _voices(spec, document, field) for field in voices.FIELDS}
     spared = "sound" in fixed or over["frozen"] or (but and "sound" not in but and not over["frozen_all_except"])
     kept = {*others} if spared else _voice_tracks(spec, document, "frozen")
-    kept |= {t for t in music if stops["music"]}
+    kept |= {t for t in music if stops["music"]} | {*_tracks_left_alone(spec, document)}
     spared = _spared_voices(document, out)
     kept |= _called(document, spared) if spared else {t for t in tracks if out and _is_music(t, tracks[t])}
     found = [] if stops["voice"] or "own" in spared else clips
@@ -1609,7 +1637,9 @@ def _patched_values(b, spec, intent, document, target):
     ):
         if param in change and not low <= Fraction(str(change[param])) <= high:
             values = (float(low), float(high), float(Fraction(str(change[param]))))
-            raise CompileError("PLAN_VALUE_OUT_OF_RANGE", asked.format(*values) + "要改成多少？请连位置一起说。")
+            raise CompileError(
+                "PLAN_VALUE_OUT_OF_RANGE", asked.format(*values) + "要改成多少？", {"value": "速度或音量"}
+            )
     if "speed" in change and document.get("evidence_protection"):
         question = "这个作品的画面和解说依据是逐条绑定的，变速后要重新核对依据，现在还不能自动做。要改成别的调整吗？"
         raise CompileError("PLAN_EVIDENCE_REVIEW_REQUIRED", question)
@@ -1675,19 +1705,20 @@ def _patched_targets(b, spec, document):
         try:
             aims = _aimed_at(spec, document, params, words)
             _the_way_said(document, params, aims)
+            if stop := _track_changed(spec, document, aims):
+                raise stop
+            targets = [clip if track is None else document["audio_tracks"][track] for _, clip, track in aims]
+            values = [_patched_values(b, spec, intent, document, target) for target in targets]
         except CompileError as exc:
             exc.segment = params.get("segment")
             if exc.code in ("PLAN_SOUND_SPEED_NOT_SEPARATE", "PLAN_PICTURE_SPEED_NOT_SEPARATE"):
                 exc.answers = {"yes": answers.aim(exc.segment, "") + "整段", "of": "声音和画面"}
             raise
-        for position, clip, track in aims:
+        for (position, clip, track), change in zip(aims, values, strict=True):
             key = ("clip", clip["id"]) if track is None else ("track", track)
             if key in done:
                 continue  # one piece of music under two of the clips
             done.add(key)
-            change = _patched_values(
-                b, spec, intent, document, clip if track is None else document["audio_tracks"][track]
-            )
             row = out.setdefault(key, {"set": {}, "at": position, "intents": [], "why": {}})
             for param in set(change) & set(row["set"]):
                 what = "音量" if param == "gain_db" else "速度"

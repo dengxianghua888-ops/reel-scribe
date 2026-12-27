@@ -108,7 +108,7 @@ def test_a_middle_model_asks_where_and_finishes_after_one_confirmation(fixture, 
     assert (row["status"], row["rung"]) == ("DOWNGRADED", "editable-plan"), row
     assert row["report_problems"] == [] and row["a6"] == "passed" and report["delivery"]["work"]["unchanged"]
     reply = (tmp_path / "a" / "reply.txt").read_text(encoding="utf-8")
-    place = {"U03": "第 2 段的字幕“第二句”", "U04": "第 2 段画面（b）"}[task_id]
+    place = {"U03": "第 2 段的字幕“第二句”", "U04": "第 2 段视频（b）"}[task_id]
     assert f"待你确认：要改的是{place}，对吗？" in reply and "确认后继续执行" in reply
     path, tools = tmp_path / "a" / "editable-plan.json", runtime_bridge.tools()
     with pytest.raises(deliver.EditablePlanError, match="STILL_OPEN"):  # the model may not settle it alone
@@ -167,9 +167,9 @@ def test_an_answer_that_rests_on_a_replaced_one_is_asked_again(tmp_path):
 
 def test_only_an_open_place_that_does_not_contradict_the_words_becomes_a_question():
     asked = question("把那个绿色的镜头换掉")
-    assert deliver._to_confirm(asked, {"clip_ids": ["b"]}) == "要改的是第 2 段画面（b），对吗？"
+    assert deliver._to_confirm(asked, {"clip_ids": ["b"]}) == "要改的是第 2 段视频（b），对吗？"
     both = {"clip_ids": ["a", "c"]}
-    assert deliver._to_confirm(asked, both) == "要改的是第 1 段画面（a）、第 3 段画面（c），对吗？"
+    assert deliver._to_confirm(asked, both) == "要改的是第 1 段视频（a）、第 3 段视频（c），对吗？"
     assert deliver._to_confirm(asked, {"clip_ids": ["gone"]}) is None
     assert deliver._to_confirm(question("第三段换掉"), {"clip_ids": ["b"]}) is None
     assert deliver._to_confirm({**asked, "op": "choose", "options": {}}, {"edits": []}) is None
