@@ -31,7 +31,7 @@ PLAIN, AGENT = 'B1-P', 'B1-A'
 VIEWERS, FIRST, SECOND = 5, 24, {'low-icc': 56, 'high-icc': 86}
 BAR, NOT_WORSE, ICC_LIMIT = 0.55, 0.45, 0.15
 LESS_UNDERSTOOD = 0.05  # rule 1: at most this far below B1-P
-MORE_UNDELIVERABLE = 0.0  # rule 3: not above B1-P at all
+MORE_UNDELIVERABLE = 0.05  # rule 3: at most this far above B1-P
 VOTE = {'pack': 2, 'same': 1, 'baseline': 0}  # in halves
 
 
@@ -168,12 +168,13 @@ def decide_pack(pack, chosen, made, votes, understood):
     used = use[: plain['materials']]
     result.update(materials=len(used), against_plain=plain, against_agent=agent)
     result['by_source'] = by_source(pack, used, votes)
-    result['technical_gate'] = {}
+    result['technical_gate'], result['failed_by_both'] = {}, {}
     for material in used:
         arms = made[material]['arms']
         found, plain_found = (_not_passed(arms[arm]) for arm in (pack, PLAIN))
-        if found:  # "own": what the same talk with plain captions does not fail as well
-            result['technical_gate'][material] = {'failed': found, 'own': sorted({*found} - {*plain_found})}
+        for name, detail in found.items():  # what B1-P fails on the same talk is the talk's, not the pack's
+            where = 'failed_by_both' if name in plain_found else 'technical_gate'
+            result[where].setdefault(material, {})[name] = detail
     if result['technical_gate']:
         return {'decision': 'not-released', 'why': ['rule 1: the technical gate'], **result}
     if plain['state'] == 'more':

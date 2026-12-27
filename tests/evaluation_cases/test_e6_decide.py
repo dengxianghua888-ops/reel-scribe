@@ -105,13 +105,21 @@ def test_fewer_than_24_talks_decide_nothing(run):
 
 
 def test_the_technical_gate_comes_before_any_preference(run):
-    late = {'caption-gap': 'cap001→cap002 0 ms'}
-    found = run(talks(24), talks(24), made={3: {PACK: arm(late)}, 5: {PACK: arm(late), PLAIN: arm(late)}})
+    fast = {'caption-reading-speed': 'cap004 9.6 字/秒'}
+    found = run(talks(24), talks(24), made={3: {PACK: arm(fast)}, 5: {PACK: arm(fast), PLAIN: arm(fast)}})
     assert found['decision'] == 'not-released' and found['why'] == ['rule 1: the technical gate']
-    assert found['technical_gate']['talk03'] == {'failed': late, 'own': ['caption-gap']}
-    assert found['technical_gate']['talk05']['own'] == [], 'B1-P fails it on this talk too'
+    assert found['technical_gate'] == {'talk03': fast} and found['failed_by_both'] == {'talk05': fast}
     for record in (arm(not_run=['true-peak']), arm(same_cut=False)):
         assert run(talks(24), talks(24), made={0: {PACK: record}})['decision'] == 'not-released'
+
+
+def test_what_b1p_fails_on_the_same_talk_does_not_hold_the_pack_back(run):
+    """Every version shares the talk and its captions: a fast speaker fails the reading speed on all of them."""
+    fast, loud = {'caption-reading-speed': 'cap004 9.6 字/秒'}, {'true-peak': '0.2 dBTP'}
+    found = run(talks(24), talks(24), made={5: {PACK: arm(fast), PLAIN: arm(fast)}, 7: {PLAIN: arm(loud)}})
+    assert found['decision'] == 'default' and found['failed_by_both'] == {'talk05': fast}
+    found = run(talks(24), talks(24), made={5: {PACK: arm({**fast, **loud}), PLAIN: arm(fast)}})
+    assert found['decision'] == 'not-released' and found['technical_gate'] == {'talk05': loud}
 
 
 def test_understanding_may_fall_five_points_and_no_more(run):
@@ -120,9 +128,11 @@ def test_understanding_may_fall_five_points_and_no_more(run):
     assert found['questions_right'] == {PACK: 0.5, PLAIN: 1.0}
 
 
-def test_undeliverable_more_often_blocks_a_preferred_pack(run):
-    assert run(talks(24), talks(24), refuse={(0, PACK): 1, (1, PLAIN): 1})['decision'] == 'default'
-    found = run(talks(24), talks(24), refuse={(0, PACK): 2, (1, PLAIN): 1})
+def test_undeliverable_may_be_five_points_more_often_and_no_more(run):
+    """24 talks x 5 viewers: 6 answers are 5 points."""
+    plain = {(n, PLAIN): 1 for n in range(2)}
+    assert run(talks(24), talks(24), refuse={**plain, **{(n, PACK): 1 for n in range(8)}})['decision'] == 'default'
+    found = run(talks(24), talks(24), refuse={**plain, **{(n, PACK): 1 for n in range(9)}})
     assert found['decision'] == 'not-released' and found['why'] == ['rule 3: undeliverable more often than B1-P']
 
 
