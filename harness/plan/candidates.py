@@ -254,7 +254,7 @@ def lifts(words, count):
         said = next((m for m in (p.fullmatch(clause.group(0)) for p in _PLACE_MAY) if m), None)
         if not said:
             continue
-        tracks = [m.group("id") for m in rules.TRACK_ID.finditer(said.group("where"))]
+        tracks = rules.track_ids(said.group("where"))
         places, rest = _places(rules.TRACK_ID.sub(" ", said.group("where")), count)
         objects = [key for t in tracks if (key := rules.kind_of(t))]  # "音轨 旁白别动" held the narration as well
         voices = {rules.voice_named(t) for t in tracks if rules.kind_of(t) == "voice"}

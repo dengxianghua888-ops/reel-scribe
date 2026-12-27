@@ -265,8 +265,7 @@ def extract_freeze(rules, text):
             spans.append(m.span())
     tracks = []
     for m in TRACK_KEPT.finditer(text):
-        for one in TRACK_ID.finditer(m.group(0)):
-            name = one.group("id")
+        for name in track_ids(m.group(0)):
             tracks += [name] if name not in tracks else []
             key = kind_of(name)
             frozen += [key] if key and key not in frozen else []
@@ -286,7 +285,7 @@ def _without_freezes(rules, text):
         (s, e)
         for s, e in extract_freeze(rules, text)["spans"]
         if (text[e - 1] in "动碰改换" and text[e : e + 1] not in ("成", "到", "为"))
-        or (text[e : e + 1] in ("", *",.;!?") and not text[s:e].startswith("保留"))
+        or (text[e:].lstrip()[:1] in ("", *",.;!?") and not text[s:e].startswith("保留"))
     ]
     return _mask(text, done)
 
@@ -498,6 +497,11 @@ def _spelled_out(word):
         return bytes(a << 4 | b for a, b in zip(half[::2], half[1::2], strict=True)).decode("utf-8", "surrogatepass")
     except UnicodeDecodeError:
         return word
+
+
+def track_ids(text):
+    """The ids of the audio tracks the words name, in their order, also those ``track_named`` spelled in letters."""
+    return [_spelled_out(m["id"]) for m in TRACK_ID.finditer(text)]
 
 
 def kind_of(name):

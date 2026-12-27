@@ -60,6 +60,24 @@ def test_a_track_that_is_not_there_is_asked_about():
     assert "只有：bed、voice" in state.turns[1]["question"]["text"]
 
 
+@pytest.mark.parametrize("track", ["旁白-第二段", "第二段的配乐", "a b", "环境声"])
+def test_a_track_whose_id_is_spelled_in_letters_is_the_same_track(track):
+    """An id that would be read as something else has a spelling of its own, which the questions give."""
+    named = rules.track_named(track).strip()
+    assert track not in named and rules.track_ids(f"{named}别动") == [track]
+    tracks = {track: ("a", 0, 6), "bed": ("a", 0, 6)}
+    rest, mine = CLIPS | {"bed": -5.0}, {track: -5.0}
+    for words in (f"{named}别动，整体降3dB", f"别动{named}，整体降3dB", f"别动{named} ，整体降3dB"):
+        assert talk([words], tracks)[0] == [rest]
+    out, state = talk([f"{named}别动", "整体降3dB", f"{named}降3dB"], tracks)
+    assert out == [NOTED, rest, STOPS] and f"{named}可以动了" in state.turns[-1]["question"]["text"]
+    for reply in ("可以动了", f"{named}可以动了"):
+        assert talk([f"{named}别动", f"{named}降3dB", reply], tracks)[0] == [NOTED, STOPS, mine]
+    out, state = talk([f"{named}别动，整体降3dB", f"{named}可以动了"], TWO)  # not in this Work
+    assert out == ["PLAN_TRACK_NOT_FOUND", CLIPS | {"bed": -5.0, "voice": -5.0}]
+    assert f"{named}可以动了" in state.turns[0]["question"]["text"]
+
+
 @pytest.mark.parametrize(("name", "others"), [("原声", {"music": -5.0}), ("旁白", CLIPS), ("音乐", CLIPS)])
 def test_one_called_like_a_kind_of_sound_holds_that_sound_too(name, others):
     tracks = {name: ("a", 0, 6), "music" if name != "音乐" else "voice": ("a", 0, 6)}

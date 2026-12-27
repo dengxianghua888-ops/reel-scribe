@@ -282,7 +282,7 @@ def _tracks_left_alone(spec, document):
     named, tracks = spec.get("frozen_tracks", []), document["audio_tracks"]
     if missing := [t for t in named if t not in tracks and not rules.kind_of(t)]:
         has = f"只有：{'、'.join(tracks)}" if tracks else "也没有别的音轨"
-        gone = "和".join(f"音轨 {t}" for t in missing)
+        gone = "和".join(rules.track_named(t).strip() for t in missing)
         question = (
             f"原话说{gone}别动，可作品里没有，{has}。不用管的话，回我“{gone}{answers.FREES}”；"
             "不能动的是另一条的话，请照它的编号再说一遍。"
@@ -297,7 +297,7 @@ def _track_changed(spec, document, aims):
     if not (hit := [t for t in kept if any(t == track for _, _, track in aims)]):
         return None
     said = rules.extract_freeze(rules.default_rules(), spec["normalized"])["tracks"]
-    names = [f"音轨 {t}" for t in hit]
+    names = [rules.track_named(t).strip() for t in hit]
     question = f"原话说{'、'.join(names)}不动，可要改的就是它。到底要改哪一条？"
     return _contradiction(question, names if not {*hit} & {*said} else [])
 
