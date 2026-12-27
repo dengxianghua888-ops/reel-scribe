@@ -145,6 +145,13 @@ def same_change(params, other):
     return all(params.get(k) == other.get(k) for k in _KEYS)
 
 
+def same_thing(params, other):
+    """Whether two changes set the same of one place, its speed or its level, whatever they set it to."""
+    mine, theirs = params.get("segment") or {}, other.get("segment") or {}
+    sound = all(mine.get(k) == theirs.get(k) for k in _WHOSE) or not any(mine.get(k) for k in _WHOSE)
+    return sound and ("speed" in params) == ("speed" in other) and places.where(mine) == places.where(theirs)
+
+
 def _had_it(params, sound, before):
     """``(a change of all of sound, the segments)`` that gave ``sound`` as many changes like the last one as the sound
     just changed had: there it would be one too many.
@@ -307,6 +314,11 @@ def beyond_words(params):
     (``had_own``), and the ``way`` it is to go."""
     segment = params.get("segment") or {}
     return {k: segment[k] for k in _BEYOND if k in segment}
+
+
+def in_words(params):
+    """The change without what ``beyond_words`` tells."""
+    return dict(params, segment={k: v for k, v in params["segment"].items() if k not in _BEYOND})
 
 
 def only_the_way(params):

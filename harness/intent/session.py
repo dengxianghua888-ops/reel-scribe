@@ -691,13 +691,24 @@ class Session:
             return None, None, None
         return same_again.asked(nz.spoken(utterance), done) or (None, None, None)
 
-    def _had_it(self):
-        """The changes of the open request if the segment of one tells more than its words (``same_again.beyond_words``):
-        with those of its other sounds, which that does not hold for."""
-        turn = self._open()
+    @staticmethod
+    def _had_it(turn, answer=""):
+        """The changes of a request if the segment of one tells more than its words (``same_again.beyond_words``): with
+        those of its other sounds, which that does not hold for.
+
+        After "that is slower than now, all the same?" it tells no more of the one that was asked about, or of the one
+        the answer names instead. The question may still have to be asked about the others.
+        """
         rows = [i["params"] for i in turn["spec"]["intents"] if i["params"].get("segment")]
-        known = any(same_again.beyond_words(params) for params in rows)
-        return rows if known and turn.get("question", {}).get("had", True) else []
+        if not any(same_again.beyond_words(params) for params in rows):
+            return []
+        question = turn.get("question") or {"had": True}
+        if question["had"]:
+            return rows
+        named = [op["params"] for op in rules.apply(nz.spoken(answer), work_exists=True)["explicit_ops"]]
+        settled = [row for row in rows if any(same_again.same_thing(row, params) for params in named)]
+        settled = settled or [row for row in rows if row["segment"] == question["segment"]] or rows
+        return [same_again.in_words(row) if row in settled else row for row in rows]
 
     def _agreed(self, utterance):
         """What words that only agree mean here: ``"go"`` for a plan, ``"kept"`` for the piece as it is.
@@ -765,7 +776,7 @@ class Session:
         again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
         utterance = again or utterance
         agreed = None if which or filled or again or unclear or brief else self._agreed(utterance)
-        had = self._had_it() if filled or agreed == "go" else had
+        had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
         utterance = "可以" if agreed == "heard" else utterance
         if filled:  # "5秒、10秒" after "要截第几秒的画面？"
             self.turns[-1]["rejected"] = self._open()["rejected"] = True
@@ -1335,6 +1346,7 @@ class Session:
             spec = dict(spec, query=utterance, provenance=dict(spec["provenance"], intents="session"))
             for row in spec["intents"]:
                 row.update(anchor="base_version", source="session:correction")
+            spec = same_again.spare(spec, self._had_it(active, rest))
             kind = "value"
         elif segment is not None and atomic or not _FILLER.sub("", rest):
             wrong = CORRECTION_QUESTION if segment is None else WHICH_CHANGE_QUESTION
