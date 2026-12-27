@@ -451,8 +451,9 @@ def read_targets(words, options):
 _GAIN_WORDS = (ABSOLUTE_GAIN, RELATIVE_GAIN, TOO_LOUD, TOO_QUIET, LOWER, RAISE, re.compile(r"调|改|降|升|小声|大声|声"))
 
 
-def _direction(text):
-    if not AUDIBLE.search(text):
+def _direction(text, heard=False):
+    """Which way the words turn the sound; ``heard`` when what is said around them is about sound already."""
+    if not (heard or AUDIBLE.search(text)):
         return None
     absolute, relative = ABSOLUTE_GAIN.search(text), RELATIVE_GAIN.search(text)
     if absolute:
@@ -555,6 +556,58 @@ def read_change(words, targets, materials):
         "seconds": seconds,
         "where": where,
     }
+
+
+_CLAUSE = re.compile(r"[,;:!?\n]|\.(?!\d)|然后|接着|同时|而且|并且|另外|但是?")
+
+
+def read_changes(words, options):
+    """``{target id: the change the words ask for there}``.
+
+    That is one change for all of them, unless each clip is told its own: "第2段升3dB,第3段再小一点" turns the 3rd down.
+    """
+    rows = options.get("target_details", [])
+    whole = read_change(words, options["targets"], options["materials"])
+    told = _told_apart(asked(words)) if all(row["kind"] == "clip" for row in rows) else []
+    if not told:
+        return {row["id"]: whole for row in rows}
+    unread = {"kind": None, "why": "原话对各段的要求不一样，程序对不上哪一段要改多少"}
+    left = _left(_places(asked(words), 0)[1], _CLAUSE, _OBJECTS, _JOIN, *_GAIN_WORDS)
+    numbered = {i for places, _ in told for i in places if i < _MANY // 2}
+    from_the_end = sorted({i for places, _ in told for i in places} - numbered)
+    others = sorted(row["position"] for row in rows if row["position"] not in numbered)
+    if left or any(gain is None for _, gain in told) or len(others) != len(from_the_end):
+        return {row["id"]: unread for row in rows}
+    said = {i: i for i in numbered} | dict(zip(others, from_the_end, strict=True))
+    found = {row["id"]: [gain for places, gain in told if said[row["position"]] in places] for row in rows}
+    if any(len(mine) != 1 for mine in found.values()):
+        return dict.fromkeys(found, unread)
+    return {target: {"kind": "gain", **mine[0]} for target, mine in found.items()}
+
+
+_MANY = 10**6 + 1  # stands for the number of clips, which a change is read without: "最后一段" is after "中间那段"
+
+
+def _told_apart(text):
+    """``[(positions, direction or None)]`` when the clauses give several clips changes of their own, else ``[]``."""
+    told, shared = [], False
+    for clause in _CLAUSE.split(text):
+        places = _places(clause, _MANY)[0]
+        same = next((one for one in told if one[0] == places), None)
+        if places and same is None:
+            told.append([places, clause])
+        elif same is not None or len(told) == 1:
+            (same or told[0])[1] += "," + clause
+        elif told and _direction(clause, heard=True):
+            shared = True  # "第2段太吵,第3段太吵,都降3dB"
+    ways = [(places, _direction(clause, heard=True)) for places, clause in told]
+    if len(ways) < 2 or not AUDIBLE.search(text) or not any(gain for _, gain in ways):
+        return []
+    signs = {gain["sign"] for _, gain in ways if gain}
+    if shared or not all(gain for _, gain in ways):
+        whole = _direction(text)  # "第2段,第3段都降3dB" is one change
+        return [] if whole and signs == {whole["sign"]} else [(places, None) for places, _ in ways]
+    return ways
 
 
 # ---------------------------------------------------------------- selections
@@ -896,20 +949,22 @@ def assess(request, answer):
         want = "、".join(i for v in read["ids"].values() for i in v)
         return CONTRADICTS, f"{read['why']}，对应的是 {want}，只选它。"
     if op == "choose":
-        change = read_change(words, options["targets"], options["materials"])
-        if change["kind"] is None:
-            return UNKNOWN, change["why"]
         rows = {(r["kind"], r["id"]): r for r in options.get("target_details", [])}
         if not rows:
             return UNKNOWN, "没有目标的当前数值，无法核对"
+        changes = read_changes(words, options)
+        unread = next((change["why"] for change in changes.values() if change["kind"] is None), None)
+        if unread:
+            return UNKNOWN, unread
         edited = {i for e in answer["edits"] for k, i in e.items() if k.endswith("_id")}
         left = [i for _, i in rows if i not in edited]
         if left:
             return CONTRADICTS, "这些点名的目标还没有改：" + "、".join(left)
         for edit in answer["edits"]:
-            verdict, message = _assess_edit(edit, change, rows, options)
+            aim = next(i for k, i in edit.items() if k.endswith("_id"))
+            verdict, message = _assess_edit(edit, changes[aim], rows, options)
             if verdict != AGREES:
-                return verdict, message
+                return verdict, message if len(rows) == 1 else f"{aim}：{message}"
         return AGREES, "改动与原话一致"
     if op == "select":
         read = read_select(words, options)
@@ -979,9 +1034,12 @@ def _plain(value):
 def _offer_edits(request):
     options = request["options"]
     rows = options.get("target_details", [])
-    change = read_change(request.get("request"), options["targets"], options["materials"])
     if not rows:
         return []
+    changes = read_changes(request.get("request"), options)
+    change = changes[rows[0]["id"]]
+    if any(other != change for other in changes.values()):
+        return _offer_each(rows, changes)
     if change["kind"] == "gain":
         if change["value"] is not None:
             edits = [{row["kind"] + "_id": row["id"], "set": {"gain_db": _plain(change["value"])}} for row in rows]
@@ -1014,6 +1072,24 @@ def _offer_edits(request):
             )
         ]
     return []
+
+
+def _offer_each(rows, changes):
+    """Choices when each clip is told its own change: only what is left open ("小一点") differs between them."""
+    found = []
+    for size in GAIN_STEPS:
+        edits, label = [], []
+        for row in rows:
+            change = changes[row["id"]]
+            if change["value"] is not None:
+                new, said = change["value"], f"{row['id']} 音量设为 {change['value']:g} dB"
+            else:
+                step = change["amount"] if change["amount"] is not None else change["sign"] * size
+                new, said = round(row["gain_db"] + step, 6), f"{row['id']} 音量变化 {step:+g} dB"
+            edits.append({"clip_id": row["id"], "set": {"gain_db": _plain(new)}})
+            label.append(said)
+        found.append(("，".join(label), {"edits": edits}))
+    return found[:1] if found[0] == found[1] else found
 
 
 def _offer_targets(options):
