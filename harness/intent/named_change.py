@@ -20,19 +20,24 @@ _PLACE = re.compile(
     r"|\b(?:first|second|third|fourth|fifth|last)\s+(?:clip|segment|shot|caption)\b",
     re.IGNORECASE,
 )
+_BGM = r"(?<![A-Za-z])(?i:bgm)(?![A-Za-z])"  # "\b" finds none in "bgm从": a Chinese character is a letter to it
+_HEARD_OR_READ = rf"(?:字幕|音乐|配乐|旁白|{_BGM})"
+_STARTS = r"从[^,]*?(?:才|再|开始)+\s*(?:进(?!入)|响|放|播|出现)"
 _CHANGE = re.compile(
     r"删|去掉|去除|拿掉|剪掉|裁掉|切掉|撤(?:掉|回|销|了)|取消|恢复|换(?:成|为|掉|上|[1一]?下?位置)|替换|对调|互换|交换"
     r"|(?:改|调|变|写|设)(?:成|为|到|[大小高低快慢])|静音|消音|关(?:掉|了|闭)|合并|[挪移]到|加粗|居中|定格|倒放|提前|推[迟后]|延[后迟]|[早晚]\s*[\d半]"
     r"|缩(?:短|到|成|小)|拉长|延长|加长|放大|往[上下左右前后]|[上下左右]移|去\s*\d|剪\s*\d"
+    rf"|{_HEARD_OR_READ}[^,]*{_STARTS}|{_STARTS}[^,]*{_HEARD_OR_READ}"  # "音乐从第2段才开始进"
     r"|[降升加减压提](?:低|高|到|掉)?\s*-?\d|\b(?:delete|remove|mute|swap|replace|trim)\b",
     re.IGNORECASE,
 )
 # A part that runs through the work is a place too once its new value is said: "字幕改成28号"
-_PART = re.compile(r"字幕|音乐|配乐|(?i:\bbgm\b)")
+_PART = re.compile(rf"字幕|音乐|配乐|{_BGM}")
 _VALUE = re.compile(r"\d+(?![\d\s]*[种首个])|[白黑红黄蓝绿橙紫灰粉]色?|加粗|居中")  # "5首里最燃的" is no value
-# Kept as it is ("第3段不要删"), or what follows from the change by itself: "时长不变", "画面保留", "后面的往前接"
+# Kept as it is ("第3段不要删", "音乐接着放"), or what follows from the change by itself: "时长不变", "画面保留", "后面的往前接"
 _KEPT = re.compile(
-    r"不变|不动|(?:别|不要|不用|不许|不能)再?(?:动|改|删|剪|换|调|碰)[掉除]?|保持|保留|留着|(?:后面|前面)的?(?:往前|往后|接)"
+    r"不变|不动|(?:别|不要|不用|不许|不能)再?(?:动|改|删|剪|换|调|碰)[掉除]?|保持|保留|留着|(?:别|不要|不能|不许)断"
+    r"|(?:接着|继续|照常|照样)(?:往下)?(?:放(?![大慢])|播|响|走|$)|(?:后面|前面)的?(?:往前|往后|接)"
 )
 _WIDER = re.compile(
     r"整体|整[部条个支]|全[片部程篇]|通篇|从头|节奏|总时长|片长|(?<!段)(?<!段的)时长|版|平台|抖音|小红书|快手|视频号|B站"
