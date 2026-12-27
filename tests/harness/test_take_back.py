@@ -34,6 +34,7 @@ def test_the_clip_that_was_asked_about_is_left_out_and_the_rest_is_done(words):
         ("算了，只改第三段", C),
         ("第二段和第三段不改了", A),
         ("不要，第三段降6dB", A | {"c": -6.0}),
+        ("不用，谢谢", A | C),
         ("第二段不改了，第三段降6dB", A | {"c": -6.0}),
         ("第二段不改了，第三段升3dB", A | {"c": 3.0}),
     ],
@@ -110,3 +111,34 @@ def test_it_is_told_when_a_question_is_left_open_for_something_else():
     (note,) = state.turns[-1]["spec"]["assumptions"]
     assert out == {"b": -3.0} and note["value"] == "没有做" and THREE in note["why"]
     assert not after("可以")[1].turns[-1]["spec"]["assumptions"]
+
+
+REACHES = {"music": ("a", 0, 3)}
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("不，原声降3dB", {"b": -3.0}),
+        ("不要，改原声", {"b": -3.0}),
+        ("不用，整条音乐降1dB", {"music": -3.0}),
+        ("不要，降1dB", "PLAN_MUSIC_REACHES_FURTHER"),
+    ],
+)
+def test_what_is_wanted_instead_is_about_the_same_place(words, done):
+    assert talk(["第二段音乐降3dB", words], REACHES)[0] == ["PLAN_MUSIC_REACHES_FURTHER", done]
+
+
+def test_a_no_and_a_yes_at_once_is_asked_about_again():
+    assert after("不，可以")[0] == "PLAN_BLOCKED_BY_QUESTION"
+    assert after("不，可以", "可以")[0] == A | B | C
+
+
+def test_another_change_of_the_same_clip_is_made_as_well():
+    _, state = after("不，第一段降1dB")
+    rows = [i["params"] for i in state.turns[-1]["spec"]["intents"]]
+    assert [(r["segment"]["index"], r.get("speed"), r.get("gain_db")) for r in rows] == [
+        (1, 1.5, None),
+        (3, None, -3.0),
+        (1, None, -1.0),
+    ]

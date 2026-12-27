@@ -72,17 +72,17 @@ def aim(segment, sound=None):
         sound = {"music": "音乐", "voice": "人声"}.get(segment.get("track"), "")
         sound = {True: "原声", False: "旁白"}.get(segment.get("own"), sound)
         if segment.get("audio_id"):
-            return (places.words(segment) if _has_a_place(segment) else "") + rules.track_named(segment["audio_id"])
+            return (places.words(segment) if has_a_place(segment) else "") + rules.track_named(segment["audio_id"])
         if segment.get("without"):
             return f"除了{aim(segment['without'])}以外的声音"
         if segment.get("whole") and not sound:
             return "整体声音"
     if segment.get("whole"):
         return f"整条{sound}"
-    return places.words(segment) + sound if _has_a_place(segment) else sound
+    return places.words(segment) + sound if has_a_place(segment) else sound
 
 
-def _has_a_place(segment):
+def has_a_place(segment):
     return bool(segment.get("index")) or "places" in segment
 
 
@@ -248,10 +248,15 @@ def plain_changes(found, asked=()):
     return bool(ops) and all(op["rule"] in rules._OVER_CLIPS for op in ops) and not beyond
 
 
+def says_yes(words):
+    """Whether the words are a yes to a question and nothing else."""
+    return bool(_YES.search(words)) and not _NO.search(words) and not _OF_A_YES.sub("", words)
+
+
 def beside_a_yes(answer):
     """``(whether an answer agrees beside something else, the rest of it)``: "可以,第3段降6dB", "不要,第3段降6dB"."""
     clauses = [clause.strip() for clause, _ in rules.clauses(nz.spoken(answer))]
-    agrees = [c for c in clauses if _YES.search(c) and not _NO.search(c) and not _OF_A_YES.sub("", c)]
+    agrees = [clause for clause in clauses if says_yes(clause)]
     rest = [c for c in clauses if c not in agrees and not _DECLINES.fullmatch(c)]
     return bool(agrees and rest), ",".join(rest)
 

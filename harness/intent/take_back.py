@@ -71,8 +71,8 @@ def without(query, answer, *, segment=None, asked=()):
         return None
     taken, kept, rest = 0, [], []
     for clause in _clauses(said):
-        if about and _NO.fullmatch(clause):
-            left = _without_the_asked(left, about)
+        if about and _NO.fullmatch(clause):  # "不,可以" is neither
+            left = None if any(map(answers.says_yes, _clauses(said))) else _without_the_asked(left, about)
         elif read := _read(clause, about):
             left = _taken_from(left, *read)
             kept += [f"{_called(read[1])}{read[2] or ''}别动"] if candidates.only_fixes(clause) else []
@@ -84,10 +84,33 @@ def without(query, answer, *, segment=None, asked=()):
         taken += 1
     if not taken:
         return None
-    words = answers.put_in_place(left, ",".join(rest), segment, adds=True) if rest else answers.said_again(left)
-    if words is None:
+    words = _with(left, ",".join(rest), segment) if rest else answers.said_again(left)
+    if words is None or not _read_alike([*words, *kept]):
         return None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
+
+
+def _with(ops, rest, segment):
+    """The words for changes with what an answer changes besides, where it names a place: "不,原声降3dB" is about the one
+    it says no to, which is not to go then."""
+    new = [op["params"].get("segment") or {} for op in rules.apply(rest, work_exists=True)["explicit_ops"]]
+    if not all(answers.has_a_place(aim) or (aim.get("whole") and "整" in rest) for aim in new):
+        return None
+    return answers.put_in_place(ops, rest, segment, adds=True)
+
+
+def _read_alike(words):
+    """Whether several changes said together still are what each of them is alone."""
+
+    def read(said):
+        ops = rules.apply(said, work_exists=True)["explicit_ops"]
+        aims = [op["params"].get("segment") or {} for op in ops]
+        return [
+            repr((places.where(aim), [aim.get(k) for k in ("track", "own", "audio_id")], answers.said_again([op])))
+            for op, aim in zip(ops, aims, strict=True)
+        ]
+
+    return sorted(read(",".join(words))) == sorted(row for one in words for row in read(one))
 
 
 def _clauses(answer):
