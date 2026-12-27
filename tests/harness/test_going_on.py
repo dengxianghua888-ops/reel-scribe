@@ -613,7 +613,7 @@ def test_the_others_are_those_that_were_not_just_changed():
 BOTH_WAYS = "第一段改成1.5倍速，第二段也加速，第三段降3dB"
 
 
-@pytest.mark.parametrize("answer", ["第三段降6dB", "不对，第三段降6dB", "不要，第三段降6dB", "第三段再小声一点"])
+@pytest.mark.parametrize("answer", ["第三段降6dB", "不对，第三段降6dB", "第三段再小声一点"])
 def test_the_question_about_one_clip_stays_when_the_answer_is_about_another(answer):
     out, state = talk([BOTH_WAYS, answer, "可以"], b={"speed": "2"})
     assert out == ["PLAN_OTHER_WAY", "PLAN_OTHER_WAY", {"a": "3/2", "b": "3/2", "c": -6.0}]

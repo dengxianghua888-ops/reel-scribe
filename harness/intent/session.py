@@ -27,7 +27,18 @@ import copy
 import json
 import re
 
-from harness.intent import agreement, answers, in_full, route, rules, same_again, step_values, task_spec, voices
+from harness.intent import (
+    agreement,
+    answers,
+    in_full,
+    route,
+    rules,
+    same_again,
+    step_values,
+    take_back,
+    task_spec,
+    voices,
+)
 from harness.intent import normalize as nz
 from harness.intent import places as clip_places
 from harness.plan import candidates
@@ -646,19 +657,45 @@ class Session:
         words = utterance.strip(_ENDS)
         return bool(asks) and len(words) <= 10 and not _MAKES_ONE.search(words)
 
-    def _short_answer(self, utterance):
-        """The open request with the short answer in it ("原声", "第3段", "6dB"), or ``None``."""
+    def _waiting(self):
+        """``(the open request in words or None, what was asked about it, whether it waits for an answer)``."""
         prev = self._open()
         if not self.work or not prev or prev["version"] or prev["rejected"]:
-            return None
-        spec, question = prev["spec"], prev.get("question") or {"answers": {}, "segment": None}
+            return None, None, False
+        spec, question = prev["spec"], prev.get("question")
         said = None if spec["ask"] and spec["ask"]["blocking"] else self._in_words(prev)
-        names = route.names_of(prev["given"]["brief"])
-        waits = said and (prev.get("question") or spec["delivery_mode"] == "PLAN")
+        waits = said and (question or spec["delivery_mode"] == "PLAN")
+        return said, question or {"answers": {}, "segment": None}, bool(waits)
+
+    def _leaves_open(self, spec):
+        """``spec`` with a note when it is about something else than the question that is still open: what that was about
+        is not done, and nobody is asked again."""
+        before = self._open()
+        begins = any(i["target"] for i in spec["intents"]) and not (spec["ask"] and spec["ask"]["blocking"])
+        if not begins or not self._asks(before) or before["version"] or before["rejected"]:
+            return spec
+        why = f"“{before['spec']['query']}”还有一个问题没有答复，所以没有做；还要的话，请连同答复再说一遍"
+        note = {"field": "earlier_request", "value": "没有做", "why": why}
+        return dict(spec, assumptions=[*spec["assumptions"], note])
+
+    def _left_of_it(self, utterance):
+        """The open request without what the words take back (``take_back.without``), or ``None`` when they do not."""
+        said, question, waits = self._waiting()
+        if not waits:
+            return None
+        return take_back.without(said, utterance, segment=question["segment"], asked=question["answers"])
+
+    def _short_answer(self, utterance):
+        """The open request with the short answer in it ("原声", "第3段", "6dB"), or ``None``."""
+        said, question, waits = self._waiting()
         if waits and (again := answers.in_its_place(said, utterance, question["segment"])):
             return again
         return said and answers.completed(
-            said, utterance, asked=question["answers"], segment=question["segment"], names=names
+            said,
+            utterance,
+            asked=question["answers"],
+            segment=question["segment"],
+            names=route.names_of(self._open()["given"]["brief"]),
         )
 
     def _in_words(self, turn):
@@ -707,7 +744,7 @@ class Session:
             return rows
         named = [op["params"] for op in rules.apply(nz.spoken(answer), work_exists=True)["explicit_ops"]]
         settled = [row for row in rows if any(same_again.same_thing(row, params) for params in named)]
-        if not settled or answers.beside_a_yes(answer)[0]:  # "可以,第3段降6dB"
+        if answers.beside_a_yes(answer)[0] or not (settled or take_back.says(answer)):  # "可以,第3段降6dB"
             settled += [row for row in rows if row["segment"] == question["segment"]] or rows
         return [same_again.in_words(row) if row in settled else row for row in rows]
 
@@ -768,17 +805,24 @@ class Session:
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
             before = _without_version(self.turns[-1]["utterance"]).strip(" ,，")
             utterance = ",".join([before, *more])
-        filled = self._values_answer(utterance, brief) or (None if which or brief else self._short_answer(utterance))
+        left = None if which or brief else self._left_of_it(utterance)
+        filled = left or self._values_answer(utterance, brief)
+        filled = filled or (None if which or brief or left == "" else self._short_answer(utterance))
         still = []  # "音乐别动" beside "可以" to "可以动的话，回我“原声可以动了”"
         if filled and filled.endswith(answers.FREES):
             still = [clause for clause in filled.split(",") if candidates.only_fixes(clause)]
             utterance, filled = ",".join(c for c in filled.split(",") if c not in still), None
-        skipped = which or filled or brief
+        skipped = which or filled or brief or left == ""
         again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
+        doubt = None if skipped or not self._waiting()[2] else take_back.unsure(utterance)
+        unclear = unclear or doubt
         utterance = again or utterance
-        agreed = None if which or filled or again or unclear or brief else self._agreed(utterance)
+        agreed = None if skipped or again or unclear else self._agreed(utterance)
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
         utterance = "可以" if agreed == "heard" else utterance
+        if left == "":  # "第2段不改了", where nothing else was to change
+            self.turns[-1]["rejected"] = self._open()["rejected"] = True
+            agreed = "kept"
         if filled:  # "5秒、10秒" after "要截第几秒的画面？"
             self.turns[-1]["rejected"] = self._open()["rejected"] = True
             utterance = filled
@@ -812,7 +856,7 @@ class Session:
             corrected, rest = True, ""
 
         if unclear:
-            spec = self._nothing_to_do(utterance, unclear, kw)
+            spec, repeats = self._nothing_to_do(utterance, unclear, kw), self._open() if doubt else None
         elif agreed == "kept":
             spec = self._nothing_to_do(utterance, KEPT_QUESTION, kw)
         elif agreed == "go":
@@ -925,6 +969,10 @@ class Session:
                 info["base_turn"], info["applied"], info["base_is_older"] = named, {}, True
         spec = self._carry_constraints(spec, nz.spoken(said), info)
         spec = same_again.spare(spec, had) if had else spec
+        goes_on = (
+            skipped or answer or corrected or agreed or unclear or repeats or info["inherited"] or info["relative"]
+        )
+        spec = spec if goes_on else self._leaves_open(spec)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
             {

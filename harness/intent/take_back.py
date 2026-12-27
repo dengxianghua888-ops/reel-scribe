@@ -1,0 +1,173 @@
+"""Take back part of a request that nobody has done yet: "第2段不改了", "只改第1段", or "不要" to a question about one clip.
+
+The rest of the request is said again, as ``answers`` does with an answer in it, so that the same rules read both.
+Words that could mean the clip itself ("第2段不要了", "只要第1段") are none of these.
+"""
+
+import re
+
+from harness.intent import agreement, answers, places, rules
+from harness.intent import normalize as nz
+from harness.plan import candidates
+
+_SPEED = r"加速|提速|减速|放慢|加快|变快|变慢|[变调改]速度?"
+_LEVEL = r"(?:降|调|升|加|减|改)(?:低|高)?(?:音量|声音)|[降升]|提高|调低|调高"
+_ANY = r"处理|改动?|[动变调弄碰管]"
+_VERB = rf"(?:(?P<speed>{_SPEED})|(?P<level>{_LEVEL})|{_ANY})"
+_LEAD = r"(?:那么?|就|还是|先|也|都|再|但是?|不过|算了|[,\s])*"
+_SOUND = r"(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|画外音|原声|人声|声音|音量)?"
+_END = r"(?:了|吧|啦|呀|啊|哈|就好|就行|就是|[!\s])*"
+_NOT = r"(?:不用|不必|不需要|不要|不|别)(?:再)?"
+_OFF = r"跳过|取消|撤销|撤掉|撤回"
+_ITS = r"的?(?:改动|修改|调整|要求|那处|那个|变速|加速|提速|放慢)?"
+_TAKEN = [
+    re.compile(rf"{_LEAD}@的?{_SOUND}{_LEAD}{_NOT}{_VERB}{_END}"),  # "第2段不改了", "第2段就不加速了"
+    re.compile(rf"{_LEAD}{_NOT}{_VERB}@的?{_SOUND}{_END}"),  # "先不改第2段", "别加速第2段了"
+    re.compile(rf"{_LEAD}@的?{_SOUND}{_LEAD}(?:保持|维持)(?:不变|原样|原状|现状){_END}"),
+    re.compile(rf"{_LEAD}(?:{_OFF})@{_ITS}{_END}"),  # "取消第2段的改动"
+    re.compile(rf"{_LEAD}@{_ITS}{_LEAD}(?:{_OFF}|算了){_END}"),  # "第2段跳过"
+]
+_UNNEEDED = re.compile(rf"{_LEAD}@{_LEAD}不用{_END}")  # after a question about that clip: "第2段不用了"
+_ONLY = [
+    re.compile(rf"{_LEAD}只(?:要|用|需要?|想)?{_VERB}@的?{_SOUND}{_END}"),  # "只改第1段"
+    re.compile(rf"{_LEAD}@的?{_SOUND}(?:就行|就好|就可以|就够|即可){_END}"),  # "第1段和第3段就行"
+]
+_UNSURE = re.compile(rf"{_LEAD}(?:@的?{_LEAD}(?:不用|不要){_END}|不要@{_END}|只(?:要|用|留|保留)@{_END})")
+_NO = re.compile(r"(?:不(?:要|用|用了)?|(?i:no(?: thanks)?))[吧啊呀哦\s]*")
+_GO_ON = re.compile(
+    r"算了|不对|错了|(?:其[他它余]|别的|剩下)(?:的|[几各]?[段处个])?的?(?:都|也|还是|就)*(?:照[旧改做常样]|继续|可以|没问题|要改?|改)[改做了吧\s]*"
+)
+
+
+def says(answer):
+    """Whether an answer takes something back by its place."""
+    return any(_read(clause, None) for clause in _clauses(answer))
+
+
+def unsure(answer):
+    """The question what words mean that may be about the clip or about the change: "第2段不要了", "只要第1段"."""
+    for clause in _clauses(answer):
+        named = places.groups(clause)
+        clips = _numbers(named[0]) if len(named) == 1 else None
+        if clips and _UNSURE.fullmatch(_around(clause, named[0])):
+            this, only = _called(clips), "只" in clause
+            words = f"只改{this}" if only else f"{this}不改了"
+            other = "把其他段删掉" if only else f"把{this}删掉"
+            return f"“{clause}”是说改动，还是要{other}？只说改动的话，请说“{words}”。"
+    return None
+
+
+def without(query, answer, *, segment=None, asked=()):
+    """The request without what an answer takes back, ``""`` when nothing is left, ``None`` when it takes nothing back.
+
+    ``segment`` is the one the open question was about and ``asked`` the answers it may get: a "不要" to a question
+    that wants a yes takes back that change. What the answer changes besides ("第2段不改了,第3段降6dB") is done.
+    """
+    request, delivery = agreement.apart(query)
+    found = rules.apply(request or query, work_exists=True)
+    said, now = agreement.apart(answer)
+    left, about = found["explicit_ops"], segment if {"yes", "anyway", "together"} & set(asked) else None
+    if not said or not left or not answers.plain_changes(found) or None in answers.said_again(left):
+        return None
+    taken, kept, rest = 0, [], []
+    for clause in _clauses(said):
+        if about and _NO.fullmatch(clause):
+            left = _without_the_asked(left, about)
+        elif read := _read(clause, about):
+            left = _taken_from(left, *read)
+            kept += [f"{_called(read[1])}{read[2] or ''}别动"] if candidates.only_fixes(clause) else []
+        else:
+            rest += [] if agreement.agrees(clause) or _GO_ON.fullmatch(clause) else [clause]
+            continue
+        if left is None:
+            return None
+        taken += 1
+    if not taken:
+        return None
+    words = answers.put_in_place(left, ",".join(rest), segment, adds=True) if rest else answers.said_again(left)
+    if words is None:
+        return None
+    return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
+
+
+def _clauses(answer):
+    return [clause.strip() for clause, _ in rules.clauses(nz.spoken(answer).strip(" ,.!。")) if clause.strip()]
+
+
+def _around(clause, place):
+    """A clause with ``@`` for the place it names."""
+    first, last = place["span"]
+    return clause[:first] + "@" + clause[last:]
+
+
+def _called(clips):
+    return places.words({"places": [[n, n] for n in sorted(clips)], "but": False})
+
+
+def _numbers(segment):
+    """The clips a segment names by numbers from the front, or ``None``: "最后一段" may be any of them."""
+    if segment.get("index") is not None:
+        rows = [[segment["index"]] * 2]
+    else:
+        rows = segment.get("places") or []
+    plain = rows and all(isinstance(n, int) and 0 < n < 1000 for row in rows for n in row)
+    return {n for first, last in rows for n in range(first, last + 1)} if plain else None
+
+
+def _read(clause, about):
+    """``(only, clips, sound, "speed" or "level" or None)`` for a clause that takes back, or that says all that is left.
+
+    ``about`` is the segment of a question that a no may answer.
+    """
+    named = places.groups(clause)
+    clips = _numbers(named[0]) if len(named) == 1 else None
+    if not clips:
+        return None
+    said = _around(clause, named[0])
+    if about and clips <= (_numbers(about) or set()) and _UNNEEDED.fullmatch(said):
+        return False, clips, None, None
+    for only, patterns in ((False, _TAKEN), (True, _ONLY)):
+        for found in filter(None, (pattern.fullmatch(said) for pattern in patterns)):
+            told = {"sound": None, "speed": None, "level": None, **found.groupdict()}
+            kind = "speed" if told["speed"] else "level" if told["level"] or told["sound"] else None
+            return only, clips, told["sound"], kind
+    return None
+
+
+def _taken_from(ops, only, clips, sound, kind):
+    """What is left of the changes, or ``None`` when the words fit none of them or not surely."""
+    out = []
+    for op in ops:
+        mine = _numbers(op["params"].get("segment") or {})
+        if mine is None:
+            return None
+        fits = kind in (None, "speed" if "speed" in op["params"] else "level") and _of_that_sound(op, sound)
+        stays = (mine & clips if fits else set()) if only else (mine - clips if fits else mine)
+        if stays:
+            out.append(op if stays == mine else _narrowed(op, stays))
+    return out if out != ops and (out or not only) else None
+
+
+def _narrowed(op, clips):
+    was = op["params"]["segment"]
+    aim = {"places": [[n, n] for n in sorted(clips)], "but": False, "noun": was.get("noun", "段")}
+    kept = {k: v for k, v in was.items() if k in ("own", "audio_id")}
+    return dict(op, params=dict(op["params"], segment={**places.segment(aim, was.get("track")), **kept}))
+
+
+def _of_that_sound(op, sound):
+    """Whether a change is one of the sound that is named; the sound of a clip itself is "原声" and "人声" as well."""
+    if sound is None or sound in ("声音", "音量"):
+        return True
+    segment = op["params"].get("segment") or {}
+    own = {True: "原声", False: "旁白"}.get(
+        segment.get("own"), {"music": "音乐", "voice": "人声"}.get(segment.get("track"))
+    )
+    named = answers.sound_named(sound)
+    return named in {None: ("原声", "人声"), "原声": ("原声", "人声"), "旁白": ("旁白", "人声")}.get(own, (own,))
+
+
+def _without_the_asked(ops, segment):
+    """The changes but the one that was asked about; ``None`` when that may be one of several."""
+    left = [op for op in ops if not answers.same_aim(op, segment)]
+    return left if len(left) == len(ops) - 1 else None

@@ -234,13 +234,14 @@ def _meant(words, core, segment, asked):
     return None, None
 
 
-def _same_aim(op, segment):
+def same_aim(op, segment):
+    """Whether a change is of this place and this sound."""
     mine, segment = op["params"].get("segment") or {}, segment or {}
     same = all(mine.get(k) == segment.get(k) for k in ("track", "own", "audio_id"))
     return same and places.where(mine) == places.where(segment)
 
 
-def _only_that(found, asked):
+def plain_changes(found, asked=()):
     """Whether a request asked for changes of sound or speed and nothing else, which saying it again would lose."""
     ops = found["explicit_ops"]
     beyond = [c for c in found["free_clauses"] if "places" not in asked or not candidates.unplaced(c)]
@@ -263,23 +264,41 @@ def in_its_place(query, answer, segment=None):
     """
     request, delivery = agreement.apart(query)
     said, now = agreement.apart(beside_a_yes(answer)[1])  # "第3段降6dB,先给方案"
-    if not said:
-        return None
-    said, delivery = said.strip(" ,.!。"), now or delivery
     found = rules.apply(request or query, work_exists=True)
-    left, told = list(found["explicit_ops"]), rules.apply(said, work_exists=True)
-    of, new = len(left), told["explicit_ops"]
-    if of < 2 or not all(op["complete"] for op in new) or not (_only_that(found, {}) and _only_that(told, {})):
+    if not said or len(found["explicit_ops"]) < 2 or not plain_changes(found):
         return None
-    for op in new if not _STEPS.search(said) else ():
+    words, delivery = put_in_place(found["explicit_ops"], said, segment), now or delivery
+    return ",".join([*words, *([delivery] if delivery else [])]) if words else None
+
+
+def put_in_place(ops, said, segment=None, *, adds=False):
+    """The words for changes with those that ``said`` tells in the place of the ones they are about, or ``None``.
+
+    With ``adds`` they may be about none of these, and are to be made as well.
+    """
+    said, left = said.strip(" ,.!。"), list(ops)
+    told = rules.apply(said, work_exists=True)
+    new = told["explicit_ops"]
+    if not plain_changes(told) or not all(op["complete"] for op in new) or _STEPS.search(said):
+        return None
+    for op in new:
         alike = [old for old in left if ("speed" in old["params"]) == ("speed" in op["params"])]
-        there = [old for old in alike if _same_aim(old, op["params"].get("segment"))]
-        there = there or [old for old in alike if _same_aim(old, segment) and _same_place(old, op)]
+        there = [old for old in alike if same_aim(old, op["params"].get("segment"))]
+        there = there or [old for old in alike if same_aim(old, segment) and _same_place(old, op)]
         left = [old for old in left if old not in there]
-    words = [(aim(op["params"].get("segment")), _change(op)) for op in left]
-    if len(left) == of or any(not where or not what for where, what in words):
-        return None
-    return ",".join([*(where + what for where, what in words), said, *([delivery] if delivery else [])])
+    words = said_again(left)
+    return None if None in words or (len(left) == len(ops) and not adds) else [*words, said]
+
+
+def said_again(ops):
+    """The words for each of some changes: "第2段降3dB"; ``None`` for one that has none."""
+    rows = [(aim(op["params"].get("segment")), _change(op)) for op in ops]
+    return [where + what if where and what else None for where, what in rows]
+
+
+def sound_named(word):
+    """What the compiler calls a sound: "音乐" for "bgm"."""
+    return next((sound for names, sound in _SOUNDS.items() if re.fullmatch(names, word)), word)
 
 
 def _same_place(op, other):
@@ -299,14 +318,14 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
         return f"{out},{delivery}" if out and not out.endswith(FREES) else out
     asked, found = asked or {}, rules.apply(query, work_exists=True, names=names)
     ops = found["explicit_ops"]
-    if not _only_that(found, asked):
+    if not plain_changes(found, asked):
         return None
     said = nz.spoken(answer).strip(" ,.!。")
     if "places" in asked:
         return _left_alone(said, ops)
     said, kept = _kept(said) if asked else (said, [])
     segment = (asked and segment) or ops[0]["params"].get("segment")
-    of = [op for op in ops if _same_aim(op, segment)]
+    of = [op for op in ops if same_aim(op, segment)]
     others = [(aim(op["params"].get("segment")), _change(op)) for op in ops if op not in of]
     if not of or (others and not asked) or any(not where or not what for where, what in others):
         return None
