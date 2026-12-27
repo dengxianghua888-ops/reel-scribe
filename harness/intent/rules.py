@@ -981,6 +981,44 @@ def of_another_clip(clause, ops):
     return not aim["places"] or not (everywhere or done.issuperset(places.among(aim, many)))
 
 
+_OF_LEVEL = re.compile(r"[吵响轻弱声音]")
+_OF_SPEED = re.compile(r"[快慢拖]")
+
+
+def left_open(text, ops, free):
+    """The clauses that say how a clip or a sound is which no operation is about: "第2段降3dB,第3段太小声了".
+
+    They say nothing of what to do, so nothing is done; but the user is to hear of it. "第2段太吵了,降3dB" is
+    answered by the change beside it.
+    """
+    used, out = {op["clause"] for op in ops}, []
+    for i, (clause, _) in enumerate(clauses(joined_exception(text))):
+        if ops and i not in used and clause not in free and _COMPLAINS.search(clause):
+            out += [] if _answered(clause, ops) else [clause]
+    return out
+
+
+def _answered(clause, ops):
+    """Whether one of the changes is to what the clause complains of: its clip, its sound, its speed or level."""
+    speed, level = _OF_SPEED.search(clause), _OF_LEVEL.search(clause)
+    if bool(speed) != bool(level):
+        ops = [op for op in ops if ("speed" in op["params"]) == bool(speed)]
+    sound = named_sound(clause) if level and _track(clause) in ("music", "voice") else None
+    if sound:
+        ops = [op for op in ops if _is_heard_in(sound, op["params"].get("segment") or {})]
+    return bool(ops) and not of_another_clip(clause, ops)
+
+
+def _is_heard_in(sound, segment):
+    """Whether a change of ``segment`` reaches the ``sound``; without a track it is the clip's own recording."""
+    track, own = segment.get("track"), segment.get("own", True if segment.get("track") is None else None)
+    if track == "audio" and "audio_id" not in segment:
+        return True
+    if sound["track"] == "music" or track == "music":
+        return sound["track"] == track
+    return None in (own, sound.get("own")) or own == sound["own"]
+
+
 def free_clauses(rules, text, ops, spans):
     """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
     used = {op["clause"] for op in ops}
@@ -1073,6 +1111,7 @@ def apply(utterance, *, work_exists=False, materials=0, attachments=(), rules=No
         "negations": [{k: n[k] for k in ("action", "object", "rule")} for n in negations],
         "explicit_ops": ops,
         "free_clauses": free,
+        "left_open": left_open(text, ops, free),
         "fast_path": fast_path,
         # "背景音乐降3dB,先给方案": what is to change is as plain as without the last words
         "planned_edit": bool(settled) and mode == "PLAN" and all(op["rule"] in _OVER_CLIPS for op in ops),

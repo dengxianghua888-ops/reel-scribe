@@ -7,6 +7,7 @@ import sys
 import pytest
 
 from harness import config, entry
+from harness.intent import task_spec
 
 ROOT = entry.ROOT
 OFF = config.load(environ={})
@@ -83,3 +84,31 @@ def test_constraints_and_planted_instructions_are_carried_along():
     assert found["frozen"] and found["injection_flags"]
     with pytest.raises(ValueError, match="UTTERANCE_REQUIRED"):
         entry.route_request("  ")
+
+
+@pytest.mark.parametrize(
+    ("said", "left"),
+    [
+        ("第二段降3dB，第三段太小声了", ["第3段太小声了"]),
+        ("第一段太吵了，第二段降3dB", ["第1段太吵了"]),
+        ("旁白降3dB，音乐太吵了", ["音乐太吵了"]),
+        ("第二段改成1.5倍速，第三段太慢了", ["第3段太慢了"]),
+        ("第二段和第三段太吵了，第二段降3dB", ["第2段和第3段太吵了"]),
+        # the change beside it is the answer
+        ("第二段太吵了，降3dB", []),
+        ("第二段和第三段都降3dB，第三段太吵了", []),
+        ("整体降3dB，音乐太吵了", []),
+        ("除了第二段都降3dB，第一段太吵了", []),
+        ("音乐太吵了，降3dB", []),
+        ("感觉第二段降3dB就行", []),
+    ],
+)
+def test_what_is_complained_of_and_not_changed_is_told(said, left):
+    """No word of what to do, so nothing is done; before, the user did not hear of it either."""
+    step = entry.route_request(said, work_exists=True)
+    assert step["next"] == "operations" and len(step["operations"]) == 1
+    assert [a["value"] for a in step["assumptions"] if a["field"] == task_spec.LEFT_OPEN] == left
+
+
+def test_the_entry_says_what_to_do_with_what_was_left_open():
+    assert f"`{task_spec.LEFT_OPEN}`" in SLIM and "`assumptions`" in SLIM

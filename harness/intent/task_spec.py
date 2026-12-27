@@ -15,6 +15,8 @@ from harness.intent import cards, in_full, retrieve, route, rules, same_again, s
 from harness.intent import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[2]
+LEFT_OPEN = "left_open"  # the field of an assumption: something the words complain of and nothing was done about
+NOT_TOLD_WHAT_TO_DO = "原话只说了现状，没有说怎么改，所以没有动"
 SCHEMA_PATH = ROOT / "contracts" / "task-spec.schema.json"
 SCENARIO_LAYERS = ("complex",)
 READ_ONLY_MODES = ("ANALYZE", "PLAN")
@@ -398,6 +400,7 @@ def compile_spec(
         provenance["delivery_mode"] = "work" if work_exists else "default"
     else:
         provenance["delivery_mode"] = "utterance"
+    assumptions += [{"field": LEFT_OPEN, "value": c, "why": NOT_TOLD_WHAT_TO_DO} for c in r1["left_open"]]
     provenance.setdefault("scenario", {"route": "retrieval", "fast_path": "rules"}.get(decision["kind"], "retrieval"))
     provenance.update(
         {
