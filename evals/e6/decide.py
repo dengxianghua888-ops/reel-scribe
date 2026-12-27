@@ -152,6 +152,18 @@ def _not_passed(arm):
     return {**b0['failed'], **dict.fromkeys(b0['not_run'], 'not run'), **missed}
 
 
+def technical_gate(pack, used, made):
+    """Rule 1's checks, ``({material: {check: detail}}, the same)``: what only the pack fails, and what B1-P fails on
+    the same talk too. The second is the talk's, not the pack's."""
+    own, both = {}, {}
+    for material in used:
+        arms = made[material]['arms']
+        found, plain = (_not_passed(arms[arm]) for arm in (pack, PLAIN))
+        for name, detail in found.items():
+            (both if name in plain else own).setdefault(material, {})[name] = detail
+    return own, both
+
+
 def by_source(pack, used, votes):
     """The win rate over B1-P for public and self-recorded talks apart: reported, never decided on (section 3)."""
     rates = {}
@@ -168,13 +180,7 @@ def decide_pack(pack, chosen, made, votes, understood):
     used = use[: plain['materials']]
     result.update(materials=len(used), against_plain=plain, against_agent=agent)
     result['by_source'] = by_source(pack, used, votes)
-    result['technical_gate'], result['failed_by_both'] = {}, {}
-    for material in used:
-        arms = made[material]['arms']
-        found, plain_found = (_not_passed(arms[arm]) for arm in (pack, PLAIN))
-        for name, detail in found.items():  # what B1-P fails on the same talk is the talk's, not the pack's
-            where = 'failed_by_both' if name in plain_found else 'technical_gate'
-            result[where].setdefault(material, {})[name] = detail
+    result['technical_gate'], result['failed_by_both'] = technical_gate(pack, used, made)
     if result['technical_gate']:
         return {'decision': 'not-released', 'why': ['rule 1: the technical gate'], **result}
     if plain['state'] == 'more':

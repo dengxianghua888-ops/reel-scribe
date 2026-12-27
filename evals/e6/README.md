@@ -85,6 +85,23 @@ python3 evals/harness/run.py runs/E6/b1a/manifest.json --out runs/E6/b1a/runs
 
 每次运行前清单里的 `host.setup`（`b1a.py setup`）在运行目录里重建作品：批跑器复制的初态里，作品仍按准备目录的绝对路径指向素材，分组工具会以 `PATH_OUTSIDE_WORKSPACE` 拒绝；setup 把这些路径改指运行目录里的副本（字节须一致），用同一作品编号重新建库，把提示词里的版本换成新版本，并把准备时的版本与新版本写到 `<run_dir>/work-binding.json`。
 
+## 盲评：`viewing.py`
+
+给每位观众出一个网页，收回答案，格式直接给 `decide.py` 用：
+
+```sh
+python3 evals/e6/viewing.py make --prepared ~/eval-media/e6/prepared.json --runs ~/eval-media/runs/E6 \
+    --questions ~/eval-media/e6/questions.json --viewers ~/eval-media/e6/viewers.json --out ~/eval-media/e6/viewing-1
+python3 evals/e6/viewing.py collect --plan ~/eval-media/e6/viewing-1/plan.json --answers ~/eval-media/e6/answers.jsonl v01.json v02.json
+```
+
+- **事先准备：** `viewers.json` 写匿名编号、同意书编号、参与制作过因而要回避的素材；`questions.json` 写每条素材两道内容题（选择题，只问口播说了什么）。格式见脚本开头。每条素材的 `blind/` 里要有全部版本，B1-A 那版由组织者放进去。
+- **发给观众：** 只发 `<out>/share`。里面是每人一个网页（`v01.html`）和共用的 `media/`，文件名不透露组别和素材。可以放共享盘、移动硬盘，或任何静态网站；手机上要用网站。`plan.json` 含对应关系和正确答案，留在组织者手里。
+- **观众怎么做：** 每组两版先后看完（第一遍不能快进），答哪一版更好、各自能不能直接发布；第一次遇到某条素材时，看完第一版先答两道内容题。进度存在浏览器里，可以中途停；结束时把网页保存的 `v01.json` 发回。
+- **分配：** 每组对比 5 人；尽量不让同一个人重复看同一条素材，重复的排到最后；左右顺序随机，并且对半。18 人、三个包、第一段 24 条时，每人约 40 组。
+- **补人、补素材：** 先 `collect`，再带上 `--answers` 重新 `make`（换一个 `--out`）。它只问还缺的部分：有人退出时补给别人，`decide.py` 说 `more-materials` 时补素材，已有结论的包不再问。观众要求删除记录时，从 `answers.jsonl` 去掉这个编号的行，再这样补。
+- **不浪费观众时间：** 第 1 条技术门已经不过的包，不会出现在网页里。
+
 ## 判定：`decide.py`
 
 评审答完后，按预注册第 5 节逐包下结论，揭盲也在这一步：
