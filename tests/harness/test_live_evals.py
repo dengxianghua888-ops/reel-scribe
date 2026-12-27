@@ -8,7 +8,7 @@ import urllib.error
 import pytest
 
 from harness import config as harness_config
-from harness.evals import live, matrix, probes, routing_live, tier_batch
+from harness.evals import acceptance_tasks, live, matrix, probes, routing_live, tier_batch, vertical
 from harness.models import catalog, client, gateway
 
 FLASH = "deepseek/deepseek-flash"
@@ -398,3 +398,29 @@ def test_the_whole_reply_a_request_allows_is_set_aside_before_it_is_sent(tmp_pat
     assert sent == []
     gate(dearest * 1.1).chat(request, ["utterance"])
     assert len(sent) == 1
+
+
+# ---------------------------------------------------------------- what to run
+
+
+@pytest.mark.parametrize("only", [["L01,L02"], ["L01", "L99"]])
+@pytest.mark.parametrize(
+    "run",
+    [
+        lambda out, only: vertical.run_batch({"tasks": [{"id": "L01"}, {"id": "L02"}]}, out, only=only),
+        lambda out, only: acceptance_tasks.run(out, only=only),
+        lambda out, only: tier_batch.run_batch(out, only=only),
+        lambda out, only: matrix.end_to_end(out, None, None, FLASH, only=only),
+        lambda out, only: probes.run(FLASH, None, only=only),
+    ],
+)
+def test_a_name_that_does_not_exist_is_refused_before_anything_runs(tmp_path, run, only):
+    with pytest.raises(ValueError, match="nothing is called .*(L01,L02|L99)"):
+        run(tmp_path / "out", only)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_probe_may_be_named_without_its_length():
+    name = next(name.partition("@")[0] for name in probes.SUITE if "@" in name)
+    out = probes.run(FLASH, lambda _: reply("?"), only=[name])
+    assert out and {key.partition("@")[0] for key in out} == {name}

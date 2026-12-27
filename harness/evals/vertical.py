@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from harness import runtime_bridge
+from harness.evals import check_names
 from harness.evals import vertical_fixtures as fixtures
 from harness.intent import cards, material_files, task_spec
 from harness.plan import candidates, deliver
@@ -635,6 +636,7 @@ def run_batch(
     evidence=EVIDENCE,
     executor=None,
 ):
+    check_names(only, (task["id"] for task in tasks["tasks"]))
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=False)
     tools = tools or runtime_bridge.tools()

@@ -16,7 +16,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from harness.evals import live
+from harness.evals import check_names, live
 from harness.models import client, prompts
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -707,6 +707,7 @@ def one(item, chat, options):
 
 def run(model, chat, *, only=None, effort=None, max_tokens=8192, workers=8, log=None):
     """``{probe: {n, rate, ci95, failures}}`` for one model."""
+    check_names(only, [*SUITE, *(name.partition("@")[0] for name in SUITE)])
     options = {"model_id": model, "effort": effort, "max_tokens": max_tokens}
     out, names = {}, [n for n in SUITE if not only or n in only or n.partition("@")[0] in only]
     with ThreadPoolExecutor(workers) as pool:
