@@ -9,7 +9,7 @@ import pytest
 
 from harness import config as harness_config
 from harness.evals import live, matrix, probes, routing_live, tier_batch
-from harness.models import client, gateway
+from harness.models import catalog, client, gateway
 
 FLASH = "deepseek/deepseek-flash"
 ENV = {"DEEPSEEK_API_KEY": "not-a-key"}
@@ -252,8 +252,23 @@ def test_tokens_are_priced_the_same_whichever_way_the_provider_reports_them(tmp_
     spent = meter.spent()
     assert spent["cny"] == pytest.approx(live.cost("gpt-6-luna", openai), abs=1e-6)
     assert (spent["prompt_tokens"], spent["cached_tokens"], spent["completion_tokens"]) == (1000, 400, 100)
-    longest = {"model": "gpt-6-luna", "max_output_tokens": 50000}
-    assert live.most(longest) > 50000 * out / 1e6  # the whole reply it allows is set aside
+
+
+@pytest.mark.parametrize(
+    ("model", "protocol"),
+    [
+        ("openai/gpt-6-luna", "openai-responses"),
+        ("openai/gpt-6-luna", "openai-chat"),
+        ("deepseek/deepseek-v4-pro", "openai-chat"),
+        ("deepseek/deepseek-v4-pro", "anthropic-messages"),
+    ],
+)
+def test_the_whole_reply_a_request_allows_is_set_aside_on_every_endpoint(model, protocol):
+    longest = 50000
+    assert longest > live.LONG_REPLY
+    request = client.ChatRequest(model_id=model, messages=[{"role": "user", "content": "a"}], max_tokens=longest)
+    body = client.build(catalog.load(), request, protocol=protocol).body
+    assert live.most(body) > longest * live.CEILING[body["model"]][2] / 1e6
 
 
 def test_a_model_without_a_price_is_not_called(tmp_path):

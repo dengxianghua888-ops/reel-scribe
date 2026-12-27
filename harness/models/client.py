@@ -16,6 +16,7 @@ from harness.models import catalog
 from harness.models import strict as strict_schema
 
 EFFORT_LEVELS = ("off", "low", "medium", "high", "max")
+REPLY_LIMITS = ("max_tokens", "max_completion_tokens", "max_output_tokens")  # what ``build`` may call the longest reply
 
 
 class ClientError(ValueError):

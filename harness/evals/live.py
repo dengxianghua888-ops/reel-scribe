@@ -62,7 +62,7 @@ def most(body):
     """What a request may cost: nothing cached, the longest reply it allows, a token for every two bytes sent."""
     _, fresh, out = CEILING[body["model"]]
     size = len(json.dumps(body, ensure_ascii=False).encode("utf-8"))
-    longest = body.get("max_tokens") or body.get("max_output_tokens") or LONG_REPLY
+    longest = max((body.get(name) or 0 for name in client.REPLY_LIMITS)) or LONG_REPLY
     return round((size / 2 * fresh + longest * out) / 1e6, 6)
 
 
