@@ -227,6 +227,8 @@ def test_a_wrong_target_is_answered_with_the_right_one():
         ("第二段换个更自然的镜头", swap(0, 2), "unknown"),
         ("第一段换成第三段的画面", swap(0, 2, target="a"), "unknown"),
         ("第二段声音降6dB，再加个淡出", gain(-8), "unknown"),
+        ("第二段降3dB，再大一点", gain(-5), "unknown"),
+        ("第二段太小声了，降3dB", gain(-5), "agrees"),  # how it is and what to do: the wish counts
         ("第二段静音", gain(-120), "unknown"),
         ("第二段声音不够大", gain(3), "unknown"),
     ],
@@ -279,11 +281,17 @@ def test_every_clip_is_held_to_what_was_said_about_it(words, clips, steps):
         "第二段升3dB，第三段也是，再小一点",
         "第二段升3dB，第二段和第三段再小一点",
         "第二段降6dB，第三段再小一点，然后加个淡出",
+        # two changes for one clip
+        "第二段降3dB然后升6dB，第三段声音小一点",
+        "第二段升3dB，第三段降3dB然后升6dB",
+        "第二段降3dB，然后大一点，第三段小一点",
+        "第二段升3dB，第二段再小一点，第三段再小一点",
     ],
 )
 def test_no_clip_is_held_to_what_was_said_about_another(words):
     request = choose(words, {"clip_ids": ["b", "c"]})
     assert candidates.offer(request) == []
+    assert {change["kind"] for change in candidates.read_changes(words, request["options"]).values()} == {None}
     both = [
         {"clip_id": row["id"], "set": {"gain_db": row["gain_db"] + 3}} for row in request["options"]["target_details"]
     ]

@@ -132,7 +132,8 @@ def read(utterance):
 
 
 def _same_aim(change, other):
-    """Whether two changes are for one place and one sound; "第3段设为-10dB" and "第3段音量设为-10dB" are."""
+    """Whether two changes do the same to one place and one sound; "第3段设为-10dB" and "第3段音量设为-10dB" do."""
     mine, theirs = change.get("segment") or {}, other["segment"]
     same = all(mine.get(k) == theirs.get(k) for k in ("own", "audio_id", "whole"))
-    return same and places.where(mine) == places.where(theirs)
+    same = same and (mine.get("track") or "audio") == (theirs.get("track") or "audio")
+    return same and same_again.same_change(change, other) and places.where(mine) == places.where(theirs)

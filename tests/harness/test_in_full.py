@@ -121,6 +121,13 @@ def test_a_wish_without_a_value_is_not_lost_beside_a_change(words, done):
         ("第二段改成1.5倍速，第三段也减速", {"c": {"speed": "2"}}, {"b": "3/2", "c": "3/2"}),
         ("第二段改成1.5倍速，第三段也一样", {"c": {"speed": "2"}}, {"b": "3/2", "c": "3/2"}),
         ("第二段设为-10dB，第三段也降", {"c": {"gain_db": -20}}, "PLAN_OTHER_WAY"),
+        # the way said for the 3rd clip is none of the 2nd one's, which has a change of speed told the same way
+        (
+            "第一段改成1.5倍速，第二段也加速，第二段音量设为-10dB，第三段也降",
+            {"b": {"gain_db": -20}},
+            {"a": "3/2", "b": "3/2", "c": -10.0},
+        ),
+        ("第一段改成1.5倍速，第二段也加速，第二段音量设为-10dB，第三段也降", {"c": {"gain_db": -20}}, "PLAN_OTHER_WAY"),
     ],
 )
 def test_the_way_told_for_the_second_place_holds(words, clips, last):

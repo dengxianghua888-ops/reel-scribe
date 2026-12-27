@@ -140,7 +140,7 @@ def _spread(segment):
     return out, bool(segment.get("but"))
 
 
-def _alike(params, other):
+def same_change(params, other):
     """Whether two changes do the same, wherever that is."""
     return all(params.get(k) == other.get(k) for k in _KEYS)
 
@@ -152,7 +152,7 @@ def _had_it(params, sound, before):
     ``before`` are the changes until then, the newest first. What was done to both all through the piece, as by
     "整体降3dB", tells them not apart.
     """
-    last, alike = params["segment"], [p["segment"] for p in before if _alike(p, params)]
+    last, alike = params["segment"], [p["segment"] for p in before if same_change(p, params)]
     rows = [segment for segment in (last, *alike) if "unread" not in segment]
     everywhere = [segment for segment in rows if segment.get("whole") and _holds(segment, sound)]
     named = last.get("whole") or last.get("track")  # "第3段降3dB" was of the clip's own sound, not of a narration
@@ -339,7 +339,7 @@ def spare(spec, changes):
     """
     for intent in spec["intents"]:
         params, segment = intent["params"], intent["params"].get("segment") or {}
-        alike = [p for p in changes if intent["kind"] == "atomic" and _alike(p, params)]
+        alike = [p for p in changes if intent["kind"] == "atomic" and same_change(p, params)]
         there = [p for p in alike if places.where(p["segment"]) == places.where(segment)]
         there.sort(key=lambda p: any(p["segment"].get(k) != segment.get(k) for k in _WHOSE))  # the same sound first
         known = [more for p in there if (more := _known_of(p, segment)) is not None]
@@ -416,6 +416,6 @@ def _not_again(params, where, sound, before, all_of_it):
     if segment.get("whole") and not sound and not _holds(segment, "原声"):  # music and narration go on over the clips
         where = "每段" if _all_the_others(where) else where
         return NOT_THE_CLIPS.format(answers.aim(segment), where, where)
-    by_id = [p["segment"]["audio_id"] for p in before if _alike(p, params) and p["segment"].get("audio_id")]
+    by_id = [p["segment"]["audio_id"] for p in before if same_change(p, params) and p["segment"].get("audio_id")]
     by_id = [track for track in by_id if sound and rules.may_be(track, rules.named_sound(sound))]
     return MAYBE.format(by_id[0], sound, sound) if by_id else None

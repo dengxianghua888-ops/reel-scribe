@@ -521,8 +521,8 @@ def read_change(words, targets, materials):
             return {"kind": "text", "text": text}
         return unread("新字幕的文字到哪里为止，原话没有说清" if text else "原话没有给出新的字幕文字")
     gain = _direction(whole)
-    if len(ABSOLUTE_GAIN.findall(whole)) + len(RELATIVE_GAIN.findall(whole)) > 1:
-        return unread("原话给了不止一个音量数值")
+    if gain and _two_changes(whole):
+        return unread("原话给了不止一个音量要求")
     if CHANGE_VERB.search(whole) is None:
         if gain is None:
             return unread("原话没有说清要改什么")
@@ -556,6 +556,14 @@ def read_change(words, targets, materials):
         "seconds": seconds,
         "where": where,
     }
+
+
+def _two_changes(text):
+    """Whether the words about one clip tell two changes: "降3dB然后升6dB", "升3dB,再小一点"."""
+    values = len(ABSOLUTE_GAIN.findall(text)) + len(RELATIVE_GAIN.findall(text))
+    gain, rest = _direction(text, heard=True), TOO_QUIET.sub("", TOO_LOUD.sub("", RELATIVE_GAIN.sub(" ", text)))
+    wanted = {s for rx, s in ((LOWER, -1), (RAISE, 1)) if rx.search(rest)}
+    return values > 1 or len(wanted) > 1 or bool(gain and gain["sign"] and wanted - {gain["sign"]})
 
 
 _CLAUSE = re.compile(r"[,;:!?\n]|\.(?!\d)|然后|接着|同时|而且|并且|另外|但是?")
@@ -603,6 +611,8 @@ def _told_apart(text):
     ways = [(places, _direction(clause, heard=True)) for places, clause in told]
     if len(ways) < 2 or not AUDIBLE.search(text) or not any(gain for _, gain in ways):
         return []
+    if any(_two_changes(clause) for _, clause in told):
+        return [(places, None) for places, _ in ways]
     signs = {gain["sign"] for _, gain in ways if gain}
     if shared or not all(gain for _, gain in ways):
         whole = _direction(text)  # "第2段,第3段都降3dB" is one change
