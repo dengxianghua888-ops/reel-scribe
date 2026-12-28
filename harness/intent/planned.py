@@ -1,0 +1,135 @@
+"""A change that is said while a plan waits for a yes joins the plan: "第1段降1dB", "第3段再降3dB".
+
+"先给方案" asks to see it first, so nothing is done before the user agrees, and nothing of the plan is let go of
+because another change is told.
+"""
+
+import re
+
+from harness.intent import agreement, answers, places, rules, take_back
+from harness.intent import normalize as nz
+from harness.plan import candidates
+
+_MORE = re.compile(r"再|继续|(?i:\b(?:more|further|again)\b)")
+_FURTHER = re.compile(r"(?:再|还要?)?多(?=[降升减加])|又(?=[降升减加])")  # "多降1dB"
+_LESS = re.compile(r"再?少([降减升加])")  # "少降1dB"
+_BACK = {"降": "升", "减": "升", "升": "降", "加": "降"}
+_TO = re.compile(r"[到成为至]")  # "再加速到1.5倍" is the speed there is to be, "再加速1.2倍" may be on top of the other
+_IN_ALL = re.compile(r"[1一总]共|最[后终]|就?是|就")
+_LEVELS = ("gain_db", "gain_to_db")
+
+
+def joined(query, said):
+    """The plan with what is said next in it, ``""`` when that leaves nothing, ``None`` when it is no plain change."""
+    request, delivery = agreement.apart(query)
+    more, now = agreement.apart(said)
+    found = rules.apply(request or query, work_exists=True)
+    if not more or not answers.plain_changes(found) or None in answers.said_again(found["explicit_ops"]):
+        return None
+    ops, kept, told = found["explicit_ops"], [], []
+    for clause in take_back.clauses(more):
+        if agreement.agrees(clause):
+            now = now or ("直接出片" if agreement.goes_ahead(clause) else "")  # "第3段再降3dB,直接改"
+        elif candidates.only_fixes(clause):
+            kept.append(clause)
+        else:
+            told.append(_LESS.sub(lambda m: "再" + _BACK[m[1]], _FURTHER.sub("再", clause)))
+    for clause in told:
+        new = rules.apply(clause, work_exists=True)
+        if not answers.plain_changes(new) or any(op["rule"] == "op.level" for op in new["explicit_ops"]):
+            return None  # "再小声一点" goes on from the values of the plan elsewhere
+        for op in new["explicit_ops"]:
+            ops = _with_one(ops, op, clause, alone=len(told) == 1)
+            if ops is None:
+                return None
+    words = answers.said_again(ops)
+    if not told or None in words or not take_back.read_alike([*words, *kept]):
+        return None
+    return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
+
+
+def unsure(query, said):
+    """The question which speed is meant by "再加速1.2倍" of a clip that the plan has at another, or ``None``."""
+    if not (found := _two_speeds(query, said)):
+        return None
+    this, clause, was, now = found
+    both = round(was * now, 2)
+    return (
+        f"方案里{this}已经是 {was:g} 倍速。“{clause}”是一共 {now:g} 倍速，还是在这个基础上再乘，也就是 {both:g} 倍速？"
+        f"请说“{this}{now:g}倍速”或“{this}{both:g}倍速”。"
+    )
+
+
+def answered(query, before, said):
+    """The plan with "1.8倍速" in it, said to the question that ``unsure`` had about the words ``before``."""
+    found = _two_speeds(query, before)
+    if not found or places.groups(nz.spoken(said)):
+        return None
+    return joined(query, found[0] + _IN_ALL.sub("", nz.spoken(said)))
+
+
+def _two_speeds(query, said):
+    """``(place, clause, the speed in the plan, the one that is said)`` where the one may be on top of the other."""
+    ops = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]
+    for clause in filter(_on_top, take_back.clauses(said)):
+        for new in rules.apply(clause, work_exists=True)["explicit_ops"]:
+            for op in ops:
+                fast = all(row["complete"] and "speed" in row["params"] for row in (op, new))
+                if fast and _overlap(op, new):
+                    return answers.aim(op["params"]["segment"]), clause, op["params"]["speed"], new["params"]["speed"]
+    return None
+
+
+def _on_top(clause):
+    return bool(_MORE.search(clause)) and not _TO.search(clause)
+
+
+def _with_one(ops, new, clause, *, alone):
+    """The changes with one more: on top of the same one for "再降3dB", in its place for "降5dB", or beside them."""
+    aim, step = new["params"].get("segment") or {}, bool(_MORE.search(clause)) and "gain_db" in new["params"]
+    if aim.get("unread") and step and alone and not answers.NAMED.search(clause):  # "再降3dB": all levels of the plan
+        rows = [_summed(op, new) if _level(op) else op for op in ops]
+        return [op for op in rows if op] if any(map(_level, ops)) else None
+    if not new["complete"] or not (answers.has_a_place(aim) or aim.get("whole")):
+        return None
+    if not _level(new) and _on_top(clause):
+        return None if any(not _level(op) and _overlap(op, new) for op in ops) else [*ops, new]
+    out, left = [], take_back.numbers(aim)
+    for op in ops:
+        shared = _overlap(op, new) if _level(op) == _level(new) else None
+        if not shared:
+            out.append(op)
+            continue
+        if shared is True:  # the very same place, whether or not it is told by numbers
+            if step:
+                return [row for row in [*out, _summed(op, new), *ops[ops.index(op) + 1 :]] if row]
+            continue
+        if rest := take_back.numbers(op["params"]["segment"]) - shared:
+            out.append(take_back.narrowed(op, rest))
+        if step:
+            out += filter(None, [_summed(take_back.narrowed(op, shared), new)])
+            left -= shared
+    if left is None or left == take_back.numbers(aim):
+        return [*out, new]
+    return [*out, take_back.narrowed(new, left)] if left else out
+
+
+def _level(op):
+    return any(key in op["params"] for key in _LEVELS)
+
+
+def _overlap(op, other):
+    """The clips two changes of one sound share, ``True`` for all of both, or ``None`` when they share none for sure."""
+    mine, aim = op["params"].get("segment") or {}, other["params"].get("segment") or {}
+    if answers.same_aim(op, aim):
+        return True
+    if any(mine.get(key) != aim.get(key) for key in ("track", "own", "audio_id")):
+        return None
+    return ((take_back.numbers(mine) or set()) & (take_back.numbers(aim) or set())) or None
+
+
+def _summed(op, step):
+    """A change with another on top of it, or ``None`` when they cancel out."""
+    key = next(key for key in _LEVELS if key in op["params"])
+    value = round(op["params"][key] + step["params"]["gain_db"], 3)
+    return dict(op, params={**op["params"], key: value}) if value or key == "gain_to_db" else None

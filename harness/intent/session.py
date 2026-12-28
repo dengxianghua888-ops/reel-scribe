@@ -31,6 +31,7 @@ from harness.intent import (
     agreement,
     answers,
     in_full,
+    planned,
     route,
     rules,
     same_again,
@@ -679,13 +680,18 @@ class Session:
         return said, question or {"answers": {}, "segment": None}, bool(waits)
 
     def _leaves_open(self, spec):
-        """``spec`` with a note when it is about something else than the question that is still open: what that was about
-        is not done, and nobody is asked again."""
+        """``spec`` with a note when it is about something else than the question or the plan that is still open: what
+        that was about is not done, and nobody is asked again."""
         before = self._open()
         begins = any(i["target"] for i in spec["intents"]) and not (spec["ask"] and spec["ask"]["blocking"])
-        if not begins or not self._asks(before) or before["version"] or before["rejected"]:
+        if not begins or not before or before["version"] or before["rejected"]:
             return spec
-        why = f"“{before['spec']['query']}”还有一个问题没有答复，所以没有做；还要的话，请连同答复再说一遍"
+        if self._asks(before):
+            why = f"“{before['spec']['query']}”还有一个问题没有答复，所以没有做；还要的话，请连同答复再说一遍"
+        elif before["spec"]["delivery_mode"] == "PLAN" and before["spec"]["intents"] and self.work:
+            why = f"“{before['spec']['query']}”只给了方案，没有照着改；还要的话，请再说一遍"
+        else:
+            return spec
         note = {"field": "earlier_request", "value": "没有做", "why": why}
         return dict(spec, assumptions=[*spec["assumptions"], note])
 
@@ -694,23 +700,36 @@ class Session:
         said, question, waits = self._waiting()
         if not waits:
             return None
-        return take_back.without(said, utterance, segment=question["segment"], asked=question["answers"])
+        left = take_back.without(said, utterance, segment=question["segment"], asked=question["answers"])
+        if left is None and self._plans():
+            left = planned.joined(said, utterance)
+            if left is None and (doubt := self.turns[-1].get("doubt")):  # "1.8倍速" to "一共 1.2 倍速，还是……？"
+                left = planned.answered(said, doubt["words"], utterance)
+        return left
+
+    def _plans(self):
+        """Whether a plan waits for a yes, with nothing asked about it."""
+        return self._open()["spec"]["delivery_mode"] == "PLAN" and not self._asks(self._open())
 
     def _unsure(self, utterance, left):
-        """The question what words mean that may take something back (``take_back.unsure``).
+        """The question what words mean that may take something back or may add to a plan.
 
         It stays until it is answered: what was not cleared up is not done because of a yes, or because something else
         of the request is settled (``left`` is the request without what the words take back).
         """
-        if not self._waiting()[2]:
+        said, _, waits = self._waiting()
+        if not waits:
             return None
-        if doubt := self.turns[-1].get("doubt"):
+        doubt = self.turns[-1].get("doubt")
+        if doubt and not (self._plans() and planned.answered(said, doubt["words"], utterance)):
             bare = [take_back.yes_or_no(clause) for clause in take_back.clauses(utterance)]
             about = take_back.about_the_same(doubt["words"], utterance)
             if any(bare) or (not about and (left is not None or self._short_answer(utterance))):
                 more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
                 return dict(doubt, ask=more + doubt["question"])
         asked = take_back.unsure(utterance) if left is None else None
+        if left is None and not asked and self._plans():
+            asked = planned.unsure(said, utterance)
         return asked and {"question": asked, "ask": asked, "words": utterance}
 
     def _short_answer(self, utterance):
@@ -817,7 +836,8 @@ class Session:
             root = before.pop()
         rows = [i for i in turn["spec"]["intents"] if i["kind"] == "atomic"]
         words = agreement.apart(root["spec"]["query"])[0]
-        plain = words and rows and self._one_step(words, kw)
+        beyond = any(i["params"] for i in turn["spec"]["intents"] if i not in rows)  # "再快一点" of no clip
+        plain = words and rows and not beyond and self._one_step(words, kw)
         if plain and root is not turn:  # "再小声一点" after the plan: the values are those of the last turn
             said = [answers.request(i["params"]) for i in rows]
             plain = None if None in said else self._one_step(",".join(said), kw)

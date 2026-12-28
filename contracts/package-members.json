@@ -285,6 +285,7 @@
     "harness/intent/named_change.py",
     "harness/intent/normalize.py",
     "harness/intent/places.py",
+    "harness/intent/planned.py",
     "harness/intent/retrieve.py",
     "harness/intent/route.py",
     "harness/intent/rules.py",

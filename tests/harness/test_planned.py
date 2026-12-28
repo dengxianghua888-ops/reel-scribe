@@ -1,0 +1,114 @@
+"""A change that is said while a plan waits for a yes joins the plan, and nothing is done before the yes."""
+
+import pytest
+from test_going_on import question, talk
+
+TWO = "第二段降3dB，第三段降2dB，先给方案"
+FAST = "第三段加速到1.5倍，第一段降1dB，先给方案"
+WAITS = "PLAN_NOTHING_TO_RENDER"
+
+
+def after(plan, *turns, yes="可以", **clips):
+    """What a yes does after a plan that grew by ``turns``; every turn before the yes only plans."""
+    out, state = talk([plan, *turns, yes], **clips)
+    assert out[:-1] == [WAITS] * (1 + len(turns)), out
+    return out[-1], state
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("第一段降1dB", {"a": -1.0, "b": -3.0, "c": -2.0}),  # another place joins
+        ("第三段降5dB", {"b": -3.0, "c": -5.0}),  # another value takes the place of the first
+        ("第三段再降3dB", {"b": -3.0, "c": -5.0}),  # goes on from the value of the plan
+        ("第三段多降3dB", {"b": -3.0, "c": -5.0}),
+        ("第三段又降3dB", {"b": -3.0, "c": -5.0}),
+        ("第三段少降1dB", {"b": -3.0, "c": -1.0}),
+        ("第三段再升1dB", {"b": -3.0, "c": -1.0}),
+        ("第三段再升2dB", {"b": -3.0}),  # nothing is left of that one
+        ("第一段再降3dB", {"a": -3.0, "b": -3.0, "c": -2.0}),
+        ("再降3dB", {"b": -6.0, "c": -5.0}),  # both of the plan
+        ("前两段再降1dB", {"a": -1.0, "b": -4.0, "c": -2.0}),
+        ("第二段降1dB，第一段升2dB", {"a": 2.0, "b": -1.0, "c": -2.0}),
+        ("第一段降1dB，第三段不改了", {"a": -1.0, "b": -3.0}),
+    ],
+)
+def test_another_change_joins_the_plan(words, done):
+    assert after(TWO, words)[0] == done
+
+
+def test_a_clip_can_get_a_speed_beside_its_level():
+    state = after(TWO, "第三段加速到1.5倍")[1]
+    given = [{k: v for k, v in i["params"].items() if k != "segment"} for i in state.turns[-1]["spec"]["intents"]]
+    assert sorted(map(str, given)) == ["{'gain_db': -2.0}", "{'gain_db': -3.0}", "{'speed': 1.5}"]
+
+
+def test_the_plan_grows_over_several_turns():
+    assert after(TWO, "第一段降1dB", "第一段再降1dB", "第三段不改了")[0] == {"a": -2.0, "b": -3.0}
+    assert after("前两段降3dB，先给方案", "第二段再降1dB", "第三段降1dB")[0] == {"a": -3.0, "b": -4.0, "c": -1.0}
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("第三段再降3dB，直接改", {"b": -3.0, "c": -5.0}),
+        ("第一段降1dB，直接改吧", {"a": -1.0, "b": -3.0, "c": -2.0}),
+        ("第一段降1dB，直接出片", {"a": -1.0, "b": -3.0, "c": -2.0}),
+        ("直接改", {"b": -3.0, "c": -2.0}),
+    ],
+)
+def test_words_that_say_to_go_ahead_do_the_plan_with_the_change_in_it(words, done):
+    assert talk([TWO, words])[0] == [WAITS, done]
+
+
+def test_nothing_is_done_when_the_changes_cancel_out():
+    out, state = talk(["第三段降2dB，先给方案", "第三段再升2dB", "可以"])
+    assert not any(isinstance(row, dict) for row in out)
+    assert "作品保持现在这一版" in state.turns[1]["spec"]["ask"]["question"]
+
+
+def test_a_clip_that_is_not_to_change_stays_as_it_is_beside_another_change():
+    assert after(TWO, "第三段再降1dB，第一段别动")[0] == {"b": -3.0, "c": -3.0}
+    assert after(TWO, "第一段降1dB，第三段别动")[0] == {"a": -1.0, "b": -3.0}
+
+
+@pytest.mark.parametrize(
+    "plan", ["除了第二段，其他段都降3dB，先给方案", "最后一段降3dB，先给方案", "所有片段降3dB，先给方案"]
+)
+@pytest.mark.parametrize("words", ["第三段再降3dB", "第三段降3dB", "第三段降5dB"])
+def test_it_is_asked_when_which_clips_the_plan_means_takes_the_work_to_tell(plan, words):
+    assert talk([plan, words, "可以"])[0] == [WAITS, WAITS, "PLAN_TWO_VALUES"]
+
+
+def test_which_speed_is_meant_is_asked_when_the_plan_has_one():
+    out, state = talk([FAST, "第三段再加速1.2倍", "可以"])
+    assert out[1:] == ["PLAN_BLOCKED_BY_QUESTION"] * 2
+    assert "1.2 倍速" in question(state) and "1.8 倍速" in question(state)
+    for answer, speed in (("1.8倍速", "9/5"), ("一共1.2倍速", "6/5"), ("第三段1.8倍速", "9/5")):
+        out = talk([FAST, "第三段再加速1.2倍", answer, "可以"])[0]
+        assert out[1:] == ["PLAN_BLOCKED_BY_QUESTION", WAITS, {"a": -1.0, "c": speed}], answer
+    out, state = talk([FAST, "第三段再加速1.2倍", "第一段再降1dB"])
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "还没有算进去" in question(state)
+    assert after(FAST, "第三段再加速到2倍")[0] == {"a": -1.0, "c": "2"}
+    assert after(FAST, "第二段再加速1.2倍")[0] == {"a": -1.0, "b": "6/5", "c": "3/2"}
+
+
+def test_a_wish_that_no_program_can_do_is_not_lost_from_the_plan():
+    out, state = talk([TWO, "再快一点", "可以"])
+    assert out[-1] is None  # goes to the agent, with all of the plan
+    assert any(intent["params"].get("relative") == "faster" for intent in state.turns[-1]["spec"]["intents"])
+    assert len(state.turns[-1]["spec"]["intents"]) == 3
+
+
+@pytest.mark.parametrize("words", ["加上字幕", "第二段再快一点"])
+def test_it_is_told_when_something_else_is_asked_for_and_the_plan_was_not_done(words):
+    spec = talk(["第三段降2dB，先给方案", words])[1].turns[-1]["spec"]
+    (note,) = [row for row in spec["assumptions"] if row["field"] == "earlier_request"]
+    assert "只给了方案" in note["why"] and "第三段降2dB" in note["why"]
+
+
+def test_after_the_change_is_done_there_is_no_plan_to_join():
+    assert talk(["第三段降2dB", "第一段降1dB"])[0] == [{"c": -2.0}, {"a": -1.0}]
+    out, state = talk([TWO, "可以", "第一段降1dB"])
+    assert out == [WAITS, {"b": -3.0, "c": -2.0}, {"a": -1.0}]
+    assert not any(row["field"] == "earlier_request" for row in state.turns[-1]["spec"]["assumptions"])

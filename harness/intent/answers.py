@@ -51,7 +51,7 @@ _BOTH = re.compile(
     r"(?:(?P<count>[2-9两])|几|所有)?[条个种]?声?音?都(?:想?要|选|改|变|降|升|调|动)?(?:[吧啊了呀的\s])*"
     r"|(?i:both(?: of (?:them|these))?)"
 )
-_NAMED = re.compile(r"声音|音乐|旁白|原声|人声|画面")
+NAMED = re.compile(r"声音|音乐|旁白|原声|人声|画面")
 _WIDE = {"声音": ["原声", "旁白", "音乐"], "人声": ["原声", "旁白"]}
 _SOUNDS = {"原声": "原声", "旁白|配音|解说|画外音": "旁白", "背景音乐|音乐|配乐|(?i:bgm)": "音乐", "声音|音量": "声音"}
 _TOO = re.compile(r"也(?!可以|行|好|没)|还有|再加上")  # "第3段也降": the place joins the one before
@@ -170,7 +170,7 @@ def _at_odds(kept, freed):
     """Whether an answer leaves alone what it lets change: "原声不动，好的" to "原声可以动的话……"."""
 
     def sounds(words):
-        return {one for name in _NAMED.findall(words) for one in _WIDE.get(name, [name])}
+        return {one for name in NAMED.findall(words) for one in _WIDE.get(name, [name])}
 
     names = freed[: -len(FREES)].split("和")
     return any(sounds(freed) & sounds(clause) or any(name in clause for name in names) for clause in kept)
@@ -222,7 +222,7 @@ def _meant(words, core, segment, asked):
     plain = not _NO.search(words) and "?" not in words and not _OF_A_YES.sub("", words)
     plain_yes = _YES.search(words) or _TOGETHER.search(words)
     for reply, says in (("together", _TOGETHER.search(words)), ("yes", plain_yes), ("anyway", plain_yes)):
-        repeats = set(_NAMED.findall(words)) <= set(_NAMED.findall(asked.get("of") or asked.get(reply, "")))
+        repeats = set(NAMED.findall(words)) <= set(NAMED.findall(asked.get("of") or asked.get(reply, "")))
         if plain and says and repeats and reply in asked:
             return asked[reply], "asked"
     if _NO.search(words):

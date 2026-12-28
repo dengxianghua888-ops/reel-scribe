@@ -49,7 +49,7 @@ def unsure(answer):
     """The question what words mean that may be about the clip or about the change: "第2段不要了", "只要第1段"."""
     for clause in clauses(answer):
         named = places.groups(clause)
-        clips = _numbers(named[0]) if len(named) == 1 else None
+        clips = numbers(named[0]) if len(named) == 1 else None
         if clips and _UNSURE.fullmatch(_around(clause, named[0])):
             this, only = _called(clips), "只" in clause
             words = f"只改{this}" if only else f"{this}不改了"
@@ -73,7 +73,7 @@ def yes_or_no(clause):
 def about_the_same(words, said):
     """Whether what is said names a clip that the words before it named."""
     before, now = (
-        {n for place in places.groups(nz.spoken(text)) for n in _numbers(place) or ()} for text in (words, said)
+        {n for place in places.groups(nz.spoken(text)) for n in numbers(place) or ()} for text in (words, said)
     )
     return bool(before & now)
 
@@ -118,7 +118,7 @@ def _reaches(aim, clips):
     held = {n for n in clips for first, last in rows if 0 < first <= n and (last < 0 or n <= last)}
     if aim.get("but"):
         return held != clips
-    return bool(held) and _numbers(aim) != held
+    return bool(held) and numbers(aim) != held
 
 
 def without(query, answer, *, segment=None, asked=()):
@@ -155,7 +155,7 @@ def without(query, answer, *, segment=None, asked=()):
     if (gone := _whole(parts, False)) and _from_the_end(more):
         kept.append(f"{_called(gone)}别动")
     words = _with(left, more, segment) if more else answers.said_again(left)
-    if words is None or not _read_alike([*words, *kept]):
+    if words is None or not read_alike([*words, *kept]):
         return None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
 
@@ -179,7 +179,7 @@ def _with(ops, rest, segment):
     return answers.put_in_place(ops, rest, segment, adds=True)
 
 
-def _read_alike(words):
+def read_alike(words):
     """Whether several changes said together still are what each of them is alone."""
 
     def read(said):
@@ -207,7 +207,7 @@ def _called(clips):
     return places.words({"places": [[n, n] for n in sorted(clips)], "but": False})
 
 
-def _numbers(segment):
+def numbers(segment):
     """The clips a segment names by numbers from the front, or ``None``: "最后一段" may be any of them, and which clips
     "除了第2段" are takes the work to tell."""
     if segment.get("but"):
@@ -226,11 +226,11 @@ def _read(clause, about):
     ``about`` is the segment of a question that a no may answer.
     """
     named = places.groups(clause)
-    clips = _numbers(named[0]) if len(named) == 1 else None
+    clips = numbers(named[0]) if len(named) == 1 else None
     if not clips:
         return None
     said = _around(clause, named[0])
-    if about and clips <= (_numbers(about) or set()) and _UNNEEDED.fullmatch(said):
+    if about and clips <= (numbers(about) or set()) and _UNNEEDED.fullmatch(said):
         return False, clips, None, None
     for only, patterns in ((False, _TAKEN), (True, _ONLY)):
         for found in filter(None, (pattern.fullmatch(said) for pattern in patterns)):
@@ -245,7 +245,7 @@ def _taken_from(ops, only, clips, sound, kind):
     out = []
     for op in ops:
         segment = op["params"].get("segment") or {}
-        but, mine = bool(segment.get("but")), _numbers(dict(segment, but=False))
+        but, mine = bool(segment.get("but")), numbers(dict(segment, but=False))
         if mine is None:
             return None
         if kind not in (None, "speed" if "speed" in op["params"] else "level") or not _of_that_sound(op, sound):
@@ -258,11 +258,11 @@ def _taken_from(ops, only, clips, sound, kind):
         if stays == mine and (not but or not only):
             out.append(op)
         elif stays:
-            out.append(_narrowed(op, stays, but=but and not only))
+            out.append(narrowed(op, stays, but=but and not only))
     return out if out != ops and (out or not only) else None
 
 
-def _narrowed(op, clips, but=False):
+def narrowed(op, clips, but=False):
     was = op["params"]["segment"]
     aim = {"places": [[n, n] for n in sorted(clips)], "but": but, "noun": was.get("noun", "段")}
     kept = {k: v for k, v in was.items() if k in answers.OF_A_PLACE} | same_again.beyond_words(op["params"])
