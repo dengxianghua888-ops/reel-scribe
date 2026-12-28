@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from harness.intent import normalize as nz
-from harness.intent import places, time_list
+from harness.intent import alone, places, time_list
 
 ROOT = Path(__file__).resolve().parents[2]
 RULES_PATH = ROOT / "registry" / "intent-rules.json"
@@ -746,8 +746,9 @@ def _over_all(said, scope, segment, left_out, found):
         whole = before if before.get("whole") else None
     if whole or segment or _AT_AN_END.search(said):
         return whole or segment
-    # "降5dB吧", "把选中的片段降3dB": a change of level, and no telling of what
-    return {"index": None, "noun": "段", "track": None, "unread": scope.strip()}
+    # "降5dB吧", "把选中的片段降3dB": a change of level, and no telling of what; "字幕降3dB": nor of where
+    named = "captions" if _track(said) == "captions" else None
+    return {"index": None, "noun": "段", "track": named, "unread": scope.strip()}
 
 
 def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), work_exists=False):
@@ -814,7 +815,7 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
             if rule["id"] in _LEVELS and work_exists and not own_segment and not aims.get(i):
                 segment = _over_all(said, scope, segment, left_out if all_but else None, found)
             if rule["id"] in (*_OVER_CLIPS, "op.trim") and segment:
-                params["segment"] = segment
+                params["segment"] = alone.noted(segment, said) if rule["id"] == "op.speed" else segment
             if materials:
                 params["materials"] = True
             given = {*params, *(["gain_db"] if "gain_to_db" in params else [])}

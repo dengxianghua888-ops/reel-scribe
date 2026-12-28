@@ -227,3 +227,52 @@ def test_all_but_one_clip_is_cut_down(words, done):
 def test_only_the_clip_that_was_left_out_does_not_mean_the_others():
     plan = "除了第二段，其他段降3dB，第三段改成1.5倍速，先给方案"
     assert not any(isinstance(row, dict) for row in talk([plan, "只改第二段", "可以"])[0])
+
+
+@pytest.mark.parametrize("words", ["取消第二段的加速", "第二段的变速算了", "第二段不加速了", "跳过第二段的提速"])
+def test_the_speed_of_a_clip_is_taken_back_without_its_level(words):
+    plan = "第二段降3dB，第二段改成1.5倍速，第三段降6dB，先给方案"
+    assert talk([plan, words, "可以"])[0][-1] == {"b": -3.0, "c": -6.0}
+
+
+@pytest.mark.parametrize("words", ["取消第二段的降音", "取消第二段的音量调整", "第二段不降了"])
+def test_the_level_of_a_clip_is_taken_back_without_its_speed(words):
+    plan = "第二段降3dB，第二段改成1.5倍速，第三段降6dB，先给方案"
+    assert talk([plan, words, "可以"])[0][-1] == {"b": "3/2", "c": -6.0}
+
+
+ONE_HALF = [
+    ("第二段和第三段只把画面改成1.5倍速", "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+    ("第二段和第三段画面单独改成1.5倍速", "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+    ("第二段和第三段声音改成1.5倍速", "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+    ("第二段和第三段人声改成1.5倍速", "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+    ("第二段和第三段字幕降3dB", "PLAN_TARGET_NOT_A_CLIP"),
+]
+
+
+@pytest.mark.parametrize(("first", "asks"), ONE_HALF)
+@pytest.mark.parametrize("words", ["第三段不改了", "只改第二段", "不对，第一段", "不对，{other}", "改成{other}"])
+def test_only_the_picture_or_the_sound_stays_only_that_when_a_request_is_said_again(first, asks, words):
+    words = words.format(other="2倍速" if "倍" in first else "降5dB").replace("改成降", "降")
+    assert talk([first, words])[0] == [asks, asks]
+    assert talk([f"{first}，先给方案", words, "可以"])[0][-1] == asks
+
+
+@pytest.mark.parametrize(
+    ("first", "asks"),
+    [
+        ("只把画面改成1.5倍速", "PLAN_PICTURE_SPEED_NOT_SEPARATE"),
+        ("声音单独改成1.5倍速", "PLAN_SOUND_SPEED_NOT_SEPARATE"),
+        ("字幕降3dB", "PLAN_TARGET_NOT_A_CLIP"),
+    ],
+)
+def test_it_stays_so_when_the_clip_is_named_afterwards(first, asks):
+    assert talk([first, "第二段"])[0][-1] == asks
+
+
+def test_a_yes_to_both_halves_and_words_for_both_change_the_whole_clip():
+    first = "第二段和第三段只把画面改成1.5倍速"
+    assert talk([first, "可以"])[0][-1] == {"b": "3/2", "c": "3/2"}
+    assert talk([first, "第三段不改了", "可以"])[0][-1] == {"b": "3/2"}
+    for both in ("第二段画面和声音都改成1.5倍速", "第二段人声和画面一起改成1.5倍速"):
+        assert talk([f"{both}，第三段降3dB，先给方案", "第三段不改了", "可以"])[0][-1] == {"b": "3/2"}

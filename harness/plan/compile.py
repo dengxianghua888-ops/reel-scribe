@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 
 from harness import runtime_bridge
-from harness.intent import answers, cards, material_brief, places, rules, task_spec, voices
+from harness.intent import alone, answers, cards, material_brief, places, rules, task_spec, voices
 from harness.intent import normalize as nz
 from harness.plan import beyond, candidates, named_files
 
@@ -1190,55 +1190,19 @@ def _captions_over(document):
     return found
 
 
-_SOUND = r"(?:人声|原声|对白|旁白|解说|口播|声音|音频|(?i:\b(?:voice|sound|audio)))"
-_PICTURE = r"(?:画面|影像|图像)"
-_ITS_SPEED = r"(?:的?(?:播放)?(?:速度|语速|倍速))?(?:也|都|再|稍微|稍|单独|给我|要|能|可以|\s)*"
-_FASTER = r"(?:加速|减速|加快|放慢|提速|变速|快进|调快|调慢|变快|变慢)"
-_GETS_A_SPEED = (  # "人声改成1.5倍", "声音的速度再快点"; not "人声太慢了，改成1.5倍速": that is about the whole segment
-    rf"{_ITS_SPEED}(?:(?:改|调|设|变|用|以|按|{_FASTER}|(?i:to|at|play))?(?:成|为|到|至)?\s*\d+(?:\.\d+)?\s*(?:倍|[x×])"
-    rf"|(?:{_FASTER}|[快慢](?:一|1)?[点些])(?!了))"
-)
-_SOUND_RETIMED = re.compile(
-    rf"{_SOUND}{_GETS_A_SPEED}|(?i:\b(?:speed|slow)\b[^,;.!?]{{0,16}}\b(?:voice|sound|audio)\b)"
-)
-_WITH_PICTURE = re.compile(
-    rf"(?:画面|视频|镜头|整段)[^,;.!?]{{0,6}}{_SOUND}{_ITS_SPEED}|[连同]画面|画面(?:也|一起|同步)"
-)
-# Not "一只猫的画面", "灯光画面".
-_ONLY = (
-    r"(?:(?<![一二两三四五六七八九十几每这那半不\d])[只仅]|(?<![灯阳日月逆背侧闪曝])光(?=[把将让给改调动变第画])|单独)"
-)
-_PICTURE_RETIMED_ALONE = re.compile(
-    rf"{_ONLY}[^,;.!?换留删剪裁]{{0,20}}?(?:{_PICTURE}{_GETS_A_SPEED}|{_FASTER}[^,;.!?]{{0,10}}?{_PICTURE})"
-    rf"|{_PICTURE}\s*(?:单独|自己){_GETS_A_SPEED}"
-)
-_PICTURE_ONLY = re.compile(  # said beside the speed: "第一段改成1.5倍速，只变画面"
-    rf"(?:^|[,;.!?])\s*(?:但|就)?{_ONLY}(?:[是要让]|[改变动调]的?)?{_PICTURE}(?:[改变动]|就?[行好])?\s*(?:$|[,;.!?])"
-    r"|(?i:\b(?:only|just)\s+(?:the\s+)?(?:picture|visuals?|image)\b|\b(?:picture|visuals?|image)\s+only\b)"
-)
-_SOUND_NOT_RETIMED = re.compile(  # "声音保持原速", "人声别变速"; "声音不变" is frozen by the intent rules
-    rf"{_SOUND}(?:的?(?:速度|语速))?(?:还是|还|仍然?|依然|就|要)?(?:保持|维持|用|按)?"
-    r"(?:原速|原来的?(?:速度|语速|倍速)|正常(?:速度|语速|倍速))"
-    rf"|{_SOUND}的?(?:速度|语速)不变|{_SOUND}(?!不变)[不别][要用能]?(?:跟着|变速|加速|减速|加快|放慢)|[不别][要能]?影响{_SOUND}"
-)
 _PICTURE_SWAPPED_ALONE = re.compile(
-    rf"{_ONLY}[^,;.!?留删剪裁]{{0,20}}?(?:{_PICTURE}(?:给我|\s)*(?:替换|换|[往向][前后]|提前|推后|推迟|延后)|(?:替换|换)(?!成)[^,;.!?]{{0,14}}?{_PICTURE})"
+    rf"{alone.ONLY}[^,;.!?留删剪裁]{{0,20}}?(?:{alone.PICTURE}(?:给我|\s)*(?:替换|换|[往向][前后]|提前|推后|推迟|延后)|(?:替换|换)(?!成)[^,;.!?]{{0,14}}?{alone.PICTURE})"
     r"|(?i:\b(?:replace|swap)\s+(?:only|just)\s+(?:the\s+)?(?:picture|visuals?|image)\b)"
 )
 _SOUND_NOT_SWAPPED = re.compile(  # "声音还用原来的", "换画面不换声音"
-    rf"{_SOUND}(?:还是|还|仍然?|依然|就|继续)?(?:保持|保留|维持|用|是)?(?:原来的|原样|原声)"
-    rf"|{_SOUND}[不别][要用能]?换|[不别][要用能]?换{_SOUND}"
-)
-_ANY_SPEED = re.compile(rf"\d\s*(?:倍|[x×])|{_FASTER}|(?i:\b(?:speed|slow|faster|slower)\b)")
-_WITH_SOUND = re.compile(
-    rf"{_SOUND}(?:也|都|跟着|跟随|随着|一起|同步|一并)(?!不|别|保持)|(?<!不)[连带含][同着上]?{_SOUND}"
-    rf"|{_SOUND}[^,;.!?]{{0,3}}{_PICTURE}|{_PICTURE}\s*(?:和|跟|与|及|、|以及|加)\s*{_SOUND}"
+    rf"{alone.SOUND}(?:还是|还|仍然?|依然|就|继续)?(?:保持|保留|维持|用|是)?(?:原来的|原样|原声)"
+    rf"|{alone.SOUND}[不别][要用能]?换|[不别][要用能]?换{alone.SOUND}"
 )
 
 
 def _sound_alone_retimed(words, frozen, place):
     """Ask when the words want only the sound of a segment faster or slower: a clip has one speed for both."""
-    if _SOUND_RETIMED.search(words) and not _WITH_PICTURE.search(words) and "video" not in frozen:
+    if alone.sound(words) and "video" not in frozen:
         raise CompileError(
             "PLAN_SOUND_SPEED_NOT_SEPARATE",
             f"{place}的声音不能单独变速，画面会跟着一起变。要整段一起变速的话，请连位置和倍速一起说，"
@@ -1257,9 +1221,7 @@ def _sound_freed(spec):
 
 def _picture_alone_retimed(spec, words, place):
     """Ask when the words want only the picture of a segment that is heard faster or slower."""
-    beside = _PICTURE_ONLY.search(words) or _SOUND_NOT_RETIMED.search(words)
-    alone = _PICTURE_RETIMED_ALONE.search(words) or (beside and _ANY_SPEED.search(words))
-    if not alone or _WITH_SOUND.search(words) or _sound_freed(spec):
+    if not alone.picture(words) or _sound_freed(spec):
         return
     why = f"{place}的画面不能单独变速，自带的声音会跟着一起变。"
     if {"voice", "sound"} & set(spec["frozen"]):
@@ -1272,9 +1234,9 @@ def _picture_alone_retimed(spec, words, place):
 
 def _picture_alone_swapped(spec, words):
     """Ask when the words want other footage under the sound a segment has: a clip has one source and place for both."""
-    beside = _PICTURE_ONLY.search(words) or _SOUND_NOT_SWAPPED.search(words)
-    alone = _PICTURE_SWAPPED_ALONE.search(words) or (beside and candidates.replaces_picture(words))
-    if alone and not _WITH_SOUND.search(words) and not _sound_held(spec) and not _sound_freed(spec):
+    beside = alone.PICTURE_ONLY.search(words) or _SOUND_NOT_SWAPPED.search(words)
+    swapped = _PICTURE_SWAPPED_ALONE.search(words) or (beside and candidates.replaces_picture(words))
+    if swapped and not alone.WITH_SOUND.search(words) and not _sound_held(spec) and not _sound_freed(spec):
         raise CompileError(
             "PLAN_PICTURE_SOURCE_NOT_SEPARATE",
             "画面和自带的声音在同一个片段里，换素材或挪位置时会一起变，现在还不能只动画面、留下原声。"
@@ -1284,7 +1246,7 @@ def _picture_alone_swapped(spec, words):
 
 def _only_picture_named(words):
     """Whether the words say "画面" and nothing of the sound that comes with it: the plan then says so."""
-    return bool(re.search(_PICTURE, words)) and not _WITH_SOUND.search(words)
+    return bool(re.search(alone.PICTURE, words)) and not alone.WITH_SOUND.search(words)
 
 
 def _is_heard(clip):
@@ -1304,7 +1266,7 @@ def _own_words(spec, intent):
 
     def aim(params):
         segment = params.get("segment") or {}
-        whose = [segment.get(k) for k in ("track", "own", "audio_id")]
+        whose = [segment.get(k) for k in answers.OF_A_PLACE]
         return places.where(segment), whose, sorted({"gain_db", "gain_to_db", "speed"} & set(params))
 
     ops = rules.explicit_ops(rules.default_rules(), nz.analyze(spec["normalized"]), materials=0, work_exists=True)
@@ -1352,7 +1314,7 @@ def _voice_over(document, position, params, heard, several):
 def _which_sound(document, segment, tracks, own=True):
     """What the answers to "要改原声还是音轨？" mean: the clip's own sound, or a track by its id, its place in the
     question or, when it is the only one, "音轨" and the kind of sound it is or, as nothing else is, may be."""
-    place = {k: v for k, v in segment.items() if k not in ("track", "own", "audio_id")}
+    place = {k: v for k, v in segment.items() if k not in answers.OF_A_PLACE}
     where = "" if segment.get("whole") else answers.aim(place)
     named = {t: where + rules.track_named(t) for t in tracks}  # an id may be any word, "both" and "原声" too
     told = {f"第{n}{kind}": named[t] for n, t in enumerate(tracks, 1) for kind in ("条", "个")}

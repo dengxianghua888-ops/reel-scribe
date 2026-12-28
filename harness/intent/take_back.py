@@ -19,7 +19,7 @@ _SOUND = r"(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|�
 _END = r"(?:了|吧|啦|呀|啊|哈|就好|就行|就是|[!\s])*"
 _NOT = r"(?:不用|不必|不需要|不要|不|别)(?:再)?"
 _OFF = r"跳过|取消|撤销|撤掉|撤回"
-_ITS = r"的?(?:改动|修改|调整|要求|那处|那个|变速|加速|提速|放慢)?"
+_ITS = r"的?(?:改动|修改|调整|要求|那处|那个|(?P<speed>变速|[加提减]速|放慢|倍速)|(?P<level>降音|音量(?:改动|调整)?))?"
 _TAKEN = [
     re.compile(rf"{_LEAD}@的?{_SOUND}{_LEAD}{_NOT}{_VERB}{_END}"),  # "第2段不改了", "第2段就不加速了"
     re.compile(rf"{_LEAD}{_NOT}{_VERB}@的?{_SOUND}{_END}"),  # "先不改第2段", "别加速第2段了"
@@ -175,7 +175,7 @@ def _read_alike(words):
         ops = rules.apply(said, work_exists=True)["explicit_ops"]
         aims = [op["params"].get("segment") or {} for op in ops]
         return [
-            repr((places.where(aim), [aim.get(k) for k in ("track", "own", "audio_id")], answers.said_again([op])))
+            repr((places.where(aim), [aim.get(k) for k in answers.OF_A_PLACE], answers.said_again([op])))
             for op, aim in zip(ops, aims, strict=True)
         ]
 
@@ -254,7 +254,7 @@ def _taken_from(ops, only, clips, sound, kind):
 def _narrowed(op, clips, but=False):
     was = op["params"]["segment"]
     aim = {"places": [[n, n] for n in sorted(clips)], "but": but, "noun": was.get("noun", "段")}
-    kept = {k: v for k, v in was.items() if k in ("own", "audio_id")}
+    kept = {k: v for k, v in was.items() if k in answers.OF_A_PLACE}
     return dict(op, params=dict(op["params"], segment={**places.segment(aim, was.get("track")), **kept}))
 
 

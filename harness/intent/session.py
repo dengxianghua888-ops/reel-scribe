@@ -1164,7 +1164,7 @@ class Session:
         if not named or not named[1] or not self._elsewhere(active, changes, normalized):
             return None
         for segment in (r["params"].get("segment") or {} for r in active["spec"]["intents"]):
-            said, planned = _segment(named[1]), {k: segment[k] for k in ("track", "own", "audio_id") if k in segment}
+            said, planned = _segment(named[1]), {k: segment[k] for k in answers.OF_A_PLACE if k in segment}
             for one, other in ((said, planned), (planned, said)):
                 if "audio_id" in one and "audio_id" not in other and rules.may_be(one["audio_id"], other):
                     now = answers.aim({"whole": True, **said})
@@ -1396,7 +1396,7 @@ class Session:
             for row in intents:
                 if row["kind"] == "atomic":
                     was = row["params"].get("segment") or {"noun": "段", "track": None}
-                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own", "audio_id", "way") if k in was})
+                    now = dict(segment, **{k: was[k] for k in ("noun", *answers.OF_A_PLACE, "way") if k in was})
                     row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"

@@ -273,6 +273,7 @@
     "harness/entry.py",
     "harness/intent/__init__.py",
     "harness/intent/agreement.py",
+    "harness/intent/alone.py",
     "harness/intent/answers.py",
     "harness/intent/availability.py",
     "harness/intent/cards.py",
