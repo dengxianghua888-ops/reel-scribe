@@ -171,6 +171,44 @@ def test_clips_counted_from_the_end_are_checked_against_the_work():
     assert talk(["第一段降3dB，先给方案", "第一段不改了，后两段降1dB", "可以"])[0][-1] == {"b": -1.0, "c": -1.0}
 
 
+TWO = "第一段降3dB，第二段降3dB，先给方案"
+
+
+@pytest.mark.parametrize("more", ["倒数第二段和最后一段降1dB", "倒数第二段降1dB", "后两段降1dB"])
+def test_a_clip_taken_back_is_not_changed_under_another_name(more):
+    """The Work has three clips, so the last but one is the second."""
+    out, state = talk([TWO, f"第二段不改了，{more}", "可以"])
+    assert out[-1] == "PLAN_CONTRADICTS_FREEZE"
+
+
+def test_a_clip_is_left_alone_after_a_withdrawal_for_that_request_only():
+    taken = [TWO, "第二段不改了，最后一段降1dB"]
+    out = talk([*taken, "可以", "第二段降2dB"])[0]
+    assert out[2:] == [{"a": -3.0, "c": -1.0}, {"b": -2.0}]
+    assert talk([*taken, "第二段降2dB"])[0][-1] == {"b": -2.0}
+    # what they said themselves stays
+    assert talk([TWO, "第二段别动，最后一段降1dB", "可以", "第二段降2dB"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk(["第二段别动", *taken, "可以", "第二段降2dB"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+
+
+ALIKE = ["第二段降3dB", "第一段和第二段和第三段旁白也一样"]
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ([], {"a": -3.0, "c": -3.0}),
+        (["第三段不改了"], {"a": -3.0}),
+        (["只改第一段和第二段"], {"a": -3.0}),
+        (["第一段不改了"], {"c": -3.0}),
+        (["第三段不改了", "第二段不改了"], {"a": -3.0}),
+    ],
+)
+def test_a_clip_that_had_the_change_does_not_get_it_twice_after_a_withdrawal(words, done):
+    out, _ = talk([*ALIKE, *words, "可以"])
+    assert (out[0], out[-1]) == ({"b": -3.0}, done)
+
+
 def test_the_other_clips_are_the_ones_without_the_clip_taken_back():
     assert (
         after("第二段和第三段不改了，其他段降2dB")[1]

@@ -582,9 +582,20 @@ class Session:
         turn = self.turns[-1]
         turn["version"] = version if version is not None else 1 + sum(1 for t in self.turns if t["version"])
         self.work = True
+        self._forget_withdrawn()
         if any(i["target"] not in ("timeline-patch", LOCAL_REVISION) for i in turn["spec"]["intents"]):
             self.fixed_places = [dict(row, moved=True) for row in self.fixed_places]
         return turn["version"]
+
+    def _forget_withdrawn(self):
+        """Clips that are left alone only because a change of them was taken back are so for that request, not for good."""
+        self.fixed_places = [row for row in self.fixed_places if not row.get("withdrawn")]
+
+    def _only_withdrawn(self, heard):
+        """Whether nobody said "第2段别动": the open request holds it for "第2段不改了,最后1段降1dB" (``take_back``)."""
+        before = self._open()
+        said = [nz.spoken(heard), *([] if before.get("withdrawn") else [nz.spoken(before["spec"]["query"])])]
+        return not any(map(candidates.fixes_places, said))
 
     def _last_delivered(self):
         for n in range(len(self.turns) - 1, -1, -1):
@@ -844,6 +855,8 @@ class Session:
         utterance = again or utterance
         agreed = None if skipped or again or unclear else self._agreed(utterance)
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
+        had = take_back.narrowed(had, heard, self._waiting()[1]["segment"]) if left and had else had
+        withdrawn = bool(filled) and self._only_withdrawn(heard)
         utterance = "可以" if agreed == "heard" else utterance
         if left == "":  # "第2段不改了", where nothing else was to change
             self.turns[-1]["rejected"] = self._open()["rejected"] = True
@@ -993,11 +1006,14 @@ class Session:
             if named not in (None, self._last_delivered()):
                 info["base_turn"], info["applied"], info["base_is_older"] = named, {}, True
         spec = self._still_left_open(spec) if filled else spec
-        spec = self._carry_constraints(spec, nz.spoken(said), info)
-        spec = same_again.spare(spec, had) if had else spec
         goes_on = (
             skipped or answer or corrected or agreed or unclear or repeats or info["inherited"] or info["relative"]
         )
+        if not goes_on:
+            self._forget_withdrawn()
+        spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
+        spec = same_again.spare(spec, had) if had else spec
+        goes_on = goes_on or info["inherited"]
         spec = spec if goes_on else self._leaves_open(spec)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
@@ -1010,6 +1026,7 @@ class Session:
                 "rejected": False,
                 "repeats": repeats,
                 "doubt": doubt,
+                "withdrawn": withdrawn,
             }
         )
         return spec
@@ -1629,11 +1646,11 @@ class Session:
             materials=materials,
         )
 
-    def _carry_constraints(self, spec, said, info):
+    def _carry_constraints(self, spec, said, info, withdrawn=False):
         """What was fixed or ruled out earlier stays so, except what ``said`` frees; places keep their own words."""
         own, freed = rules.extract_freeze(rules.default_rules(), said), list(candidates.lifts(said, 1000))
-        self._keep_places(said, own, freed)
-        info["fixed_places"] = list(self.fixed_places)
+        self._keep_places(said, own, freed, withdrawn)
+        info["fixed_places"] = [{k: v for k, v in row.items() if k != "withdrawn"} for row in self.fixed_places]
         if not self.turns:
             return spec
         last, out = self.turns[-1]["spec"], dict(spec)
@@ -1685,8 +1702,11 @@ class Session:
             kinds = [*kinds, *sorted(k for k in freed - rules.reached(kinds) if not k.startswith("range:"))]
         return [*places, *kinds], fixed
 
-    def _keep_places(self, said, own, freed):
-        """Remember the words that fix or free places; the compiler reads them against the clips of the Work."""
+    def _keep_places(self, said, own, freed, withdrawn):
+        """Remember the words that fix or free places; the compiler reads them against the clips of the Work.
+
+        With ``withdrawn`` they hold until the request is done, see ``_only_withdrawn``.
+        """
         fixes = candidates.fixes_places(said)
         if not fixes and not any(r["places"] or r["objects"] or r["everything"] for r in freed):
             return
@@ -1701,7 +1721,7 @@ class Session:
             if not ((row["moved"] or candidates.unplaced(row["said"])) and settled(row))
         ]
         row = {"said": said, "frozen": own["frozen"], "frozen_all_except": own["all_except"], "moved": False}
-        self.fixed_places.append(row)
+        self.fixed_places.append(dict(row, withdrawn=True) if withdrawn and fixes else row)
 
     # --- helpers --------------------------------------------------------------------------------
 

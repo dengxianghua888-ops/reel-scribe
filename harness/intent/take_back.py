@@ -6,7 +6,7 @@ Words that could mean the clip itself ("第2段不要了", "只要第1段") are 
 
 import re
 
-from harness.intent import agreement, answers, places, rules
+from harness.intent import agreement, answers, places, rules, same_again
 from harness.intent import normalize as nz
 from harness.plan import candidates
 
@@ -99,9 +99,10 @@ def _whole(clauses, which):
 
 
 def _from_the_end(said):
-    """Whether a place is several clips counted from the end: only the plan compiler knows which "后两段" are."""
+    """Whether a place is counted from the end: only the plan compiler knows which clips "后两段" and "倒数第2段" are."""
     aims = [op["params"].get("segment") or {} for op in rules.apply(said, work_exists=True)["explicit_ops"]]
-    return any(first < 0 and first != last for aim in aims for first, last in aim.get("places") or [])
+    firsts = [first for aim in aims for first in (aim.get("index"), *(row[0] for row in aim.get("places") or []))]
+    return any(first is not None and first < 0 for first in firsts)
 
 
 def _besides(clause, clips):
@@ -157,6 +158,16 @@ def without(query, answer, *, segment=None, asked=()):
     if words is None or not _read_alike([*words, *kept]):
         return None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
+
+
+def narrowed(changes, answer, segment=None):
+    """The changes without the clips an answer takes back, where ``without`` tells them in words: these still tell which
+    clips had the change before (``same_again.beyond_words``)."""
+    left = [{"params": params} for params in changes]
+    for clause in clauses(agreement.apart(answer)[0]):
+        if read := _read(clause, segment):
+            left = _taken_from(left, *read) or left
+    return [op["params"] for op in left]
 
 
 def _with(ops, rest, segment):
@@ -254,7 +265,7 @@ def _taken_from(ops, only, clips, sound, kind):
 def _narrowed(op, clips, but=False):
     was = op["params"]["segment"]
     aim = {"places": [[n, n] for n in sorted(clips)], "but": but, "noun": was.get("noun", "段")}
-    kept = {k: v for k, v in was.items() if k in answers.OF_A_PLACE}
+    kept = {k: v for k, v in was.items() if k in answers.OF_A_PLACE} | same_again.beyond_words(op["params"])
     return dict(op, params=dict(op["params"], segment={**places.segment(aim, was.get("track")), **kept}))
 
 
