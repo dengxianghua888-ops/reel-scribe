@@ -22,10 +22,11 @@ _LEVELS = ("gain_db", "gain_to_db")
 def joined(query, said):
     """The plan with what is said next in it, ``""`` when that leaves nothing, ``None`` when it is no plain change."""
     parts = take_back.clauses(said)
-    if off := [clause for clause in parts if take_back.says(clause) and not candidates.only_fixes(clause)]:
+    if off := [clause for clause in parts if _takes_back(query, clause)]:
         rest = [clause for clause in parts if clause not in off]  # "第2段不改了,第3段再降3dB"
         left = take_back.without(query, ",".join(off)) if rest else None
-        return joined(left, ",".join(rest)) if left else None
+        fixes = [clause for clause in off if candidates.only_fixes(clause)]
+        return joined(left, ",".join([*rest, *fixes])) if left else None
     request, delivery = agreement.apart(query)
     more, now = agreement.apart(said)
     found = rules.apply(request or query, work_exists=True)
@@ -51,6 +52,12 @@ def joined(query, said):
     if not told or None in words or not take_back.read_alike([*words, *kept]):
         return None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
+
+
+def _takes_back(query, clause):
+    """Whether a clause takes something out of the plan; "第3段别动" does when the plan changes clip 3."""
+    fixes = candidates.only_fixes(clause)
+    return take_back.says(clause) and not (fixes and take_back.without(query, clause) is None)
 
 
 def unsure(query, said):
@@ -128,7 +135,7 @@ def _overlap(op, other):
     mine, aim = op["params"].get("segment") or {}, other["params"].get("segment") or {}
     if answers.same_aim(op, aim):
         return True
-    if any(mine.get(key) != aim.get(key) for key in ("track", "own", "audio_id")):
+    if any(mine.get(key) != aim.get(key) for key in answers.OF_A_PLACE):
         return None
     return ((take_back.numbers(mine) or set()) & (take_back.numbers(aim) or set())) or None
 

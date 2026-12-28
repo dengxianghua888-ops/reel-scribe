@@ -243,6 +243,19 @@ def talk(*turns):
     return out, stack
 
 
+@pytest.mark.parametrize("said", ["第二段只降3dB", "第二段的声音只降3dB", "第二段只把声音降3dB"])
+def test_only_before_the_change_leaves_nothing_unclear(said):
+    assert changed(said) == by(-3.0, "b")
+    assert changed("第一段和第二段只降3dB") == by(-3.0, "ab")
+
+
+@pytest.mark.parametrize(
+    "said", ["第二段不只降3dB", "第二段只在开头降3dB", "第二段只把狗叫声降3dB", "第二段那只猫降3dB"]
+)
+def test_only_a_part_of_a_clip_is_still_asked_about(said):
+    assert changed(said)[0] == "PLAN_SEGMENT_UNCLEAR"
+
+
 def test_a_further_step_goes_to_every_clip_or_to_the_one_named():
     (_, again, one), stack = talk("第一段降3dB，第二段降6dB", "再小声一点", "第二段再小声一点")
     assert again == {**by(-6.0, "a"), **by(-9.0, "b")} and one == {**by(-6.0, "a"), **by(-12.0, "b")}

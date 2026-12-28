@@ -45,6 +45,13 @@ def test_one_change_goes_and_another_goes_further_in_one_sentence(words):
     assert after(TWO, f"{words}，第一段降1dB")[0] == {"a": -1.0, "c": -2.0}
 
 
+@pytest.mark.parametrize("words", ["第三段别动，第一段降1dB", "第一段降1dB，第三段别动"])
+def test_a_clip_of_the_plan_that_is_to_stay_goes_on_staying(words):
+    out = talk([TWO, words, "可以", "整体降1dB"])[0]
+    assert out[2:] == [{"a": -1.0, "b": -3.0}, "PLAN_CONTRADICTS_FREEZE"]
+    assert after(TWO, "第二段不改了，第一段别动，第三段再降3dB")[0] == {"c": -5.0}
+
+
 def test_a_clip_can_get_a_speed_beside_its_level():
     state = after(TWO, "第三段加速到1.5倍")[1]
     given = [{k: v for k, v in i["params"].items() if k != "segment"} for i in state.turns[-1]["spec"]["intents"]]

@@ -146,10 +146,10 @@ _BACKWARDS = re.compile(
     r"(?<!不)(?<!不要)(?<!不用)(?<!别)(?:倒放|反放|倒带|(?:倒着|反着|反向|逆向|倒序)播?放?)"
     r"|(?<!not )(?<!don't )(?i:\breverse[ds]?\b|\bbackwards?\b)"
 )
-# "音量调到2倍" is twice as loud, "画面放大1.5倍" is larger, "时长变成2倍" is slower
+# "音量调到2倍" is twice as loud, "画面放大1.5倍" is larger, "时长变成2倍" is slower, "提亮1.5倍" is no speed at all
 _TIMES_OF = re.compile(
     r"音量|声音|人声|原声|对白|旁白|音乐|配乐|(?i:bgm|volume|louder)|响|[放加变调]大|[缩变调]小|大声|小声|大到|小到"
-    r"|[大小](?=\d)|时长|长度|[变拉]长|[变缩]短|变亮|调亮|亮度"
+    r"|[大小](?=\d)|时长|长度|[变拉]长|[变缩]短|[变调提加增压]?[亮暗]|变焦|[推拉]近|[推拉]远|[增加]强|减弱"
 )
 _SPEED_WORD = re.compile(r"速|快|慢|(?i:speed|slow|fast|quick|\dx)|[x×]")
 # "加快一倍" is not 1x and "放慢2倍" is not 2x: a direction and a value that point different ways
@@ -383,7 +383,7 @@ def _track(text):
 # The whole piece, or all of one sound: "整首音乐", "全片的声音", "整体"
 _EVERYWHERE = re.compile(r"整[首条个体片](?:视频|片子|影片|作品|成片)?|全[部片程]|所有|从头到尾")
 _ABOUT_IT = re.compile(  # beside the name of a sound; what is left over is more than its level
-    r"视频|片子|影片|成片|作品|里面?|[把将给让的都也就先请它中上]|音轨|轨道?|部分|声音|音量|音频|响度|增益|整体|稍微?|略微?"
+    r"视频|片子|影片|成片|作品|里面?|[把将给让的都也就先请它中上]|只(?=\s*[降减调升提增加改变设])|音轨|轨道?|部分|声音|音量|音频|响度|增益|整体|稍微?|略微?"
     r"|设置?|调整?|改|变|弄|控制|减少?|增加?|升|降|加|压|拉|放|开|关|[成为到至在以约]|[+-]"
 )
 
