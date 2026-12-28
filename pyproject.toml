@@ -20,9 +20,9 @@ dependencies = []
 
 [project.optional-dependencies]
 # Colour operations, film texture, audio-correlation sync and the A5 content checks.
-color = ["numpy==2.3.5", "opencolorio==2.6.0"]
+color = ["numpy==2.4.6", "opencolorio==2.6.0"]
 # Still images, caption coverage masks and the A5 content checks.
-still = ["Pillow==12.3.0"]
+still = ["Pillow==13.0.0"]
 # Optional local embedding model for retrieval (harness/intent/retrieve.py); the default stays lexical.
 # Declared, not part of CI: no model was downloaded and no quality was measured with it yet.
 retrieval = ["sentence-transformers==6.3.0"]
@@ -31,10 +31,10 @@ dev = [
     "coverage==7.6.10",
     "jsonschema==4.26.0",
     "mcp==2.4.0",
-    "pydantic==2.14.1",
-    "pytest==8.4.2",
-    "PyYAML==6.0.3",
-    "ruff==0.16.8",
+    "pydantic==2.14.4",
+    "pytest==9.2.0",
+    "PyYAML==6.0.5",
+    "ruff==0.17.7",
 ]
 
 [tool.setuptools]
