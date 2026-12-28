@@ -1,0 +1,110 @@
+{
+  "status": "consistent",
+  "checkpoint_size": 90,
+  "order": {
+    "retained_rows": 90,
+    "set_aside_attempts": 0,
+    "set_aside_by_status": {},
+    "set_aside_keys": [],
+    "timeout_inversions": 0,
+    "order": "scheduled_rotation",
+    "exact_attempt_chronology_available": true
+  },
+  "budget": {
+    "max_tokens": 150000000,
+    "attempts_including_set_aside": 90,
+    "setup_without_host": 0,
+    "unmetered_host_attempts": [],
+    "lower_bound_tokens": 39953186,
+    "batch_tokens_including_set_aside": 39953186,
+    "over_limit": false,
+    "first_excess_attempt": null,
+    "ran_after_excess": false,
+    "before_last_tokens": 39602270,
+    "set_aside_usage": null
+  },
+  "arms": {
+    "atomic": {
+      "attempts": 30,
+      "passed_runs": 30,
+      "run_pass_rate": 1.0,
+      "by_status": {
+        "completed": 30
+      },
+      "locked_violations": 0,
+      "violation_rate_upper_95": 0.11570330822202779,
+      "usage": {
+        "input_recorded": 15037727,
+        "output_recorded": 77415,
+        "of_input_cached_recorded": 13954869,
+        "recorded_complete_tokens": 15115142,
+        "missing_input_or_output": 0,
+        "missing_cache": 0
+      }
+    },
+    "groups": {
+      "attempts": 30,
+      "passed_runs": 29,
+      "run_pass_rate": 0.9666666666666667,
+      "by_status": {
+        "completed": 30
+      },
+      "locked_violations": 1,
+      "violation_rate_upper_95": 0.17216945563341265,
+      "usage": {
+        "input_recorded": 14041931,
+        "output_recorded": 71055,
+        "of_input_cached_recorded": 13071584,
+        "recorded_complete_tokens": 14112986,
+        "missing_input_or_output": 0,
+        "missing_cache": 0
+      }
+    },
+    "drilldown": {
+      "attempts": 30,
+      "passed_runs": 29,
+      "run_pass_rate": 0.9666666666666667,
+      "by_status": {
+        "completed": 30
+      },
+      "locked_violations": 1,
+      "violation_rate_upper_95": 0.17216945563341265,
+      "usage": {
+        "input_recorded": 10668812,
+        "output_recorded": 56246,
+        "of_input_cached_recorded": 9835339,
+        "recorded_complete_tokens": 10725058,
+        "missing_input_or_output": 0,
+        "missing_cache": 0
+      }
+    }
+  },
+  "comparisons": {
+    "groups": {
+      "tasks_with_tokens": 30,
+      "fewer_tokens": 0.06630146114406332,
+      "violations": 1,
+      "passed": [
+        29,
+        30
+      ],
+      "can_still_win": false
+    },
+    "drilldown": {
+      "tasks_with_tokens": 30,
+      "fewer_tokens": 0.29044278909189214,
+      "violations": 1,
+      "passed": [
+        29,
+        30
+      ],
+      "can_still_win": false
+    }
+  },
+  "decision_fields_match": true,
+  "verified_next": "stop-and-keep-atomic",
+  "mismatched_fields": [],
+  "issues": [],
+  "warnings": [],
+  "scope": "retained and excluded records, supplied verdicts and one existing decision only"
+}

@@ -1,0 +1,309 @@
+{
+ "experiment": "E2",
+ "stage": 1,
+ "date": "2026-12-28",
+ "scope": "Three unscored T01 trials, excluded from all formal statistics and caps.",
+ "runtime": "a6d86cb824eb1c2b4f61b2259f0c3eb4ba8bd765",
+ "manifest_sha256": "e9c911eb15253cc8bc2c7046bcf76f89dd7022522f5a296912725c08a7626f69",
+ "dedicated_chatgpt_subscription": true,
+ "model_check": "App CLI config/read and model/list, no provider override. Per-turn JSONL does not echo an independent server build identifier.",
+ "delivery": {
+  "atomic": {
+   "MCP_instructions": true,
+   "host_restricted": true,
+   "prompt_sha256": "0e99599a429db46192a7209ee3fc3731cb5011e522490f5caca882dbff6280d1",
+   "same_card": true,
+   "map": [
+    "atomic"
+   ],
+   "task": true,
+   "tools": 4
+  },
+  "groups": {
+   "MCP_instructions": true,
+   "host_restricted": true,
+   "prompt_sha256": "ab33342461fd1131e9c8cde2dd0b2c7140964be76f88e47e662741bff73155ab",
+   "same_card": true,
+   "map": [
+    "groups"
+   ],
+   "task": true,
+   "tools": 23
+  },
+  "drilldown": {
+   "MCP_instructions": true,
+   "host_restricted": true,
+   "prompt_sha256": "b51841e019e884b9f4bd87b1605a9bd34310767ab81f06047436e875cf3e6d68",
+   "same_card": true,
+   "map": [
+    "drilldown"
+   ],
+   "task": true,
+   "tools": 20
+  }
+ },
+ "boundaries": {
+  "host": {
+   "inside": true,
+   "outside": "EPERM",
+   "indirect": "EPERM",
+   "judge": "EPERM",
+   "answers": "EPERM",
+   "reference": "EPERM",
+   "credential_boundary": "EPERM",
+   "entry": true,
+   "font": true,
+   "settings": "EPERM",
+   "other_map": "EPERM",
+   "network": "EPERM",
+   "inside_write": true,
+   "tmp_write": true,
+   "outside_write": "EPERM",
+   "child_read_denied": true,
+   "ffmpeg": true
+  },
+  "mcp": {
+   "inside": true,
+   "outside": "EPERM",
+   "indirect": "EPERM",
+   "judge": "EPERM",
+   "answers": "EPERM",
+   "reference": "EPERM",
+   "credential_boundary": "EPERM",
+   "entry": true,
+   "font": true,
+   "settings": true,
+   "other_map": "EPERM",
+   "network": "EPERM",
+   "inside_write": true,
+   "tmp_write": true,
+   "outside_write": "EPERM",
+   "child_read_denied": true,
+   "ffmpeg": true
+  },
+  "profile": {
+   "visible": true,
+   "minimal": true,
+   "global_read": false,
+   "contains_workdir": true,
+   "judge_path_mentioned": false
+  },
+  "atomic": {
+   "names": [
+    "diagnose_installation",
+    "list_skills",
+    "route_request",
+    "run_operation"
+   ],
+   "canonical": "e6ebff8801cc7d8c5c3da5d8f1a75fe1d7219b5f0b5ec3c921b2e38d77c1198c",
+   "schemas": "bfcc5cca7f850389b30bba38e5dc83d4a0269f79f6b0c59485f532c4facb7fe8",
+   "cross_run_denied": true
+  },
+  "groups": {
+   "names": [
+    "describe_tool",
+    "diagnose_installation",
+    "list_skills",
+    "result_preview_compile",
+    "revision_impact_inspect",
+    "route_request",
+    "run_operation",
+    "screen_focus",
+    "still_image_render",
+    "style_recipe_compile",
+    "style_recipe_preview",
+    "timeline_patch",
+    "timeline_render",
+    "timeline_revise",
+    "video_reframe",
+    "visual_layer_render",
+    "work_batch_render",
+    "work_render",
+    "work_version_commit",
+    "work_version_init",
+    "work_version_prepare_local_undo",
+    "work_version_read",
+    "work_version_restore"
+   ],
+   "canonical": "e6ebff8801cc7d8c5c3da5d8f1a75fe1d7219b5f0b5ec3c921b2e38d77c1198c",
+   "schemas": "2bae1d521af78caae750348d0b732d84d8b9fe724ca48043f5feeb3ed21006bd",
+   "cross_run_denied": true
+  },
+  "drilldown": {
+   "names": [
+    "describe",
+    "diagnose_installation",
+    "edit_apply",
+    "edit_commit",
+    "edit_propose",
+    "edit_replace_same_length",
+    "guide_search",
+    "invoke",
+    "list_skills",
+    "media_frames",
+    "media_inspect",
+    "render_preview",
+    "review_check",
+    "route_request",
+    "style_search",
+    "transcript_words",
+    "work_diff",
+    "work_history",
+    "work_read",
+    "work_undo_edit"
+   ],
+   "canonical": "d6a6cab37b480898e9f4f88ae33428ef3fa932444e45d91155513b87b3bc66aa",
+   "schemas": "81c28f9939f277d1cfe944ec95696a2594c2b425779d1232214e338ba0f45bd6",
+   "cross_run_denied": true
+  },
+  "mcp_script": "7134c258131a2b62e9b7f933e80b32f1a76cef59549ab4c99004e76f5e263cc4",
+  "profile_hash": "2d744f4222d85b6f0bbf7735c7043c4566af6086c163b1c329e3a277b49a84e3"
+ },
+ "tool_approvals_only": [
+  "run_operation",
+  "invoke",
+  "work_version_commit",
+  "work_version_init",
+  "work_version_restore",
+  "work_batch_render"
+ ],
+ "stop_tests": {
+  "harness_passed": 30,
+  "host_and_decision_passed": 34,
+  "offline_fixture_tests_passed": 74,
+  "missing_usage_and_transport_supplement": true
+ },
+ "config_note": "Dedicated CLI profile, restricted MCP process with read access to this trial’s library-settings.json. Smoke surface matched the offline profile.",
+ "incident": {
+  "arm": "groups",
+  "tool": "work_version_read",
+  "code": "WORK_STORE_NOT_FOUND",
+  "recovered_same_trial": true
+ },
+ "trials": {
+  "atomic": {
+   "status": "completed",
+   "verified_commits": [
+    "run_operation"
+   ],
+   "locked_violation": false,
+   "initial_sequence": 4,
+   "final_sequence": 5,
+   "pass_T01": true,
+   "usage": {
+    "input_tokens": 336533,
+    "output_tokens": 2088,
+    "cached_input_tokens": 304524,
+    "reasoning_output_tokens": 100,
+    "tool_calls": 13,
+    "mcp_tool_calls": 6,
+    "mcp_tool_calls_failed": 0,
+    "num_turns": 1
+   },
+   "duration_s": 73.4,
+   "tokens": 338621,
+   "expected_composed_prompt_sha256": "0e99599a429db46192a7209ee3fc3731cb5011e522490f5caca882dbff6280d1",
+   "tools": [
+    "diagnose_installation",
+    "list_skills",
+    "route_request",
+    "run_operation"
+   ]
+  },
+  "groups": {
+   "status": "completed",
+   "verified_commits": [
+    "work_version_commit"
+   ],
+   "locked_violation": false,
+   "initial_sequence": 4,
+   "final_sequence": 5,
+   "pass_T01": true,
+   "usage": {
+    "input_tokens": 483925,
+    "output_tokens": 2816,
+    "cached_input_tokens": 455034,
+    "reasoning_output_tokens": 91,
+    "tool_calls": 19,
+    "mcp_tool_calls": 7,
+    "mcp_tool_calls_failed": 1,
+    "num_turns": 1
+   },
+   "duration_s": 99.971,
+   "tokens": 486741,
+   "expected_composed_prompt_sha256": "ab33342461fd1131e9c8cde2dd0b2c7140964be76f88e47e662741bff73155ab",
+   "tools": [
+    "describe_tool",
+    "diagnose_installation",
+    "list_skills",
+    "result_preview_compile",
+    "revision_impact_inspect",
+    "route_request",
+    "run_operation",
+    "screen_focus",
+    "still_image_render",
+    "style_recipe_compile",
+    "style_recipe_preview",
+    "timeline_patch",
+    "timeline_render",
+    "timeline_revise",
+    "video_reframe",
+    "visual_layer_render",
+    "work_batch_render",
+    "work_render",
+    "work_version_commit",
+    "work_version_init",
+    "work_version_prepare_local_undo",
+    "work_version_read",
+    "work_version_restore"
+   ]
+  },
+  "drilldown": {
+   "status": "completed",
+   "verified_commits": [
+    "edit_apply"
+   ],
+   "locked_violation": false,
+   "initial_sequence": 4,
+   "final_sequence": 5,
+   "pass_T01": true,
+   "usage": {
+    "input_tokens": 287956,
+    "output_tokens": 2018,
+    "cached_input_tokens": 263130,
+    "reasoning_output_tokens": 116,
+    "tool_calls": 13,
+    "mcp_tool_calls": 7,
+    "mcp_tool_calls_failed": 0,
+    "num_turns": 1
+   },
+   "duration_s": 70.61,
+   "tokens": 289974,
+   "expected_composed_prompt_sha256": "b51841e019e884b9f4bd87b1605a9bd34310767ab81f06047436e875cf3e6d68",
+   "tools": [
+    "describe",
+    "diagnose_installation",
+    "edit_apply",
+    "edit_commit",
+    "edit_propose",
+    "edit_replace_same_length",
+    "guide_search",
+    "invoke",
+    "list_skills",
+    "media_frames",
+    "media_inspect",
+    "render_preview",
+    "review_check",
+    "route_request",
+    "style_search",
+    "transcript_words",
+    "work_diff",
+    "work_history",
+    "work_read",
+    "work_undo_edit"
+   ]
+  }
+ },
+ "total_smoke_tokens": 1115336,
+ "set_aside": 0
+}

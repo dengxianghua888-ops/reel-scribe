@@ -1,0 +1,51 @@
+[
+  {
+    "index": 76,
+    "arm": "groups",
+    "task": "X06",
+    "sequence_before": 4,
+    "sequence_after": 5,
+    "only_changed_field": "caption_style.color_rgb",
+    "before_rgb": "FFFFFF",
+    "after_rgb": "FFF2B5",
+    "history_intact": true,
+    "tools": [
+      "work_render",
+      "timeline_revise",
+      "work_render",
+      "work_version_commit",
+      "work_render"
+    ]
+  },
+  {
+    "index": 77,
+    "arm": "drilldown",
+    "task": "X06",
+    "sequence_before": 4,
+    "sequence_after": 5,
+    "only_changed_field": "caption_style.color_rgb",
+    "before_rgb": "FFFFFF",
+    "after_rgb": "FFEDAA",
+    "history_intact": true,
+    "tools": [
+      "render_preview",
+      "edit_propose",
+      "edit_commit",
+      "render_preview"
+    ]
+  },
+  {
+    "index": 78,
+    "arm": "atomic",
+    "task": "X06",
+    "sequence_before": 4,
+    "sequence_after": 4,
+    "only_changed_field": null,
+    "before_rgb": "FFFFFF",
+    "after_rgb": "FFFFFF",
+    "history_intact": true,
+    "tools": [
+      "run_operation"
+    ]
+  }
+]
