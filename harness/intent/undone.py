@@ -12,7 +12,9 @@ from harness.intent import agreement, answers, places, rules, take_back
 LAST_VERSION = "撤回刚才的修改"
 AS_BEFORE = "{}恢复原样"  # for the agent: "第2段恢复原样"
 
-_LEAD = r"(?:那么?|就|还是|先|请|帮我|给我|麻烦你?|能不能|可不可以|可以|能|要不|不如|我?想|把|算了|不对|错了|[,\s])*"
+_LEAD = (
+    r"(?:那么?|就|都|也|还是|先|请|帮我|给我|麻烦你?|能不能|可不可以|可以|能|要不|不如|我?想|把|算了|不对|错了|[,\s])*"
+)
 _END = r"(?:吧|了|啦|呀|啊|哈|吗|呢|[1一]下|就好|就行|好了?|[!?\s])*"
 _WHAT = r"(?:的?(?:(?P<level>音量|声音)|(?P<speed>速度|变速)|改动|修改|调整|变化)|的)?"
 _WAS = r"(?:原来|之前|以前|先前|原先|原本|本来|原)的?(?:样子?|音量|声音|速度|状态|大小)?"
@@ -46,6 +48,7 @@ _ENOUGH = re.compile(rf"{_LEAD}@?{_WHAT}{_LEAD}(?:不(?:用|需要|必)再?|不�
 _WRONG = re.compile(r"(?:那|[,\s])*(?:不对|错了|算了)[,\s]")
 
 WHICH_VERSION = "要退回到哪一步？只撤回最近一次改动，请说“撤回刚才的修改”；要更早的样子，请说恢复到第几版。"
+NOT_YET = "这句里别的改动还没有做，说清以后请再说一遍。"
 END_OR_BACK = "“{}”是说就到这里，还是把刚才的改动撤回来？要撤回的话，请说“{}”。"
 NOT_CHANGED = "这次对话里没有改过{}{}。要它变成什么样，请直接说，比如“{}{}”。"
 THIS_ONE = "{}最近一次{}，更早也改过。只撤掉最近这一次，请说“{}”；要更早的样子，请说恢复到第几版。"
@@ -68,13 +71,13 @@ def asked(words, turns):
         return None, agreement.KEPT_QUESTION, None
     if _NO_MORE.fullmatch(said) or _CANCEL.fullmatch(said):
         return None, END_OR_BACK.format(said, LAST_VERSION), None
-    parts, out = take_back.clauses(_WRONG.sub("", said)), []
+    parts, out = [c for c in take_back.clauses(_WRONG.sub("", said)) if not take_back.as_before(c)], []
     for clause in parts:
         if (found := _of_a_clip(clause, turns, sure=bool(_WRONG.match(said)))) is None:
             continue
         request, question = found
         if not request:
-            return None, question, None
+            return None, question + (NOT_YET if len(parts) > 1 else ""), None
         out.append((clause, request))
     if not out:
         return None
@@ -194,7 +197,7 @@ def _back(turns, place, sound, kind, this):
     touched = [ops for ops in known if ops]
     if not touched:
         return (AS_BEFORE.format(this), None) if known != each else (None, _not_changed(this, kind))
-    if len(touched) > 1 or known != each:
+    if (len(touched) > 1 or known != each) and not (known == each and _nets_out(touched[1:])):
         return None, _how_far(touched, this, known == each)
     if all(op["params"].get("gain_db") for op in touched[0]):
         return ",".join(answers.request(_opposite(op)["params"]) for op in touched[0]), None
@@ -216,6 +219,12 @@ def _key(op):
 
 def _opposite(op):
     return dict(op, params=dict(op["params"], gain_db=-op["params"]["gain_db"]))
+
+
+def _nets_out(before):
+    """Whether the changes before the last one cancel out: what was before the last is what was there at first."""
+    steps = [ops[0]["params"].get("gain_db") if len(ops) == 1 else None for ops in before]
+    return None not in steps and len({str(_key(ops[0])) for ops in before}) == 1 and not round(sum(steps), 3)
 
 
 def _how_far(touched, this, all_known):

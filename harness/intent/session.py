@@ -702,13 +702,13 @@ class Session:
         if not waits:
             return None
         words = undone.unwanted(utterance)  # "第2段改回去" of what nobody has done
-        left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
+        left = planned.joined(said, words) if self._plans() else None
+        if left is None:
+            left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
         if left is None and undone.called_off(utterance, said, self._plans()):
             return ""
-        if left is None and self._plans():
-            left = planned.joined(said, utterance)
-            if left is None and (doubt := self.turns[-1].get("doubt")):  # "1.8倍速" to "一共 1.2 倍速，还是……？"
-                left = planned.answered(said, doubt["words"], utterance)
+        if left is None and self._plans() and (doubt := self.turns[-1].get("doubt")):
+            return planned.answered(said, doubt["words"], utterance)  # "1.8倍速" to "一共 1.2 倍速，还是……？"
         return left
 
     def _plans(self):

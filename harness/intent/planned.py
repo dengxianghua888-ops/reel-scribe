@@ -21,6 +21,11 @@ _LEVELS = ("gain_db", "gain_to_db")
 
 def joined(query, said):
     """The plan with what is said next in it, ``""`` when that leaves nothing, ``None`` when it is no plain change."""
+    parts = take_back.clauses(said)
+    if off := [clause for clause in parts if take_back.says(clause) and not candidates.only_fixes(clause)]:
+        rest = [clause for clause in parts if clause not in off]  # "第2段不改了,第3段再降3dB"
+        left = take_back.without(query, ",".join(off)) if rest else None
+        return joined(left, ",".join(rest)) if left else None
     request, delivery = agreement.apart(query)
     more, now = agreement.apart(said)
     found = rules.apply(request or query, work_exists=True)

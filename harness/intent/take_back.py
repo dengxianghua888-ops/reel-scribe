@@ -65,6 +65,11 @@ def unsure(answer):
     )
 
 
+def as_before(clause):
+    """Whether a clause only leaves the rest as it is: "其他照旧"."""
+    return bool(_GO_ON.fullmatch(clause))
+
+
 def yes_or_no(clause):
     """Whether words are a yes or a no and nothing else, which tells not what "第2段不要了" means."""
     return bool(answers.says_yes(clause) or agreement.agrees(clause) or _NO.fullmatch(clause))

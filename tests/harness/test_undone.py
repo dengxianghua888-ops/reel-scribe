@@ -39,6 +39,12 @@ def test_one_clip_goes_back_by_the_step_it_went(words):
         (["最后一段降3dB"], "最后一段改回去", {"c": 3.0}),
         (["第二段改成1.5倍速，第二段降3dB"], "第二段音量改回去", {"b": 3.0}),
         (["第二段升3dB"], "第二段改回去", {"b": -3.0}),
+        ([TWO], "第二段改回去，其他照旧", {"b": 3.0}),
+        (
+            ["第二段降3dB", "第二段改回去", "第二段降3dB"],
+            "第二段改回去",
+            {"b": 3.0},
+        ),  # one way back, however it is read
     ],
 )
 def test_only_the_clips_that_are_named_go_back(turns, words, done):
@@ -84,6 +90,12 @@ def test_it_is_asked_how_far_to_go_back_when_a_clip_was_changed_more_than_once()
     assert out[-1] == ASKS and "“第2段升3dB”" in question(state) and "第几版" in question(state)
     assert question(talk(["第二段降3dB", "第三段降2dB", "恢复原样"])[1]) == undone.WHICH_VERSION
     assert question(talk([TWO, "速度改回去"])[1]) == undone.WHICH_VERSION
+
+
+def test_what_else_was_asked_for_beside_a_question_is_not_lost_without_a_word():
+    out, state = talk([TWO, "第二段不改了，第三段降1dB"])
+    assert out[-1] == ASKS and "别的改动还没有做" in question(state)
+    assert "别的改动还没有做" not in question(talk([TWO, "第二段和第三段都不改了"])[1])
 
 
 def test_a_clip_that_was_not_changed_has_nothing_to_go_back_to():
