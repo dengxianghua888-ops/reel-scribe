@@ -258,6 +258,13 @@ def whose(segment):
     return tuple(segment.get(k) for k in OF_A_PLACE)
 
 
+def kind_of(params):
+    """What a change is of, for ``but_for`` of a clip that is held: "speed", "own", "music", "voice:True"."""
+    if "speed" in params:
+        return "speed"
+    return ":".join(str(told) for told in whose(params.get("segment") or {}) if told is not None)
+
+
 def plain_changes(found, asked=()):
     """Whether a request asked for changes of sound or speed and nothing else, which saying it again would lose."""
     ops = found["explicit_ops"]

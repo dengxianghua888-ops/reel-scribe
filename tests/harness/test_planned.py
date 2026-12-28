@@ -2,6 +2,9 @@
 
 import pytest
 from test_going_on import question, talk
+from test_vertical_slice import sounding
+
+from harness.plan import compile as plan_compile
 
 TWO = "第二段降3dB，第三段降2dB，先给方案"
 FAST = "第三段加速到1.5倍，第一段降1dB，先给方案"
@@ -263,3 +266,33 @@ def test_it_is_told_that_the_plan_was_not_done_when_another_request_is_asked_abo
     _, state = talk(["第二段改成1.5倍速，先给方案", *beside, "第二段加个字幕", "第一个"])
     for turn in state.turns[-2:]:
         assert sum("没有照着改" in row["why"] for row in turn["spec"]["assumptions"]) == 1
+
+
+ALSO_THE_SECOND = ["第一段和第二段降3dB，先给方案", "第二段不改了，倒数第二段降1dB"]
+
+
+@pytest.mark.parametrize("words", ["第二段加速到1.5倍", "第二段音乐降1dB"])
+def test_a_clip_is_free_only_for_the_change_that_is_asked_for_after_all(words):
+    out, state = talk([*ALSO_THE_SECOND, words, "可以"], {"music_b": ("b", 0, 1)})
+    assert out[-1] == "PLAN_CONTRADICTS_FREEZE"
+    row = state.turns[-1]["spec"]["session"]["fixed_places"][0]
+    assert (row["said"], row["but_for"]) == ("第2段别动", ["speed" if "加速" in words else "music"])
+
+
+def patched(turns):
+    """Everything the last turn sets in the clips: ``{clip: {"gain_db", "speed"}}``."""
+    _, state = talk(turns)
+    plan = plan_compile.compile_plan(state.turns[-1]["spec"], trace_id="t", work=sounding())
+    rows = next(n["params"]["changes"] for n in plan["nodes"] if n["id"] == "patch")
+    return {row["clip_id"]: row["set"] for row in rows}
+
+
+@pytest.mark.parametrize("words", ["可以", "第二段可以动了"])
+def test_both_changes_are_made_once_the_clip_may_change(words):
+    turns = [*ALSO_THE_SECOND, "第二段加速到1.5倍", words, "可以"]
+    assert patched(turns) == {"a": {"gain_db": -3.0}, "b": {"gain_db": -1.0, "speed": "3/2"}}
+
+
+def test_a_change_that_reaches_another_clip_is_not_held():
+    turns = [ALSO_THE_SECOND[0], "第二段不改了，倒数第三段1.5倍速", "第二段加速到1.5倍", "可以"]
+    assert patched(turns) == {"a": {"gain_db": -3.0, "speed": "3/2"}, "b": {"speed": "3/2"}}

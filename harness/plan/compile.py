@@ -391,9 +391,31 @@ def _pieces_left_alone(spec, document, earlier=False):
     fixed = set()
     for row in rows:
         now = row["said"] == nz.spoken(spec["query"])
-        fixed |= set() if now and earlier else _fixed_by(row, spans, not now)
+        fixed |= set() if (now and earlier) or "but_for" in row else _fixed_by(row, spans, not now)
         fixed -= _freed_by(row["said"], spans)
     return fixed
+
+
+def _check_taken_back(spec, document, intent, aims):
+    """Ask when a change reaches a clip whose change was taken back and of which only another one was asked for since.
+
+    "第2段不改了,倒数第2段降1dB" and then "第2段1.5倍速": that the 1 dB are for clip 2 only the Work tells.
+    """
+    spans, held = _clip_spans(document), {}
+    for row in (spec.get("session") or {}).get("fixed_places") or ():
+        if "but_for" in row:
+            held |= {clip: row["but_for"] for clip, _ in _fixed_by(row, spans, True)}
+        for clip, _ in _freed_by(row["said"], spans):
+            held.pop(clip, None)
+    at, kind = {n: clip for n, clip in enumerate(spans, 1)}, answers.kind_of(intent["params"])
+    names = [f"第{n}段" for n in sorted({n for n, _, _ in aims if n}) if kind not in held.get(at[n], [kind])]
+    if names:
+        said = "和".join(names)
+        question = (
+            f"前面说过{said}不改了，后来只另外说了一处改动；可方案里别的话也会改到{said}。"
+            f"要一起改的话，回我“{said}可以动了”，我就照这次说的改。"
+        )
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question, {"yes": f"{said}{answers.FREES}"})
 
 
 def _clips_left_alone(spec, document, earlier=False):
@@ -1666,6 +1688,7 @@ def _patched_targets(b, spec, document):
         params, words, done = intent["params"], _own_words(spec, intent), set()
         try:
             aims = _aimed_at(spec, document, params, words)
+            _check_taken_back(spec, document, intent, aims)
             _the_way_said(document, params, aims)
             if stop := _track_changed(spec, document, aims):
                 raise stop

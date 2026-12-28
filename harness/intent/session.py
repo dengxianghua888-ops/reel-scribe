@@ -591,18 +591,23 @@ class Session:
 
     def _forget_withdrawn(self, words=None):
         """Clips that are left alone only because a change of them was taken back are so for that request, not for good,
-        and no longer when ``words`` change one of them after all."""
-        ops = rules.apply(nz.spoken(words), work_exists=True)["explicit_ops"] if words else ()
-        named = {n for op in ops for n in take_back.numbers(op["params"].get("segment") or {}) or ()}
+        and no longer for a change that ``words`` ask for after all: "第2段1.5倍速" frees its speed, not its sound."""
+        ops, named = rules.apply(nz.spoken(words), work_exists=True)["explicit_ops"] if words else (), {}
+        for op in ops:
+            for n in take_back.numbers(op["params"].get("segment") or {}) or ():
+                named.setdefault(n, set()).add(answers.kind_of(op["params"]))
 
         def held(row):  # "第3段别动" is left of "第2段、第3段别动" when clip 2 is to change
             clips = candidates.places_left_alone(row["said"], 1000)[0]
-            if not row.get("withdrawn") or (words and not named & clips):
-                return row
-            stay = [[n, n] for n in sorted(clips - named)] if words else []
-            return stay and dict(row, said=clip_places.words({"places": stay, "but": False}) + "别动")
+            if not row.get("withdrawn") or (words and not named.keys() & clips):
+                return [row]
+            stay = [[n, n] for n in sorted(clips - named.keys())] if words else []
+            left = [dict(row, said=clip_places.words({"places": stay, "but": False}) + "别动")] if stay else []
+            for n in sorted(clips & named.keys()):
+                left.append(dict(row, said=f"第{n}段别动", but_for=sorted({*named[n], *row.get("but_for", ())})))
+            return left
 
-        self.fixed_places = [left for row in self.fixed_places if (left := held(row))]
+        self.fixed_places = [left for row in self.fixed_places for left in held(row)]
 
     def _only_withdrawn(self, heard):
         """Whether nobody said "第2段别动": the open request holds it for "第2段不改了,最后1段降1dB" (``take_back``)."""
