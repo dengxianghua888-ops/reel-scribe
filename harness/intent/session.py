@@ -595,10 +595,14 @@ class Session:
         ops = rules.apply(nz.spoken(words), work_exists=True)["explicit_ops"] if words else ()
         named = {n for op in ops for n in take_back.numbers(op["params"].get("segment") or {}) or ()}
 
-        def holds(row):
-            return words and not named & set(candidates.places_left_alone(row["said"], 1000)[0])
+        def held(row):  # "第3段别动" is left of "第2段、第3段别动" when clip 2 is to change
+            clips = candidates.places_left_alone(row["said"], 1000)[0]
+            if not row.get("withdrawn") or (words and not named & clips):
+                return row
+            stay = [[n, n] for n in sorted(clips - named)] if words else []
+            return stay and dict(row, said=clip_places.words({"places": stay, "but": False}) + "别动")
 
-        self.fixed_places = [row for row in self.fixed_places if not row.get("withdrawn") or holds(row)]
+        self.fixed_places = [left for row in self.fixed_places if (left := held(row))]
 
     def _only_withdrawn(self, heard):
         """Whether nobody said "第2段别动": the open request holds it for "第2段不改了,最后1段降1dB" (``take_back``)."""
@@ -795,7 +799,7 @@ class Session:
 
     def _same_again(self, utterance):
         """``same_again.asked`` for "第3段也一样" and ``undone.asked`` for "第2段改回去" after a change that was carried
-        out, or three times ``None``, and whether the request only takes changes back."""
+        out, or three times ``None``, and what of the request takes changes back."""
         ask, done, last = self.turns[-1]["spec"]["ask"] if self.turns else None, [], self.active(looks=False)
         nothing = None, None, None, False
         if not self.work or (ask and ask["options"]) or self._asks(self._open()):
@@ -814,7 +818,7 @@ class Session:
         if words == nz.spoken(utterance) and (again := same_again.asked(words, done)):
             return *again, False
         request, question, back = undone.asked(words, self._steps(), self._went_back(last)) or (None, None, False)
-        return request, question, None, bool(back)
+        return request, question, None, back or False
 
     def _held_since(self):
         """``undone.held_since`` for what was told to stay after the last change of the work was carried out."""
@@ -836,13 +840,20 @@ class Session:
         """Whether all that a turn does is to take changes back: its values are no wish of their own."""
         rows = [i["params"] for i in turn["spec"]["intents"]] if turn and turn["undoes"] else []
 
+        def within(mine, theirs):  # "第3段不改了" leaves clip 2 of "第2段、第3段升3dB"
+            some, all_of = (clip_places.positions(one or {"index": None}, 1000) for one in (mine, theirs))
+            return clip_places.where(mine) == clip_places.where(theirs) or set(some or [0]) <= set(all_of or ())
+
         def is_one(params):
-            aim = clip_places.where(params.get("segment"))
-            return any(
-                same_again.same_change(params, u) and aim == clip_places.where(u.get("segment")) for u in turn["undoes"]
-            )
+            undoes = [u for u in turn["undoes"] if same_again.same_change(params, u)]
+            return any(within(params.get("segment"), u.get("segment")) for u in undoes)
 
         return bool(rows) and all(map(is_one, rows))
+
+    @staticmethod
+    def _takes_back_in(words):
+        """The changes that words such as "第3段升2dB" make, for ``undoes``."""
+        return [op["params"] for op in rules.apply(words, work_exists=True)["explicit_ops"]]
 
     def _steps(self):
         """What the turns that were carried out changed, the newest first, each as steps from the version before it."""
@@ -942,7 +953,7 @@ class Session:
             utterance = ",".join([before, *more])
         left = None if which or brief else self._left_of_it(utterance)
         doubt = None if which or brief else self._unsure(utterance, left)
-        left = None if doubt else left
+        left, planning = None if doubt else left, bool(left) and self._plans()
         filled = left or self._values_answer(utterance, brief)
         filled = filled or (None if which or brief or doubt or left == "" else self._short_answer(utterance))
         still = []  # "音乐别动" beside "可以" to "可以动的话，回我“原声可以动了”"
@@ -960,6 +971,7 @@ class Session:
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
         had = take_back.changes_left(had, heard, self._waiting()[1]["segment"]) if left and had else had
         withdrawn = bool(filled) and self._only_withdrawn(heard)
+        put_back = back if isinstance(back, str) else self._back_beside_a_plan(heard)[0] if left and planning else None
         utterance = "可以" if agreed == "heard" else utterance
         if left == "":  # "第2段不改了", where nothing else was to change
             self.turns[-1]["rejected"] = self._open()["rejected"] = True
@@ -1121,6 +1133,7 @@ class Session:
         spec = spec if goes_on else self._leaves_open(spec)
         spec = task_spec.validate(dict(spec, session=info))
         carried = self._open()["undoes"] if self.turns and (filled or agreed == "go") else []
+        carried = carried + self._takes_back_in(put_back) if put_back else carried
         self.turns.append(
             {
                 "utterance": heard,
@@ -1132,7 +1145,7 @@ class Session:
                 "repeats": repeats,
                 "doubt": doubt,
                 "withdrawn": withdrawn,
-                "undoes": [i["params"] for i in spec["intents"]] if back else carried,
+                "undoes": [i["params"] for i in spec["intents"]] if back is True else carried,
             }
         )
         return spec

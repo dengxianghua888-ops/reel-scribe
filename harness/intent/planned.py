@@ -64,20 +64,43 @@ def unsure(query, said):
     """The question which speed is meant by "再加速1.2倍" of a clip that the plan has at another, or ``None``."""
     if not (found := _two_speeds(query, said)):
         return None
-    this, clause, was, now = found
-    both = round(was * now, 2)
+    new, clause, rows, rest = found
+    now, this = new["params"]["speed"], answers.aim(new["params"]["segment"])
+    if len(rows) == 1 and not rest:
+        was = rows[0][1]
+        both = round(was * now, 2)
+        return (
+            f"方案里{this}已经是 {was:g} 倍速。“{clause}”是一共 {now:g} 倍速，还是在这个基础上再乘，也就是 {both:g} 倍速？"
+            f"请说“{this}{now:g}倍速”或“{this}{both:g}倍速”。"
+        )
+    has = "，".join(f"{_called(clips)}已经是 {was:g} 倍速" for clips, was in rows)
+    each = [f"{_called(clips)}{round(was * now, 2):g}倍速" for clips, was in rows]
+    each += [f"{_called(rest)}{now:g}倍速"] if rest else []
     return (
-        f"方案里{this}已经是 {was:g} 倍速。“{clause}”是一共 {now:g} 倍速，还是在这个基础上再乘，也就是 {both:g} 倍速？"
-        f"请说“{this}{now:g}倍速”或“{this}{both:g}倍速”。"
+        f"方案里{has}。“{clause}”是一共 {now:g} 倍速，还是在原来的基础上再乘？一共的话，请说“{this}{now:g}倍速”；"
+        f"再乘的话，请说“{'，'.join(each)}”。"
     )
 
 
 def answered(query, before, said):
-    """The plan with "1.8倍速" in it, said to the question that ``unsure`` had about the words ``before``."""
+    """The plan with "1.8倍速" in it, said to the question that ``unsure`` had about the words ``before``.
+
+    It is for the clips those words were about, and for no other clip that the plan has at the same speed.
+    """
     found = _two_speeds(query, before)
     if not found or places.groups(nz.spoken(said)):
         return None
-    return joined(query, found[0] + _IN_ALL.sub("", nz.spoken(said)))
+    new, _, rows, rest = found
+    value = _IN_ALL.sub("", nz.spoken(said))
+    if len(rows) > 1 or rest:  # "1.8倍速" of clips that are not at one speed: which of them?
+        told = [op["params"].get("speed") for op in rules.apply("第1段" + value, work_exists=True)["explicit_ops"]]
+        if told != [new["params"]["speed"]]:
+            return None
+    return joined(query, answers.aim(new["params"]["segment"]) + value)
+
+
+def _called(clips):
+    return places.words({"places": [[n, n] for n in sorted(clips)], "but": False})
 
 
 def beside(query, said):
@@ -90,14 +113,17 @@ def beside(query, said):
 
 
 def _two_speeds(query, said):
-    """``(place, clause, the speed in the plan, the one that is said)`` where the one may be on top of the other."""
+    """``(the change, its clause, [(clips, their speed in the plan)], its other clips)`` where the speed that is said
+    may be on top of the one in the plan."""
     ops = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]
     for clause in filter(_on_top, take_back.clauses(said)):
         for new in rules.apply(clause, work_exists=True)["explicit_ops"]:
-            for op in ops:
-                fast = all(row["complete"] and "speed" in row["params"] for row in (op, new))
-                if fast and _overlap(op, new):
-                    return answers.aim(op["params"]["segment"]), clause, op["params"]["speed"], new["params"]["speed"]
+            fast = [op for op in ops if all(row["complete"] and "speed" in row["params"] for row in (op, new))]
+            rows = [(shared, op["params"]["speed"]) for op in fast if (shared := _overlap(op, new))]
+            if rows:
+                mine = take_back.numbers(new["params"].get("segment") or {}) or set()
+                same = any(shared is True for shared, _ in rows)
+                return new, clause, rows, set() if same else mine.difference(*(shared for shared, _ in rows))
     return None
 
 

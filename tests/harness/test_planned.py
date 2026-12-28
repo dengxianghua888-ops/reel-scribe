@@ -152,3 +152,36 @@ def test_a_clip_that_had_the_change_does_not_get_it_twice_in_a_plan_that_grows()
     alike = ["第二段降3dB", "第一段和第二段和第三段旁白也一样，先给方案"]
     for words, done in ((["第三段不改了"], {"a": -3.0}), (["第三段再降1dB", "第三段不改了"], {"a": -3.0})):
         assert talk([*alike, *words, "可以", "可以"])[0][-1] == done
+
+
+BOTH_FAST = "第二段和第三段加速到1.5倍，先给方案"
+
+
+@pytest.mark.parametrize(
+    ("answer", "last"),
+    [("1.8倍速", "9/5"), ("一共1.2倍速", "6/5"), ("第三段1.8倍速", "9/5")],
+)
+def test_the_answer_which_speed_is_for_the_clips_that_were_named(answer, last):
+    out, state = talk([BOTH_FAST, "第三段再加速1.2倍"])
+    asks = state.turns[-1]["spec"]["ask"]["question"]
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "第3段1.8倍速" in asks and "第2段" not in asks
+    assert talk([BOTH_FAST, "第三段再加速1.2倍", answer, "可以"])[0][-1] == {"b": "3/2", "c": last}
+
+
+def test_clips_that_are_at_two_speeds_are_answered_one_by_one():
+    turns = ["第二段加速到1.5倍，先给方案", "第二段和第三段再加速1.2倍"]
+    out, state = talk(turns)
+    asks = state.turns[-1]["spec"]["ask"]["question"]
+    assert "“第2段、第3段1.2倍速”" in asks and "“第2段1.8倍速，第3段1.2倍速”" in asks
+    assert talk([*turns, "1.2倍速", "可以"])[0][-1] == {"b": "6/5", "c": "6/5"}
+    assert talk([*turns, "第2段1.8倍速，第3段1.2倍速", "可以"])[0][-1] == {"b": "9/5", "c": "6/5"}
+    assert talk([*turns, "1.8倍速"])[0][-1] == "PLAN_BLOCKED_BY_QUESTION"  # of which of them?
+
+
+def test_a_clip_that_is_taken_out_stays_so_when_another_is_named_again():
+    turns = ["第一段和第二段和第三段降3dB，先给方案", "第二段和第三段不改了，最后一段降1dB"]
+    assert talk([*turns, "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk([*turns, "第二段降2dB", "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk([*turns, "第二段降2dB", "第三段降1dB", "可以"])[0][-1] == "PLAN_TWO_VALUES"  # and "最后一段降1dB"
+    named = ["第一段和第二段和第三段降3dB，先给方案", "第二段和第三段不改了", "第二段降2dB", "可以"]
+    assert talk(named)[0][-1] == {"a": -3.0, "b": -2.0}

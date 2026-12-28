@@ -89,8 +89,8 @@ def as_well(words, after):
 
 
 def asked(words, turns, after=False):
-    """``(request, None, whether that is all of it)``, ``(None, question, None)`` or ``None`` when the words take nothing
-    back.
+    """``(request, None, what of it takes back)``, ``(None, question, None)`` or ``None`` when the words take nothing
+    back. What takes back is ``True`` for all of the request, or the words of that part.
 
     ``turns`` are the changes of the turns that were carried out, the newest first, as steps from the version before:
     empty for work whose steps are not known, ``None`` for a version that was restored. ``after``: the last of them
@@ -231,7 +231,9 @@ def _beside_others(parts, back):
     found = rules.apply(",".join(requests), work_exists=True)
     clips = [take_back.numbers(op["params"].get("segment") or {}) for op in found["explicit_ops"]]
     apart = None not in clips and LAST_VERSION not in requests and sum(map(len, clips)) == len(set().union(*clips))
-    return (",".join(requests), None, len(back) == len(parts)) if answers.plain_changes(found) and apart else None
+    if not answers.plain_changes(found) or not apart:
+        return None
+    return ",".join(requests), None, len(back) == len(parts) or ",".join(back.values())
 
 
 def _around(clause, span):

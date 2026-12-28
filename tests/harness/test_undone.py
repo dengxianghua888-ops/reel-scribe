@@ -304,3 +304,16 @@ def test_what_going_back_does_not_reach_is_no_reason_to_ask(turns):
 def test_going_back_as_the_first_thing_that_is_said():
     for words in ("撤销", "改回去", "还是原来的好"):
         assert question(talk([words])[1]) == undone.WHICH_VERSION, words
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        ["第二段和第三段改回去，先给方案", "第三段不改了"],
+        ["第二段改回去，第三段降1dB，先给方案", "第三段不改了"],
+        ["第三段降1dB，先给方案", "第二段改回去", "第三段不改了"],
+    ],
+)
+def test_what_is_left_of_a_plan_that_takes_back_is_still_a_taking_back(plan):
+    out, _ = talk(["第一段降1dB，第二段和第三段降3dB", *plan, "可以", "第一段也一样"])
+    assert out[-2:] == [{"b": 3.0}, {"a": 1.0}]
