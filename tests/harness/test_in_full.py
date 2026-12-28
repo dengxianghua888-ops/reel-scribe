@@ -2,7 +2,7 @@
 
 import pytest
 
-from harness.intent import in_full
+from harness.intent import in_full, task_spec
 from test_going_on import NARRATED, PLANNED, talk
 from test_short_answers import VOICE_IN_C
 
@@ -168,3 +168,21 @@ def test_an_answer_about_the_way_keeps_the_first_place(reply, done):
 )
 def test_other_words_stay_as_they_are(words):
     assert in_full.said(words) == words
+
+
+@pytest.mark.parametrize(
+    ("answers", "done", "left"),
+    [
+        (["原声"], {"a": -3.0}, ["第3段太小声了"]),
+        (["都改"], {"a": -3.0, "voice": -5.0}, ["第3段太小声了"]),
+        (["嗯嗯嗯", "原声"], {"a": -3.0}, ["第3段太小声了"]),
+        (["第三段"], {"c": -3.0}, []),  # now something is done about it
+        (["原声", "第三段升3dB"], {"c": 3.0}, []),
+    ],
+)
+def test_what_was_left_open_is_told_after_the_question_is_answered(answers, done, left):
+    """The question is all that was shown at first: said again with the answer in it, the request lost the rest."""
+    out, state = talk(["第一段人声降3dB，第三段太小声了", *answers], {"voice": ("a", 0, 2)})
+    assert (out[0], out[-1]) == ("PLAN_VOICE_AMBIGUOUS", done)
+    told = [a["value"] for a in state.turns[-1]["spec"]["assumptions"] if a["field"] == task_spec.LEFT_OPEN]
+    assert told == left
