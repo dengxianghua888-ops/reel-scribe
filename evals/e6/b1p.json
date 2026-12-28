@@ -1,7 +1,7 @@
 {
  "schema": "baseline-definition/1",
  "id": "B1-P",
- "version": "1.1.0",
+ "version": "1.2.0",
  "source": "docs/multi-style/09-baseline-eval.md §一 B1-P；冻结后改动须升版本并在 E6 预注册里写明",
  "shared_cut": "与被测风格包完全相同的剪辑结果：同一个作品、同一版本的片段、顺序、时长与原声",
  "captions": {
@@ -44,9 +44,11 @@
  "pack_arm_captions": {
   "rule": "same-as-B1-P-while-pack-caption-style-unbuilt",
   "suppress_during_fullscreen": true,
-  "min_piece_s": 0.3,
-  "why": "包的字幕刻面未建：包组也用 cap-baseline-plain，组间只差组件；整屏组件出现时，字幕条在其区间内的部分让位（风格计划的 suppressed_ranges_ms）：整条落在区间内的去掉，部分重叠的只裁掉重叠部分，区间落在条中间时分成两段，剩下不足 min_piece_s 秒的残段也去掉，不闪一下",
-  "changed_in_1_1_0": "1.0.0 只让位整条落在区间内的字幕条，部分重叠的字幕会压在整屏组件上（PR #45 评审意见，2026-12-20）；E6 尚未开跑，没有按 1.0.0 产生的数据"
+  "min_piece_s": 0.835,
+  "max_chars_per_s": 9,
+  "why": "包的字幕刻面未建：包组也用 cap-baseline-plain，组间只差组件；整屏组件出现时，字幕条在其区间内的部分让位（风格计划的 suppressed_ranges_ms）：整条落在区间内的去掉，部分重叠的只裁掉重叠部分，区间落在条中间时分成两段，剩下的残段不足 min_piece_s 秒，或短到读不完（每秒超过 max_chars_per_s 字）时也去掉；两个数取自发布技术门（停留不少于 5/6 秒、每秒不超过 9 字）",
+  "changed_in_1_1_0": "1.0.0 只让位整条落在区间内的字幕条，部分重叠的字幕会压在整屏组件上（PR #45 评审意见，2026-12-20）；E6 尚未开跑，没有按 1.0.0 产生的数据",
+  "changed_in_1_2_0": "1.1.0 留下 0.3 秒以上的残段，会让包组单独过不了技术门的字幕停留一项（2026-12-25）；E6 尚未开跑，没有按 1.1.0 产生的数据"
  },
  "delivery": {
   "integrated_lufs": -14.0,

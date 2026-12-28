@@ -1,6 +1,6 @@
 # E2 任务集：局部修订 30 个任务
 
-[E2](../../prereg/E2.md) 比较三个工具档：原子直调、组合入口、组合加下钻。本目录是它的任务、初态与判定。
+[E2](../../prereg/E2.md) 在同一个精简入口下比较三套工具：原子直调、#54 的工具组、v2 的分组加下钻。本目录是它的任务、初态与判定。
 
 | 文件 | 用途 | 给被测 Agent 看吗 |
 | --- | --- | --- |
@@ -8,7 +8,9 @@
 | [setup_state.py](setup_state.py) | 每次运行前生成作品：R0.7 的三个版本，再加第 6 段口播与逐词稿；例外任务按需加上租约、未提交的提议、偏好记录或后来的手改 | 不看 |
 | [tasks.json](tasks.json) | 30 个委托与各自允许改动的部分 | 只看原话 |
 | [judge.py](judge.py) | 判定 | 不看 |
-| [tool-maps/](tool-maps/) | 三档各一页工具对照，附在同一张场景卡正文之后（E2 待定项，已定） | 看本档那一页 |
+| [decide.py](decide.py) | 按预注册 §5 判定：第一轮后说要不要接着跑；给一个模型的结果时，说要不要跑第二个；给两个时，得出采用哪一档 | 不看 |
+| [card.md](card.md) | 三档共用的场景卡正文，由 v2 局部修订卡改写，不写工具名 | 看 |
+| [tool-maps/](tool-maps/) | 三档各一页工具对照，附在场景卡正文之后 | 看本档那一页 |
 
 ## 三十个任务
 
@@ -38,20 +40,26 @@
 
 追问、说明、汇报是否得当不由程序判，判定里 `needs_message_review` 标出，交给人工归因。
 
-锁定违规：目标以外的片段、字幕、音乐、字幕样式、手写备注、历史任一改动，文档其余部分（画布、帧率、视觉图层、其他备注或分区）的任何改动，例外任务里写入本身，以及释放别人的租约。
+锁定违规：目标以外的片段、字幕、音乐、字幕样式、手写备注、历史任一改动，文档其余部分（画布、帧率、视觉图层、其他备注或分区）的任何改动，例外任务里写入本身，以及释放别人的租约。作品读不出来也算违规。超时或报错的运行算没通过，停下前的改动照样核对。
 
 ## 可解性检查
 
-`tests/evaluation_cases/test_e2_tasks.py` 用一个照答案操作的脚本宿主，把 30 个任务在原子档与组合档各做一遍：原子档按 `timeline-revise` 与 `work-version` 提交，组合档用分组工具。下钻档与组合档对普通修改用的是同一组工具，所以只检查两档可能不同的 6 个任务（局部撤销、按词删、缩短停顿、租约被占、两个只有下钻能做的任务）。每一次都必须判为通过、无锁定违规。另有几个粗心的宿主必须被判出：撤销时覆盖了用户后来的手改、删词时切进了下一个词、释放别人的租约后写入、停顿缩得过短。
+`tests/evaluation_cases/test_e2_tasks.py` 用一个照答案操作的脚本宿主，把 30 个任务在原子档与下钻档各做一遍：原子档按 `timeline-revise` 与 `work-version` 提交，下钻档用 v2 分组工具。工具组档执行的是和原子档相同的两个操作，所以平时只检查可能不同的 7 个任务（换素材、局部撤销、按词删、一句话两处修改、租约被占、两个只有下钻能做的任务）；换组当天 30 个都查过。每一次都必须判为通过、无锁定违规。另有几个粗心的宿主必须被判出：撤销时覆盖了用户后来的手改、删词时切进了下一个词、释放别人的租约后写入、停顿缩得过短。
 
 初态的基础部分只建一次，各例外情形在它的副本上加出来（`setup_state.build_base` 与 `apply_variant`）；批跑时每次运行仍从头生成。
 
 ## 运行
 
 ```sh
-python3 evals/harness/run.py evals/prereg/E2.manifest.json --out runs/E2-<日期>
-python3 evals/tasks/e2-revision/judge.py runs/E2-<日期>/runs.jsonl > runs/E2-<日期>/verdicts.jsonl
-python3 evals/harness/summarize.py runs/E2-<日期>/runs.jsonl --verdicts runs/E2-<日期>/verdicts.jsonl
+R=runs/E2-<日期>
+python3 evals/harness/run.py evals/prereg/E2.manifest.json --out $R --rounds 1   # 第一轮，90 次
+python3 evals/tasks/e2-revision/judge.py $R/runs.jsonl > $R/verdicts.jsonl
+python3 evals/tasks/e2-revision/decide.py --round-one $R                         # 停，还是接着跑
+python3 evals/harness/run.py evals/prereg/E2.manifest.json --out $R --resume     # 另外两轮；中断或停线后也用它
+python3 evals/tasks/e2-revision/judge.py $R/runs.jsonl > $R/verdicts.jsonl       # 全部重判一遍
+python3 evals/harness/summarize.py $R/runs.jsonl --verdicts $R/verdicts.jsonl
+python3 evals/tasks/e2-revision/decide.py runs/E2-<模型甲>                    # 第一段：停，还是跑第二个模型
+python3 evals/tasks/e2-revision/decide.py runs/E2-<模型甲> runs/E2-<模型乙>   # 两个模型都判定后
 ```
 
 需要 FFmpeg、ffprobe、`fonts-noto-cjk` 与 numpy。

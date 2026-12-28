@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Start one `codex exec` run for an experiment that compares tool tiers or scene cards (E2, E5).
 
-  codex_host.py --arm A --workdir W --prompt-file P [--attach ARM=FILE]... [--withhold ARM=SKILL]...
+  codex_host.py --arm A --workdir W --prompt-file P [--slim-entry] [--attach ARM=FILE]... [--withhold ARM=SKILL]...
 
 --attach    puts a file (scene card, tool map) in front of the request, for one arm or for every arm ("*")
+--slim-entry
+            switches the library to its slim entry, which its server then sends as MCP instructions
 --withhold  refuses to start while the plugin installed in CODEX_HOME still holds that skill's file. Hiding
             guide_search is not enough: list_skills names the file and the sandbox may read the whole disk.
 
@@ -13,7 +15,9 @@ runner's process group and time limit apply to it unchanged.
 """
 
 import argparse
+import json
 import os
+import tomllib
 from pathlib import Path
 
 CHOSEN = "用户已经选定下面这个场景。先读完随附的场景卡和说明，再完成最后的委托。"
@@ -39,6 +43,15 @@ def compose(request, attached):
     )
 
 
+def library_settings(a):
+    """The library's settings for this run, kept beside the prompt: outside the folder the agent works in."""
+    if not a.slim_entry:
+        return {}
+    path = a.prompt_file.resolve().parent / "library-settings.json"
+    path.write_text(json.dumps({"schema": "harness-config/1", "slim_entry": True}), encoding="utf-8")
+    return {"EDITING_HARNESS_CONFIG": str(path)}
+
+
 def check_withheld(codex_home, skills):
     for skill in skills:
         found = sorted(Path(codex_home).glob(f"plugins/cache/*/*/*/*/{skill}/SKILL.md"))
@@ -46,14 +59,27 @@ def check_withheld(codex_home, skills):
             raise SystemExit(f"CARD_STILL_INSTALLED: {found[0]}; this arm needs its own CODEX_HOME without that file")
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def sandbox(codex_home):
+    """`--sandbox` overrides a permission profile set in the configuration and lets the agent read the whole disk,
+    the judge and its answers included (seen in R0.7 with CLI 0.180). So it is given only when there is none."""
+    config = Path(codex_home) / "config.toml"
+    settings = tomllib.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
+    return [] if settings.get("default_permissions") else ["--sandbox", "workspace-write"]
+
+
+def parser(description):
+    p = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--arm", required=True)
     p.add_argument("--workdir", type=Path, required=True)
     p.add_argument("--prompt-file", type=Path, required=True)
+    p.add_argument("--slim-entry", action="store_true")
     p.add_argument("--attach", action="append", default=[])
     p.add_argument("--withhold", action="append", default=[])
-    a = p.parse_args(argv)
+    return p
+
+
+def main(argv=None):
+    a = parser(__doc__).parse_args(argv)
     env = dict(os.environ)
     missing = [name for name in ("EVAL_CODEX_BIN", "CODEX_HOME", "EDITING_SKILL_TOOL_EXPOSURE") if not env.get(name)]
     if missing:
@@ -61,6 +87,7 @@ def main(argv=None):
     check_withheld(env["CODEX_HOME"], _for_arm(a.withhold, a.arm))
     attached = [Path(f).read_text(encoding="utf-8") for f in _for_arm(a.attach, a.arm)]
     prompt = compose(a.prompt_file.read_text(encoding="utf-8"), attached)
+    env.update(library_settings(a))
     if env["EDITING_SKILL_TOOL_EXPOSURE"] == "atomic":
         (a.workdir / "ops").mkdir()
         env["EDITING_SKILL_WORK_ROOT"] = str(a.workdir / "ops")
@@ -75,8 +102,7 @@ def main(argv=None):
             "--json",
             "--ephemeral",
             "--skip-git-repo-check",
-            "--sandbox",
-            "workspace-write",
+            *sandbox(env["CODEX_HOME"]),
             prompt,
         ],
         env,

@@ -126,6 +126,51 @@ def test_activation_plan_is_valid_and_touches_only_the_listed_files():
     assert '](../../contracts/work-contract.md)' in writes['workflows/raven-speech-edit/SKILL.md']
 
 
+def test_a_file_changed_after_its_v2_text_was_written_is_not_silently_replaced(tmp_path):
+    manifest = json.loads((ROOT / 'skills-v2/activation.json').read_text(encoding='utf-8'))
+    replaced = [item['from'] for item in manifest['archive']]
+    assert sorted(manifest['written_against']) == sorted(replaced)
+    source = {item['from']: item['to'] if _activated() else item['from'] for item in manifest['archive']}
+    for rel in ['skills-v2/activation.json', *replaced]:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / source.get(rel, rel), tmp_path / rel)
+    if not _activated():
+        assert activate_v2.changed_since_v2(tmp_path) == []
+    with (tmp_path / replaced[1]).open('a', encoding='utf-8') as handle:
+        handle.write('一条新规则。\n')
+    assert replaced[1] in activate_v2.changed_since_v2(tmp_path)
+
+
+def test_applying_rebuilds_the_index_that_holds_the_replaced_titles(tmp_path, capsys):
+    if _activated():
+        return
+    keep = {'.md', '.json', '.py'}
+    for name in (
+        'atomic',
+        'contracts',
+        'harness',
+        'registry',
+        'runtime',
+        'scripts',
+        'skills',
+        'skills-v2',
+        'workflows',
+    ):
+        for path in (ROOT / name).rglob('*'):
+            if path.is_file() and path.suffix in keep and 'raven-film-recap/' not in path.as_posix():
+                (tmp_path / path.relative_to(ROOT)).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, tmp_path / path.relative_to(ROOT))
+    for rel in ('.codex-plugin/plugin.json', 'workflows/raven-film-recap/SKILL.md'):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, tmp_path / rel)
+    before = (tmp_path / activate_v2.INDEX).read_text(encoding='utf-8')
+    assert activate_v2.INDEX in activate_v2.apply(activate_v2.plan(tmp_path), tmp_path)
+    assert capsys.readouterr().out == ''  # the command prints one JSON report and nothing else
+    after = json.loads((tmp_path / activate_v2.INDEX).read_text(encoding='utf-8'))
+    titles = {row['id']: row['title'] for row in after['entries']}
+    assert '场景卡 v2' in titles['raven-speech-edit'] and '场景卡 v2' not in before
+
+
 def test_rewrite_links_keeps_urls_and_anchors():
     text = '[a](../x.md#part) [b](https://example.org/y) [c](#local)'
     moved = activate_v2.rewrite_links(text, 'skills-v2/cards/w/SKILL.md', 'workflows/w/SKILL.md')

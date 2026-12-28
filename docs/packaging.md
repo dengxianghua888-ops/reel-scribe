@@ -1,6 +1,6 @@
 # 当前源码预览的构建与验证
 
-两种构建器使用 [明确成员清单](../contracts/package-members.json)。清单由成员规则 `contracts/package-rules.json`（只在源码仓库）生成，不手工编辑：增加运行模块、Skill 或公开文档时运行 `python3 scripts/build_package_members.py`，CI 用 `--check` 核对。规则分包含与排除两种，各带理由，最后一条匹配的规则决定；没有规则匹配的文件不入包，不起作用的规则会报错。技能、合同与运行时默认入包，脚本、说明文档和测试逐个列出；未声明文件、开发缓存、临时日志和私有 `.env` 不会因处于某个核心目录而被复制。成员清单只定义包范围，不证明分发权利。分发包带早期清单已有的一部分回归测试，因为入包的证据文档引用它们；之后新增的测试不入包，完整回归在源码仓库运行。
+两种构建器使用 [明确成员清单](../contracts/package-members.json)。清单由成员规则 `contracts/package-rules.json`（只在源码仓库）生成，不手工编辑：增加运行模块、Skill 或公开文档时运行 `python3 scripts/build_package_members.py`，CI 用 `--check` 核对。规则分包含与排除两种，各带理由，最后一条匹配的规则决定；没有规则匹配的文件不入包，不起作用的规则会报错。技能、合同与运行时默认入包，脚本、说明文档和测试逐个列出；`harness/` 只有精简入口用到的模块入包；未声明文件、开发缓存、临时日志和私有 `.env` 不会因处于某个核心目录而被复制。成员清单只定义包范围，不证明分发权利。分发包带早期清单已有的一部分回归测试，因为入包的证据文档引用它们；之后新增的测试不入包，完整回归在源码仓库运行。
 
 ```text
 python3 scripts/build_portable_bundle.py --out /absolute/new-portable

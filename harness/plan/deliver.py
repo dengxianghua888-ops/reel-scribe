@@ -25,6 +25,7 @@ import os
 from pathlib import Path
 
 from harness import runtime_bridge
+from harness.intent import task_spec
 from harness.models import tiers
 from harness.models.judge import NoAnswer
 from harness.plan import candidates
@@ -386,7 +387,13 @@ def _understood(spec):
     lines = ["# 理解", "", f"- 原话：{spec['query']}", f"- 交付形式：{spec['delivery_mode']}"]
     kept = [*spec["frozen"], *(f"音轨 {t}" for t in spec.get("frozen_tracks", []))]
     lines += [f"- 不动的部分：{'、'.join(kept)}"] if kept else []
-    lines += [f"- 按默认处理：{a['field']} = {a['value']}（{a['why']}）" for a in spec["assumptions"]]
+    for a in spec["assumptions"]:
+        settled = (
+            f"没有处理：{a['value']}"
+            if a["field"] == task_spec.LEFT_OPEN
+            else f"按默认处理：{a['field']} = {a['value']}"
+        )
+        lines.append(f"- {settled}（{a['why']}）")
     return lines
 
 

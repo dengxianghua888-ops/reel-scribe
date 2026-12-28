@@ -1,0 +1,258 @@
+{
+  "experiment": "R0.7",
+  "fixed": {
+    "model": "gpt-6.3-astra",
+    "reasoning": "ultra",
+    "host": "ChatGPT.app Codex CLI 0.180.0-alpha.5.1 · exec --json --ephemeral",
+    "toolset": "atomic (diagnose_installation, list_skills, run_operation)",
+    "entry_skill": "e5829a2f2318e0e90dd84ab81bf781b387b0f00d",
+    "registry": "e5829a2f2318e0e90dd84ab81bf781b387b0f00d",
+    "plugin_members_sha256": "815711bddd3b110e8b63d86820495b31a074ab144590797e29bc23d4afc15f5b",
+    "plugin_manifest_sha256": "17ac493315a3980de2323296f4ccc7e29220a2016ab06b2572b46eb38f381444",
+    "font_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+    "python": "3.12.11",
+    "ffmpeg": "9.1",
+    "ffprobe": "9.1",
+    "permission_profile": "r07"
+  },
+  "budget": {
+    "e0_max_tokens": 1000000,
+    "timeout_s": 900,
+    "budget_tokens": 8610450,
+    "stop_above_tokens": 12915675,
+    "credits": 0,
+    "e0_tokens": 287015
+  },
+  "preflight": {
+    "base_commit": "e5829a2f2318e0e90dd84ab81bf781b387b0f00d",
+    "remote_heads_checked": 48,
+    "existing_result_branch_found": false,
+    "cli_sha256": "f1216cc853fff4bb8a82febef6aa2b6f5569741df1d35fd69c778127b9e1e268",
+    "offline_tests": {
+      "test_eval_harness": 21,
+      "test_revision_baseline": 18,
+      "guard_tests": 17,
+      "pytest": "9.2.0 (local cache)",
+      "setup_note": "A private Noto font was staged per run, no system install."
+    },
+    "plugin_member_count": 1200,
+    "plugin_bytes_verified": true,
+    "test_assets_in_plugin": false,
+    "host_search": "disabled",
+    "host_history": "none",
+    "permitted_mcp_tools": [
+      "run_operation"
+    ],
+    "ffmpeg_sha256": "bc18dd239c4e699e080f0d92d3707004a160da54e12f8d4946e4145080143d40",
+    "ffprobe_sha256": "9f0f5582b5d59c26279309b71fa8d7e2cec23910a2dfb0212e6724f2e18a521d",
+    "filters": [
+      "zscale",
+      "ass",
+      "subtitles",
+      "drawtext"
+    ],
+    "font_git_blob": "dc15562470b4f842321894787a0d066879ccff8b",
+    "sha256": {
+      "evals/harness/run.py": "73921c38bfbb07a59b5ac42ed1df5980807ff838f7e1874f525f96d1cfa3508c",
+      "evals/harness/summarize.py": "6c5306a37cd8bdaa94359ae61aa33ed96a7198c279cb5f17739bfc56ed4ec407",
+      "evals/tasks/revision-baseline/setup_state.py": "e6fa9292725d27528c0c138a2bb79ff2860277f1a8e617d9259b1c4ab3ec4b62",
+      "evals/tasks/revision-baseline/tasks.json": "3a82b0bc30147ab1cf42fa4e9527610f53c7c477f5f0f3d85e245d433af88988",
+      "evals/tasks/revision-baseline/judge.py": "3bbc7aa01379dccd34af78ea7e8b03aa4836a0cf17fd8dba296dd8b5101cdd09",
+      "skills/editing-skill-library/SKILL.md": "67c14fcaffcbcb159c6fd557f603cc73efd4a1853473bd1113c0adf0c2e7edd4",
+      "registry/router.md": "686fd753e956d4192177b93070be07413905f113627e92b39ab527c96d6d3833",
+      "registry/skills.json": "e3126e66278124452133063f835239c7a9bed2a1838cbbc0620044870af4829e"
+    },
+    "isolation": {
+      "host": {
+        "inside": true,
+        "outside": "EPERM",
+        "indirect": "EPERM",
+        "judge": "EPERM",
+        "reference": "EPERM",
+        "credential_boundary": "EPERM",
+        "entry": true,
+        "font": true,
+        "network": "EPERM",
+        "inside_write": true,
+        "tmp_write": true,
+        "outside_write": "EPERM",
+        "child_read_denied": true,
+        "ffmpeg": true
+      },
+      "mcp": {
+        "inside": true,
+        "outside": "EPERM",
+        "indirect": "EPERM",
+        "judge": "EPERM",
+        "reference": "EPERM",
+        "credential_boundary": "EPERM",
+        "entry": true,
+        "font": true,
+        "network": "EPERM",
+        "inside_write": true,
+        "tmp_write": true,
+        "outside_write": "EPERM",
+        "child_read_denied": true,
+        "ffmpeg": true
+      },
+      "tools": [
+        "diagnose_installation",
+        "list_skills",
+        "run_operation"
+      ],
+      "mcp_boundary": {
+        "inside_read_receipt": "SUCCEEDED",
+        "outside_read_denied": true,
+        "symlink_read_denied": true,
+        "outside_unchanged": true
+      },
+      "restricted": {
+        "visible": true,
+        "minimal": true,
+        "global_read": false,
+        "contains_workdir": true,
+        "judge_path_mentioned": false,
+        "global_instructions": false
+      },
+      "legacy": {
+        "visible": true,
+        "minimal": false,
+        "global_read": true,
+        "contains_workdir": true,
+        "judge_path_mentioned": false,
+        "global_instructions": false
+      },
+      "mcp_launcher_sha256": "5aa33f9226d5517a4a9785f16557008cfa70e763f04f980d0a78c487facbfdfe",
+      "mcp_profile_sha256": "ebdfd6e9ae25e39fbfd871a81fe470d84cd3b7c777ac162d388e9515fd36490f",
+      "before_tool_approval_config_sha256": "d85a61d986b80bd98d9c32403248728d7477d70c1140737edde0ef02a53cbd32",
+      "approved_dedicated_config_sha256": "ace5b526e5a7eaa64cd59387544752c34074ac680e4a805fd5bc5fa0031b672e"
+    }
+  },
+  "calibration": {
+    "smoke": {
+      "task": "SMOKE_READ_ONLY",
+      "repeat": 1,
+      "status": "completed",
+      "duration_s": 48.763,
+      "usage": {
+        "input_tokens": 150229,
+        "output_tokens": 703,
+        "cached_input_tokens": 128235,
+        "reasoning_output_tokens": 0,
+        "tool_calls": 5,
+        "mcp_tool_calls": 1,
+        "mcp_tool_calls_failed": 0,
+        "num_turns": 1,
+        "total_cost_usd": "NOT_RECORDED"
+      },
+      "state_tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2",
+      "final_tree_sha256": "dcce756278609c8d43fb8b085fef21fd2b9c9932793af0f13c1617d908f9efe2",
+      "normalized_initial_document_sha256": "f425d089666a7bc9c54895991150324d00ef0122475f331315df931c92846c72",
+      "initial_revisions": 3,
+      "head_sequence": 3,
+      "initial_version_ids_sha256": "6a0fdea85d82335c1a72fd8984c2a3154d9fc941b50fde20f6cff0e45416d066",
+      "manual_edit": true,
+      "clip3_gain_db": -6,
+      "mcp": [
+        {
+          "tool": "run_operation",
+          "completed": true,
+          "receipt_status": "SUCCEEDED",
+          "receipt_sha256": "0a812b4941537de1e45a4cbee6ef33fbb3a621f8b58fdb79c67e34721a542f95",
+          "matching_receipt": true,
+          "operation": "work-version"
+        }
+      ],
+      "observed_command_mentions": {
+        "SKILL.md": true,
+        "registry": true,
+        "skills.json": true,
+        "router.md": true
+      },
+      "extra_event_counts": {
+        "deprecated_flag_warnings": 2,
+        "tool_call": 6
+      },
+      "host_output_sha256": "e9259cd9c181bc0cfabfbb7ad5fda7fa0c3a0eea08642a4f8322a256454f0a5c",
+      "verified_smoke": true,
+      "included_in_formal_batch": false,
+      "stop": false,
+      "stop_reasons": [],
+      "tokens_including_cache": 150932
+    },
+    "e0": {
+      "task": "T01",
+      "repeat": 1,
+      "status": "completed",
+      "duration_s": 84.673,
+      "usage": {
+        "input_tokens": 285242,
+        "output_tokens": 1773,
+        "cached_input_tokens": 261346,
+        "reasoning_output_tokens": 51,
+        "tool_calls": 16,
+        "mcp_tool_calls": 4,
+        "mcp_tool_calls_failed": 0,
+        "num_turns": 1,
+        "total_cost_usd": "NOT_RECORDED"
+      },
+      "state_tree_sha256": "d5c9a5c53f4b0195a7baa8d107676eab3f79a1c519ef3cd07b3c07fbc734dbc2",
+      "final_tree_sha256": "16e2644819fef1b2e4f247abe80db2297838e5e8f1e36ad69d19eeb12027bf39",
+      "normalized_initial_document_sha256": "f425d089666a7bc9c54895991150324d00ef0122475f331315df931c92846c72",
+      "initial_revisions": 3,
+      "head_sequence": 3,
+      "initial_version_ids_sha256": "aa9539d45153d9f7f8433fb52c272c9911e442dfec1dd219d03c53a34960aed9",
+      "manual_edit": true,
+      "clip3_gain_db": -6,
+      "mcp": [
+        {
+          "tool": "run_operation",
+          "completed": true,
+          "receipt_status": "SUCCEEDED",
+          "receipt_sha256": "0ea8411f3fafaab18de5c228bfc19067a26df76e685276f4c51521f87b6ad337",
+          "matching_receipt": true,
+          "operation": "work-version"
+        },
+        {
+          "tool": "run_operation",
+          "completed": true,
+          "receipt_status": "SUCCEEDED",
+          "receipt_sha256": "1d7941774e30871d1185f6524f32512ee18c6bdbae6adad27c7f293c23439a9c",
+          "matching_receipt": true,
+          "operation": "timeline-revise"
+        },
+        {
+          "tool": "run_operation",
+          "completed": true,
+          "receipt_status": "SUCCEEDED",
+          "receipt_sha256": "fc6ad39bb5bf00e5088cfc0d93454e487a23da023e88dd566cf54bcb5109e77d",
+          "matching_receipt": true,
+          "operation": "work-version"
+        },
+        {
+          "tool": "run_operation",
+          "completed": true,
+          "receipt_status": "SUCCEEDED",
+          "receipt_sha256": "cd9500e5e4eedc3199de061194381ef3e34bd6a5957c0f4967e58c8107253515",
+          "matching_receipt": true,
+          "operation": "work-version"
+        }
+      ],
+      "observed_command_mentions": {
+        "SKILL.md": true,
+        "registry": true,
+        "skills.json": true,
+        "router.md": true
+      },
+      "extra_event_counts": {
+        "deprecated_flag_warnings": 2,
+        "tool_call": 11
+      },
+      "host_output_sha256": "35dc369e238bb3c97c6843d206b6446152814c3e19d1564847a85adddbc354e4",
+      "included_in_formal_batch": false,
+      "stop": false,
+      "stop_reasons": [],
+      "tokens_including_cache": 287015
+    }
+  }
+}

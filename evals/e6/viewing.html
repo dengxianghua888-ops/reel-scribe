@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>视频对比评审</title>
+<style>
+:root { color-scheme: dark; --line: #3a3f47; --soft: #a8b0bb; --go: #4c8dff; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #14161a; color: #f1f3f5; font: 17px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 20px 16px 64px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--soft); font-size: 15px; }
+h1 { font-size: 22px; margin: 16px 0 8px; }
+p { margin: 8px 0; }
+video { display: block; width: 100%; max-height: 66vh; background: #000; border-radius: 8px; }
+button { font: inherit; color: inherit; background: #23272e; border: 1px solid var(--line); border-radius: 8px; padding: 10px 18px; min-height: 44px; cursor: pointer; }
+button:focus-visible, label:focus-within { outline: 3px solid var(--go); outline-offset: 2px; }
+button.go { background: #1f5fd1; border-color: #1f5fd1; color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 16px 0; padding: 12px 16px; }
+legend { padding: 0 6px; }
+label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-right: 24px; cursor: pointer; border-radius: 6px; }
+label.row { display: flex; margin-right: 0; }
+input { width: 20px; height: 20px; accent-color: var(--go); }
+.bar { height: 4px; background: #23272e; border-radius: 2px; margin: 8px 0 16px; }
+.bar i { display: block; height: 100%; background: var(--go); border-radius: 2px; }
+.soft { color: var(--soft); }
+.warn { color: #ffb86b; }
+.again { display: flex; gap: 12px; margin: 12px 0; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+<header><span id="count"></span><button id="save" type="button">保存答案文件</button></header>
+<div class="bar"><i id="bar"></i></div>
+<section id="stage" aria-live="polite"></section>
+</main>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('data').textContent);
+const store = 'e6-' + data.plan + '-' + data.viewer;
+const stage = document.getElementById('stage');
+let rows = {};
+try { rows = JSON.parse(localStorage.getItem(store) || '{}'); } catch (e) { rows = {}; }
+
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props || {});
+  node.append(...children);
+  return node;
+}
+function keep() {
+  try { localStorage.setItem(store, JSON.stringify(rows)); return true; } catch (e) { return false; }
+}
+function progress() {
+  const done = data.items.filter(i => rows[i.item]).length;
+  document.getElementById('count').textContent = '编号 ' + data.viewer + ' · 已完成 ' + done + ' / ' + data.items.length + ' 组';
+  document.getElementById('bar').style.width = (100 * done / Math.max(1, data.items.length)) + '%';
+  return done;
+}
+function save() {
+  const body = { schema: 'e6-viewing/1', plan: data.plan, viewer: data.viewer, answers: data.items.filter(i => rows[i.item]).map(i => rows[i.item]) };
+  const link = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(body, null, 1)], { type: 'application/json' })), download: data.viewer + '.json' });
+  document.body.append(link); link.click(); link.remove();
+}
+document.getElementById('save').onclick = save;
+
+// The first time through there are no controls: nothing can be skipped before it has been seen once.
+function watch(file, heading, note, next) {
+  const video = el('video', { src: 'media/' + file + '.mp4', playsInline: true, preload: 'auto' });
+  const play = el('button', { className: 'go', type: 'button', textContent: '播放' });
+  const problem = el('p', { className: 'warn' });
+  play.onclick = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
+  video.onplay = () => { play.textContent = '暂停'; };
+  video.onpause = () => { play.textContent = '继续播放'; };
+  video.onended = next;
+  video.onerror = () => { problem.textContent = '这段视频打不开。请记下编号 ' + file + ' 告诉组织者，不要跳过。'; };
+  stage.replaceChildren(el('h1', { textContent: heading }), el('p', { className: 'soft', textContent: note }), video, el('div', { className: 'again' }, play), problem);
+  play.focus();
+}
+function choose(name, title, options, changed, inRows) {
+  const box = el('fieldset', {}, el('legend', { textContent: title }));
+  options.forEach(([value, text]) => {
+    const input = el('input', { type: 'radio', name: name, value: String(value) });
+    input.onchange = () => changed(value);
+    box.append(el('label', { className: inRows ? 'row' : '' }, input, text));
+  });
+  return box;
+}
+function form(heading, note, parts, needed, answers, done, before) {
+  const go = el('button', { className: 'go', type: 'button', textContent: '下一步', disabled: true });
+  const boxes = parts.map(([key, title, options, inRows]) => choose(key, title, options, value => {
+    answers[key] = value; go.disabled = Object.keys(answers).length < needed;
+  }, inRows));
+  go.onclick = done;
+  stage.replaceChildren(el('h1', { textContent: heading }), el('p', { className: 'soft', textContent: note }), ...(before || []), ...boxes, go);
+}
+function questions(item, next) {
+  if (!item.questions) return next(null);
+  const answers = {};
+  const parts = item.questions.map((q, n) => [String(n), q.q, q.choices.map((c, k) => [k, c]), true]);
+  form('刚才的视频讲了什么？', '凭印象回答，不确定也选一个最像的。', parts, item.questions.length, answers,
+    () => next(item.questions.map((q, n) => answers[String(n)])));
+}
+function verdict(item, picked, started) {
+  const players = ['left', 'right'].map((side, n) => {
+    const button = el('button', { type: 'button', textContent: '重看第 ' + (n + 1) + ' 版' });
+    button.onclick = () => { video.src = 'media/' + item[side] + '.mp4'; video.hidden = false; video.play(); };
+    return button;
+  });
+  const video = el('video', { controls: true, playsInline: true, hidden: true });
+  const answers = {};
+  const yes = [[true, '能'], [false, '不能']];
+  form('两版都看完了', '只按你自己的感受选，没有标准答案。', [
+    ['better', '哪一版更好？', [['left', '第 1 版'], ['same', '差不多'], ['right', '第 2 版']]],
+    ['one', '第 1 版能不能直接发布？', yes],
+    ['two', '第 2 版能不能直接发布？', yes],
+  ], 3, answers, () => {
+    rows[item.item] = { item: item.item, better: answers.better, publishable: { left: answers.one, right: answers.two }, picked: picked, seconds: Math.round((Date.now() - started) / 1000) };
+    const kept = keep();
+    step(kept ? '' : '这个浏览器不能保存进度：请每次离开前点“保存答案文件”。');
+  }, [el('div', { className: 'again' }, ...players), video]);
+}
+function step(warning) {
+  const done = progress();
+  const item = data.items.find(i => !rows[i.item]);
+  if (!item) {
+    stage.replaceChildren(el('h1', { textContent: '全部完成，谢谢！' }), el('p', { textContent: '请点右上角“保存答案文件”，把得到的 ' + data.viewer + '.json 发给组织者。' }));
+    return;
+  }
+  const started = Date.now();
+  const go = el('button', { className: 'go', type: 'button', textContent: done ? '看下一组' : '开始' });
+  go.onclick = () => watch(item.left, '第 1 版', '请从头看完，打开声音。看完自动进入下一步。', () =>
+    questions(item, picked => watch(item.right, '第 2 版', '同一段内容的另一个版本。', () => verdict(item, picked, started))));
+  stage.replaceChildren(
+    el('h1', { textContent: '第 ' + (done + 1) + ' 组' }),
+    el('p', { textContent: '每组是同一段口播的两个版本。先后看完，再选哪一版更好、各自能不能直接发布。' }),
+    el('p', { className: 'soft', textContent: '可以随时关掉，下次用同一个浏览器打开会接着来。中途可以点右上角保存答案文件。' }),
+    el('p', { className: 'warn', textContent: warning || '' }), go);
+  go.focus();
+}
+step('');
+</script>
+</body>
+</html>

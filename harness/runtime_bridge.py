@@ -1,6 +1,7 @@
 """Load the editing runtime for harness code that plans and runs work (the vertical slice).
 
-Routing alone never needs this; only the plan compiler's callers and the batch runner do.
+Routing alone needs only ``editing``, and only when it measures material files: the plan modules that
+``load`` adds are not part of the installed package.
 """
 
 import os
@@ -13,13 +14,20 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / "runtime"
 
 
-def load():
+def editing():
+    """The operation runtime alone."""
     if str(RUNTIME) not in sys.path:
         sys.path.insert(0, str(RUNTIME))
+    import editing_runtime
+
+    return editing_runtime
+
+
+def load():
+    editing_runtime = editing()
     import acceptance
     import color_ops
     import content_checks
-    import editing_runtime
     import judgments
     import media_ops
     import memo_cache
@@ -42,7 +50,7 @@ def load():
 
 
 def tools():
-    rt = load().rt
+    rt = editing()
     ffmpeg = os.environ.get("EDITING_FFMPEG") or shutil.which("ffmpeg")
     ffprobe = os.environ.get("EDITING_FFPROBE") or shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:

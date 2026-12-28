@@ -373,11 +373,10 @@
        }
       }
      ]
-    },
-    "resolve-scenario": "raven-local-revision"
+    }
    },
    "expect": {
-    "judgments": 3,
+    "judgments": 2,
     "changed_clip_ids": [
      "a"
     ],
@@ -417,11 +416,10 @@
        }
       }
      ]
-    },
-    "resolve-scenario": "raven-local-revision"
+    }
    },
    "expect": {
-    "judgments": 3,
+    "judgments": 2,
     "changed_clip_ids": [
      "c"
     ],
@@ -581,11 +579,10 @@
        }
       }
      ]
-    },
-    "resolve-scenario": "raven-local-revision"
+    }
    },
    "expect": {
-    "judgments": 3,
+    "judgments": 2,
     "changed_clip_ids": [
      "b"
     ],
@@ -622,11 +619,10 @@
        }
       }
      ]
-    },
-    "resolve-scenario": "raven-local-revision"
+    }
    },
    "expect": {
-    "judgments": 3,
+    "judgments": 2,
     "changed_clip_ids": [],
     "changed_caption_ids": [
      "cap-b"
