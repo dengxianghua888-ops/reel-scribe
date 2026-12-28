@@ -263,6 +263,11 @@ def numbers(segment):
     return {n for first, last in rows for n in range(first, last + 1)} if plain else None
 
 
+def read(clause):
+    """``_read`` for a clause that answers no question about one clip."""
+    return _read(clause, None)
+
+
 def _read(clause, about):
     """``(only, clips, sound, "speed" or "level" or None)`` for a clause that takes back, or that says all that is left.
 

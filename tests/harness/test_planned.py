@@ -296,3 +296,68 @@ def test_both_changes_are_made_once_the_clip_may_change(words):
 def test_a_change_that_reaches_another_clip_is_not_held():
     turns = [ALSO_THE_SECOND[0], "第二段不改了，倒数第三段1.5倍速", "第二段加速到1.5倍", "可以"]
     assert patched(turns) == {"a": {"gain_db": -3.0, "speed": "3/2"}, "b": {"speed": "3/2"}}
+
+
+FASTER = "第二段和第三段再加速1.2倍"  # clip 3 is in no plan yet
+
+
+@pytest.mark.parametrize(
+    ("answers", "done"),
+    [
+        (["第二段1.8倍速"], {"b": "9/5", "c": "6/5"}),  # clip 3 gets what was asked for
+        (["第二段1.8倍速，第三段1.5倍速"], {"b": "9/5", "c": "3/2"}),
+        (["第二段1.8倍速，第三段不改了"], {"b": "9/5"}),
+        (["第三段不改了，第二段1.8倍速"], {"b": "9/5"}),
+        (["第二段1.8倍速，第三段别动"], {"b": "9/5"}),
+        (["只改第二段，1.8倍速"], {"b": "9/5"}),
+        (["第三段不改了", "1.8倍速"], {"b": "9/5"}),
+        (["第三段不改了", "第二段1.8倍速"], {"b": "9/5"}),
+        (["第三段不改了，1.2倍速"], {"b": "6/5"}),
+        (["第二段不改了"], {"c": "6/5"}),
+        (["第二段别动"], {"c": "6/5"}),
+        (["第三段1.2倍速", "第二段1.8倍速"], {"b": "9/5", "c": "6/5"}),
+        (["第二段1.8倍速，第一段降1dB"], {"a": -1.0, "b": "9/5", "c": "6/5"}),
+    ],
+)
+def test_an_answer_for_one_clip_drops_no_other(answers, done):
+    turns = ["第二段改成1.5倍速，先给方案", FASTER, *answers]
+    assert talk(turns)[0][-1] == "PLAN_NOTHING_TO_RENDER"
+    assert talk([*turns, "可以"])[0][-1] == done
+
+
+def test_a_clip_that_is_let_go_of_leaves_the_question_about_the_other():
+    out, state = talk(["第二段改成1.5倍速，先给方案", FASTER, "第三段不改了"])
+    asks = state.turns[-1]["spec"]["ask"]["question"]
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and asks.startswith("好，第3段不改。") and "“第2段1.8倍速”" in asks
+    out, state = talk(["第二段改成1.5倍速，先给方案", FASTER, "1.8倍速"])
+    asks = state.turns[-1]["spec"]["ask"]["question"]
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "再乘的话，请说“第2段1.8倍速，第3段1.2倍速”" in asks
+
+
+@pytest.mark.parametrize("first", ["第二段降3dB，第三段降2dB，先给方案", "第一段降1dB，第二段降3dB，先给方案"])
+def test_words_about_two_clips_are_cleared_up_for_both(first):
+    """ "不要了" may mean the clip itself; "第二段不改了" tells nothing about the 3rd one."""
+    turns = [first, "第二段和第三段不要了"]
+    for answer in ("第二段不改了", "第三段不改了", "第二段降1dB"):
+        out, state = talk([*turns, answer, "可以"])
+        assert out[-2:] == ["PLAN_BLOCKED_BY_QUESTION"] * 2 and "删掉" in state.turns[-1]["spec"]["ask"]["question"]
+    left = talk([*turns, "第二段和第三段不改了", "可以"])[0][-1]
+    assert left == ({"a": -1.0} if "第一段" in first else "PLAN_BLOCKED_BY_QUESTION")
+
+
+def test_thanks_beside_an_answer_are_no_yes():
+    turns = ["第一段降1dB，第二段降3dB，先给方案", "第二段不要了"]
+    assert talk([*turns, "第二段不改了，谢谢", "可以"])[0][-1] == {"a": -1.0}
+    assert talk([*turns, "谢谢"])[0][-1] == "PLAN_BLOCKED_BY_QUESTION"
+
+
+def test_a_clip_that_the_plan_changes_otherwise_is_not_told_to_be_left_alone():
+    turns = ["第二段改成1.5倍速，第三段降1dB，先给方案", FASTER]
+    out, state = talk([*turns, "第三段不改了"])
+    asks = state.turns[-1]["spec"]["ask"]["question"]
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "还没有算进去" in asks and "“第2段、第3段1.2倍速”" in asks
+    assert patched([*turns, "第二段1.8倍速", "可以"]) == {
+        "b": {"speed": "9/5"},
+        "c": {"gain_db": -1.0, "speed": "6/5"},
+    }
+    assert patched([*turns, "第三段不改了，第二段1.8倍速", "可以"]) == {"b": {"speed": "9/5"}}

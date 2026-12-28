@@ -87,53 +87,131 @@ def unsure(query, said):
 def answered(query, before, said):
     """The plan with "1.8倍速" in it, said to the question that ``unsure`` had about the words ``before``.
 
-    It is for the clips those words were about, and for no other clip that the plan has at the same speed.
+    It is for the clips those words were about, and for no other clip that the plan has at the same speed. Those of
+    them that the plan has at no speed get the one that was asked for, unless they are not to change after all.
     """
     if not (found := _two_speeds(query, before)):
         return None
     new, _, rows, rest = found
-    parts = take_back.clauses(said)
+    now, parts = new["params"]["speed"], take_back.clauses(said)
+    left_out = rest & _let_go(parts, rest)
+    rest = rest - left_out
+    said = [part for part in parts if _of_no_use(query, part, left_out)]  # "第3段不改了" of what is in no plan
+    parts = [part for part in parts if part not in said]
     for n, value in enumerate(_IN_ALL.sub("", part) for part in parts):
-        placed = places.groups(value) or places._counted(value)
-        told = rules.apply(value if placed else "第1段" + value, work_exists=True)["explicit_ops"]
-        if len(told) != 1 or "speed" not in told[0]["params"]:
+        if (speed := _a_speed(value)) is None:
             continue  # "1.8倍速，第3段降3dB"
-        if not placed and (len(rows) > 1 or rest) and told[0]["params"]["speed"] != new["params"]["speed"]:
+        if places.groups(value) or places._counted(value):
+            parts[n] = value
+            continue
+        if speed != now and (len(rows) > 1 or rest):
             return None  # "1.8倍速" of clips that are not at one speed: which of them?
-        parts[n] = value if placed else answers.aim(new["params"]["segment"]) + value
+        these = _called(_at_a_speed(rows) | rest) if left_out else answers.aim(new["params"]["segment"])
+        parts[n] = these + value
+    if to_go := rest - _clips([op for part in parts if not _on_top(part) for op in _changes(part) if not _level(op)]):
+        parts.append(f"{_called(to_go)}{now:g}倍速")
     words = ",".join(parts)
-    return left if (left := joined(query, words)) and settled(query, before, words, left) else None
+    left = joined(query, words) or take_back.without(query, words)
+    return left if left and settled(query, before, ",".join([*parts, *said]), left) else None
+
+
+def without_some(query, before, said):
+    """``(what is to be told of it, the words ``before`` without these clips)`` where what is said takes clips out of
+    the question that the plan does not change at all: "第3段不改了"."""
+    if not (found := _two_speeds(query, before)):
+        return None
+    new, _, rows, rest = found
+    aims = [take_back.numbers(op["params"].get("segment") or {}) for op in _changes(agreement.apart(query)[0] or query)]
+    if None in aims:  # "最后一段" of the plan may be that clip
+        return None
+    if not (gone := rest & _let_go(take_back.clauses(said), rest) - set().union(*aims)):
+        return None
+    now, clips = new["params"]["speed"], _at_a_speed(rows) | (rest - gone)
+    parts = [part for part in take_back.clauses(said) if not _of_no_use(query, part, gone)]
+    told = f"好，{_called(gone)}不改。{take_back.NOT_YET if take_back.not_yet(','.join(parts), None) else ''}"
+    return told, f"{_called(clips)}再{'加速' if now > 1 else '放慢'}{now:g}倍"
 
 
 def settled(query, before, said, left):
     """Whether what is said clears up the question about the words ``before``, with ``left`` as the plan after it.
 
-    Another change of the same clip does not: "第2段降3dB" tells no speed.
+    Another change of the same clip does not: "第2段降3dB" tells no speed. Nor does an answer for some of the clips.
     """
-    told = [
-        op for clause in take_back.clauses(said) if not _on_top(clause) for op in _changes(clause) if op["complete"]
-    ]
+    parts = take_back.clauses(said)
+    told = [op for clause in parts if not _on_top(clause) for op in _changes(clause) if op["complete"]]
     if found := _two_speeds(query, before):
-        new, _, rows, _ = found
+        new, _, rows, rest = found
         fast = [op for op in told if not _level(op)]
         if left is None or any(answers.same_aim(op, new["params"]["segment"]) for op in fast):
             return left is not None
-        still = [op for op in _changes(agreement.apart(left)[0] or left) if not _level(op) and _overlap(op, new)]
+        after = [op for op in _changes(agreement.apart(left)[0] or left) if not _level(op)]
+        still = [op for op in after if _overlap(op, new)]
+        if rest - _let_go(parts, rest) - _clips(after):
+            return False
         if any(clips is True for clips, _ in rows):
             return not still
-        return not (_clips(still) & set().union(*(clips for clips, _ in rows))) - _clips(fast)
-    if left is None or not take_back.about_the_same(before, said):
-        return take_back.about_the_same(before, said)
-    if take_back.says(said) or any(map(candidates.only_fixes, take_back.clauses(said))):
-        return True
-    clips, after = take_back.named(before), _changes(agreement.apart(left)[0] or left)
-    there = [op for op in _changes(agreement.apart(query)[0] or query) if _clips([op]) & clips]
+        return not (_clips(still) & _at_a_speed(rows)) - _clips(fast)
+    clips = take_back.named(before)
+    if not take_back.about_the_same(before, said):
+        return False
+    # a question about more than one clause may be about a clip of one of them
+    each = all if len(take_back.clauses(before)) == 1 else any
+    if left is None:
+        return each(n in take_back.named(said) for n in clips)
+    plan, after = (_changes(agreement.apart(words)[0] or words) for words in (query, left))
+    kept = _let_go(parts, clips, any_kind=True)
+    return each(n in kept or _cleared(n, plan, after, told) for n in clips)
+
+
+def to_the_point(query, before, said):
+    """What is said to the question about the words ``before``, without "第3段不改了" of a clip that is in no plan."""
+    clips, parts = take_back.named(before), take_back.clauses(said)
+    left = [part for part in parts if not _of_no_use(query, part, clips)]
+    return ",".join(left) if left else said
+
+
+def _at_a_speed(rows):
+    """The clips that ``_two_speeds`` found at a speed already."""
+    return set().union(*(clips for clips, _ in rows))
+
+
+def _cleared(clip, plan, after, told):
+    """Whether an answer says what is to become of a clip that a question was about."""
+    there = [op for op in plan if clip in _clips([op])]
     if not there:  # it was about what the work has, which can only be a level
-        return any(_level(op) and _clips([op]) & clips for op in after)
-    was, now = _of_each(there, clips), _of_each(after, clips)
-    if any(now.get(which) != value for which, value in was.items()):
+        return any(_level(op) and clip in _clips([op]) for op in after)
+    now = _of_each(after, {clip})
+    if any(now.get(which) != value for which, value in _of_each(there, {clip}).items()):
         return True
-    return any(_level(op) == _level(new) and _overlap(op, new) for op in there for new in told)
+    return any(_level(op) == _level(new) and _overlap(op, new) for op in there for new in told if clip in _clips([new]))
+
+
+def _let_go(clauses, clips, *, any_kind=False):
+    """The ``clips`` that the clauses leave as they are: "第3段不改了", "第3段别动", all but clip 2 for "只改第2段"."""
+    out = set()
+    for only, named, sound, kind in filter(None, (take_back.read(clause) for clause in clauses)):
+        if any_kind or (sound is None and kind in (None, "speed")):
+            out |= clips if only and any_kind else clips - named if only else clips & named
+    return out
+
+
+def _of_no_use(query, clause, clips):
+    """Whether a clause takes nothing out of the plan but leaves these clips as they are, or all but those it changes."""
+    found = None if candidates.only_fixes(clause) else take_back.read(clause)
+    return bool(found and (found[0] or found[1] <= clips) and take_back.without(query, clause) is None)
+
+
+def _a_speed(value):
+    """The one speed that a clause tells, of any clip or of none, or ``None``."""
+    placed = places.groups(value) or places._counted(value)
+    told = _changes(value if placed else "第1段" + value)
+    return told[0]["params"].get("speed") if len(told) == 1 else None
+
+
+def tells_a_speed(said):
+    """Whether words are a speed for no clip they name: "1.8倍速" that fits no answer has to be asked about again."""
+    parts = [_IN_ALL.sub("", part) for part in take_back.clauses(said)]
+    return any(_a_speed(part) and not (places.groups(part) or places._counted(part)) for part in parts)
 
 
 def _changes(words):

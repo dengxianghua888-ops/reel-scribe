@@ -720,6 +720,10 @@ class Session:
             return None
         utterance = self._as_well(utterance)
         words = undone.unwanted(utterance)  # "第2段改回去" of what nobody has done
+        doubt = self.turns[-1].get("doubt") if self._plans() else None
+        if doubt and (filled := planned.answered(said, doubt["words"], words)):
+            return filled  # "1.8倍速" to "一共 1.2 倍速，还是……？"
+        words = planned.to_the_point(said, doubt["words"], words) if doubt else words
         left = planned.joined(said, words) if self._plans() else None
         if left is None:
             left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
@@ -727,9 +731,8 @@ class Session:
             return ""
         if left is None and self._plans() and (back := self._back_beside_a_plan(utterance)[0]):
             return planned.joined(said, back)
-        if left is None and self._plans() and (doubt := self.turns[-1].get("doubt")):
-            # "1.8倍速" to "一共 1.2 倍速，还是……？", "第3段别动" to "方案里没有改第3段"
-            return planned.answered(said, doubt["words"], utterance) or planned.beside(said, utterance)
+        if left is None and doubt:  # "第3段别动" to "方案里没有改第3段"
+            return planned.beside(said, utterance)
         return left
 
     def _as_well(self, utterance):
@@ -762,8 +765,13 @@ class Session:
         if doubt and left == "" and undone.called_off(utterance, said, self._plans()):
             return None  # "算了": all of it is let go of
         if doubt and not (self._plans() and planned.answered(said, doubt["words"], utterance)):
-            bare = [take_back.yes_or_no(clause) for clause in take_back.clauses(utterance)]
+            parts = take_back.clauses(utterance)
+            bare = [take_back.yes_or_no(clause) for clause in parts if not agreement.thanks(clause)] or [True]
             else_where = left is not None or self._short_answer(utterance) or take_back.not_in(said, utterance)
+            else_where = else_where or planned.tells_a_speed(utterance)
+            if self._plans() and (some := planned.without_some(said, doubt["words"], utterance)):
+                question = planned.unsure(said, some[1])[0]
+                return {"question": question, "ask": some[0] + question, "words": some[1]}
             if any(bare) or (else_where and not planned.settled(said, doubt["words"], utterance, left)):
                 more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
                 return dict(doubt, ask=more + doubt["question"])
