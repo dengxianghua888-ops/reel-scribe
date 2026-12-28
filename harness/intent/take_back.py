@@ -65,6 +65,26 @@ def unsure(answer):
     )
 
 
+def not_in(query, answer):
+    """The question what "取消第3段" means beside a plan that leaves clip 3 alone already, or ``None``."""
+    ops = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]
+    planned = [numbers(op["params"].get("segment") or {}) for op in ops]
+    said = [clause for clause in clauses(answer) if not agreement.agrees(clause)]
+    if all(map(candidates.only_fixes, said)):  # "第3段不要动"
+        return None
+    taken = [_read(clause, None) for clause in said]
+    if not planned or None in planned or not taken or None in taken or any(only for only, *_ in taken):
+        return None
+    clips = set().union(*(row[1] for row in taken))
+    if clips & set().union(*planned):
+        return None
+    this = _called(clips)
+    return (
+        f"方案里没有改{this}。方案照旧的话，请说“{this}别动”；"
+        f"要把作品里前面做过的改动撤回来，请说“{this}改回去”，会一起放进方案。"
+    )
+
+
 def as_before(clause):
     """Whether a clause only leaves the rest as it is: "其他照旧"."""
     return bool(_GO_ON.fullmatch(clause))

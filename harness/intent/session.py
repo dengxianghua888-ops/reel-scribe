@@ -554,7 +554,7 @@ class Session:
     def __init__(self, *, work_exists=False, retriever=None):
         self.retriever = retriever or route.default_retriever()
         self.work = bool(work_exists)
-        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt"}
+        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt", "undoes"}
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
         self.fixed_places = []  # turns that fix or free places: {"said", "frozen", "frozen_all_except", "moved"}
 
@@ -708,15 +708,28 @@ class Session:
         said, question, waits = self._waiting()
         if not waits:
             return None
+        utterance = undone.as_well(utterance, self._went_back(self._open()))[0]
         words = undone.unwanted(utterance)  # "第2段改回去" of what nobody has done
         left = planned.joined(said, words) if self._plans() else None
         if left is None:
             left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
         if left is None and undone.called_off(utterance, said, self._plans()):
             return ""
+        if left is None and self._plans() and (back := self._back_beside_a_plan(utterance)[0]):
+            return planned.joined(said, back)
         if left is None and self._plans() and (doubt := self.turns[-1].get("doubt")):
-            return planned.answered(said, doubt["words"], utterance)  # "1.8倍速" to "一共 1.2 倍速，还是……？"
+            # "1.8倍速" to "一共 1.2 倍速，还是……？", "第3段别动" to "方案里没有改第3段"
+            return planned.answered(said, doubt["words"], utterance) or planned.beside(said, utterance)
         return left
+
+    def _back_beside_a_plan(self, utterance):
+        """``(request, question)`` for "第3段改回去" while a plan for other clips waits: clip 3 is as the work has it.
+
+        "取消第3段" may as well be about the plan, which leaves that clip alone already.
+        """
+        steps = [] if take_back.says(utterance) else self._steps()
+        found = undone.asked(utterance, steps, self._went_back(self._turn_done())) if steps else None
+        return found[:2] if found else (None, None)
 
     def _plans(self):
         """Whether a plan waits for a yes, with nothing asked about it."""
@@ -740,7 +753,8 @@ class Session:
                 return dict(doubt, ask=more + doubt["question"])
         asked = take_back.unsure(utterance) if left is None else None
         if left is None and not asked and self._plans():
-            asked = planned.unsure(said, utterance)
+            asked = planned.unsure(said, utterance) or self._back_beside_a_plan(utterance)[1]
+            asked = asked or take_back.not_in(said, utterance)
         return asked and {"question": asked, "ask": asked, "words": utterance}
 
     def _short_answer(self, utterance):
@@ -781,19 +795,54 @@ class Session:
 
     def _same_again(self, utterance):
         """``same_again.asked`` for "第3段也一样" and ``undone.asked`` for "第2段改回去" after a change that was carried
-        out, or three times ``None``."""
-        ask = self.turns[-1]["spec"]["ask"] if self.turns else None
-        if not self.work or not self.turns or (ask and ask["options"]) or self._asks(self._open()):
-            return None, None, None
-        done, last = [], self.active(looks=False)
+        out, or three times ``None``, and whether the request only takes changes back."""
+        ask, done, last = self.turns[-1]["spec"]["ask"] if self.turns else None, [], self.active(looks=False)
+        nothing = None, None, None, False
+        if not self.work or (ask and ask["options"]) or self._asks(self._open()):
+            return nothing
         for turn in reversed(self.turns):
             rows = turn["spec"]["intents"]
             if turn["version"] and not all(i["target"] in rules.READ_ONLY for i in rows):
                 done.append(rows)
+        if not last and undone.bare(utterance):  # of what an earlier conversation did
+            return None, undone.WHICH_VERSION, None, False
         if not last or not last["version"] or not done or done[0] is not last["spec"]["intents"]:
-            return None, None, None
-        again = same_again.asked(nz.spoken(utterance), done)
-        return again or undone.asked(utterance, self._steps()) or (None, None, None)
+            return nothing
+        words, question = undone.as_well(nz.spoken(utterance), self._went_back(last))
+        if question:
+            return None, question, None, False
+        if words == nz.spoken(utterance) and (again := same_again.asked(words, done)):
+            return *again, False
+        request, question, back = undone.asked(words, self._steps(), self._went_back(last)) or (None, None, False)
+        return request, question, None, bool(back)
+
+    def _held_since(self):
+        """``undone.held_since`` for what was told to stay after the last change of the work was carried out."""
+        if not (turn := self._turn_done()):
+            return None
+        then, now = turn["spec"], self.turns[-1]["spec"]
+        before = [row["said"] for row in then["session"]["fixed_places"]]
+        rows = [row for row in self.fixed_places if row["said"] not in before]
+        kinds = {k for field in ("frozen", "protected") for k in now[field] if k not in then[field]}
+        return undone.held_since(rows, kinds, self._steps()[0] or [])
+
+    def _turn_done(self):
+        """The last turn that changed the work, or ``{}``."""
+        rows = (t for t in reversed(self.turns) if t["version"])
+        return next((t for t in rows if any(i["target"] not in rules.READ_ONLY for i in t["spec"]["intents"])), None)
+
+    @staticmethod
+    def _went_back(turn):
+        """Whether all that a turn does is to take changes back: its values are no wish of their own."""
+        rows = [i["params"] for i in turn["spec"]["intents"]] if turn and turn["undoes"] else []
+
+        def is_one(params):
+            aim = clip_places.where(params.get("segment"))
+            return any(
+                same_again.same_change(params, u) and aim == clip_places.where(u.get("segment")) for u in turn["undoes"]
+            )
+
+        return bool(rows) and all(map(is_one, rows))
 
     def _steps(self):
         """What the turns that were carried out changed, the newest first, each as steps from the version before it."""
@@ -901,7 +950,10 @@ class Session:
             still = [clause for clause in filled.split(",") if candidates.only_fixes(clause)]
             utterance, filled = ",".join(c for c in filled.split(",") if c not in still), None
         skipped = which or filled or brief or left == ""
-        again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
+        again, unclear, had, back = (None, None, None, False) if skipped else self._same_again(utterance)
+        last_one = again == undone.LAST_VERSION or rules.goes_back_to(nz.normalize(again or heard)) == rules.PREVIOUS
+        if (which == "restore" or again) and last_one and (held := self._held_since()):
+            which, again, unclear, back = None, None, held, False
         unclear = doubt["ask"] if doubt else unclear
         utterance = again or utterance
         agreed = None if skipped or again or unclear else self._agreed(utterance)
@@ -1068,6 +1120,7 @@ class Session:
         spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
         spec = spec if goes_on else self._leaves_open(spec)
         spec = task_spec.validate(dict(spec, session=info))
+        carried = self._open()["undoes"] if self.turns and (filled or agreed == "go") else []
         self.turns.append(
             {
                 "utterance": heard,
@@ -1079,6 +1132,7 @@ class Session:
                 "repeats": repeats,
                 "doubt": doubt,
                 "withdrawn": withdrawn,
+                "undoes": [i["params"] for i in spec["intents"]] if back else carried,
             }
         )
         return spec
@@ -1124,8 +1178,10 @@ class Session:
         """
         said, prev = nz.normalize(utterance).strip(" ,，。.!！~"), self.turns[-1] if self.turns else None
         back = rules.RESTORE_IT.fullmatch(said)
-        if prev and not prev["version"] and prev["spec"]["intents"] and rules.UNDO_IT.fullmatch(said):
-            return "drop", []  # nobody has done that request yet, so there is nothing in the Work to undo
+        if prev and not prev["version"] and prev["spec"]["intents"]:
+            older = self._version_of(prev) or prev["spec"]["session"]["base_is_older"]  # "恢复吧" is about that one
+            if rules.UNDO_IT.fullmatch(said) or (undone.bare(said) and not older and not self._waiting()[2]):
+                return "drop", []  # nobody has done that request yet, so there is nothing in the Work to undo
         if self.work and rules.goes_back_to(said) is not None:
             return "restore", []
         if not prev or prev["version"] or (prev["spec"]["ask"] and prev["spec"]["ask"]["blocking"]):

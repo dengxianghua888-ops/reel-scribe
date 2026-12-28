@@ -189,3 +189,99 @@ def test_the_kind_is_kept_while_the_change_is_only_planned(words, left):
 def test_going_back_a_version_asks_for_no_footage():
     for words in ("撤销", "恢复到上一版", "恢复到第1版"):
         assert talk([TWO, words])[0][-1] == "PLAN_TEMPLATE_UNAVAILABLE"
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        (["第二段改回去", "第三段也一样"], {"c": 2.0}),  # by its own step, not by that of the 2nd
+        (["第二段改回去", "还有第三段"], {"c": 2.0}),
+        (["第二段改回去", "其他段也一样"], {"c": 2.0}),
+        (["第二段改回去", "其他的也改回去"], {"c": 2.0}),
+        (["第二段改回去，第三段也一样"], {"b": 3.0, "c": 2.0}),
+        (["第二段改回去，先给方案", "第三段也一样", "可以"], {"b": 3.0, "c": 2.0}),
+        (["第二段改回去，先给方案", "可以", "第三段也一样"], {"c": 2.0}),
+        (["除了第三段，其他段改回去"], {"b": 3.0}),
+        (["除了第三段都改回去"], {"b": 3.0}),
+        (["除第三段外其他段都改回去"], {"b": 3.0}),
+    ],
+)
+def test_the_same_again_after_going_back_is_to_go_back_as_well(words, done):
+    assert talk([TWO, *words])[0][-1] == done
+
+
+def test_a_clip_that_was_not_changed_is_not_raised_because_another_went_back():
+    out, state = talk([TWO, "第二段改回去", "第一段也一样"])
+    assert out[-1] == ASKS and "没有改过第1段" in question(state)
+    out, state = talk([TWO, "第二段改回去", "第三段也升"])  # by how much?
+    assert out[-1] == ASKS and "“第3段改回去”" in question(state)
+    out, state = talk([TWO, "第二段改回去，第一段降1dB", "第三段也一样"])  # as which of the two?
+    assert out[-1] == ASKS and "不止一处" in question(state)
+
+
+def test_how_to_deliver_it_may_be_said_beside():
+    assert talk([TWO, "第二段改回去，先给方案"])[0][-1] == WAITS
+    assert talk([TWO, "第二段改回去，先给方案", "可以"])[0][-1] == {"b": 3.0}
+    assert talk([TWO, "第二段改回去，直接出片"])[0][-1] == {"b": 3.0}
+    for words in ("撤销，导出", "撤销，先给方案", "恢复到上一版，导出"):
+        assert last(talk([TWO, words])[1]) == [("work-version", WHOLE)], words
+    assert question(talk([TWO, "不改了，导出吧"])[1]).startswith("好，作品保持现在这一版")
+    out, state = talk(["第二段降3dB", "第二段再降2dB", "第二段改回去，先给方案"])
+    assert out[-1] == ASKS and "“先给方案”也请一起再说一遍" in question(state)
+
+
+def test_what_the_work_has_goes_back_beside_a_plan_for_other_clips():
+    done = ["第三段降2dB", "第一段降3dB，先给方案"]
+    assert talk([*done, "第三段改回去", "可以"])[0][1:] == [WAITS, WAITS, {"a": -3.0, "c": 2.0}]
+    assert talk([*done, "第一段改回去", "可以"])[0][1:] == [WAITS, ASKS, ASKS]  # that one is only planned
+    out, state = talk([*done, "第二段改回去", "可以"])
+    assert out[-2:] == [ASKS, ASKS] and "没有改过第2段" in question(state)
+    assert talk([*done, "第二段改回去", "第二段降1dB", "可以"])[0][-1] == {"a": -3.0, "b": -1.0}
+
+
+@pytest.mark.parametrize("words", ["取消第三段", "第三段跳过", "取消第三段的改动", "第三段不改了"])
+def test_it_is_asked_what_taking_back_a_clip_means_that_the_plan_leaves_alone(words):
+    done = ["第三段降2dB", "第一段降3dB，先给方案", words]
+    out, state = talk(done)
+    assert out[-1] == ASKS and "方案里没有改第3段" in question(state)
+    assert talk([*done, "可以"])[0][-1] == ASKS  # the question stays, and so does the plan
+    assert talk([*done, "第三段别动", "可以"])[0][-1] == {"a": -3.0}
+    assert talk([*done, "第三段改回去", "可以"])[0][-1] == {"a": -3.0, "c": 2.0}
+
+
+def test_a_clip_that_was_changed_before_the_plan_is_not_changed_back_by_doubtful_words():
+    alike = ["第一段降3dB", "第一段到第三段也这样改，先给方案", "取消第一段"]
+    assert talk([*alike, "可以"])[0][-1] == ASKS
+    assert talk([*alike, "第一段别动", "可以"])[0][-1] == {"b": -3.0, "c": -3.0}
+
+
+@pytest.mark.parametrize(
+    ("fixed", "free"),
+    [("第二段别动", "第2段"), ("最后一段别动", "都"), ("声音别动", "声音"), ("第二段和第三段都别动", "第2段、第3段")],
+)
+def test_it_is_asked_before_going_back_changes_what_was_told_to_stay_since(fixed, free):
+    for words in ("撤销", "撤回刚才的修改", "恢复到上一版"):
+        out, state = talk([TWO, fixed, words])
+        assert out[-1] == ASKS and f"请先说“{free}可以动了”" in question(state), words
+        assert not state.turns[-1]["spec"]["intents"]
+    assert last(talk([TWO, fixed, "撤销", f"{free}可以动了", "撤销"])[1]) == [("work-version", WHOLE)]
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        [TWO, "第一段别动"],
+        [TWO, "字幕别动"],
+        [TWO, "音乐别动"],  # the levels were those of the clips
+        ["第二段别动", "第三段降2dB"],  # before the change, which left it alone
+        ["第二段降3dB，第三段别动"],
+        ["第二段降3dB，其他段别动"],
+    ],
+)
+def test_what_going_back_does_not_reach_is_no_reason_to_ask(turns):
+    assert last(talk([*turns, "撤销"])[1]) == [("work-version", WHOLE)]
+
+
+def test_going_back_as_the_first_thing_that_is_said():
+    for words in ("撤销", "改回去", "还是原来的好"):
+        assert question(talk([words])[1]) == undone.WHICH_VERSION, words

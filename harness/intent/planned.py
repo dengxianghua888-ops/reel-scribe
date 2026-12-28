@@ -80,6 +80,15 @@ def answered(query, before, said):
     return joined(query, found[0] + _IN_ALL.sub("", nz.spoken(said)))
 
 
+def beside(query, said):
+    """The plan with "第3段别动" in it, or ``None`` for words that ask for more than that."""
+    request, delivery = agreement.apart(query)
+    kept = [clause for clause in take_back.clauses(said) if not agreement.agrees(clause)]
+    if not request or not kept or not all(map(candidates.only_fixes, kept)):
+        return None
+    return ",".join([request, *kept, *filter(None, [delivery])])
+
+
 def _two_speeds(query, said):
     """``(place, clause, the speed in the plan, the one that is said)`` where the one may be on top of the other."""
     ops = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]

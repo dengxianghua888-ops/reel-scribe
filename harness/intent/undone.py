@@ -7,7 +7,8 @@ left to the agent, who reads the versions of the work, if there was more.
 
 import re
 
-from harness.intent import agreement, answers, places, rules, take_back
+from harness.intent import agreement, answers, places, rules, same_again, take_back
+from harness.plan import candidates
 
 LAST_VERSION = "撤回刚才的修改"
 AS_BEFORE = "{}恢复原样"  # for the agent: "第2段恢复原样"
@@ -56,28 +57,115 @@ NOT_YET = "这句里别的改动还没有做，说清以后请再说一遍。"
 END_OR_BACK = "“{}”是说就到这里，还是把刚才的改动撤回来？要撤回的话，请说“{}”。"
 NOT_CHANGED = "这次对话里没有改过{}{}。要它变成什么样，请直接说，比如“{}{}”。"
 THIS_ONE = "{}最近一次{}，更早也改过。只撤掉最近这一次，请说“{}”；要更早的样子，请说恢复到第几版。"
+AS_WELL = "刚才那次是把改动撤回来。{}也要撤回的话，请说“{}改回去”；要改成别的，请连同数值一起说，比如“第3段升3dB”。"
+ONCE_MORE = "“{}”也请一起再说一遍。"
+KEPT_SINCE = (
+    "你后来说过“{}”，撤回刚才的修改会把这里也退回去。要一起退回，请先说“{}可以动了”，再说一遍“撤销”；"
+    "只退回别的地方，请说第几段，比如“第3段改回去”。"
+)
 HOW_FAR = "{}前面改过不止一次，一共{}，最近一次{}。只撤掉最近一次，请说“{}”；全部撤掉，请说“{}”。"
 
 
-def asked(words, turns):
-    """``(request, None, None)``, ``(None, question, None)`` or ``None`` when the words take nothing back.
+def bare(words):
+    """Whether words only say to go back, not what or how far: "撤销", "改回去", "恢复原样"."""
+    said = ",".join(c for c in take_back.clauses(words) if not (agreement.agrees(c) or rules.only_delivery(c)))
+    return any(pattern.fullmatch(said) for pattern in (_ALL_BACK, _AS_IT_WAS))
+
+
+def as_well(words, after):
+    """``(words, question)`` with "第3段也一样" as "第3段改回去" where it goes on from a change that is taken back: in the
+    clause before it, or with ``after`` in the turn before. What it did there is no step for another clip."""
+    out = []
+    for clause in take_back.clauses(words):
+        if after and (alike := same_again.heard(clause)) and alike[0]:
+            if alike[1]:  # "第3段也升": as much as that, or back to what it was?
+                return words, AS_WELL.format(alike[0], alike[0])
+            clause = f"{alike[0]}改回去"
+        elif not (agreement.agrees(clause) or candidates.only_fixes(clause) or rules.only_delivery(clause)):
+            after = bool((parted := _parted(clause)) and parted[3])
+        out.append(clause)
+    return ",".join(out) if out != take_back.clauses(words) else words, None
+
+
+def asked(words, turns, after=False):
+    """``(request, None, whether that is all of it)``, ``(None, question, None)`` or ``None`` when the words take nothing
+    back.
 
     ``turns`` are the changes of the turns that were carried out, the newest first, as steps from the version before:
-    empty for work whose steps are not known, ``None`` for a version that was restored.
+    empty for work whose steps are not known, ``None`` for a version that was restored. ``after``: the last of them
+    took something back as well, so that "其他段" are the others than those.
     """
-    said = ",".join(c for c in take_back.clauses(words) if not agreement.agrees(c))  # "不改了，谢谢"
+    said = [c for c in take_back.clauses(words) if not agreement.agrees(c)]  # "不改了，谢谢"
+    how = [c for c in said if rules.only_delivery(c)]
+    others = _numbers_of(turns[0]) if after and turns[0] else set()
+    said = ",".join(c for c in said if c not in how)
+    if how and any(pattern.fullmatch(said) for pattern in (_ENOUGH, _NO_MORE, _CANCEL)):
+        return None, agreement.KEPT_QUESTION, None  # "不改了，导出吧"
+    request, question, alone = _asked(said, turns, others) or (None, None, None)
+    if question:
+        return None, question + (ONCE_MORE.format("，".join(how)) if how else ""), None
+    return (",".join([request, *how]), None, alone) if request else None
+
+
+def held_since(rows, kinds, steps):
+    """The question whether to go back a version all the same, or ``None`` when that changes nothing that is to stay.
+
+    ``rows`` and ``kinds`` are the places ("第2段别动") and the kinds of thing that were fixed after the last change was
+    carried out, ``steps`` what that changed, empty when only the work tells.
+    """
+    fixed, unread = set(), []
+    for row in rows:
+        here, only = candidates.places_left_alone(row["said"], _MANY)
+        far = {n for n in here if n > _MANY // 2}  # "最后1段别动"
+        fixed |= here - far
+        if far or only or row["frozen"] or row["frozen_all_except"] or candidates.unplaced(row["said"]):
+            unread += [clause for clause in take_back.clauses(row["said"]) if candidates.only_fixes(clause)]
+        for free in candidates.lifts(row["said"], _MANY):
+            fixed, unread = (set(), []) if free["everything"] else (fixed - set(free["places"]), unread)
+    clips = [take_back.numbers(op["params"].get("segment") or {}) for op in steps]
+    hit = fixed & set().union(*clips) if clips and None not in clips else fixed
+    objects = rules.default_rules()["freeze"]["objects"]
+    alike = kinds & set().union(*map(_kinds_of, steps)) if steps else kinds
+    names = [objects[kind].split("|")[0] for kind in sorted(alike) if not kind.startswith("range:")]
+    names += [places.words({"places": [[n, n] for n in sorted(hit)], "but": False})] if hit else []
+    if unread and not names:
+        return KEPT_SINCE.format("，".join(unread), "都")
+    return KEPT_SINCE.format("和".join(names) + "别动", "和".join(names)) if names else None
+
+
+_MANY = 1000  # more clips than a Work has
+
+
+def _kinds_of(op):
+    """The kinds of thing a change of sound or speed reaches, as "声音别动" and "画面别动" name them."""
+    if "speed" in op["params"]:
+        return {"video", "sound", "voice"}
+    segment = op["params"].get("segment") or {}
+    of = {"music": {"music"}, "voice": {"voice"}}.get(segment.get("track"))
+    return {"sound"} | (of or ({"voice", "music"} if segment.get("whole") or segment.get("audio_id") else {"voice"}))
+
+
+def _numbers_of(rows):
+    return set().union(*(take_back.numbers(op["params"].get("segment") or {}) or () for op in rows))
+
+
+def _asked(said, turns, others):
     if (every := _ALL_BACK.fullmatch(said)) or _AS_IT_WAS.fullmatch(said):
         last = turns[0] is not None and (every or len(turns) == 1)  # once more after "撤销" would bring it back
-        return (LAST_VERSION, None, None) if last else (None, WHICH_VERSION, None)
+        return (LAST_VERSION, None, True) if last else (None, WHICH_VERSION, None)
     if found := next(filter(None, (pattern.fullmatch(said) for pattern in _NOWHERE)), None):
-        return (LAST_VERSION, None, None) if _all_of_it(turns[0], found) else (None, WHICH_VERSION, None)
+        return (LAST_VERSION, None, True) if _all_of_it(turns[0], found) else (None, WHICH_VERSION, None)
     if _ENOUGH.fullmatch(said):
         return None, agreement.KEPT_QUESTION, None
     if _NO_MORE.fullmatch(said) or _CANCEL.fullmatch(said):
         return None, END_OR_BACK.format(said, LAST_VERSION), None
     parts, out = [c for c in take_back.clauses(_WRONG.sub("", said)) if not take_back.as_before(c)], []
-    for clause in parts:
-        if (found := _of_a_clip(clause, turns, sure=bool(_WRONG.match(said)))) is None:
+    for clause in list(parts):
+        if places.takes_out(clause):  # "除了第2段,其他段改回去"
+            others = take_back.numbers(dict(places.groups(clause)[0], but=False)) or set()
+            parts.remove(clause)
+            continue
+        if (found := _of_a_clip(clause, turns, others, sure=bool(_WRONG.match(said)))) is None:
             continue
         request, question = found
         if not request:
@@ -86,7 +174,7 @@ def asked(words, turns):
     if not out:
         return None
     if len(parts) == 1:
-        return out[0][1], None, None
+        return out[0][1], None, True
     return _beside_others(parts, dict(out))
 
 
@@ -135,29 +223,38 @@ def _beside_others(parts, back):
     found = rules.apply(",".join(requests), work_exists=True)
     clips = [take_back.numbers(op["params"].get("segment") or {}) for op in found["explicit_ops"]]
     apart = None not in clips and LAST_VERSION not in requests and sum(map(len, clips)) == len(set().union(*clips))
-    return (",".join(requests), None, None) if answers.plain_changes(found) and apart else None
+    return (",".join(requests), None, len(back) == len(parts)) if answers.plain_changes(found) and apart else None
 
 
-def _parted(clause):
+def _around(clause, span):
+    return clause[: span[0]] + "@" + clause[span[1] :]
+
+
+def _parted(clause, others=()):
     """``(place, its words, sound, match of _BACK, clause with "@" for the place)``, ``None`` without one place."""
-    named = places.groups(clause)
+    named = [dict(place, but=False) for place in places.groups(clause)]
+    if len(named) == 1 and (rest := _ALL_BUT.search(_around(clause, named[0]["span"]))):  # "除了第3段都改回去"
+        first, last = named[0]["span"]
+        named[0] |= {"but": True, "span": (rest.start(), last + rest.end() - first - 1)}
+    if not named and others and (rest := _OTHERS.search(clause)):
+        named = [{"places": [[n, n] for n in sorted(others)], "but": True, "noun": "段", "span": rest.span()}]
     if len(named) != 1:
         return None
-    place = dict(named[0], but=False)
+    place = named[0]
     (first, last), this = place["span"], places.words(place)
     sound = _SOUND.match(clause, last)
-    core = f"{clause[:first]}@{clause[sound.end() if sound else last :]}"
+    core = _around(clause, (first, sound.end() if sound else last))
     whose = sound.group("sound") if sound else None
     found = next(filter(None, (pattern.fullmatch(core) for pattern in _BACK)), None)
     return place, this + (whose or ""), whose, found, core
 
 
-def _of_a_clip(clause, turns, sure):
+def _of_a_clip(clause, turns, others, sure):
     """``(request, question)`` for a clause that takes back what was done to clips, or ``None`` when it does not.
 
-    ``sure``: the words began with "不对".
+    ``others``: the clips that "其他段" are the others than. ``sure``: the words began with "不对".
     """
-    if not (parted := _parted(clause)):
+    if not (parted := _parted(clause, others)):
         return None
     place, this, whose, found, core = parted
     more = _NO_MORE.fullmatch(core)
@@ -171,6 +268,10 @@ def _of_a_clip(clause, turns, sure):
     return _back(turns, place, whose, kind, this)
 
 
+_OTHERS = re.compile(r"(?:其[他它余]|剩[下余]|别的|另外)(?:的?[几各两]?(?:个?片)?段|的)")
+_ALL_BUT = re.compile(
+    r"(?:除[了开去]?@(?:以外|之外|外)?的?(?:(?:其[他它余]|别的|剩[下余])(?:的?[几各]?(?:个?片)?段|的)?|(?=都|全))|除[了开去]?@(?:以外|之外|外)(?:的?各段)?)"
+)
 _SOUND = re.compile(r"的?(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|原声|人声)")
 
 
@@ -193,6 +294,10 @@ def _shared(op, segment, place):
     """A change for just the clips of ``place``; ``False`` when it is of other clips, ``None`` when the work tells."""
     if op and places.where(segment) == places.where(places.segment(place, None)):
         return op
+    if place["but"]:
+        mine = take_back.numbers(segment)
+        left = mine and mine - take_back.numbers(dict(place, but=False))
+        return None if mine is None else take_back.narrowed(op, left) if left else False
     clips, mine = take_back.numbers(place), take_back.numbers(dict(segment, but=False))
     every = segment.get("places") == [[1, -1]] or (segment.get("whole") and segment.get("own"))
     if not clips or not (mine or every):
@@ -240,6 +345,8 @@ def _nets_out(before):
 
 def _how_far(touched, this, all_known):
     """The question whether only the last change is meant or the ones before it as well."""
+    if "以外" in this:
+        return WHICH_VERSION
     steps = [ops[0]["params"].get("gain_db") if len(ops) == 1 else None for ops in touched]
     if None in steps or len({str(_key(ops[0])) for ops in touched}) > 1:
         return WHICH_VERSION

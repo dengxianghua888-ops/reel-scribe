@@ -77,8 +77,8 @@ _NAMES = re.compile(
 
 # "其他别动" asks for nothing: what the request does not name stays as it is anyway
 REST_KEPT = re.compile(
-    r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|片段|镜头|内容)?(?:都|就|也)?"
-    r"(?:保持(?:不变|原样)?|别动|不动|不要动|不变|不要变|别改|不改|不要改)"
+    r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|内容|[几各]?个?(?:片段|镜头|段))?(?:都|就|也)?"
+    r"(?:保持(?:不变|原样)?|别动|不动|不[要用]动|不变|不要变|别改|不改|不[要用]改)"
 )
 # "第3段和第5段都别动", "除了第2段以外都不要动": a whole clause that fixes places by number
 _PLACE = r"(?:(?:倒数)?第\d+\s*|(?:最后|开头)(?:的|那)*[1一]?)(?:个?(?:片段|镜头|画面)|段|个)"
@@ -201,8 +201,12 @@ CUTS = re.compile(r"(?<!裁)剪(?!映|好|完|过)|挑(?!战)|精选")
 
 
 def goes_back_to(normalized):
-    """The version a turn that only restores one names: its number, ``PREVIOUS``, or ``None``."""
-    words = normalized.strip(" ,，。.!！~")
+    """The version a turn that only restores one names: its number, ``PREVIOUS``, or ``None``.
+
+    How to deliver it may be said beside: "恢复到上一版，导出".
+    """
+    said = [clause.strip(" ,，。.!！~") for clause, _ in clauses(normalized)]
+    words = ",".join(clause for clause in said if clause and not only_delivery(clause))
     said = RESTORE_IT.fullmatch(words)
     if said and said.group("n"):
         return int(said.group("n"))
