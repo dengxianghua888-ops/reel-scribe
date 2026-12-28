@@ -821,6 +821,8 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
             if rule["id"] == "op.level" and not (all_but or _SOUND.search(said)):
                 continue  # "第2段放大一点" is about the picture
             if rule["id"] in _LEVELS and work_exists and not own_segment and not aims.get(i):
+                if i and _apart(parts, i - 1) and i - 1 not in {op["clause"] for op in found}:
+                    segment, said = None, plain[start : parts[j - 1][1] + len(parts[j - 1][0])]
                 segment = _over_all(said, scope, segment, left_out if all_but else None, found)
             if rule["id"] in (*_OVER_CLIPS, "op.trim") and segment:
                 params["segment"] = alone.noted(segment, said) if rule["id"] == "op.speed" else segment
@@ -848,6 +850,19 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
 def _own_wish(clause):
     """Whether a clause asks for more of something in a clip of its own: "背景音乐降3dB,第3段再小一点" is two wishes."""
     return bool(_GOES_ON.search(clause)) and places.names_a_clip(clause)
+
+
+def _apart(parts, i):
+    """Whether clause ``i`` asks for more or less in a clip and the next is about a sound all through or all of it.
+
+    The 3 dB of "第3段小一点,背景音乐降3dB" are not told of the 3rd clip; those of "第3段小一点,降3dB" are.
+    """
+    if i + 1 >= len(parts) or not places.names_a_clip(clause := parts[i][0]):
+        return False
+    after = parts[i + 1][0]
+    more = _GOES_ON.search(clause) or level_step(clause) is not None
+    own = _EVERYWHERE.search(after) or _track(after) in ("music", "voice")
+    return bool(more and own and not places.names_a_clip(after))
 
 
 def _without_lead_ins(ops):
@@ -1041,8 +1056,8 @@ def _is_heard_in(sound, segment):
 def free_clauses(rules, text, ops, spans):
     """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
     used = {op["clause"] for op in ops}
-    out = []
-    for i, (clause, start) in enumerate(clauses(joined_exception(text))):
+    out, parts = [], clauses(joined_exception(text))
+    for i, (clause, start) in enumerate(parts):
         if i in used:
             kept = [(max(s - start, 0), min(e - start, len(clause))) for s, e in spans if s < start + len(clause)]
             kept += [m.span() for m in REST_KEPT.finditer(clause)]
@@ -1059,7 +1074,7 @@ def free_clauses(rules, text, ops, spans):
         wanted = REST_KEPT.sub("", wanted)
         elsewhere = not _COMPLAINS.search(wanted) and of_another_clip(wanted, ops)
         # "再小一点" after "第2段降6dB" is no symptom that the 6 dB mend; "声音再小一点,降3dB" tells how much
-        elsewhere = elsewhere or (used and i > max(used) and _GOES_ON.search(wanted))
+        elsewhere = elsewhere or (used and i > max(used) and _GOES_ON.search(wanted)) or _apart(parts, i)
         if len(_residue(wanted, [op for op in ops if op["rule"] not in _OVER_CLIPS] if elsewhere else ops)) >= 2:
             out.append(clause)
     return out

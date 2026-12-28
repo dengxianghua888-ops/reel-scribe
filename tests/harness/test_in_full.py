@@ -202,3 +202,18 @@ def test_more_of_it_after_the_value_is_not_dropped():
     out, state = talk(["第二段降6dB，再小一点"])
     assert out == [None] and len(state.turns[0]["spec"]["intents"]) == 2  # left to the agent, with the 6 dB
     assert talk(["第二段再小一点，降3dB"])[0] == [{"b": -3.0}]  # the number tells how much
+
+
+@pytest.mark.parametrize("tracks", [{"music": ("c", 0, 1)}, {"music": ("a", 0, 12)}])
+@pytest.mark.parametrize("wish", ["再小一点", "小一点", "再大一点", "再快一点"])
+@pytest.mark.parametrize("change", ["背景音乐降3dB", "整体降3dB", "全部降3dB"])
+def test_a_wish_for_a_clip_does_not_narrow_the_change_after_it(change, wish, tracks):
+    out, state = talk([f"第三段{wish}，{change}"], tracks)
+    assert not isinstance(out[0], dict)  # neither the music of the 3rd clip alone nor the 3rd clip alone
+    changes = [i["params"]["segment"] for i in state.turns[-1]["spec"]["intents"] if i["target"] == "timeline-patch"]
+    assert all(segment.get("whole") and segment["index"] is None for segment in changes)
+
+
+def test_the_place_still_goes_on_to_a_change_that_names_no_sound_of_its_own():
+    assert talk(["第三段小一点，降5dB"])[0] == [{"c": -5.0}]
+    assert talk(["第三段声音小一点，背景音乐降3dB"], {"music": ("c", 0, 1)})[0] == [{"c": -3.0, "music": -5.0}]

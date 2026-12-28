@@ -46,6 +46,7 @@ _NOWHERE = [  # "声音改回去", "取消原声的改动"
     re.compile(rf"{_LEAD}{_OF_ALL}{_LEAD}{_TO_WHAT_IT_WAS}{_END}"),
     re.compile(rf"{_LEAD}(?:撤销|撤回|撤掉|取消|还原|恢复){_OF_ALL}{_END}"),
 ]
+_EACH = re.compile("[都全]|统统|所有")
 _CANCEL = re.compile(rf"{_LEAD}取消{_END}")
 _NO_MORE = re.compile(rf"{_LEAD}@?{_WHAT}{_LEAD}不要?再?(?:改|动|调|处理|降|升|加速|减速|变速)(?:了|吧|啦)+")
 _NONE_OF_IT = re.compile(rf"{_LEAD}(?:都|全都?|全部|统统|整体)+(?:不要?再?(?:改|动|调|处理)|取消|撤掉|不要|算了){_END}")
@@ -151,10 +152,12 @@ def _numbers_of(rows):
 
 def _asked(said, turns, others):
     if (every := _ALL_BACK.fullmatch(said)) or _AS_IT_WAS.fullmatch(said):
-        last = turns[0] is not None and (every or len(turns) == 1)  # once more after "撤销" would bring it back
+        one = every and not _EACH.search(said)  # "都改回去" is more than the last change where there was more
+        last = turns[0] is not None and (one or len(turns) == 1)  # once more after "撤销" would bring it back
         return (LAST_VERSION, None, True) if last else (None, WHICH_VERSION, None)
     if found := next(filter(None, (pattern.fullmatch(said) for pattern in _NOWHERE)), None):
-        return (LAST_VERSION, None, True) if _all_of_it(turns[0], found) else (None, WHICH_VERSION, None)
+        last = _all_of_it(turns[0], found) and not any(_some_of_it(rows, found) for rows in turns[1:])
+        return (LAST_VERSION, None, True) if last else (None, WHICH_VERSION, None)
     if _ENOUGH.fullmatch(said):
         return None, agreement.KEPT_QUESTION, None
     if _NO_MORE.fullmatch(said) or _CANCEL.fullmatch(said):
@@ -215,6 +218,11 @@ def _all_of_it(rows, found):
     return bool(rows) and all(
         ("speed" in op["params"]) == fast and take_back.of_that_sound(op, found.group("sound")) for op in rows
     )
+
+
+def _some_of_it(rows, found):
+    """Whether an earlier turn changed some of what the words name, or may have where only the work tells."""
+    return not rows or bool(found.group("all")) or any(_all_of_it([op], found) for op in rows)
 
 
 def _beside_others(parts, back):

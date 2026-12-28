@@ -85,6 +85,25 @@ def test_what_only_the_work_tells_is_left_to_the_agent(first, words):
     assert "恢复原样" in state.turns[-1]["spec"]["normalized"]
 
 
+@pytest.mark.parametrize(
+    "words",
+    [
+        *["都改回去", "全部改回去", "都撤销", "撤销所有改动", "取消全部", "整体改回去", "全部恢复原样"],
+        *["声音改回去", "声音都改回去", "原声改回去", "取消音量的改动"],
+    ],
+)
+def test_it_is_asked_how_far_to_go_back_when_all_of_it_is_more_than_the_last_change(words):
+    assert last(talk(["第一段降2dB，第三段降1dB", words])[1]) == [("work-version", {"version": "previous"})]
+    out, state = talk(["第一段降2dB", "第三段降1dB", words])
+    assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION
+
+
+def test_the_sound_goes_back_when_only_the_speed_was_changed_before():
+    assert last(talk(["第一段改成1.5倍速", "第三段降1dB", "声音改回去"])[1]) == [
+        ("work-version", {"version": "previous"})
+    ]
+
+
 def test_it_is_asked_how_far_to_go_back_when_a_clip_was_changed_more_than_once():
     out, state = talk(["第二段降3dB", "第二段再降2dB", "第二段改回去"])
     assert out[-1] == ASKS and "“第2段升2dB”" in question(state) and "“第2段升5dB”" in question(state)
