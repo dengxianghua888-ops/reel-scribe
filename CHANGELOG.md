@@ -413,6 +413,7 @@
 - 分组工具 `render_preview` 新增 `changed_only`：只渲染提议里改动的几段，前后各多看一秒，并给出每段在完整候选里的位置；`review_check` 拒绝检查这种预览。
 - `activate_v2.py` 启用后重建 `registry/capability-index.json`；只设 `EDITING_MCP_GROUPS`、没设档位时按 `atomic` 处理，不受默认档改变的影响。
 - 决定 M1 不替换入口（2026-12-24）：现行入口、#54 的精简入口与 v2 入口比较后只留一套，预注册草案见 `evals/prereg/entry-choice.md`。
+- E2 结束（2026-12-28）：第一轮 90 次后按规则停下，默认工具仍是 `run_operation`。两套新工具各有一次没问就提交的改动；v2 `drilldown` 省 29.0% 的 token，但出现违规就不能采用，见 `evals/reports/E2.md`。
 - R0.7 现状基线跑完（2026-12-24）：10 个局部修订任务各 3 次全部通过，锁定对象零违规，见 `evals/reports/baseline-revision.md`；E2 据此调整：采用新工具要多满足“总 token 减少 20% 以上”，并先跑一个模型、不达标就停，`decide.py` 同步。
 - 阶段 0（M1）放行第一部分（2026-12-25）：交换文件 `/1`、生成采用路径、R0.7 现状基线；模型可见的入口、场景卡与默认工具档不变，冻结继续到 M3。见 `docs/architecture-v2/reports/stage-0.md`。
 
