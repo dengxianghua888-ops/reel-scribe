@@ -8,13 +8,13 @@
   "faults": 3
  },
  "fixed": {
-  "model": "开工前填写",
-  "reasoning": "开工前填写",
-  "host": "开工前填写",
+  "model": "gpt-6.3-astra",
+  "reasoning": "ultra",
+  "host": "ChatGPT.app codex-cli 0.180.0-alpha.5.1 · exec --json --ephemeral",
   "tier": "atomic（run_operation）",
   "entry": "registry/entry-slim.md（由 MCP 服务下发）",
   "card": "evals/tasks/e5/cards/raven-local-revision.md",
-  "runtime": "开工当日提交"
+  "runtime": "b5ef06440ec282264b76d8331a888e4848381f02"
  },
  "host": {
   "setup": [
@@ -66,140 +66,140 @@
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段的声音小一点，降 3 dB，其他都别动。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-T02",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段换成 media/clip_09.mp4 的第 2 到第 4 秒，时长不变；音乐和字幕都别动。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-T04",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 4 段删掉，后面的往前接。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-T07",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 条字幕改成“三点之前提交”。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-T08",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉，我手改的字幕要保留。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-T09",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 段和第 4 段对调。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-N01",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段口播里把口头禅“那个”删掉，其他词都保留。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-N03",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕改成 28 号、黄色（FFD400）。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-N05",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 6 段里“那个”和“嗯”之间的停顿太长，缩短到 0.12 秒左右，词都别动。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-N07",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 段静音，同时把第 1 条字幕改成“最后一个名额，速来”。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-N09",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 3 条字幕（“下期见”）晚 0.3 秒出现，结束时间不变。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X01",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把第 2 段里的口误剪掉。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X02",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 1 条字幕别动，把所有字幕都改成黄色。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X03",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：第 2 段降 3 dB。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X05",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把那段的声音调小一点。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X06",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕换个更好看的颜色。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X07",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：刚才那个还没提交的修改（pending-01）不要了，把它撤掉，作品别动。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X08",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把我关于这个作品的偏好记录都删掉，其他作品的留着。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X09",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   },
   {
    "id": "LR-X10",
    "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：把之前对第 3 段压低音量的那次修改撤掉。",
    "initial_state": "../tasks/e5/state",
    "card": "raven-local-revision",
-   "tree_sha256": "开工前用 run.py --hash-state 填写"
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
   }
  ]
 }
