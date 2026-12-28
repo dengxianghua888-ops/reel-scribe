@@ -715,6 +715,13 @@ class Session:
             names=route.names_of(self._open()["given"]["brief"]),
         )
 
+    def _still_left_open(self, spec):
+        """``spec`` with what the open request complained of and left as it is: only a question was shown, not that."""
+        noted = [a for a in self._open()["spec"]["assumptions"] if a["field"] == task_spec.LEFT_OPEN]
+        told = {a["value"] for a in spec["assumptions"] if a["field"] == task_spec.LEFT_OPEN}
+        open_yet = rules.still_open([a["value"] for a in noted if a["value"] not in told], spec["intents"])
+        return dict(spec, assumptions=[*spec["assumptions"], *(a for a in noted if a["value"] in open_yet)])
+
     def _in_words(self, turn):
         """What a turn asks for in words of its own: "第1段音乐降3dB" for "不对，是音乐" after "第1段原声降3dB".
 
@@ -985,6 +992,7 @@ class Session:
             info["base_version"] = {"number": versions[0], "known": named is not None}
             if named not in (None, self._last_delivered()):
                 info["base_turn"], info["applied"], info["base_is_older"] = named, {}, True
+        spec = self._still_left_open(spec) if filled else spec
         spec = self._carry_constraints(spec, nz.spoken(said), info)
         spec = same_again.spare(spec, had) if had else spec
         goes_on = (
