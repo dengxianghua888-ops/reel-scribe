@@ -7,7 +7,6 @@ because another change is told.
 import re
 
 from harness.intent import agreement, answers, places, rules, take_back
-from harness.intent import normalize as nz
 from harness.plan import candidates
 
 _MORE = re.compile(r"再|继续|(?i:\b(?:more|further|again)\b)")
@@ -61,7 +60,8 @@ def _takes_back(query, clause):
 
 
 def unsure(query, said):
-    """The question which speed is meant by "再加速1.2倍" of a clip that the plan has at another, or ``None``."""
+    """``(question, the words it is about)`` where "再加速1.2倍" is of a clip that the plan has at another speed, or
+    ``None``."""
     if not (found := _two_speeds(query, said)):
         return None
     new, clause, rows, rest = found
@@ -71,14 +71,16 @@ def unsure(query, said):
         both = round(was * now, 2)
         return (
             f"方案里{this}已经是 {was:g} 倍速。“{clause}”是一共 {now:g} 倍速，还是在这个基础上再乘，也就是 {both:g} 倍速？"
-            f"请说“{this}{now:g}倍速”或“{this}{both:g}倍速”。"
+            f"请说“{this}{now:g}倍速”或“{this}{both:g}倍速”。{take_back.not_yet(said, clause)}",
+            clause,
         )
     has = "，".join(f"{_called(clips)}已经是 {was:g} 倍速" for clips, was in rows)
     each = [f"{_called(clips)}{round(was * now, 2):g}倍速" for clips, was in rows]
     each += [f"{_called(rest)}{now:g}倍速"] if rest else []
     return (
         f"方案里{has}。“{clause}”是一共 {now:g} 倍速，还是在原来的基础上再乘？一共的话，请说“{this}{now:g}倍速”；"
-        f"再乘的话，请说“{'，'.join(each)}”。"
+        f"再乘的话，请说“{'，'.join(each)}”。{take_back.not_yet(said, clause)}",
+        clause,
     )
 
 
@@ -87,16 +89,18 @@ def answered(query, before, said):
 
     It is for the clips those words were about, and for no other clip that the plan has at the same speed.
     """
-    found = _two_speeds(query, before)
-    if not found or places.groups(nz.spoken(said)):
+    if not (found := _two_speeds(query, before)):
         return None
     new, _, rows, rest = found
-    value = _IN_ALL.sub("", nz.spoken(said))
-    if len(rows) > 1 or rest:  # "1.8倍速" of clips that are not at one speed: which of them?
+    parts, at = take_back.clauses(said), None
+    for n, value in enumerate(_IN_ALL.sub("", part) for part in parts):
         told = [op["params"].get("speed") for op in rules.apply("第1段" + value, work_exists=True)["explicit_ops"]]
-        if told != [new["params"]["speed"]]:
-            return None
-    return joined(query, answers.aim(new["params"]["segment"]) + value)
+        if places.groups(value) or places._counted(value) or len(told) != 1 or told[0] is None:
+            continue
+        if at is not None or ((len(rows) > 1 or rest) and told != [new["params"]["speed"]]):
+            return None  # "1.8倍速" of clips that are not at one speed: which of them?
+        at, parts[n] = n, answers.aim(new["params"]["segment"]) + value
+    return None if at is None else joined(query, ",".join(parts))  # "1.8倍速，第3段降3dB"
 
 
 def _called(clips):

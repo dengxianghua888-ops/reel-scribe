@@ -374,3 +374,44 @@ def test_every_clip_goes_back_as_far_as_is_said():
     out, state = talk(["第一段降2dB", "第三段降1dB", "每段都改回去"])
     assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION
     assert talk(["第一段降2dB", "选中的片段都改回去"])[0][-1] not in ({"a": 2.0}, {"a": -2.0})
+
+
+BOTH = "第二段改成1.5倍速，第二段降3dB"
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["第二段恢复到原来的音量", "第二段还是用原来的声音", "把第二段改回原来的音量", "第二段变回原来的音量，谢谢"],
+)
+def test_the_level_that_is_named_last_goes_back_alone(words):
+    assert talk([BOTH, words])[0][-1] == {"b": 3.0}
+
+
+@pytest.mark.parametrize("words", ["第二段恢复到原来的速度", "第二段用回原来的速度", "第二段回到原来的速度，可以吗"])
+def test_the_speed_that_is_named_last_goes_back_alone(words):
+    out, state = talk([BOTH, words])
+    assert out[-1] is None and state.turns[-1]["spec"]["normalized"] == "第2段的速度恢复原样"
+    left = ["第二段改成1.5倍速，第二段降3dB，先给方案", words.removesuffix("，可以吗"), "可以"]
+    assert talk(left)[0][-1] == {"b": -3.0}
+
+
+@pytest.mark.parametrize("words", ["恢复到原来的速度", "用回原来的音量", "恢复到原来的大小", "声音恢复到原来的速度"])
+def test_what_is_named_without_a_clip_is_no_word_for_all_of_the_last_change(words):
+    out, state = talk([BOTH, words])
+    assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION
+
+
+@pytest.mark.parametrize("beside", ["，导出", "，谢谢", "，先给方案", "，可以吗", "，直接出片，谢谢", "，第二段别动"])
+@pytest.mark.parametrize("words", ["撤回刚才的修改", "撤销", "还是原来的好", "算了", "都不改了"])
+def test_a_plan_is_let_go_of_whatever_is_said_beside_it(words, beside):
+    out, state = talk(["第一段降3dB", "第二段降2dB，先给方案", words + beside, "可以"])
+    assert out == [{"a": -3.0}, WAITS, ASKS, ASKS]  # and the change before it stays in the work
+    assert not any(turn["spec"]["intents"] for turn in state.turns[2:])
+
+
+def test_what_is_said_beside_words_that_may_mean_the_clip_is_told_to_be_left_out():
+    plan, told = "第二段降3dB，第三段降2dB，先给方案", "别的改动还没有做"
+    assert told in question(talk([plan, "第二段不要了，第一段降1dB"])[1])
+    assert told not in question(talk([plan, "第二段不要了，导出，可以吗"])[1])
+    out, _ = talk([plan, "第二段不要了，第一段降1dB", "第二段不改了", "第一段降1dB", "可以"])
+    assert out[-1] == {"a": -1.0, "c": -2.0}

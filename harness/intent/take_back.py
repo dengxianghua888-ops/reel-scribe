@@ -14,7 +14,7 @@ _SPEED = r"加速|提速|减速|放慢|加快|变快|变慢|[变调改]速度?"
 _LEVEL = r"(?:降|调|升|加|减|改)(?:低|高)?(?:音量|声音)|[降升]|提高|调低|调高"
 _ANY = r"处理|改动?|[动变调弄碰管]"
 _VERB = rf"(?:(?P<speed>{_SPEED})|(?P<level>{_LEVEL})|{_ANY})"
-_LEAD = r"(?:那么?|就|还是|先|也|都|再|但是?|不过|算了|[,\s])*"
+_LEAD = r"(?:那么?|就|还是|先|麻烦你?|请|也|都|再|但是?|不过|算了|[,\s])*"
 _SOUND = r"(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|画外音|原声|人声|声音|音量)?"
 _END = r"(?:了|吧|啦|呀|啊|哈|就好|就行|就是|[!\s])*"
 _NOT = r"(?:不用|不必|不需要|不要|不|别)(?:再)?"
@@ -39,6 +39,8 @@ _GO_ON = re.compile(
     r"算了|不对|错了|(?:其[他它余]|别的|剩下)(?:的|[几各]?[段处个])?的?(?:都|也|还是|就)*(?:照[旧改做常样]|继续|可以|没问题|要改?|改)[改做了吧\s]*"
 )
 
+NOT_YET = "这句里别的改动还没有做，说清以后请再说一遍。"
+
 
 def says(answer):
     """Whether an answer takes something back by its place."""
@@ -46,7 +48,8 @@ def says(answer):
 
 
 def unsure(answer):
-    """The question what words mean that may be about the clip or about the change: "第2段不要了", "只要第1段"."""
+    """``(question, the words it is about)`` for words that may be about the clip or about the change, or ``None``:
+    "第2段不要了", "只要第1段"."""
     for clause in clauses(answer):
         named = places.groups(clause)
         clips = numbers(named[0]) if len(named) == 1 else None
@@ -54,15 +57,23 @@ def unsure(answer):
             this, only = _called(clips), "只" in clause
             words = f"只改{this}" if only else f"{this}不改了"
             other = "把其他段删掉" if only else f"把{this}删掉"
-            return f"“{clause}”是说改动，还是要{other}？只说改动的话，请说“{words}”。"
+            asks = f"“{clause}”是说改动，还是要{other}？只说改动的话，请说“{words}”。"
+            return asks + not_yet(answer, clause), clause
     if (clash := _clash(clauses(answer))) is None:
         return None
     only, this = clash[0], _called(clash[1])
     if only:
-        return f"又说只改{this}，又说了一处别的段也会改到的，对不上。只改{this}的话，请说“只改{this}”。"
+        return f"又说只改{this}，又说了一处别的段也会改到的，对不上。只改{this}的话，请说“只改{this}”。", answer
     return (
-        f"又说{this}不改，又说了一处会改到{this}的，对不上。{this}不改的话，请说“{this}不改了，其他段降3dB”这样的话。"
+        f"又说{this}不改，又说了一处会改到{this}的，对不上。{this}不改的话，请说“{this}不改了，其他段降3dB”这样的话。",
+        answer,
     )
+
+
+def not_yet(words, clause):
+    """What to add to a question about one clause where others ask for something too, or ``""``."""
+    others = [agreement.WONDERS.sub("", c) for c in clauses(words) if c != clause and not agreement.agrees(c)]
+    return NOT_YET if any(c and not (rules.only_delivery(c) or candidates.only_fixes(c)) for c in others) else ""
 
 
 def not_in(query, answer):

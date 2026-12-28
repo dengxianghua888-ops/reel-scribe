@@ -24,7 +24,7 @@ _UNITS = re.compile(
 _FILLER = re.compile(
     r"[吧啊呀哦呢了的就那很挺真太先也都我你]|非常|直接|觉得|感觉|(?i:\b(?:please|then|now)\b)|[\s,.!~]"
 )
-_WONDERS = re.compile(r"(?:怎么样|如何|行不行|好不好|可不可以|(?:可以|行|好|合适)吗)\s*\??$")
+WONDERS = re.compile(r"(?:怎么样|如何|行不行|好不好|可不可以|(?:可以|行|好|合适)吗)\s*\??$")
 
 
 def agrees(words):
@@ -53,5 +53,5 @@ def apart(query):
     if said != nz.normalize(query):
         return None, ""
     clauses = [clause for clause, _ in rules.clauses(said) if clause.strip()]
-    asked = [_WONDERS.sub("", clause) for clause in clauses if not rules.only_delivery(clause)]
+    asked = [WONDERS.sub("", clause) for clause in clauses if not rules.only_delivery(clause)]
     return ",".join(asked) or None, ",".join(clause for clause in clauses if rules.only_delivery(clause))

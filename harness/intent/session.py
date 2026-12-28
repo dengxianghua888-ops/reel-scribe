@@ -214,7 +214,7 @@ def calls_off(normalized):
     for clause, start in rules.clauses(normalized):
         if _CALLED_OFF.fullmatch(clause) or any(start <= a < start + len(clause) for a, _ in refused):
             off = True
-        elif re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause)):
+        elif re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause)) and not rules.only_delivery(clause):
             more = True
     return off and not more
 
@@ -753,17 +753,20 @@ class Session:
         if not waits:
             return None
         doubt = self.turns[-1].get("doubt")
+        if doubt and left == "" and undone.called_off(utterance, said, self._plans()):
+            return None  # "算了": all of it is let go of
         if doubt and not (self._plans() and planned.answered(said, doubt["words"], utterance)):
             bare = [take_back.yes_or_no(clause) for clause in take_back.clauses(utterance)]
             about = take_back.about_the_same(doubt["words"], utterance)
-            if any(bare) or (not about and (left is not None or self._short_answer(utterance))):
+            else_where = left is not None or self._short_answer(utterance) or take_back.not_in(said, utterance)
+            if any(bare) or (not about and else_where):
                 more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
                 return dict(doubt, ask=more + doubt["question"])
-        asked = take_back.unsure(utterance) if left is None else None
+        asked, about = (take_back.unsure(utterance) if left is None else None) or (None, utterance)
         if left is None and not asked and self._plans():
-            asked = planned.unsure(said, utterance) or self._back_beside_a_plan(utterance)[1]
-            asked = asked or take_back.not_in(said, utterance)
-        return asked and {"question": asked, "ask": asked, "words": utterance}
+            asked, about = planned.unsure(said, utterance) or (None, utterance)
+            asked = asked or self._back_beside_a_plan(utterance)[1] or take_back.not_in(said, utterance)
+        return asked and {"question": asked, "ask": asked, "words": about}
 
     def _short_answer(self, utterance):
         """The open request with the short answer in it ("原声", "第3段", "6dB"), or ``None``."""
@@ -1204,7 +1207,9 @@ class Session:
         back = rules.RESTORE_IT.fullmatch(said)
         if prev and not prev["version"] and prev["spec"]["intents"]:
             older = self._version_of(prev) or prev["spec"]["session"]["base_is_older"]  # "恢复吧" is about that one
-            if rules.UNDO_IT.fullmatch(said) or (undone.bare(said) and not older and not self._waiting()[2]):
+            if rules.UNDO_IT.fullmatch(undone.alone(said)) or (
+                undone.bare(said) and not older and not self._waiting()[2]
+            ):
                 return "drop", []  # nobody has done that request yet, so there is nothing in the Work to undo
         if self.work and rules.goes_back_to(said) is not None:
             return "restore", []

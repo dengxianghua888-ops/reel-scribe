@@ -185,7 +185,7 @@ _DEFAULT = None
 
 # The whole turn is about going back: "恢复到第2版", "退回上个版本吧", "撤销刚才的改动".
 _BACK = "恢复|回到|退回|回退|还原|撤回|撤销|撤掉|用回|改回|换回"
-_LEADS, _SOFT = "(?:那就|就|先|还是|请|帮我)*", "(?:吧|了|[1一]下)*"
+_LEADS, _SOFT = "(?:那就|就|先|还是|请|帮我|麻烦你?)*", "(?:吧|了|[1一]下)*"
 _LAST_EDIT = "(?:刚才|刚刚|上[1一]?[次步])(?:的|那|[1一]|[次步个处])*(?:修改|改动|操作|编辑)?"
 GOES_BACK = re.compile(_BACK)
 RESTORE_IT = re.compile(

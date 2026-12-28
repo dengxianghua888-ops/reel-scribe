@@ -193,3 +193,32 @@ def test_a_clip_that_the_plan_names_twice_is_told_once():
     asks = state.turns[-1]["spec"]["ask"]["question"]
     assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "方案里第2段、第3段已经是 1.5 倍速" in asks
     assert talk([*turns, "1.8倍速", "可以"])[0][-1] == {"b": "9/5", "c": "9/5"}
+
+
+ON_TOP = ["第二段改成1.5倍速，先给方案", "第二段再加速1.2倍，第三段降3dB"]
+
+
+def test_what_was_said_beside_the_doubtful_speed_is_told_to_be_left_out():
+    told = "别的改动还没有做"
+    for words in ("第二段再加速1.2倍，第三段降3dB", "第三段小一点，第二段再加速1.2倍"):
+        assert told in talk([ON_TOP[0], words])[1].turns[-1]["spec"]["ask"]["question"]
+    for words in ("第二段再加速1.2倍", "第二段再加速1.2倍，导出", "第二段再加速1.2倍，第三段别动，谢谢"):
+        assert told not in talk([ON_TOP[0], words])[1].turns[-1]["spec"]["ask"]["question"]
+
+
+@pytest.mark.parametrize("words", ["1.8倍速，第三段降3dB", "第三段降3dB，1.8倍速", "第二段1.8倍速，第三段降3dB"])
+def test_it_may_be_said_once_more_with_the_answer(words):
+    assert talk([*ON_TOP, words, "可以"])[0][-1] == {"b": "9/5", "c": -3.0}
+
+
+@pytest.mark.parametrize("words", ["第三段不降了", "第一段降1dB", "可以"])
+def test_the_question_stays_when_something_else_is_said(words):
+    out, state = talk([*ON_TOP, words])
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "一共 1.2 倍速" in state.turns[-1]["spec"]["ask"]["question"]
+    assert talk([*ON_TOP, words, "1.8倍速", "可以"])[0][-1] == {"b": "9/5"}
+
+
+def test_the_question_goes_with_the_plan():
+    out, state = talk([*ON_TOP, "算了", "可以"])
+    assert out[2:] == ["PLAN_BLOCKED_BY_QUESTION"] * 2
+    assert "一共" not in state.turns[-2]["spec"]["ask"]["question"] and not state.turns[-1]["spec"]["intents"]
