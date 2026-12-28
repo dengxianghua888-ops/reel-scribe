@@ -503,6 +503,32 @@ def test_review_check_reads_the_document_the_render_was_made_from(workspace):
 
 
 @needs_media
+def test_a_changed_only_preview_shows_the_edit_and_is_never_checked(workspace):
+    session, _ = workspace
+    head = call(session, 'work_read')
+    with pytest.raises(groups.ToolError, match='CHANGED_ONLY_NEEDS_PROPOSAL'):
+        call(session, 'render_preview', changed_only=True)
+    params = {'clip_id': 'c2', 'gain_db': -3}
+    assert call(session, 'edit_propose', op='set_clip', params=params, edit_id='part-0001')['status'] == 'PROPOSED'
+    part = call(session, 'render_preview', edit_id='part-0001', changed_only=True)
+    assert part['of'] == 'changed parts of candidate part-0001'
+    shown = sum(end - start for start, end in (p['in_preview_s'] for p in part['changed_parts']))
+    assert 'c2' in part['changed_parts'][0]['clips'] and 0 < shown < part['whole_candidate_s']
+    length = call(session, 'media_inspect', path=part['file'])['duration_s']
+    assert length == pytest.approx(shown, abs=0.1), part
+    assert part['whole_candidate_s'] == pytest.approx(head['duration_s'], abs=0.05)
+    # The binding beside the video says so too, so another session refuses it as well.
+    fresh = groups.Session(workspace=session.workspace, holder='test-reviewer')
+    try:
+        for reader in (session, fresh):
+            with pytest.raises(groups.ToolError, match='PARTIAL_PREVIEW_NOT_CHECKABLE'):
+                groups.call(reader, 'drilldown', 'review_check', {'file': part['file']})
+    finally:
+        fresh.close()
+    assert call(session, 'edit_commit', edit_id='part-0001')['status'] == 'COMMITTED'
+
+
+@needs_media
 def test_a_cancel_reaches_grouped_writes_and_stops_them_before_commit(workspace, monkeypatch):
     import threading
 

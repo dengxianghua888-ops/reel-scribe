@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+import random
 
 import pytest
 
@@ -319,6 +320,41 @@ def test_the_arms_line_builds_every_arm_on_the_prepared_work(prepared, tmp_path,
         Path(a['delivered']['path']).is_file() and Path(a['delivered']['path']).is_absolute()
         for a in manifest['arms'].values()
     )
+    for made in manifest['arms'].values():  # what decide.py reads for the technical gate
+        assert made['same_cut'] and made['release_checks']['B0'] == {'status': 'PASSED', 'failed': {}, 'not_run': []}
+
+
+def _speech(rng, rate, seconds=40):
+    """Made-up words at ``rate`` characters a second, with commas and pauses where people make them."""
+    at, words = 0.4, []
+    while at < seconds:
+        left = rng.randint(12, 38)
+        while left > 0:
+            size = min(left, rng.choice((1, 2, 2, 2, 3)))
+            left -= size
+            comma, took = left > 0 and rng.random() < 0.14, size / rate * rng.uniform(0.8, 1.2)
+            mark = '，' if comma else '' if left else '。'
+            words.append({'text': '字' * size + mark, 'start': round(at, 3), 'end': round(at + took, 3)})
+            at += took + (rng.uniform(0.05, 0.35) if comma else 0 if left else rng.uniform(0.2, 0.7))
+    return words
+
+
+@pytest.mark.parametrize('size', ((1920, 1080), (1080, 1920)))
+@pytest.mark.parametrize('rate', (3, 4.5, 6))
+def test_the_shared_captions_pass_the_release_gate_at_ordinary_speed(size, rate):
+    """They are on every version: a rule they broke would hold back every pack, whatever the viewers say."""
+    for seed in range(20):
+        words = _speech(random.Random(seed), rate)
+        start, end, _ = prepare.cut_window(words, words[-1]['end'] + 1.5)
+        cues = prepare.caption_cues(words, start, end, portrait=size[1] > size[0])
+        shown = [
+            {'id': k, 'timeline_start': c['start'], 'timeline_end': c['end'], 'text': c['text']}
+            for k, c in cues.items()
+        ]
+        rows = prepare.review_gates.b0_captions(shown, None, size, prepare.FPS)
+        assert not [r for r in rows if r['status'] == 'fail'], seed
+        said = sum(prepare.review_gates.count_chars(w['text']) for w in words if w['end'] <= end)
+        assert sum(prepare.review_gates.count_chars(c['text']) for c in shown) == said, 'no word is lost'
 
 
 def test_units_order_and_review_filter():

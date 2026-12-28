@@ -176,6 +176,12 @@ def test_the_user_is_told_the_value_of_each_clip_and_what_was_left():
     assert ("audio_tracks", "music") in [row[:2] for row in told]
 
 
+def test_a_plan_tells_of_the_clip_that_was_complained_of_and_left_as_it_is():
+    spec = task_spec.compile_spec("第一段降3dB，第三段太小声了", work={"exists": True})
+    plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding(music=("a", 0, 6)))
+    assert [a["value"] for a in plan["assumptions"] if a["field"] == task_spec.LEFT_OPEN] == ["第3段太小声了"]
+
+
 def test_every_part_of_a_request_counts_as_done_by_the_one_step_that_does_them_all():
     spec = task_spec.compile_spec("第一段降3dB，第二段降6dB", work={"exists": True})
     plan = plan_compile.compile_plan(spec, trace_id="t", work=work())

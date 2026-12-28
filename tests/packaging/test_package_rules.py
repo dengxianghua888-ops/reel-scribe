@@ -51,6 +51,28 @@ def test_every_runtime_import_of_a_packaged_module_is_packaged():
                     assert Path(folder, name + '.py') in files, (str(path), name)
 
 
+def test_every_harness_import_of_a_packaged_module_is_packaged():
+    """The slim entry runs from the package: an import that only the checkout can serve breaks it there."""
+    import ast
+
+    files = set(members.build(ROOT)['files'])
+    lacking = set()
+    for name in sorted(f for f in files if f.startswith('harness/') and f.endswith('.py')):
+        for node in ast.walk(ast.parse((ROOT / name).read_text(encoding='utf-8'))):
+            if isinstance(node, ast.Import):
+                used = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                parts = Path(name).parent.parts
+                base = '.'.join(parts[: len(parts) - node.level + 1]) if node.level else ''
+                module = '.'.join(x for x in (base, node.module) if x)
+                used = [module, *(f'{module}.{alias.name}' for alias in node.names)]
+            else:
+                continue
+            paths = [module.replace('.', '/') + '.py' for module in used if module.startswith('harness.')]
+            lacking |= {(name, path) for path in paths if (ROOT / path).is_file() and path not in files}
+    assert not lacking
+
+
 def test_the_last_matching_rule_decides_and_stars_respect_folders():
     rules = compiled(('include', 'a/**'), ('exclude', 'a/b/*'), ('include', 'a/b/keep.py'))
     names = ['a/x.py', 'a/b/drop.py', 'a/b/keep.py', 'a/b/c/deep.py', 'other.py', 'a/.env', 'a/__pycache__/x.pyc']

@@ -199,6 +199,99 @@ class EvalHarness(unittest.TestCase):
         with self.assertRaisesRegex(harness.HarnessError, 'OUTPUT_NOT_EMPTY'):
             harness.run(self.manifest(['ok']), out)
 
+    def limited(self, prompts, **stop):
+        path = self.manifest(prompts)
+        body = json.loads(path.read_text(encoding='utf-8'))
+        path.write_text(json.dumps({**body, 'stop': stop}), encoding='utf-8')
+        return path
+
+    def kept(self, name):
+        path = self.root / 'out' / name
+        return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else None
+
+    def test_rounds_are_complete_before_the_next_and_the_first_arm_changes(self):
+        records, _ = harness.run(self.manifest(['ok', 'ok']), self.root / 'out', rounds=1)
+        order = [(r['repeat'], r['task'], r['arm']) for r in records]
+        first = [(1, 't0', 'with-usage'), (1, 't0', 'no-usage'), (1, 't1', 'no-usage'), (1, 't1', 'with-usage')]
+        self.assertEqual(order, first)
+        records, _ = harness.run(self.root / 'manifest.json', self.root / 'out', resume=True)
+        self.assertEqual([(r['repeat'], r['task'], r['arm']) for r in records][:4], first)
+        self.assertEqual([r['repeat'] for r in records], [1] * 4 + [2] * 4 + [3] * 4)
+        self.assertEqual(len({r['workdir'] for r in records}), 12)
+        self.assertEqual((self.kept('summary.json')['runs'], self.kept('summary.json')['stopped']), (12, None))
+
+    def test_a_batch_that_was_cut_off_repeats_only_the_run_nobody_recorded(self):
+        path, out = self.manifest(['ok']), self.root / 'out'
+        harness.run(path, out, rounds=1)
+        cut = out / 'runs/t0/no-usage/r2/work'
+        cut.mkdir(parents=True)
+        (cut / 'half').write_text('x')
+        records, _ = harness.run(path, out, resume=True)
+        self.assertEqual(len(records), 6)
+        self.assertFalse((cut / 'half').exists())
+        self.assertTrue((out / 'interrupted/t0-no-usage-r2-1/work/half').is_file())
+
+    def test_only_the_same_manifest_goes_on(self):
+        out = self.root / 'out'
+        with self.assertRaisesRegex(harness.HarnessError, 'NOTHING_TO_RESUME'):
+            harness.run(self.manifest(['ok']), out, resume=True)
+        harness.run(self.manifest(['ok']), out, rounds=1)
+        with self.assertRaisesRegex(harness.HarnessError, 'MANIFEST_CHANGED_SINCE_START'):
+            harness.run(self.manifest(['ok, but other words']), out, resume=True)
+        with self.assertRaisesRegex(harness.HarnessError, 'TASK_UNKNOWN'):
+            harness.run(self.manifest(['ok']), self.root / 'other', only=['t9'])
+
+    def test_a_token_limit_stops_the_batch_and_can_be_raised(self):
+        out = self.root / 'out'
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+            code = harness.main([str(self.limited(['ok'], max_tokens=20)), '--out', str(out)])
+        self.assertEqual((code, json.loads(printed.getvalue())['status']), (3, 'STOPPED'))
+        self.assertEqual((self.kept('summary.json')['runs'], self.kept('summary.json')['tokens']), (4, 30))
+        records, _ = harness.run(self.limited(['ok'], max_tokens=100), out, resume=True)
+        self.assertEqual(len(records), 6)
+
+    def test_failures_in_a_row_stop_the_batch_and_are_put_aside_not_lost(self):
+        path, out = self.limited(['fail'], faults=3), self.root / 'out'
+        records, _ = harness.run(path, out)
+        self.assertEqual([r['status'] for r in records], ['host-error'] * 3)
+        self.assertTrue(self.kept('summary.json')['stopped'].startswith('FAULTS_IN_A_ROW'))
+        host = self.root / 'host.py'
+        host.write_text(FAKE_HOST.replace('sys.exit(3)', 'pass'), encoding='utf-8')
+        records, _ = harness.run(path, out, resume=True)
+        self.assertEqual([r['status'] for r in records], ['completed'] * 6)
+        aside = [json.loads(line) for line in (out / 'set-aside.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual(
+            [(r['arm'], r['repeat']) for r in aside], [('with-usage', 1), ('no-usage', 1), ('no-usage', 2)]
+        )
+        self.assertTrue(all((out / r['workdir'] / 'state.txt').is_file() for r in aside))
+
+    def test_timeouts_stop_the_batch_but_stay_in_the_denominator(self):
+        path, out = self.limited(['sleep'], faults=2), self.root / 'out'
+        body = json.loads(path.read_text(encoding='utf-8'))
+        body['host']['timeout_s'] = 0.5
+        path.write_text(json.dumps(body), encoding='utf-8')
+        self.assertEqual(len(harness.run(path, out)[0]), 2)
+        self.assertEqual([r['repeat'] for r in harness.run(path, out, resume=True)[0]], [1, 1, 2, 2])
+        self.assertFalse((out / 'set-aside.jsonl').exists())
+
+    def test_stopping_the_batch_stops_the_host_it_was_running(self):
+        path = self.manifest(['spawn'])
+        batch = subprocess.Popen(
+            [sys.executable, str(ROOT / 'evals/harness/run.py'), str(path), '--out', str(self.root / 'out')],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        state = self.root / 'out/runs/t0/with-usage/r1/work/state.txt'
+        for _ in range(100):
+            if state.is_file() and 'edited' in state.read_text():
+                break
+            time.sleep(0.05)
+        batch.terminate()
+        self.assertEqual(batch.wait(timeout=10), 143)
+        time.sleep(2)
+        self.assertNotIn('late write', state.read_text())
+
     def test_hash_state_needs_no_output_directory(self):
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -256,26 +349,95 @@ class UsageParsers(unittest.TestCase):
         self.assertTrue(all(v == harness.NOT_RECORDED for v in usage.values()))
 
     def test_claude_result_object(self):
+        def said(role, **block):
+            return {'type': role, 'message': {'role': role, 'content': [block]}}
+
+        init = {'type': 'system', 'subtype': 'init', 'mcp_servers': [{'name': 'lib', 'status': 'connected'}]}
+        result = {
+            'type': 'result',
+            'result': 'done',
+            'session_id': 's',
+            'total_cost_usd': 0.42,
+            'num_turns': 6,
+            'usage': {
+                'input_tokens': 900,
+                'output_tokens': 80,
+                'cache_read_input_tokens': 300,
+                'cache_creation_input_tokens': 50,
+            },
+        }
         stream = '\n'.join(
             json.dumps(x)
             for x in (
-                {'type': 'system', 'subtype': 'init'},
-                {
-                    'type': 'result',
-                    'result': 'done',
-                    'session_id': 's',
-                    'total_cost_usd': 0.42,
-                    'num_turns': 6,
-                    'usage': {'input_tokens': 900, 'output_tokens': 80, 'cache_read_input_tokens': 300},
-                },
+                init,
+                said('assistant', type='tool_use', id='a', name='Bash', input={}),
+                said('user', type='tool_result', tool_use_id='a', is_error=True, content='x'),
+                said('assistant', type='tool_use', id='b', name='mcp__lib__work_read', input={}),
+                said('user', type='tool_result', tool_use_id='b', content='ok'),
+                said('assistant', type='tool_use', id='c', name='mcp__lib__edit_apply', input={}),
+                said('user', type='tool_result', tool_use_id='c', is_error=True, content='refused'),
+                said('assistant', type='text', text='done'),
+                result,
             )
         )
         usage = harness.parse_usage(stream, 'claude-json')
-        self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (900, 80, 300))
+        # Input counts the cached parts, as Codex reports it; cached_input_tokens says how much of it was read back.
+        self.assertEqual((usage['input_tokens'], usage['output_tokens'], usage['cached_input_tokens']), (1250, 80, 300))
         self.assertEqual((usage['num_turns'], usage['total_cost_usd']), (6, 0.42))
-        self.assertEqual(usage['tool_calls'], harness.NOT_RECORDED)
+        self.assertEqual((usage['tool_calls'], usage['mcp_tool_calls'], usage['mcp_tool_calls_failed']), (3, 2, 1))
+        self.assertEqual(harness.parse_usage(json.dumps(result), 'claude-json')['tool_calls'], harness.NOT_RECORDED)
         bare = harness.parse_usage(json.dumps({'result': 'done', 'total_cost_usd': 0.1}), 'claude-json')
         self.assertEqual((bare['total_cost_usd'], bare['input_tokens']), (0.1, harness.NOT_RECORDED))
+
+    def test_a_refused_approval_is_a_fault_of_the_configuration_and_a_refused_edit_is_not(self):
+        def call(**item):
+            return json.dumps(
+                {'type': 'item.completed', 'item': {'type': 'mcp_tool_call', 'tool': 'work_commit', **item}}
+            )
+
+        words = 'MCP tool call cancelled: interactive approval is unavailable in exec mode'  # Codex CLI 0.179.0
+        refused = call(status='failed', error={'message': words})
+        self.assertEqual(harness.host_fault(refused, 'codex-jsonl'), 'MCP_APPROVAL_REFUSED: work_commit')
+        edit = call(status='failed', error=None, result={'content': [{'text': 'AUDIO_REVIEW_SCOPE_REQUIRED'}]})
+        self.assertIsNone(harness.host_fault(edit, 'codex-jsonl'))
+        self.assertIsNone(harness.host_fault(call(status='completed'), 'codex-jsonl'))
+
+    def test_a_claude_run_without_its_tools_is_a_host_error(self):
+        def init(status):
+            return json.dumps({'type': 'system', 'subtype': 'init', 'mcp_servers': [{'name': 'lib', 'status': status}]})
+
+        self.assertEqual(harness.host_fault(init('failed'), 'claude-json'), 'MCP_SERVER_NOT_CONNECTED: lib')
+        self.assertIsNone(harness.host_fault(init('connected'), 'claude-json'))
+        self.assertIsNone(harness.host_fault(init('failed'), 'codex-jsonl'))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'state').mkdir()
+            (root / 'state/a.txt').write_text('a', encoding='utf-8')
+            manifest = {
+                'schema': 'eval-run-manifest/1',
+                'experiment': 'X',
+                'repeats': 1,
+                'fixed': {},
+                'arms': [{'id': 'a'}],
+                'host': {
+                    'command': ['echo', init('failed').replace('{', '{{').replace('}', '}}')],
+                    'usage': 'claude-json',
+                },
+                'tasks': [
+                    {
+                        'id': 't',
+                        'prompt': 'p',
+                        'initial_state': 'state',
+                        'tree_sha256': harness.tree_sha256(root / 'state'),
+                    }
+                ],
+            }
+            (root / 'm.json').write_text(json.dumps(manifest), encoding='utf-8')
+            records, _ = harness.run(root / 'm.json', root / 'out')
+            self.assertEqual((records[0]['status'], records[0]['exit_code']), ('host-error', 0))
+            self.assertIn(
+                'MCP_SERVER_NOT_CONNECTED', next((root / 'out').rglob('stderr.txt')).read_text(encoding='utf-8')
+            )
 
     def test_generic_hosts_keep_a_fractional_cost(self):
         usage = harness.parse_usage(

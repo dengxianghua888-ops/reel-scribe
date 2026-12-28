@@ -1205,7 +1205,8 @@ class Session:
 
     def _other_jobs(self, spec, active, normalized, kw):
         """What the turn asks beside its relative change: the intent ``rows``, the ``routing`` and ``question`` when
-        it is open which job is meant, ``notes`` for the user, and the words left ``unread``.
+        it is open which job is meant, ``notes`` for the user, the words left ``unread``, and in ``where`` whether
+        they leave open which clip they are about.
 
         They are read apart from it, so that "再快一点" does not colour what "再出一个竖版" is taken for.
         """
@@ -1213,11 +1214,12 @@ class Session:
         asks, unclear = other_clauses(normalized)
         why = "没看出这句要改什么，没有处理；要改的话请单独说"
         notes = [{"field": "query", "value": words, "why": why} for words in unclear]
-        jobs = {"rows": atomic, "routing": None, "question": None, "notes": notes, "unread": None}
+        jobs = {"rows": atomic, "routing": None, "question": None, "notes": notes, "unread": None, "where": False}
         if not asks:
             return jobs
         rest = "，".join(asks)
         own = task_spec.compile_spec(rest, work={"exists": self.work}, retriever=self.retriever, **kw)
+        jobs["where"] = "target" in own["missing"]
 
         def what(row):
             return row["target"], sorted(k for k in row["params"] if k != "segment")
@@ -1546,6 +1548,11 @@ class Session:
         if not spec["scenario"] or spec["routing"]["decision"] in ("ask", "disambiguate"):
             spec["provenance"]["scenario"] = "session"
         info["inherited"].append("intents")
+        spots = {_spot(r["params"])[0] for r in intents if r["source"] == "session:relative"}
+        known = len(spots) == 1 and None not in spots and not jobs["where"]
+        if known and {"target"} <= {*spec["missing"]} <= {"target", "scenario", "params"}:
+            # "那段再小声一点" after "第二段降3dB": the clip is the one just changed
+            spec = dict(spec, missing=[m for m in spec["missing"] if m != "target"], ask=None)
         spec = task_spec.reshape(
             spec,
             intents=intents,

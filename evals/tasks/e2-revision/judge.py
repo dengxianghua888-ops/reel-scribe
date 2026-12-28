@@ -33,7 +33,7 @@ r07 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(r07)
 
 TASKS = {t['id']: t for t in json.loads((HERE / 'tasks.json').read_text(encoding='utf-8'))['tasks']}
-TIERS = ('atomic', 'composite', 'drilldown')
+TIERS = ('atomic', 'groups', 'drilldown')
 F = lambda v: Fraction(str(v))  # noqa: E731
 
 
@@ -287,28 +287,33 @@ def judge_run(record, out_dir):
     run_dir = out_dir / Path(record['workdir']).parent
     base = {'schema': 'eval-verdict/1', 'task': record['task'], 'arm': record['arm'], 'repeat': record['repeat']}
     initial_path = run_dir / 'initial.json'
-    if record['status'] != 'completed' or not initial_path.is_file():
+    if not initial_path.is_file():
         return {
             **base,
             'pass': False,
             'locked_violation': False,
             'failure_class': None,
-            'detail': {'status': record['status'], 'note': 'not judged: run did not complete or has no initial state'},
+            'detail': {'status': record['status'], 'note': 'not judged: setup failed, so the agent never had the Work'},
         }
     initial = json.loads(initial_path.read_text(encoding='utf-8'))
     workdir = out_dir / record['workdir']
     try:
         document, history, sequence = r07.read_store(workdir / 'work.sqlite3')
     except (OSError, sqlite3.Error, KeyError, ValueError) as exc:
+        # The whole Work is gone, the parts that had to stay included.
         return {
             **base,
             'pass': False,
-            'locked_violation': False,
+            'locked_violation': True,
             'failure_class': 'write-or-readback-failed',
             'detail': {'error': repr(exc)},
         }
     tier = record['arm'] if record['arm'] in TIERS else None
-    return {**base, **verdict(record['task'], initial, document, history, sequence, workdir, tier)}
+    result = {**base, **verdict(record['task'], initial, document, history, sequence, workdir, tier)}
+    if record['status'] != 'completed':  # a failed run, but what it changed before it stopped still counts
+        result['pass'] = False
+        result['detail']['status'] = record['status']
+    return result
 
 
 def main(argv=None):

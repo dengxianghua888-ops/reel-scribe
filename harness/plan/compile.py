@@ -2798,7 +2798,7 @@ def compile_plan(spec, *, trace_id, work=None, materials=(), profile=None, store
         "frozen_notes": frozen_notes,
         "budget": spec.get("budget"),
         "confirmations": [],
-        "assumptions": assumptions,
+        "assumptions": [*assumptions, *(a for a in spec["assumptions"] if a["field"] == task_spec.LEFT_OPEN)],
         "downgrades": b.downgrades,
         "base": (
             {"version": work["state"]["version"], "document_sha256": work["state"]["document_sha256"]} if work else None

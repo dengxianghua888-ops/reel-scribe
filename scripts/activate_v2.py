@@ -1,26 +1,33 @@
 #!/usr/bin/env python3
-"""Switch the plugin to the architecture v2 entry, cards and tool surface (R1.6, run at M1).
+"""Switch the plugin to the architecture v2 entry, cards and tool surface (R1.6).
+
+Not to be applied: the v2 entry lost the comparison of the three entries on 2026-12-25
+(evals/reports/2026-12-25-entry-choice/README.md). Kept until the cards and the tool tier are decided.
 
 Driven by skills-v2/activation.json:
   1. archive the current entry and the two active cards under evals/variants/ (E3's long-router
      arm and the rollback copy), with relative links rewritten for their new place;
   2. install the v2 entry and cards over them, links rewritten likewise;
   3. set contracts/tool-surface.json default_exposure to drilldown and mark it activated;
-  4. replace the plugin's long description with the v2 one.
+  4. replace the plugin's long description with the v2 one;
+  5. rebuild registry/capability-index.json, which holds the titles of the entry files just replaced.
 
 --check (the default) builds every file in memory and validates it: links resolve from the new
-location, the entry stays within its resident budget, and the plugin description agrees with the
-registry and the new default tool surface. Nothing is written. --apply writes only when the
+location, the entry stays within its resident budget, the plugin description agrees with the
+registry and the new default tool surface, and the files to be replaced are still the ones the v2
+texts were written from. Nothing is written. --apply writes only when the
 check passes, and refuses a second activation.
 
   python3 scripts/activate_v2.py            # check
-  python3 scripts/activate_v2.py --apply    # at M1
+  python3 scripts/activate_v2.py --apply    # not since the comparison; see above
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,6 +38,7 @@ import check_plugin_surface  # noqa: E402
 
 LINK = re.compile(r'\[([^\]]*)\]\(([^)\s]+)\)')
 BUDGET = 3000
+INDEX = 'registry/capability-index.json'  # generated; carries each entry file's title
 
 
 class ActivationError(Exception):
@@ -98,7 +106,22 @@ def validate(writes, root=ROOT):
     plugin = json.loads(writes['.codex-plugin/plugin.json'])
     tier = json.loads(writes['contracts/tool-surface.json'])['default_exposure']
     problems += ['plugin: ' + p for p in check_plugin_surface.check(root, plugin=plugin, tier=tier)]
+    problems += [
+        f'{rel}: changed since its v2 text was written; carry the change over, then update written_against'
+        for rel in changed_since_v2(root)
+    ]
     return problems
+
+
+def changed_since_v2(root=ROOT):
+    """Files activation replaces whose text is no longer the one the v2 version was written from."""
+    root = Path(root)
+    manifest = json.loads((root / 'skills-v2' / 'activation.json').read_text(encoding='utf-8'))
+    return [
+        rel
+        for rel, digest in manifest['written_against'].items()
+        if hashlib.sha256((root / rel).read_bytes()).hexdigest() != digest
+    ]
 
 
 def apply(writes, root=ROOT):
@@ -107,7 +130,11 @@ def apply(writes, root=ROOT):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding='utf-8')
-    return sorted(writes)
+    rebuilt = [INDEX] if (root / INDEX).is_file() else []
+    if rebuilt:
+        command = [sys.executable, str(root / 'scripts' / 'build_capability_index.py')]
+        subprocess.run(command, check=True, cwd=root, stdout=subprocess.DEVNULL)
+    return sorted([*writes, *rebuilt])
 
 
 def main(argv=None):
@@ -124,7 +151,7 @@ def main(argv=None):
     problems = validate(writes, root)
     report = {
         'status': 'FAILED' if problems else 'READY' if not args.apply else 'APPLIED',
-        'files': sorted(writes),
+        'files': sorted([*writes, INDEX]),
         'problems': problems,
     }
     if args.apply and not problems:

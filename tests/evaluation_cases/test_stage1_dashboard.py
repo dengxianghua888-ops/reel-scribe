@@ -20,6 +20,7 @@ def test_facts_without_runs_are_not_invented():
     assert data['interface']['ledgers'] == {'ledgers': 0, 'note': 'NOT_RECORDED'}
     assert data['interface']['runs'] == {'attempts': 0, 'note': 'NOT_RECORDED'}
     assert data['experiments']['E6']['prereg'] and not data['experiments']['E6']['report']
+    assert data['experiments']['E3']['state'] == 'cancelled'
     text = dashboard.render(data)
     assert '未记录' in text and '| E6 | 草案 |' in text
 

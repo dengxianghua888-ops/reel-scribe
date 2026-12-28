@@ -994,7 +994,8 @@ def test_colors_that_no_lut_step_takes_are_asked_about(tags, said):
         (["第二段降3dB，先不要渲染"], "PLAN_NOTHING_TO_RENDER"),
         (["第二段降3dB，只给方案"], "PLAN_NOTHING_TO_RENDER"),
         (["第二段降3dB", "先不要渲染"], "PLAN_NOTHING_TO_RENDER"),
-        (["把第一句字幕改成“你好”", "只改某一处，只给方案，不要渲染"], "PLAN_NOTHING_TO_RENDER"),
+        (["第一句字幕太赶了", "只改某一处，只给方案，不要渲染"], "PLAN_NOTHING_TO_RENDER"),
+        (["把第一句字幕改成“你好”", "只给方案，不要渲染"], "PLAN_NOTHING_TO_RENDER"),
         (["第二段降3dB，给我剪映草稿"], "PLAN_TEMPLATE_UNAVAILABLE"),
         (["第二段降3dB", "先不要渲染", "可以，出片吧"], None),
     ],
@@ -1114,6 +1115,23 @@ def fixture(tmp_path_factory):
     except RuntimeError:
         pytest.skip("Noto Sans CJK not installed")
     return vertical_fixtures.build(tmp_path_factory.mktemp("vertical") / "fixture")
+
+
+@needs_media
+@pytest.mark.parametrize("name", ("vertical-slice", "acceptance-set"))
+def test_a_scenario_judgment_is_counted_only_where_the_scenario_is_open(fixture, tmp_path, name):
+    """The batches count judgments exactly: which clip, what to put there, and the scenario if the words leave it."""
+    briefs = {(): None}
+    tasks = Path(__file__).resolve().parents[2] / "evals" / "tasks" / f"{name}.json"
+    for t in json.loads(tasks.read_text(encoding="utf-8"))["tasks"]:
+        names = tuple(t["materials"])
+        if t["suite"] != "local-revision" or not t["expect"]["judgments"] or not set(names) <= set(fixture["media"]):
+            continue
+        if names not in briefs:
+            paths = [fixture["media"][n]["path"] for n in names]
+            briefs[names] = material_files.from_files(paths, tmp_path / str(len(briefs)), runtime_bridge.tools())[0]
+        spec = spec_for(t["utterance"], brief=briefs[names])
+        assert t["expect"]["judgments"] == 2 + (spec["scenario"] is None), (t["id"], t["utterance"])
 
 
 @needs_media

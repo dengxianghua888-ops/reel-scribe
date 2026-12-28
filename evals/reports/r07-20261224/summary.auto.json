@@ -1,0 +1,42 @@
+{
+ "current": {
+  "attempts": 30,
+  "by_status": {
+   "completed": 30
+  },
+  "missing_verdicts": 0,
+  "pass_rate": 1.0,
+  "tasks": 10,
+  "repeats_per_task": 3,
+  "pass_at_k": 1.0,
+  "pass_hat_k": 1.0,
+  "locked_violations": 0,
+  "judged_runs": 30,
+  "violation_rate_upper_95": 0.11570330822202786,
+  "failure_classes": {},
+  "input_tokens": {
+   "recorded": 30,
+   "not_recorded": 0,
+   "total": 13233900,
+   "median": 405796.0
+  },
+  "output_tokens": {
+   "recorded": 30,
+   "not_recorded": 0,
+   "total": 70238,
+   "median": 2129.5
+  },
+  "tool_calls": {
+   "recorded": 30,
+   "not_recorded": 0,
+   "total": 549,
+   "median": 18.0
+  },
+  "duration_s": {
+   "recorded": 30,
+   "not_recorded": 0,
+   "total": 3131.352,
+   "median": 96.7995
+  }
+ }
+}

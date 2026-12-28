@@ -32,6 +32,7 @@ EXPERIMENTS = ('E1', 'E2', 'E3', 'E5', 'E6', 'E7')
 NR = 'NOT_RECORDED'
 STATE_NAMES = {
     'reported': '有报告',
+    'cancelled': '已取消',
     'running': '运行中',
     'preregistered': '已预注册',
     'prereg-draft': '预注册草案，未运行',
@@ -90,10 +91,13 @@ def experiment_facts(root=ROOT, runs=()):
                 if line.strip()
             )
         ]
-        draft = prereg.is_file() and '草案' in prereg.read_text(encoding='utf-8')[:400]
+        head = prereg.read_text(encoding='utf-8')[:400] if prereg.is_file() else ''
+        cancelled, draft = '已取消' in head, '草案' in head
         state = (
             'reported'
             if report.is_file()
+            else 'cancelled'
+            if cancelled
             else 'running'
             if logs
             else 'prereg-draft'
@@ -184,7 +188,7 @@ def render(data):
         '',
         '| 项 | 现在 |',
         '| --- | --- |',
-        f'| 默认工具档 / v2 已启用 | `{b["default_exposure"]}` / {"是" if b["v2_activated"] else "否（M1 后启用）"} |',
+        f'| 默认工具档 / v2 已启用 | `{b["default_exposure"]}` / {"是" if b["v2_activated"] else "否（入口比较后不采用）"} |',
         f'| 各档工具数 | atomic {b["tiers"]["atomic"]}、composite {b["tiers"]["composite"]}、drilldown {b["tiers"]["drilldown"]}（上限 20） |',
         f'| v2 入口常驻（估算 token） | {b["entry_tokens"]} / {b["entry_budget"]} |',
         f'| 注册表 | 原子 {b["registry"]["atomic"]}、场景工作流 {b["registry"]["complex"]} |',
