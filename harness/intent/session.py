@@ -685,12 +685,22 @@ class Session:
             return None
         return take_back.without(said, utterance, segment=question["segment"], asked=question["answers"])
 
-    def _unsure(self, utterance):
-        """The question what words mean that may take something back (``take_back.unsure``); a bare yes is no answer."""
+    def _unsure(self, utterance, left):
+        """The question what words mean that may take something back (``take_back.unsure``).
+
+        It stays until it is answered: what was not cleared up is not done because of a yes, or because something else
+        of the request is settled (``left`` is the request without what the words take back).
+        """
         if not self._waiting()[2]:
             return None
-        yes = answers.says_yes(utterance.strip(_ENDS)) or agreement.agrees(utterance)
-        return self.turns[-1].get("doubt") if yes else take_back.unsure(utterance)
+        if doubt := self.turns[-1].get("doubt"):
+            bare = [take_back.yes_or_no(clause) for clause in take_back.clauses(utterance)]
+            about = take_back.about_the_same(doubt["words"], utterance)
+            if any(bare) or (not about and (left is not None or self._short_answer(utterance))):
+                more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
+                return dict(doubt, ask=more + doubt["question"])
+        asked = take_back.unsure(utterance) if left is None else None
+        return asked and {"question": asked, "ask": asked, "words": utterance}
 
     def _short_answer(self, utterance):
         """The open request with the short answer in it ("原声", "第3段", "6dB"), or ``None``."""
@@ -813,7 +823,8 @@ class Session:
             before = _without_version(self.turns[-1]["utterance"]).strip(" ,，")
             utterance = ",".join([before, *more])
         left = None if which or brief else self._left_of_it(utterance)
-        doubt = None if which or brief or left is not None else self._unsure(utterance)
+        doubt = None if which or brief else self._unsure(utterance, left)
+        left = None if doubt else left
         filled = left or self._values_answer(utterance, brief)
         filled = filled or (None if which or brief or doubt or left == "" else self._short_answer(utterance))
         still = []  # "音乐别动" beside "可以" to "可以动的话，回我“原声可以动了”"
@@ -822,7 +833,7 @@ class Session:
             utterance, filled = ",".join(c for c in filled.split(",") if c not in still), None
         skipped = which or filled or brief or left == ""
         again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
-        unclear = doubt or unclear
+        unclear = doubt["ask"] if doubt else unclear
         utterance = again or utterance
         agreed = None if skipped or again or unclear else self._agreed(utterance)
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had

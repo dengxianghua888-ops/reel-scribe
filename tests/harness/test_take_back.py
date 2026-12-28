@@ -198,3 +198,32 @@ def test_the_whole_work_is_more_than_the_clip_that_was_asked_about(first):
         assert out[-1] == done, words
         assert [note["field"] for note in state.turns[-1]["spec"]["assumptions"]] == ["earlier_request"]
     assert talk(["第二段音乐降3dB", "整体降1dB"], REACHES)[0][-1] == {"music": -3.0}  # "要整条音乐一起改吗？"
+
+
+@pytest.mark.parametrize("words", ["可以，第三段降6dB", "第三段降6dB", "第三段不改了", "好的，就这样", "不要"])
+def test_what_is_not_cleared_up_is_not_done_because_of_something_else(words):
+    for first, clips in ((THREE, FAST), ("第二段降3dB，第三段降2dB，先给方案", {})):
+        out, state = talk([first, "第二段不要了", words, "可以"], **clips)
+        assert out[1:] == ["PLAN_BLOCKED_BY_QUESTION"] * 3 and "把第2段删掉" in question(state)
+        told = state.turns[2]["spec"]["ask"]["question"]
+        assert ("刚才这句还没有算进去" in told) == ("第三段" in words)
+    assert after("第二段不要了", words, "第二段不改了")[0] == A | C
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("第三段不改了", {"a": -3.0}),
+        ("只改第三段", {"c": -3.0}),
+        ("第三段别动", {"a": -3.0}),
+        ("第一段和第三段不改了", None),  # which clips are left takes the work to tell: there is none
+    ],
+)
+def test_all_but_one_clip_is_cut_down(words, done):
+    out = talk(["除了第二段，其他段都降3dB，先给方案", words, "可以"])[0]
+    assert out[-1] == done if done else not isinstance(out[-1], dict)
+
+
+def test_only_the_clip_that_was_left_out_does_not_mean_the_others():
+    plan = "除了第二段，其他段降3dB，第三段改成1.5倍速，先给方案"
+    assert not any(isinstance(row, dict) for row in talk([plan, "只改第二段", "可以"])[0])
