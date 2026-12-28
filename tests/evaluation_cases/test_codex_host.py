@@ -10,7 +10,7 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CARDS = ROOT / 'skills-v2' / 'cards'
+CARDS = ROOT / 'evals' / 'tasks' / 'e5' / 'cards'
 FAKE = '''#!{python}
 import json, os, sys
 print(json.dumps({{"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ)}}))
@@ -47,7 +47,7 @@ def start(tmp_path):
 
 
 def card(name):
-    return (CARDS / name / 'SKILL.md').read_text(encoding='utf-8').strip()
+    return (CARDS / f'{name}.md').read_text(encoding='utf-8').strip()
 
 
 @pytest.mark.parametrize('arm', ['atomic', 'groups', 'drilldown'])
@@ -97,19 +97,30 @@ def test_a_permission_profile_in_the_configuration_is_not_overridden(start):
     assert '--sandbox' not in argv and argv[:4] == ['exec', '--json', '--ephemeral', '--skip-git-repo-check']
 
 
-@pytest.mark.parametrize('task_id,name', [('LR-T01', 'raven-local-revision'), ('S18', 'raven-speech-edit')])
-def test_e5_gives_the_card_to_one_arm_only(start, task_id, name):
-    _, task, _, given = start('E5', task_id, 'with-card')
-    assert card(name) in given['argv'][-1]
-    _, _, _, bare = start('E5', task_id, 'no-card')
-    assert bare['argv'][-1] == task['prompt']  # nothing added, so nothing hints that a card exists
+E5 = [('E5-local', 'LR-T01', 'raven-local-revision'), ('E5-speech', 'S18', 'raven-speech-edit')]
 
 
+@pytest.mark.parametrize('batch,task_id,name', E5)
+def test_e5_arms_differ_only_in_the_attached_page(start, batch, task_id, name):
+    note = (ROOT / 'evals/tasks/e5/no-card.md').read_text(encoding='utf-8').strip()
+    seen = {}
+    for arm, page in (('with-card', card(name)), ('no-card', note)):
+        work, task, done, run = start(batch, task_id, arm)
+        assert done.returncode == 0, done.stderr
+        prompt = run['argv'][-1]
+        assert page in prompt and prompt.endswith(task['prompt'])
+        assert run['env']['EDITING_SKILL_TOOL_EXPOSURE'] == 'atomic' and 'EDITING_SKILL_HIDE_TOOLS' not in run['env']
+        settings = Path(run['env']['EDITING_HARNESS_CONFIG'])
+        assert json.loads(settings.read_text(encoding='utf-8'))['slim_entry'] is True and work not in settings.parents
+        seen[arm] = prompt.replace(page, '')
+    assert seen['with-card'] == seen['no-card'] and card(name)[:80] not in seen['no-card']
+
+
+@pytest.mark.parametrize('arm', ['with-card', 'no-card'])
 @pytest.mark.parametrize('name', ['raven-local-revision', 'raven-speech-edit'])
-def test_the_no_card_arm_does_not_start_while_a_card_is_installed(start, name):
+def test_neither_e5_arm_starts_while_a_current_card_is_installed(start, name, arm):
     installed = start.home / 'plugins/cache/personal/editing-skill-library/0.1.0/workflows' / name / 'SKILL.md'
     installed.parent.mkdir(parents=True)
     installed.write_text('card', encoding='utf-8')
-    _, _, done, _ = start('E5', 'S18', 'no-card')
+    _, _, done, _ = start('E5-speech', 'S18', arm)
     assert done.returncode != 0 and 'CARD_STILL_INSTALLED' in done.stderr
-    assert start('E5', 'S18', 'with-card')[2].returncode == 0

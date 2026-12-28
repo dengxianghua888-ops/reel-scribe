@@ -28,7 +28,7 @@
 | 写入通道 | R1.2、R1.2b | 已实现：租约、提议、提交、重放、三级读回；词级、风格与组件操作 | `runtime/write_channel.py` |
 | 工具组 v1 | R1.3 | 已实现；默认档仍为 `atomic` | `runtime/tool_groups.py`；`contracts/tool-surface.json` |
 | 入口瘦身 | R1.4 | v2 版已实现、不采用；留 #54 的精简入口，默认关闭 | `registry/entry-slim.md`；[比较报告](../../../evals/reports/2026-12-25-entry-choice/README.md) |
-| 两张活跃场景卡 | R1.5 | 已写，未启用（看 E5） | `skills-v2/cards/` |
+| 两张活跃场景卡 | R1.5 | v2 版已写，用的是 v2 工具名，不启用；候选卡已改成 `run_operation` 的写法，等 E5 | `skills-v2/cards/`、`evals/tasks/e5/cards/` |
 | 接点真值 | R1.8 | 原子已实现；真值集未开始 | `runtime/cut_points.py`；`zh-cut-truth` 等剪辑师 |
 | 程序硬门 | R1.9 | 已实现 | `runtime/review_gates.py` |
 | 风格最小集 | R1.10 | 代码完成；24 条素材上的渲染等 R0.11 | `styles/`、`runtime/style_*.py`、`evals/e6/` |

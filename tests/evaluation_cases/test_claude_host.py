@@ -92,19 +92,17 @@ def test_a_run_is_fenced_in_and_learns_nothing_from_other_runs(start):
     assert seen['env']['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] == '1' and seen['env']['ENABLE_TOOL_SEARCH'] == 'false'
 
 
-def test_e5_no_card_arm_adds_nothing_and_needs_a_library_without_the_cards(start):
-    _, task, _, seen = start('E5', 'S18', 'no-card')
-    assert seen['argv'][-1] == task['prompt']
-    server = json.loads(option(seen, '--mcp-config'))['mcpServers']['editing-skill-library']
-    assert server['env']['EDITING_SKILL_HIDE_TOOLS'] == 'guide_search'
+def test_neither_e5_arm_starts_from_a_library_that_still_holds_a_current_card(start):
+    _, task, _, seen = start('E5-speech', 'S18', 'no-card')
+    note = (ROOT / 'evals/tasks/e5/no-card.md').read_text(encoding='utf-8').strip()
+    assert note in seen['argv'][-1] and seen['argv'][-1].endswith(task['prompt'])
     card = start.library / 'workflows/raven-speech-edit/SKILL.md'
     card.parent.mkdir(parents=True)
     card.write_text('card', encoding='utf-8')
-    _, _, done, _ = start('E5', 'S18', 'with-card')
-    assert done.returncode == 0
-    (start.library.parent / 'E5/no-card').rmdir()
-    _, _, done, _ = start('E5', 'S18', 'no-card')
-    assert done.returncode != 0 and 'CARD_STILL_INSTALLED' in done.stderr
+    (start.library.parent / 'E5-speech/no-card').rename(start.library.parent / 'E5-speech/earlier')
+    for arm in ('with-card', 'no-card'):
+        _, _, done, _ = start('E5-speech', 'S18', arm)
+        assert done.returncode != 0 and 'CARD_STILL_INSTALLED' in done.stderr
 
 
 @pytest.mark.parametrize(

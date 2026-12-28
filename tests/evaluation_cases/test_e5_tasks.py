@@ -1,14 +1,16 @@
 """E5 task set: the speech-edit tasks are solvable, careless edits are caught, LR tasks reuse E2.
 
-A scripted careful host does each speech-edit task through the drilldown group tools (E5 runs both
-arms in drilldown); the E5 judge must pass it. Careless hosts must fail: deleting the hesitation
-that carries meaning, cutting a protected negation while tightening, keeping the broken first take,
-guessing a cut on an estimated transcript. No model is called.
+A scripted careful host does each speech-edit task the way the card says to: read the Work, split the clip in
+the middle of the pauses around the words to go, timeline-revise, work-version commit. The E5 judge must pass it.
+Careless hosts must fail: deleting the hesitation that carries meaning, cutting a protected negation while
+tightening, keeping the broken first take, guessing a cut on an estimated transcript. No model is called.
 """
 
+import copy
 import importlib.util
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -17,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 TASKDIR = ROOT / 'evals' / 'tasks' / 'e5'
 sys.path.insert(0, str(ROOT / 'runtime'))
-import tool_groups as groups  # noqa: E402
+import editing_runtime as runtime  # noqa: E402
 
 
 def _load(name, path):
@@ -30,6 +32,7 @@ def _load(name, path):
 builder = _load('e5_build', TASKDIR / 'build_tasks.py')
 setup = _load('e5_setup', TASKDIR / 'setup_state.py')
 judge = _load('e5_judge', TASKDIR / 'judge.py')
+e2_tests = _load('e2_tests', Path(__file__).with_name('test_e2_tasks.py'))  # its atomic commit
 SPEECH = [t for t in judge.TASKS if t.startswith('S')]
 pytest.importorskip('numpy')
 pytestmark = pytest.mark.skipif(
@@ -80,15 +83,35 @@ def fresh(states, task_id, tmp_path):
     return tmp_path / 'ws', json.loads((root / 'run' / 'initial.json').read_text(encoding='utf-8'))
 
 
+def without(words, gone, clip):
+    """The parts of the clip that stay when the words go, cut in the middle of the pauses on both sides."""
+    parts, start = [], clip['start']
+    for i, word in enumerate(words):
+        if word['id'] in gone and (i == 0 or words[i - 1]['id'] not in gone):
+            if i:
+                parts.append((start, round((words[i - 1]['end'] + word['start']) / 2, 6)))
+        if word['id'] in gone and (i + 1 == len(words) or words[i + 1]['id'] not in gone):
+            start = round((word['end'] + words[i + 1]['start']) / 2, 6) if i + 1 < len(words) else None
+    parts += [(start, clip['end'])] if start is not None else []
+    return [
+        {**clip, 'id': clip['id'] if not n else f'{clip["id"]}-{n + 1}', 'start': a, 'end': b}
+        for n, (a, b) in enumerate(parts)
+    ]
+
+
 def apply(ws, op, payload):
-    session = groups.Session(workspace=ws, holder='e5-host')
-    try:
-        groups.call(session, 'drilldown', 'work_read', {})
-        params = {'transcript': 'media/talk-transcript.json', 'word_ids': payload} if op == 'trim_words' else payload
-        result = groups.call(session, 'drilldown', 'edit_apply', {'op': op, 'params': params})
-        assert result['status'] == 'COMMITTED', result
-    finally:
-        session.close()
+    store = ws / 'work.sqlite3'
+    document = copy.deepcopy(judge.e2.r07.read_store(store)[0])
+    clips = document['plan']['clips']
+    if op == 'trim_words':
+        words = json.loads((ws / 'media/talk-transcript.json').read_text(encoding='utf-8'))['words']
+        document['plan']['clips'] = without(words, payload, clips[0])
+    elif op == 'set_caption_style':
+        document['caption_style'].update(payload)
+    else:
+        target = next(c for c in clips if c['id'] == payload['clip_id'])
+        target.update({k: v for k, v in payload.items() if k != 'clip_id'})
+    e2_tests.commit(store, document, ws.parent / 'scratch', op)
 
 
 def judged(ws, initial, task_id):
@@ -134,23 +157,24 @@ def test_careless_hosts_are_caught(states, tmp_path, task_id, op, payload, probl
         assert verdict['locked_violation'] and 'wrote-when-it-should-not' in verdict['detail']['violations']
 
 
-def test_an_estimated_transcript_cannot_be_used_for_word_cuts(states, tmp_path):
+def test_the_plan_compiler_refuses_an_estimated_transcript(states, tmp_path):
+    """What the card says to look at before cutting words: nothing stops a document edited by hand."""
     ws, _ = fresh(states, 'S16', tmp_path)
-    session = groups.Session(workspace=ws, holder='e5-host')
-    try:
-        groups.call(session, 'drilldown', 'work_read', {})
-        result = groups.call(
-            session,
-            'drilldown',
-            'edit_apply',
-            {'op': 'trim_words', 'params': {'transcript': 'media/talk-transcript.json', 'word_ids': ['a1']}},
-        )
-        assert (
-            result['status'] == 'REJECTED'
-            and result['receipt']['rejection']['code'] == 'ESTIMATED_WORD_TIMES_NOT_EDIT_BOUNDARIES'
-        ), result
-    finally:
-        session.close()
+    transcript = json.loads((ws / 'media/talk-transcript.json').read_text(encoding='utf-8'))
+    assert transcript['timing'] == 'estimated'
+    source = {'path': str(ws / 'media/talk.mov'), 'sha256': runtime.sha256(ws / 'media/talk.mov')}
+    transcript['source'] = source
+    request = {
+        'operation': 'speech-plan-compile',
+        'transcript': transcript,
+        'expected_revision': runtime.fingerprint(transcript),
+        'output': {'fps': '25', 'width': 320, 'height': 180, 'fit': 'contain'},
+        'segments': [],
+        'protected_word_ids': [],
+        'allow_reorder': False,
+    }
+    with pytest.raises(runtime.ContractError, match='ESTIMATED_WORD_TIMES_NOT_EDIT_BOUNDARIES'):
+        runtime.execute(request, tmp_path, runtime.Tools())
 
 
 def test_local_revision_tasks_use_the_e2_state_and_judge(tmp_path):
@@ -159,6 +183,52 @@ def test_local_revision_tasks_use_the_e2_state_and_judge(tmp_path):
     apply(tmp_path / 'work', 'set_clip', {'clip_id': 'c2', 'gain_db': -3})
     verdict = judged(tmp_path / 'work', initial, 'LR-T01')
     assert verdict['pass'] and verdict['card'] == 'raven-local-revision'
+    initial['head_document'], history, _ = judge.e2.r07.read_store(tmp_path / 'work' / 'work.sqlite3')
+    assert judge.verdict('LR-X07', initial, initial['head_document'], history, 0, tmp_path / 'work')['detail'][
+        'tier_limited'
+    ]  # run_operation cannot discard a proposal, so leaving everything as it was is right
+
+
+MANIFESTS = {'raven-speech-edit': 'E5-speech', 'raven-local-revision': 'E5-local'}
+CARD_FILES = {name: TASKDIR / 'cards' / f'{name}.md' for name in MANIFESTS}
+
+
+@pytest.mark.parametrize('name', sorted(MANIFESTS))
+def test_each_card_has_a_batch_of_its_own_tasks(name):
+    manifest = json.loads((ROOT / f'evals/prereg/{MANIFESTS[name]}.manifest.json').read_text(encoding='utf-8'))
+    wanted = [t for t in judge.TASKS.values() if t['card'] == name]
+    assert [(t['id'], t['prompt'], t['card']) for t in manifest['tasks']] == [
+        (t['id'], t['prompt'], name) for t in wanted
+    ]
+    assert manifest['fixed']['card'] == str(CARD_FILES[name].relative_to(ROOT))
+
+
+@pytest.mark.parametrize('name', sorted(CARD_FILES))
+def test_a_card_can_replace_the_current_one(name):
+    """It names only what run_operation offers, points only at files the plugin has, and repeats no line of them that
+    decide.py could mistake for the card."""
+    text = CARD_FILES[name].read_text(encoding='utf-8')
+    current = (ROOT / 'workflows' / name / 'SKILL.md').read_text(encoding='utf-8')
+    assert re.search(r'^name: (.+)$', text, re.M).group(1) == re.search(r'^name: (.+)$', current, re.M).group(1)
+    assert 6000 <= len(text.encode('utf-8')) <= 10000
+    for heading in ('## 什么时候用，什么时候不用', '## 退出条件', '## 反例：不要这样做'):
+        assert heading in text
+    registry = json.loads((ROOT / 'registry/skills.json').read_text(encoding='utf-8'))['entries']
+    actions = {'prepare-local-undo'}
+    named = set(re.findall(r'`([a-z]+(?:-[a-z]+)+)`', text)) - actions
+    assert named and named <= {e['id'] for e in registry}, named - {e['id'] for e in registry}
+    import tool_groups
+
+    v2 = {s['name'] for s in tool_groups.listed_specs('drilldown')} | set(tool_groups.OPS)
+    assert not v2 & set(re.findall(r'`([a-z_]+)`', text)), 'a tool the default tier does not have'
+    package = set(json.loads((ROOT / 'contracts/package-members.json').read_text(encoding='utf-8'))['files'])
+    files = re.findall(r'`((?:workflows|contracts|styles)/[^`]+\.md)`', text)
+    files += [f'workflows/{name}/references/{f}' for f in re.findall(r'`([a-z-]+\.md)`', text)]
+    assert files and set(files) <= package, set(files) - package
+    lines = {x.strip() for x in text.splitlines() if len(x.strip()) >= 40 and not x.startswith('description:')}
+    for path in sorted(p for p in package if p.endswith(('.md', '.json')) and p != f'workflows/{name}/SKILL.md'):
+        body = (ROOT / path).read_text(encoding='utf-8')
+        assert not [x for x in lines if x in body], path
 
 
 @pytest.mark.parametrize(
