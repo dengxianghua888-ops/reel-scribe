@@ -2632,6 +2632,8 @@ def _template_named(spec, work):
     whole = len(atomic) == len(spec["intents"]) and all(i["complete"] for i in atomic)
     kinds = {i["target"] for i in atomic}
     if spec["routing"]["decision"] == "fast_path" and whole and (len(atomic) == 1 or kinds == {"timeline-patch"}):
+        if atomic[0]["target"] == "work-version":  # the agent reads which version it was, and restores it
+            raise CompileError("PLAN_TEMPLATE_UNAVAILABLE", None)
         return "fast-path/" + atomic[0]["target"]
     if spec.get("scenario") == LOCAL_REVISION and work is not None:
         return "local-revision"

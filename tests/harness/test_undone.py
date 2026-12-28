@@ -20,6 +20,7 @@ def last(state):
         *["取消第二段的改动", "撤销第二段的改动", "撤回第二段的修改", "第二段音量恢复原来的", "第二段恢复到原来的音量"],
         *["不对，第二段不改了", "好的，第二段改回去", "第二段改回去，谢谢", "可以把第二段改回去吗", "第二段声音改回去"],
         *["undo clip 2", "revert clip 2", "put clip 2 back", "undo the change to clip 2"],
+        *["取消第二段的降音", "取消第二段的音量调整", "第二段的音量调整取消"],
     ],
 )
 def test_one_clip_goes_back_by_the_step_it_went(words):
@@ -58,6 +59,7 @@ def test_only_the_clips_that_are_named_go_back(turns, words, done):
         *[(TWO, words) for words in ("undo", "undo that", "声音改回去", "都改回去吧", "取消所有的改动")],
         ("第二段改成1.5倍速", "第二段改回去"),  # what the speed was only the versions tell, and nothing else changed
         ("第二段改成1.5倍速", "速度改回去"),
+        *[("第二段改成1.5倍速", words) for words in ("取消第二段的加速", "第二段加速取消", "取消第二段的变速")],
         ("第二段音量设为-6dB", "第二段恢复原样"),
         ("整体降2dB", "整体改回去"),
         ("原声降2dB", "原声改回去"),
@@ -116,7 +118,7 @@ def test_a_clip_that_was_not_changed_has_nothing_to_go_back_to():
 def test_words_that_may_mean_enough_or_back_are_asked_about(words, says):
     out, state = talk([TWO, words])
     assert out[-1] == ASKS and f"“{says}”" in question(state) and "就到这里" in question(state)
-    assert talk([TWO, words, says])[0][-1] in ({"b": 3.0}, "PLAN_MATERIAL_REQUIRED")
+    assert talk([TWO, words, says])[0][-1] in ({"b": 3.0}, "PLAN_TEMPLATE_UNAVAILABLE")
 
 
 def test_enough_is_enough():
@@ -158,3 +160,16 @@ def test_a_question_about_one_change_leaves_the_others_unless_all_are_named():
     assert out[1] == ASKS and question(state).startswith("好，作品保持现在这一版")
     out, state = talk([first, "不改了"], **clips)  # that one, or all three?
     assert out[1] == ASKS and "仍然要改成 1.5 倍速吗" in question(state)
+
+
+def test_the_kind_of_change_that_is_named_is_the_one_that_goes_back():
+    both = "第二段降3dB，第三段改成1.5倍速"
+    assert talk([both, "取消第二段的降音"])[0][-1] == {"b": 3.0}
+    out, state = talk([both, "取消第二段的加速"])
+    assert out[-1] == ASKS and "没有改过第2段的速度" in question(state)
+    assert talk([TWO, "第二段取消"])[0][-1] is None  # may be about the clip itself
+
+
+def test_going_back_a_version_asks_for_no_footage():
+    for words in ("撤销", "恢复到上一版", "恢复到第1版"):
+        assert talk([TWO, words])[0][-1] == "PLAN_TEMPLATE_UNAVAILABLE"

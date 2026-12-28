@@ -52,6 +52,12 @@ def test_a_clip_of_the_plan_that_is_to_stay_goes_on_staying(words):
     assert after(TWO, "第二段不改了，第一段别动，第三段再降3dB")[0] == {"c": -5.0}
 
 
+@pytest.mark.parametrize("first", ["第二段只把画面改成1.5倍速", "第二段声音改成1.5倍速", "第二段改成1.5倍速"])
+def test_a_clip_has_one_speed_whatever_it_was_said_of(first):
+    out = talk([f"{first}，先给方案", "第二段改成1.2倍速", "可以"])[0]
+    assert out == ["PLAN_NOTHING_TO_RENDER", "PLAN_NOTHING_TO_RENDER", {"b": "6/5"}]
+
+
 def test_a_clip_can_get_a_speed_beside_its_level():
     state = after(TWO, "第三段加速到1.5倍")[1]
     given = [{k: v for k, v in i["params"].items() if k != "segment"} for i in state.turns[-1]["spec"]["intents"]]

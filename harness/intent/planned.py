@@ -135,8 +135,8 @@ def _overlap(op, other):
     mine, aim = op["params"].get("segment") or {}, other["params"].get("segment") or {}
     if answers.same_aim(op, aim):
         return True
-    if any(mine.get(key) != aim.get(key) for key in answers.OF_A_PLACE):
-        return None
+    if _level(op) and any(mine.get(key) != aim.get(key) for key in answers.OF_A_PLACE):
+        return None  # two sounds; a clip has one speed for all of it
     return ((take_back.numbers(mine) or set()) & (take_back.numbers(aim) or set())) or None
 
 
