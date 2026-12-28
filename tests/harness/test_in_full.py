@@ -94,6 +94,8 @@ def test_a_conversation_goes_on_from_what_was_said_in_full(turns, tracks, last):
     [
         *dict.fromkeys(["第二段降6dB，第三段小一点", "第三段也小一点，第二段降6dB"], {"b": -6.0, "c": -3.0}).items(),
         *dict.fromkeys(["第二段降6dB，把第三段调小一点", "第二段降6dB，最后一段调小"], {"b": -6.0, "c": -3.0}).items(),
+        *dict.fromkeys(["第二段降6dB，第三段再小一点", "第二段降6dB，第三段再小点"], {"b": -6.0, "c": -3.0}).items(),
+        ("第二段降6dB，第三段再小一点，第一段再大一点", {"a": 3.0, "b": -6.0, "c": -3.0}),
         ("第一段小一点，第二段降6dB，第三段大一点", {"a": -3.0, "b": -6.0, "c": 3.0}),
         ("第二段声音小一点，第三段也小一点", {"b": -3.0, "c": -3.0}),
         ("第一段和第三段小一点，第二段降6dB", {"a": -3.0, "b": -6.0, "c": -3.0}),
@@ -186,3 +188,17 @@ def test_what_was_left_open_is_told_after_the_question_is_answered(answers, done
     assert (out[0], out[-1]) == ("PLAN_VOICE_AMBIGUOUS", done)
     told = [a["value"] for a in state.turns[-1]["spec"]["assumptions"] if a["field"] == task_spec.LEFT_OPEN]
     assert told == left
+
+
+@pytest.mark.parametrize("words", ["第三段再小一点", "第三段再快一点"])
+def test_the_place_of_another_wish_is_not_taken_for_that_of_the_music(words):
+    out, state = talk([f"背景音乐降3dB，{words}"], THROUGH)
+    assert out == [NOT_PLAIN]  # it is asked about: of the picture, or of which sound?
+    (music,) = [i["params"] for i in state.turns[0]["spec"]["intents"] if i["target"] == "timeline-patch"]
+    assert music["segment"].get("whole") and music["segment"]["index"] is None
+
+
+def test_more_of_it_after_the_value_is_not_dropped():
+    out, state = talk(["第二段降6dB，再小一点"])
+    assert out == [None] and len(state.turns[0]["spec"]["intents"]) == 2  # left to the agent, with the 6 dB
+    assert talk(["第二段再小一点，降3dB"])[0] == [{"b": -3.0}]  # the number tells how much

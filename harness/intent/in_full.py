@@ -69,13 +69,18 @@ def _as_heard(clauses):
         return clauses
     if not all(rules.of_another_clip(clauses[n], others) for n in left_out):
         return clauses  # "第2段调小一点,降3dB" is one change
-    out = [_MORE_OR_LESS.sub(r"声音\g<0>", c, count=1) if n in left_out else c for n, c in enumerate(clauses)]
+    heard = [_MORE_OR_LESS.sub(lambda m: "声音" + m.group(0).replace("再", "", 1), c, count=1) for c in clauses]
+    out = [heard[n] if n in left_out else c for n, c in enumerate(clauses)]
     return out if _ops(",".join(out)) else clauses
 
 
 def _step_of_a_clip(clause):
     unheard = not rules._SOUND.search(clause) and places.names_a_clip(clause)
-    return unheard and "unread" not in (places.read(clause) or {"unread": clause}) and rules.level_step(clause)
+    return (
+        unheard
+        and "unread" not in (places.read(clause) or {"unread": clause})
+        and rules.level_step(clause.replace("再", "", 1))
+    )
 
 
 def _one_sound(params):
