@@ -163,6 +163,8 @@ def test_only_one_clip_and_more_than_that_clip_is_asked_about():
         assert out == "PLAN_BLOCKED_BY_QUESTION" and "请说“只改第1段”" in question(state)
         assert after(words, "只改第一段")[0] == A
     assert after("只改第三段，其他段降1dB")[0] == {"a": -1.0, "b": -1.0, "c": -3.0}
+    # clips that are named besides are another wish, and nothing of it is about the one that is left
+    assert after("只改第三段，第一段到第二段降1dB")[0] == {"a": -1.0, "b": -1.0, "c": -3.0}
 
 
 def test_clips_counted_from_the_end_are_checked_against_the_work():
@@ -185,7 +187,7 @@ def test_a_clip_is_left_alone_after_a_withdrawal_for_that_request_only():
     taken = [TWO, "第二段不改了，最后一段降1dB"]
     out = talk([*taken, "可以", "第二段降2dB"])[0]
     assert out[2:] == [{"a": -3.0, "c": -1.0}, {"b": -2.0}]
-    assert talk([*taken, "第二段降2dB"])[0][-1] == {"b": -2.0}
+    assert talk([*taken, "第二段降2dB", "可以"])[0][-1] == {"a": -3.0, "b": -2.0, "c": -1.0}
     # what they said themselves stays
     assert talk([TWO, "第二段别动，最后一段降1dB", "可以", "第二段降2dB"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
     assert talk(["第二段别动", *taken, "可以", "第二段降2dB"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"

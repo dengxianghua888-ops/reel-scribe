@@ -344,8 +344,16 @@ def _known_of(change, segment):
     return beyond if was.get("own") is None else None
 
 
-def spare(spec, changes):
-    """``spec`` with what ``beyond_words`` tells about these changes: the same values, for the same place and sound.
+def _part_of(segment, whole):
+    """Whether a place is some of the clips of another, both told by numbers from the front."""
+    rows = [_spread(one) for one in (segment, whole)]
+    plain = all(listed and not but and all(a == b > 0 for a, b in listed) for listed, but in rows)
+    return plain and all(row in rows[1][0] for row in rows[0][0])
+
+
+def spare(spec, changes, parts=False):
+    """``spec`` with what ``beyond_words`` tells about these changes: the same values, for the same place and sound,
+    or with ``parts`` for some of the clips, where another change was told for the rest since.
 
     The way holds wherever an answer puts the change: "可以" to "要整条音乐一起改吗？" goes the way that was said.
     """
@@ -353,6 +361,7 @@ def spare(spec, changes):
         params, segment = intent["params"], intent["params"].get("segment") or {}
         alike = [p for p in changes if intent["kind"] == "atomic" and same_change(p, params)]
         there = [p for p in alike if places.where(p["segment"]) == places.where(segment)]
+        there = there or [p for p in alike if parts and _part_of(segment, p["segment"])]
         there.sort(key=lambda p: any(p["segment"].get(k) != segment.get(k) for k in _WHOSE))  # the same sound first
         known = [more for p in there if (more := _known_of(p, segment)) is not None]
         ways = [{"way": p["segment"]["way"]} for p in alike if "way" in p["segment"]]

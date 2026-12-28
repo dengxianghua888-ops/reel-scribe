@@ -133,3 +133,22 @@ def test_after_the_change_is_done_there_is_no_plan_to_join():
     out, state = talk([TWO, "可以", "第一段降1dB"])
     assert out == [WAITS, {"b": -3.0, "c": -2.0}, {"a": -1.0}]
     assert not any(row["field"] == "earlier_request" for row in state.turns[-1]["spec"]["assumptions"])
+
+
+FIRST_TWO = "第一段降3dB，第二段降3dB，先给方案"
+
+
+def test_a_clip_out_of_the_plan_is_not_changed_under_another_name():
+    """The Work has three clips, so the last but one is the second."""
+    taken = [FIRST_TWO, "第二段不改了，倒数第二段降1dB"]
+    assert talk([*taken, "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk([*taken, "第一段再降1dB", "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    last = [FIRST_TWO, "第二段不改了，最后一段降1dB"]
+    assert talk([*last, "第一段再降1dB", "可以"])[0][-1] == {"a": -4.0, "c": -1.0}
+    assert talk([*last, "第二段降2dB", "可以"])[0][-1] == {"a": -3.0, "b": -2.0, "c": -1.0}  # after all
+
+
+def test_a_clip_that_had_the_change_does_not_get_it_twice_in_a_plan_that_grows():
+    alike = ["第二段降3dB", "第一段和第二段和第三段旁白也一样，先给方案"]
+    for words, done in ((["第三段不改了"], {"a": -3.0}), (["第三段再降1dB", "第三段不改了"], {"a": -3.0})):
+        assert talk([*alike, *words, "可以", "可以"])[0][-1] == done

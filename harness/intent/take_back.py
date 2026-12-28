@@ -110,6 +110,12 @@ def _from_the_end(said):
     return any(first is not None and first < 0 for first in firsts)
 
 
+def left_alone(clauses, more):
+    """The clips that are taken back, as "第2段别动", where ``more`` may name one of them too, see ``_from_the_end``."""
+    gone = _whole(clauses, False)
+    return [f"{_called(gone)}别动"] if gone and _from_the_end(more) else []
+
+
 def _besides(clause, clips):
     """What is said besides, with "其他段" as the clips other than the ones that are not changed."""
     return _OTHERS.sub(f"除了{_called(clips)},其他段", clause, count=1) if clips else clause
@@ -157,15 +163,14 @@ def without(query, answer, *, segment=None, asked=()):
     if not taken:
         return None
     more = ",".join(_besides(clause, taken - {None}) for clause in rest)
-    if (gone := _whole(parts, False)) and _from_the_end(more):
-        kept.append(f"{_called(gone)}别动")
+    kept += left_alone(parts, more)
     words = _with(left, more, segment) if more else answers.said_again(left)
     if words is None or not read_alike([*words, *kept]):
         return None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
 
 
-def narrowed(changes, answer, segment=None):
+def changes_left(changes, answer, segment=None):
     """The changes without the clips an answer takes back, where ``without`` tells them in words: these still tell which
     clips had the change before (``same_again.beyond_words``)."""
     left = [{"params": params} for params in changes]

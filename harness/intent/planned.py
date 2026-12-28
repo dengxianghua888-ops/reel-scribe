@@ -25,7 +25,7 @@ def joined(query, said):
     if off := [clause for clause in parts if _takes_back(query, clause)]:
         rest = [clause for clause in parts if clause not in off]  # "第2段不改了,第3段再降3dB"
         left = take_back.without(query, ",".join(off)) if rest else None
-        fixes = [clause for clause in off if candidates.only_fixes(clause)]
+        fixes = [clause for clause in off if candidates.only_fixes(clause)] + take_back.left_alone(off, ",".join(rest))
         return joined(left, ",".join([*rest, *fixes])) if left else None
     request, delivery = agreement.apart(query)
     more, now = agreement.apart(said)

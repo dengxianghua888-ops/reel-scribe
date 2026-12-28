@@ -589,9 +589,16 @@ class Session:
             self.fixed_places = [dict(row, moved=True) for row in self.fixed_places]
         return turn["version"]
 
-    def _forget_withdrawn(self):
-        """Clips that are left alone only because a change of them was taken back are so for that request, not for good."""
-        self.fixed_places = [row for row in self.fixed_places if not row.get("withdrawn")]
+    def _forget_withdrawn(self, words=None):
+        """Clips that are left alone only because a change of them was taken back are so for that request, not for good,
+        and no longer when ``words`` change one of them after all."""
+        ops = rules.apply(nz.spoken(words), work_exists=True)["explicit_ops"] if words else ()
+        named = {n for op in ops for n in take_back.numbers(op["params"].get("segment") or {}) or ()}
+
+        def holds(row):
+            return words and not named & set(candidates.places_left_alone(row["said"], 1000)[0])
+
+        self.fixed_places = [row for row in self.fixed_places if not row.get("withdrawn") or holds(row)]
 
     def _only_withdrawn(self, heard):
         """Whether nobody said "第2段别动": the open request holds it for "第2段不改了,最后1段降1dB" (``take_back``)."""
@@ -899,7 +906,7 @@ class Session:
         utterance = again or utterance
         agreed = None if skipped or again or unclear else self._agreed(utterance)
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
-        had = take_back.narrowed(had, heard, self._waiting()[1]["segment"]) if left and had else had
+        had = take_back.changes_left(had, heard, self._waiting()[1]["segment"]) if left and had else had
         withdrawn = bool(filled) and self._only_withdrawn(heard)
         utterance = "可以" if agreed == "heard" else utterance
         if left == "":  # "第2段不改了", where nothing else was to change
@@ -1055,8 +1062,10 @@ class Session:
         )  # not because of what is carried on below: "声音不变" holds for any wish
         if not goes_on:
             self._forget_withdrawn()
+        elif left:
+            self._forget_withdrawn(heard)
         spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
-        spec = same_again.spare(spec, had) if had else spec
+        spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
         spec = spec if goes_on else self._leaves_open(spec)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
