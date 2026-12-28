@@ -994,8 +994,13 @@ def left_open(text, ops, free):
     used, out = {op["clause"] for op in ops}, []
     for i, (clause, _) in enumerate(clauses(joined_exception(text))):
         if ops and i not in used and clause not in free and _COMPLAINS.search(clause):
-            out += [] if _answered(clause, ops) else [clause]
-    return out
+            out.append(clause)
+    return still_open(out, ops)
+
+
+def still_open(clauses, changes):
+    """Those of the clauses that none of the changes is about; a change is anything with ``params``."""
+    return [clause for clause in clauses if not _answered(clause, changes)]
 
 
 def _answered(clause, ops):
