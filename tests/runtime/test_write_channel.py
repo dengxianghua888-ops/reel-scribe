@@ -197,6 +197,44 @@ def test_replay_returns_the_same_receipt_without_a_second_write(work):
     assert sequence(store) == initial['head_sequence'] + 1
 
 
+class CountingTools(runtime.Tools):
+    """Real ffprobe, with a list of the decoded scans it was asked for."""
+
+    def __init__(self):
+        super().__init__()
+        self.scans = []
+
+    def selected_video_clock(self, path, media, start, end):
+        self.scans.append(('video', Path(path).name, start, end))
+        return super().selected_video_clock(path, media, start, end)
+
+    def selected_audio_clock(self, path, media, start, end, **options):
+        self.scans.append(('audio', Path(path).name, start, end))
+        return super().selected_audio_clock(path, media, start, end, **options)
+
+
+def test_one_edit_scans_each_source_window_once(work):
+    # One edit validates the head and the candidate three times over. Each validation decoded every clip's
+    # window again, so the wait grew sixfold with the number of cuts.
+    store, initial = work
+    lease = channel.open_lease(store, 'test-host')['lease_id']
+    tools = CountingTools()
+    want = intent_for('T05', initial)  # moves one cut: the head's windows and one new one
+    assert channel.submit(store, want, lease, tools)['outcome'] == 'committed'
+    assert tools.scans and len(tools.scans) == len(set(tools.scans)), tools.scans
+    assert len([s for s in tools.scans if s[0] == 'video']) == len(initial['head_document']['plan']['clips']) + 1
+
+    # Proposed and committed apart (two calls of a host), each one scans once.
+    head = judge.read_store(store)[1][-1]
+    tools = CountingTools()
+    want = intent(initial, 'set_clip', {'clip_id': 'c2', 'gain_db': -5}, edit_id='edit-scan-0002', base_version=head)
+    assert channel.propose(store, want, lease, tools)['outcome'] == 'proposed'
+    assert tools.scans and len(tools.scans) == len(set(tools.scans)), tools.scans
+    tools.scans.clear()
+    assert channel.commit(store, want['edit_id'], lease, tools)['outcome'] == 'committed'
+    assert tools.scans and len(tools.scans) == len(set(tools.scans)), tools.scans
+
+
 def test_same_edit_id_with_another_intent_is_refused(work):
     store, initial = work
     lease = channel.open_lease(store, 'test-host')['lease_id']

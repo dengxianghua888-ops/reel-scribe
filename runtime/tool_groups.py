@@ -34,7 +34,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import card_index  # noqa: E402
 from caption_style import presentation_text  # noqa: E402
-from media_tools import display_size  # noqa: E402
+from media_tools import clock_observation_scope, display_size  # noqa: E402
 import editing_runtime as runtime  # noqa: E402
 import preference_log as prefs  # noqa: E402
 import review_gates  # noqa: E402
@@ -107,6 +107,7 @@ class Session:
         self.calls = []  # (tool, seconds, ok) for E0/E2 call counts
         self.prefs = prefs.PreferenceLog(prefs.default_path(self.workspace))
         self.observed = {}  # store -> last sequence checked for hand edits
+        self.clock_observations = {}  # decoded scans of source windows, reused by the next edit
 
     def observe(self, event):
         """Record a derived preference event when the user consented to its kind; never blocks an edit. It runs
@@ -634,14 +635,16 @@ def _observe(session, store, receipt):
 
 def _submit(session, store, intent, commit, preview=False, **run):
     lease = session.lease(store)
-    result = channel.propose(store, intent, lease, session.tools)
+    with clock_observation_scope(session.clock_observations):
+        result = channel.propose(store, intent, lease, session.tools)
     if result['outcome'] != 'proposed' or not commit:
         view = _proposal_view(result, session)
         if preview and result['outcome'] == 'proposed':
             view['preview'] = _render(session, store, result, **run)
         return view
     _not_cancelled(run.get('cancel_event'), intent['edit_id'])
-    receipt = channel.commit(store, intent['edit_id'], lease, session.tools)
+    with clock_observation_scope(session.clock_observations):
+        receipt = channel.commit(store, intent['edit_id'], lease, session.tools)
     _observe(session, store, receipt)
     return _with_preference(session, _receipt_view(receipt), receipt, intent)
 
@@ -775,7 +778,8 @@ def edit_commit(session, args, cancel_event=None, **_):
     store = session.store(args.get('work'))
     _not_cancelled(cancel_event, args['edit_id'])
     try:
-        receipt = channel.commit(store, args['edit_id'], session.lease(store), session.tools)
+        with clock_observation_scope(session.clock_observations):
+            receipt = channel.commit(store, args['edit_id'], session.lease(store), session.tools)
     except channel.ChannelError as exc:
         raise ToolError(exc.code, str(exc), 'propose the edit first with edit_propose') from exc
     _observe(session, store, receipt)
