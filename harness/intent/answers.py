@@ -57,6 +57,7 @@ _SOUNDS = {"原声": "原声", "旁白|配音|解说|画外音": "旁白", "背�
 _TOO = re.compile(r"也(?!可以|行|好|没)|还有|再加上")  # "第3段也降": the place joins the one before
 _STEPS = re.compile(r"再|更|又")  # goes on from a value, which "第2段改成2倍速" does not
 _HEARD = re.compile(r"声|音|旁白|配乐|(?i:bgm)")
+_BUT = re.compile(r"除|以外|之外|不(?:含|包括|算)|(?i:\b(?:except|but|without)\b)")  # the sound it names is left out
 _EVERY = re.compile(r"全部|全都|所有|都|每[1一]?段|(?:所有|全部)的?片段")
 _VALUE = re.compile(
     r"(?:音量|速度|[调设改变降升加减提压拉放]|[高低大小快慢]|成|到|为|掉|[1一]共|[+-]|\s)*"
@@ -71,6 +72,8 @@ def aim(segment, sound=None):
     """The words for a segment, or ``""`` when none is known; ``sound`` stands in for the one it names."""
     segment = segment or {}
     if sound is None:
+        if "unread" in segment:  # "第2段音乐临时降3dB": all of the music is more than was asked for
+            return ""
         sound = {"music": "音乐", "voice": "人声"}.get(segment.get("track"), "")
         sound = {True: "原声", False: "旁白"}.get(segment.get("own"), sound)
         if segment.get("audio_id"):
@@ -229,7 +232,7 @@ def _meant(words, core, segment, asked):
         return None, None
     named = places.named_only(re.sub(r"整个?(?=第)|整段", "", core))
     if named:
-        known = OF_A_PLACE if "unread" not in segment or segment.get("track") == "captions" else ("alone",)
+        known = ("alone",) if _BUT.search(segment.get("unread", "")) else OF_A_PLACE
         kept = {k: segment[k] for k in known if k in segment}
         return aim({**places.segment(named, None), **kept}), "place"
     if _EVERY.fullmatch(core or words.strip(" ,")) and (not aim(segment) or "unread" in segment):

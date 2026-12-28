@@ -108,8 +108,15 @@ def called_off(words, query, plan):
 def unwanted(words):
     """Words about clips whose change is not done yet, in those of ``take_back``: "第2段不改了" for "第2段改回去"."""
     parts = take_back.clauses(words)
-    out = [f"{parted[1]}不改了" if (parted := _parted(c)) and parted[3] else c for c in parts]
+    out = [_no_more(parted) if (parted := _parted(c)) and parted[3] else c for c in parts]
     return words if out == parts else ",".join(out)
+
+
+def _no_more(parted):
+    """The same said of a change that is not done: of the speed or the level alone where that is what it names."""
+    _, this, _, back, _ = parted
+    kind = {k for k, said in back.groupdict().items() if said}
+    return this + ("不加速了" if "speed" in kind else "不降了" if "level" in kind else "不改了")
 
 
 def _all_of_it(rows, found):

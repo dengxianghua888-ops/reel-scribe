@@ -170,6 +170,22 @@ def test_the_kind_of_change_that_is_named_is_the_one_that_goes_back():
     assert talk([TWO, "第二段取消"])[0][-1] is None  # may be about the clip itself
 
 
+@pytest.mark.parametrize(
+    ("words", "left"),
+    [
+        ("第二段速度改回去", {"b": -3.0, "c": -6.0}),
+        ("第二段加速取消", {"b": -3.0, "c": -6.0}),
+        ("第二段音量改回去", {"b": "3/2", "c": -6.0}),
+        ("第二段原声改回去", {"b": "3/2", "c": -6.0}),
+        ("第二段改回去", {"c": -6.0}),
+        ("第二段变速取消，第三段再降3dB", {"b": -3.0, "c": -9.0}),
+    ],
+)
+def test_the_kind_is_kept_while_the_change_is_only_planned(words, left):
+    plan = "第二段降3dB，第二段改成1.5倍速，第三段降6dB，先给方案"
+    assert talk([plan, words, "可以"])[0][-1] == left
+
+
 def test_going_back_a_version_asks_for_no_footage():
     for words in ("撤销", "恢复到上一版", "恢复到第1版"):
         assert talk([TWO, words])[0][-1] == "PLAN_TEMPLATE_UNAVAILABLE"

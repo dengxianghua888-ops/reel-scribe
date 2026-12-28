@@ -655,3 +655,11 @@ def test_an_answer_that_wants_a_plan_keeps_the_other_changes():
         "PLAN_OTHER_WAY",
         {"a": "3/2", "b": "3/2", "c": -6.0},
     ]
+
+
+@pytest.mark.parametrize("first", ["第二段声音不变改成1.5倍速，先给方案", "第二段声音不变改成1.5倍速"])
+def test_a_wish_left_undone_is_named_although_the_sound_that_stays_is_carried_on(first):
+    out, state = talk([first, "第三段降1dB"])
+    assert out[1] == "PLAN_CONTRADICTS_FREEZE"
+    notes = [a for a in state.turns[-1]["spec"]["assumptions"] if a["field"] == "earlier_request"]
+    assert len(notes) == 1 and first in notes[0]["why"]

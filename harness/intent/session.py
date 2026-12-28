@@ -1052,12 +1052,11 @@ class Session:
         spec = self._still_left_open(spec) if filled else spec
         goes_on = (
             skipped or answer or corrected or agreed or unclear or repeats or info["inherited"] or info["relative"]
-        )
+        )  # not because of what is carried on below: "声音不变" holds for any wish
         if not goes_on:
             self._forget_withdrawn()
         spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
         spec = same_again.spare(spec, had) if had else spec
-        goes_on = goes_on or info["inherited"]
         spec = spec if goes_on else self._leaves_open(spec)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
