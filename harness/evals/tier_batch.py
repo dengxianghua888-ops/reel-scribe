@@ -23,7 +23,7 @@ from pathlib import Path
 
 from harness import config as harness_config
 from harness import runtime_bridge
-from harness.evals import acceptance_tasks, vertical, vertical_fixtures
+from harness.evals import acceptance_tasks, check_names, vertical, vertical_fixtures
 from harness.evals.weak_model import LEVELS, SimulatedModel, _same
 from harness.intent import cards
 from harness.models import client, gateway, judge, tiers
@@ -343,10 +343,12 @@ def build_fixtures(out, tasks):
 
 def run_batch(out, *, level="weak", model=WEAK, seeds=None, trials=150, workers=4, only=None, log=print, tasks=None):
     """The perfect-model pass (one attempt per task), the decision layer and the end-to-end layer."""
+    tasks = tasks or load_tasks()
+    check_names(only, (t["id"] for t in tasks))
+    tasks = [t for t in tasks if not only or t["id"] in only]
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=False)
     started = time.monotonic()
-    tasks = [t for t in (tasks or load_tasks()) if not only or t["id"] in only]
     cards.load_index()
     build_fixtures(out, tasks)
     seeds = {**SEEDS, **(seeds or {})}

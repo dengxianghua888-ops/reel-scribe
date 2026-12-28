@@ -17,7 +17,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from harness.evals import live, tier_batch, vertical_fixtures
+from harness.evals import check_names, live, tier_batch, vertical_fixtures
 from harness.intent import cards
 from harness.models import judge, tiers
 
@@ -104,9 +104,11 @@ def compare(rows, a, b):
 
 def end_to_end(folder, meter, make_gate, model, *, seeds=1, workers=4, only=None):
     """Whole attempts on synthetic media, one judge per attempt; the same checks as the tier batch."""
+    tasks = tier_batch.load_tasks()
+    check_names(only, (t["id"] for t in tasks))
+    tasks = [t for t in tasks if not only or t["id"] in only]
     folder = Path(folder).resolve()
     folder.mkdir(parents=True, exist_ok=False)
-    tasks = [t for t in tier_batch.load_tasks() if not only or t["id"] in only]
     cards.load_index()
     tier_batch.build_fixtures(folder, tasks)
     tier_batch._SHARED["live"] = {"live": lambda task, seed: _in_repetition(meter, make_gate(), model, task, seed)}
