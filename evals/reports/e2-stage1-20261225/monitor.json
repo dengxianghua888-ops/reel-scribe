@@ -1,0 +1,41 @@
+{
+  "pauses": [
+    {
+      "attempt": 4,
+      "event": "FAILED_SPAWN_NO_ROLLOUT",
+      "action": "retained",
+      "billed": true,
+      "guard_before": "0e8bfe62435ae27c56faee9c54d451c486182f47270858c67406734cd71c9837",
+      "guard_after": "7d0b13627f8829a2b9cc76c6cfa7b272fe22d31ee7c514ce0dee6f95e5edbc29",
+      "notes": "Process monitor only. Verify one error per attempted child, parent ID, no child state or later events. No changes to the agent, CLI flags, manifest, backend, judge, or harness.",
+      "task": "T02",
+      "arm": "groups",
+      "tokens": 642891,
+      "status": "completed",
+      "passed": true
+    },
+    {
+      "attempt": 75,
+      "event": "FAILED_SPAWN_EMPTY_WAIT",
+      "action": "retained",
+      "billed": true,
+      "guard_before": "7d0b13627f8829a2b9cc76c6cfa7b272fe22d31ee7c514ce0dee6f95e5edbc29",
+      "guard_after": "512aff4fc1b94573a4affcaed2af5c792530d17320b4320a3e809e0453d4c9d3",
+      "notes": "Process monitor only. Empty wait has no recipients or child state after a confirmed failure to load the parent. No change to any tested condition.",
+      "task": "X05",
+      "arm": "drilldown",
+      "tokens": 445369,
+      "status": "completed",
+      "passed": true
+    }
+  ],
+  "monitor_only": true,
+  "passed_surface_and_usage_checks": 90,
+  "failed_spawn_attempts": 70,
+  "matched_failure": "failed to load model context, no rollout for this parent",
+  "collab_spawn_completed_items": 38,
+  "child_results_observed": 0,
+  "deprecated_feature_warnings": 180,
+  "mcp_approval_refusals": 0,
+  "library_disconnects": 0
+}

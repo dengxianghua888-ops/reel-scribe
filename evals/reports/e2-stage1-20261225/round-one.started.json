@@ -1,0 +1,14 @@
+{
+ "count": 90,
+ "budget": {
+  "measured_tokens": 39953186,
+  "usage_missing": 0,
+  "setup_without_host": 0,
+  "stop_limit": 150000000,
+  "limit_exceeded": false,
+  "remaining": 110046814
+ },
+ "runs_sha256": "031fe7ff18224ad6522913b29830ad59da468e39458557ef770c742b09cbba44",
+ "verdicts_sha256": "4c62c24dc577a079b73afb3d3cd3f6b7d05b12cd731163bacd7ace19fec52a3e",
+ "decision_script_sha256": "2af9f798fb2a50a09e66fefae4c428c0703ba1f0b80d82617242490d67e84445"
+}
