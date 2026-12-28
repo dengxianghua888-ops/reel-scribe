@@ -15,9 +15,10 @@ clips to leave alone.
 import re
 
 from harness.intent import normalize as nz
-from harness.intent import agreement, places, rules
+from harness.intent import agreement, alone, places, rules
 from harness.plan import candidates
 
+OF_A_PLACE = ("track", "own", "audio_id", "alone")  # what of a clip a segment is about
 FREES = "可以动了"  # what an answer means when it frees something instead of completing the request
 _NO = re.compile(r"不(?!过)|别|没(?!问题)|算了|(?i:\b(?:no|not|don'?t)\b)")
 # "不，只改原声", "音乐不动，改原声": a no, with what to do instead after it
@@ -38,6 +39,7 @@ _LET_GO = re.compile(
 )
 _YES = re.compile(r"好|行|可以|没问题|嗯|是|对|要|同意|确认|确定|(?i:\b(?:ok|okay|yes|sure)\b)")
 _TOGETHER = re.compile(r"[1一]起|整[条首段个体]|都|全部|(?i:\b(?:together|both|all)\b)")
+_OF_THE_WORK = re.compile(r"整(?:体|片|个(?:视频|片子|影片|作品|成片))|全[片程]|从头到尾")
 _OF_A_YES = re.compile(
     r"没问题|可以|同意|确认|确定|不过|但是?|就?这样|整[条首段个体]|全部|[1一]起|声音|音乐|旁白|原声|人声|画面|变速"
     r"|仍然|仍旧?|照样|还是要|[那就也都只好行嗯是对要改变降升调动的吧啊呀了哦]|(?i:\b(?:ok|okay|yes|sure|please|together|both|all)\b)|[\W_]"
@@ -72,17 +74,20 @@ def aim(segment, sound=None):
         sound = {"music": "音乐", "voice": "人声"}.get(segment.get("track"), "")
         sound = {True: "原声", False: "旁白"}.get(segment.get("own"), sound)
         if segment.get("audio_id"):
-            return (places.words(segment) if _has_a_place(segment) else "") + rules.track_named(segment["audio_id"])
+            return (places.words(segment) if has_a_place(segment) else "") + rules.track_named(segment["audio_id"])
         if segment.get("without"):
             return f"除了{aim(segment['without'])}以外的声音"
         if segment.get("whole") and not sound:
             return "整体声音"
+        if has_a_place(segment):
+            sound = "字幕" if segment.get("track") == "captions" else sound
+            sound = sound if alone.called(segment) is None else alone.called(segment)
     if segment.get("whole"):
         return f"整条{sound}"
-    return places.words(segment) + sound if _has_a_place(segment) else sound
+    return places.words(segment) + sound if has_a_place(segment) else sound
 
 
-def _has_a_place(segment):
+def has_a_place(segment):
     return bool(segment.get("index")) or "places" in segment
 
 
@@ -224,33 +229,40 @@ def _meant(words, core, segment, asked):
         return None, None
     named = places.named_only(re.sub(r"整个?(?=第)|整段", "", core))
     if named:
-        kept = {k: segment[k] for k in ("track", "own", "audio_id") if k in segment and "unread" not in segment}
+        known = OF_A_PLACE if "unread" not in segment or segment.get("track") == "captions" else ("alone",)
+        kept = {k: segment[k] for k in known if k in segment}
         return aim({**places.segment(named, None), **kept}), "place"
     if _EVERY.fullmatch(core or words.strip(" ,")) and (not aim(segment) or "unread" in segment):
-        return "每一段", "place"
+        return "每一段" + (alone.called(segment) or ""), "place"
     for names, sound in _SOUNDS.items():
         if re.fullmatch(rf"(?:整[条首段])?的?(?:{names})", core):
             return aim({"whole": True} if re.match("整[条首]", core) else segment, sound), "sound"
     return None, None
 
 
-def _same_aim(op, segment):
+def same_aim(op, segment):
+    """Whether a change is of this place and this sound."""
     mine, segment = op["params"].get("segment") or {}, segment or {}
-    same = all(mine.get(k) == segment.get(k) for k in ("track", "own", "audio_id"))
+    same = all(mine.get(k) == segment.get(k) for k in OF_A_PLACE)
     return same and places.where(mine) == places.where(segment)
 
 
-def _only_that(found, asked):
+def plain_changes(found, asked=()):
     """Whether a request asked for changes of sound or speed and nothing else, which saying it again would lose."""
     ops = found["explicit_ops"]
     beyond = [c for c in found["free_clauses"] if "places" not in asked or not candidates.unplaced(c)]
     return bool(ops) and all(op["rule"] in rules._OVER_CLIPS for op in ops) and not beyond
 
 
+def says_yes(words):
+    """Whether the words are a yes to a question and nothing else."""
+    return bool(_YES.search(words)) and not _NO.search(words) and not _OF_A_YES.sub("", words)
+
+
 def beside_a_yes(answer):
     """``(whether an answer agrees beside something else, the rest of it)``: "可以,第3段降6dB", "不要,第3段降6dB"."""
     clauses = [clause.strip() for clause, _ in rules.clauses(nz.spoken(answer))]
-    agrees = [c for c in clauses if _YES.search(c) and not _NO.search(c) and not _OF_A_YES.sub("", c)]
+    agrees = [clause for clause in clauses if says_yes(clause)]
     rest = [c for c in clauses if c not in agrees and not _DECLINES.fullmatch(c)]
     return bool(agrees and rest), ",".join(rest)
 
@@ -263,23 +275,41 @@ def in_its_place(query, answer, segment=None):
     """
     request, delivery = agreement.apart(query)
     said, now = agreement.apart(beside_a_yes(answer)[1])  # "第3段降6dB,先给方案"
-    if not said:
-        return None
-    said, delivery = said.strip(" ,.!。"), now or delivery
     found = rules.apply(request or query, work_exists=True)
-    left, told = list(found["explicit_ops"]), rules.apply(said, work_exists=True)
-    of, new = len(left), told["explicit_ops"]
-    if of < 2 or not all(op["complete"] for op in new) or not (_only_that(found, {}) and _only_that(told, {})):
+    if not said or len(found["explicit_ops"]) < 2 or not plain_changes(found):
         return None
-    for op in new if not _STEPS.search(said) else ():
+    words, delivery = put_in_place(found["explicit_ops"], said, segment), now or delivery
+    return ",".join([*words, *([delivery] if delivery else [])]) if words else None
+
+
+def put_in_place(ops, said, segment=None, *, adds=False):
+    """The words for changes with those that ``said`` tells in the place of the ones they are about, or ``None``.
+
+    With ``adds`` they may be about none of these, and are to be made as well.
+    """
+    said, left = said.strip(" ,.!。"), list(ops)
+    told = rules.apply(said, work_exists=True)
+    new = told["explicit_ops"]
+    if not plain_changes(told) or not all(op["complete"] for op in new) or _STEPS.search(said):
+        return None
+    for op in new:
         alike = [old for old in left if ("speed" in old["params"]) == ("speed" in op["params"])]
-        there = [old for old in alike if _same_aim(old, op["params"].get("segment"))]
-        there = there or [old for old in alike if _same_aim(old, segment) and _same_place(old, op)]
+        there = [old for old in alike if same_aim(old, op["params"].get("segment"))]
+        there = there or [old for old in alike if same_aim(old, segment) and _same_place(old, op)]
         left = [old for old in left if old not in there]
-    words = [(aim(op["params"].get("segment")), _change(op)) for op in left]
-    if len(left) == of or any(not where or not what for where, what in words):
-        return None
-    return ",".join([*(where + what for where, what in words), said, *([delivery] if delivery else [])])
+    words = said_again(left)
+    return None if None in words or (len(left) == len(ops) and not adds) else [*words, said]
+
+
+def said_again(ops):
+    """The words for each of some changes: "第2段降3dB"; ``None`` for one that has none."""
+    rows = [(aim(op["params"].get("segment")), _change(op)) for op in ops]
+    return [where + what if where and what else None for where, what in rows]
+
+
+def sound_named(word):
+    """What the compiler calls a sound: "音乐" for "bgm"."""
+    return next((sound for names, sound in _SOUNDS.items() if re.fullmatch(names, word)), word)
 
 
 def _same_place(op, other):
@@ -299,17 +329,19 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
         return f"{out},{delivery}" if out and not out.endswith(FREES) else out
     asked, found = asked or {}, rules.apply(query, work_exists=True, names=names)
     ops = found["explicit_ops"]
-    if not _only_that(found, asked):
+    if not plain_changes(found, asked):
         return None
     said = nz.spoken(answer).strip(" ,.!。")
     if "places" in asked:
         return _left_alone(said, ops)
     said, kept = _kept(said) if asked else (said, [])
     segment = (asked and segment) or ops[0]["params"].get("segment")
-    of = [op for op in ops if _same_aim(op, segment)]
+    of = [op for op in ops if same_aim(op, segment)]
     others = [(aim(op["params"].get("segment")), _change(op)) for op in ops if op not in of]
     if not of or (others and not asked) or any(not where or not what for where, what in others):
         return None
+    if "speed" in of[0]["params"] and not segment:  # "只把画面改成1.5倍速", then "第2段"
+        segment = alone.noted({}, found["normalized"])
     was = _change(of[0]) if len(of) == 1 else None  # two values for one place are no value yet
     instead = _INSTEAD.match(said) if asked else None
     way = (segment or {}).get("way")
@@ -322,6 +354,8 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
         return None if value or _at_odds(kept, place) else ",".join([*kept, place])
     if value and not correcting and (how == "place" or (how == "sound" and value != was)):
         return None  # "音乐降5dB" after "第1段人声降3dB" is a request of its own
+    if value and "of" not in asked and _OF_THE_WORK.search(rest):
+        return None  # "整体降1dB" is more than the clip that was asked about
     if not place or not (value or was) or (not value and ("value" in asked or ("anyway" in asked and how != "asked"))):
         return None  # "第3段" is no yes to "仍然要设成 -6 dB 吗？"
     aims = [place] if isinstance(place, str) else [*place]

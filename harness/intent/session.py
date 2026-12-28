@@ -27,7 +27,18 @@ import copy
 import json
 import re
 
-from harness.intent import agreement, answers, in_full, route, rules, same_again, step_values, task_spec, voices
+from harness.intent import (
+    agreement,
+    answers,
+    in_full,
+    route,
+    rules,
+    same_again,
+    step_values,
+    take_back,
+    task_spec,
+    voices,
+)
 from harness.intent import normalize as nz
 from harness.intent import places as clip_places
 from harness.plan import candidates
@@ -541,7 +552,7 @@ class Session:
     def __init__(self, *, work_exists=False, retriever=None):
         self.retriever = retriever or route.default_retriever()
         self.work = bool(work_exists)
-        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats"}
+        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt"}
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
         self.fixed_places = []  # turns that fix or free places: {"said", "frozen", "frozen_all_except", "moved"}
 
@@ -571,9 +582,20 @@ class Session:
         turn = self.turns[-1]
         turn["version"] = version if version is not None else 1 + sum(1 for t in self.turns if t["version"])
         self.work = True
+        self._forget_withdrawn()
         if any(i["target"] not in ("timeline-patch", LOCAL_REVISION) for i in turn["spec"]["intents"]):
             self.fixed_places = [dict(row, moved=True) for row in self.fixed_places]
         return turn["version"]
+
+    def _forget_withdrawn(self):
+        """Clips that are left alone only because a change of them was taken back are so for that request, not for good."""
+        self.fixed_places = [row for row in self.fixed_places if not row.get("withdrawn")]
+
+    def _only_withdrawn(self, heard):
+        """Whether nobody said "第2段别动": the open request holds it for "第2段不改了,最后1段降1dB" (``take_back``)."""
+        before = self._open()
+        said = [nz.spoken(heard), *([] if before.get("withdrawn") else [nz.spoken(before["spec"]["query"])])]
+        return not any(map(candidates.fixes_places, said))
 
     def _last_delivered(self):
         for n in range(len(self.turns) - 1, -1, -1):
@@ -646,19 +668,62 @@ class Session:
         words = utterance.strip(_ENDS)
         return bool(asks) and len(words) <= 10 and not _MAKES_ONE.search(words)
 
-    def _short_answer(self, utterance):
-        """The open request with the short answer in it ("原声", "第3段", "6dB"), or ``None``."""
+    def _waiting(self):
+        """``(the open request in words or None, what was asked about it, whether it waits for an answer)``."""
         prev = self._open()
         if not self.work or not prev or prev["version"] or prev["rejected"]:
-            return None
-        spec, question = prev["spec"], prev.get("question") or {"answers": {}, "segment": None}
+            return None, None, False
+        spec, question = prev["spec"], prev.get("question")
         said = None if spec["ask"] and spec["ask"]["blocking"] else self._in_words(prev)
-        names = route.names_of(prev["given"]["brief"])
-        waits = said and (prev.get("question") or spec["delivery_mode"] == "PLAN")
+        waits = said and (question or spec["delivery_mode"] == "PLAN")
+        return said, question or {"answers": {}, "segment": None}, bool(waits)
+
+    def _leaves_open(self, spec):
+        """``spec`` with a note when it is about something else than the question that is still open: what that was about
+        is not done, and nobody is asked again."""
+        before = self._open()
+        begins = any(i["target"] for i in spec["intents"]) and not (spec["ask"] and spec["ask"]["blocking"])
+        if not begins or not self._asks(before) or before["version"] or before["rejected"]:
+            return spec
+        why = f"“{before['spec']['query']}”还有一个问题没有答复，所以没有做；还要的话，请连同答复再说一遍"
+        note = {"field": "earlier_request", "value": "没有做", "why": why}
+        return dict(spec, assumptions=[*spec["assumptions"], note])
+
+    def _left_of_it(self, utterance):
+        """The open request without what the words take back (``take_back.without``), or ``None`` when they do not."""
+        said, question, waits = self._waiting()
+        if not waits:
+            return None
+        return take_back.without(said, utterance, segment=question["segment"], asked=question["answers"])
+
+    def _unsure(self, utterance, left):
+        """The question what words mean that may take something back (``take_back.unsure``).
+
+        It stays until it is answered: what was not cleared up is not done because of a yes, or because something else
+        of the request is settled (``left`` is the request without what the words take back).
+        """
+        if not self._waiting()[2]:
+            return None
+        if doubt := self.turns[-1].get("doubt"):
+            bare = [take_back.yes_or_no(clause) for clause in take_back.clauses(utterance)]
+            about = take_back.about_the_same(doubt["words"], utterance)
+            if any(bare) or (not about and (left is not None or self._short_answer(utterance))):
+                more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
+                return dict(doubt, ask=more + doubt["question"])
+        asked = take_back.unsure(utterance) if left is None else None
+        return asked and {"question": asked, "ask": asked, "words": utterance}
+
+    def _short_answer(self, utterance):
+        """The open request with the short answer in it ("原声", "第3段", "6dB"), or ``None``."""
+        said, question, waits = self._waiting()
         if waits and (again := answers.in_its_place(said, utterance, question["segment"])):
             return again
         return said and answers.completed(
-            said, utterance, asked=question["answers"], segment=question["segment"], names=names
+            said,
+            utterance,
+            asked=question["answers"],
+            segment=question["segment"],
+            names=route.names_of(self._open()["given"]["brief"]),
         )
 
     def _still_left_open(self, spec):
@@ -714,7 +779,7 @@ class Session:
             return rows
         named = [op["params"] for op in rules.apply(nz.spoken(answer), work_exists=True)["explicit_ops"]]
         settled = [row for row in rows if any(same_again.same_thing(row, params) for params in named)]
-        if not settled or answers.beside_a_yes(answer)[0]:  # "可以,第3段降6dB"
+        if answers.beside_a_yes(answer)[0] or not (settled or take_back.says(answer)):  # "可以,第3段降6dB"
             settled += [row for row in rows if row["segment"] == question["segment"]] or rows
         return [same_again.in_words(row) if row in settled else row for row in rows]
 
@@ -775,17 +840,27 @@ class Session:
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
             before = _without_version(self.turns[-1]["utterance"]).strip(" ,，")
             utterance = ",".join([before, *more])
-        filled = self._values_answer(utterance, brief) or (None if which or brief else self._short_answer(utterance))
+        left = None if which or brief else self._left_of_it(utterance)
+        doubt = None if which or brief else self._unsure(utterance, left)
+        left = None if doubt else left
+        filled = left or self._values_answer(utterance, brief)
+        filled = filled or (None if which or brief or doubt or left == "" else self._short_answer(utterance))
         still = []  # "音乐别动" beside "可以" to "可以动的话，回我“原声可以动了”"
         if filled and filled.endswith(answers.FREES):
             still = [clause for clause in filled.split(",") if candidates.only_fixes(clause)]
             utterance, filled = ",".join(c for c in filled.split(",") if c not in still), None
-        skipped = which or filled or brief
+        skipped = which or filled or brief or left == ""
         again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
+        unclear = doubt["ask"] if doubt else unclear
         utterance = again or utterance
-        agreed = None if which or filled or again or unclear or brief else self._agreed(utterance)
+        agreed = None if skipped or again or unclear else self._agreed(utterance)
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
+        had = take_back.narrowed(had, heard, self._waiting()[1]["segment"]) if left and had else had
+        withdrawn = bool(filled) and self._only_withdrawn(heard)
         utterance = "可以" if agreed == "heard" else utterance
+        if left == "":  # "第2段不改了", where nothing else was to change
+            self.turns[-1]["rejected"] = self._open()["rejected"] = True
+            agreed = "kept"
         if filled:  # "5秒、10秒" after "要截第几秒的画面？"
             self.turns[-1]["rejected"] = self._open()["rejected"] = True
             utterance = filled
@@ -819,7 +894,7 @@ class Session:
             corrected, rest = True, ""
 
         if unclear:
-            spec = self._nothing_to_do(utterance, unclear, kw)
+            spec, repeats = self._nothing_to_do(utterance, unclear, kw), self._open() if doubt else None
         elif agreed == "kept":
             spec = self._nothing_to_do(utterance, KEPT_QUESTION, kw)
         elif agreed == "go":
@@ -931,8 +1006,15 @@ class Session:
             if named not in (None, self._last_delivered()):
                 info["base_turn"], info["applied"], info["base_is_older"] = named, {}, True
         spec = self._still_left_open(spec) if filled else spec
-        spec = self._carry_constraints(spec, nz.spoken(said), info)
+        goes_on = (
+            skipped or answer or corrected or agreed or unclear or repeats or info["inherited"] or info["relative"]
+        )
+        if not goes_on:
+            self._forget_withdrawn()
+        spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
         spec = same_again.spare(spec, had) if had else spec
+        goes_on = goes_on or info["inherited"]
+        spec = spec if goes_on else self._leaves_open(spec)
         spec = task_spec.validate(dict(spec, session=info))
         self.turns.append(
             {
@@ -943,6 +1025,8 @@ class Session:
                 "version": None,
                 "rejected": False,
                 "repeats": repeats,
+                "doubt": doubt,
+                "withdrawn": withdrawn,
             }
         )
         return spec
@@ -1105,7 +1189,7 @@ class Session:
         if not named or not named[1] or not self._elsewhere(active, changes, normalized):
             return None
         for segment in (r["params"].get("segment") or {} for r in active["spec"]["intents"]):
-            said, planned = _segment(named[1]), {k: segment[k] for k in ("track", "own", "audio_id") if k in segment}
+            said, planned = _segment(named[1]), {k: segment[k] for k in answers.OF_A_PLACE if k in segment}
             for one, other in ((said, planned), (planned, said)):
                 if "audio_id" in one and "audio_id" not in other and rules.may_be(one["audio_id"], other):
                     now = answers.aim({"whole": True, **said})
@@ -1337,7 +1421,7 @@ class Session:
             for row in intents:
                 if row["kind"] == "atomic":
                     was = row["params"].get("segment") or {"noun": "段", "track": None}
-                    now = dict(segment, **{k: was[k] for k in ("noun", "track", "own", "audio_id", "way") if k in was})
+                    now = dict(segment, **{k: was[k] for k in ("noun", *answers.OF_A_PLACE, "way") if k in was})
                     row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"
@@ -1562,11 +1646,11 @@ class Session:
             materials=materials,
         )
 
-    def _carry_constraints(self, spec, said, info):
+    def _carry_constraints(self, spec, said, info, withdrawn=False):
         """What was fixed or ruled out earlier stays so, except what ``said`` frees; places keep their own words."""
         own, freed = rules.extract_freeze(rules.default_rules(), said), list(candidates.lifts(said, 1000))
-        self._keep_places(said, own, freed)
-        info["fixed_places"] = list(self.fixed_places)
+        self._keep_places(said, own, freed, withdrawn)
+        info["fixed_places"] = [{k: v for k, v in row.items() if k != "withdrawn"} for row in self.fixed_places]
         if not self.turns:
             return spec
         last, out = self.turns[-1]["spec"], dict(spec)
@@ -1618,8 +1702,11 @@ class Session:
             kinds = [*kinds, *sorted(k for k in freed - rules.reached(kinds) if not k.startswith("range:"))]
         return [*places, *kinds], fixed
 
-    def _keep_places(self, said, own, freed):
-        """Remember the words that fix or free places; the compiler reads them against the clips of the Work."""
+    def _keep_places(self, said, own, freed, withdrawn):
+        """Remember the words that fix or free places; the compiler reads them against the clips of the Work.
+
+        With ``withdrawn`` they hold until the request is done, see ``_only_withdrawn``.
+        """
         fixes = candidates.fixes_places(said)
         if not fixes and not any(r["places"] or r["objects"] or r["everything"] for r in freed):
             return
@@ -1634,7 +1721,7 @@ class Session:
             if not ((row["moved"] or candidates.unplaced(row["said"])) and settled(row))
         ]
         row = {"said": said, "frozen": own["frozen"], "frozen_all_except": own["all_except"], "moved": False}
-        self.fixed_places.append(row)
+        self.fixed_places.append(dict(row, withdrawn=True) if withdrawn and fixes else row)
 
     # --- helpers --------------------------------------------------------------------------------
 
