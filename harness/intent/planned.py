@@ -14,7 +14,7 @@ _FURTHER = re.compile(r"(?:再|还要?)?多(?=[降升减加])|又(?=[降升减�
 _LESS = re.compile(r"再?少([降减升加])")  # "少降1dB"
 _BACK = {"降": "升", "减": "升", "升": "降", "加": "降"}
 _TO = re.compile(r"[到成为至]")  # "再加速到1.5倍" is the speed there is to be, "再加速1.2倍" may be on top of the other
-_IN_ALL = re.compile(r"[1一总]共|最[后终]|就?是|就")
+_IN_ALL = re.compile(r"[1一总]共|最[后终](?!\d*[段个])|就?是|就")
 _LEVELS = ("gain_db", "gain_to_db")
 
 
@@ -92,15 +92,65 @@ def answered(query, before, said):
     if not (found := _two_speeds(query, before)):
         return None
     new, _, rows, rest = found
-    parts, at = take_back.clauses(said), None
+    parts = take_back.clauses(said)
     for n, value in enumerate(_IN_ALL.sub("", part) for part in parts):
-        told = [op["params"].get("speed") for op in rules.apply("第1段" + value, work_exists=True)["explicit_ops"]]
-        if places.groups(value) or places._counted(value) or len(told) != 1 or told[0] is None:
-            continue
-        if at is not None or ((len(rows) > 1 or rest) and told != [new["params"]["speed"]]):
+        placed = places.groups(value) or places._counted(value)
+        told = rules.apply(value if placed else "第1段" + value, work_exists=True)["explicit_ops"]
+        if len(told) != 1 or "speed" not in told[0]["params"]:
+            continue  # "1.8倍速，第3段降3dB"
+        if not placed and (len(rows) > 1 or rest) and told[0]["params"]["speed"] != new["params"]["speed"]:
             return None  # "1.8倍速" of clips that are not at one speed: which of them?
-        at, parts[n] = n, answers.aim(new["params"]["segment"]) + value
-    return None if at is None else joined(query, ",".join(parts))  # "1.8倍速，第3段降3dB"
+        parts[n] = value if placed else answers.aim(new["params"]["segment"]) + value
+    words = ",".join(parts)
+    return left if (left := joined(query, words)) and settled(query, before, words, left) else None
+
+
+def settled(query, before, said, left):
+    """Whether what is said clears up the question about the words ``before``, with ``left`` as the plan after it.
+
+    Another change of the same clip does not: "第2段降3dB" tells no speed.
+    """
+    told = [
+        op for clause in take_back.clauses(said) if not _on_top(clause) for op in _changes(clause) if op["complete"]
+    ]
+    if found := _two_speeds(query, before):
+        new, _, rows, _ = found
+        fast = [op for op in told if not _level(op)]
+        if left is None or any(answers.same_aim(op, new["params"]["segment"]) for op in fast):
+            return left is not None
+        still = [op for op in _changes(agreement.apart(left)[0] or left) if not _level(op) and _overlap(op, new)]
+        if any(clips is True for clips, _ in rows):
+            return not still
+        return not (_clips(still) & set().union(*(clips for clips, _ in rows))) - _clips(fast)
+    if left is None or not take_back.about_the_same(before, said):
+        return take_back.about_the_same(before, said)
+    if take_back.says(said) or any(map(candidates.only_fixes, take_back.clauses(said))):
+        return True
+    clips, after = take_back.named(before), _changes(agreement.apart(left)[0] or left)
+    there = [op for op in _changes(agreement.apart(query)[0] or query) if _clips([op]) & clips]
+    if not there:  # it was about what the work has, which can only be a level
+        return any(_level(op) and _clips([op]) & clips for op in after)
+    was, now = _of_each(there, clips), _of_each(after, clips)
+    if any(now.get(which) != value for which, value in was.items()):
+        return True
+    return any(_level(op) == _level(new) and _overlap(op, new) for op in there for new in told)
+
+
+def _changes(words):
+    return rules.apply(words, work_exists=True)["explicit_ops"]
+
+
+def _of_each(ops, clips):
+    """``{(clip, "speed" or its sound): value}`` for the clips."""
+    return {
+        (n, answers.whose(op["params"]["segment"]) if _level(op) else "speed"): answers.amount(op["params"])
+        for op in ops
+        for n in _clips([op]) & clips
+    }
+
+
+def _clips(ops):
+    return set().union(*(take_back.numbers(op["params"].get("segment") or {}) or () for op in ops))
 
 
 def _called(clips):
@@ -183,9 +233,10 @@ def _level(op):
 def _overlap(op, other):
     """The clips two changes of one sound share, ``True`` for all of both, or ``None`` when they share none for sure."""
     mine, aim = op["params"].get("segment") or {}, other["params"].get("segment") or {}
-    if answers.same_aim(op, aim):
+    alike = answers.whose(mine) == answers.whose(aim)
+    if answers.same_aim(op, aim) or (alike and places.where(mine) == places.where(aim)):
         return True
-    if _level(op) and any(mine.get(key) != aim.get(key) for key in answers.OF_A_PLACE):
+    if _level(op) and not alike:
         return None  # two sounds; a clip has one speed for all of it
     return ((take_back.numbers(mine) or set()) & (take_back.numbers(aim) or set())) or None
 

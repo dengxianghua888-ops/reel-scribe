@@ -222,3 +222,44 @@ def test_the_question_goes_with_the_plan():
     out, state = talk([*ON_TOP, "算了", "可以"])
     assert out[2:] == ["PLAN_BLOCKED_BY_QUESTION"] * 2
     assert "一共" not in state.turns[-2]["spec"]["ask"]["question"] and not state.turns[-1]["spec"]["intents"]
+
+
+@pytest.mark.parametrize("words", ["第二段降3dB", "第二段音乐降3dB", "第二段音量升1dB"])
+def test_another_change_of_the_same_clip_tells_no_speed(words):
+    out, state = talk([ON_TOP[0], "第二段再加速1.2倍", words])
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "一共 1.2 倍速" in state.turns[-1]["spec"]["ask"]["question"]
+    assert talk([ON_TOP[0], "第二段再加速1.2倍", words, "1.8倍速", "可以"])[0][-1] == {"b": "9/5"}
+
+
+@pytest.mark.parametrize("words", ["第二段加速到2倍", "第二段一共2倍速", "第二段降3dB，2倍速"])
+def test_a_speed_that_is_told_for_the_clip_clears_it_up(words):
+    out, state = talk([ON_TOP[0], "第二段再加速1.2倍", words, "可以"])
+    assert out[-1] == {"b": "2"}
+    assert state.turns[-1]["spec"]["intents"][0]["params"]["speed"] == 2.0
+
+
+def test_an_answer_for_one_of_two_clips_leaves_the_question_open():
+    turns = ["第二段和第三段加速到1.5倍，先给方案", "第二段和第三段再加速1.2倍", "第二段1.8倍速"]
+    out, state = talk(turns)
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "第2段、第3段" in state.turns[-1]["spec"]["ask"]["question"]
+    assert talk([*turns, "第二段1.8倍速，第三段1.2倍速", "可以"])[0][-1] == {"b": "9/5", "c": "6/5"}
+
+
+def test_a_speed_tells_not_what_becomes_of_the_level():
+    out, state = talk([TWO, "第二段不要了", "第二段1.5倍速"])
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "把第2段删掉" in state.turns[-1]["spec"]["ask"]["question"]
+    assert talk([TWO, "第二段不要了", "第二段降1dB", "可以"])[0][-1] == {"b": -1.0, "c": -2.0}
+
+
+@pytest.mark.parametrize("first", ["第二段", "第二段音量", "第二段声音", "第二段原声"])
+@pytest.mark.parametrize("then", ["第二段", "第二段音量", "第二段的声音", "第二段原声"])
+def test_the_sound_of_a_clip_is_one_whatever_it_is_called(first, then):
+    assert talk([f"{first}设为-6dB，先给方案", f"{then}再降3dB", "可以"])[0][-1] == {"b": -9.0}
+    assert talk([f"{first}降2dB，先给方案", f"{then}降5dB", "可以"])[0][-1] == {"b": -5.0}
+
+
+@pytest.mark.parametrize("beside", [[], ["第二段再加速1.2倍"]])
+def test_it_is_told_that_the_plan_was_not_done_when_another_request_is_asked_about(beside):
+    _, state = talk(["第二段改成1.5倍速，先给方案", *beside, "第二段加个字幕", "第一个"])
+    for turn in state.turns[-2:]:
+        assert sum("没有照着改" in row["why"] for row in turn["spec"]["assumptions"]) == 1

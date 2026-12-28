@@ -387,7 +387,7 @@ def _not_changed(this, kind):
 def _key(op):
     segment = op["params"]["segment"]
     clips = take_back.numbers(segment) or places.where(segment)
-    return clips, sorted(op["params"]), segment.get("track"), segment.get("own")
+    return clips, sorted(op["params"]), answers.whose(segment)
 
 
 def _opposite(op):

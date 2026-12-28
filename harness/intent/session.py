@@ -696,6 +696,7 @@ class Session:
         that was about is not done, and nobody is asked again."""
         before = self._open()
         begins = any(i["target"] for i in spec["intents"]) and not (spec["ask"] and spec["ask"]["blocking"])
+        begins = begins or bool(spec["ask"] and spec["ask"]["options"])  # "加个字幕": which way, of a list
         if not begins or not before or before["version"] or before["rejected"]:
             return spec
         if self._asks(before):
@@ -757,9 +758,8 @@ class Session:
             return None  # "算了": all of it is let go of
         if doubt and not (self._plans() and planned.answered(said, doubt["words"], utterance)):
             bare = [take_back.yes_or_no(clause) for clause in take_back.clauses(utterance)]
-            about = take_back.about_the_same(doubt["words"], utterance)
             else_where = left is not None or self._short_answer(utterance) or take_back.not_in(said, utterance)
-            if any(bare) or (not about and else_where):
+            if any(bare) or (else_where and not planned.settled(said, doubt["words"], utterance, left)):
                 more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
                 return dict(doubt, ask=more + doubt["question"])
         asked, about = (take_back.unsure(utterance) if left is None else None) or (None, utterance)
@@ -854,8 +854,9 @@ class Session:
             return clip_places.where(mine) == clip_places.where(theirs) or set(some or [0]) <= set(all_of or ())
 
         def is_one(params):
-            undoes = [u for u in turn["undoes"] if same_again.same_change(params, u)]
-            return any(within(params.get("segment"), u.get("segment")) for u in undoes)
+            mine, undoes = params.get("segment") or {}, [u for u in turn["undoes"] if same_again.same_change(params, u)]
+            undoes = [u.get("segment") or {} for u in undoes]
+            return any(answers.whose(mine) == answers.whose(theirs) and within(mine, theirs) for theirs in undoes)
 
         return (turn["back_of"] or {""}) if rows and all(map(is_one, rows)) else set()
 

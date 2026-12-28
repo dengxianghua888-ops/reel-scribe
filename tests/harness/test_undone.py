@@ -2,8 +2,9 @@
 
 import pytest
 from test_going_on import question, talk
+from test_short_answers import told
 
-from harness.intent import undone
+from harness.intent import session, undone
 
 TWO = "第二段降3dB，第三段降2dB"
 ASKS, WHOLE = "PLAN_BLOCKED_BY_QUESTION", {"version": "previous"}
@@ -410,8 +411,25 @@ def test_a_plan_is_let_go_of_whatever_is_said_beside_it(words, beside):
 
 
 def test_what_is_said_beside_words_that_may_mean_the_clip_is_told_to_be_left_out():
-    plan, told = "第二段降3dB，第三段降2dB，先给方案", "别的改动还没有做"
-    assert told in question(talk([plan, "第二段不要了，第一段降1dB"])[1])
-    assert told not in question(talk([plan, "第二段不要了，导出，可以吗"])[1])
+    plan, says = "第二段降3dB，第三段降2dB，先给方案", "别的改动还没有做"
+    assert says in question(talk([plan, "第二段不要了，第一段降1dB"])[1])
+    assert says not in question(talk([plan, "第二段不要了，导出，可以吗"])[1])
     out, _ = talk([plan, "第二段不要了，第一段降1dB", "第二段不改了", "第一段降1dB", "可以"])
     assert out[-1] == {"a": -1.0, "c": -2.0}
+
+
+MUSIC_ON_EACH = {"music_b": ("b", 0, 1), "music_c": ("c", 0, 1)}
+
+
+def test_a_change_of_another_sound_beside_a_taking_back_is_a_wish_of_its_own():
+    state, done = session.Session(work_exists=True), []
+    for words in ("第二段降3dB，第三段降2dB", "第二段改回去，先给方案", "第二段音乐升3dB", "可以", "第三段音乐也一样"):
+        done.append(told(state, words, MUSIC_ON_EACH)[0])
+        if done[-1]:
+            state.delivered()
+    assert done[-2:] == [{"b": 3.0, "music-b": 1.0}, {"music-c": 1.0}]
+
+
+def test_a_sound_under_two_names_is_one_sound_when_it_goes_back():
+    out, state = talk(["第二段降3dB", "第二段音量降1dB", "第二段改回去"])
+    assert out[-1] == ASKS and "一共降4dB，最近一次降1dB" in question(state)

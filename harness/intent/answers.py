@@ -250,6 +250,14 @@ def same_aim(op, segment):
     return same and places.where(mine) == places.where(segment)
 
 
+def whose(segment):
+    """Which sound of its place a segment is about. "第2段", "第2段音量" and "第2段原声" are all the clip's own one."""
+    track, by_id = segment.get("track"), segment.get("audio_id")
+    if not segment.get("whole") and not by_id and (track in (None, "audio") or segment.get("own") is True):
+        return "own", segment.get("alone")
+    return tuple(segment.get(k) for k in OF_A_PLACE)
+
+
 def plain_changes(found, asked=()):
     """Whether a request asked for changes of sound or speed and nothing else, which saying it again would lose."""
     ops = found["explicit_ops"]

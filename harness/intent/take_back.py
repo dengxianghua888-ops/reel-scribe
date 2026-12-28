@@ -108,10 +108,12 @@ def yes_or_no(clause):
 
 def about_the_same(words, said):
     """Whether what is said names a clip that the words before it named."""
-    before, now = (
-        {n for place in places.groups(nz.spoken(text)) for n in numbers(place) or ()} for text in (words, said)
-    )
-    return bool(before & now)
+    return bool(named(words) & named(said))
+
+
+def named(words):
+    """The clips that words name by numbers."""
+    return {n for place in places.groups(nz.spoken(words)) for n in numbers(place) or ()}
 
 
 def _clash(clauses):
