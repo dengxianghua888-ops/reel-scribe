@@ -185,3 +185,11 @@ def test_a_clip_that_is_taken_out_stays_so_when_another_is_named_again():
     assert talk([*turns, "第二段降2dB", "第三段降1dB", "可以"])[0][-1] == "PLAN_TWO_VALUES"  # and "最后一段降1dB"
     named = ["第一段和第二段和第三段降3dB，先给方案", "第二段和第三段不改了", "第二段降2dB", "可以"]
     assert talk(named)[0][-1] == {"a": -3.0, "b": -2.0}
+
+
+def test_a_clip_that_the_plan_names_twice_is_told_once():
+    turns = ["第二段和第三段加速到1.5倍，第三段加速到1.5倍，先给方案", "第二段和第三段再加速1.2倍"]
+    out, state = talk(turns)
+    asks = state.turns[-1]["spec"]["ask"]["question"]
+    assert out[-1] == "PLAN_BLOCKED_BY_QUESTION" and "方案里第2段、第3段已经是 1.5 倍速" in asks
+    assert talk([*turns, "1.8倍速", "可以"])[0][-1] == {"b": "9/5", "c": "9/5"}

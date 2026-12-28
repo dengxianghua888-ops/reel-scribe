@@ -554,7 +554,7 @@ class Session:
     def __init__(self, *, work_exists=False, retriever=None):
         self.retriever = retriever or route.default_retriever()
         self.work = bool(work_exists)
-        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt", "undoes"}
+        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt", "undoes", "back_of"}
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
         self.fixed_places = []  # turns that fix or free places: {"said", "frozen", "frozen_all_except", "moved"}
 
@@ -712,7 +712,7 @@ class Session:
         said, question, waits = self._waiting()
         if not waits:
             return None
-        utterance = undone.as_well(utterance, self._went_back(self._open()))[0]
+        utterance = self._as_well(utterance)
         words = undone.unwanted(utterance)  # "第2段改回去" of what nobody has done
         left = planned.joined(said, words) if self._plans() else None
         if left is None:
@@ -726,13 +726,17 @@ class Session:
             return planned.answered(said, doubt["words"], utterance) or planned.beside(said, utterance)
         return left
 
+    def _as_well(self, utterance):
+        """The words with "第3段也一样" as "第3段改回去" where the open request takes changes back."""
+        return undone.as_well(utterance, self._went_back(self._open()))[0]
+
     def _back_beside_a_plan(self, utterance):
         """``(request, question)`` for "第3段改回去" while a plan for other clips waits: clip 3 is as the work has it.
 
         "取消第3段" may as well be about the plan, which leaves that clip alone already.
         """
         steps = [] if take_back.says(utterance) else self._steps()
-        found = undone.asked(utterance, steps, self._went_back(self._turn_done())) if steps else None
+        found = undone.asked(utterance, steps, bool(self._went_back(self._turn_done()))) if steps else None
         return found[:2] if found else (None, None)
 
     def _plans(self):
@@ -817,8 +821,9 @@ class Session:
             return None, question, None, False
         if words == nz.spoken(utterance) and (again := same_again.asked(words, done)):
             return *again, False
-        request, question, back = undone.asked(words, self._steps(), self._went_back(last)) or (None, None, False)
-        return request, question, None, back or False
+        found = undone.asked(words, self._steps(), bool(self._went_back(last)))
+        request, question, back = found or (None, None, False)
+        return request, question, None, (back, undone.of_what(words)) if back else False
 
     def _held_since(self):
         """``undone.held_since`` for what was told to stay after the last change of the work was carried out."""
@@ -837,7 +842,8 @@ class Session:
 
     @staticmethod
     def _went_back(turn):
-        """Whether all that a turn does is to take changes back: its values are no wish of their own."""
+        """``undone.of_what`` a turn takes back when that is all it does, else nothing: its values are then no wish of
+        their own."""
         rows = [i["params"] for i in turn["spec"]["intents"]] if turn and turn["undoes"] else []
 
         def within(mine, theirs):  # "第3段不改了" leaves clip 2 of "第2段、第3段升3dB"
@@ -848,7 +854,7 @@ class Session:
             undoes = [u for u in turn["undoes"] if same_again.same_change(params, u)]
             return any(within(params.get("segment"), u.get("segment")) for u in undoes)
 
-        return bool(rows) and all(map(is_one, rows))
+        return (turn["back_of"] or {""}) if rows and all(map(is_one, rows)) else set()
 
     @staticmethod
     def _takes_back_in(words):
@@ -964,14 +970,17 @@ class Session:
         again, unclear, had, back = (None, None, None, False) if skipped else self._same_again(utterance)
         last_one = again == undone.LAST_VERSION or rules.goes_back_to(nz.normalize(again or heard)) == rules.PREVIOUS
         if (which == "restore" or again) and last_one and (held := self._held_since()):
-            which, again, unclear, back = None, None, held, False
+            which, again, unclear, back = None, None, held, None
         unclear = doubt["ask"] if doubt else unclear
         utterance = again or utterance
         agreed = None if skipped or again or unclear else self._agreed(utterance)
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
         had = take_back.changes_left(had, heard, self._waiting()[1]["segment"]) if left and had else had
         withdrawn = bool(filled) and self._only_withdrawn(heard)
-        put_back = back if isinstance(back, str) else self._back_beside_a_plan(heard)[0] if left and planning else None
+        back, back_of = back or (None, set())
+        put_back = back if isinstance(back, str) else None
+        if left and planning and (put_back := self._back_beside_a_plan(self._as_well(heard))[0]):
+            back_of = undone.of_what(self._as_well(heard))
         utterance = "可以" if agreed == "heard" else utterance
         if left == "":  # "第2段不改了", where nothing else was to change
             self.turns[-1]["rejected"] = self._open()["rejected"] = True
@@ -1132,7 +1141,8 @@ class Session:
         spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
         spec = spec if goes_on else self._leaves_open(spec)
         spec = task_spec.validate(dict(spec, session=info))
-        carried = self._open()["undoes"] if self.turns and (filled or agreed == "go") else []
+        goes_on_from = self._open() if self.turns and (filled or agreed == "go") else {"undoes": [], "back_of": set()}
+        carried, back_of = goes_on_from["undoes"], goes_on_from["back_of"] | back_of
         carried = carried + self._takes_back_in(put_back) if put_back else carried
         self.turns.append(
             {
@@ -1146,6 +1156,7 @@ class Session:
                 "doubt": doubt,
                 "withdrawn": withdrawn,
                 "undoes": [i["params"] for i in spec["intents"]] if back is True else carried,
+                "back_of": back_of,
             }
         )
         return spec

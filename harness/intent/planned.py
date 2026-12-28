@@ -115,16 +115,27 @@ def beside(query, said):
 def _two_speeds(query, said):
     """``(the change, its clause, [(clips, their speed in the plan)], its other clips)`` where the speed that is said
     may be on top of the one in the plan."""
-    ops = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]
+    found = rules.apply(agreement.apart(query)[0] or query, work_exists=True)
+    ops = found["explicit_ops"] if answers.plain_changes(found) else []  # nothing joins a plan that is no plain change
     for clause in filter(_on_top, take_back.clauses(said)):
         for new in rules.apply(clause, work_exists=True)["explicit_ops"]:
             fast = [op for op in ops if all(row["complete"] and "speed" in row["params"] for row in (op, new))]
             rows = [(shared, op["params"]["speed"]) for op in fast if (shared := _overlap(op, new))]
             if rows:
-                mine = take_back.numbers(new["params"].get("segment") or {}) or set()
-                same = any(shared is True for shared, _ in rows)
-                return new, clause, rows, set() if same else mine.difference(*(shared for shared, _ in rows))
+                return new, clause, *_by_speed(rows, take_back.numbers(new["params"].get("segment") or {}))
     return None
+
+
+def _by_speed(rows, mine):
+    """``([(clips, speed)], the clips of ``mine`` at none)`` with every speed and every clip once: a plan may name one twice."""
+    if mine is None:  # "每段" and "每段"
+        return rows[:1], set()
+    left, out = set(mine), {}
+    for shared, speed in rows:
+        here = left & (mine if shared is True else shared)
+        left -= here
+        out[speed] = out.get(speed, set()) | here
+    return [(clips, speed) for speed, clips in out.items() if clips], left
 
 
 def _on_top(clause):

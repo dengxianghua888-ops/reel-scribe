@@ -317,3 +317,60 @@ def test_going_back_as_the_first_thing_that_is_said():
 def test_what_is_left_of_a_plan_that_takes_back_is_still_a_taking_back(plan):
     out, _ = talk(["第一段降1dB，第二段和第三段降3dB", *plan, "可以", "第一段也一样"])
     assert out[-2:] == [{"b": 3.0}, {"a": 1.0}]
+
+
+@pytest.mark.parametrize(
+    ("words", "asked_for"),
+    [("第二段速度改回去", "第2段的速度恢复原样"), ("取消第二段的加速", "第2段的速度恢复原样")],
+)
+def test_only_the_kind_of_change_that_is_named_is_handed_on(words, asked_for):
+    for first in ("第二段改成1.5倍速，第二段降3dB", "第二段改成1.5倍速，第三段降3dB"):
+        out, state = talk([first, words])
+        assert out[1] is None and state.turns[-1]["spec"]["normalized"] == asked_for
+
+
+def test_the_same_again_takes_back_the_kind_that_was_named():
+    done = "第二段降1dB，第三段改成1.5倍速，第三段降2dB"
+    assert talk([done, "第二段音量改回去", "第三段也一样"])[0][-1] == {"c": 2.0}  # and leaves its speed
+    assert talk([done, "第二段音量改回去，先给方案", "可以", "第三段也一样"])[0][-1] == {"c": 2.0}
+    assert talk([done, "第二段音量改回去，第三段也一样"])[0][-1] == {"b": 1.0, "c": 2.0}
+    out, state = talk([done, "第二段改回去", "第三段也一样"])  # all that was done to it
+    assert out[-1] is None and state.turns[-1]["spec"]["normalized"] == "第3段恢复原样"
+
+
+def test_the_same_again_joins_a_plan_that_takes_back_and_is_carried_on():
+    done = ["第一段降1dB，第二段和第三段降3dB", "第二段改回去，先给方案", "第三段也一样", "可以"]
+    assert talk([*done, "第一段也一样"])[0][-2:] == [{"b": 3.0, "c": 3.0}, {"a": 1.0}]
+
+
+@pytest.mark.parametrize(
+    ("words", "asked_for"),
+    [
+        ("除了最后一段都改回去", "除了最后1段以外的各段恢复原样"),
+        ("除了最后一段，其他段都改回去", "除了最后1段,其他段都改回去"),
+        ("除了最后两段都恢复原样", "除了倒数第2段到最后1段以外的各段恢复原样"),
+        ("最后两段改回去", "倒数第2段到最后1段恢复原样"),
+    ],
+)
+def test_clips_that_are_counted_from_the_end_are_for_the_work_to_tell(words, asked_for):
+    out, state = talk(["第二段降3dB，第三段降2dB", words])
+    assert out[1] is None and state.turns[-1]["spec"]["normalized"] == asked_for
+
+
+@pytest.mark.parametrize(
+    ("words", "back"),
+    [
+        ("前两段恢复原样", {"b": 3.0}),
+        ("除了前两段都改回去", {"c": 2.0}),
+        ("每段都改回去", {"b": 3.0, "c": 2.0}),
+        ("取消每段的改动", {"b": 3.0, "c": 2.0}),
+    ],
+)
+def test_several_clips_that_are_counted_go_back_each_by_its_own_step(words, back):
+    assert talk(["第二段降3dB，第三段降2dB", words])[0][-1] == back
+
+
+def test_every_clip_goes_back_as_far_as_is_said():
+    out, state = talk(["第一段降2dB", "第三段降1dB", "每段都改回去"])
+    assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION
+    assert talk(["第一段降2dB", "选中的片段都改回去"])[0][-1] not in ({"a": 2.0}, {"a": -2.0})

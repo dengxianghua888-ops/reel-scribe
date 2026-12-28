@@ -12,6 +12,7 @@ from harness.plan import candidates
 
 LAST_VERSION = "撤回刚才的修改"
 AS_BEFORE = "{}恢复原样"  # for the agent: "第2段恢复原样"
+_KIND_CALLED = {None: "", "speed": "的速度", "level": "的音量"}
 
 _LEAD = (
     r"(?:那么?|就|都|也|还是|先|请|帮我|给我|麻烦你?|能不能|可不可以|可以|能|要不|不如|我?想|把|算了|不对|错了|[,\s])*"
@@ -75,17 +76,30 @@ def bare(words):
 
 def as_well(words, after):
     """``(words, question)`` with "第3段也一样" as "第3段改回去" where it goes on from a change that is taken back: in the
-    clause before it, or with ``after`` in the turn before. What it did there is no step for another clip."""
+    clause before it, or in the turn before with what ``of_what`` told of that. What it did there is no step for
+    another clip."""
     out = []
     for clause in take_back.clauses(words):
         if after and (alike := same_again.heard(clause)) and alike[0]:
-            if alike[1]:  # "第3段也升": as much as that, or back to what it was?
+            if alike[1] or len(after) > 1:  # "第3段也升": as much as that, or back to what it was?
                 return words, AS_WELL.format(alike[0], alike[0])
-            clause = f"{alike[0]}改回去"
+            clause = alike[0] + ("" if _SOUND.search(alike[0]) else min(after)) + "改回去"
         elif not (agreement.agrees(clause) or candidates.only_fixes(clause) or rules.only_delivery(clause)):
-            after = bool((parted := _parted(clause)) and parted[3])
+            after = of_what(clause)
         out.append(clause)
     return ",".join(out) if out != take_back.clauses(words) else words, None
+
+
+def of_what(words):
+    """What of the clips the words take back, as they say it: ``{"的速度"}``, ``{"音乐的音量"}``, ``{""}`` for all that was
+    done to them, and an empty set for words that take nothing back."""
+    parted = [found for clause in take_back.clauses(words) if (found := _parted(clause)) and found[3]]
+    return {(whose or "") + _KIND_CALLED[_kind(found, whose)] for _, _, whose, found, _ in parted}
+
+
+def _kind(found, sound):
+    told = found.groupdict()
+    return "level" if told.get("level") or sound else "speed" if told.get("speed") else None
 
 
 def asked(words, turns, after=False):
@@ -242,7 +256,7 @@ def _around(clause, span):
 
 def _parted(clause, others=()):
     """``(place, its words, sound, match of _BACK, clause with "@" for the place)``, ``None`` without one place."""
-    named = [dict(place, but=False) for place in places.groups(clause)]
+    named = [dict(place, but=False) for place in places.groups(clause) or places._counted(clause)]
     if len(named) == 1 and (rest := _ALL_BUT.search(_around(clause, named[0]["span"]))):  # "除了第3段都改回去"
         first, last = named[0]["span"]
         named[0] |= {"but": True, "span": (rest.start(), last + rest.end() - first - 1)}
@@ -273,9 +287,7 @@ def _of_a_clip(clause, turns, others, sure):
         if more and any(_touched(rows, place, whose, None) != [] for rows in turns):
             return None, END_OR_BACK.format(clause, f"{this}改回去")
         return (f"{this}别动", None) if more or _ENOUGH.fullmatch(core) else None
-    told = {"level": None, "speed": None, **found.groupdict()}
-    kind = "level" if told["level"] or whose else "speed" if told["speed"] else None
-    return _back(turns, place, whose, kind, this)
+    return _back(turns, place, whose, _kind(found, whose), this)
 
 
 _OTHERS = re.compile(r"(?:其[他它余]|剩[下余]|别的|另外)(?:的?[几各两]?(?:个?片)?段|的)")
@@ -304,10 +316,14 @@ def _shared(op, segment, place):
     """A change for just the clips of ``place``; ``False`` when it is of other clips, ``None`` when the work tells."""
     if op and places.where(segment) == places.where(places.segment(place, None)):
         return op
+    if place["places"] == [[1, -1]] and not place["but"] and answers.has_a_place(segment):
+        return op  # "每段都改回去"
     if place["but"]:
         mine = take_back.numbers(segment)
-        left = mine and mine - take_back.numbers(dict(place, but=False))
-        return None if mine is None else take_back.narrowed(op, left) if left else False
+        out = take_back.numbers(dict(place, but=False))
+        if mine is None or out is None:  # "除了最后1段": which one that is, the work tells
+            return None
+        return take_back.narrowed(op, mine - out) if mine - out else False
     clips, mine = take_back.numbers(place), take_back.numbers(dict(segment, but=False))
     every = segment.get("places") == [[1, -1]] or (segment.get("whole") and segment.get("own"))
     if not clips or not (mine or every):
@@ -318,17 +334,18 @@ def _shared(op, segment, place):
 
 def _back(turns, place, sound, kind, this):
     """``(request, question)`` to take back what was done to the clips of ``place``."""
+    as_before = AS_BEFORE.format(this + _KIND_CALLED[kind])  # "第2段的速度恢复原样" leaves its level alone
     each = [_touched(rows, place, sound, kind) for rows in turns]
     known = each[: each.index(None)] if None in each else each
     touched = [ops for ops in known if ops]
     if not touched:
-        return (AS_BEFORE.format(this), None) if known != each else (None, _not_changed(this, kind))
+        return (as_before, None) if known != each else (None, _not_changed(this, kind))
     if (len(touched) > 1 or known != each) and not (known == each and _nets_out(touched[1:])):
         return None, _how_far(touched, this, known == each)
     if all(op["params"].get("gain_db") for op in touched[0]):
         return ",".join(answers.request(_opposite(op)["params"]) for op in touched[0]), None
     alone = known[0] and [_key(op) for op in known[0]] == [_key(op) for op in turns[0]]
-    return LAST_VERSION if alone else AS_BEFORE.format(this), None
+    return LAST_VERSION if alone else as_before, None
 
 
 def _not_changed(this, kind):
