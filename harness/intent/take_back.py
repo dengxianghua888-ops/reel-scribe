@@ -248,7 +248,7 @@ def _taken_from(ops, only, clips, sound, kind):
         but, mine = bool(segment.get("but")), numbers(dict(segment, but=False))
         if mine is None:
             return None
-        if kind not in (None, "speed" if "speed" in op["params"] else "level") or not _of_that_sound(op, sound):
+        if kind not in (None, "speed" if "speed" in op["params"] else "level") or not of_that_sound(op, sound):
             out += [] if only else [op]
             continue
         if but:  # all but these: how many clips there are is for the plan compiler to know
@@ -269,7 +269,7 @@ def narrowed(op, clips, but=False):
     return dict(op, params=dict(op["params"], segment={**places.segment(aim, was.get("track")), **kept}))
 
 
-def _of_that_sound(op, sound):
+def of_that_sound(op, sound):
     """Whether a change is one of the sound that is named; the sound of a clip itself is "原声" and "人声" as well."""
     if sound is None or sound in ("声音", "音量"):
         return True

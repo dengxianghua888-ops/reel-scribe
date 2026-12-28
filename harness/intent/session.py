@@ -38,6 +38,7 @@ from harness.intent import (
     step_values,
     take_back,
     task_spec,
+    undone,
     voices,
 )
 from harness.intent import normalize as nz
@@ -56,7 +57,7 @@ PERHAPS_PLANNED = (
 )
 _ENDS = " ,.!，。！"
 _MAKES_ONE = re.compile(r"做|剪|拍|视频|片子|短片|(?i:\b(?:make|cut|edit|video)\b)")  # a new wish, not an answer
-KEPT_QUESTION = "好，作品保持现在这一版。还要改什么，直接说就行。"
+KEPT_QUESTION = agreement.KEPT_QUESTION
 DROPPED_QUESTION = "刚才那个要求还没有执行，已经取消，作品没有变。要做什么改动？"
 STEPS = {"target_duration_s": 0.2, "speed": 0.25, "gain_db": 3.0}  # the duration step is a ratio
 SPEEDS = (0.5, 2.0)  # what the runtime can render (``judgments.SPEED_RANGE``)
@@ -700,7 +701,10 @@ class Session:
         said, question, waits = self._waiting()
         if not waits:
             return None
-        left = take_back.without(said, utterance, segment=question["segment"], asked=question["answers"])
+        words = undone.unwanted(utterance)  # "第2段改回去" of what nobody has done
+        left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
+        if left is None and undone.called_off(utterance, said, self._plans()):
+            return ""
         if left is None and self._plans():
             left = planned.joined(said, utterance)
             if left is None and (doubt := self.turns[-1].get("doubt")):  # "1.8倍速" to "一共 1.2 倍速，还是……？"
@@ -769,7 +773,8 @@ class Session:
         return ",".join([*said, *planned]) if said and all(said) else None
 
     def _same_again(self, utterance):
-        """``same_again.asked`` for "第3段也一样" after a change that was carried out, or three times ``None``."""
+        """``same_again.asked`` for "第3段也一样" and ``undone.asked`` for "第2段改回去" after a change that was carried
+        out, or three times ``None``."""
         ask = self.turns[-1]["spec"]["ask"] if self.turns else None
         if not self.work or not self.turns or (ask and ask["options"]) or self._asks(self._open()):
             return None, None, None
@@ -780,7 +785,26 @@ class Session:
                 done.append(rows)
         if not last or not last["version"] or not done or done[0] is not last["spec"]["intents"]:
             return None, None, None
-        return same_again.asked(nz.spoken(utterance), done) or (None, None, None)
+        again = same_again.asked(nz.spoken(utterance), done)
+        return again or undone.asked(utterance, self._steps()) or (None, None, None)
+
+    def _steps(self):
+        """What the turns that were carried out changed, the newest first, each as steps from the version before it."""
+        out = []
+        for turn in reversed([turn for turn in self.turns if turn["version"]]):
+            rows, held = turn["spec"]["intents"], turn["spec"]["session"]["applied"]
+            if all(row["target"] in rules.READ_ONLY for row in rows):
+                continue
+            plain = (
+                all(row["target"] == "timeline-patch" for row in rows) and not turn["spec"]["session"]["base_is_older"]
+            )
+            steps = []
+            for row in rows if plain else ():
+                had = held.get("gain_db" if len(rows) == 1 else f"{row['id']}.gain_db", 0)
+                level = {"gain_db": round(row["params"]["gain_db"] - had, 3)} if "gain_db" in row["params"] else {}
+                steps.append(dict(row, params={**row["params"], **level}))
+            out.append(None if any(row["target"] == "work-version" for row in rows) else steps)
+        return out
 
     @staticmethod
     def _had_it(turn, answer=""):

@@ -9,6 +9,7 @@ import re
 from harness.intent import normalize as nz
 from harness.intent import rules
 
+KEPT_QUESTION = "好，作品保持现在这一版。还要改什么，直接说就行。"
 _THIS = r"(?:这(?:个|[1一]?[版份条]|样|么)?|你说的|你的|上面的?|刚才的?|刚刚的?)"
 _FINE = r"(?:可以|没问题|没毛病|不错|满意|完美|漂亮|好[看听]|到位|[行好赞棒])"
 _UNITS = re.compile(
