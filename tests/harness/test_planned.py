@@ -361,3 +361,79 @@ def test_a_clip_that_the_plan_changes_otherwise_is_not_told_to_be_left_alone():
         "c": {"gain_db": -1.0, "speed": "6/5"},
     }
     assert patched([*turns, "第三段不改了，第二段1.8倍速", "可以"]) == {"b": {"speed": "9/5"}}
+
+
+@pytest.mark.parametrize("both", ["第二段到第三段", "第二段至第三段", "第二段和第三段", "第2到3段"])
+def test_the_word_between_two_clips_is_no_speed_there_is_to_be(both):
+    turns = ["第二段和第三段改成1.5倍速，先给方案", f"{both}再加速1.2倍"]
+    out, state = talk([*turns, "可以"])
+    assert out[1:] == ["PLAN_BLOCKED_BY_QUESTION"] * 2 and "1.8 倍速" in question(state)
+    assert talk([*turns, "1.8倍速", "可以"])[0][-1] == {"b": "9/5", "c": "9/5"}
+    assert talk([turns[0], f"{both}再加速到1.2倍", "可以"])[0][1:] == [WAITS, {"b": "6/5", "c": "6/5"}]
+
+
+@pytest.mark.parametrize(
+    ("words", "left"),
+    [
+        *dict.fromkeys(
+            ["音量不改了", "整体音量改回去", "声音还是原来的", "不降了", "音量不改了，谢谢"], {"b": "3/2"}
+        ).items(),
+        *dict.fromkeys(["速度不改了", "整体速度改回去", "不加速了", "把速度改回去"], {"c": -3.0}).items(),
+    ],
+)
+def test_the_kind_that_is_let_go_of_leaves_the_other_in_the_plan(words, left):
+    assert talk(["第二段改成1.5倍速，第三段降3dB，先给方案", words, "可以"])[0][1:] == [WAITS, left]
+
+
+def test_a_kind_that_the_plan_does_not_have_leaves_all_of_it():
+    assert after(TWO, "速度不改了")[0] == {"b": -3.0, "c": -2.0}
+    assert talk([TWO, "音量不改了", "可以"])[0][1:] == ["PLAN_BLOCKED_BY_QUESTION"] * 2
+
+
+THE_SAME_VOICE = ["第二段降3dB", "第一段和第二段和第三段旁白也一样，先给方案"]  # there is none: the clips' own sound
+THE_LAST_TWO = ["最后一段降3dB", "第二段和第三段也一样，先给方案"]  # only the work tells that the 3rd is the last
+
+
+@pytest.mark.parametrize(
+    ("words", "level", "missing"),
+    [
+        ("再降1dB", -4.0, -1.0),
+        ("降5dB", -5.0, -2.0),
+        ("少降1dB", -2.0, 1.0),
+        ("第一段和第二段和第三段旁白再降1dB", -4.0, -1.0),
+    ],
+)
+def test_a_clip_that_had_some_of_it_gets_what_is_missing(words, level, missing):
+    out, _ = talk([*THE_SAME_VOICE, words, "可以", "可以"])
+    assert out[2:4] == [WAITS, "PLAN_VOICE_AMBIGUOUS"]
+    assert out[-1] == {"a": level, "b": missing, "c": level}
+
+
+def test_a_clip_that_only_the_work_tells_to_have_had_it_gets_what_is_missing():
+    assert talk([*THE_LAST_TWO, "再降1dB", "可以"])[0][-1] == {"b": -4.0, "c": -1.0}
+    assert talk([*THE_LAST_TWO, "再降1dB", "少降1dB", "可以"])[0][-1] == {"b": -3.0}
+    assert talk([*THE_LAST_TWO, "再降1dB", "再降1dB", "可以"])[0][-1] == {"b": -5.0, "c": -2.0}
+    assert talk([*THE_LAST_TWO, "降到-9dB", "可以"])[0][-1] == {"b": -9.0, "c": -9.0}
+
+
+def test_what_a_clip_had_before_is_told_beside_its_level():
+    _, state = talk([*THE_LAST_TWO, "再降1dB", "可以"])
+    plan = plan_compile.compile_plan(state.turns[-1]["spec"], trace_id="t", work=sounding())
+    told = [row["why"] for row in plan["assumptions"] if row["field"] == "gain_db"]
+    assert len(told) == 2 and "已经写入" not in told[0] and "共 -4 dB，其中 -3 dB 前面已经写入" in told[1]
+
+
+def test_what_goes_on_from_there_is_the_same_for_all_that_were_changed():
+    turns = [*THE_SAME_VOICE, "再降1dB", "可以", "可以"]
+    assert talk([*turns, "再小声一点"])[0][-1] == {"a": -3.0, "b": -3.0, "c": -3.0}
+    assert talk([*THE_SAME_VOICE, "可以", "可以", "再小声一点"])[0][-1] == {"a": -3.0, "c": -3.0}
+
+
+def test_a_clip_goes_back_by_what_it_got():
+    turns = [*THE_SAME_VOICE, "再降1dB", "可以", "可以"]
+    assert "一共降4dB，最近一次降1dB" in question(talk([*turns, "第二段改回去"])[1])
+    assert "一共降7dB，最近一次降3dB" in question(talk([*turns, "再小声一点", "第二段改回去"])[1])
+    assert talk([*turns, "第一段改回去"])[0][-1] == {"a": 4.0}
+    assert talk([*THE_SAME_VOICE, "可以", "可以", "第二段改回去"])[0][-1] == {"b": 3.0}
+    out, state = talk([*THE_LAST_TWO, "可以", "第三段改回去"])  # is it the last one, which got nothing?
+    assert out[-1] is None and state.turns[-1]["spec"]["query"] == "第3段恢复原样"

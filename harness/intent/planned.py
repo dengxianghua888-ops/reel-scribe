@@ -6,7 +6,7 @@ because another change is told.
 
 import re
 
-from harness.intent import agreement, answers, places, rules, take_back
+from harness.intent import agreement, answers, places, rules, same_again, take_back
 from harness.plan import candidates
 
 _MORE = re.compile(r"再|继续|(?i:\b(?:more|further|again)\b)")
@@ -20,18 +20,30 @@ _LEVELS = ("gain_db", "gain_to_db")
 
 def joined(query, said):
     """The plan with what is said next in it, ``""`` when that leaves nothing, ``None`` when it is no plain change."""
+    return _joined(query, said, [])[0]
+
+
+def known(query, said, changes):
+    """``changes``, those of the plan with what ``same_again.beyond_words`` tells of them, as ``joined`` leaves them."""
+    ops = _joined(query, said, changes)[1]
+    return None if ops is None else [op["params"] for op in ops]
+
+
+def _joined(query, said, changes):
+    """``(the plan in words, its changes)``, see ``joined`` and ``known``; ``(None, None)`` when it is no plain change."""
     parts = take_back.clauses(said)
     if off := [clause for clause in parts if _takes_back(query, clause)]:
         rest = [clause for clause in parts if clause not in off]  # "第2段不改了,第3段再降3dB"
         left = take_back.without(query, ",".join(off)) if rest else None
         fixes = [clause for clause in off if candidates.only_fixes(clause)] + take_back.left_alone(off, ",".join(rest))
-        return joined(left, ",".join([*rest, *fixes])) if left else None
+        changes = take_back.changes_left(changes, ",".join(off))
+        return _joined(left, ",".join([*rest, *fixes]), changes) if left else (None, None)
     request, delivery = agreement.apart(query)
     more, now = agreement.apart(said)
     found = rules.apply(request or query, work_exists=True)
     if not more or not answers.plain_changes(found) or None in answers.said_again(found["explicit_ops"]):
-        return None
-    ops, kept, told = found["explicit_ops"], [], []
+        return None, None
+    ops, kept, told = _with_what_is_known(found["explicit_ops"], changes), [], []
     for clause in take_back.clauses(more):
         if agreement.agrees(clause):
             now = now or ("直接出片" if agreement.goes_ahead(clause) else "")  # "第3段再降3dB,直接改"
@@ -42,15 +54,22 @@ def joined(query, said):
     for clause in told:
         new = rules.apply(clause, work_exists=True)
         if not answers.plain_changes(new) or any(op["rule"] == "op.level" for op in new["explicit_ops"]):
-            return None  # "再小声一点" goes on from the values of the plan elsewhere
+            return None, None  # "再小声一点" goes on from the values of the plan elsewhere
         for op in new["explicit_ops"]:
             ops = _with_one(ops, op, clause, alone=len(told) == 1)
             if ops is None:
-                return None
+                return None, None
     words = answers.said_again(ops)
     if not told or None in words or not take_back.read_alike([*words, *kept]):
-        return None
-    return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else ""
+        return None, None
+    return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else "", ops
+
+
+def _with_what_is_known(ops, changes):
+    """The changes that words were read as, with what the words cannot tell of them."""
+    rows = [{"kind": "atomic", "params": op["params"]} for op in ops]
+    rows = same_again.spare({"intents": rows}, changes)["intents"]
+    return [dict(op, params=row["params"]) for op, row in zip(ops, rows, strict=True)]
 
 
 def _takes_back(query, clause):
@@ -271,6 +290,9 @@ def _by_speed(rows, mine):
 
 
 def _on_top(clause):
+    """Whether a value may be on top of the one before; "第2段到第3段再加速1.2倍" names clips with its "到", no value."""
+    for place in reversed(places.groups(clause)):
+        clause = clause[: place["span"][0]] + "@" + clause[place["span"][1] :]
     return bool(_MORE.search(clause)) and not _TO.search(clause)
 
 
@@ -323,4 +345,4 @@ def _summed(op, step):
     """A change with another on top of it, or ``None`` when they cancel out."""
     key = next(key for key in _LEVELS if key in op["params"])
     value = round(op["params"][key] + step["params"]["gain_db"], 3)
-    return dict(op, params={**op["params"], key: value}) if value or key == "gain_to_db" else None
+    return dict(op, params=same_again.with_level(op["params"], value)) if value or key == "gain_to_db" else None

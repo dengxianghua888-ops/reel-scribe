@@ -2,7 +2,7 @@
 
 import pytest
 from test_going_on import question, talk
-from test_short_answers import told
+from test_short_answers import MUSIC_OVER_ALL, told
 
 from harness.intent import session, undone
 
@@ -302,6 +302,24 @@ def test_what_going_back_does_not_reach_is_no_reason_to_ask(turns):
     assert last(talk([*turns, "撤销"])[1]) == [("work-version", WHOLE)]
 
 
+@pytest.mark.parametrize("first", ["音轨 music 降3dB", "音乐降3dB", "背景音乐小一点"])
+def test_a_track_that_is_told_to_stay_by_its_id_is_asked_about_as_well(first):
+    turns = [first, "音轨 music 别动"]
+    out, state = talk([*turns, "撤销"], MUSIC_OVER_ALL)
+    assert out[-1] == ASKS and "请先说“音轨 music 可以动了”" in question(state)
+    assert not state.turns[-1]["spec"]["intents"]
+    assert last(talk([*turns, "撤销", "音轨 music 可以动了", "撤销"], MUSIC_OVER_ALL)[1]) == [("work-version", WHOLE)]
+
+
+def test_a_track_that_the_change_did_not_reach_is_no_reason_to_ask():
+    for turns in (
+        ["第二段降3dB", "音轨 music 别动"],
+        ["音轨 music 别动", "音轨 music 可以动了", "音轨 music 降3dB"],
+    ):
+        assert last(talk([*turns, "撤销"], MUSIC_OVER_ALL)[1]) == [("work-version", WHOLE)], turns
+    assert last(talk(["第二段改成1.5倍速", "音轨 music 别动", "撤销"])[1]) == [("work-version", WHOLE)]
+
+
 def test_going_back_as_the_first_thing_that_is_said():
     for words in ("撤销", "改回去", "还是原来的好"):
         assert question(talk([words])[1]) == undone.WHICH_VERSION, words
@@ -416,6 +434,23 @@ def test_what_is_said_beside_words_that_may_mean_the_clip_is_told_to_be_left_out
     assert says not in question(talk([plan, "第二段不要了，导出，可以吗"])[1])
     out, _ = talk([plan, "第二段不要了，第一段降1dB", "第二段不改了", "第一段降1dB", "可以"])
     assert out[-1] == {"a": -1.0, "c": -2.0}
+
+
+@pytest.mark.parametrize(
+    ("levels", "speeds"),
+    [
+        ("整体音量改回去", "整体速度改回去"),
+        ("全部声音恢复原样", "全部速度恢复原来的"),
+        ("撤回全部音量", "撤回全部变速"),
+    ],
+)
+def test_all_of_one_kind_is_not_all_of_the_last_change(levels, speeds):
+    for words in (levels, speeds):
+        out, state = talk(["第二段改成1.5倍速，第三段降3dB", words])
+        assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION, words
+        assert not state.turns[-1]["spec"]["intents"]
+    assert last(talk([TWO, levels])[1]) == [("work-version", WHOLE)]
+    assert last(talk(["第二段改成1.5倍速", speeds])[1]) == [("work-version", WHOLE)]
 
 
 MUSIC_ON_EACH = {"music_b": ("b", 0, 1), "music_c": ("c", 0, 1)}

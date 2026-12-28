@@ -5,7 +5,8 @@ like any other. Clips that already had the same change are left out: a second "�
 and "最后一段" may be one clip, which only the Work tells, so there the segment says who ``had`` it and the compiler
 leaves them out. "第2段旁白也一样" after "第2段降3dB" is another sound if the Work has a narration there, and the one
 that was changed if not (``had_own``). "第3段也降" after a level was set outright, "第3段也加速" after a speed, says the
-``way`` it is to go, which the compiler checks as well.
+``way`` it is to go, which the compiler checks as well. Where the value is told anew before it is done ("再降1dB"), such
+a clip gets what is missing: ``had_db`` is what it had.
 """
 
 import re
@@ -48,7 +49,7 @@ _YET = re.compile(rf"^{rules.AND_YET}")
 _AND = re.compile(r"(?:和|跟|与|、|以及|还有)\s*$")
 _KEYS = ("gain_db", "gain_to_db", "speed")
 _WHOSE = ("track", "own", "audio_id")  # what tells the sounds of one place apart
-_BEYOND = ("had", "had_own", "way")
+_BEYOND = ("had", "had_own", "had_db", "way")
 _EVERY = {"places": [[1, -1]], "but": False}
 _ALL = {"whole": True}
 
@@ -311,7 +312,7 @@ def way_of(params, sign):
 
 def beyond_words(params):
     """What a segment tells that no words of a request do: which clips ``had`` the change, or had it in their own sound
-    (``had_own``), and the ``way`` it is to go."""
+    (``had_own``), how much of it (``had_db``) where the change is another by now, and the ``way`` it is to go."""
     segment = params.get("segment") or {}
     return {k: segment[k] for k in _BEYOND if k in segment}
 
@@ -323,8 +324,31 @@ def in_words(params):
 
 def only_the_way(params):
     """The change without the clips that had it: those of one sentence get it together."""
-    segment = {k: v for k, v in params["segment"].items() if k not in ("had", "had_own")}
-    return dict(params, segment=segment)
+    return dict(params, segment={k: v for k, v in params["segment"].items() if k not in ("had", "had_own", "had_db")})
+
+
+def with_level(params, value):
+    """The change with another level. Clips that had the one before are to have as much as the others in the end, and a
+    level that is set outright is the same for all."""
+    if "gain_to_db" in params:
+        return dict(only_the_way(params) if "segment" in params else params, gain_to_db=value)
+    segment = params.get("segment") or {}
+    if not {"had", "had_own"} & set(segment):
+        return dict(params, gain_db=value)
+    was = segment.get("had_db", params["gain_db"])
+    segment = {k: v for k, v in segment.items() if k != "had_db"}
+    return dict(params, gain_db=value, segment=segment if value == was else dict(segment, had_db=was))
+
+
+def revalued(changes, request):
+    """The changes with the levels that ``request`` has for the same places: "降5dB" to a plan that lowers them by 3."""
+    found = [op["params"] for op in rules.apply(request, work_exists=True)["explicit_ops"]]
+    out = []
+    for params in changes:
+        there = [p for p in found if "gain_db" in p and "gain_db" in params and same_thing(params, p)]
+        kept = not there or any(same_change(params, p) for p in there)
+        out.append(params if kept else with_level(params, there[0]["gain_db"]))
+    return out
 
 
 def _known_of(change, segment):
@@ -340,7 +364,7 @@ def _known_of(change, segment):
         return None
     if was.get("own") is False and now.get("own"):
         had = {"had": beyond["had_own"]} if "had_own" in beyond else {}
-        return had | ({"way": beyond["way"]} if "way" in beyond else {})
+        return had | {k: beyond[k] for k in ("had_db", "way") if k in beyond}
     return beyond if was.get("own") is None else None
 
 

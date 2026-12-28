@@ -1142,7 +1142,7 @@ def _segment_clips(document, segment):
     if found is None:
         wide = f"，和“{places.words(segment)}”对不上" if "places" in segment else ""
         raise CompileError("PLAN_SEGMENT_NOT_FOUND", f"作品只有 {len(clips)} 段{wide}，要改哪一段？")
-    had = _had_it(document, segment, "had")
+    had = _done_with(document, segment, "had")
     if had.issuperset(found):  # "第3段也一样" after a change of the last of three
         question = (
             f"{'、'.join(f'第{n}段' for n in found)}刚才已经这样改过了。还要改别的地方的话，请说第几段；"
@@ -1158,6 +1158,18 @@ def _had_it(document, segment, key):
     return {n for row in (segment or {}).get(key, ()) for n in places.positions(row, count) or ()}
 
 
+def _done_with(document, segment, key):
+    """The clips of ``_had_it`` that need no more of it: with ``had_db`` they had less than is wanted by now."""
+    return set() if "had_db" in (segment or {}) else _had_it(document, segment, key)
+
+
+def _held_before(document, segment, target):
+    """How much of a change of level a clip had before the request, see ``same_again.with_level``."""
+    clips = document["plan"]["clips"]
+    had = _had_it(document, segment, "had") if "had_db" in (segment or {}) else ()
+    return segment["had_db"] if any(clips[n - 1] is target for n in had) else 0
+
+
 def _without_own(document, segment, clips, laid_over):
     """``clips`` without those where "第2段旁白也一样" is about their own sound, which had the change: "第2段降3dB".
 
@@ -1165,7 +1177,7 @@ def _without_own(document, segment, clips, laid_over):
     """
     if segment.get("own") is not False:
         return clips
-    had = _had_it(document, segment, "had_own")
+    had = _done_with(document, segment, "had_own")
     left = [row for row in clips if row[0] not in had or row[1]["id"] in laid_over]
     if clips and not left:
         those = "这几段" if len(clips) > 1 else f"第{clips[0][0]}段"
@@ -1437,7 +1449,7 @@ def _all_through(spec, document, params):
     "整体降3dB" goes on around what the words leave alone.
     """
     named, own, tracks = params["segment"]["track"], params["segment"].get("own"), document["audio_tracks"]
-    had = _had_it(document, params["segment"], "had")
+    had = _done_with(document, params["segment"], "had")
     clips = [(n, c, None) for n, c in enumerate(document["plan"]["clips"], 1) if _is_heard(c) and n not in had]
     music = [t for t, row in tracks.items() if _role(t, row) == "music"]
     others = [t for t in tracks if t not in music]
@@ -1609,7 +1621,7 @@ def _patched_values(b, spec, intent, document, target):
     if "gain_to_db" in params:
         change["gain_db"] = float(params["gain_to_db"])
     elif "gain_db" in params:
-        applied = float(_already_held(spec, intent))
+        applied = _held_of_it(spec, intent, document, target)
         change["gain_db"] = round(float(target.get("gain_db", 0)) + float(params["gain_db"]) - applied, 6)
     if "speed" in params:
         change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
@@ -1714,7 +1726,8 @@ def _patched_targets(b, spec, document):
             row["set"].update(change)
             row["intents"].append(intent["id"])
             if "gain_db" in change:
-                row["why"]["gain_db"] = _gain_told(spec, intent, words)
+                held = _held_of_it(spec, intent, document, clip)
+                row["why"]["gain_db"] = _gain_told(spec, intent, words, held)
             if "speed" in change:
                 row["why"]["speed"] = _only_picture_named(words)
     return out
@@ -1723,12 +1736,19 @@ def _patched_targets(b, spec, document):
 _LEVEL = re.compile(r"\d\s*(?:dB|分贝)", re.IGNORECASE)
 
 
-def _gain_told(spec, intent, words):
+def _held_of_it(spec, intent, document, target):
+    """What the Work holds of a change of level in one clip or track: from the turns before, which leaves out what the
+    clip had before those, or else from a change before the request."""
+    before = _held_before(document, intent["params"].get("segment"), target)
+    return float(_already_held(spec, intent) or before)
+
+
+def _gain_told(spec, intent, words, applied):
     if "gain_to_db" in intent["params"]:
         return "原话给的是目标值，直接设成这个增益"
     if any(rules.level_step(c) is not None for c, _ in rules.clauses(spec["normalized"])) and not _LEVEL.search(words):
         return f"原话没说多少，“一点”先按 {rules.LEVEL_STEP:g} dB 算；要多少可以直接说数字"
-    why, applied = "“降/提高 N dB”按当前增益的相对变化计算", float(_already_held(spec, intent))
+    why = "“降/提高 N dB”按当前增益的相对变化计算"
     if applied:
         why += f"；共 {float(intent['params']['gain_db']):+g} dB，其中 {applied:+g} dB 前面已经写入"
     return why

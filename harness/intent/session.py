@@ -727,6 +727,8 @@ class Session:
         left = planned.joined(said, words) if self._plans() else None
         if left is None:
             left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
+        if left is None and self._plans():
+            left = undone.without_a_kind(utterance, said)  # "音量不改了"
         if left is None and undone.called_off(utterance, said, self._plans()):
             return ""
         if left is None and self._plans() and (back := self._back_beside_a_plan(utterance)[0]):
@@ -734,6 +736,15 @@ class Session:
         if left is None and doubt:  # "第3段别动" to "方案里没有改第3段"
             return planned.beside(said, utterance)
         return left
+
+    def _had_by_now(self, changes, utterance, left, filled):
+        """The changes of ``_had_it`` as the words leave them: without a clip, or with another level than before."""
+        said, question, _ = self._waiting()
+        if not left:
+            return same_again.revalued(changes, filled)  # "降5dB"
+        words = undone.unwanted(self._as_well(utterance))
+        by_now = planned.known(said, words, changes) if self._plans() else None  # "再降1dB"
+        return take_back.changes_left(changes, utterance, question["segment"]) if by_now is None else by_now
 
     def _as_well(self, utterance):
         """The words with "第3段也一样" as "第3段改回去" where the open request takes changes back."""
@@ -849,7 +860,8 @@ class Session:
         before = [row["said"] for row in then["session"]["fixed_places"]]
         rows = [row for row in self.fixed_places if row["said"] not in before]
         kinds = {k for field in ("frozen", "protected") for k in now[field] if k not in then[field]}
-        return undone.held_since(rows, kinds, self._steps()[0] or [])
+        tracks = [t for t in now.get("frozen_tracks", []) if t not in then.get("frozen_tracks", [])]
+        return undone.held_since(rows, kinds, tracks, self._steps()[0] or [])
 
     def _turn_done(self):
         """The last turn that changed the work, or ``{}``."""
@@ -892,7 +904,7 @@ class Session:
             for row in rows if plain else ():
                 had = held.get("gain_db" if len(rows) == 1 else f"{row['id']}.gain_db", 0)
                 level = {"gain_db": round(row["params"]["gain_db"] - had, 3)} if "gain_db" in row["params"] else {}
-                steps.append(dict(row, params={**row["params"], **level}))
+                steps += undone.steps_of(dict(row, params={**row["params"], **level}), had)
             out.append(None if any(row["target"] == "work-version" for row in rows) else steps)
         return out
 
@@ -992,7 +1004,7 @@ class Session:
         utterance = again or utterance
         agreed = None if skipped or again or unclear else self._agreed(utterance)
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
-        had = take_back.changes_left(had, heard, self._waiting()[1]["segment"]) if left and had else had
+        had = self._had_by_now(had, heard, left, filled) if had and filled else had
         withdrawn = bool(filled) and self._only_withdrawn(heard)
         back, back_of = back or (None, set())
         put_back = back if isinstance(back, str) else None
