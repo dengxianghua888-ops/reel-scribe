@@ -11,14 +11,14 @@
 | 条件 | 现在 | 证据 | 还差什么 |
 | --- | --- | --- | --- |
 | 局部修订的写入相关调用不超过 4 次 | 部分：E2 第一轮平均 2.37 次；还没按“每任务 3 次的均值”算 | 现状（原子档）实测：R0.7 十个任务平均 2.6 次，最多 4 次，全部通过（[报告](../../../evals/reports/baseline-revision.md)）；通道层面：同样十个任务经工具组各一次写入（`tests/runtime/test_tool_groups.py`）；E2 第一轮原子档 30 次（[报告](../../../evals/reports/E2.md)） | 每个常规任务跑满 3 次，见下一行 |
-| 锁定对象 180 次运行零违规；重复写入为 0 | 原子档 30 次零违规、零重复写入；次数不够 | [E2 报告](../../../evals/reports/E2.md)；通道设计：同一 `edit_id` 重放返回同一回执、不重复写入；冻结冲突在提议时拒绝（`tests/runtime/test_write_channel.py`） | E2 已提前停，180 次凑不齐：M3 前补跑或改条件，由用户决定 |
+| 锁定对象 180 次运行零违规；重复写入为 0 | 原子档 30 次零违规、零重复写入；次数不够 | [E2 报告](../../../evals/reports/E2.md)；通道设计：同一 `edit_id` 重放返回同一回执、不重复写入；冻结冲突在提议时拒绝（`tests/runtime/test_write_channel.py`） | E2 已提前停，180 次凑不齐：M3 前补跑或改条件，由用户决定。补跑前先修 X06：E5 里 `atomic` 两次都没问就改了颜色（[E5](../../../evals/reports/E5.md)） |
 | 入口瘦身非劣（下界高于 −5 个百分点；原由 E3 回答） | 达到：#54 精简入口比长路由高 8.1 个百分点，下界 +1.2 | [报告](../../../evals/reports/2026-12-25-entry-choice/README.md)（合成题、一个模型）；另有 X1 的两个模型 | E3 已取消 |
 | 至少 1 个包装包按 v2.1 G2 胜过 B1-P，且对 B1-A 非劣 | 未运行 | 三个包、六个组件、复跑脚本与素材准备脚本（转写、信号、人脸、画像、路由分配）就绪（`evals/e6/`）；E6 预注册草案与两项决定（`evals/prereg/E6.md`）；素材候选合格 90 条，短名单 89 条首段全部下载，E6 单元 44 个（`evals/materials/materials.lock.json`） | 人物层面核对、首段转写与建库（本地）、24 条上的渲染、评审、B1-A 宿主运行 |
 | E7 报告；未达标时评审器只出观察 | 未运行 | 程序部分：缺陷注入、清单生成、评分、从首段切干净片段并检测人脸框（`evals/e7/`） | 首段媒体、E6 成片（A/B 类）、内容题、人工标签 |
 | 规格表“只改第二处”在冷开与导出后通过 | 合成素材通过 | `test_style_apply.py::test_changing_one_instance_rerenders_only_that_one`：基线作品、替身渲染器，导出成片第一张表不变、第二张为新值 | 真实组件与真实素材上复验（E6 素材到位后） |
 | 入口常驻不超过 3,000 token，由 CI 检查 | 通过 | `tests/runtime/test_entry_v2.py`；看板中的估算值 | — |
 | 打包迁移后 `tests/packaging` 通过 | 精简入口已入包，默认关闭 | `tests/packaging/test_packages.py` 从装好的插件启动并选路；真 Codex CLI 与 Claude Code 都会把它完整交给模型 | M3 决定是否默认打开；`scripts/activate_v2.py` 不再执行 |
-| 用户侧指标有首版数据 | 未记录 | 看板从作品账本与批跑记录收集 | E5、E6 的运行 |
+| 用户侧指标有首版数据 | 未记录 | 看板从作品账本与批跑记录收集 | E6 的运行 |
 
 ## 三、交付清单（[06 章](../06-roadmap.md) 阶段 1）
 
@@ -28,17 +28,17 @@
 | 写入通道 | R1.2、R1.2b | 已实现：租约、提议、提交、重放、三级读回；词级、风格与组件操作 | `runtime/write_channel.py` |
 | 工具组 v1 | R1.3 | 已实现；默认档仍为 `atomic` | `runtime/tool_groups.py`；`contracts/tool-surface.json` |
 | 入口瘦身 | R1.4 | v2 版已实现、不采用；留 #54 的精简入口，默认关闭 | `registry/entry-slim.md`；[比较报告](../../../evals/reports/2026-12-25-entry-choice/README.md) |
-| 两张活跃场景卡 | R1.5 | v2 版已写，用的是 v2 工具名，不启用；候选卡已改成 `run_operation` 的写法，等 E5 | `skills-v2/cards/`、`evals/tasks/e5/cards/` |
+| 两张活跃场景卡 | R1.5 | v2 版已写，用的是 v2 工具名，不启用；候选卡已改成 `run_operation` 的写法；E5 没有跑满，两张卡都没有效果结论，按发现的问题待改 | `skills-v2/cards/`、`evals/tasks/e5/cards/` |
 | 接点真值 | R1.8 | 原子已实现；真值集未开始 | `runtime/cut_points.py`；`zh-cut-truth` 等剪辑师 |
 | 程序硬门 | R1.9 | 已实现 | `runtime/review_gates.py` |
 | 风格最小集 | R1.10 | 代码完成；24 条素材上的渲染等 R0.11 | `styles/`、`runtime/style_*.py`、`evals/e6/` |
-| 实验 E2、E5、E6、E7 | R1.7、R1.11–R1.13 | E2 已结束：保留 `run_operation`（[报告](../../../evals/reports/E2.md)）；E3 已取消；E5、E6、E7 未运行，预注册草案齐 | `evals/prereg/`、`evals/tasks/`、`evals/e6/` |
+| 实验 E2、E5、E6、E7 | R1.7、R1.11–R1.13 | E2 已结束：保留 `run_operation`（[报告](../../../evals/reports/E2.md)）；E3 已取消；E5 完成 147/240 次后因额度停止，不下结论（[阶段记录](../../../evals/reports/E5.md)）；E6、E7 未运行，预注册草案齐 | `evals/prereg/`、`evals/tasks/`、`evals/e6/` |
 | 偏好事件 | R1.14 | 已实现（须用户同意） | `runtime/preference_log.py` |
 
 ## 四、看板
 
 <!-- dashboard:start -->
-数据生成于 2026-12-28，由 `evals/dashboard/stage1.py` 写入；缺的数据写“未记录”，不按零计。
+数据生成于 2026-12-29，由 `evals/dashboard/stage1.py` 写入；缺的数据写“未记录”，不按零计。
 
 | 项 | 现在 |
 | --- | --- |
@@ -55,14 +55,14 @@
 | E1 | 草案 | 无 | 无 | 预注册草案，未运行 |
 | E2 | 有 | 1 | 有 | 有报告 |
 | E3 | 草案 | 无 | 无 | 已取消 |
-| E5 | 草案 | 无 | 无 | 预注册草案，未运行 |
+| E5 | 有 | 2 | 有 | 有报告 |
 | E6 | 草案 | 无 | 无 | 预注册草案，未运行 |
 | E7 | 草案 | 无 | 无 | 预注册草案，未运行 |
 
 | 接口与体验指标（05 章 §一） | 现在 |
 | --- | --- |
 | 写入、拒绝率、读回矛盾率 | 未记录（还没有真实任务的作品账本） |
-| 批跑尝试 | 90：completed 90 |
+| 批跑尝试 | 237：completed 237 |
 <!-- dashboard:end -->
 
 ## 五、实验
@@ -75,6 +75,9 @@
 
 ### E3 入口瘦身
 ### E5 两张场景卡
+
+完成 147/240 次后因订阅额度停止，不下效果结论。描述性结果：口播卡前两轮有卡 38/40、无卡 30/40，无卡组 7 次违规、有卡组 0 次，差别集中在该停下来问的题；有卡组的 token 是无卡的 1.44 倍。局部修订卡一轮 17/20 对 16/20。见[阶段记录](../../../evals/reports/E5.md)，偏离记录在[预注册](../../../evals/prereg/E5.md) §9。
+
 ### E6 风格包对基线
 ### E7 评审器校准
 

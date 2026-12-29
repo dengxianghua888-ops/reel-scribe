@@ -1,6 +1,6 @@
 {
  "schema": "stage1-dashboard/1",
- "generated": "2026-12-28",
+ "generated": "2026-12-29",
  "build": {
   "default_exposure": "atomic",
   "v2_activated": false,
@@ -84,10 +84,10 @@
   },
   "E5": {
    "prereg": true,
-   "draft": true,
-   "run_logs": 0,
-   "report": false,
-   "state": "prereg-draft"
+   "draft": false,
+   "run_logs": 2,
+   "report": true,
+   "state": "reported"
   },
   "E6": {
    "prereg": true,
@@ -110,12 +110,12 @@
    "note": "NOT_RECORDED"
   },
   "runs": {
-   "attempts": 90,
+   "attempts": 237,
    "status": {
-    "completed": 90
+    "completed": 237
    },
-   "tokens_recorded": 90,
-   "tokens_mean": 443924
+   "tokens_recorded": 237,
+   "tokens_mean": 660442
   }
  }
 }
