@@ -1,7 +1,7 @@
 """A change that is said while a plan waits for a yes joins the plan, and nothing is done before the yes."""
 
 import pytest
-from test_going_on import MUSIC_OVER_ALL, question, talk
+from test_going_on import MUSIC_OVER_ALL, NARRATIONS, question, talk
 from test_short_answers import told
 from test_vertical_slice import sounding
 
@@ -559,6 +559,76 @@ def test_a_level_may_be_told_anew_more_than_once():
         "b": -2.0,
         "c": -3.0,
     }
+
+
+@pytest.mark.parametrize("words", ["可以", "直接改"])
+@pytest.mark.parametrize("plan", [THE_LAST_TWO, THE_SECOND_TOO])
+@pytest.mark.parametrize(
+    ("more", "done"),
+    [
+        ("第二段和第三段再升3dB，第一段降1dB", {"a": -1.0, "c": 3.0}),
+        ("第二段和第三段再升3dB", {"c": 3.0}),
+        ("第三段再升3dB", {"b": -3.0, "c": 3.0}),
+        ("第三段降0dB", {"b": -3.0, "c": 3.0}),
+        ("不对，第二段和第三段降0dB", {"c": 3.0}),
+    ],
+)
+def test_a_clip_that_had_the_change_gets_it_back_when_the_plan_comes_to_nothing(plan, more, done, words):
+    assert talk([*plan, more, words])[0][-2:] == [WAITS, done]
+    assert talk([*plan, more + "，直接改"])[0][-1] == done
+
+
+@pytest.mark.parametrize("words", ["再升3dB", "再大声一点"])
+def test_so_it_does_when_no_clip_is_named(words):
+    assert talk([*THE_LAST_TWO, words, "可以"])[0][-2:] == [WAITS, {"c": 3.0}]
+
+
+def test_it_is_told_that_a_clip_goes_back_to_what_it_was():
+    state = talk([*THE_LAST_TWO, "第二段和第三段再升3dB"])[1]
+    (note,) = [row for row in state.turns[-1]["spec"]["assumptions"] if row["field"] == "gain_db"]
+    assert note["why"] == "第2段、第3段一共不升不降；其中前面已经改过的，会调回改之前的音量"
+
+
+@pytest.mark.parametrize(
+    ("more", "done"),
+    [
+        ("第二段和第三段旁白降5dB", {"voice-b": -7.0, "voice-c": -4.0}),
+        ("第二段和第三段旁白再升3dB", {"voice-c": 1.0}),
+        ("第三段旁白再升1dB", {"voice-b": -5.0, "voice-c": -1.0}),
+    ],
+)
+def test_so_it_is_with_a_narration_of_its_own_for_each_clip(more, done):  # each of them is at -2 dB at first
+    plan = ["最后一段旁白降3dB", "第二段和第三段旁白也一样，先给方案", more, "可以"]
+    assert talk(plan, NARRATIONS)[0][-1] == done
+
+
+def test_what_comes_to_nothing_may_be_changed_again():
+    assert talk([*THE_LAST_TWO, "第二段和第三段再升3dB", "第三段再降1dB", "可以"])[0][-1] == {"c": 2.0}
+    assert talk([*THE_LAST_TWO, "第二段和第三段再升3dB", "第二段降2dB", "可以"])[0][-1] == {"b": -2.0, "c": 3.0}
+    assert talk([*THE_LAST_TWO, "第二段和第三段再升3dB", "第三段不改了，第一段降1dB", "可以"])[0][-1] == {"a": -1.0}
+
+
+def test_nothing_is_done_where_no_clip_had_the_change():
+    out, state = talk(["最后一段降3dB", "第一段和第二段也一样，先给方案", "第一段和第二段再升3dB", "可以"])
+    assert out[-2:] == [WAITS, "PLAN_ALREADY_CHANGED"]
+    assert state.turns[-1]["question"]["text"].startswith("第1段、第2段现在就是这个音量，没有要改的")
+    assert talk(["最后一段降3dB", "第一段和第二段也一样，先给方案", "第一段和第二段再升3dB，第三段降1dB", "可以"])[0][
+        -1
+    ] == {"c": -1.0}
+    out = talk(["第三段降3dB", "第一段降3dB，先给方案", "第一段再升3dB，第二段降1dB", "可以"])[0]
+    assert out[-1] == {"b": -1.0}
+
+
+def test_the_own_sound_goes_back_where_a_clip_has_no_narration():
+    plan = ["第三段降3dB", "第二段和第三段旁白也一样，先给方案", "第二段和第三段旁白再升3dB", "可以", "可以"]
+    assert talk(plan)[0][-2:] == ["PLAN_VOICE_AMBIGUOUS", {"c": 3.0}]
+
+
+@pytest.mark.parametrize("words", ["第三段降0dB", "第一段和第二段升0dB"])
+def test_a_step_of_nothing_is_no_change(words):
+    out, state = talk([words])
+    assert out == ["PLAN_ALREADY_CHANGED"]
+    assert "现在就是这个音量，没有要改的" in state.turns[-1]["question"]["text"]
 
 
 def test_a_clip_that_the_plan_was_not_asked_for_goes_on_from_where_it_is():

@@ -1166,11 +1166,11 @@ def _done_with(document, segment, key):
     return set() if "had_db" in (segment or {}) else _had_it(document, segment, key)
 
 
-def _held_before(document, segment, target):
-    """How much of a change of level a clip had before the request, see ``same_again.with_value``."""
+def _held_before(document, segment, clip):
+    """How much of a change of level a clip, or its narration, had before the request, see ``same_again.with_value``."""
     clips = document["plan"]["clips"]
     had = _had_it(document, segment, "had") if "had_db" in (segment or {}) else ()
-    return segment["had_db"] if any(clips[n - 1] is target for n in had) else 0
+    return segment["had_db"] if any(clips[n - 1] is clip for n in had) else 0
 
 
 def _without_own(document, segment, clips, laid_over):
@@ -1618,13 +1618,13 @@ def _already_held(spec, intent):
     return applied.get("gain_db" if len(spec["intents"]) == 1 else f"{intent['id']}.gain_db", 0)
 
 
-def _patched_values(b, spec, intent, document, target):
-    """What one intent sets on a clip or an audio track, within the range that can be rendered."""
+def _patched_values(b, spec, intent, document, clip, target):
+    """What one intent sets on a clip, or on an audio track heard in it, within the range that can be rendered."""
     params, change = intent["params"], {}
     if "gain_to_db" in params:
         change["gain_db"] = float(params["gain_to_db"])
     elif "gain_db" in params:
-        applied = _held_of_it(spec, intent, document, target)
+        applied = _held_of_it(spec, intent, document, clip)
         change["gain_db"] = round(float(target.get("gain_db", 0)) + float(params["gain_db"]) - applied, 6)
     if "speed" in params:
         change["speed"] = str(Fraction(str(params["speed"])).limit_denominator(1000))
@@ -1715,6 +1715,20 @@ def _told_twice(document, position, track, param):
     return CompileError("PLAN_TWO_VALUES", f"这句话给{which}说了两次，不知道按哪一个改。请每一段只说一个值。")
 
 
+def _to_change(spec, document, intent, aims):
+    """``aims`` without those that a step of nothing leaves as they are: "降3dB" of a plan, then "再升3dB"."""
+    params = intent["params"]
+    if params.get("gain_db") != 0:
+        return aims
+    left = [row for row in aims if _held_of_it(spec, intent, document, row[1])]
+    if aims and not left:
+        question = (
+            f"{answers.aim(params.get('segment')) or '声音'}现在就是这个音量，没有要改的。还要改什么，直接说就行。"
+        )
+        raise CompileError("PLAN_ALREADY_CHANGED", question)
+    return left
+
+
 def _patched_targets(b, spec, document):
     """``{("clip" | "track", id): {"set", "at", "intents", "why"}}`` for everything the intents of a request change.
 
@@ -1727,13 +1741,16 @@ def _patched_targets(b, spec, document):
         if at := _told_before(spec, document, params, words, out):
             raise _told_twice(document, *at, "speed" if "speed" in params else "gain_db")
         try:
-            aims = _aimed_at(spec, document, params, words)
+            aims = _to_change(spec, document, intent, _aimed_at(spec, document, params, words))
             _check_taken_back(spec, document, intent, aims)
             _the_way_said(document, params, aims)
             if stop := _track_changed(spec, document, aims):
                 raise stop
-            targets = [clip if track is None else document["audio_tracks"][track] for _, clip, track in aims]
-            values = [_patched_values(b, spec, intent, document, target) for target in targets]
+            tracks = document["audio_tracks"]
+            values = [
+                _patched_values(b, spec, intent, document, clip, clip if track is None else tracks[track])
+                for _, clip, track in aims
+            ]
         except CompileError as exc:
             exc.segment = params.get("segment")
             if exc.code == "PLAN_ALREADY_CHANGED":  # only asked about where nothing else is left to do
@@ -1768,10 +1785,10 @@ def _patched_targets(b, spec, document):
 _LEVEL = re.compile(r"\d\s*(?:dB|分贝)", re.IGNORECASE)
 
 
-def _held_of_it(spec, intent, document, target):
-    """What the Work holds of a change of level in one clip or track: from the turns before, which leaves out what the
-    clip had before those, or else from a change before the request."""
-    before = _held_before(document, intent["params"].get("segment"), target)
+def _held_of_it(spec, intent, document, clip):
+    """What the Work holds of a change of level in one clip or its narration: from the turns before, which leaves out
+    what the clip had before those, or else from a change before the request."""
+    before = _held_before(document, intent["params"].get("segment"), clip)
     return float(_already_held(spec, intent) or before)
 
 

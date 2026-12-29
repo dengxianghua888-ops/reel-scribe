@@ -18,30 +18,34 @@ _IN_ALL = re.compile(r"[1一总]共|最[后终](?!\d*[段个])|就?是|就")
 _LEVELS = ("gain_db", "gain_to_db")
 
 
-def joined(query, said):
-    """The plan with what is said next in it, ``""`` when that leaves nothing, ``None`` when it is no plain change."""
-    return _joined(query, said, [])[0]
+def joined(query, said, changes=()):
+    """The plan with what is said next in it, ``""`` when that leaves nothing, ``None`` when it is no plain change.
+
+    ``changes`` are those of the plan where they tell more than its words: which clips had one before.
+    """
+    return _joined(query, said, changes)[0]
 
 
 def known(query, said, changes):
-    """``changes``, those of the plan with what ``same_again.beyond_words`` tells of them, as ``joined`` leaves them."""
+    """``changes`` as ``joined`` leaves them."""
     ops = _joined(query, said, changes)[1]
     return None if ops is None else [op["params"] for op in ops]
 
 
-def put_right(query, said):
+def put_right(query, said, changes=()):
     """The plan with "不对，第1段原声降5dB" in it, or ``None`` where that is about no clip that the plan changes.
 
     "不对，第1段改成1.5倍速" is instead of what the plan does with clip 1, unless it has a speed for it already.
     """
     if any(_takes_back(query, clause) for clause in take_back.clauses(said)):
-        return joined(query, said) or None  # "第2段不改了，第3段降3dB"
+        return joined(query, said, changes) or None  # "第2段不改了，第3段降3dB"
     plan, told = _changes_of(query), _changes_of(said)
     if not (clips := _clips(plan) & _clips(told)):
         return None
     if not any(_level(op) == _level(new) and _overlap(op, new) for op in plan for new in told):
-        query = take_back.without(query, f"{_called(clips)}不改了")
-    return (query and joined(query, said)) or None
+        gone = f"{_called(clips)}不改了"
+        query, changes = take_back.without(query, gone), take_back.changes_left(changes, gone)
+    return (query and joined(query, said, changes)) or None
 
 
 def as_many(query, said):
@@ -113,6 +117,20 @@ def _all_of_it(op):
     return bool(segment.get("whole")) and segment.get("track") == "audio" and not named
 
 
+def back_to_none(params):
+    """What a plan tells beside itself of changes that come to nothing where a clip had them before: "再升3dB" for the
+    clips that are to have the 3 dB less that one of them has."""
+    return [
+        {
+            "field": "gain_db",
+            "value": 0,
+            "why": f"{answers.aim(row['segment'])}一共不升不降；其中前面已经改过的，会调回改之前的音量",
+        }
+        for row in params
+        if row.get("gain_db") == 0 and _may_have_had(row["segment"])
+    ]
+
+
 def assumed(said):
     """What a plan tells beside itself where what joined it says no number: "第3段小声一点"."""
     clauses = take_back.clauses(agreement.apart(said)[0] or "")
@@ -159,7 +177,7 @@ def unsure(query, said):
     )
 
 
-def answered(query, before, said):
+def answered(query, before, said, changes=()):
     """The plan with "1.8倍速" in it, said to the question that ``unsure`` had about the words ``before``.
 
     It is for the clips those words were about, and for no other clip that the plan has at the same speed. Those of
@@ -186,7 +204,7 @@ def answered(query, before, said):
     if to_go := rest - _clips([op for part in parts if not _on_top(part) for op in _changes(part) if not _level(op)]):
         parts.append(f"{_called(to_go)}{now:g}倍速")
     words = ",".join(parts)
-    left = joined(query, words) or take_back.without(query, words)
+    left = joined(query, words, changes) or take_back.without(query, words)
     return left if left and settled(query, before, ",".join([*parts, *said]), left) else None
 
 
@@ -410,7 +428,16 @@ def _apart(op, other):
 
 
 def _summed(op, step):
-    """A change with another on top of it, or ``None`` when they cancel out."""
+    """A change with another on top of it, or ``None`` when they cancel out and no clip had the first one already."""
     key = next(key for key in _LEVELS if key in op["params"])
     value = round(op["params"][key] + step["params"]["gain_db"], 3)
-    return dict(op, params=same_again.with_value(op["params"], key, value)) if value or key == "gain_to_db" else None
+    if not value and key == "gain_db" and not _may_have_had(op["params"]["segment"]):
+        return None
+    return dict(op, params=same_again.with_value(op["params"], key, value))
+
+
+def _may_have_had(segment):
+    """Whether a clip of a change may have had it before, so that none of it in the end is a change of that clip."""
+    clips = take_back.numbers(segment)
+    rows = [take_back.numbers(place) for key in ("had", "had_own") for place in segment.get(key, ())]
+    return any(None in (clips, row) or clips & row for row in rows)

@@ -738,11 +738,11 @@ class Session:
             return None
         utterance = self._as_well(utterance)
         words = undone.unwanted(utterance)  # "第2段改回去" of what nobody has done
-        doubt = self.turns[-1].get("doubt") if self._plans() else None
-        if doubt and (filled := planned.answered(said, doubt["words"], words)):
+        doubt, had = self.turns[-1].get("doubt") if self._plans() else None, self._had_it(self._open(), utterance)
+        if doubt and (filled := planned.answered(said, doubt["words"], words, had)):
             return filled  # "1.8倍速" to "一共 1.2 倍速，还是……？"
         words = planned.to_the_point(said, doubt["words"], words) if doubt else words
-        left = planned.joined(said, words) if self._plans() else None
+        left = planned.joined(said, words, had) if self._plans() else None
         if left is None:
             left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
         if left is None and self._plans():
@@ -750,7 +750,7 @@ class Session:
         if left is None and undone.called_off(utterance, said, self._plans()):
             return ""
         if left is None and self._plans() and (back := self._back_beside_a_plan(utterance)[0]):
-            return planned.joined(said, back)
+            return planned.joined(said, back, had)
         if left is None and doubt:  # "第3段别动" to "方案里没有改第3段"
             return planned.beside(said, utterance)
         return left
@@ -1187,7 +1187,9 @@ class Session:
         spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
         spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
         if left and planning:
-            spec = dict(spec, assumptions=[*spec["assumptions"], *planned.assumed(self._as_well(heard))])
+            told = planned.assumed(self._as_well(heard))
+            told += planned.back_to_none([i["params"] for i in spec["intents"] if i["kind"] == "atomic"])
+            spec = dict(spec, assumptions=[*spec["assumptions"], *told])
         spec = spec if goes_on else self._leaves_open(self._not_yet(spec, normalized, materials))
         spec = task_spec.validate(dict(spec, session=info))
         goes_on_from = self._open() if self.turns and (filled or agreed == "go") else {"undoes": [], "back_of": set()}
@@ -1687,7 +1689,7 @@ class Session:
             if (turn["spec"]["ask"] or {}).get("reason") == "correction" and planned.as_many(whole, rest):
                 return None  # to "请把对的改法整句再说一遍": this is all of it
             said = answers.in_its_place(whole, rest, (turn.get("question") or {}).get("segment"))
-            return said or (planned.put_right(whole, rest) if waits else None)
+            return said or (planned.put_right(whole, rest, self._had_it(turn, rest)) if waits else None)
         ops = [i for i in atomic if i["target"] == "timeline-patch"]
         alone = self._planned_step(turn, kw) if waits else len(turn["spec"]["intents"]) == 1
         said = answers.request(ops[0]["params"]) if self.work and len(ops) == 1 and alone else None
