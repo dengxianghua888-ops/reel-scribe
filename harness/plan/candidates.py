@@ -285,6 +285,16 @@ def lifts(words, count):
         }
 
 
+def sounds_left(held, free):
+    """What of the sounds of a clip is still to stay after a row of ``lifts`` for it: "第2段旁白可以动了" leaves its
+    own sound as it is, "第2段可以动了" nothing."""
+    named = {key for key in free["objects"] if not key.startswith("range:")}
+    if free["everything"] or (not named and (free["places"] or free["objects"])):
+        return set()
+    out = set(held) - ({"music"} if named & {"music", "sound"} else set()) - {*free["voices"]}
+    return out - ({"own", "over"} if "sound" in named or "any" in free["voices"] else set())
+
+
 def fixes_places(words):
     """Whether the words fix a place in the Work ("第3段别动", "结尾别动"), not just a kind of thing."""
     text = nz.spoken(words or "")

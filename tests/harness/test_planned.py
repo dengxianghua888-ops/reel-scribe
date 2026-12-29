@@ -1162,3 +1162,50 @@ def test_a_clip_that_is_to_stay_in_an_answer_stays_from_then_on(more):
     turns = ["第二段改成1.5倍速，先给方案", more, "第二段1.8倍速，第三段别动"]
     assert talk([*turns, "第三段降3dB", "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
     assert talk([*turns, "可以", "第三段降3dB"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+
+
+@pytest.mark.parametrize(
+    ("kept", "free", "change", "done"),
+    [
+        ("第二段原声别动", "第二段旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "第二段画面可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "第三段可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "第九段原声可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "第二段原声可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段原声别动", "原声可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段原声别动", "人声可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段原声别动", "第二段声音可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段原声别动", "第二段可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段声音别动", "第二段旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段声音别动", "第二段旁白可以动了", "第二段旁白降1dB", {"voice-b": -3.0}),
+    ],
+)
+def test_a_permission_frees_only_the_sound_that_it_names(kept, free, change, done):
+    turns = ["第三段降3dB，先给方案", kept, "可以", free, change]
+    assert talk(turns, EACH_SOUND)[0][-1] == done
+
+
+@pytest.mark.parametrize(
+    ("said", "done"),
+    [
+        ("第二段原声别动", {"c": -3.0}),
+        ("第二段音乐别动", {"c": -3.0}),
+        ("第三段旁白别动", {"c": -3.0}),
+        ("第二段原声别动，第三段再降1dB", {"c": -4.0}),
+        ("第三段再降1dB，第二段原声别动", {"c": -4.0}),
+        ("第二段原声别动，第一段降1dB", {"a": -1.0, "c": -3.0}),
+        ("第二段旁白别动，第三段旁白降1dB", {"c": -3.0, "voice-c": -3.0}),
+        ("第二段原声别动，第二段降1dB", "PLAN_CONTRADICTS_FREEZE"),
+    ],
+)
+def test_a_sound_that_the_plan_does_not_change_is_kept_beside_it(said, done):
+    """Nothing is asked about it, and the plan is not lost either."""
+    assert talk(["第三段降3dB，先给方案", said, "可以"], EACH_SOUND)[0] == [WAITS, WAITS, done]
+
+
+def test_a_sound_kept_beside_a_plan_stays_from_then_on():
+    turns = ["第三段降3dB，先给方案", "第二段原声别动", "可以"]
+    for change in ("每段降1dB", "第二段降1dB", "第二段原声降1dB"):
+        assert talk([*turns, change], EACH_SOUND)[0][-1] == "PLAN_CONTRADICTS_FREEZE", change
+    assert talk([*turns, "第二段旁白降1dB"], EACH_SOUND)[0][-1] == {"voice-b": -3.0}

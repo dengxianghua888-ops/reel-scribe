@@ -427,9 +427,15 @@ def _check_what_stays(spec, document, intent, aims):
     for row in (spec.get("session") or {}).get("fixed_places") or ():
         for clip, _ in _fixed_by(row, spans, True) if "only" in row else ():
             stays.setdefault(clip, set()).update(row["only"])
-        for clip, _ in _freed_by(row["said"], spans):
-            stays.pop(clip, None)
-    if not stays:
+        said = nz.spoken(row["said"])
+        for free in candidates.lifts(said, len(spans)):
+            told = said[slice(*free["span"])]
+            clips = {clip for clip, _ in _freed_by(told, spans)}
+            if not clips and not any(row["places"] for row in candidates.lifts(told, 1000)):
+                clips = stays.keys()  # "旁白可以动了" is of every clip, "第9段旁白可以动了" of none here
+            for clip in stays.keys() & clips:
+                stays[clip] = candidates.sounds_left(stays[clip], free)
+    if not any(stays.values()):
         return
     tracks, over, hit = document["audio_tracks"], _sounds_over(document), []
     for _, clip, track in aims:

@@ -707,3 +707,19 @@ def test_a_clip_that_is_to_stay_once_more_is_since_the_change():
     assert last(talk([*again, "第二段可以动了", "撤销"])[1]) == [("work-version", WHOLE)]
     assert last(talk(["第二段别动", "第二段可以动了", TWO, "撤销"])[1]) == [("work-version", WHOLE)]
     assert last(talk(["第一段别动", TWO, "第一段别动", "撤销"])[1]) == [("work-version", WHOLE)]
+
+
+def test_what_is_to_stay_of_a_clip_is_named_as_far_as_it_still_is():
+    rows = [{"said": "第2段别动", "frozen": [], "frozen_all_except": [], "only": ["own", "over"]}]
+    steps = [{"params": {"gain_db": -3.0, "segment": {"index": 2}}}]
+    for free, named in (
+        ("第2段旁白可以动了", "第2段的原声"),
+        ("旁白可以动了", "第2段的原声"),
+        ("第3段可以动了", "第2段的声音"),
+    ):
+        asked = undone.held_since([*rows, {"said": free, "frozen": [], "frozen_all_except": []}], {}, [], steps)
+        assert asked and f"{named}可以动了" in asked, free
+    for free in ("第2段可以动了", "第2段声音可以动了", "声音可以动了", "都可以动了"):
+        assert (
+            undone.held_since([*rows, {"said": free, "frozen": [], "frozen_all_except": []}], {}, [], steps) is None
+        ), free

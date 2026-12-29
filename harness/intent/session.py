@@ -747,6 +747,8 @@ class Session:
             left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
         if left is None and self._plans():
             left = undone.without_a_kind(utterance, said)  # "音量不改了"
+        if left is None and self._plans() and planned.only_keeps_a_sound(words):
+            return said  # "第2段原声别动" beside a plan for clip 3: kept in ``fixed_places``, and the plan as it is
         if left is None and undone.called_off(utterance, said, self._plans()):
             return ""
         if left is None and self._plans() and (back := self._back_beside_a_plan(utterance)[0]):

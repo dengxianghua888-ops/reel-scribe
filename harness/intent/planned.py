@@ -58,6 +58,9 @@ def as_many(query, said):
 def _joined(query, said, changes):
     """``(the plan in words, its changes)``, see ``joined`` and ``known``; ``(None, None)`` when it is no plain change."""
     each = take_back.clauses(said)
+    more = [clause for clause in each if not take_back.staying_in_part(clause) or _takes_back(query, clause)]
+    if more and more != each:  # "第2段原声别动" is kept beside the plan, see ``only_keeps_a_sound``
+        return _joined(query, ",".join(more), changes)
     if off := [clause for clause in each if _takes_back(query, clause)]:
         rest = [clause for clause in each if clause not in off]  # "第2段不改了,第3段再降3dB"
         left = take_back.without(query, ",".join(off)) if rest else None
@@ -169,7 +172,7 @@ def _with_what_is_known(ops, changes):
 
 def _takes_back(query, clause):
     """Whether a clause takes something out of the plan; "第3段别动" does when the plan changes clip 3."""
-    fixes = candidates.only_fixes(clause)
+    fixes = candidates.only_fixes(clause) or take_back.staying_in_part(clause)
     return take_back.says(clause) and not (fixes and take_back.without(query, clause) is None)
 
 
@@ -437,6 +440,12 @@ def beside(query, said):
     if not request or not kept or not all(map(candidates.only_fixes, kept)):
         return None
     return ",".join([request, *kept, *filter(None, [delivery])])
+
+
+def only_keeps_a_sound(said):
+    """Whether words only tell that one sound of a clip is to stay: "第2段原声别动"."""
+    clauses = [part for part in take_back.clauses(said) if not agreement.agrees(part) and not agreement.thanks(part)]
+    return bool(clauses) and all(map(take_back.staying_in_part, clauses))
 
 
 def _two_speeds(query, said):

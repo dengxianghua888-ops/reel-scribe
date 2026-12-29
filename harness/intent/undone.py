@@ -179,23 +179,29 @@ def held_since(rows, kinds, tracks, steps, only=None):
     """
     if only and not (steps and all(_let_change(op, *only[:2]) for op in steps)):
         return KEPT_SINCE.format(f"除了{'和'.join(only[2])}，其他都别动", "都")
-    fixed, unread, whole = set(), [], [row for row in rows if "only" not in row]
+    fixed, unread, part = set(), [], {}  # ``part`` for "第2段原声别动"
     for row in rows:
-        fixed |= {n for n in candidates.places_left_alone(row["said"], _MANY)[0] if not _far(n)}
+        clips = {n for n in candidates.places_left_alone(row["said"], _MANY)[0] if not _far(n)}
+        fixed |= set() if "only" in row else clips
+        for n in clips if "only" in row else ():
+            part.setdefault(n, set()).update(row["only"])
         unread += _not_by_number(row)
         for free in candidates.lifts(row["said"], _MANY):
             now = set(free["places"])
+            for n in part.keys() & (now or part.keys()):  # "旁白可以动了" is of every clip
+                part[n] = candidates.sounds_left(part[n], free)
             fixed, unread = fixed - now, [(clause, far and far - now) for clause, far in unread]
             unread = [] if free["everything"] else [(clause, far) for clause, far in unread if far != set()]
             fixed = set() if free["everything"] else fixed
     clips = [take_back.numbers(op["params"].get("segment") or {}) for op in steps]
+    fixed, whole = fixed | {n for n in part if part[n]}, bool(fixed or unread)
     hit = fixed & set().union(*clips) if clips and None not in clips else fixed
     alike = kinds.keys() & set().union(*map(_kinds_of, steps)) if steps else kinds
     names = [name for kind in sorted(alike) for name in kinds[kind]]
     names += [rules.track_named(t).strip() for t in tracks if not steps or any(_may_be_of(t, op) for op in steps)]
     names += [places.words({"places": [[n, n] for n in sorted(hit)], "but": False})] if hit else []
-    if hit and rows and not whole:  # "第2段原声别动"
-        names[-1] += "的" + answers.in_part({kind for row in rows for kind in row["only"]})
+    if hit and not whole:
+        names[-1] += "的" + answers.in_part(set().union(*(part[n] for n in hit)))
     if unread and not names:
         return KEPT_SINCE.format("，".join(clause for clause, _ in unread), "都")
     if not names:
