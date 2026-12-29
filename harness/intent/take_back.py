@@ -298,7 +298,10 @@ def _taken_from(ops, only, clips, sound, kind):
             but, mine = True, set()
         if mine is None:
             return None
-        if kind not in (None, "speed" if "speed" in op["params"] else "level") or not of_that_sound(op, sound):
+        alike = kind in (None, "speed" if "speed" in op["params"] else "level") and of_that_sound(op, sound)
+        if alike is None:
+            return None
+        if not alike:
             out += [] if only else [op]
             continue
         if but:  # all but these: how many clips there are is for the plan compiler to know
@@ -321,15 +324,28 @@ def narrowed(op, clips, but=False):
 
 
 def of_that_sound(op, sound):
-    """Whether a change is one of the sound that is named; the sound of a clip itself is "原声" and "人声" as well."""
+    """Whether a change is one of the sound that is named; the sound of a clip itself is "原声" and "人声" as well.
+
+    ``None`` where it is of other sounds too, as "整体降3dB" is, or where only the Work tells: "音轨 bed" is no "原声",
+    but it may be the music.
+    """
     if sound is None or sound in ("声音", "音量"):
         return True
-    segment = op["params"].get("segment") or {}
-    own = {True: "原声", False: "旁白"}.get(
-        segment.get("own"), {"music": "音乐", "voice": "人声"}.get(segment.get("track"))
-    )
-    named = answers.sound_named(sound)
+    segment, named = op["params"].get("segment") or {}, answers.sound_named(sound)
+    if segment.get("audio_id"):
+        return False if named == "原声" else None
+    if segment.get("whole") and segment.get("track") == "audio":
+        return False if named == _own_name(segment.get("without") or {}) else None
+    own = _own_name(segment)
+    if own == "人声" and named in ("原声", "旁白"):
+        return None
     return named in {None: ("原声", "人声"), "原声": ("原声", "人声"), "旁白": ("旁白", "人声")}.get(own, (own,))
+
+
+def _own_name(segment):
+    """The word for the sound that a segment names, ``None`` for a clip without one."""
+    named = {"music": "音乐", "voice": "人声"}.get(segment.get("track"))
+    return {True: "原声", False: "旁白"}.get(segment.get("own"), named)
 
 
 def _without_the_asked(ops, segment):

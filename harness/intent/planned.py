@@ -166,6 +166,13 @@ def _takes_back(query, clause):
 def unsure(query, said):
     """``(question, the words it is about)`` where "再加速1.2倍" is of a clip that the plan has at another speed, or
     ``None``."""
+    if some := _some_at_a_speed(query, said):
+        new, clause, rows, rest = some
+        now, this = new["params"]["speed"], answers.aim(new["params"]["segment"])
+        has = "，".join(f"{_named(these)}已经是 {was:g} 倍速" for these, was in rows)
+        each = [f"{_named(these)}{round(was * now, 2):g}倍速" for these, was in rows]
+        each += [f"{_named(rest)}{now:g}倍速"] if any(rest) else []
+        return _total_or_on_top(has, clause, this, now, each) + take_back.not_yet(said, clause), clause
     if not (found := _two_speeds(query, said)):
         return None
     new, clause, rows, rest = found
@@ -181,10 +188,13 @@ def unsure(query, said):
     has = "，".join(f"{_called(clips)}已经是 {was:g} 倍速" for clips, was in rows)
     each = [f"{_called(clips)}{round(was * now, 2):g}倍速" for clips, was in rows]
     each += [f"{_called(rest)}{now:g}倍速"] if rest else []
+    return _total_or_on_top(has, clause, this, now, each) + take_back.not_yet(said, clause), clause
+
+
+def _total_or_on_top(has, clause, this, now, each):
     return (
         f"方案里{has}。“{clause}”是一共 {now:g} 倍速，还是在原来的基础上再乘？一共的话，请说“{this}{now:g}倍速”；"
-        f"再乘的话，请说“{'，'.join(each)}”。{take_back.not_yet(said, clause)}",
-        clause,
+        f"再乘的话，请说“{'，'.join(each)}”。"
     )
 
 
@@ -243,6 +253,8 @@ def settled(query, before, said, left):
     """
     parts = take_back.clauses(said)
     told = [op for clause in parts if not _on_top(clause) for op in _changes(clause) if op["complete"]]
+    if some := _some_at_a_speed(query, before):
+        return left is not None and _all_told(some[0], told)
     if found := _two_speeds(query, before):
         new, _, rows, rest = found
         fast = [op for op in told if not _level(op)]
@@ -411,7 +423,12 @@ def _with_one(ops, new, clause, *, alone):
     if not new["complete"] or not (answers.has_a_place(aim) or aim.get("whole")):
         return None
     if not _level(new) and _on_top(clause):
-        return None if any(not _level(op) and _shared(op, new) for op in ops) else [*ops, new]
+        speeds = [op for op in ops if not _level(op)]
+        return None if any(_shared(op, new) for op in speeds) or _in_part(speeds, new) else [*ops, new]
+    if _every_sound(new) and any(_every_sound(op, but_one=True) for op in ops):
+        return _over_all(ops, new, clause, step)
+    if _every_sound(new, but_one=True):  # "除了音乐整体再降1dB"
+        ops = [part for op in ops for part in (_by_sound(op, aim["without"]) if _every_sound(op) else [op])]
     out, left = [], _reach(aim)
     for op in ops:
         shared = _overlap(op, new) if _level(op) == _level(new) else None
@@ -460,6 +477,76 @@ def _both(one, other):
 def _untold(one, other):
     """Whether only the work tells what two reaches share: the 3rd clip may be the last one, the 1st is not."""
     return any(a * b < 0 and {a, b} != {1, -1} for a in one[1] for b in other[1])
+
+
+def _every_sound(op, but_one=False):
+    """Whether a change is of the level of all the sounds, or with ``but_one`` of all but one: "除了音乐整体降3dB"."""
+    segment = op["params"].get("segment") or {}
+    whole = _level(op) and segment.get("whole") and segment.get("track") == "audio" and "audio_id" not in segment
+    return bool(whole) and bool(segment.get("without")) == but_one
+
+
+def _by_sound(op, sound):
+    """A change of all the sounds as one of all but ``sound`` and one of ``sound``."""
+    segment = {k: v for k, v in op["params"]["segment"].items() if k != "track"}
+    return [
+        dict(op, params=dict(op["params"], segment=dict(segment, **aim)))
+        for aim in ({"track": "audio", "without": sound}, sound)
+    ]
+
+
+def _over_all(ops, new, clause, step):
+    """The changes with one of all the sounds, where the plan has "除了音乐整体降3dB": a step is one of the music and one
+    of the rest, and a level is instead of both."""
+    sound = next(op["params"]["segment"]["without"] for op in ops if _every_sound(op, but_one=True))
+    parts = _by_sound(new, sound)
+    if not step:
+        gone = [part["params"]["segment"] for part in parts]
+        return [*(op for op in ops if not (_level(op) and any(answers.same_aim(op, aim) for aim in gone))), new]
+    for part in parts:
+        ops = _with_one(ops, part, clause, alone=False)
+    return ops
+
+
+def _some_at_a_speed(query, said):
+    """``(the change, its clause, [(reach, speed in the plan)], the reach of its other clips)``, see ``_in_part``."""
+    ops = [op for op in _changes_of(query) if op["complete"] and not _level(op)]
+    for clause in filter(_on_top, take_back.clauses(said)) if ops else ():
+        for new in _changes(clause):
+            if new["complete"] and not _level(new) and (found := _in_part(ops, new)):
+                return new, clause, *found
+    return None
+
+
+def _all_told(new, told):
+    """Whether speeds are told for every clip that ``new`` is of."""
+    left = _reach(new["params"]["segment"])
+    for op in told:
+        mine = None if _level(op) else _reach(op["params"].get("segment") or {})
+        if mine and not _untold(left, mine):
+            left = _both(left, _others(mine))
+    return not any(left)
+
+
+def _named(reach):
+    return places.words({"places": [[n, n] for n in sorted(reach[1], key=lambda n: (n < 0, n))], "but": reach[0]})
+
+
+def _in_part(speeds, new):
+    """``([(reach, speed)], the reach of the others)`` where a speed for every clip, or for a range up to the last one,
+    is of clips that the plan has at a speed and of others; ``None`` when it is not."""
+    aim = new["params"].get("segment") or {}
+    left, rows = _reach(aim), []
+    if left is None or take_back.numbers(aim):
+        return None
+    for op in speeds:
+        shared = _overlap(op, new)
+        if shared is True or (shared and shared == _reach(aim)):
+            return None  # one speed for all of them, see ``_shared``
+        if shared:
+            rows.append((shared, op["params"]["speed"]))
+            left = _both(left, _others(shared))
+    return (rows, left) if rows else None
 
 
 def _at(op, reach):

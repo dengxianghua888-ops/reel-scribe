@@ -881,7 +881,19 @@ class Session:
         rows = [row for row in self.fixed_places if row["said"] not in before]
         kinds = {k for field in ("frozen", "protected") for k in now[field] if k not in then[field]}
         tracks = [t for t in now.get("frozen_tracks", []) if t not in then.get("frozen_tracks", [])]
-        return undone.held_since(rows, kinds, tracks, self._steps()[0] or [])
+        return undone.held_since(rows, kinds, tracks, self._steps()[0] or [], self._only_since(then, now))
+
+    @staticmethod
+    def _only_since(then, now):
+        """``(kinds, whose voice)`` that alone may change since: "字幕以外都别动", or ``None`` when that is as before."""
+        before, only = (
+            (
+                {k for k in spec["frozen_all_except"] if not k.startswith("range:")},
+                voices.named(spec, "frozen_all_except"),
+            )
+            for spec in (then, now)
+        )
+        return only if only[0] and only != before else None
 
     def _turn_done(self):
         """The last turn that changed the work, or ``{}``."""

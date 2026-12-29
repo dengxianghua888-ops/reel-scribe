@@ -246,7 +246,7 @@ def _meant(words, core, segment, asked):
 def same_aim(op, segment):
     """Whether a change is of this place and this sound."""
     mine, segment = op["params"].get("segment") or {}, segment or {}
-    same = all(mine.get(k) == segment.get(k) for k in OF_A_PLACE)
+    same = all(mine.get(k) == segment.get(k) for k in (*OF_A_PLACE, "without"))
     return same and places.where(mine) == places.where(segment)
 
 
@@ -255,7 +255,8 @@ def whose(segment):
     track, by_id = segment.get("track"), segment.get("audio_id")
     if not segment.get("whole") and not by_id and (track in (None, "audio") or segment.get("own") is True):
         return "own", segment.get("alone")
-    return tuple(segment.get(k) for k in OF_A_PLACE)
+    left_out = segment.get("without")  # "除了音乐整体再降1dB" is not of all that "整体降3dB" is of
+    return (*(segment.get(k) for k in OF_A_PLACE), *(sorted(map(str, left_out.items())) if left_out else ()))
 
 
 def kind_of(params):

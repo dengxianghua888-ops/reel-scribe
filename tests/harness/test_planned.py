@@ -757,3 +757,59 @@ def test_a_clip_goes_back_by_what_it_got():
     assert talk([*THE_SAME_VOICE, "可以", "可以", "第二段改回去"])[0][-1] == {"b": 3.0}
     out, state = talk([*THE_LAST_TWO, "可以", "第三段改回去"])  # is it the last one, which got nothing?
     assert out[-1] is None and state.turns[-1]["spec"]["query"] == "第3段恢复原样"
+
+
+ASKS = "PLAN_BLOCKED_BY_QUESTION"
+EACH_FASTER = "每段再加速1.2倍"
+
+
+@pytest.mark.parametrize(
+    ("plan", "words", "has", "each"),
+    [
+        (BOTH_FAST, EACH_FASTER, "第2段、第3段", "第2段、第3段1.8倍速，除了第2段、第3段以外的各段1.2倍速"),
+        (ON_TOP[0], "第二段到最后一段再加速1.2倍", "第2段", "第2段1.8倍速，除了第1段、第2段以外的各段1.2倍速"),
+        (
+            "除了第一段都1.5倍速，先给方案",
+            EACH_FASTER,
+            "除了第1段以外的各段",
+            "除了第1段以外的各段1.8倍速，第1段1.2倍速",
+        ),
+        ("最后一段1.5倍速，先给方案", EACH_FASTER, "最后一段", "最后一段1.8倍速，除了最后一段以外的各段1.2倍速"),
+    ],
+)
+def test_which_speed_is_meant_is_asked_where_only_some_of_the_clips_have_one(plan, words, has, each):
+    out, state = talk([plan, words, "可以"])
+    assert out == [WAITS, ASKS, ASKS]
+    assert f"方案里{has}已经是 1.5 倍速" in question(state) and f"请说“{each}”" in question(state)
+    done = talk([plan, words, each, "可以"])[0][-1]
+    assert {clip: speed for clip, speed in done.items() if speed == "9/5"} and "3/2" not in done.values()
+
+
+def test_a_speed_for_some_of_them_leaves_the_question_open():
+    for answer in ("第2段、第3段1.8倍速", "1.8倍速", "第二段不改了", "第三段降1dB"):
+        assert talk([BOTH_FAST, EACH_FASTER, answer, "可以"])[0][1:] == [ASKS] * 3, answer
+    assert talk([BOTH_FAST, EACH_FASTER, "每段1.2倍速", "可以"])[0][-1] == {"a": "6/5", "b": "6/5", "c": "6/5"}
+    assert talk([ON_TOP[0], "除了第二段都再加速1.2倍", "可以"])[0][-1] == {"a": "6/5", "b": "3/2", "c": "6/5"}
+
+
+def on_all(level, music):
+    return {"a": level, "b": level, "c": level, **({"music": music} if music else {})}
+
+
+@pytest.mark.parametrize(
+    ("turns", "done"),
+    [
+        (["整体降3dB", "除了音乐整体再降1dB"], on_all(-4.0, -5.0)),
+        (["整体降3dB", "除了音乐整体再降1dB", "除了音乐整体再降1dB"], on_all(-5.0, -5.0)),
+        (["整体降3dB", "除了音乐整体再降1dB", "整体再降1dB", "音乐再降1dB"], on_all(-5.0, -7.0)),
+        (["整体降3dB", "除了音乐整体降5dB"], on_all(-5.0, -5.0)),
+        (["整体降3dB", "除了音乐整体再降1dB", "整体降5dB"], on_all(-5.0, -7.0)),
+        (["整体降3dB", "除了原声整体再降1dB"], on_all(-3.0, -6.0)),
+        (["除了音乐整体降3dB", "除了音乐整体再降1dB"], on_all(-4.0, None)),
+        (["除了音乐整体降3dB", "整体再降1dB"], on_all(-4.0, -3.0)),
+    ],
+)
+def test_a_sound_that_is_left_out_of_a_further_change_keeps_what_the_plan_gives_it(turns, done):
+    first, *more = turns
+    out, _ = talk([f"{first}，先给方案", *more, "可以"], MUSIC_OVER_ALL)  # the music is at -2 dB at first
+    assert out == [WAITS] * len(turns) + [done]

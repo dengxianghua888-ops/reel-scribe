@@ -7,7 +7,7 @@ left to the agent, who reads the versions of the work, if there was more.
 
 import re
 
-from harness.intent import agreement, answers, places, rules, same_again, take_back
+from harness.intent import agreement, answers, places, rules, same_again, take_back, voices
 from harness.plan import candidates
 
 LAST_VERSION = "撤回刚才的修改"
@@ -168,13 +168,15 @@ def asked(words, turns, after=False):
     return (",".join([request, *how]), None, alone) if request else None
 
 
-def held_since(rows, kinds, tracks, steps):
+def held_since(rows, kinds, tracks, steps, only=None):
     """The question whether to go back a version all the same, or ``None`` when that changes nothing that is to stay.
 
     ``rows``, ``kinds`` and ``tracks`` are the places ("第2段别动"), the kinds of thing and the tracks by their ids
     ("音轨 bed 别动") that were fixed after the last change was carried out, ``steps`` what that changed, empty when only
-    the work tells.
+    the work tells. ``only`` is ``(kinds, whose voice)`` where all but those is to stay since: "字幕以外都别动".
     """
+    if only and not (steps and all(_let_change(op, *only) for op in steps)):
+        return KEPT_SINCE.format(f"除了{'和'.join(_names_of(*only))}，其他都别动", "都")
     fixed, unread = set(), []
     for row in rows:
         fixed |= {n for n in candidates.places_left_alone(row["said"], _MANY)[0] if not _far(n)}
@@ -197,6 +199,26 @@ def held_since(rows, kinds, tracks, steps):
         return None
     named = "和".join(names) + (" " if names[-1].startswith("音轨") else "")  # "音轨 bed 可以动了"
     return KEPT_SINCE.format(named + "别动", named)
+
+
+def _names_of(kinds, whose):
+    objects = rules.default_rules()["freeze"]["objects"]
+    out = [objects[kind].split("|")[0] for kind in sorted(kinds) if kind != "voice"]
+    return out + [voices.CALLED[one] for one in (whose or ["any"] if "voice" in kinds else ())]
+
+
+def _let_change(op, kinds, whose):
+    """Whether what "字幕以外都别动" lets change takes in all that a change was of."""
+    if "speed" in op["params"]:
+        return {"video", "sound"} <= set(kinds)
+    segment = op["params"].get("segment") or {}
+    if "sound" in kinds or segment.get("audio_id") or (segment.get("whole") and segment.get("track") == "audio"):
+        return "sound" in kinds
+    if segment.get("track") == "music":
+        return "music" in kinds
+    voice = {"own": True, "over": False}
+    mine = segment.get("own", None if segment.get("track") == "voice" else True)
+    return "voice" in kinds and any(one == "any" or voice[one] is mine for one in whose or ["any"])
 
 
 def _far(n):
@@ -256,8 +278,10 @@ def _asked(said, turns, others):
         return (LAST_VERSION, None, True) if last else (None, WHICH_VERSION, None)
     if _ENOUGH.fullmatch(said):
         return None, agreement.KEPT_QUESTION, None
-    if _NO_MORE.fullmatch(said) or _CANCEL.fullmatch(said):
-        return None, END_OR_BACK.format(said, LAST_VERSION), None
+    if (more := _NO_MORE.fullmatch(said)) or _CANCEL.fullmatch(said):
+        kind = _kind(more) if more else None
+        whole = kind is None or all(_is_of(op, kind) for op in turns[0] or ())
+        return None, END_OR_BACK.format(said, LAST_VERSION if whole else _KIND_CALLED[kind][1:] + "改回去"), None
     parts, out = [c for c in take_back.clauses(_WRONG.sub("", said)) if not take_back.as_before(c)], []
     for clause in list(parts):
         if places.takes_out(clause):  # "除了第2段,其他段改回去"
@@ -308,7 +332,10 @@ def without_a_kind(words, query):
     request, delivery = agreement.apart(query)
     plan = rules.apply(request or query, work_exists=True)
     ops = plan["explicit_ops"]
-    left = [op for op in ops if not (_is_of(op, kind) and take_back.of_that_sound(op, sound))]
+    alike = [_is_of(op, kind) and take_back.of_that_sound(op, sound) for op in ops]
+    if None in alike:  # "原声不改了" of a plan for all the sounds
+        return None
+    left = [op for op, gone in zip(ops, alike, strict=True) if not gone]
     told = answers.said_again(left)
     if len(left) == len(ops):  # "速度改回去" may be about what was done before the plan
         return query if no_more else None
@@ -346,7 +373,10 @@ def _all_of_it(rows, found):
 
 def _some_of_it(rows, found):
     """Whether an earlier turn changed some of what the words name, or may have where only the work tells."""
-    return not rows or not _kind(found) or any(_all_of_it([op], found) for op in rows)
+    kind, sound = _kind(found), found.groupdict().get("sound")
+    if not rows or not kind:
+        return True
+    return kind != _UNCLEAR and any(_is_of(op, kind) and take_back.of_that_sound(op, sound) is not False for op in rows)
 
 
 def _beside_others(parts, back):
@@ -395,8 +425,11 @@ def _of_a_clip(clause, turns, others, sure):
     more = _NO_MORE.fullmatch(core)
     found = found or (more if sure else None)
     if not found:
-        if more and any(_touched(rows, place, whose, None) != [] for rows in turns):
-            return None, END_OR_BACK.format(clause, f"{this}改回去")
+        kind = _kind(more, whose) if more else None
+        if more and any(_touched(rows, place, whose, kind) != [] for rows in turns):
+            return None, END_OR_BACK.format(clause, f"{this}{'' if whose else _KIND_CALLED.get(kind, '')}改回去")
+        if kind and not whose and any(_touched(rows, place, None, None) for rows in turns):
+            return None, agreement.KEPT_QUESTION  # "第2段音量不改了" where only its speed was changed
         return (f"{this}别动", None) if more or _ENOUGH.fullmatch(core) else None
     return _back(turns, place, whose, _kind(found, whose), this)
 
@@ -417,7 +450,10 @@ def _touched(rows, place, sound, kind):
             continue  # all of the music is no sound of the clip
         if (here := _shared(op, segment, place)) is None:
             return None
-        if here and (kind is None or _is_of(op, kind)) and take_back.of_that_sound(op, sound):
+        alike = here and (kind is None or _is_of(op, kind)) and take_back.of_that_sound(op, sound)
+        if alike is None:
+            return None
+        if alike:
             if here["params"]["segment"].get("had"):  # "第3段" where the last one had it before: is it the 3rd?
                 return None
             out.append(here)

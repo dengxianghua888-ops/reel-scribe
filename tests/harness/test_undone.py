@@ -552,3 +552,65 @@ def test_the_last_clip_can_be_set_free_by_its_place(fixed, free):
 )
 def test_what_is_still_to_stay_is_asked_about_before_all_goes_back(fixed, free):
     assert talk(["第二段降3dB，第三段降2dB", fixed, free, "撤销"])[0][-1] == ASKS
+
+
+@pytest.mark.parametrize(
+    ("first", "words"),
+    [
+        ("音轨 music 降3dB", "原声改回去"),
+        ("音轨 music 降3dB", "人声改回去"),
+        ("整体降3dB", "原声改回去"),
+        ("整体降3dB", "音乐改回去"),
+        ("除了音乐整体降3dB", "音乐改回去"),
+    ],
+)
+def test_one_sound_going_back_does_not_take_the_others_with_it(first, words):
+    out, state = talk([first, words], MUSIC_OVER_ALL)
+    assert out[-1] == ASKS and "要退回到哪一步" in question(state)
+
+
+@pytest.mark.parametrize(
+    ("words", "back"),
+    [
+        ("第二段音量不改了", "第2段的音量改回去"),
+        ("第二段速度不改了", "第2段的速度改回去"),
+        ("音量不改了", "音量改回去"),
+    ],
+)
+def test_the_way_back_that_is_offered_is_of_the_kind_that_was_named(words, back):
+    both = "第二段改成1.5倍速，第二段降3dB"
+    out, state = talk([both, words])
+    assert out[-1] == ASKS and f"请说“{back}”" in question(state)
+    assert last(talk([both, words, back])[1]) != [("work-version", WHOLE)]
+
+
+def test_a_kind_that_was_not_changed_is_not_offered_to_go_back():
+    out, state = talk(["第二段改成1.5倍速", "第二段音量不改了"])
+    assert out[-1] == ASKS and "改回去" not in question(state) and "作品保持现在这一版" in question(state)
+
+
+@pytest.mark.parametrize(
+    ("first", "fixed", "asks"),
+    [
+        ("第二段降3dB", "字幕以外都别动", True),
+        ("第二段降3dB", "画面以外都别动", True),
+        ("第二段降3dB", "旁白以外都别动", True),
+        ("第二段降3dB", "声音以外都别动", False),
+        ("第二段降3dB", "原声以外都别动", False),
+        ("第二段改成1.5倍速", "声音以外都别动", True),
+        ("背景音乐降3dB", "音乐以外都别动", False),
+        ("背景音乐降3dB", "原声以外都别动", True),
+        ("整体降3dB", "音乐以外都别动", True),
+    ],
+)
+def test_nothing_goes_back_where_all_but_something_else_is_to_stay_since(first, fixed, asks):
+    tracks = None if "倍速" in first else MUSIC_OVER_ALL  # music over all of it would be longer than the work
+    out, state = talk([first, fixed, "撤销"], tracks)
+    assert (out[-1] == ASKS and "你后来说过“除了" in question(state)) is asks
+    assert (last(state) == [("work-version", WHOLE)]) is not asks
+    free = talk([first, fixed, "都可以动了", "撤销"], tracks)[1]
+    assert last(free) == [("work-version", WHOLE)]
+
+
+def test_what_was_let_change_before_the_last_change_does_not_stop_it():
+    assert last(talk(["声音以外都别动", "第二段降3dB", "撤销"])[1]) == [("work-version", WHOLE)]
