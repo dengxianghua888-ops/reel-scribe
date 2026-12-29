@@ -37,6 +37,7 @@ from harness.intent import (
     step_values,
     take_back,
     task_spec,
+    taste,
     voices,
 )
 from harness.intent import normalize as nz
@@ -612,6 +613,8 @@ class Session:
     def _values_answer(self, utterance, brief):
         """The request of the turn before with the values it was asked for, or ``None`` when this is no answer."""
         prev = self.turns[-1]["spec"] if self.turns else None
+        if prev and prev["ask"] and prev["ask"]["reason"] == taste.REASON:
+            return taste.answered(prev["query"], utterance)
         if not prev or not prev["ask"] or step_values.REASON not in prev["missing"]:
             return None
         names = route.names_of(brief or self.turns[-1]["given"]["brief"])
