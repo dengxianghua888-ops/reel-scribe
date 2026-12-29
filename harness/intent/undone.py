@@ -21,6 +21,7 @@ _END = r"(?:吧|了|啦|呀|啊|哈|吗|呢|[1一]下|就好|就行|好了?|[!?\
 _KIND = (
     r"的?(?:(?P<level>(?:音量|声音)(?:改动|调整)?|降音)|(?P<speed>速度|倍速|变速|[加提减]速|放慢)|改动|修改|调整|变化)"
 )
+_ITS_KIND = re.compile(rf"{_KIND}$")
 _WHAT = rf"(?:{_KIND}|的)?"
 _WAS = (
     r"(?:(?:改|变|调|换|退|弄|用|恢复|还原|保留|要|是)*(?:回|到|成|为)*"
@@ -103,16 +104,33 @@ def as_well(words, after):
         if after and (alike := same_again.heard(clause)) and alike[0]:
             if alike[1] or len(after) > 1:  # "第3段也升": as much as that, or back to what it was?
                 return words, AS_WELL.format(alike[0], alike[0])
-            clause = alike[0] + ("" if _SOUND.search(alike[0]) else min(after)) + "改回去"
+            clause = _of_the_same(alike[0], min(after)) + "改回去"
         elif not (agreement.agrees(clause) or candidates.only_fixes(clause) or rules.only_delivery(clause)):
-            after = of_what(clause)
+            after = _of_clips(clause)
         out.append(clause)
     return ",".join(out) if out != take_back.clauses(words) else words, None
 
 
+def _of_the_same(where, what):
+    """The words for a clip with what goes back there: ``what`` went back before, unless they name it themselves, as
+    "第3段的速度" does."""
+    named = _ITS_KIND.search(where)
+    if _SOUND.search(where) or (named and (named["level"] or named["speed"])):
+        return where
+    return (where[: named.start()] if named else where) + what  # "第3段的改动"
+
+
 def of_what(words):
-    """What of the clips the words take back, as they say it: ``{"的速度"}``, ``{"音乐的音量"}``, ``{""}`` for all that was
-    done to them, and an empty set for words that take nothing back."""
+    """What the words take back, as they say it: ``{"的速度"}``, ``{"音乐的音量"}``, ``{""}`` for all that was done, and an
+    empty set for words that take nothing back. "音量改回去" names no clip, but leaves the speeds alone all the same."""
+    found = _of_no_clip(alone(words))
+    sound = found and found.groupdict().get("sound")
+    kind = found and _kind(found, sound)
+    return {(sound or "") + _KIND_CALLED[kind]} if found and kind != _UNCLEAR else _of_clips(words)
+
+
+def _of_clips(words):
+    """``of_what`` for words that name clips."""
     parted = [found for clause in take_back.clauses(words) if (found := _parted(clause)) and found[3]]
     return {(whose or "") + _KIND_CALLED[_kind(found, whose)] for _, _, whose, found, _ in parted}
 
@@ -135,11 +153,12 @@ def asked(words, turns, after=False):
 
     ``turns`` are the changes of the turns that were carried out, the newest first, as steps from the version before:
     empty for work whose steps are not known, ``None`` for a version that was restored. ``after``: the last of them
-    took something back as well, so that "其他段" are the others than those.
+    took something back as well, so that "其他段" are the others than those, also where that restored the version
+    before the last change.
     """
     said = [agreement.WONDERS.sub("", c) for c in take_back.clauses(words) if not agreement.agrees(c)]
     how = [c for c in said if rules.only_delivery(c)]
-    others = _numbers_of(turns[0]) if after and turns[0] else set()
+    others = _numbers_of(next((rows for rows in turns if rows is not None), ())) if after else set()
     said = ",".join(c for c in said if c and c not in how)  # "撤销，可以吗"
     if how and any(pattern.fullmatch(said) for pattern in (_ENOUGH, _NO_MORE, _CANCEL)):
         return None, agreement.KEPT_QUESTION, None  # "不改了，导出吧"
@@ -386,7 +405,7 @@ def _touched(rows, place, sound, kind):
 
 
 def steps_of(op, held=0):
-    """A change as what each clip got of it: those that had it before got less or nothing (``same_again.with_level``).
+    """A change as what each clip got of it: those that had it before got less or nothing (``same_again.with_value``).
 
     One that only the work tells ("最后一段") stays in the segment as ``had``. ``held`` is what the turns before made
     of the change: what comes on top of that is the same for all that got some of it.
@@ -394,13 +413,14 @@ def steps_of(op, held=0):
     segment = op["params"].get("segment") or {}
     if held and "had_db" in segment:
         return [dict(op, params=same_again.in_words(op["params"]))]
-    had = [take_back.numbers(row) for row in segment.get("had", ())]
+    had = [_all_named(row) for row in segment.get("had", ())]
     mine, every = take_back.numbers(dict(segment, but=False)), segment.get("places") == [[1, -1]]
-    if not had or None in had or segment.get("but") or not (mine or every):
+    if not had or None in had or not (mine or every):
         return [op]
-    had = set().union(*had)
+    had, plain = set().union(*had), dict(op, params=same_again.in_words(op["params"]))
+    if segment.get("but"):  # "每段都这样" after a change of the 2nd: all but that one
+        return [plain if had <= mine else op]
     got = op["params"].get("gain_db", 0) - segment.get("had_db", op["params"].get("gain_db", 0))
-    plain = dict(op, params=same_again.in_words(op["params"]))
     rest = [take_back.narrowed(plain, had, but=True)] if every else []
     rest = rest or ([take_back.narrowed(plain, mine - had)] if mine - had else [])
     here = had if every else mine & had
@@ -408,6 +428,12 @@ def steps_of(op, held=0):
         return rest
     less = take_back.narrowed(plain, here)
     return [*rest, dict(less, params=dict(less["params"], gain_db=round(got, 3)))]
+
+
+def _all_named(row):
+    """The clips of one row of ``had`` by their numbers, ``None`` when it takes the work to tell them."""
+    each = [take_back.numbers(place) for place in (row, *row.get("among", ()))]
+    return None if None in each else set.intersection(*each)
 
 
 def _shared(op, segment, place):
@@ -447,9 +473,7 @@ def _back(turns, place, sound, kind, this):
 
 
 def _not_changed(this, kind):
-    return NOT_CHANGED.format(
-        this, "的速度" if kind == "speed" else "", this, "1.5倍速" if kind == "speed" else "升3dB"
-    )
+    return NOT_CHANGED.format(this, _KIND_CALLED[kind], this, "1.5倍速" if kind == "speed" else "升3dB")
 
 
 def _key(op):

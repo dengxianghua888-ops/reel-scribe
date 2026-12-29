@@ -223,7 +223,7 @@ def test_the_other_clips_are_the_ones_without_the_clip_taken_back():
 
 def test_a_clip_left_alone_is_kept_out_of_a_change_of_everything():
     for words in ("第二段别动，整体降1dB", "整体降1dB，第二段别动", "第二段别动，声音降1dB"):
-        assert talk([PLAN, words])[0][-1] == {"a": -1.0, "c": -1.0}, words
+        assert talk([PLAN, words, "可以"])[0][1:] == ["PLAN_NOTHING_TO_RENDER", {"a": -1.0, "c": -1.0}], words
 
 
 @pytest.mark.parametrize("first", ["第一段改成1.5倍速，第二段也加速", "第三段旁白降3dB"])

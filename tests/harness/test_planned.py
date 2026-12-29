@@ -1,9 +1,11 @@
 """A change that is said while a plan waits for a yes joins the plan, and nothing is done before the yes."""
 
 import pytest
-from test_going_on import question, talk
+from test_going_on import MUSIC_OVER_ALL, question, talk
+from test_short_answers import told
 from test_vertical_slice import sounding
 
+from harness.intent import session
 from harness.plan import compile as plan_compile
 
 TWO = "第二段降3dB，第三段降2dB，先给方案"
@@ -83,6 +85,110 @@ def test_the_plan_grows_over_several_turns():
 )
 def test_words_that_say_to_go_ahead_do_the_plan_with_the_change_in_it(words, done):
     assert talk([TWO, words])[0] == [WAITS, done]
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("第三段再小声一点", {"b": -3.0, "c": -5.0}),
+        ("第三段声音小一点", {"b": -3.0, "c": -5.0}),
+        ("第三段再小一点", {"b": -3.0, "c": -5.0}),  # beside changes of level alone it is the sound
+        ("第三段原声再大声一点", {"b": -3.0, "c": 1.0}),
+        ("第一段小声一点", {"a": -3.0, "b": -3.0, "c": -2.0}),
+        ("第一段和第三段再小声一点", {"a": -3.0, "b": -3.0, "c": -5.0}),
+        ("第一段大声一点，第三段再降1dB", {"a": 3.0, "b": -3.0, "c": -3.0}),
+        ("第二段再大声一点", {"c": -2.0}),  # nothing is left of that one
+        ("再小声一点", {"b": -6.0, "c": -5.0}),  # both of the plan
+        ("声音再大一点", {"c": 1.0}),
+    ],
+)
+def test_a_step_without_a_number_joins_the_plan(words, done):
+    last, state = after(TWO, words)
+    assert last == done
+    (note,) = [row for row in state.turns[1]["spec"]["assumptions"] if row["field"] == "gain_db"]
+    assert note["value"] == 3 and "没说多少，先按 3 dB 算" in note["why"]
+    assert talk([TWO, f"{words}，直接改"])[0] == [WAITS, done]
+
+
+def test_a_step_for_a_sound_that_is_no_clip_joins_the_plan_as_well():
+    for words in ("音乐小声一点", "音乐再小声一点", "音轨 music 再小声一点"):
+        out, _ = talk([TWO, words, "可以"], MUSIC_OVER_ALL)
+        assert out == [WAITS, WAITS, {"b": -3.0, "c": -2.0, "music": -5.0}], words
+    assert talk([TWO, "小声一点", "可以"])[0] == [WAITS, WAITS, "PLAN_TWO_VALUES"]  # all of it, twice for the 2nd
+
+
+def test_a_plan_grows_on_after_a_step_or_a_correction():
+    first = "第二段和第三段降3dB，先给方案"
+    for turn in ("再小声一点", "不对，降6dB", "改成降6dB"):
+        assert after(first, turn, "第二段降5dB")[0] == {"b": -5.0, "c": -6.0}, turn
+        assert after(first, turn, "第二段不改了")[0] == {"c": -6.0}, turn
+        assert after(first, turn, "再降1dB")[0] == {"b": -7.0, "c": -7.0}, turn
+
+
+@pytest.mark.parametrize(
+    ("words", "one", "two"),
+    [
+        ("不对，第一段降5dB", {"a": -5.0}, {"a": -5.0, "b": -3.0}),
+        ("不对，第一段的声音降5dB", {"a": -5.0}, {"a": -5.0, "b": -3.0}),
+        ("不对，第一段原声降5dB", {"a": -5.0}, {"a": -5.0, "b": -3.0}),
+        ("不对，第一段改成1.2倍速", {"a": "6/5"}, {"a": "6/5", "b": -3.0}),
+        ("不对，第一段和第二段降5dB", {"a": -5.0, "b": -5.0}, {"a": -5.0, "b": -5.0}),
+        ("不对，第二段降5dB，第三段降1dB", {"b": -5.0, "c": -1.0}, {"a": -2.0, "b": -5.0, "c": -1.0}),
+        ("不对，第三段降5dB", {"c": -5.0}, {"c": -5.0}),  # none of the plan: instead of all of it
+        ("不对，整体降1dB", {"a": -1.0, "b": -1.0, "c": -1.0}, {"a": -1.0, "b": -1.0, "c": -1.0}),
+        ("不对，每段都降1dB", {"a": -1.0, "b": -1.0, "c": -1.0}, {"a": -1.0, "b": -1.0, "c": -1.0}),
+    ],
+)
+def test_a_plan_that_is_put_right_is_still_a_plan(words, one, two):
+    for plan, done in (("第一段降2dB，先给方案", one), ("第一段降2dB，第二段降3dB，先给方案", two)):
+        assert after(plan, words)[0] == done
+        for now in ("直接改", "直接出片"):
+            assert talk([plan, f"{words}，{now}"])[0] == [WAITS, done]
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("第一段降2dB，第三段降3dB", {"a": -2.0, "c": -3.0}),  # all of it, as it was asked for
+        ("第二段降5dB", {"a": -2.0, "b": -5.0}),
+        ("第二段不改了，第三段降3dB", {"a": -2.0, "c": -3.0}),
+    ],
+)
+def test_what_is_said_again_after_which_one_was_wrong_is_what_there_is_to_be(words, done):
+    turns = ["第一段降2dB，第二段降3dB，先给方案", "不对，是第三段"]
+    assert talk([*turns, words, "可以"])[0] == [WAITS, "PLAN_BLOCKED_BY_QUESTION", WAITS, done]
+    assert talk([*turns, f"{words}，直接改"])[0][-1] == done
+
+
+@pytest.mark.parametrize("words", ["再降一点", "多降一点", "还是太大声", "再快一点"])
+def test_what_only_the_agent_can_read_is_still_about_the_plan(words):
+    spec = talk([TWO, words])[1].turns[-1]["spec"]
+    assert (spec["delivery_mode"], spec["scenario"]) == ("PLAN", "raven-local-revision")
+
+
+@pytest.mark.parametrize("asked", [[], ["第三段要不要降1dB"], ["截第5秒的图"]])
+def test_a_change_that_does_not_join_the_plan_waits_as_well(asked):
+    words = "第一段降1dB" if asked else "第一段降1dB，再小声一点"
+    out, state = talk([TWO, *asked, words, "可以"])
+    assert out[1:-2] == ["PLAN_BLOCKED_BY_QUESTION"] * len(asked)
+    assert out[-2:] == [WAITS, {"a": -1.0}]
+    (note,) = [row for row in state.turns[-2]["spec"]["assumptions"] if row["field"] == "earlier_request"]
+    assert TWO in note["why"] and "只给了方案" in note["why"]
+
+
+@pytest.mark.parametrize("words", ["截第5秒的图", "查一下时长", "提取第二段的音频"])
+def test_a_look_at_the_work_does_not_let_go_of_the_plan(words):
+    state = session.Session(work_exists=True)
+    assert told(state, TWO, {}) == (None, WAITS)
+    told(state, words, {})
+    state.delivered()
+    assert told(state, "第一段降1dB", {}) == (None, WAITS)
+    assert "earlier_request" in [row["field"] for row in state.turns[-1]["spec"]["assumptions"]]
+
+
+@pytest.mark.parametrize("words", ["算了", "第二段不改了，第三段不改了"])
+def test_there_is_nothing_to_wait_for_once_the_plan_is_let_go_of(words):
+    assert talk([TWO, words, "第一段降1dB"])[0] == [WAITS, "PLAN_BLOCKED_BY_QUESTION", {"a": -1.0}]
 
 
 def test_nothing_is_done_when_the_changes_cancel_out():
@@ -416,6 +522,72 @@ def test_a_clip_that_only_the_work_tells_to_have_had_it_gets_what_is_missing():
     assert talk([*THE_LAST_TWO, "降到-9dB", "可以"])[0][-1] == {"b": -9.0, "c": -9.0}
 
 
+THE_SECOND_TOO = ["第三段降3dB", THE_LAST_TWO[1]]  # the numbers tell, so that the plan is of the 2nd alone
+
+
+@pytest.mark.parametrize("plan", [THE_LAST_TWO, THE_SECOND_TOO])
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("第二段和第三段降5dB", {"b": -5.0, "c": -2.0}),
+        ("不对，第二段和第三段降5dB", {"b": -5.0, "c": -2.0}),
+        ("第二段和第三段的音量降5dB", {"b": -5.0, "c": -2.0}),
+        ("第二段和第三段再降1dB", {"b": -4.0, "c": -1.0}),
+        ("第二段和第三段降3dB", {"b": -3.0}),
+        ("第三段降5dB", {"b": -3.0, "c": -2.0}),
+        ("第三段原声降5dB", {"b": -3.0, "c": -2.0}),
+        ("最后一段降5dB", {"b": -3.0, "c": -2.0}),
+        ("第三段升2dB", {"b": -3.0, "c": 5.0}),
+        ("第三段再降1dB", {"b": -3.0, "c": -1.0}),
+        ("第三段音量设为-9dB", {"b": -3.0, "c": -9.0}),
+        ("第一段和第三段降5dB", {"a": -5.0, "b": -3.0, "c": -2.0}),
+        ("第二段降5dB", {"b": -5.0}),
+        ("第二段降5dB，第三段降4dB", {"b": -5.0, "c": -1.0}),
+    ],
+)
+def test_a_level_told_anew_for_a_clip_is_all_that_it_is_to_have(plan, words, done):
+    assert talk([*plan, words, "可以"])[0][-2:] == [WAITS, done]
+    assert talk([*plan, words.removeprefix("不对，") + "，直接改"])[0][-1] == done
+
+
+def test_a_level_may_be_told_anew_more_than_once():
+    assert talk([*THE_LAST_TWO, "第三段降5dB", "第三段降7dB", "可以"])[0][-1] == {"b": -3.0, "c": -4.0}
+    assert talk([*THE_LAST_TWO, "第二段和第三段降5dB", "再降1dB", "可以"])[0][-1] == {"b": -6.0, "c": -3.0}
+    assert talk([*THE_LAST_TWO, "第三段降5dB", "第二段和第三段降4dB", "可以"])[0][-1] == {"b": -4.0, "c": -1.0}
+    assert talk(["第二段降3dB", "每段都这样，先给方案", "第二段降5dB", "可以"])[0][-1] == {
+        "a": -3.0,
+        "b": -2.0,
+        "c": -3.0,
+    }
+
+
+def test_a_clip_that_the_plan_was_not_asked_for_goes_on_from_where_it_is():
+    assert talk(["第三段降3dB", "第二段也一样，先给方案", "第三段降5dB", "可以"])[0][-1] == {"b": -3.0, "c": -5.0}
+    assert talk(["第三段降3dB", "其他段也一样，第一段别动，先给方案", "第三段降5dB", "可以"])[0][-1] == {
+        "b": -3.0,
+        "c": -5.0,
+    }
+
+
+@pytest.mark.parametrize("words", ["降5dB", "不对，降5dB", "改成降5dB", "5dB", "再降2dB"])
+def test_a_level_without_a_clip_is_for_those_the_plan_names(words):  # "再小声一点" is for the same
+    assert talk([*THE_LAST_TWO, words, "可以"])[0][-1] == {"b": -5.0, "c": -2.0}
+    assert talk([*THE_LAST_TWO, "再小声一点", "可以"])[0][-1] == {"b": -6.0, "c": -3.0}
+
+
+def test_a_clip_is_asked_about_that_two_levels_are_told_for_although_it_had_one_of_them():
+    turns = ["第三段升2dB", "每段都这样，第一段别动，先给方案", "第三段降6dB", "最后一段升2dB", "可以"]
+    assert talk(turns)[0] == [{"c": 2.0}, WAITS, WAITS, WAITS, "PLAN_TWO_VALUES"]
+    assert talk([*turns[:3], "可以"])[0][-1] == {"b": 2.0, "c": -8.0}
+
+
+def test_a_place_that_is_put_right_is_not_changed_twice():
+    for last in ("最后一段", "第三段"):
+        plan = [f"{last}降3dB", "第二段和第三段也一样，先给方案"]
+        assert talk([*plan, "不对，是第三段", "可以"])[0][-1] == "PLAN_ALREADY_CHANGED"
+        assert talk([*plan, "不对，是第一段", "可以"])[0][-1] == {"a": -3.0}
+
+
 def test_what_a_clip_had_before_is_told_beside_its_level():
     _, state = talk([*THE_LAST_TWO, "再降1dB", "可以"])
     plan = plan_compile.compile_plan(state.turns[-1]["spec"], trace_id="t", work=sounding())
@@ -423,10 +595,12 @@ def test_what_a_clip_had_before_is_told_beside_its_level():
     assert len(told) == 2 and "已经写入" not in told[0] and "共 -4 dB，其中 -3 dB 前面已经写入" in told[1]
 
 
-def test_what_goes_on_from_there_is_the_same_for_all_that_were_changed():
-    turns = [*THE_SAME_VOICE, "再降1dB", "可以", "可以"]
-    assert talk([*turns, "再小声一点"])[0][-1] == {"a": -3.0, "b": -3.0, "c": -3.0}
-    assert talk([*THE_SAME_VOICE, "可以", "可以", "再小声一点"])[0][-1] == {"a": -3.0, "c": -3.0}
+def test_what_goes_on_from_there_is_the_same_for_all_that_were_named():
+    for turns in ([*THE_SAME_VOICE, "再降1dB"], THE_SAME_VOICE):
+        out, _ = talk([*turns, "可以", "可以", "再小声一点"])
+        assert out[-1] == {"a": -3.0, "b": -3.0, "c": -3.0}
+    out, _ = talk([*THE_LAST_TWO, "再降1dB", "可以", "再小声一点，第一段降2dB"])
+    assert out[-1] == {"a": -2.0, "b": -3.0, "c": -3.0}
 
 
 def test_a_clip_goes_back_by_what_it_got():

@@ -535,9 +535,9 @@ def test_a_value_for_a_place_that_was_not_read_changes_no_whole_sound(first, ans
 def test_a_plan_whose_place_was_not_read_is_not_done_beside_another_change(first):
     from test_going_on import talk
 
-    out, state = talk([f"{first}，先给方案", "第三段降1dB"], MUSIC_OVER_ALL)
-    assert out[1] == {"c": -1.0}
-    assert "earlier_request" in [note["field"] for note in state.turns[-1]["spec"]["assumptions"]]
+    out, state = talk([f"{first}，先给方案", "第三段降1dB", "可以"], MUSIC_OVER_ALL)
+    assert out[1:] == ["PLAN_NOTHING_TO_RENDER", {"c": -1.0}]
+    assert "earlier_request" in [note["field"] for note in state.turns[1]["spec"]["assumptions"]]
 
 
 def test_the_clip_that_is_named_afterwards_keeps_the_sound():

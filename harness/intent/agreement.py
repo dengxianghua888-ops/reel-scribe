@@ -47,6 +47,15 @@ def goes_ahead(words):
     return bool(re.search(r"[改做办]|执行|开始|动手|(?i:\b(?:go\s+ahead|do\s+it)\b)", nz.spoken(words)))
 
 
+def told_to_go(words):
+    """Words with "直接改" as "直接出片", which says of a request how to deliver it: "降5dB,直接改"."""
+    said = nz.spoken(words)
+    parts = [clause for clause, _ in rules.clauses(said) if clause.strip()]
+    if said != nz.normalize(words) or len(parts) < 2:  # with a quoted text it may be what a caption says
+        return words
+    return ",".join("直接出片" if agrees(clause) and goes_ahead(clause) else clause for clause in parts)
+
+
 def wants_it_out(words):
     """Whether the words only ask for the finished piece: "导出吧", "就这样，出片"."""
     said = _UNITS.sub("", nz.spoken(words))

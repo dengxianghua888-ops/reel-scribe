@@ -106,6 +106,7 @@ def test_a_conversation_goes_on_from_what_was_said_in_full(turns, tracks, last):
         *dict.fromkeys(["第二段改成1.5倍速，第三段小一点", "第二段降6dB，第三段快一点"], NOT_PLAIN).items(),
         *dict.fromkeys(["第二段旁白降6dB，第三段小一点", "第二段音乐降6dB，第三段小一点"], NOT_PLAIN).items(),
         ("第二段降6dB，第三段画面小一点", NOT_PLAIN),
+        ("第二段降6dB，第三段放大一点", None),  # a wish for the picture
         *dict.fromkeys(["第二段改成2倍速，第三段慢放", "音乐降3dB，第二段小一点"], NOT_PLAIN).items(),
         ("第二段降6dB，第三段声音太吵了", {"b": -6.0}),  # how it is, and no word of what to do
     ],

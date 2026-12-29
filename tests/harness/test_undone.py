@@ -357,6 +357,58 @@ def test_the_same_again_takes_back_the_kind_that_was_named():
     assert out[-1] is None and state.turns[-1]["spec"]["normalized"] == "第3段恢复原样"
 
 
+def restored(turns):
+    """``talk`` where the agent brings back the version that is asked for as well."""
+    state = session.Session(work_exists=True)
+    for words in turns:
+        done, _ = told(state, words, {})
+        rows = state.turns[-1]["spec"]["intents"]
+        if done or (rows and all(row["target"] == "work-version" for row in rows)):
+            state.delivered()
+    return state
+
+
+@pytest.mark.parametrize(
+    ("back", "again", "asked_for"),
+    [
+        *[
+            (words, "第二段也一样", "第2段的音量恢复原样")
+            for words in [
+                "音量改回去",
+                "声音改回去",
+                "整体音量改回去",
+                "撤回全部音量",
+                "恢复到原来的音量",
+                "取消音量的改动",
+            ]
+        ],
+        ("音量改回去", "第一段和第二段也一样", "第1段、第2段的音量恢复原样"),
+        ("音量改回去", "第二段的改动也一样", "第2段的音量恢复原样"),
+        ("音量改回去", "其他段也一样", "除了第3段以外的各段的音量恢复原样"),
+        ("音量改回去", "第二段的速度也一样", "第2段的速度恢复原样"),  # it is named after all
+        ("原声改回去", "第二段也一样", "第2段原声的音量恢复原样"),
+        ("第三段改回去", "第二段也一样", "第2段恢复原样"),
+        ("撤销", "第二段也一样", "第2段恢复原样"),
+        ("撤销", "其他段也一样", "除了第3段以外的各段恢复原样"),
+    ],
+)
+def test_the_same_again_takes_back_what_went_back_without_a_clip(back, again, asked_for):
+    spec = restored(["第二段改成1.5倍速", "第三段降3dB", back, again]).turns[-1]["spec"]
+    assert [row["target"] for row in spec["intents"]] == ["raven-local-revision"]
+    assert spec["normalized"] == asked_for
+
+
+@pytest.mark.parametrize("words", ["速度改回去", "整体速度改回去", "全部速度恢复原来的", "撤回全部变速"])
+def test_the_same_again_takes_back_the_speed_that_went_back_without_a_clip(words):
+    spec = restored(["第二段降3dB", "第三段改成1.5倍速", words, "第二段也一样"]).turns[-1]["spec"]
+    assert spec["normalized"] == "第2段的速度恢复原样"
+
+
+def test_it_is_told_which_kind_was_not_changed():
+    out, state = talk(["第二段改成1.5倍速", "第三段降3dB", "第三段音量改回去", "第二段也一样"])
+    assert out[-1] == ASKS and "没有改过第2段的音量" in question(state)
+
+
 def test_the_same_again_joins_a_plan_that_takes_back_and_is_carried_on():
     done = ["第一段降1dB，第二段和第三段降3dB", "第二段改回去，先给方案", "第三段也一样", "可以"]
     assert talk([*done, "第一段也一样"])[0][-2:] == [{"b": 3.0, "c": 3.0}, {"a": 1.0}]

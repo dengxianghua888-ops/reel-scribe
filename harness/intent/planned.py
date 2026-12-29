@@ -6,7 +6,7 @@ because another change is told.
 
 import re
 
-from harness.intent import agreement, answers, places, rules, same_again, take_back
+from harness.intent import agreement, answers, in_full, places, rules, same_again, take_back
 from harness.plan import candidates
 
 _MORE = re.compile(r"再|继续|(?i:\b(?:more|further|again)\b)")
@@ -27,6 +27,26 @@ def known(query, said, changes):
     """``changes``, those of the plan with what ``same_again.beyond_words`` tells of them, as ``joined`` leaves them."""
     ops = _joined(query, said, changes)[1]
     return None if ops is None else [op["params"] for op in ops]
+
+
+def put_right(query, said):
+    """The plan with "不对，第1段原声降5dB" in it, or ``None`` where that is about no clip that the plan changes.
+
+    "不对，第1段改成1.5倍速" is instead of what the plan does with clip 1, unless it has a speed for it already.
+    """
+    if any(_takes_back(query, clause) for clause in take_back.clauses(said)):
+        return joined(query, said) or None  # "第2段不改了，第3段降3dB"
+    plan, told = _changes_of(query), _changes_of(said)
+    if not (clips := _clips(plan) & _clips(told)):
+        return None
+    if not any(_level(op) == _level(new) and _overlap(op, new) for op in plan for new in told):
+        query = take_back.without(query, f"{_called(clips)}不改了")
+    return (query and joined(query, said)) or None
+
+
+def as_many(query, said):
+    """Whether words tell what becomes of as many clips as the plan changes, so that they may be all there is to be."""
+    return 0 < len(_clips(_changes_of(query))) <= len(_clips(_changes_of(said)))
 
 
 def _joined(query, said, changes):
@@ -52,17 +72,53 @@ def _joined(query, said, changes):
         else:
             told.append(_LESS.sub(lambda m: "再" + _BACK[m[1]], _FURTHER.sub("再", clause)))
     for clause in told:
-        new = rules.apply(clause, work_exists=True)
-        if not answers.plain_changes(new) or any(op["rule"] == "op.level" for op in new["explicit_ops"]):
-            return None, None  # "再小声一点" goes on from the values of the plan elsewhere
-        for op in new["explicit_ops"]:
-            ops = _with_one(ops, op, clause, alone=len(told) == 1)
+        bits, new = _bits(in_full.as_heard(clause, ops)), rules.apply(clause, work_exists=True)
+        if (not bits and not answers.plain_changes(new)) or any(perhaps_one(op, bit) for bit in bits for op in ops):
+            return None, None  # "音乐再小一点" of a plan for "音轨 music" is asked about (``Session._perhaps_planned``)
+        for op in bits or new["explicit_ops"]:
+            ops = _with_one(ops, op, "再" if bits else clause, alone=len(told) == 1)
             if ops is None:
                 return None, None
     words = answers.said_again(ops)
     if not told or None in words or not take_back.read_alike([*words, *kept]):
         return None, None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else "", ops
+
+
+def _bits(clause):
+    """The changes of "第3段再小声一点", each a step of 3 dB; none for any other clause.
+
+    "再小声一点" is for no sound of its own, but for all levels of the plan like "再降3dB".
+    """
+    found = rules.apply(clause.replace("再", "", 1), work_exists=True)
+    ops = found["explicit_ops"] if answers.plain_changes(found) else []
+    if any(op["rule"] != "op.level" for op in ops):
+        return []
+    rows = [answers.amount(op["params"]) if "再" in clause and _all_of_it(op) else None for op in ops]
+    ops = [_changes(f"再{all_}")[0] if all_ else op for op, all_ in zip(ops, rows, strict=True)]
+    return [dict(op, rule="op.gain") for op in ops]
+
+
+def perhaps_one(op, other):
+    """Whether only the Work tells if two changes are of one sound: "音轨 music" and "音乐"."""
+    sounds = [row["params"].get("segment") or {} for row in (op, other)]
+    mine, aim = ({k: row[k] for k in answers.OF_A_PLACE if k in row} for row in sounds)
+    both = ((mine, aim), (aim, mine))
+    return any("audio_id" in a and "audio_id" not in b and rules.may_be(a["audio_id"], b) for a, b in both)
+
+
+def _all_of_it(op):
+    segment = op["params"].get("segment") or {}
+    named = segment.get("without") or segment.get("audio_id")
+    return bool(segment.get("whole")) and segment.get("track") == "audio" and not named
+
+
+def assumed(said):
+    """What a plan tells beside itself where what joined it says no number: "第3段小声一点"."""
+    clauses = take_back.clauses(agreement.apart(said)[0] or "")
+    unsaid = "，".join(clause for clause in clauses if _bits(clause) or _bits(in_full.aloud(clause)))
+    why = f"“{unsaid}”没说多少，先按 {rules.LEVEL_STEP:g} dB 算；要多少可以直接说数字"
+    return [{"field": "gain_db", "value": rules.LEVEL_STEP, "why": why}] if unsaid else []
 
 
 def _with_what_is_known(ops, changes):
@@ -140,7 +196,7 @@ def without_some(query, before, said):
     if not (found := _two_speeds(query, before)):
         return None
     new, _, rows, rest = found
-    aims = [take_back.numbers(op["params"].get("segment") or {}) for op in _changes(agreement.apart(query)[0] or query)]
+    aims = [take_back.numbers(op["params"].get("segment") or {}) for op in _changes_of(query)]
     if None in aims:  # "最后一段" of the plan may be that clip
         return None
     if not (gone := rest & _let_go(take_back.clauses(said), rest) - set().union(*aims)):
@@ -163,7 +219,7 @@ def settled(query, before, said, left):
         fast = [op for op in told if not _level(op)]
         if left is None or any(answers.same_aim(op, new["params"]["segment"]) for op in fast):
             return left is not None
-        after = [op for op in _changes(agreement.apart(left)[0] or left) if not _level(op)]
+        after = [op for op in _changes_of(left) if not _level(op)]
         still = [op for op in after if _overlap(op, new)]
         if rest - _let_go(parts, rest) - _clips(after):
             return False
@@ -177,7 +233,7 @@ def settled(query, before, said, left):
     each = all if len(take_back.clauses(before)) == 1 else any
     if left is None:
         return each(n in take_back.named(said) for n in clips)
-    plan, after = (_changes(agreement.apart(words)[0] or words) for words in (query, left))
+    plan, after = _changes_of(query), _changes_of(left)
     kept = _let_go(parts, clips, any_kind=True)
     return each(n in kept or _cleared(n, plan, after, told) for n in clips)
 
@@ -235,6 +291,11 @@ def tells_a_speed(said):
 
 def _changes(words):
     return rules.apply(words, work_exists=True)["explicit_ops"]
+
+
+def _changes_of(query):
+    """The changes of a request that may say how to deliver them: "第2段降3dB,先给方案"."""
+    return _changes(agreement.apart(query)[0] or query)
 
 
 def _of_each(ops, clips):
@@ -309,18 +370,18 @@ def _with_one(ops, new, clause, *, alone):
     out, left = [], take_back.numbers(aim)
     for op in ops:
         shared = _overlap(op, new) if _level(op) == _level(new) else None
+        if shared is True and step:  # the very same place, whether or not it is told by numbers
+            return [row for row in [*out, _summed(op, new), *ops[ops.index(op) + 1 :]] if row]
+        if not step and not _apart(op, new):
+            new = dict(new, params=same_again.anew(new["params"], op["params"]))
         if not shared:
             out.append(op)
-            continue
-        if shared is True:  # the very same place, whether or not it is told by numbers
+        elif shared is not True:
+            if rest := take_back.numbers(op["params"]["segment"]) - shared:
+                out.append(take_back.narrowed(op, rest))
             if step:
-                return [row for row in [*out, _summed(op, new), *ops[ops.index(op) + 1 :]] if row]
-            continue
-        if rest := take_back.numbers(op["params"]["segment"]) - shared:
-            out.append(take_back.narrowed(op, rest))
-        if step:
-            out += filter(None, [_summed(take_back.narrowed(op, shared), new)])
-            left -= shared
+                out += filter(None, [_summed(take_back.narrowed(op, shared), new)])
+                left -= shared
     if left is None or left == take_back.numbers(aim):
         return [*out, new]
     return [*out, take_back.narrowed(new, left)] if left else out
@@ -341,8 +402,15 @@ def _overlap(op, other):
     return ((take_back.numbers(mine) or set()) & (take_back.numbers(aim) or set())) or None
 
 
+def _apart(op, other):
+    """Whether a change is of other clips for sure than those that ``op`` was asked for; "最后一段" may be any of them."""
+    segment = op["params"].get("segment") or {}
+    clips = [take_back.numbers(row) for row in (segment.get("named", segment), other["params"]["segment"])]
+    return None not in clips and not clips[0] & clips[1]
+
+
 def _summed(op, step):
     """A change with another on top of it, or ``None`` when they cancel out."""
     key = next(key for key in _LEVELS if key in op["params"])
     value = round(op["params"][key] + step["params"]["gain_db"], 3)
-    return dict(op, params=same_again.with_level(op["params"], value)) if value or key == "gain_to_db" else None
+    return dict(op, params=same_again.with_value(op["params"], key, value)) if value or key == "gain_to_db" else None

@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 
 from harness import runtime_bridge
-from harness.intent import alone, answers, cards, material_brief, places, rules, task_spec, voices
+from harness.intent import alone, answers, cards, material_brief, places, rules, same_again, task_spec, voices
 from harness.intent import normalize as nz
 from harness.plan import beyond, candidates, named_files
 
@@ -1153,9 +1153,12 @@ def _segment_clips(document, segment):
 
 
 def _had_it(document, segment, key):
-    """The positions of the clips that had the change that is to be made again, see ``same_again.beyond_words``."""
+    """The positions of the clips that had the change that is to be made again, see ``same_again.beyond_words``: of a
+    row those that are ``among`` the clips of others too."""
     count = len(document["plan"]["clips"])
-    return {n for row in (segment or {}).get(key, ()) for n in places.positions(row, count) or ()}
+    rows = [(row, *row.get("among", ())) for row in (segment or {}).get(key, ())]
+    each = [[set(places.positions(place, count) or ()) for place in row] for row in rows]
+    return set().union(*(set.intersection(*clips) for clips in each))
 
 
 def _done_with(document, segment, key):
@@ -1164,7 +1167,7 @@ def _done_with(document, segment, key):
 
 
 def _held_before(document, segment, target):
-    """How much of a change of level a clip had before the request, see ``same_again.with_level``."""
+    """How much of a change of level a clip had before the request, see ``same_again.with_value``."""
     clips = document["plan"]["clips"]
     had = _had_it(document, segment, "had") if "had_db" in (segment or {}) else ()
     return segment["had_db"] if any(clips[n - 1] is target for n in had) else 0
@@ -1690,14 +1693,39 @@ def _aimed_at(spec, document, params, words):
     ]
 
 
+def _told_before(spec, document, params, words, out):
+    """What a change leaves as it is, as it had as much before, where one told earlier in the request changes it.
+
+    "第3段降6dB,最后1段降3dB" is that when the 3rd clip is the last one and at -3 dB already.
+    """
+    segment, what = params.get("segment") or {}, "speed" if "speed" in params else "gain_db"
+    if "had_db" in segment or not {"had", "had_own"} & set(segment):
+        return None
+    try:
+        aims = _aimed_at(spec, document, same_again.only_the_way(params), words)
+    except CompileError:  # asked about where the change itself is read
+        return None
+    rows = ((n, track, ("clip", clip["id"]) if track is None else ("track", track)) for n, clip, track in aims)
+    return next(((n, track) for n, track, key in rows if what in out.get(key, {"set": ()})["set"]), None)
+
+
+def _told_twice(document, position, track, param):
+    what = "音量" if param == "gain_db" else "速度"
+    which = f"第 {position} 段的{what}" if track is None else f"{_track_called(document, track)} 的音量"
+    return CompileError("PLAN_TWO_VALUES", f"这句话给{which}说了两次，不知道按哪一个改。请每一段只说一个值。")
+
+
 def _patched_targets(b, spec, document):
     """``{("clip" | "track", id): {"set", "at", "intents", "why"}}`` for everything the intents of a request change.
 
-    ``at`` is the position of the clip the words name, ``why`` tells how each value came about.
+    ``at`` is the position of the clip the words name, ``why`` tells how each value came about. With them comes what
+    there is to tell about the changes that are left out, as their clips had them before.
     """
-    out = {}
+    out, there = {}, {}
     for intent in spec["intents"]:
         params, words, done = intent["params"], _own_words(spec, intent), set()
+        if at := _told_before(spec, document, params, words, out):
+            raise _told_twice(document, *at, "speed" if "speed" in params else "gain_db")
         try:
             aims = _aimed_at(spec, document, params, words)
             _check_taken_back(spec, document, intent, aims)
@@ -1708,6 +1736,9 @@ def _patched_targets(b, spec, document):
             values = [_patched_values(b, spec, intent, document, target) for target in targets]
         except CompileError as exc:
             exc.segment = params.get("segment")
+            if exc.code == "PLAN_ALREADY_CHANGED":  # only asked about where nothing else is left to do
+                there[intent["id"]] = exc
+                continue
             if exc.code in ("PLAN_SOUND_SPEED_NOT_SEPARATE", "PLAN_PICTURE_SPEED_NOT_SEPARATE"):
                 exc.answers = {"yes": answers.aim(exc.segment, "") + "整段", "of": "声音和画面"}
             raise
@@ -1718,11 +1749,7 @@ def _patched_targets(b, spec, document):
             done.add(key)
             row = out.setdefault(key, {"set": {}, "at": position, "intents": [], "why": {}})
             for param in set(change) & set(row["set"]):
-                what = "音量" if param == "gain_db" else "速度"
-                which = f"第 {position} 段的{what}" if track is None else f"{_track_called(document, track)} 的音量"
-                raise CompileError(
-                    "PLAN_TWO_VALUES", f"这句话给{which}说了两次，不知道按哪一个改。请每一段只说一个值。"
-                )
+                raise _told_twice(document, position, track, param)
             row["set"].update(change)
             row["intents"].append(intent["id"])
             if "gain_db" in change:
@@ -1730,7 +1757,12 @@ def _patched_targets(b, spec, document):
                 row["why"]["gain_db"] = _gain_told(spec, intent, words, held)
             if "speed" in change:
                 row["why"]["speed"] = _only_picture_named(words)
-    return out
+    if there and not out:
+        raise next(iter(there.values()))
+    for ident in there:  # the step for the others stands for it as well, as for one clip of several that had it
+        next(iter(out.values()))["intents"].append(ident)
+    why = [exc.question.partition("。")[0] for exc in there.values()]
+    return out, [{"field": "already_changed", "value": "没有再改", "why": text} for text in why]
 
 
 _LEVEL = re.compile(r"\d\s*(?:dB|分贝)", re.IGNORECASE)
@@ -1790,7 +1822,7 @@ def _patch_notes(spec, document, targets, timing):
 
 def _fast_patch(b, spec, work, frozen, thresholds):
     document, store, rt = work["state"]["document"], work["store"], b.bridge.rt
-    targets = _patched_targets(b, spec, document)
+    targets, left_out = _patched_targets(b, spec, document)
     clips = {i: row for (kind, i), row in targets.items() if kind == "clip"}
     tracks = {i: row for (kind, i), row in targets.items() if kind == "track"}
     speeds = {i: row["set"]["speed"] for i, row in clips.items() if "speed" in row["set"]}
@@ -1835,7 +1867,7 @@ def _fast_patch(b, spec, work, frozen, thresholds):
     )
     changed = ["patch"] if clips else []
     _work_tail(b, store, spec, writes, frozen, thresholds, changed, by(targets.values()), audio_backend=after)
-    return _patch_notes(spec, document, targets, timing)
+    return _patch_notes(spec, document, targets, timing) + left_out
 
 
 _TEXT_UNQUOTED = re.compile(rf"(?:{candidates.TEXT_VERB.pattern})(?!\s*:?\s*[\"「『']).*")

@@ -53,7 +53,7 @@ WHICH_CHANGE_QUESTION = "上一轮改了不止一处，是哪一处不对？请�
 NOTED_QUESTION = "好，记下了。要做什么改动？"
 PERHAPS_PLANNED = (
     "方案还没执行，里面改的是{}；{}和它是不是同一条，我拿不准，所以没有动。"
-    "请连同一共要改多少一起说，比如“{}降6dB”，要先看方案就加一句“先给方案”。"
+    "请连同一共要改多少一起说，比如“{}降6dB”，要马上改就加一句“直接出片”。"
 )
 _ENDS = " ,.!，。！"
 _MAKES_ONE = re.compile(r"做|剪|拍|视频|片子|短片|(?i:\b(?:make|cut|edit|video)\b)")  # a new wish, not an answer
@@ -696,10 +696,28 @@ class Session:
         waits = said and (question or spec["delivery_mode"] == "PLAN")
         return said, question or {"answers": {}, "segment": None}, bool(waits)
 
+    def _planned(self):
+        """The turn with the plan nobody has agreed to or let go of yet, although something was asked since."""
+        for turn in reversed(self.turns if self.work else []):
+            rows = turn["spec"]["intents"]
+            if rows and all(row["target"] in (*rules.READ_ONLY, "audio-extract") for row in rows):
+                continue  # "截第5秒的图" leaves the work as it is
+            if turn["version"] or turn["rejected"]:
+                return None
+            if rows and not (turn["spec"]["ask"] and turn["spec"]["ask"]["blocking"]):
+                return turn if turn["spec"]["delivery_mode"] == "PLAN" else None
+        return None
+
+    def _not_yet(self, spec, normalized, materials):
+        """``spec`` as a plan as well when it only changes sound or speed beside a plan that waits for a yes."""
+        changes = spec["intents"] and all(i["target"] == "timeline-patch" for i in spec["intents"])
+        waits = self._planned() if changes else None
+        return self._still_a_plan(spec, waits, normalized, materials) if waits else spec
+
     def _leaves_open(self, spec):
         """``spec`` with a note when it is about something else than the question or the plan that is still open: what
         that was about is not done, and nobody is asked again."""
-        before = self._open()
+        before = self._planned() or self._open()
         begins = any(i["target"] for i in spec["intents"]) and not (spec["ask"] and spec["ask"]["blocking"])
         begins = begins or bool(spec["ask"] and spec["ask"]["options"])  # "加个字幕": which way, of a list
         if not begins or not before or before["version"] or before["rejected"]:
@@ -822,10 +840,12 @@ class Session:
         query = in_full.said(spec["query"])
         if not follows and rules.apply(query, work_exists=True)["explicit_ops"]:
             return query
-        if turn["base_turn"] != self._last_delivered() or any(i["target"] != "timeline-patch" for i in spec["intents"]):
-            return None
-        said = [answers.request(i["params"]) for i in spec["intents"]]
         planned = ["先只给方案"] if spec["delivery_mode"] == "PLAN" else []
+        # of a plan the scenario says no more than that it is one of the work there is
+        rows = [i for i in spec["intents"] if not planned or i["target"] != "raven-local-revision" or i["params"]]
+        if turn["base_turn"] != self._last_delivered() or any(i["target"] != "timeline-patch" for i in rows):
+            return None
+        said = [answers.request(i["params"]) for i in rows]
         return ",".join([*said, *planned]) if said and all(said) else None
 
     def _same_again(self, utterance):
@@ -1131,15 +1151,13 @@ class Session:
                     lengths = [stated_length(clause) for clause, _ in rules.clauses(candidates.asked(normalized))]
                     length = next((n for n in lengths if n is not None), None)
                     spec, base_turn = self._relative(spec, active, changes, length, jobs, materials, info, kw)
-                    planned = active["spec"]["delivery_mode"] == "PLAN" and not active["version"]
-                    if info["relative"] and planned and rules.delivery_said(normalized) is None:
-                        # "只给方案", then "再小声一点": still a plan, until they ask for more than that
-                        spec = task_spec.redeliver(spec, "PLAN", work_exists=self.work, materials=materials)
+                    if info["relative"]:
+                        spec = self._still_a_plan(spec, active, normalized, materials)
                 spec = dict(spec, assumptions=[*spec["assumptions"], *jobs["notes"]])
             elif repeated := self._asked_again(self._open(), spec, heard, kw):
                 spec, repeats = repeated, self._open()
             elif active and self._names_nothing(spec, utterance):
-                spec = self._inherit(spec, active, materials, info)
+                spec = self._still_a_plan(self._inherit(spec, active, materials, info), active, normalized, materials)
                 base_turn = active["base_turn"]
             if self.work and prev and not versions and self._lost(spec, heard):
                 spec = self._not_understood(prev, heard, spec, kw)
@@ -1168,7 +1186,9 @@ class Session:
             self._forget_withdrawn(heard)
         spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
         spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
-        spec = spec if goes_on else self._leaves_open(spec)
+        if left and planning:
+            spec = dict(spec, assumptions=[*spec["assumptions"], *planned.assumed(self._as_well(heard))])
+        spec = spec if goes_on else self._leaves_open(self._not_yet(spec, normalized, materials))
         spec = task_spec.validate(dict(spec, session=info))
         goes_on_from = self._open() if self.turns and (filled or agreed == "go") else {"undoes": [], "back_of": set()}
         carried, back_of = goes_on_from["undoes"], goes_on_from["back_of"] | back_of
@@ -1351,12 +1371,11 @@ class Session:
         named = named_place(normalized) if waits and any(param == "gain_db" for param, _ in changes) else None
         if not named or not named[1] or not self._elsewhere(active, changes, normalized):
             return None
-        for segment in (r["params"].get("segment") or {} for r in active["spec"]["intents"]):
-            said, planned = _segment(named[1]), {k: segment[k] for k in answers.OF_A_PLACE if k in segment}
-            for one, other in ((said, planned), (planned, said)):
-                if "audio_id" in one and "audio_id" not in other and rules.may_be(one["audio_id"], other):
-                    now = answers.aim({"whole": True, **said})
-                    return PERHAPS_PLANNED.format(answers.aim(segment).strip(), now, now)
+        said = _segment(named[1])
+        for row in active["spec"]["intents"]:
+            if planned.perhaps_one(row, {"params": {"segment": said}}):
+                now = answers.aim({"whole": True, **said})
+                return PERHAPS_PLANNED.format(answers.aim(row["params"]["segment"]).strip(), now, now)
         return None
 
     def _stated(self, spec, active, changes, normalized):
@@ -1577,6 +1596,7 @@ class Session:
         rejected = {"scenario": old["scenario"], "intents": [i["target"] for i in old["intents"]]}
         if mention:
             rejected["mention"] = mention
+        rest = agreement.told_to_go(rest)
         segment = _segment_only(rest)
         atomic = [i for i in old["intents"] if i["kind"] == "atomic"]
         if segment is not None and len({_spot(i["params"])[0] for i in atomic}) == 1:
@@ -1584,7 +1604,9 @@ class Session:
             for row in intents:
                 if row["kind"] == "atomic":
                     was = row["params"].get("segment") or {"noun": "段", "track": None}
-                    now = dict(segment, **{k: was[k] for k in ("noun", *answers.OF_A_PLACE, "way") if k in was})
+                    kept = {k: was[k] for k in ("noun", *answers.OF_A_PLACE) if k in was}
+                    now = {**segment, **kept, **same_again.beyond_words(row["params"])}
+                    now.pop("named", None)  # another clip was meant
                     row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"
@@ -1604,7 +1626,6 @@ class Session:
             spec = dict(spec, query=utterance, provenance=dict(spec["provenance"], intents="session"))
             for row in spec["intents"]:
                 row.update(anchor="base_version", source="session:correction")
-            spec = same_again.spare(spec, self._had_it(active, rest))
             kind = "value"
         elif segment is not None and atomic or not _FILLER.sub("", rest):
             wrong = CORRECTION_QUESTION if segment is None else WHICH_CHANGE_QUESTION
@@ -1622,7 +1643,7 @@ class Session:
             spec = task_spec.compile_spec(
                 rest, work={"exists": self.work}, retriever=_Without(self.retriever, excluded), **kw
             )
-            spec["query"] = utterance
+            spec = dict(self._still_a_plan(spec, active, rest, materials), query=utterance)
             if self._names_nothing(spec, rest):
                 # the remainder names no scenario of its own: keep the old one, take the new mode
                 rejected = {"delivery_mode": old["delivery_mode"]}
@@ -1639,6 +1660,8 @@ class Session:
             else:
                 spec = dict(spec, routing=dict(spec["routing"], resolved_by="session"))
                 kind = "scenario"
+        if kind != "segment" and (had := self._had_it(active, rest)):
+            spec = same_again.spare(spec, same_again.revalued(had, said or rest))
         info["correction"] = {"kind": kind, "rejected": rejected}
         self.corrections.append(
             {
@@ -1650,16 +1673,27 @@ class Session:
         )
         return spec, active["base_turn"]
 
+    def _still_a_plan(self, spec, active, words, materials):
+        """ "只给方案", then "再小声一点" or "不对，做成影视解说": still a plan, until they ask for more than that."""
+        planned = active["spec"]["delivery_mode"] == "PLAN" and not active["version"]
+        if not planned or rules.delivery_said(nz.spoken(agreement.told_to_go(words))) is not None:
+            return spec
+        return task_spec.redeliver(spec, "PLAN", work_exists=self.work, materials=materials)
+
     def _corrected_words(self, turn, atomic, rest, kw):
         """The change of a turn said again with another value or sound, or ``None`` when ``rest`` is not just that."""
+        waits = turn["spec"]["delivery_mode"] == "PLAN" and not turn["version"]
         if self.work and not turn["version"] and len(atomic) > 1 and (whole := self._in_words(turn)):
-            return answers.in_its_place(whole, rest, (turn.get("question") or {}).get("segment"))
+            if (turn["spec"]["ask"] or {}).get("reason") == "correction" and planned.as_many(whole, rest):
+                return None  # to "请把对的改法整句再说一遍": this is all of it
+            said = answers.in_its_place(whole, rest, (turn.get("question") or {}).get("segment"))
+            return said or (planned.put_right(whole, rest) if waits else None)
         ops = [i for i in atomic if i["target"] == "timeline-patch"]
-        planned = turn["spec"]["delivery_mode"] == "PLAN" and not turn["version"]
-        alone = self._planned_step(turn, kw) if planned else len(turn["spec"]["intents"]) == 1
+        alone = self._planned_step(turn, kw) if waits else len(turn["spec"]["intents"]) == 1
         said = answers.request(ops[0]["params"]) if self.work and len(ops) == 1 and alone else None
-        said = said and answers.completed(said, rest, correcting=True)
-        return f"{said},先只给方案" if said and planned else said
+        rest, how = agreement.apart(rest)  # "降5dB,直接改"
+        said = said and rest and answers.completed(said, rest, correcting=True)
+        return ",".join(filter(None, [said, how or ("先只给方案" if waits else "")])) if said else None
 
     def _relative(self, spec, active, changes, length, jobs, materials, info, kw):
         """``(spec, base turn)``: the active turn with its values stepped, and what else this turn asks for.
@@ -1677,7 +1711,7 @@ class Session:
         for row in intents if held else ():
             if "gain_db" in row["params"]:
                 left = round(row["params"]["gain_db"] - held[self._place(row)].get("gain_db", 0), 2)
-                row["params"] = dict(row["params"], gain_db=left)
+                row["params"] = dict(same_again.only_the_way(row["params"]), gain_db=left)
         for param, sign in changes:
             step = STEPS[param]
             if param == "target_duration_s" and length is not None:
@@ -1703,7 +1737,7 @@ class Session:
                         )
                         info["relative"] = []
                         return self._nothing_to_do(spec["query"], text, kw), self._last_delivered()
-                    row["params"] = dict(row["params"], **{key: after})
+                    row["params"] = same_again.with_value(row["params"], key, after)
                     if "way" in (row["params"].get("segment") or {}):  # "再快一点" is to be faster than it is now
                         row["params"]["segment"]["way"] = same_again.way_of(row["params"], sign)
                     row["source"] = "session:relative"
