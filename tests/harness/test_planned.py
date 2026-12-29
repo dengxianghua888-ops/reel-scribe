@@ -834,6 +834,11 @@ def test_a_sound_that_is_left_out_of_a_further_change_keeps_what_the_plan_gives_
         (["整体降3dB", "原声再降1dB", "第二段再降1dB"], {**on_all(-4.0, -5.0), "b": -5.0}),
         (["原声降3dB", "第二段再降1dB"], {**on_all(-3.0, None), "b": -4.0}),
         (["第二段降3dB", "原声再降1dB"], {**on_all(-1.0, None), "b": -4.0}),
+        (["整体降3dB", "音乐再降1dB", "第二段再降1dB"], {**on_all(-3.0, -6.0), "b": -4.0}),
+        (["整体降3dB", "第二段再降1dB", "音乐再降1dB"], {**on_all(-3.0, -6.0), "b": -4.0}),
+        (["整体降3dB", "音乐再降1dB", "第二段再降1dB", "整体再降1dB"], {**on_all(-4.0, -7.0), "b": -5.0}),
+        (["整体降3dB", "音乐再降1dB", "原声再降2dB"], on_all(-5.0, -6.0)),
+        (["整体降3dB", "音乐再降1dB", "第二段降5dB"], {**on_all(-3.0, -6.0), "b": -5.0}),
     ],
 )
 def test_a_clip_or_a_sound_goes_further_than_the_plan_for_all_of_it(turns, done):
@@ -866,3 +871,114 @@ def test_it_is_told_that_there_is_no_other_sound():
     plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding())
     told_of = [row for row in plan["assumptions"] if row["value"] == "没有再改"]
     assert len(told_of) == 1 and "画面自带的原声" in told_of[0]["why"]
+
+
+EACH_SOUND = {**MUSIC_OVER_ALL, **NARRATIONS}
+
+
+def levels(own, over, music, **clips):
+    """What each clip, its narration and the music end at; the tracks start at -2 dB."""
+    told = {**{c: own for c in "abc"}, **{f"voice-{c}": over for c in "abc"}, "music": music, **clips}
+    return {name: level for name, level in told.items() if level is not None}
+
+
+@pytest.mark.parametrize(
+    ("turns", "done"),
+    [
+        (["整体降3dB", "音乐再降1dB", "第二段再降1dB"], levels(-3.0, -5.0, -6.0, b=-4.0)),
+        (["整体降3dB", "旁白再降1dB", "音乐再降2dB"], levels(-3.0, -6.0, -7.0)),
+        (["整体降3dB", "旁白再降1dB", "音乐再降2dB", "第三段原声降5dB"], levels(-3.0, -6.0, -7.0, c=-5.0)),
+        (["除了旁白整体降3dB", "音乐降1dB", "整体再降2dB"], levels(-5.0, -4.0, -5.0)),
+        (["旁白降2dB", "除了音乐和原声以外的整体声音再降5dB"], levels(None, -9.0, None)),
+        (["除了旁白和音乐整体降3dB", "除了原声和旁白整体升1dB"], levels(-3.0, None, -1.0)),
+        (["第三段原声降2dB", "除了旁白整体再降3dB", "除了音乐整体再降5dB"], levels(-8.0, -7.0, -5.0, c=-10.0)),
+    ],
+)
+def test_each_of_three_sounds_goes_its_own_way_in_one_plan(turns, done):
+    first, *more = turns
+    assert talk([f"{first}，先给方案", *more, "可以"], EACH_SOUND)[0][-1] == done
+
+
+@pytest.mark.parametrize("tracks", [None, MUSIC_OVER_ALL])
+@pytest.mark.parametrize(
+    ("turns", "done"),
+    [
+        (["第二段别动"], {"a": -3.0, "c": -3.0}),
+        (["最后一段别动"], {"a": -3.0, "b": -3.0}),
+        (["第三段再降1dB", "第二段别动"], {"a": -3.0, "c": -4.0}),
+        (["第二段别动", "第三段再降1dB"], {"a": -3.0, "c": -4.0}),
+        (["第三段再降1dB，第二段别动"], {"a": -3.0, "c": -4.0}),
+        (["第二段别动，第三段降1dB"], {"a": -3.0, "c": -1.0}),
+        (["第二段别动", "再降1dB"], {"a": -4.0, "c": -4.0}),
+        (["第二段别动", "第三段不改了"], {"a": -3.0}),
+        (["第三段再降1dB", "第二段别动", "第一段降5dB"], {"a": -5.0, "c": -4.0}),
+    ],
+)
+def test_a_clip_that_is_fixed_stays_in_a_plan_for_all_of_it(turns, done, tracks):
+    assert talk(["整体降3dB，先给方案", *turns, "可以"], tracks)[0][-1] == done
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        ["整体降3dB，第二段别动"],
+        ["整体降3dB，先给方案", "第二段别动", "可以"],
+        ["整体降3dB，先给方案", "第三段再降1dB", "第二段别动", "可以"],
+        ["整体降3dB，先给方案", "第三段再降1dB，第二段别动", "可以"],
+    ],
+)
+def test_it_is_told_that_the_music_under_a_fixed_clip_is_left(turns):
+    state = session.Session(work_exists=True)
+    for words in turns:
+        spec = state.compile(words)
+    plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding(**MUSIC_OVER_ALL))
+    assert [row["value"] for row in plan["assumptions"] if "单独的音轨没有一起改" in row["why"]] == ["music"]
+
+
+def test_a_step_for_all_of_it_leaves_the_fixed_clip_as_well():
+    turns = ["最后一段降1dB，先给方案", "整体再降3dB，第一段别动", "可以"]
+    assert talk(turns, MUSIC_OVER_ALL)[0][-1] == {"b": -3.0, "c": -4.0}
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("音量不改了，第一段别动", {"b": "3/2"}),
+        ("速度不改了，第一段别动", {"c": -3.0}),
+        ("速度不升了", {"c": -3.0}),
+        ("速度不加速了", {"c": -3.0}),
+    ],
+)
+def test_one_kind_is_let_go_of_and_the_rest_of_the_plan_stays(words, done):
+    turns = ["第二段1.5倍速，第三段降3dB，先给方案", words, "可以"]
+    assert talk(turns)[0] == [WAITS, WAITS, done]
+
+
+def test_a_kind_that_is_not_in_the_plan_leaves_it_as_it_is():
+    for words in ("速度不降了", "速度不改了", "速度不改了，第一段别动"):
+        assert talk(["第二段降3dB，先给方案", words, "可以"])[0] == [WAITS, WAITS, {"b": -3.0}], words
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        ["第一段再升2dB", "音乐别动"],
+        ["音乐别动", "第一段再升2dB"],
+        ["第一段再升2dB，音乐别动"],
+    ],
+)
+@pytest.mark.parametrize("first", ["整体降3dB", "除了音乐整体降3dB"])
+def test_the_music_that_is_fixed_is_left_and_the_rest_of_the_plan_is_done(first, turns):
+    """As "整体降3dB，音乐别动", which goes on around the music and tells so once."""
+    state = session.Session(work_exists=True)
+    for words in [f"{first}，先给方案", *turns, "可以"]:
+        spec = state.compile(words)
+    plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding(**MUSIC_OVER_ALL))
+    done = next(node for node in plan["nodes"] if node["id"] == "patch")["params"]["changes"]
+    assert {row["clip_id"]: row["set"]["gain_db"] for row in done} == {"a": -1.0, "b": -3.0, "c": -3.0}
+    assert [row["why"] for row in plan["assumptions"] if "没有" in row["why"]] == ["按原话没有动：音乐 music"]
+
+
+def test_a_plan_that_is_for_the_fixed_music_alone_asks():
+    out = talk(["除了原声以外的整体声音降3dB，先给方案", "音乐别动", "可以"], MUSIC_OVER_ALL)[0]
+    assert out[-1] == "PLAN_CONTRADICTS_FREEZE"

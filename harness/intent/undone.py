@@ -55,7 +55,7 @@ _EACH = re.compile("[都全]|统统|所有")
 _CANCEL = re.compile(rf"{_LEAD}取消{_END}")
 _NEVER_MIND = re.compile(rf"{_LEAD}算了{_END}")
 _NO_MORE = re.compile(
-    rf"{_LEAD}@?{_WHAT}{_LEAD}不要?再?(?:改|动|调|处理|(?P<its_level>降|升)|(?P<its_speed>加速|减速|变速))(?:了|吧|啦)+"
+    rf"{_LEAD}@?{_WHAT}{_LEAD}不要?再?(?:改|动|调|处理|(?P<up_or_down>降|升)|(?P<its_speed>加速|减速|变速))(?:了|吧|啦)+"
 )
 _NONE_OF_IT = re.compile(rf"{_LEAD}(?:都|全都?|全部|统统|整体)+(?:不要?再?(?:改|动|调|处理)|取消|撤掉|不要|算了){_END}")
 _ENOUGH = re.compile(rf"{_LEAD}@?{_WHAT}{_LEAD}(?:不(?:用|需要|必)再?|不再)(?:改|动|调|处理)(?:了|吧|啦)*")
@@ -141,7 +141,8 @@ _UNCLEAR = "unclear"  # "声音恢复到原来的速度", "恢复到原来的大
 def _kind(found, sound=None):
     """What the words of a match name: ``"speed"``, ``"level"`` as every sound does, or ``None`` for all of it."""
     named = {name.removeprefix("its_").removeprefix("of_") for name, said in found.groupdict().items() if said}
-    level, speed = bool(sound or named & {"level", "sound"}), "speed" in named
+    speed = "speed" in named
+    level = bool(sound or named & {"level", "sound"} or ("up_or_down" in named and not speed))  # "速度不降了"
     if (level and speed) or ("size" in named and not level):
         return _UNCLEAR
     return "level" if level else "speed" if speed else None
@@ -171,10 +172,10 @@ def asked(words, turns, after=False):
 def held_since(rows, kinds, tracks, steps, only=None):
     """The question whether to go back a version all the same, or ``None`` when that changes nothing that is to stay.
 
-    ``rows``, ``kinds`` and ``tracks`` are the places ("第2段别动"), the kinds of thing and the tracks by their ids
-    ("音轨 bed 别动") that were fixed after the last change was carried out, ``steps`` what that changed, empty when only
-    the work tells. ``only`` is ``(kinds, whose voice, their names)`` where all but those is to stay since: "字幕以外都
-    别动".
+    ``rows``, ``kinds`` and ``tracks`` are the places ("第2段别动"), the kinds of thing with their names (``{"voice":
+    ["旁白"]}``) and the tracks by their ids ("音轨 bed 别动") that were fixed after the last change was carried out,
+    ``steps`` what that changed, empty when only the work tells. ``only`` is ``(kinds, whose voice, their names)`` where
+    all but those is to stay since: "字幕以外都别动".
     """
     if only and not (steps and all(_let_change(op, *only[:2]) for op in steps)):
         return KEPT_SINCE.format(f"除了{'和'.join(only[2])}，其他都别动", "都")
@@ -189,9 +190,8 @@ def held_since(rows, kinds, tracks, steps, only=None):
             fixed = set() if free["everything"] else fixed
     clips = [take_back.numbers(op["params"].get("segment") or {}) for op in steps]
     hit = fixed & set().union(*clips) if clips and None not in clips else fixed
-    objects = rules.default_rules()["freeze"]["objects"]
-    alike = kinds & set().union(*map(_kinds_of, steps)) if steps else kinds
-    names = [objects[kind].split("|")[0] for kind in sorted(alike) if not kind.startswith("range:")]
+    alike = kinds.keys() & set().union(*map(_kinds_of, steps)) if steps else kinds
+    names = [name for kind in sorted(alike) for name in kinds[kind]]
     names += [rules.track_named(t).strip() for t in tracks if not steps or any(_may_be_of(t, op) for op in steps)]
     names += [places.words({"places": [[n, n] for n in sorted(hit)], "but": False})] if hit else []
     if unread and not names:
@@ -275,6 +275,9 @@ def _asked(said, turns, others):
         return None, agreement.KEPT_QUESTION, None
     if (more := _NO_MORE.fullmatch(said)) or _CANCEL.fullmatch(said):
         kind = _kind(more) if more else None
+        kind = None if kind == _UNCLEAR else kind  # "声音不加速了"
+        if kind and None not in turns and not any(_is_of(op, kind) for rows in turns for op in rows):
+            return None, agreement.KEPT_QUESTION, None  # "速度不改了" where only levels were changed
         whole = kind is None or all(_is_of(op, kind) for op in turns[0] or ())
         return None, END_OR_BACK.format(said, LAST_VERSION if whole else _KIND_CALLED[kind][1:] + "改回去"), None
     parts, out = [c for c in take_back.clauses(_WRONG.sub("", said)) if not take_back.as_before(c)], []
@@ -309,6 +312,9 @@ def called_off(words, query, plan):
     if every := _of_no_clip(said):
         asked_for = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]
         return _all_of_it(asked_for, every)
+    if plan and (more := _NO_MORE.fullmatch(said)) and _kind(more):  # "音量不改了" leaves the speeds of the plan
+        asked_for = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]
+        return _all_of_it(asked_for, more)
     alike = (_NO_MORE, _CANCEL, _ENOUGH, _NEVER_MIND) if plan else ()
     if plan and (_all_back(said) or rules.UNDO_IT.fullmatch(said)):
         return True
@@ -317,8 +323,9 @@ def called_off(words, query, plan):
 
 def without_a_kind(words, query):
     """The plan without its changes of the one kind that words let go of, ``None`` when they name none: "音量不改了" and
-    "整体音量改回去" leave its speeds. "速度不改了" of a plan without any leaves it as it is."""
-    said = alone(words)
+    "整体音量改回去" leave its speeds. "速度不改了" of a plan without any leaves it as it is. What is fixed beside it stays: "音量不改了,第1段别动"."""
+    fixes = [clause for clause in take_back.clauses(words) if candidates.only_fixes(clause)]
+    said = alone(",".join(clause for clause in take_back.clauses(words) if clause not in fixes) if fixes else words)
     back, no_more = _of_no_clip(said), _NO_MORE.fullmatch(said)
     found = "@" not in said and (back or no_more)
     kind, sound = (_kind(found), found.groupdict().get("sound")) if found else (None, None)
@@ -335,10 +342,11 @@ def without_a_kind(words, query):
     left = [op for op, gone in zip(ops, alike, strict=True) if not gone]
     told = answers.said_again(left)
     if len(left) == len(ops):  # "速度改回去" may be about what was done before the plan
-        return query if no_more else None
+        beside = ",".join(filter(None, [request, *fixes, delivery])) if fixes else query
+        return beside if no_more else None
     if not answers.plain_changes(plan) or None in told or not take_back.read_alike(told):
         return None
-    return ",".join([*told, *([delivery] if delivery else [])]) if left else ""
+    return ",".join([*told, *fixes, *([delivery] if delivery else [])]) if left else ""
 
 
 def _is_of(op, kind):

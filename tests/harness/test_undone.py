@@ -1,7 +1,7 @@
 """A change that is already in the work is taken back: the values are those from before, and nothing else changes."""
 
 import pytest
-from test_going_on import question, talk
+from test_going_on import NARRATIONS, question, talk
 from test_short_answers import MUSIC_OVER_ALL, told
 
 from harness.intent import session, undone
@@ -585,8 +585,28 @@ def test_the_way_back_that_is_offered_is_of_the_kind_that_was_named(words, back)
 
 
 def test_a_kind_that_was_not_changed_is_not_offered_to_go_back():
-    out, state = talk(["第二段改成1.5倍速", "第二段音量不改了"])
-    assert out[-1] == ASKS and "改回去" not in question(state) and "作品保持现在这一版" in question(state)
+    level, speed = "第二段降3dB", "第二段改成1.5倍速"
+    turns = [[speed, "第二段音量不改了"], [speed, "音量不改了"], [speed, "音量不降了"]]
+    turns += [[level, words] for words in ("速度不改了", "速度不降了", "速度不加速了", "第二段速度不降了")]
+    for told in turns:
+        out, state = talk(told)
+        assert out[-1] == ASKS and "作品保持现在这一版" in question(state), told
+
+
+@pytest.mark.parametrize(
+    ("first", "words", "back"),
+    [
+        ("第二段改成0.5倍速", "速度不降了", "撤回刚才的修改"),
+        ("第二段改成0.5倍速", "第二段速度不降了", "第2段的速度改回去"),
+        ("第二段改成1.5倍速，第三段降3dB", "速度不升了", "速度改回去"),
+        ("第二段降3dB", "音量不降了", "撤回刚才的修改"),
+        ("第二段降3dB", "声音不加速了", "撤回刚才的修改"),  # of the level, or of a speed there is none of?
+        ("第二段改成1.5倍速", "音量不加速了", "撤回刚才的修改"),
+    ],
+)
+def test_what_goes_up_or_down_is_of_the_kind_that_is_named(first, words, back):
+    out, state = talk([first, words])
+    assert out[-1] == ASKS and f"请说“{back}”" in question(state)
 
 
 @pytest.mark.parametrize(
@@ -637,3 +657,43 @@ def test_a_plan_to_go_back_is_not_carried_out_against_what_was_told_to_stay_sinc
         assert done == (None, [("work-version", WHOLE)])
     for turns in ([], ["第三段别动"], ["声音以外都别动"]):
         assert asked_or_back(["第二段降3dB", undo, *turns, "可以"]) == (None, [("work-version", WHOLE)])
+
+
+@pytest.mark.parametrize(
+    ("first", "then", "since"),
+    [
+        ("原声别动", "第二段旁白降3dB", "旁白"),
+        ("原声别动", "第二段旁白降3dB", "人声"),
+        ("旁白别动", "第二段原声降3dB", "原声"),
+        ("字幕别动", "第二段旁白降3dB", "旁白"),
+    ],
+)
+def test_a_voice_that_is_to_stay_since_is_told_from_the_one_that_was_before(first, then, since):
+    out, state = talk([first, then, f"{since}别动", "撤销"], NARRATIONS)
+    assert out[-1] == ASKS and f"你后来说过“{since}别动”" in question(state)
+    assert f"请先说“{since}可以动了”" in question(state)
+    freed = talk([first, then, f"{since}别动", f"{since}可以动了", "撤销"], NARRATIONS)[1]
+    assert last(freed) == [("work-version", WHOLE)]
+
+
+def test_the_same_voice_told_to_stay_once_more_is_nothing_new():
+    turns = ["原声别动", "第二段旁白降3dB", "原声别动", "撤销"]
+    assert last(talk(turns, NARRATIONS)[1]) == [("work-version", WHOLE)]
+
+
+@pytest.mark.parametrize("words", ["第三段也一样", "第三段也改回去", "第三段也一样，第一段降1dB"])
+def test_a_clip_that_had_no_change_does_not_join_a_plan_to_go_back(words):
+    plan = ["第二段降3dB", "第二段改回去，先给方案", words]
+    out, state = talk([*plan, "可以"])
+    assert out[-2:] == [ASKS, ASKS] and "没有改过第3段" in question(state)
+    assert talk([*plan, "第三段升1dB", "可以"])[0][-1] == {"b": 3.0, "c": 1.0}  # what the question asks for
+
+
+def test_a_clip_that_had_a_change_of_its_own_joins_a_plan_to_go_back():
+    turns = ["第二段降3dB，第三段降1dB", "第二段改回去，先给方案", "第三段也一样", "可以"]
+    assert talk(turns)[0][-1] == {"b": 3.0, "c": 1.0}
+
+
+def test_up_as_well_as_a_plan_to_go_back_may_mean_two_things():
+    out, state = talk(["第二段降3dB", "第二段改回去，先给方案", "第三段也升", "可以"])
+    assert out[-2:] == [ASKS, ASKS] and "刚才那次是把改动撤回来" in question(state)

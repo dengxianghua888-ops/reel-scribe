@@ -79,7 +79,7 @@ def aim(segment, sound=None):
         if segment.get("audio_id"):
             return (places.words(segment) if has_a_place(segment) else "") + rules.track_named(segment["audio_id"])
         if segment.get("without"):
-            return f"除了{aim(segment['without'])}以外的整体声音"
+            return f"除了{aim(segment['without'])}{'和音乐' if segment['without'].get('music') else ''}以外的整体声音"
         if segment.get("whole") and not sound:
             return "整体声音"
         if has_a_place(segment):

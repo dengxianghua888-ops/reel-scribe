@@ -33,12 +33,14 @@ class CompileError(Exception):
     """The request cannot become a plan yet; ``code`` says why and ``question`` what to ask.
 
     ``answers`` are the short answers the question may get and what each means (``harness/intent/answers.py``),
-    ``segment`` the place of the change it is about. ``Session.asked`` takes them on.
+    ``segment`` the place of the change it is about. ``Session.asked`` takes them on. ``held``: all the change was for
+    are sounds that the words leave alone.
     """
 
     def __init__(self, code, question=None, answers=None):
         super().__init__(code)
         self.code, self.question, self.answers, self.segment = code, question, answers or {}, None
+        self.held = False
 
 
 def _in(ref, kind, **extra):
@@ -1491,11 +1493,14 @@ def _all_through(spec, document, params):
     kept = {*others} if spared else _voice_tracks(spec, document, "frozen")
     kept |= {t for t in music if stops["music"]} | {*_tracks_left_alone(spec, document)}
     spared = _spared_voices(document, out)
-    kept |= _called(document, spared) if spared else {t for t in tracks if out and _is_music(t, tracks[t])}
+    kept |= _called(document, spared) if spared else set()
+    kept |= {t for t in tracks if (out.get("track") == "music" or out.get("music")) and _is_music(t, tracks[t])}
     found = [] if stops["voice"] or "own" in spared else clips
     found += [(None, None, t) for t in tracks if t not in kept]
-    if not found and (stops["voice"] or stops["music"]):
-        raise stops["voice"] or stops["music"]
+    if not found and (stop := stops["voice"] or stops["music"]):
+        if out:  # "整体降3dB,音乐别动" goes on around the music, and so does its part beside a clip of its own
+            stop.held = True
+        raise stop
     return found
 
 
@@ -1775,7 +1780,7 @@ def _patched_targets(b, spec, document):
             if exc.code == "PLAN_SEGMENT_NOT_FOUND" and (exc.segment or {}).get("but") and len(spec["intents"]) > 1:
                 exc = _none_left(exc, document)  # "第3段降5dB" takes the last one out of "除了第1段都降3dB"
             none_heard = exc.code == "PLAN_NOTHING_TO_HEAR" and (exc.segment or {}).get("without")
-            if exc.code == "PLAN_ALREADY_CHANGED" or (none_heard and len(spec["intents"]) > 1):
+            if exc.code == "PLAN_ALREADY_CHANGED" or ((none_heard or exc.held) and len(spec["intents"]) > 1):
                 # only asked about where nothing else is left to do
                 there[intent["id"]] = exc
                 stay |= {(key, what): nothing for key in left}
@@ -1804,7 +1809,7 @@ def _patched_targets(b, spec, document):
         raise next(iter(there.values()))
     for ident in there:  # the step for the others stands for it as well, as for one clip of several that had it
         next(iter(out.values()))["intents"].append(ident)
-    why = [exc.question.partition("。")[0] for exc in there.values()]
+    why = [exc.question.partition("。")[0] for exc in there.values() if not exc.held]  # ``_patch_notes`` tells those
     return out, [{"field": "already_changed", "value": "没有再改", "why": text} for text in why]
 
 

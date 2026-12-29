@@ -57,19 +57,21 @@ def as_many(query, said):
 
 def _joined(query, said, changes):
     """``(the plan in words, its changes)``, see ``joined`` and ``known``; ``(None, None)`` when it is no plain change."""
-    parts = take_back.clauses(said)
-    if off := [clause for clause in parts if _takes_back(query, clause)]:
-        rest = [clause for clause in parts if clause not in off]  # "第2段不改了,第3段再降3dB"
+    each = take_back.clauses(said)
+    if off := [clause for clause in each if _takes_back(query, clause)]:
+        rest = [clause for clause in each if clause not in off]  # "第2段不改了,第3段再降3dB"
         left = take_back.without(query, ",".join(off)) if rest else None
         fixes = [clause for clause in off if candidates.only_fixes(clause)] + take_back.left_alone(off, ",".join(rest))
         changes = take_back.changes_left(changes, ",".join(off))
         return _joined(left, ",".join([*rest, *fixes]), changes) if left else (None, None)
     request, delivery = agreement.apart(query)
     more, now = agreement.apart(said)
+    fixed = [c for c in take_back.clauses(more or "") if candidates.only_fixes(c) and candidates.fixes_places(c)]
     found = rules.apply(request or query, work_exists=True)
     if not more or not answers.plain_changes(found) or None in answers.said_again(found["explicit_ops"]):
         return None, None
     ops, kept, told = _with_what_is_known(found["explicit_ops"], changes), [], []
+    ops = take_back.beside_fixed(ops, fixed)  # "第3段再降1dB,第2段别动" of "整体降3dB"
     for clause in take_back.clauses(more):
         if agreement.agrees(clause):
             now = now or ("直接出片" if agreement.goes_ahead(clause) else "")  # "第3段再降3dB,直接改"
@@ -81,10 +83,11 @@ def _joined(query, said, changes):
         bits, new = _bits(in_full.as_heard(clause, ops)), rules.apply(clause, work_exists=True)
         if (not bits and not answers.plain_changes(new)) or any(perhaps_one(op, bit) for bit in bits for op in ops):
             return None, None  # "音乐再小一点" of a plan for "音轨 music" is asked about (``Session._perhaps_planned``)
-        for op in bits or new["explicit_ops"]:
+        for op in bits or take_back.beside_fixed(new["explicit_ops"], fixed):
             ops = _with_one(ops, op, "再" if bits else clause, alone=len(told) == 1)
             if ops is None:
                 return None, None
+    ops = parts.beside_a_fixed_clip(ops) if fixed else ops
     words = answers.said_again(ops)
     if not told or None in words or not take_back.read_alike([*words, *kept]):
         return None, None
@@ -488,18 +491,18 @@ def _untold(one, other):
 
 
 def _in_parts(ops, new):
-    """The changes and the new one, with "整体降3dB" in two where another is of one sound or of a clip (``parts.apart``).
-
-    They stay whole where that would take more than two: no words leave out two sounds.
-    """
+    """The changes and the new one, with "整体降3dB" in parts where others are of one sound or of a clip (``parts.apart``)."""
     rows = [op["params"].get("segment") or {} for op in (*ops, new) if _level(op)]
     clips = any(answers.has_a_place(row) and answers.whose(row)[0] == "own" for row in rows)
     sounds = [parts.OWN] if clips else []
-    for one in filter(None, map(parts.one_sound, rows)):
+    for one in (sound for row in rows for sound in parts.sounds(row)):
         sounds += [one] if one not in sounds else []
-    if len(sounds) != 1:
-        return ops, [new]
-    return parts.apart(ops, sounds[0], clips), parts.apart([new], sounds[0], clips)
+    news = [new]
+    if any((row.get("without") or {}).get("track") == "voice" for row in rows):
+        sounds = parts.apart_from_one_another(sounds)
+    for sound in sounds:
+        ops, news = parts.apart(ops, sound, clips), parts.apart(news, sound, clips)
+    return ops, news
 
 
 def _some_at_a_speed(query, said):

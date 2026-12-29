@@ -22,7 +22,9 @@ THROUGH = {"voice": ("a", 0, 6), "music": ("a", 0, 6)}
         ("旁白和音乐都小一点", THROUGH, {"voice": -5.0, "music": -5.0}),
         ("旁白和音乐都降3dB，第一段原声升3dB", THROUGH, {"voice": -5.0, "music": -5.0, "a": 3.0}),
         ("人声和音乐都降3dB", THROUGH, "PLAN_VOICE_AMBIGUOUS"),
-        ("除了旁白和音乐，其他声音降3dB", THROUGH, "PLAN_SEGMENT_UNCLEAR"),
+        ("除了旁白和音乐，其他声音降3dB", THROUGH, {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("除了原声和音乐，其他声音降3dB", THROUGH, {"voice": -5.0}),
+        ("除了原声、旁白以外的整体声音降3dB", THROUGH, {"music": -5.0}),
         ("第三段旁白和第一段原声都降3dB", IN_C, "PLAN_SEGMENT_UNCLEAR"),
         ("除了第二段，原声和旁白都降3dB", IN_C, "PLAN_VOICE_AMBIGUOUS"),  # the 1st clip has no narration of its own
         ("第一段和第三段的旁白和音乐都降3dB", IN_C, "PLAN_VOICE_AMBIGUOUS"),

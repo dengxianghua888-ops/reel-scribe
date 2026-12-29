@@ -129,7 +129,8 @@ def _holds(segment, sound):
 
     if segment.get("audio_id"):
         return False  # one track, and only the Work tells which sound it is
-    return named(segment) and not (segment.get("without") and named(segment["without"]))
+    out = segment.get("without") or {}
+    return named(segment) and not (out and named(out)) and not (out.get("music") and whose["track"] == "music")
 
 
 def _spread(segment):

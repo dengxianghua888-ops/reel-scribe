@@ -805,6 +805,8 @@ class Session:
                 more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
                 return dict(doubt, ask=more + doubt["question"])
         asked, about = (take_back.unsure(utterance) if left is None else None) or (None, utterance)
+        if left is None and not asked and self._plans():  # "第3段也一样" of a plan for "第2段改回去"
+            utterance, asked = undone.as_well(utterance, self._went_back(self._open()))
         if left is None and not asked and self._plans():
             asked, about = planned.unsure(said, utterance) or (None, utterance)
             asked = asked or self._back_beside_a_plan(utterance)[1] or take_back.not_in(said, utterance)
@@ -879,9 +881,15 @@ class Session:
         then, now = turn["spec"], self.turns[-1]["spec"]
         before = [row["said"] for row in then["session"]["fixed_places"]]
         rows = [row for row in self.fixed_places if row["said"] not in before]
-        kinds = {k for field in ("frozen", "protected") for k in now[field] if k not in then[field]}
+        fields = ("frozen", "protected")
+        kinds = {k for field in fields for k in now[field] if k not in then[field]}
+        told = {field: voices.named(then, field) for field in fields}
+        whose = [k for field in fields for k in voices.named(now, field) if not {k, "any"} & {*told[field]}]
+        kinds |= {"voice"} if whose else set()  # "旁白别动" after "原声别动"
+        called = {k: voices.names([k], [*dict.fromkeys(whose)]) for k in kinds if not k.startswith("range:")}
         tracks = [t for t in now.get("frozen_tracks", []) if t not in then.get("frozen_tracks", [])]
-        return undone.held_since(rows, kinds, tracks, self._steps()[0] or [], self._only_since(then, now))
+        only = self._only_since(then, now)
+        return undone.held_since(rows, called, tracks, self._steps()[0] or [], only)
 
     @staticmethod
     def _only_since(then, now):

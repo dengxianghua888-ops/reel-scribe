@@ -412,29 +412,40 @@ def _whole_sound(words):
 
 
 # "除了音乐,其他声音都降3dB"; "音乐别动,其他声音降3dB" says what "其他" leaves out in a clause of its own
+_A_SOUND = rf"(?:{TRACK_WORDS['music']}|人声|原声|对白|旁白|解说|配音|(?i:\bvoice\b))"
 _BUT_A_SOUND = re.compile(
-    rf"(?<![删去清移扣])(?:除[了开去]?)(?P<sound>{TRACK_WORDS['music']}|人声|原声|对白|旁白|解说|配音|(?i:\bvoice\b))"
+    rf"(?<![删去清移扣])(?:除[了开去]?)(?P<sound>{_A_SOUND})(?:(?:和|与|跟|以及|、)(?P<also>{_A_SOUND}))?"
     r"(?:之外|以外|外)?[,的]?\s*(?:其[他它余]|别的|剩下)?的?(?:声音|音轨)?"
 )
 _OTHER_SOUNDS = re.compile(r"(?:其[他它余]|剩下)的?(?:声音|音轨)")
 
 
 def _sounds_left_out(rules, text, plain):
-    """``(plain without the words for "every sound but this one", their span, the sound)``.
+    """``(plain without the words for "every sound but this one", [(their span, the sound), ...])``.
 
     The sound is ``{}`` when a clause of its own leaves it alone. Beside a clip such words stay unread, unless their
     clause says that it is about all of the piece: "第2段降3dB,除了音乐整体降1dB".
     """
-    but, others = _BUT_A_SOUND.search(plain), _OTHER_SOUNDS.search(plain)
+    found = [(m.span(), _both_sounds(m["sound"], m["also"])) for m in _BUT_A_SOUND.finditer(plain)]
     kept = {"music", "voice"} & set(extract_freeze(rules, text)["frozen"])
-    found = but or (others if kept and "sound" not in kept else None)
-    if not found:
-        return plain, None, None
-    rest = _mask(plain, [found.span()])
-    here = next(rest[s : s + len(c)] for c, s in clauses(plain) if s <= found.start() < s + len(c))
-    if places.names_a_clip(here if but and _EVERYWHERE.search(here) else rest):
-        return plain, None, None
-    return rest, found.span(), named_sound(but["sound"]) if but else {}
+    if not found and kept and "sound" not in kept and (others := _OTHER_SOUNDS.search(plain)):
+        found = [(others.span(), {})]
+    rest = _mask(plain, [span for span, _ in found])
+    for (at, _), sound in found:
+        here = next(rest[s : s + len(c)] for c, s in clauses(plain) if s <= at < s + len(c))
+        if places.names_a_clip(here if sound and _EVERYWHERE.search(here) else rest):
+            return plain, []
+    return rest, found
+
+
+def _both_sounds(sound, also):
+    """What "除了原声" or "除了原声和音乐" leaves out: the voice by its keys, with ``music`` where that is out as well."""
+    rows = [named_sound(one) for one in filter(None, (sound, also))]
+    voice = [row for row in rows if row["track"] == "voice"]
+    if not voice or len(rows) == 1:
+        return rows[0]
+    out = {"track": "voice"} if any(row.get("own") != voice[0].get("own") for row in voice) else voice[0]
+    return dict(out, music=True) if len(voice) < len(rows) else out
 
 
 # "小声一点", "把音乐关小", "音量调低一些"; "小了一点" and "有点小" say how it is, which asks for the opposite
@@ -770,7 +781,7 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
     """
     forbidden = {(n["clause"], n["op"]) for n in negations if n["rule"] == "ng.no-operation"}
     text = joined_exception(analysis["text"])
-    plain, others, left_out = _sounds_left_out(rules, text, _without_freezes(rules, text))
+    plain, left_out = _sounds_left_out(rules, text, _without_freezes(rules, text))
     parts = clauses(text)
     triggered = [_triggered(rules, c, text) for c, _ in parts]
     if not work_exists:
@@ -819,13 +830,14 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
             if rule["id"] in _TAKES_TIMES and not _times_whole(rules, rule, parts, triggered, i, scope):
                 params = {k: v for k, v in params.items() if k not in ("times", "start", "end")}
             segment, said = last_segment, plain[parts[lead][1] : parts[j - 1][1] + len(parts[j - 1][0])]
-            all_but = others and others[0] < parts[j - 1][1] + len(parts[j - 1][0]) and others[1] > parts[lead][1]
-            if rule["id"] == "op.level" and not (all_but or _SOUND.search(said)):
+            until = parts[j - 1][1] + len(parts[j - 1][0])
+            all_but = next((one for (s, e), one in left_out if s < until and e > parts[lead][1]), None)
+            if rule["id"] == "op.level" and all_but is None and not _SOUND.search(said):
                 continue  # "第2段放大一点" is about the picture
             if rule["id"] in _LEVELS and work_exists and not own_segment and not aims.get(i):
                 if i and _apart(parts, i - 1) and i - 1 not in {op["clause"] for op in found}:
                     segment, said = None, plain[start : parts[j - 1][1] + len(parts[j - 1][0])]
-                segment = _over_all(said, scope, segment, left_out if all_but else None, found)
+                segment = _over_all(said, scope, segment, all_but, found)
             if rule["id"] in (*_OVER_CLIPS, "op.trim") and segment:
                 params["segment"] = alone.noted(segment, said) if rule["id"] == "op.speed" else segment
             if materials:
@@ -893,7 +905,8 @@ def _one_value_each(ops):
         for key in {"gain_db", "gain_to_db", "speed", "time"} & set(op["params"]):
             segment = op["params"].get("segment") or {}
             kind = op["params"].get("edge") if key == "time" else key.replace("gain_to_", "gain_")
-            sound = segment.get("audio_id"), segment.get("track"), segment.get("own")
+            left_out = sorted(map(str, (segment.get("without") or {}).items()))
+            sound = segment.get("audio_id"), segment.get("track"), segment.get("own"), *left_out
             place = (kind, places.where(segment), sound if kind == "gain_db" else None)
             by_place.setdefault(place, []).append((op, key))
     for rows in by_place.values():
@@ -939,6 +952,8 @@ def _more_asked(rules, clause, ops):
     ids = {op["rule"] for op in ops}
     does = [m.span() for r in rules["explicit_ops"] if r["id"] in ids for m in re.finditer(r["trigger"], clause)]
     clause = _WHICH.sub(lambda m: " " * len(m.group(0)), clause)
+    if ids & set(_LEVELS):  # "除了音乐和原声以外的整体声音降3dB"
+        clause = _BUT_A_SOUND.sub(lambda m: " " * len(m.group(0)), clause)
     cuts = [m.span() for m in _JOINT.finditer(clause) if not any(s < m.end() and m.start() < e for s, e in does)]
     out = []
     for start, end in zip([0, *(e for _, e in cuts)], [*(s for s, _ in cuts), len(clause)], strict=True):
