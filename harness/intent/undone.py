@@ -195,8 +195,7 @@ def held_since(rows, kinds, tracks, steps, only=None):
     names += [rules.track_named(t).strip() for t in tracks if not steps or any(_may_be_of(t, op) for op in steps)]
     names += [places.words({"places": [[n, n] for n in sorted(hit)], "but": False})] if hit else []
     if hit and rows and not whole:  # "第2段原声别动"
-        stays = {kind for row in rows for kind in row["only"]}
-        names[-1] += "的" + "和".join(name for kind, name in answers.IN_PART.items() if kind in stays)
+        names[-1] += "的" + answers.in_part({kind for row in rows for kind in row["only"]})
     if unread and not names:
         return KEPT_SINCE.format("，".join(clause for clause, _ in unread), "都")
     if not names:

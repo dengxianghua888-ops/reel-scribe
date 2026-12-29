@@ -697,3 +697,13 @@ def test_a_clip_that_had_a_change_of_its_own_joins_a_plan_to_go_back():
 def test_up_as_well_as_a_plan_to_go_back_may_mean_two_things():
     out, state = talk(["第二段降3dB", "第二段改回去，先给方案", "第三段也升", "可以"])
     assert out[-2:] == [ASKS, ASKS] and "刚才那次是把改动撤回来" in question(state)
+
+
+def test_a_clip_that_is_to_stay_once_more_is_since_the_change():
+    """The same words before the change that they are said after again do not count for it."""
+    again = ["第二段别动", "第二段可以动了", TWO, "第二段别动", "撤销"]
+    out, state = talk(again)
+    assert out[-1] == ASKS and "请先说“第2段可以动了”" in question(state)
+    assert last(talk([*again, "第二段可以动了", "撤销"])[1]) == [("work-version", WHOLE)]
+    assert last(talk(["第二段别动", "第二段可以动了", TWO, "撤销"])[1]) == [("work-version", WHOLE)]
+    assert last(talk(["第一段别动", TWO, "第一段别动", "撤销"])[1]) == [("work-version", WHOLE)]

@@ -556,7 +556,7 @@ class Session:
         self.work = bool(work_exists)
         self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt", "undoes", "back_of"}
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
-        self.fixed_places = []  # turns that fix or free places: {"said", "frozen", "frozen_all_except", "moved"}
+        self.fixed_places = []  # turns that fix or free places, by the number of the "turn", see ``_keep_places``
 
     # --- conversation state ---------------------------------------------------------------------
 
@@ -797,10 +797,10 @@ class Session:
             parts = take_back.clauses(utterance)
             bare = [take_back.yes_or_no(clause) for clause in parts if not agreement.thanks(clause)] or [True]
             else_where = left is not None or self._short_answer(utterance) or take_back.not_in(said, utterance)
-            else_where = else_where or planned.tells_a_speed(utterance)
-            if self._plans() and (some := planned.without_some(said, doubt["words"], utterance)):
-                question = planned.unsure(said, some[1])[0]
-                return {"question": question, "ask": some[0] + question, "words": some[1]}
+            else_where = else_where or planned.tells_a_speed(utterance) or planned.beside_a_doubt(utterance)
+            some = planned.without_some(said, doubt["words"], utterance) if self._plans() else None
+            if some and (again := planned.unsure(said, some[1])):
+                return {"question": again[0], "ask": some[0] + again[0], "words": some[1]}
             if any(bare) or (else_where and not planned.settled(said, doubt["words"], utterance, left)):
                 more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
                 return dict(doubt, ask=more + doubt["question"])
@@ -879,8 +879,8 @@ class Session:
         if not (turn := self._turn_done()):
             return None
         then, now = turn["spec"], self.turns[-1]["spec"]
-        before = [row["said"] for row in then["session"]["fixed_places"]]
-        rows = [row for row in self.fixed_places if row["said"] not in before]
+        at = next(n for n, one in enumerate(self.turns) if one is turn)
+        rows = [row for row in self.fixed_places if row["turn"] > at]  # the same words may have been said before it too
         fields = ("frozen", "protected")
         kinds = {k for field in fields for k in now[field] if k not in then[field]}
         told = {field: voices.named(then, field) for field in fields}
@@ -1216,7 +1216,7 @@ class Session:
         elif left:
             self._forget_withdrawn(heard)
         if filled:  # its words tell the changes that are left, not that "第2段原声别动" holds from now on
-            fixed = {"frozen": [], "frozen_all_except": [], "moved": False}
+            fixed = {"frozen": [], "frozen_all_except": [], "moved": False, "turn": len(self.turns)}
             self.fixed_places += [{**fixed, **row} for row in take_back.staying_in_part(heard)]
         spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
         spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
@@ -1888,7 +1888,9 @@ class Session:
         """What was fixed or ruled out earlier stays so, except what ``said`` frees; places keep their own words."""
         own, freed = rules.extract_freeze(rules.default_rules(), said), list(candidates.lifts(said, 1000))
         self._keep_places(said, own, freed, withdrawn)
-        info["fixed_places"] = [{k: v for k, v in row.items() if k != "withdrawn"} for row in self.fixed_places]
+        info["fixed_places"] = [
+            {k: v for k, v in row.items() if k not in ("withdrawn", "turn")} for row in self.fixed_places
+        ]
         if not self.turns:
             return spec
         last, out = self.turns[-1]["spec"], dict(spec)
@@ -1959,6 +1961,7 @@ class Session:
             if not ((row["moved"] or candidates.unplaced(row["said"])) and settled(row))
         ]
         row = {"said": said, "frozen": own["frozen"], "frozen_all_except": own["all_except"], "moved": False}
+        row["turn"] = len(self.turns)  # for ``_held_since``
         self.fixed_places.append(dict(row, withdrawn=True) if withdrawn and fixes else row)
 
     # --- helpers --------------------------------------------------------------------------------

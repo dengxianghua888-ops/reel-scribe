@@ -433,14 +433,14 @@ def _check_what_stays(spec, document, intent, aims):
         return
     tracks, over, hit = document["audio_tracks"], _sounds_over(document), []
     for _, clip, track in aims:
-        kind = "own" if track is None else "music" if _is_music(track, tracks[track]) else "over"
-        kind = "speed" if "speed" in intent["params"] else kind
+        kinds = {"own" if track is None else "music" if _is_music(track, tracks[track]) else "over"}
+        kinds = {"speed", "own", "over"} if "speed" in intent["params"] else kinds  # what is heard goes faster as well
         under = [clip["id"]] if track is None else [i for i, heard in over.items() if track in heard]
-        hit += [(i, kind) for i in under if kind in stays.get(i, ())]
+        hit += [(i, kind) for i in under for kind in kinds & stays.get(i, set())]
     if hit:
         at = {i: n for n, i in enumerate(spans, 1)}
         said = "和".join(f"第{at[i]}段" for i in sorted({i for i, _ in hit}, key=at.get))
-        what = "和".join(name for kind, name in answers.IN_PART.items() if kind in {kind for _, kind in hit})
+        what = answers.in_part({kind for _, kind in hit})
         question = (
             f"前面说过{said}的{what}别动，这次的改动会动到它。要一起改的话，回我“{said}可以动了”，我就照这次说的改。"
         )

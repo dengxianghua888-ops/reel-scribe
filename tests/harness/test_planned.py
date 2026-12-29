@@ -817,7 +817,7 @@ def test_which_speed_is_meant_is_asked_where_only_some_of_the_clips_have_one(pla
 
 
 def test_a_speed_for_some_of_them_leaves_the_question_open():
-    for answer in ("第2段、第3段1.8倍速", "1.8倍速", "第二段不改了", "第三段降1dB"):
+    for answer in ("第二段1.8倍速", "1.8倍速", "第二段不改了", "第三段降1dB", "第二段1.8倍速，第一段不改了"):
         assert talk([BOTH_FAST, EACH_FASTER, answer, "可以"])[0][1:] == [ASKS] * 3, answer
     assert talk([BOTH_FAST, EACH_FASTER, "每段1.2倍速", "可以"])[0][-1] == {"a": "6/5", "b": "6/5", "c": "6/5"}
     assert talk([ON_TOP[0], "除了第二段都再加速1.2倍", "可以"])[0][-1] == {"a": "6/5", "b": "3/2", "c": "6/5"}
@@ -1102,3 +1102,63 @@ def test_going_back_asks_about_the_sound_of_a_clip_that_is_to_stay_since():
 def test_one_sound_after_another_leaves_the_others_in_the_plan(turns, done):
     first, *more = turns
     assert talk([f"{first}，先给方案", *more, "可以"], EACH_SOUND)[0] == [WAITS] * len(turns) + [done]
+
+
+@pytest.mark.parametrize("stays", ["第二段原声别动", "第二段声音别动", "第二段旁白别动"])
+def test_another_speed_reaches_the_sound_that_is_to_stay(stays):
+    """What is heard of a clip goes faster with it."""
+    waiting = ["整体降3dB，先给方案", stays]
+    tracks = EACH_SOUND if "旁白" in stays else MUSIC_OVER_ALL
+    out, conversation = talk([*waiting, "可以", "第二段改成0.9倍速"], tracks)
+    assert out[-1] == "PLAN_CONTRADICTS_FREEZE"
+    name = "旁白" if "旁白" in stays else "原声" if "原声" in stays else "声音"
+    assert f"第2段的{name}别动" in conversation.turns[-1]["question"]["text"]
+    assert talk([*waiting, "第二段改成1.5倍速", "可以"], MUSIC_OVER_ALL)[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk([*waiting, "第一段改成1.5倍速", "可以"])[0][-1] != "PLAN_CONTRADICTS_FREEZE"
+
+
+@pytest.mark.parametrize(
+    "answer", ["第二段1.8倍速，只改第二段", "只改第二段，第二段1.8倍速", "第二段1.8倍速，第一段和第三段不改了"]
+)
+@pytest.mark.parametrize("more", ["每段再加速1.2倍", "第二段和第三段再加速1.2倍"])
+def test_a_speed_for_every_clip_is_cleared_up_by_letting_go_of_the_others(more, answer):
+    turns = ["第二段改成1.5倍速，先给方案", more, answer]
+    assert talk([*turns, "可以"])[0] == [WAITS, ASKS, WAITS, {"b": "9/5"}]
+
+
+@pytest.mark.parametrize(
+    ("answers", "done"),
+    [
+        (["第二段1.8倍速"], {"a": "6/5", "b": "9/5", "c": "6/5"}),  # the others get what was asked for
+        (["第二段1.8倍速，第三段1.5倍速"], {"a": "6/5", "b": "9/5", "c": "3/2"}),
+        (["第二段1.8倍速，第三段不改了"], {"a": "6/5", "b": "9/5"}),
+        (["第三段别动，第二段1.8倍速"], {"a": "6/5", "b": "9/5"}),
+        (["只改第二段，1.8倍速"], {"b": "9/5"}),
+        (["第三段不改了", "第二段1.8倍速"], {"a": "6/5", "b": "9/5"}),
+        (["第一段不改了，第三段不改了", "第二段1.8倍速"], {"b": "9/5"}),
+        (["第二段不改了"], {"a": "6/5", "c": "6/5"}),
+        (["第二段1.8倍速，第一段降1dB"], {"a": {"speed": "6/5", "gain_db": -1.0}, "b": "9/5", "c": "6/5"}),
+        (["第二段1.8倍速，第二段音量不改了"], {"a": "6/5", "b": "9/5", "c": "6/5"}),  # its level is in no plan
+    ],
+)
+def test_an_answer_about_one_clip_of_them_all_drops_no_other(answers, done):
+    turns = ["第二段改成1.5倍速，先给方案", "每段再加速1.2倍", *answers]
+    assert talk(turns)[0][-1] == WAITS
+    assert patched([*turns, "可以"]) == {
+        clip: change if isinstance(change, dict) else {"speed": change} for clip, change in done.items()
+    }
+
+
+@pytest.mark.parametrize("more", ["每段再加速1.2倍", "第二段和第三段再加速1.2倍"])
+def test_an_answer_that_takes_back_nothing_of_the_plan_leaves_the_question_open(more):
+    """ "第一段别动" of a level in the plan: the plan and the question both stay."""
+    first = "第二段改成1.5倍速，第一段降3dB，先给方案"
+    for answer in ("第一段别动，第三段不改了", "第三段降1dB，第一段不改了"):
+        assert talk([first, more, answer, "可以"])[0][1:] == [ASKS] * 3, answer
+
+
+@pytest.mark.parametrize("more", ["每段再加速1.2倍", "第二段和第三段再加速1.2倍"])
+def test_a_clip_that_is_to_stay_in_an_answer_stays_from_then_on(more):
+    turns = ["第二段改成1.5倍速，先给方案", more, "第二段1.8倍速，第三段别动"]
+    assert talk([*turns, "第三段降3dB", "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk([*turns, "可以", "第三段降3dB"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"

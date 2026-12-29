@@ -19,7 +19,7 @@ from harness.intent import agreement, alone, places, rules
 from harness.plan import candidates
 
 OF_A_PLACE = ("track", "own", "audio_id", "alone")  # what of a clip a segment is about
-IN_PART = {"own": "原声", "over": "旁白", "music": "音乐", "speed": "速度"}  # what alone stays of a clip, by its name
+_IN_PART = {"own": "原声", "over": "旁白", "music": "音乐", "speed": "速度"}  # what alone stays of a clip
 FREES = "可以动了"  # what an answer means when it frees something instead of completing the request
 _NO = re.compile(r"不(?!过)|别|没(?!问题)|算了|(?i:\b(?:no|not|don'?t)\b)")
 # "不，只改原声", "音乐不动，改原声": a no, with what to do instead after it
@@ -385,3 +385,12 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
     if value in _BITS:  # "第2段小一点" could be about the picture
         aims = [one if _HEARD.search(one) else f"{one}声音" for one in aims]
     return ",".join([*(where + what for where, what in others), *(one + value for one in aims), *kept])
+
+
+def in_part(kinds):
+    """What alone stays of a clip as the user calls it; both that is heard of it is "声音"."""
+    both = {"own", "over"} <= set(kinds)
+    return "和".join(
+        ["声音"] * both
+        + [name for kind, name in _IN_PART.items() if kind in set(kinds) - ({"own", "over"} if both else set())]
+    )
