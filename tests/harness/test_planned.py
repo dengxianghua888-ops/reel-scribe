@@ -202,12 +202,78 @@ def test_a_clip_that_is_not_to_change_stays_as_it_is_beside_another_change():
     assert after(TWO, "第一段降1dB，第三段别动")[0] == {"a": -1.0, "b": -3.0}
 
 
-@pytest.mark.parametrize(
-    "plan", ["除了第二段，其他段都降3dB，先给方案", "最后一段降3dB，先给方案", "所有片段降3dB，先给方案"]
-)
 @pytest.mark.parametrize("words", ["第三段再降3dB", "第三段降3dB", "第三段降5dB"])
-def test_it_is_asked_when_which_clips_the_plan_means_takes_the_work_to_tell(plan, words):
-    assert talk([plan, words, "可以"])[0] == [WAITS, WAITS, "PLAN_TWO_VALUES"]
+def test_it_is_asked_when_which_clips_the_plan_means_takes_the_work_to_tell(words):
+    assert talk(["最后一段降3dB，先给方案", words, "可以"])[0] == [WAITS, WAITS, "PLAN_TWO_VALUES"]
+    assert talk(["除了最后一段都降3dB，先给方案", words.replace("三", "二"), "可以"])[0][-1] == "PLAN_TWO_VALUES"
+
+
+@pytest.mark.parametrize("last", ["第三段", "最后一段"])
+@pytest.mark.parametrize(
+    ("words", "third"), [("再降3dB", -6.0), ("降3dB", -3.0), ("降5dB", -5.0), ("再升1dB", -2.0), ("再升3dB", None)]
+)
+def test_a_clip_gets_a_value_of_its_own_in_a_plan_for_all_or_all_but_some(last, words, third):
+    own = {"c": third} if third else {}
+    for plan in ("所有片段降3dB，先给方案", "每段降3dB，先给方案", "第一段到最后一段降3dB，先给方案"):
+        assert after(plan, last + words)[0] == {"a": -3.0, "b": -3.0, **own}
+    for plan in ("除了第一段都降3dB，先给方案", "第二段到最后一段降3dB，先给方案"):
+        assert after(plan, last + words)[0] == {"b": -3.0, **own}
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        [
+            "第二段和第三段降3dB，先给方案",
+            "最后一段再升2dB",
+            "除了第一段都再降2dB",
+        ],  # that of the last one comes to nothing
+        ["第二段和第三段降3dB，先给方案", "最后一段降5dB", "第三段再升3dB"],
+        ["每段降3dB，先给方案", "最后一段降5dB", "第三段再升3dB"],
+        ["最后一段降3dB", "每段都这样，先给方案", "除了第三段都再降1dB"],
+        ["第二段到最后一段降3dB，先给方案", "最后一段降1dB", "第二段再降1dB", "除了第二段都降1dB"],
+    ],
+)
+def test_two_levels_that_may_be_of_the_last_clip_are_never_done_as_one(turns):
+    assert talk([*turns, "可以"])[0][-1] == "PLAN_TWO_VALUES"
+
+
+def test_the_clips_of_a_plan_for_all_can_each_go_their_own_way():
+    each = "每段降3dB，先给方案"
+    assert after(each, "第二段再降1dB", "第三段降5dB", "第二段再降1dB")[0] == {"a": -3.0, "b": -5.0, "c": -5.0}
+    assert after(each, "第二段再降1dB", "每段再降1dB")[0] == {"a": -4.0, "b": -5.0, "c": -4.0}
+    assert after(each, "第二段降1dB", "每段降2dB")[0] == {"a": -2.0, "b": -2.0, "c": -2.0}
+    assert after(each, "第二段不改了")[0] == {"a": -3.0, "c": -3.0}
+    assert after(each, "第二段不改了", "第三段再降1dB")[0] == {"a": -3.0, "c": -4.0}
+    assert after("第二段降3dB，先给方案", "每段再降1dB")[0] == {"a": -1.0, "b": -4.0, "c": -1.0}
+    assert after("每段降3dB，第三段1.5倍速，先给方案", "不对，第二段降5dB")[0] == {"a": -3.0, "b": -5.0, "c": "3/2"}
+    again = ["第二段降3dB", "每段都这样，先给方案", "第三段再降1dB", "第二段再降1dB", "可以"]
+    assert talk(again)[0][-1] == {"a": -3.0, "b": -1.0, "c": -4.0}  # the 2nd one had its 3 dB before
+
+
+@pytest.mark.parametrize(
+    "words", ["除了第一段都再降1dB", "除了第一段，都再降1dB", "都再降1dB，除了第一段", "每段再降1dB，除了第一段"]
+)
+def test_a_clip_can_be_left_out_of_a_further_change_of_the_plan(words):
+    assert after("每段降3dB，先给方案", words)[0] == {"a": -3.0, "b": -4.0, "c": -4.0}
+    assert after("第二段降3dB，第三段降1dB，先给方案", words)[0] == {"b": -4.0, "c": -2.0}  # no other clip is left
+
+
+def test_a_clip_that_is_left_out_is_not_changed_where_the_words_are_not_plain():
+    assert talk(["每段降3dB，先给方案", "除了第一段再降1dB", "可以"])[0][-1] == "PLAN_SEGMENT_UNCLEAR"
+
+
+def test_a_clip_gets_a_speed_of_its_own_in_a_plan_for_all():
+    each = "每段1.2倍速，先给方案"
+    assert after(each, "第二段1.5倍速")[0] == {"a": "6/5", "b": "3/2", "c": "6/5"}
+    for clip, name in (("b", "第二段"), ("c", "最后一段")):
+        out, state = talk([each, f"{name}再加速1.2倍", "1.44倍速", "可以"])
+        assert out[1] == "PLAN_BLOCKED_BY_QUESTION" and out[-1] == {**dict.fromkeys("abc", "6/5"), clip: "36/25"}
+    for plan, words in (
+        (each, "除了第二段都再加速1.2倍"),
+        ("除了第二段都1.2倍速，先给方案", "除了第一段都再加速1.2倍"),
+    ):
+        assert not isinstance(talk([plan, words, "可以"])[0][-1], dict)  # nothing is done with a part of the plan
 
 
 def test_which_speed_is_meant_is_asked_when_the_plan_has_one():
@@ -649,6 +715,16 @@ def test_a_clip_is_asked_about_that_two_levels_are_told_for_although_it_had_one_
     turns = ["第三段升2dB", "每段都这样，第一段别动，先给方案", "第三段降6dB", "最后一段升2dB", "可以"]
     assert talk(turns)[0] == [{"c": 2.0}, WAITS, WAITS, WAITS, "PLAN_TWO_VALUES"]
     assert talk([*turns[:3], "可以"])[0][-1] == {"b": 2.0, "c": -8.0}
+
+
+def test_two_levels_for_one_clip_are_asked_about_whichever_comes_first():
+    for name in ("最后一段", "第三段"):
+        plan = [f"{name}降3dB", "第二段和第三段也一样，先给方案"]
+        for one, two in ((3, 6), (6, 3)):
+            for words in (f"最后一段降{one}dB，第三段降{two}dB", f"第三段降{one}dB，最后一段降{two}dB"):
+                assert talk([*plan, words, "可以"])[0][-1] == "PLAN_TWO_VALUES", words
+        assert talk([*plan, "最后一段降3dB，第三段降3dB", "可以"])[0][-1] == {"b": -3.0}
+        assert talk([*plan, "最后一段再降1dB", "可以"])[0][-1] == {"b": -3.0, "c": -1.0}
 
 
 def test_a_place_that_is_put_right_is_not_changed_twice():

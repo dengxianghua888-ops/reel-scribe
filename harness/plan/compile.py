@@ -1693,26 +1693,42 @@ def _aimed_at(spec, document, params, words):
     ]
 
 
-def _told_before(spec, document, params, words, out):
-    """What a change leaves as it is, as it had as much before, where one told earlier in the request changes it.
+def _left_as_it_is(spec, document, intent, words):
+    """``{key: (position, track)}`` of what a change leaves as it is: it had as much before, or nothing is to be added.
 
-    "第3段降6dB,最后1段降3dB" is that when the 3rd clip is the last one and at -3 dB already.
+    Another change of the same is told beside it then, whichever comes first: "第3段降6dB,最后1段降3dB" when the 3rd
+    clip is the last one and at -3 dB already.
     """
-    segment, what = params.get("segment") or {}, "speed" if "speed" in params else "gain_db"
-    if "had_db" in segment or not {"had", "had_own"} & set(segment):
-        return None
+    params, segment = intent["params"], intent["params"].get("segment") or {}
+    nothing = params.get("gain_db") == 0
+    if not segment or not (nothing or ("had_db" not in segment and {"had", "had_own"} & set(segment))):
+        return {}
     try:
         aims = _aimed_at(spec, document, same_again.only_the_way(params), words)
     except CompileError:  # asked about where the change itself is read
-        return None
-    rows = ((n, track, ("clip", clip["id"]) if track is None else ("track", track)) for n, clip, track in aims)
-    return next(((n, track) for n, track, key in rows if what in out.get(key, {"set": ()})["set"]), None)
+        return {}
+    aims = [row for row in aims if not (nothing and _held_of_it(spec, intent, document, row[1]))]
+    return {_key(clip, track): (n, track) for n, clip, track in aims}
+
+
+def _key(clip, track):
+    return ("clip", clip["id"]) if track is None else ("track", track)
 
 
 def _told_twice(document, position, track, param):
     what = "音量" if param == "gain_db" else "速度"
     which = f"第 {position} 段的{what}" if track is None else f"{_track_called(document, track)} 的音量"
     return CompileError("PLAN_TWO_VALUES", f"这句话给{which}说了两次，不知道按哪一个改。请每一段只说一个值。")
+
+
+def _none_left(exc, document):
+    """A change of all but every clip there is, as one that needs nothing done."""
+    if places.among(exc.segment, len(document["plan"]["clips"])):
+        return exc
+    question = f"{places.words(exc.segment)}一段也不剩，没有要改的。还要改什么，直接说就行。"
+    out = CompileError("PLAN_ALREADY_CHANGED", question)
+    out.segment = exc.segment
+    return out
 
 
 def _to_change(spec, document, intent, aims):
@@ -1735,11 +1751,14 @@ def _patched_targets(b, spec, document):
     ``at`` is the position of the clip the words name, ``why`` tells how each value came about. With them comes what
     there is to tell about the changes that are left out, as their clips had them before.
     """
-    out, there = {}, {}
+    out, there, stay = {}, {}, {}
     for intent in spec["intents"]:
         params, words, done = intent["params"], _own_words(spec, intent), set()
-        if at := _told_before(spec, document, params, words, out):
-            raise _told_twice(document, *at, "speed" if "speed" in params else "gain_db")
+        what, left = "speed" if "speed" in params else "gain_db", _left_as_it_is(spec, document, intent, words)
+        if at := next((at for key, at in left.items() if key in out and what in out[key]["set"]), None):
+            raise _told_twice(document, *at, what)
+        # a step goes on from what the clip had; another value for that is told beside it
+        anew, nothing = {"had", "had_own"} & set(params.get("segment") or {}), params.get("gain_db") == 0
         try:
             aims = _to_change(spec, document, intent, _aimed_at(spec, document, params, words))
             _check_taken_back(spec, document, intent, aims)
@@ -1753,20 +1772,25 @@ def _patched_targets(b, spec, document):
             ]
         except CompileError as exc:
             exc.segment = params.get("segment")
+            if exc.code == "PLAN_SEGMENT_NOT_FOUND" and (exc.segment or {}).get("but") and len(spec["intents"]) > 1:
+                exc = _none_left(exc, document)  # "第3段降5dB" takes the last one out of "除了第1段都降3dB"
             if exc.code == "PLAN_ALREADY_CHANGED":  # only asked about where nothing else is left to do
                 there[intent["id"]] = exc
+                stay |= {(key, what): nothing for key in left}
                 continue
             if exc.code in ("PLAN_SOUND_SPEED_NOT_SEPARATE", "PLAN_PICTURE_SPEED_NOT_SEPARATE"):
                 exc.answers = {"yes": answers.aim(exc.segment, "") + "整段", "of": "声音和画面"}
             raise
+        stay |= {(key, what): True for key in left if nothing}
         for (position, clip, track), change in zip(aims, values, strict=True):
-            key = ("clip", clip["id"]) if track is None else ("track", track)
+            key = _key(clip, track)
             if key in done:
                 continue  # one piece of music under two of the clips
             done.add(key)
             row = out.setdefault(key, {"set": {}, "at": position, "intents": [], "why": {}})
-            for param in set(change) & set(row["set"]):
-                raise _told_twice(document, position, track, param)
+            for param in change:
+                if param in row["set"] or stay.get((key, param)) or (anew and (key, param) in stay):
+                    raise _told_twice(document, position, track, param)
             row["set"].update(change)
             row["intents"].append(intent["id"])
             if "gain_db" in change:

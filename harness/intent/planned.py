@@ -40,9 +40,11 @@ def put_right(query, said, changes=()):
     if any(_takes_back(query, clause) for clause in take_back.clauses(said)):
         return joined(query, said, changes) or None  # "第2段不改了，第3段降3dB"
     plan, told = _changes_of(query), _changes_of(said)
-    if not (clips := _clips(plan) & _clips(told)):
+    if not (clips := _among(plan, told)):
         return None
     if not any(_level(op) == _level(new) and _overlap(op, new) for op in plan for new in told):
+        if min(clips) < 0:
+            return None
         gone = f"{_called(clips)}不改了"
         query, changes = take_back.without(query, gone), take_back.changes_left(changes, gone)
     return (query and joined(query, said, changes)) or None
@@ -75,7 +77,7 @@ def _joined(query, said, changes):
             kept.append(clause)
         else:
             told.append(_LESS.sub(lambda m: "再" + _BACK[m[1]], _FURTHER.sub("再", clause)))
-    for clause in told:
+    for clause in _with_exceptions(told):
         bits, new = _bits(in_full.as_heard(clause, ops)), rules.apply(clause, work_exists=True)
         if (not bits and not answers.plain_changes(new)) or any(perhaps_one(op, bit) for bit in bits for op in ops):
             return None, None  # "音乐再小一点" of a plan for "音轨 music" is asked about (``Session._perhaps_planned``)
@@ -87,6 +89,15 @@ def _joined(query, said, changes):
     if not told or None in words or not take_back.read_alike([*words, *kept]):
         return None, None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else "", ops
+
+
+def _with_exceptions(clauses):
+    """The clauses with "除了第1段" as a part of the change it is said before or after: "都再降1dB,除了第1段"."""
+    if len(clauses) > 1 and places.takes_out(clauses[0]):
+        return [clauses[0] + clauses[1], *clauses[2:]]
+    if len(clauses) > 1 and places.takes_out(clauses[-1]):
+        return [*clauses[:-2], ",".join(clauses[-2:])]
+    return clauses
 
 
 def _bits(clause):
@@ -325,6 +336,14 @@ def _of_each(ops, clips):
     }
 
 
+def _among(plan, told):
+    """The clips that are told by their numbers and that the plan changes, also as "每段"."""
+    mine = [reach for op in plan if (reach := _reach(op["params"].get("segment") or {}))]
+    aims = [reach for new in told if (reach := _reach(new["params"].get("segment") or {}))]
+    each = [(False, frozenset({n})) for but, clips in aims if not but for n in clips]
+    return {n for one in each if any(not _untold(one, row) and _both(one, row)[1] for row in mine) for n in one[1]}
+
+
 def _clips(ops):
     return set().union(*(take_back.numbers(op["params"].get("segment") or {}) or () for op in ops))
 
@@ -350,10 +369,18 @@ def _two_speeds(query, said):
     for clause in filter(_on_top, take_back.clauses(said)):
         for new in rules.apply(clause, work_exists=True)["explicit_ops"]:
             fast = [op for op in ops if all(row["complete"] and "speed" in row["params"] for row in (op, new))]
-            rows = [(shared, op["params"]["speed"]) for op in fast if (shared := _overlap(op, new))]
+            rows = [(shared, op["params"]["speed"]) for op in fast if (shared := _shared(op, new))]
             if rows:
                 return new, clause, *_by_speed(rows, take_back.numbers(new["params"].get("segment") or {}))
     return None
+
+
+def _shared(op, new):
+    """``_overlap`` as numbers, ``True`` for all that ``new`` is for, or ``None`` where numbers do not tell it."""
+    shared, aim = _overlap(op, new), new["params"]["segment"]
+    if shared is True or not shared:
+        return shared
+    return True if shared == _reach(aim) else set(shared[1]) if take_back.numbers(aim) else None
 
 
 def _by_speed(rows, mine):
@@ -378,31 +405,67 @@ def _on_top(clause):
 def _with_one(ops, new, clause, *, alone):
     """The changes with one more: on top of the same one for "再降3dB", in its place for "降5dB", or beside them."""
     aim, step = new["params"].get("segment") or {}, bool(_MORE.search(clause)) and "gain_db" in new["params"]
-    if aim.get("unread") and step and alone and not answers.NAMED.search(clause):  # "再降3dB": all levels of the plan
-        rows = [_summed(op, new) if _level(op) else op for op in ops]
-        return [op for op in rows if op] if any(map(_level, ops)) else None
+    nowhere = aim.get("unread") and not (answers.NAMED.search(clause) or places.groups(clause))
+    if nowhere and step and alone:  # "再降3dB": all levels of the plan
+        return _some([_summed(op, new) if _level(op) else op for op in ops]) if any(map(_level, ops)) else None
     if not new["complete"] or not (answers.has_a_place(aim) or aim.get("whole")):
         return None
     if not _level(new) and _on_top(clause):
-        return None if any(not _level(op) and _overlap(op, new) for op in ops) else [*ops, new]
-    out, left = [], take_back.numbers(aim)
+        return None if any(not _level(op) and _shared(op, new) for op in ops) else [*ops, new]
+    out, left = [], _reach(aim)
     for op in ops:
         shared = _overlap(op, new) if _level(op) == _level(new) else None
         if shared is True and step:  # the very same place, whether or not it is told by numbers
-            return [row for row in [*out, _summed(op, new), *ops[ops.index(op) + 1 :]] if row]
+            return _some([*out, _summed(op, new), *ops[ops.index(op) + 1 :]])
         if not step and not _apart(op, new):
             new = dict(new, params=same_again.anew(new["params"], op["params"]))
         if not shared:
             out.append(op)
         elif shared is not True:
-            if rest := take_back.numbers(op["params"]["segment"]) - shared:
-                out.append(take_back.narrowed(op, rest))
+            out += _at(op, _both(_reach(op["params"]["segment"]), _others(shared)))
             if step:
-                out += filter(None, [_summed(take_back.narrowed(op, shared), new)])
-                left -= shared
-    if left is None or left == take_back.numbers(aim):
-        return [*out, new]
-    return [*out, take_back.narrowed(new, left)] if left else out
+                out += [_summed(row, new) for row in _at(op, shared)]
+                left = _both(left, _others(shared))
+    return _some([*out, *([new] if left == _reach(aim) else _at(new, left))])
+
+
+def _reach(segment):
+    """``(but, clips)``: these clips, or with ``but`` all the others; "每段" is all but none, "第3段之后的" all but the
+    first three. A clip told from the end is a negative number. ``None`` where the words do not tell which clips."""
+    index = segment.get("index")
+    rows = [[index, index]] if index is not None else segment.get("places") or []
+    but, told = bool(segment.get("but")), [n for row in rows for n in row]
+    if not told or not all(isinstance(n, int) and 0 < abs(n) < 1000 for n in told):
+        return None
+    if len(rows) == 1 and rows[0][0] > 0 > rows[0][1]:
+        first, last = rows[0]
+        return not but, frozenset([*range(1, first), *range(last + 1, 0)])
+    if any(first * last < 0 for first, last in rows):
+        return None
+    return but, frozenset(n for first, last in rows for n in range(first, last + 1))
+
+
+def _others(reach):
+    return not reach[0], reach[1]
+
+
+def _both(one, other):
+    """The clips that two reaches share."""
+    (but, clips), (also_but, more) = one, other
+    if but and also_but:
+        return True, clips | more
+    return False, more - clips if but else clips - more if also_but else clips & more
+
+
+def _untold(one, other):
+    """Whether only the work tells what two reaches share: the 3rd clip may be the last one, the 1st is not."""
+    return any(a * b < 0 and {a, b} != {1, -1} for a in one[1] for b in other[1])
+
+
+def _at(op, reach):
+    """A change for these clips alone, ``[]`` when there are none."""
+    but, clips = reach
+    return [take_back.narrowed(op, clips, but=but)] if clips else [op] if but else []
 
 
 def _level(op):
@@ -410,14 +473,18 @@ def _level(op):
 
 
 def _overlap(op, other):
-    """The clips two changes of one sound share, ``True`` for all of both, or ``None`` when they share none for sure."""
+    """The clips two changes of one sound share (``_reach``), ``True`` for all of both, or ``None`` for none for sure."""
     mine, aim = op["params"].get("segment") or {}, other["params"].get("segment") or {}
     alike = answers.whose(mine) == answers.whose(aim)
     if answers.same_aim(op, aim) or (alike and places.where(mine) == places.where(aim)):
         return True
     if _level(op) and not alike:
         return None  # two sounds; a clip has one speed for all of it
-    return ((take_back.numbers(mine) or set()) & (take_back.numbers(aim) or set())) or None
+    mine, aim = _reach(mine), _reach(aim)
+    if not mine or not aim or _untold(mine, aim):
+        return None
+    shared = _both(mine, aim)
+    return shared if any(shared) else None
 
 
 def _apart(op, other):
@@ -428,12 +495,29 @@ def _apart(op, other):
 
 
 def _summed(op, step):
-    """A change with another on top of it, or ``None`` when they cancel out and no clip had the first one already."""
+    """A change with another on top of it."""
     key = next(key for key in _LEVELS if key in op["params"])
     value = round(op["params"][key] + step["params"]["gain_db"], 3)
-    if not value and key == "gain_db" and not _may_have_had(op["params"]["segment"]):
-        return None
     return dict(op, params=same_again.with_value(op["params"], key, value))
+
+
+def _some(ops):
+    """The changes without those that come to nothing, unless a clip had that one already or may be told another level
+    beside it: "第3段降0dB,最后1段降5dB"."""
+
+    def beside(op, other):
+        mine, aim = (row["params"].get("segment") or {} for row in (op, other))
+        one, two = _reach(mine), _reach(aim)
+        alike = op is not other and _level(other) and answers.whose(mine) == answers.whose(aim)
+        return bool(alike and one and two and _untold(one, two))
+
+    return [
+        op
+        for op in ops
+        if op["params"].get("gain_db") != 0
+        or _may_have_had(op["params"].get("segment") or {})
+        or any(beside(op, other) for other in ops)
+    ]
 
 
 def _may_have_had(segment):

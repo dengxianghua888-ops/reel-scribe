@@ -294,6 +294,8 @@ def _taken_from(ops, only, clips, sound, kind):
     for op in ops:
         segment = op["params"].get("segment") or {}
         but, mine = bool(segment.get("but")), numbers(dict(segment, but=False))
+        if segment.get("places") == [[1, -1]] and not but:  # "每段1.2倍速" is all but none
+            but, mine = True, set()
         if mine is None:
             return None
         if kind not in (None, "speed" if "speed" in op["params"] else "level") or not of_that_sound(op, sound):
@@ -312,7 +314,8 @@ def _taken_from(ops, only, clips, sound, kind):
 
 def narrowed(op, clips, but=False):
     was = op["params"]["segment"]
-    aim = {"places": [[n, n] for n in sorted(clips)], "but": but, "noun": was.get("noun", "段")}
+    rows = sorted(clips, key=lambda n: (n < 0, n))  # "第1段、最后1段"
+    aim = {"places": [[n, n] for n in rows], "but": but, "noun": was.get("noun", "段")}
     kept = {k: v for k, v in was.items() if k in answers.OF_A_PLACE} | same_again.beyond_words(op["params"])
     return dict(op, params=dict(op["params"], segment={**places.segment(aim, was.get("track")), **kept}))
 

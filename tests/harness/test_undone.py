@@ -520,3 +520,35 @@ def test_a_change_of_another_sound_beside_a_taking_back_is_a_wish_of_its_own():
 def test_a_sound_under_two_names_is_one_sound_when_it_goes_back():
     out, state = talk(["第二段降3dB", "第二段音量降1dB", "第二段改回去"])
     assert out[-1] == ASKS and "一共降4dB，最近一次降1dB" in question(state)
+
+
+@pytest.mark.parametrize(
+    ("fixed", "free"),
+    [
+        ("最后一段别动", "最后一段可以动了"),
+        ("最后一段别动", "最后两段可以动了"),
+        ("最后两段别动", "最后两段可以动了"),
+        ("第二段到最后一段别动", "第二段到最后一段可以动了"),
+        ("第一段别动，最后一段别动", "最后一段可以动了"),
+        ("最后一段别动", "都可以动了"),
+    ],
+)
+def test_the_last_clip_can_be_set_free_by_its_place(fixed, free):
+    two = "第二段降3dB，第三段降2dB"
+    out, state = talk([two, fixed, "撤销"])
+    assert out[-1] == ASKS and "你后来说过" in question(state)
+    assert last(talk([two, fixed, free, "撤销"])[1]) == [("work-version", WHOLE)]
+
+
+@pytest.mark.parametrize(
+    ("fixed", "free"),
+    [
+        ("最后两段别动", "最后一段可以动了"),
+        ("最后一段别动", "第一段可以动了"),
+        ("第二段别动，最后一段别动", "最后一段可以动了"),
+        ("第二段到最后一段别动", "最后一段可以动了"),
+        ("选中的片段别动", "最后一段可以动了"),
+    ],
+)
+def test_what_is_still_to_stay_is_asked_about_before_all_goes_back(fixed, free):
+    assert talk(["第二段降3dB，第三段降2dB", fixed, free, "撤销"])[0][-1] == ASKS

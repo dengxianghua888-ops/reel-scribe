@@ -177,13 +177,13 @@ def held_since(rows, kinds, tracks, steps):
     """
     fixed, unread = set(), []
     for row in rows:
-        here, only = candidates.places_left_alone(row["said"], _MANY)
-        far = {n for n in here if n > _MANY // 2}  # "最后1段别动"
-        fixed |= here - far
-        if far or only or row["frozen"] or row["frozen_all_except"] or candidates.unplaced(row["said"]):
-            unread += [clause for clause in take_back.clauses(row["said"]) if candidates.only_fixes(clause)]
+        fixed |= {n for n in candidates.places_left_alone(row["said"], _MANY)[0] if not _far(n)}
+        unread += _not_by_number(row)
         for free in candidates.lifts(row["said"], _MANY):
-            fixed, unread = (set(), []) if free["everything"] else (fixed - set(free["places"]), unread)
+            now = set(free["places"])
+            fixed, unread = fixed - now, [(clause, far and far - now) for clause, far in unread]
+            unread = [] if free["everything"] else [(clause, far) for clause, far in unread if far != set()]
+            fixed = set() if free["everything"] else fixed
     clips = [take_back.numbers(op["params"].get("segment") or {}) for op in steps]
     hit = fixed & set().union(*clips) if clips and None not in clips else fixed
     objects = rules.default_rules()["freeze"]["objects"]
@@ -192,11 +192,31 @@ def held_since(rows, kinds, tracks, steps):
     names += [rules.track_named(t).strip() for t in tracks if not steps or any(_may_be_of(t, op) for op in steps)]
     names += [places.words({"places": [[n, n] for n in sorted(hit)], "but": False})] if hit else []
     if unread and not names:
-        return KEPT_SINCE.format("，".join(unread), "都")
+        return KEPT_SINCE.format("，".join(clause for clause, _ in unread), "都")
     if not names:
         return None
     named = "和".join(names) + (" " if names[-1].startswith("音轨") else "")  # "音轨 bed 可以动了"
     return KEPT_SINCE.format(named + "别动", named)
+
+
+def _far(n):
+    return n > _MANY // 2  # "最后1段"
+
+
+def _not_by_number(row):
+    """``[(clause, the clips it fixes from the end or None)]`` for what fixes more than clips by their numbers.
+
+    "最后1段可以动了" sets just those clips free again; ``None`` is for what no place tells: "选中的片段别动".
+    """
+    out = []
+    for clause in filter(candidates.only_fixes, take_back.clauses(row["said"])):
+        here, only = candidates.places_left_alone(clause, _MANY)
+        far = {n for n in here if _far(n)}
+        if only or row["frozen"] or row["frozen_all_except"] or candidates.unplaced(clause):
+            out.append((clause, None))
+        elif far:
+            out.append((clause, far))
+    return out
 
 
 def _may_be_of(track, op):
