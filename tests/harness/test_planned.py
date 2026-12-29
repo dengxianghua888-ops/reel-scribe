@@ -1012,3 +1012,93 @@ def test_the_music_that_is_fixed_is_left_and_the_rest_of_the_plan_is_done(first,
 def test_a_plan_that_is_for_the_fixed_music_alone_asks():
     out = talk(["除了原声以外的整体声音降3dB，先给方案", "音乐别动", "可以"], MUSIC_OVER_ALL)[0]
     assert out[-1] == "PLAN_CONTRADICTS_FREEZE"
+
+
+@pytest.mark.parametrize(
+    ("turns", "done"),
+    [
+        (["旁白降3dB", "第二段旁白再降1dB"], levels(None, -5.0, None, **{"voice-b": -6.0})),
+        (["旁白降3dB", "第二段旁白降1dB"], levels(None, -5.0, None, **{"voice-b": -3.0})),
+        (["旁白降3dB", "最后一段旁白再降1dB"], levels(None, -5.0, None, **{"voice-c": -6.0})),
+        (["旁白降3dB", "第二段旁白再降1dB", "旁白再降1dB"], levels(None, -6.0, None, **{"voice-b": -7.0})),
+        (["旁白降3dB", "第二段旁白再降1dB", "旁白降5dB"], levels(None, -7.0, None)),
+        (["第二段旁白降3dB", "旁白降5dB"], levels(None, -7.0, None)),
+        (["每段旁白降3dB", "旁白再降1dB"], levels(None, -6.0, None)),
+        (["整体降3dB", "第二段旁白再降1dB"], levels(-3.0, -5.0, -5.0, **{"voice-b": -6.0})),
+        (["除了音乐整体降3dB", "第二段旁白再降1dB"], levels(-3.0, -5.0, None, **{"voice-b": -6.0})),
+        (
+            ["整体降3dB", "第二段旁白再降1dB", "第三段再降1dB", "音乐降1dB"],
+            levels(-3.0, -5.0, -3.0, c=-4.0, **{"voice-b": -6.0}),
+        ),
+    ],
+)
+def test_the_narration_of_one_clip_goes_its_own_way_in_a_plan_for_all_of_it(turns, done):
+    first, *more = turns
+    assert talk([f"{first}，先给方案", *more, "可以"], EACH_SOUND)[0][-2:] == [WAITS, done]
+    assert talk([f"{first}，先给方案", *more[:-1], f"{more[-1]}，直接改"], EACH_SOUND)[0][-1] == done
+
+
+@pytest.mark.parametrize("words", ["第二段旁白不改了", "第二段旁白别动"])
+def test_the_narration_of_one_clip_is_taken_out_of_a_plan_for_all_of_it(words):
+    left = {"voice-b": None}
+    assert talk(["旁白降3dB，先给方案", words, "可以"], EACH_SOUND)[0][-1] == levels(None, -5.0, None, **left)
+    assert talk(["整体降3dB，先给方案", words, "可以"], EACH_SOUND)[0][-1] == levels(-3.0, -5.0, -5.0, **left)
+
+
+def test_a_narration_that_goes_on_over_other_clips_is_asked_about():
+    turns = ["旁白降3dB，先给方案", "第二段旁白再降1dB", "可以"]
+    assert talk(turns, {"narration": ("a", 0, 6)})[0][-1] == "PLAN_VOICE_REACHES_FURTHER"
+
+
+@pytest.mark.parametrize("plan", ["整体降3dB", "每段降3dB", "第二段降3dB，第三段降1dB"])
+@pytest.mark.parametrize("stays", ["第二段原声别动", "第二段声音别动", "第二段音量别动"])
+def test_the_sound_of_a_clip_that_is_to_stay_in_a_plan_stays_from_then_on(plan, stays):
+    waiting = [f"{plan}，先给方案", stays]
+    for more in ("每段降5dB", "原声降5dB", "整体降5dB"):
+        out, conversation = talk([*waiting, more, "可以"], MUSIC_OVER_ALL)
+        assert out[1:] == [WAITS, WAITS, "PLAN_CONTRADICTS_FREEZE"]
+        assert "第2段的原声别动" in conversation.turns[-1]["question"]["text"]
+        assert "b" in talk([*waiting, more, "第二段可以动了", "可以"], MUSIC_OVER_ALL)[0][-1]
+        assert talk([*waiting, "可以", more], MUSIC_OVER_ALL)[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk([*waiting, "可以", "第三段降5dB"], MUSIC_OVER_ALL)[0][-1] == {"c": -5.0}
+    assert talk([*waiting, "可以", "音乐降5dB"], MUSIC_OVER_ALL)[0][-1] == {"music": -7.0}
+
+
+def test_the_narration_of_a_clip_that_is_to_stay_in_a_plan_stays_from_then_on():
+    turns = ["整体降3dB，先给方案", "第二段旁白别动"]
+    assert talk([*turns, "可以"], EACH_SOUND)[0][-1] == levels(-3.0, -5.0, -5.0, **{"voice-b": None})
+    assert talk([*turns, "旁白降5dB", "可以"], EACH_SOUND)[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+    assert talk([*turns, "原声降5dB", "可以"], EACH_SOUND)[0][-1] == levels(-5.0, -5.0, -5.0, **{"voice-b": None})
+    # "声音" is what is heard over the clip as well
+    assert talk([turns[0], "第二段声音别动", "可以"], EACH_SOUND)[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+
+
+def test_the_sound_of_a_clip_is_only_not_changed_by_the_plan():
+    """ "不改了" is for this plan; what is said of every clip after that is for that one too."""
+    assert talk(["每段降3dB，先给方案", "第二段音量不改了", "每段降5dB", "可以"])[0][-1] == {
+        "a": -5.0,
+        "b": -5.0,
+        "c": -5.0,
+    }
+
+
+def test_going_back_asks_about_the_sound_of_a_clip_that_is_to_stay_since():
+    turns = ["每段降3dB", "每段再降1dB，先给方案", "第二段原声别动", "撤销", "撤销"]
+    asked = talk(turns)[1].turns[-1]["spec"]["ask"]["question"]
+    assert "第2段的原声别动" in asked
+    assert talk([*turns, "第二段的原声可以动了", "撤销"])[0][-1] == "PLAN_TEMPLATE_UNAVAILABLE"
+
+
+@pytest.mark.parametrize(
+    ("turns", "done"),
+    [
+        (["每段旁白降5dB", "每段降2dB"], levels(-2.0, -7.0, None)),
+        (["音乐降1dB", "每段旁白降2dB", "每段降2dB"], levels(-2.0, -4.0, -3.0)),
+        (["整体降5dB", "每段再降3dB", "第三段旁白不改了"], levels(-8.0, -7.0, -7.0, **{"voice-c": None})),
+        (["整体降5dB", "旁白降1dB", "第一段原声不改了"], levels(-5.0, -3.0, -7.0, a=None)),
+        (["整体降1dB", "每段降5dB", "第三段旁白别动"], levels(-5.0, -3.0, -3.0, **{"voice-c": None})),
+    ],
+)
+def test_one_sound_after_another_leaves_the_others_in_the_plan(turns, done):
+    first, *more = turns
+    assert talk([f"{first}，先给方案", *more, "可以"], EACH_SOUND)[0] == [WAITS] * len(turns) + [done]

@@ -31,6 +31,11 @@ def sounds(segment):
     return [one for one in (voice, MUSIC if music else None) if one]
 
 
+def of_a_clip(segment):
+    """The sound that a change of a clip is of, where the same of all of the piece can be told clip by clip."""
+    return next((sound for sound in (OWN, _VOICES["over"]) if sound.items() <= segment.items()), None)
+
+
 def apart_from_one_another(sounds):
     """The sounds with "人声" as "原声" and "旁白" where one of these goes its own way as well."""
     one, both = _VOICES["any"], [_VOICES["own"], _VOICES["over"]]
@@ -49,10 +54,10 @@ def may_be_own(segment):
 
 def apart(ops, sound, clip_by_clip=False):
     """The changes with every "整体降3dB" as one of all but ``sound`` and one of ``sound``, and "除了音乐以外的整体声音降
-    3dB" as one of all but both; with ``clip_by_clip`` "整条原声降3dB" is "每段原声降3dB", which one clip can be taken out
-    of."""
+    3dB" as one of all but both; with ``clip_by_clip`` "整条原声降3dB" is "每段原声降3dB", and so is a narration, which one
+    clip can be taken out of."""
     out = [part for op in ops for part in _by_sound(op, sound)]
-    return [_each_clip(op) for op in out] if clip_by_clip else out
+    return [_each_clip(op, sound) for op in out] if clip_by_clip else out
 
 
 def told_by_clip(op, segments):
@@ -100,7 +105,7 @@ def _and(left_out, sound):
     return {k: v for k, v in left_out.items() if k != "own"}  # "原声" and "旁白" are the voices
 
 
-def _each_clip(op, sound=OWN):
+def _each_clip(op, sound):
     segment = op["params"].get("segment") or {}
     if not segment.get("whole") or {k: segment[k] for k in ("track", "own") if k in segment} != sound:
         return op

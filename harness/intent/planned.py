@@ -89,9 +89,16 @@ def _joined(query, said, changes):
                 return None, None
     ops = parts.beside_a_fixed_clip(ops) if fixed else ops
     words = answers.said_again(ops)
+    if told and None not in words and not take_back.read_alike([*words, *kept]):
+        ops = sorted(ops, key=_names_a_sound)  # after "每段旁白降5dB", "每段降2dB" is heard as of the narration too
+        words = answers.said_again(ops)
     if not told or None in words or not take_back.read_alike([*words, *kept]):
         return None, None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else "", ops
+
+
+def _names_a_sound(op):
+    return (op["params"].get("segment") or {}).get("track") not in (None, "audio")
 
 
 def _with_exceptions(clauses):
@@ -509,15 +516,16 @@ def _untold(one, other):
 def _in_parts(ops, new):
     """The changes and the new one, with "整体降3dB" in parts where others are of one sound or of a clip (``parts.apart``)."""
     rows = [op["params"].get("segment") or {} for op in (*ops, new) if _level(op)]
-    clips = any(answers.has_a_place(row) and answers.whose(row)[0] == "own" for row in rows)
-    sounds = [parts.OWN] if clips else []
+    named = [row for row in rows if answers.has_a_place(row)]  # "第2段降1dB" is of its own sound
+    clips = [parts.OWN if answers.whose(row)[0] == "own" else parts.of_a_clip(row) for row in named]
+    sounds = [sound for n, sound in enumerate(clips) if sound and sound not in clips[:n]]
     for one in (sound for row in rows for sound in parts.sounds(row)):
         sounds += [one] if one not in sounds else []
     news = [new]
     if any((row.get("without") or {}).get("track") == "voice" for row in rows):
         sounds = parts.apart_from_one_another(sounds)
     for sound in sounds:
-        ops, news = parts.apart(ops, sound, clips), parts.apart(news, sound, clips)
+        ops, news = (parts.apart(row, sound, clip_by_clip=sound in clips) for row in (ops, news))
     return ops, news
 
 

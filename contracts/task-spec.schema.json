@@ -424,6 +424,18 @@
         "items": {
          "type": "string"
         }
+       },
+       "only": {
+        "description": "Of these clips only this is to stay (\"第2段原声别动\" said while a plan waited): \"own\" for their own sound, \"over\" for a narration over them, \"music\", \"speed\". A compiler asks before it changes that.",
+        "type": "array",
+        "items": {
+         "enum": [
+          "own",
+          "over",
+          "music",
+          "speed"
+         ]
+        }
        }
       }
      }

@@ -19,6 +19,7 @@ from harness.intent import agreement, alone, places, rules
 from harness.plan import candidates
 
 OF_A_PLACE = ("track", "own", "audio_id", "alone")  # what of a clip a segment is about
+IN_PART = {"own": "原声", "over": "旁白", "music": "音乐", "speed": "速度"}  # what alone stays of a clip, by its name
 FREES = "可以动了"  # what an answer means when it frees something instead of completing the request
 _NO = re.compile(r"不(?!过)|别|没(?!问题)|算了|(?i:\b(?:no|not|don'?t)\b)")
 # "不，只改原声", "音乐不动，改原声": a no, with what to do instead after it

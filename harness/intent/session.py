@@ -1215,6 +1215,9 @@ class Session:
             self._forget_withdrawn()
         elif left:
             self._forget_withdrawn(heard)
+        if filled:  # its words tell the changes that are left, not that "第2段原声别动" holds from now on
+            fixed = {"frozen": [], "frozen_all_except": [], "moved": False}
+            self.fixed_places += [{**fixed, **row} for row in take_back.staying_in_part(heard)]
         spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
         spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
         if left and planning:

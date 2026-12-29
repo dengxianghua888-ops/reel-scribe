@@ -289,6 +289,32 @@ def _read(clause, about):
     return None
 
 
+_WHAT_STAYS = {
+    "原声": ["own"],
+    "旁白": ["over"],
+    "音乐": ["music"],
+}  # "人声", "声音" and "音量": of the clip and over it
+
+
+def staying_in_part(words):
+    """``[{"said": "第2段别动", "only": ["own"]}]`` for "第2段原声别动": of these clips that sound alone is to stay.
+
+    "第2段原声不改了" is for one request, and "第2段别动" is no part of a clip.
+    """
+    out = []
+    for clause in clauses(words):
+        only, clips, sound, kind = read(clause) or (True, (), None, None)
+        plain = places.words({"places": [[n, n] for n in sorted(clips)], "but": False}) + "别动" if clips else ""
+        if only or not kind or not _STAYS.search(clause):
+            continue
+        named = ["speed"] if kind == "speed" else _WHAT_STAYS.get(answers.sound_named(sound), ["own", "over"])
+        out.append({"said": plain, "only": named})
+    return out
+
+
+_STAYS = re.compile(r"(?:别|不要|不许|不用|不能)(?:再)?(?:动|碰)|保持|维持")
+
+
 def beside_fixed(ops, clauses):
     """The changes for all of the piece as those of the clips that "第2段别动" does not fix, others as they are."""
     for read in filter(None, (_read(clause, None) for clause in clauses)):
@@ -305,6 +331,8 @@ def _taken_from(ops, only, clips, sound, kind, fixes=False):
         ops = parts.beside_a_fixed_clip(ops)
     elif kind != "speed" and answers.sound_named(sound) in (None, "声音", "音量", "原声"):
         ops = parts.apart(ops, parts.OWN, clip_by_clip=True)  # "第2段不改了" of "整体降3dB"
+    elif answers.sound_named(sound) == "旁白":
+        ops = parts.apart(ops, parts.called("旁白"), clip_by_clip=True)
     out = []
     for op in ops:
         segment = op["params"].get("segment") or {}
@@ -353,7 +381,8 @@ def of_that_sound(op, sound):
         return False if named == "原声" else None
     if segment.get("whole") and segment.get("track") == "audio":
         out = segment.get("without") or {}
-        return False if named in (_own_name(out), "音乐" if out.get("music") else None) else None
+        voices = ("原声", "旁白", "人声") if _own_name(out) == "人声" else (_own_name(out),)
+        return False if named in (*voices, "音乐" if out.get("music") else None) else None
     own = _own_name(segment)
     if own == "人声" and named in ("原声", "旁白"):
         return None

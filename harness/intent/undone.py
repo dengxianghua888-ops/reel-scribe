@@ -179,7 +179,7 @@ def held_since(rows, kinds, tracks, steps, only=None):
     """
     if only and not (steps and all(_let_change(op, *only[:2]) for op in steps)):
         return KEPT_SINCE.format(f"除了{'和'.join(only[2])}，其他都别动", "都")
-    fixed, unread = set(), []
+    fixed, unread, whole = set(), [], [row for row in rows if "only" not in row]
     for row in rows:
         fixed |= {n for n in candidates.places_left_alone(row["said"], _MANY)[0] if not _far(n)}
         unread += _not_by_number(row)
@@ -194,6 +194,9 @@ def held_since(rows, kinds, tracks, steps, only=None):
     names = [name for kind in sorted(alike) for name in kinds[kind]]
     names += [rules.track_named(t).strip() for t in tracks if not steps or any(_may_be_of(t, op) for op in steps)]
     names += [places.words({"places": [[n, n] for n in sorted(hit)], "but": False})] if hit else []
+    if hit and rows and not whole:  # "第2段原声别动"
+        stays = {kind for row in rows for kind in row["only"]}
+        names[-1] += "的" + "和".join(name for kind, name in answers.IN_PART.items() if kind in stays)
     if unread and not names:
         return KEPT_SINCE.format("，".join(clause for clause, _ in unread), "都")
     if not names:

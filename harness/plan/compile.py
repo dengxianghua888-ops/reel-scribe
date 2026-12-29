@@ -393,7 +393,8 @@ def _pieces_left_alone(spec, document, earlier=False):
     fixed = set()
     for row in rows:
         now = row["said"] == nz.spoken(spec["query"])
-        fixed |= set() if (now and earlier) or "but_for" in row else _fixed_by(row, spans, not now)
+        in_part = "but_for" in row or "only" in row  # see ``_check_taken_back`` and ``_check_what_stays``
+        fixed |= set() if (now and earlier) or in_part else _fixed_by(row, spans, not now)
         fixed -= _freed_by(row["said"], spans)
     return fixed
 
@@ -416,6 +417,32 @@ def _check_taken_back(spec, document, intent, aims):
         question = (
             f"前面说过{said}不改了，后来只另外说了一处改动；可方案里别的话也会改到{said}。"
             f"要一起改的话，回我“{said}可以动了”，我就照这次说的改。"
+        )
+        raise CompileError("PLAN_CONTRADICTS_FREEZE", question, {"yes": f"{said}{answers.FREES}"})
+
+
+def _check_what_stays(spec, document, intent, aims):
+    """Ask when a change reaches the one sound of a clip that is to stay: "第2段原声别动", said while a plan waited."""
+    spans, stays = _clip_spans(document), {}
+    for row in (spec.get("session") or {}).get("fixed_places") or ():
+        for clip, _ in _fixed_by(row, spans, True) if "only" in row else ():
+            stays.setdefault(clip, set()).update(row["only"])
+        for clip, _ in _freed_by(row["said"], spans):
+            stays.pop(clip, None)
+    if not stays:
+        return
+    tracks, over, hit = document["audio_tracks"], _sounds_over(document), []
+    for _, clip, track in aims:
+        kind = "own" if track is None else "music" if _is_music(track, tracks[track]) else "over"
+        kind = "speed" if "speed" in intent["params"] else kind
+        under = [clip["id"]] if track is None else [i for i, heard in over.items() if track in heard]
+        hit += [(i, kind) for i in under if kind in stays.get(i, ())]
+    if hit:
+        at = {i: n for n, i in enumerate(spans, 1)}
+        said = "和".join(f"第{at[i]}段" for i in sorted({i for i, _ in hit}, key=at.get))
+        what = "和".join(name for kind, name in answers.IN_PART.items() if kind in {kind for _, kind in hit})
+        question = (
+            f"前面说过{said}的{what}别动，这次的改动会动到它。要一起改的话，回我“{said}可以动了”，我就照这次说的改。"
         )
         raise CompileError("PLAN_CONTRADICTS_FREEZE", question, {"yes": f"{said}{answers.FREES}"})
 
@@ -1767,6 +1794,7 @@ def _patched_targets(b, spec, document):
         try:
             aims = _to_change(spec, document, intent, _aimed_at(spec, document, params, words))
             _check_taken_back(spec, document, intent, aims)
+            _check_what_stays(spec, document, intent, aims)
             _the_way_said(document, params, aims)
             if stop := _track_changed(spec, document, aims):
                 raise stop
