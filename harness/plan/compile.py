@@ -1774,7 +1774,9 @@ def _patched_targets(b, spec, document):
             exc.segment = params.get("segment")
             if exc.code == "PLAN_SEGMENT_NOT_FOUND" and (exc.segment or {}).get("but") and len(spec["intents"]) > 1:
                 exc = _none_left(exc, document)  # "第3段降5dB" takes the last one out of "除了第1段都降3dB"
-            if exc.code == "PLAN_ALREADY_CHANGED":  # only asked about where nothing else is left to do
+            none_heard = exc.code == "PLAN_NOTHING_TO_HEAR" and (exc.segment or {}).get("without")
+            if exc.code == "PLAN_ALREADY_CHANGED" or (none_heard and len(spec["intents"]) > 1):
+                # only asked about where nothing else is left to do
                 there[intent["id"]] = exc
                 stay |= {(key, what): nothing for key in left}
                 continue

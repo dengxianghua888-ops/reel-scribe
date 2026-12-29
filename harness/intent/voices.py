@@ -4,6 +4,8 @@ A task spec lists them all as ``voice``. Its ``voices`` says, for each of those 
 sound the clips were recorded with ("原声"), ``over``, a track laid over it ("旁白"), or ``any`` of the two ("人声").
 """
 
+from harness.intent import rules
+
 FIELDS = ("frozen", "protected", "frozen_all_except")
 CALLED = {"own": "原声", "over": "旁白", "any": "人声"}
 
@@ -11,6 +13,13 @@ CALLED = {"own": "原声", "over": "旁白", "any": "人声"}
 def named(spec, field):
     """The voices one list of a spec names; a spec that does not tell means either."""
     return [*(spec.get("voices") or {}).get(field, ["any"])] if "voice" in spec[field] else []
+
+
+def names(kinds, whose):
+    """The words for kinds of things that a list of a spec names, with ``whose`` for the voices: ``["字幕", "旁白"]``."""
+    objects = rules.default_rules()["freeze"]["objects"]
+    out = [objects[kind].split("|")[0] for kind in sorted(kinds) if kind != "voice"]
+    return out + [CALLED[one] for one in (whose or ["any"] if "voice" in kinds else ())]
 
 
 def _less(kinds, freed):

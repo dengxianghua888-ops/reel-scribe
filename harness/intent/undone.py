@@ -7,7 +7,7 @@ left to the agent, who reads the versions of the work, if there was more.
 
 import re
 
-from harness.intent import agreement, answers, places, rules, same_again, take_back, voices
+from harness.intent import agreement, answers, parts, places, rules, same_again, take_back
 from harness.plan import candidates
 
 LAST_VERSION = "撤回刚才的修改"
@@ -173,10 +173,11 @@ def held_since(rows, kinds, tracks, steps, only=None):
 
     ``rows``, ``kinds`` and ``tracks`` are the places ("第2段别动"), the kinds of thing and the tracks by their ids
     ("音轨 bed 别动") that were fixed after the last change was carried out, ``steps`` what that changed, empty when only
-    the work tells. ``only`` is ``(kinds, whose voice)`` where all but those is to stay since: "字幕以外都别动".
+    the work tells. ``only`` is ``(kinds, whose voice, their names)`` where all but those is to stay since: "字幕以外都
+    别动".
     """
-    if only and not (steps and all(_let_change(op, *only) for op in steps)):
-        return KEPT_SINCE.format(f"除了{'和'.join(_names_of(*only))}，其他都别动", "都")
+    if only and not (steps and all(_let_change(op, *only[:2]) for op in steps)):
+        return KEPT_SINCE.format(f"除了{'和'.join(only[2])}，其他都别动", "都")
     fixed, unread = set(), []
     for row in rows:
         fixed |= {n for n in candidates.places_left_alone(row["said"], _MANY)[0] if not _far(n)}
@@ -199,12 +200,6 @@ def held_since(rows, kinds, tracks, steps, only=None):
         return None
     named = "和".join(names) + (" " if names[-1].startswith("音轨") else "")  # "音轨 bed 可以动了"
     return KEPT_SINCE.format(named + "别动", named)
-
-
-def _names_of(kinds, whose):
-    objects = rules.default_rules()["freeze"]["objects"]
-    out = [objects[kind].split("|")[0] for kind in sorted(kinds) if kind != "voice"]
-    return out + [voices.CALLED[one] for one in (whose or ["any"] if "voice" in kinds else ())]
 
 
 def _let_change(op, kinds, whose):
@@ -332,8 +327,10 @@ def without_a_kind(words, query):
     request, delivery = agreement.apart(query)
     plan = rules.apply(request or query, work_exists=True)
     ops = plan["explicit_ops"]
+    if one := parts.called(answers.sound_named(sound)):  # "音乐不改了" of "整体降3dB"
+        ops = parts.apart(ops, one)
     alike = [_is_of(op, kind) and take_back.of_that_sound(op, sound) for op in ops]
-    if None in alike:  # "原声不改了" of a plan for all the sounds
+    if None in alike:  # "原声不改了" of a plan for "音轨 bed"
         return None
     left = [op for op, gone in zip(ops, alike, strict=True) if not gone]
     told = answers.said_again(left)

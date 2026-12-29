@@ -885,7 +885,8 @@ class Session:
 
     @staticmethod
     def _only_since(then, now):
-        """``(kinds, whose voice)`` that alone may change since: "字幕以外都别动", or ``None`` when that is as before."""
+        """``(kinds, whose voice, their names)`` that alone may change since: "字幕以外都别动", or ``None`` when that is as
+        before."""
         before, only = (
             (
                 {k for k in spec["frozen_all_except"] if not k.startswith("range:")},
@@ -893,7 +894,13 @@ class Session:
             )
             for spec in (then, now)
         )
-        return only if only[0] and only != before else None
+        return (*only, voices.names(*only)) if only[0] and only != before else None
+
+    @staticmethod
+    def _goes_back(turn):
+        """Whether a turn asks for the version before the last change."""
+        rows = (i["params"] for i in turn["spec"]["intents"] if i["target"] == "work-version")
+        return any(row.get("version") == rules.PREVIOUS for row in rows)
 
     def _turn_done(self):
         """The last turn that changed the work, or ``{}``."""
@@ -1035,6 +1042,10 @@ class Session:
         unclear = doubt["ask"] if doubt else unclear
         utterance = again or utterance
         agreed = None if skipped or again or unclear else self._agreed(utterance)
+        if agreed == "go" and self._goes_back(self.turns[-1]) and (held := self._held_since()):
+            agreed, unclear = None, held  # "第2段别动" said while the plan to go back waited
+            for turn in self.turns[(-1 if (done := self._last_delivered()) is None else done) + 1 :]:
+                turn["rejected"] = True  # "撤销" once more is a wish of its own
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
         had = self._had_by_now(had, heard, left, filled) if had and filled else had
         withdrawn = bool(filled) and self._only_withdrawn(heard)

@@ -79,7 +79,7 @@ def aim(segment, sound=None):
         if segment.get("audio_id"):
             return (places.words(segment) if has_a_place(segment) else "") + rules.track_named(segment["audio_id"])
         if segment.get("without"):
-            return f"除了{aim(segment['without'])}以外的声音"
+            return f"除了{aim(segment['without'])}以外的整体声音"
         if segment.get("whole") and not sound:
             return "整体声音"
         if has_a_place(segment):
@@ -328,7 +328,7 @@ def said_again(ops):
 
 def sound_named(word):
     """What the compiler calls a sound: "音乐" for "bgm"."""
-    return next((sound for names, sound in _SOUNDS.items() if re.fullmatch(names, word)), word)
+    return word and next((sound for names, sound in _SOUNDS.items() if re.fullmatch(names, word)), word)
 
 
 def _same_place(op, other):

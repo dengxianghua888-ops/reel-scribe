@@ -614,3 +614,26 @@ def test_nothing_goes_back_where_all_but_something_else_is_to_stay_since(first, 
 
 def test_what_was_let_change_before_the_last_change_does_not_stop_it():
     assert last(talk(["声音以外都别动", "第二段降3dB", "撤销"])[1]) == [("work-version", WHOLE)]
+
+
+def asked_or_back(turns):
+    """The question after the last of the turns, where a version that is asked for outright is gone back to."""
+    state = session.Session(work_exists=True)
+    for words in turns:
+        spec = state.compile(words)
+        done = spec["delivery_mode"] != "PLAN" and not spec["ask"] and spec["intents"]
+        if done:
+            state.delivered()
+    return spec["ask"] and spec["ask"]["question"], last(state)
+
+
+@pytest.mark.parametrize("undo", ["撤销，先给方案", "恢复到上一版，先给方案"])
+def test_a_plan_to_go_back_is_not_carried_out_against_what_was_told_to_stay_since(undo):
+    for fixed, free in (("第二段别动", "第二段可以动了"), ("字幕以外都别动", "都可以动了")):
+        for yes in ("可以", "就这么改", "导出"):
+            question, _ = asked_or_back(["第二段降3dB", undo, fixed, yes])
+            assert "你后来说过" in question, (fixed, yes)
+        done = asked_or_back(["第二段降3dB", undo, fixed, "可以", free, "撤销"])  # what the question asks for
+        assert done == (None, [("work-version", WHOLE)])
+    for turns in ([], ["第三段别动"], ["声音以外都别动"]):
+        assert asked_or_back(["第二段降3dB", undo, *turns, "可以"]) == (None, [("work-version", WHOLE)])

@@ -422,7 +422,8 @@ _OTHER_SOUNDS = re.compile(r"(?:其[他它余]|剩下)的?(?:声音|音轨)")
 def _sounds_left_out(rules, text, plain):
     """``(plain without the words for "every sound but this one", their span, the sound)``.
 
-    The sound is ``{}`` when a clause of its own leaves it alone. Beside a clip such words stay unread.
+    The sound is ``{}`` when a clause of its own leaves it alone. Beside a clip such words stay unread, unless their
+    clause says that it is about all of the piece: "第2段降3dB,除了音乐整体降1dB".
     """
     but, others = _BUT_A_SOUND.search(plain), _OTHER_SOUNDS.search(plain)
     kept = {"music", "voice"} & set(extract_freeze(rules, text)["frozen"])
@@ -430,7 +431,8 @@ def _sounds_left_out(rules, text, plain):
     if not found:
         return plain, None, None
     rest = _mask(plain, [found.span()])
-    if places.names_a_clip(rest):
+    here = next(rest[s : s + len(c)] for c, s in clauses(plain) if s <= found.start() < s + len(c))
+    if places.names_a_clip(here if but and _EVERYWHERE.search(here) else rest):
         return plain, None, None
     return rest, found.span(), named_sound(but["sound"]) if but else {}
 

@@ -114,7 +114,8 @@ def test_a_step_for_a_sound_that_is_no_clip_joins_the_plan_as_well():
     for words in ("音乐小声一点", "音乐再小声一点", "音轨 music 再小声一点"):
         out, _ = talk([TWO, words, "可以"], MUSIC_OVER_ALL)
         assert out == [WAITS, WAITS, {"b": -3.0, "c": -2.0, "music": -5.0}], words
-    assert talk([TWO, "小声一点", "可以"])[0] == [WAITS, WAITS, "PLAN_TWO_VALUES"]  # all of it, twice for the 2nd
+    out = talk([TWO, "小声一点", "可以"], MUSIC_OVER_ALL)[0]  # all of it, on top of what the plan has
+    assert out == [WAITS, WAITS, {"a": -3.0, "b": -6.0, "c": -5.0, "music": -5.0}]
 
 
 def test_a_plan_grows_on_after_a_step_or_a_correction():
@@ -813,3 +814,55 @@ def test_a_sound_that_is_left_out_of_a_further_change_keeps_what_the_plan_gives_
     first, *more = turns
     out, _ = talk([f"{first}，先给方案", *more, "可以"], MUSIC_OVER_ALL)  # the music is at -2 dB at first
     assert out == [WAITS] * len(turns) + [done]
+
+
+@pytest.mark.parametrize(
+    ("turns", "done"),
+    [
+        (["整体降3dB", "第二段再降1dB"], {**on_all(-3.0, -5.0), "b": -4.0}),
+        (["整体降3dB", "第二段降5dB"], {**on_all(-3.0, -5.0), "b": -5.0}),
+        (["整体降3dB", "第二段再升3dB"], {"a": -3.0, "c": -3.0, "music": -5.0}),
+        (["整体降3dB", "第二段再降1dB", "第二段再降1dB"], {**on_all(-3.0, -5.0), "b": -5.0}),
+        (["整体降3dB", "第二段再降1dB", "整体再降1dB"], {**on_all(-4.0, -6.0), "b": -5.0}),
+        (["整体降3dB", "第二段再降1dB", "再降1dB"], {**on_all(-4.0, -6.0), "b": -5.0}),
+        (["整体降3dB", "第二段再降1dB", "整体降5dB"], on_all(-5.0, -7.0)),
+        (["整体降3dB", "除了第二段都降1dB"], {**on_all(-1.0, -5.0), "b": -3.0}),
+        (["第二段降3dB", "整体再降1dB"], {**on_all(-1.0, -3.0), "b": -4.0}),
+        (["第二段降3dB", "整体降1dB"], on_all(-1.0, -3.0)),
+        (["整体降3dB", "音乐再降1dB"], on_all(-3.0, -6.0)),
+        (["整体降3dB", "音乐降5dB"], on_all(-3.0, -7.0)),
+        (["整体降3dB", "原声再降1dB", "第二段再降1dB"], {**on_all(-4.0, -5.0), "b": -5.0}),
+        (["原声降3dB", "第二段再降1dB"], {**on_all(-3.0, None), "b": -4.0}),
+        (["第二段降3dB", "原声再降1dB"], {**on_all(-1.0, None), "b": -4.0}),
+    ],
+)
+def test_a_clip_or_a_sound_goes_further_than_the_plan_for_all_of_it(turns, done):
+    first, *more = turns
+    assert talk([f"{first}，先给方案", *more, "可以"], MUSIC_OVER_ALL)[0][-1] == done  # the music is at -2 dB at first
+    alone = {clip: level for clip, level in done.items() if clip != "music"}
+    if not any("音乐" in turn for turn in turns):  # and where there is no sound but that of the clips
+        assert talk([f"{first}，先给方案", *more, "可以"])[0][-1] == alone
+
+
+@pytest.mark.parametrize(
+    ("plan", "words", "done"),
+    [
+        ("整体降3dB", "第二段不改了", {"a": -3.0, "c": -3.0, "music": -5.0}),
+        ("整体降3dB", "第二段音量不改了", {"a": -3.0, "c": -3.0, "music": -5.0}),
+        ("整体降3dB", "第二段不改了，第三段再降1dB", {"a": -3.0, "c": -4.0, "music": -5.0}),
+        ("整体降3dB", "音乐改回去", {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("原声降3dB", "第二段不改了", {"a": -3.0, "c": -3.0}),
+        ("音乐降3dB，第二段降1dB", "第二段不改了", {"music": -5.0}),
+    ],
+)
+def test_a_clip_or_a_sound_is_taken_out_of_a_plan_for_all_of_it(plan, words, done):
+    assert talk([f"{plan}，先给方案", words, "可以"], MUSIC_OVER_ALL)[0] == [WAITS, WAITS, done]
+
+
+def test_it_is_told_that_there_is_no_other_sound():
+    state = session.Session(work_exists=True)
+    for words in ("整体降3dB，先给方案", "第二段再降1dB", "可以"):
+        spec = state.compile(words)
+    plan = plan_compile.compile_plan(spec, trace_id="t", work=sounding())
+    told_of = [row for row in plan["assumptions"] if row["value"] == "没有再改"]
+    assert len(told_of) == 1 and "画面自带的原声" in told_of[0]["why"]

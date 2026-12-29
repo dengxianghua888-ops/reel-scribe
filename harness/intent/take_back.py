@@ -6,7 +6,7 @@ Words that could mean the clip itself ("第2段不要了", "只要第1段") are 
 
 import re
 
-from harness.intent import agreement, answers, places, rules, same_again
+from harness.intent import agreement, answers, parts, places, rules, same_again
 from harness.intent import normalize as nz
 from harness.plan import candidates
 
@@ -290,20 +290,24 @@ def _read(clause, about):
 
 def _taken_from(ops, only, clips, sound, kind):
     """What is left of the changes, or ``None`` when the words fit none of them or not surely."""
+    if kind != "speed" and answers.sound_named(sound) in (None, "声音", "音量", "原声"):
+        ops = parts.apart(ops, parts.OWN, clip_by_clip=True)  # "第2段不改了" of "整体降3dB"
     out = []
     for op in ops:
         segment = op["params"].get("segment") or {}
-        but, mine = bool(segment.get("but")), numbers(dict(segment, but=False))
-        if segment.get("places") == [[1, -1]] and not but:  # "每段1.2倍速" is all but none
-            but, mine = True, set()
-        if mine is None:
-            return None
         alike = kind in (None, "speed" if "speed" in op["params"] else "level") and of_that_sound(op, sound)
+        if alike and segment.get("whole"):  # the music goes on under a clip that is not changed
+            alike = None if parts.may_be_own(segment) else False
         if alike is None:
             return None
         if not alike:
             out += [] if only else [op]
             continue
+        but, mine = bool(segment.get("but")), numbers(dict(segment, but=False))
+        if segment.get("places") == [[1, -1]] and not but:  # "每段1.2倍速" is all but none
+            but, mine = True, set()
+        if mine is None:
+            return None
         if but:  # all but these: how many clips there are is for the plan compiler to know
             stays = clips - mine if only else mine | clips
         else:

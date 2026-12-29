@@ -6,7 +6,7 @@ because another change is told.
 
 import re
 
-from harness.intent import agreement, answers, in_full, places, rules, same_again, take_back
+from harness.intent import agreement, answers, in_full, parts, places, rules, same_again, take_back
 from harness.plan import candidates
 
 _MORE = re.compile(r"再|继续|(?i:\b(?:more|further|again)\b)")
@@ -425,15 +425,23 @@ def _with_one(ops, new, clause, *, alone):
     if not _level(new) and _on_top(clause):
         speeds = [op for op in ops if not _level(op)]
         return None if any(_shared(op, new) for op in speeds) or _in_part(speeds, new) else [*ops, new]
-    if _every_sound(new) and any(_every_sound(op, but_one=True) for op in ops):
-        return _over_all(ops, new, clause, step)
-    if _every_sound(new, but_one=True):  # "除了音乐整体再降1dB"
-        ops = [part for op in ops for part in (_by_sound(op, aim["without"]) if _every_sound(op) else [op])]
-    out, left = [], _reach(aim)
+    if parts.every_sound(new) and not step:  # "整体降5dB" is instead of every level
+        for op in filter(_level, ops):
+            new = dict(new, params=same_again.anew(new["params"], op["params"]))
+        return [*(op for op in ops if not _level(op)), new]
+    ops, news = _in_parts(ops, new)
+    for part in news:
+        ops = _merged(ops, part, step)
+    return _some(ops)
+
+
+def _merged(ops, new, step):
+    """The changes with one more that is of a sound and of clips by itself, see ``_in_parts``."""
+    out, left = [], _reach(new["params"].get("segment") or {})
     for op in ops:
         shared = _overlap(op, new) if _level(op) == _level(new) else None
         if shared is True and step:  # the very same place, whether or not it is told by numbers
-            return _some([*out, _summed(op, new), *ops[ops.index(op) + 1 :]])
+            return [*out, _summed(op, new), *ops[ops.index(op) + 1 :]]
         if not step and not _apart(op, new):
             new = dict(new, params=same_again.anew(new["params"], op["params"]))
         if not shared:
@@ -443,7 +451,7 @@ def _with_one(ops, new, clause, *, alone):
             if step:
                 out += [_summed(row, new) for row in _at(op, shared)]
                 left = _both(left, _others(shared))
-    return _some([*out, *([new] if left == _reach(aim) else _at(new, left))])
+    return [*out, *([new] if left == _reach(new["params"].get("segment") or {}) else _at(new, left))]
 
 
 def _reach(segment):
@@ -479,33 +487,19 @@ def _untold(one, other):
     return any(a * b < 0 and {a, b} != {1, -1} for a in one[1] for b in other[1])
 
 
-def _every_sound(op, but_one=False):
-    """Whether a change is of the level of all the sounds, or with ``but_one`` of all but one: "除了音乐整体降3dB"."""
-    segment = op["params"].get("segment") or {}
-    whole = _level(op) and segment.get("whole") and segment.get("track") == "audio" and "audio_id" not in segment
-    return bool(whole) and bool(segment.get("without")) == but_one
+def _in_parts(ops, new):
+    """The changes and the new one, with "整体降3dB" in two where another is of one sound or of a clip (``parts.apart``).
 
-
-def _by_sound(op, sound):
-    """A change of all the sounds as one of all but ``sound`` and one of ``sound``."""
-    segment = {k: v for k, v in op["params"]["segment"].items() if k != "track"}
-    return [
-        dict(op, params=dict(op["params"], segment=dict(segment, **aim)))
-        for aim in ({"track": "audio", "without": sound}, sound)
-    ]
-
-
-def _over_all(ops, new, clause, step):
-    """The changes with one of all the sounds, where the plan has "除了音乐整体降3dB": a step is one of the music and one
-    of the rest, and a level is instead of both."""
-    sound = next(op["params"]["segment"]["without"] for op in ops if _every_sound(op, but_one=True))
-    parts = _by_sound(new, sound)
-    if not step:
-        gone = [part["params"]["segment"] for part in parts]
-        return [*(op for op in ops if not (_level(op) and any(answers.same_aim(op, aim) for aim in gone))), new]
-    for part in parts:
-        ops = _with_one(ops, part, clause, alone=False)
-    return ops
+    They stay whole where that would take more than two: no words leave out two sounds.
+    """
+    rows = [op["params"].get("segment") or {} for op in (*ops, new) if _level(op)]
+    clips = any(answers.has_a_place(row) and answers.whose(row)[0] == "own" for row in rows)
+    sounds = [parts.OWN] if clips else []
+    for one in filter(None, map(parts.one_sound, rows)):
+        sounds += [one] if one not in sounds else []
+    if len(sounds) != 1:
+        return ops, [new]
+    return parts.apart(ops, sounds[0], clips), parts.apart([new], sounds[0], clips)
 
 
 def _some_at_a_speed(query, said):
