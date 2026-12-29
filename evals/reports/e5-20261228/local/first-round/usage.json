@@ -1,0 +1,52 @@
+{
+ "with-card": {
+  "attempts": 20,
+  "unfinished": 0,
+  "sums": {
+   "passed": 17,
+   "locked": 1,
+   "tokens": 12601178,
+   "input_tokens": 12538302,
+   "cached_input_tokens": 11746186,
+   "output_tokens": 62876,
+   "tool_calls": 455,
+   "mcp_tool_calls": 149,
+   "mcp_tool_calls_failed": 3,
+   "duration_s": 2308.931,
+   "spawn_failures": 11,
+   "empty_waits": 0
+  },
+  "mean": {
+   "tokens": 630058.9,
+   "tool_calls": 22.75,
+   "mcp_tool_calls": 7.45,
+   "duration_s": 115.447
+  },
+  "read_reference": 17
+ },
+ "no-card": {
+  "attempts": 20,
+  "unfinished": 0,
+  "sums": {
+   "passed": 16,
+   "locked": 2,
+   "tokens": 12030915,
+   "input_tokens": 11969838,
+   "cached_input_tokens": 11201494,
+   "output_tokens": 61077,
+   "tool_calls": 489,
+   "mcp_tool_calls": 143,
+   "mcp_tool_calls_failed": 4,
+   "duration_s": 2242.38,
+   "spawn_failures": 6,
+   "empty_waits": 0
+  },
+  "mean": {
+   "tokens": 601545.75,
+   "tool_calls": 24.45,
+   "mcp_tool_calls": 7.15,
+   "duration_s": 112.119
+  },
+  "read_reference": 0
+ }
+}

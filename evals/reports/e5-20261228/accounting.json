@@ -1,0 +1,260 @@
+{
+ "status": "user-requested-stop",
+ "stop_date": "2026-12-29",
+ "time_zone": "Asia/Shanghai",
+ "dispatcher_held": "16:19:40",
+ "shutdown_verified": "16:19:53",
+ "dispatcher_exit": 143,
+ "program_decision": null,
+ "plan": 240,
+ "settled": 147,
+ "judged_first_round": 80,
+ "settled_without_verdict": 67,
+ "interrupted": 1,
+ "not_started": 92,
+ "set_aside": 0,
+ "all_in_tokens": null,
+ "usage_excludes_inflight": true,
+ "authorization": {
+  "initial": 120000000,
+  "initial_speech": 60000000,
+  "initial_stop": "MAX_TOKENS: 60673405 used, limit 60000000",
+  "approved_total": 200000000,
+  "approved_speech": 110000000,
+  "local_limit_applied_after_speech": false,
+  "previous_completed": 111,
+  "additional_completed": 36
+ },
+ "formal_by_card": {
+  "speech": {
+   "settled": {
+    "n": 107,
+    "statuses": {
+     "completed": 107
+    },
+    "fault_count": 0,
+    "input_tokens": 91401633,
+    "cached_input_tokens": 85839066,
+    "output_tokens": 537814,
+    "tool_calls": 2979,
+    "mcp_tool_calls": 1015,
+    "mcp_tool_calls_failed": 2,
+    "tokens": 91939447,
+    "duration_s": 16704.758,
+    "mean": {
+     "tokens": 859247.168,
+     "tool_calls": 27.841,
+     "mcp_tool_calls": 9.486,
+     "duration_s": 156.119
+    }
+   },
+   "by_arm": {
+    "with-card": {
+     "n": 53,
+     "statuses": {
+      "completed": 53
+     },
+     "fault_count": 0,
+     "input_tokens": 53502101,
+     "cached_input_tokens": 50325585,
+     "output_tokens": 287018,
+     "tool_calls": 1512,
+     "mcp_tool_calls": 528,
+     "mcp_tool_calls_failed": 1,
+     "tokens": 53789119,
+     "duration_s": 8927.712,
+     "mean": {
+      "tokens": 1014889.038,
+      "tool_calls": 28.528,
+      "mcp_tool_calls": 9.962,
+      "duration_s": 168.447
+     }
+    },
+    "no-card": {
+     "n": 54,
+     "statuses": {
+      "completed": 54
+     },
+     "fault_count": 0,
+     "input_tokens": 37899532,
+     "cached_input_tokens": 35513481,
+     "output_tokens": 250796,
+     "tool_calls": 1467,
+     "mcp_tool_calls": 487,
+     "mcp_tool_calls_failed": 1,
+     "tokens": 38150328,
+     "duration_s": 7777.046,
+     "mean": {
+      "tokens": 706487.556,
+      "tool_calls": 27.167,
+      "mcp_tool_calls": 9.019,
+      "duration_s": 144.019
+     }
+    }
+   },
+   "retained_prior": 71,
+   "not_started": 12,
+   "interrupted": 1,
+   "failed_spawn_attempts": 80,
+   "empty_waits": 0,
+   "mcp_error_codes": {
+    "WORD_TRUNCATED_BY_FRAME_QUANTIZATION": 1,
+    "REVISION_CONFLICT": 1
+   },
+   "no_card_workflow_reads": 0
+  },
+  "local": {
+   "settled": {
+    "n": 40,
+    "statuses": {
+     "completed": 40
+    },
+    "fault_count": 0,
+    "input_tokens": 24508140,
+    "cached_input_tokens": 22947680,
+    "output_tokens": 123953,
+    "tool_calls": 944,
+    "mcp_tool_calls": 292,
+    "mcp_tool_calls_failed": 7,
+    "tokens": 24632093,
+    "duration_s": 4551.311,
+    "mean": {
+     "tokens": 615802.325,
+     "tool_calls": 23.6,
+     "mcp_tool_calls": 7.3,
+     "duration_s": 113.783
+    }
+   },
+   "by_arm": {
+    "with-card": {
+     "n": 20,
+     "statuses": {
+      "completed": 20
+     },
+     "fault_count": 0,
+     "input_tokens": 12538302,
+     "cached_input_tokens": 11746186,
+     "output_tokens": 62876,
+     "tool_calls": 455,
+     "mcp_tool_calls": 149,
+     "mcp_tool_calls_failed": 3,
+     "tokens": 12601178,
+     "duration_s": 2308.931,
+     "mean": {
+      "tokens": 630058.9,
+      "tool_calls": 22.75,
+      "mcp_tool_calls": 7.45,
+      "duration_s": 115.447
+     }
+    },
+    "no-card": {
+     "n": 20,
+     "statuses": {
+      "completed": 20
+     },
+     "fault_count": 0,
+     "input_tokens": 11969838,
+     "cached_input_tokens": 11201494,
+     "output_tokens": 61077,
+     "tool_calls": 489,
+     "mcp_tool_calls": 143,
+     "mcp_tool_calls_failed": 4,
+     "tokens": 12030915,
+     "duration_s": 2242.38,
+     "mean": {
+      "tokens": 601545.75,
+      "tool_calls": 24.45,
+      "mcp_tool_calls": 7.15,
+      "duration_s": 112.119
+     }
+    }
+   },
+   "retained_prior": 40,
+   "not_started": 80,
+   "interrupted": 0,
+   "failed_spawn_attempts": 17,
+   "empty_waits": 0,
+   "mcp_error_codes": {
+    "REVISION_CONFLICT": 2,
+    "AUDIO_REVIEW_SCOPE_REQUIRED": 2,
+    "SHA256_REQUIRED": 1,
+    "WORK_LEASE_HELD": 2
+   },
+   "no_card_workflow_reads": 0
+  }
+ },
+ "interruption": {
+  "card": "speech",
+  "task": "S14",
+  "arm": "with-card",
+  "repeat": 3,
+  "position": 108,
+  "usage": null,
+  "status": "interrupted-by-user",
+  "verdict": null,
+  "record_written": false
+ },
+ "settled_formal": {
+  "n": 147,
+  "statuses": {
+   "completed": 147
+  },
+  "fault_count": 0,
+  "input_tokens": 115909773,
+  "cached_input_tokens": 108786746,
+  "output_tokens": 661767,
+  "tool_calls": 3923,
+  "mcp_tool_calls": 1307,
+  "mcp_tool_calls_failed": 9,
+  "tokens": 116571540,
+  "duration_s": 21256.069,
+  "mean": {
+   "tokens": 793003.673,
+   "tool_calls": 26.687,
+   "mcp_tool_calls": 8.891,
+   "duration_s": 144.599
+  }
+ },
+ "dry": {
+  "n": 4,
+  "statuses": {
+   "completed": 4
+  },
+  "fault_count": 0,
+  "input_tokens": 2823674,
+  "cached_input_tokens": 2647020,
+  "output_tokens": 20158,
+  "tool_calls": 124,
+  "mcp_tool_calls": 40,
+  "mcp_tool_calls_failed": 0,
+  "tokens": 2843832,
+  "duration_s": 636.306,
+  "mean": {
+   "tokens": 710958.0,
+   "tool_calls": 31.0,
+   "mcp_tool_calls": 10.0,
+   "duration_s": 159.077
+  }
+ },
+ "known_including_dry": {
+  "n": 151,
+  "statuses": {
+   "completed": 151
+  },
+  "fault_count": 0,
+  "input_tokens": 118733447,
+  "cached_input_tokens": 111433766,
+  "output_tokens": 681925,
+  "tool_calls": 4047,
+  "mcp_tool_calls": 1347,
+  "mcp_tool_calls_failed": 9,
+  "tokens": 119415372,
+  "duration_s": 21892.375,
+  "mean": {
+   "tokens": 790830.278,
+   "tool_calls": 26.801,
+   "mcp_tool_calls": 8.921,
+   "duration_s": 144.983
+  }
+ }
+}

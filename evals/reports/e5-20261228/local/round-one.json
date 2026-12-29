@@ -1,0 +1,24 @@
+{
+ "stage": "round one",
+ "model": "gpt-6.3-astra",
+ "cards": {
+  "raven-local-revision": {
+   "next": "run-the-other-rounds",
+   "pass_rate": {
+    "with-card": 0.85,
+    "no-card": 0.8
+   },
+   "locked_violations": {
+    "with-card": 1,
+    "no-card": 2
+   },
+   "unfinished_runs": {
+    "with-card": 0,
+    "no-card": 0
+   },
+   "tasks_that_differ": {
+    "LR-X02": 1
+   }
+  }
+ }
+}
