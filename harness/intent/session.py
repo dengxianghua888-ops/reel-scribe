@@ -1673,6 +1673,7 @@ class Session:
             return task_spec.validate(spec), active["base_turn"]
         else:
             excluded = [old["scenario"]] if old["scenario"] else []
+            rest = planned.in_parts(rest, self._had_it(active, rest))
             spec = task_spec.compile_spec(
                 rest, work={"exists": self.work}, retriever=_Without(self.retriever, excluded), **kw
             )
@@ -1715,6 +1716,10 @@ class Session:
 
     def _corrected_words(self, turn, atomic, rest, kw):
         """The change of a turn said again with another value or sound, or ``None`` when ``rest`` is not just that."""
+        said = self._put_right(turn, atomic, rest, kw)
+        return said and planned.in_parts(said, self._had_it(turn, rest))
+
+    def _put_right(self, turn, atomic, rest, kw):
         waits = turn["spec"]["delivery_mode"] == "PLAN" and not turn["version"]
         if self.work and not turn["version"] and len(atomic) > 1 and (whole := self._in_words(turn)):
             if (turn["spec"]["ask"] or {}).get("reason") == "correction" and planned.as_many(whole, rest):

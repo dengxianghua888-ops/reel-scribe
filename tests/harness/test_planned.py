@@ -617,6 +617,36 @@ def test_a_level_told_anew_for_a_clip_is_all_that_it_is_to_have(plan, words, don
     assert talk([*plan, words.removeprefix("不对，") + "，直接改"])[0][-1] == done
 
 
+@pytest.mark.parametrize("plan", [THE_LAST_TWO, THE_SECOND_TOO])
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        (["整体降5dB"], {"a": -5.0, "b": -5.0, "c": -2.0, "music": -7.0}),
+        (["声音都降5dB"], {"a": -5.0, "b": -5.0, "c": -2.0, "music": -7.0}),
+        (["不对，整体降5dB"], {"a": -5.0, "b": -5.0, "c": -2.0, "music": -7.0}),
+        (["整体降1dB"], {"a": -1.0, "b": -1.0, "c": 2.0, "music": -3.0}),
+        (["整体降3dB"], {"a": -3.0, "b": -3.0, "music": -5.0}),
+        (["音乐降1dB", "整体降5dB"], {"a": -5.0, "b": -5.0, "c": -2.0, "music": -7.0}),
+        (["整体降5dB", "整体再降1dB"], {"a": -6.0, "b": -6.0, "c": -3.0, "music": -8.0}),
+        (["整体降5dB", "第三段再降1dB"], {"a": -5.0, "b": -5.0, "c": -3.0, "music": -7.0}),
+        (["不对，整体降5dB", "第三段再降1dB"], {"a": -5.0, "b": -5.0, "c": -3.0, "music": -7.0}),
+    ],
+)
+def test_all_of_the_sound_told_anew_gives_a_clip_what_is_missing(plan, words, done):
+    assert talk([*plan, *words, "可以"], MUSIC_OVER_ALL)[0][-2:] == [WAITS, done]
+    *before, last = words
+    assert talk([*plan, *before, f"{last}，直接改"], MUSIC_OVER_ALL)[0][-1] == done
+    without = {name: level for name, level in done.items() if name != "c"}
+    assert talk([*plan, *words, "第三段不改了", "可以"], MUSIC_OVER_ALL)[0][-1] == without
+
+
+@pytest.mark.parametrize("words", ["整体降5dB", "不对，整体降5dB"])
+def test_all_of_the_sound_told_anew_gives_a_narration_what_is_missing(words):
+    told = ["最后一段旁白降3dB", "第二段和第三段旁白也一样，先给方案", words, "可以"]
+    done = levels(-5.0, -7.0, -7.0, **{"voice-c": -4.0})  # its 3 dB are in the piece, which has it at -2 dB here
+    assert talk(told, EACH_SOUND)[0][-1] == done
+
+
 def test_a_level_may_be_told_anew_more_than_once():
     assert talk([*THE_LAST_TWO, "第三段降5dB", "第三段降7dB", "可以"])[0][-1] == {"b": -3.0, "c": -4.0}
     assert talk([*THE_LAST_TWO, "第二段和第三段降5dB", "再降1dB", "可以"])[0][-1] == {"b": -6.0, "c": -3.0}

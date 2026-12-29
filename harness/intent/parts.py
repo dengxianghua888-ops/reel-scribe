@@ -55,6 +55,16 @@ def apart(ops, sound, clip_by_clip=False):
     return [_each_clip(op) for op in out] if clip_by_clip else out
 
 
+def told_by_clip(op, segments):
+    """ "整体降5dB" as one of the other sounds and one "每段原声降5dB" for each sound that these segments of clips are of."""
+    ops = [op]
+    for segment in (row for row in segments if "audio_id" not in row and row.get("track") != "music"):
+        sound = {k: segment[k] for k in ("track", "own") if k in segment} if segment.get("track") == "voice" else OWN
+        rest = [part for row in ops for part in _by_sound(row, sound)]
+        ops = [_each_clip(row, sound) for row in rest] if len(rest) > len(ops) else ops
+    return ops
+
+
 def beside_a_fixed_clip(ops):
     """The changes without that of the other sounds, where the clips' own went apart from them: the music goes on under a
     clip that is to stay, so "整体降3dB,第2段别动" is of the clips alone, and so is what became of it in a plan."""
@@ -90,9 +100,9 @@ def _and(left_out, sound):
     return {k: v for k, v in left_out.items() if k != "own"}  # "原声" and "旁白" are the voices
 
 
-def _each_clip(op):
+def _each_clip(op, sound=OWN):
     segment = op["params"].get("segment") or {}
-    if not segment.get("whole") or segment.get("own") is not True:
+    if not segment.get("whole") or {k: segment[k] for k in ("track", "own") if k in segment} != sound:
         return op
     each = {**{k: v for k, v in segment.items() if k != "whole"}, "places": [[1, -1]], "but": False}
     return dict(op, params=dict(op["params"], segment=each))

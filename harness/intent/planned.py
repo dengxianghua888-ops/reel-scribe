@@ -429,13 +429,29 @@ def _with_one(ops, new, clause, *, alone):
         speeds = [op for op in ops if not _level(op)]
         return None if any(_shared(op, new) for op in speeds) or _in_part(speeds, new) else [*ops, new]
     if parts.every_sound(new) and not step:  # "整体降5dB" is instead of every level
+        news = _of_what_they_had(new, [op["params"] for op in ops])
         for op in filter(_level, ops):
-            new = dict(new, params=same_again.anew(new["params"], op["params"]))
-        return [*(op for op in ops if not _level(op)), new]
+            news = [dict(row, params=same_again.anew(row["params"], op["params"])) for row in news]
+        return [*(op for op in ops if not _level(op)), *news]
     ops, news = _in_parts(ops, new)
     for part in news:
         ops = _merged(ops, part, step)
     return _some(ops)
+
+
+def _of_what_they_had(new, changes):
+    """ "整体降5dB" with each sound by itself, clip by clip, that some clips had a part of already: what they are to get is
+    told of that sound alone."""
+    return parts.told_by_clip(new, [change["segment"] for change in changes if same_again.had_it(change)])
+
+
+def in_parts(words, changes):
+    """The words of a request that comes instead of these changes, with "整体降5dB" as ``_of_what_they_had`` has it."""
+    request, delivery = agreement.apart(words)
+    ops = _changes(request or words)
+    news = [row for op in ops for row in (_of_what_they_had(op, changes) if parts.every_sound(op) else [op])]
+    told = answers.said_again(news) if len(news) > len(ops) else [None]
+    return words if None in told else ",".join([*told, *filter(None, [delivery])])
 
 
 def _merged(ops, new, step):

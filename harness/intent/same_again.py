@@ -327,6 +327,11 @@ def beyond_words(params):
     return {k: segment[k] for k in _BEYOND if k in segment}
 
 
+def had_it(params):
+    """Whether some clips of a change had it, or a part of it, before: they are to get what is missing."""
+    return any(key in beyond_words(params) for key in ("had", "had_own"))
+
+
 def in_words(params):
     """The change without what ``beyond_words`` tells."""
     return dict(params, segment={k: v for k, v in params["segment"].items() if k not in _BEYOND})
