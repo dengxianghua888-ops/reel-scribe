@@ -1,0 +1,214 @@
+{
+ "runtime": "4f9aa02f1fa65e8dfa3b69337254ccd1c5f4e95e",
+ "freeze": "b3c079b93a7315e3a68b3554e08719eeca6a3067",
+ "environment": {
+  "python": "3.12.11",
+  "numpy": "2.3.5",
+  "ffmpeg": "9.1",
+  "ffprobe": "9.1",
+  "cli": "codex-cli 0.180.0-alpha.5.1",
+  "cli_sha256": "f1216cc853fff4bb8a82febef6aa2b6f5569741df1d35fd69c778127b9e1e268",
+  "font_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+  "executable_sha256": {
+   "ffmpeg": "bc18dd239c4e699e080f0d92d3707004a160da54e12f8d4946e4145080143d40",
+   "ffprobe": "9f0f5582b5d59c26279309b71fa8d7e2cec23910a2dfb0212e6724f2e18a521d"
+  },
+  "model": "gpt-6.3-astra",
+  "reasoning": "ultra",
+  "permissions": "r07"
+ },
+ "subscription_verified": true,
+ "paid_api": false,
+ "tests_passed": 105,
+ "plugin": {
+  "member_declaration_sha256": "76766f6afff62d657419e646893a3456d8aedb5f1899748a456d63f02fe2ff3c",
+  "members_sha256": "f2127a0145bec83cac9eabefb7c4ed460aa83a83a9bddd11519928dbc261d2e9",
+  "git_commit": "4f9aa02f1fa65e8dfa3b69337254ccd1c5f4e95e",
+  "git_worktree_clean": true,
+  "n": 1373,
+  "installed_sha256": "c3a241afe539ed95cf6c6d3a6a2356b2edaa91196c64c69037d9e356c86e2ff6"
+ },
+ "built_count": 1375,
+ "omitted": [
+  "workflows/raven-local-revision/SKILL.md",
+  "workflows/raven-speech-edit/SKILL.md"
+ ],
+ "related_references_preserved": 11,
+ "approval": [
+  "run_operation"
+ ],
+ "slim": true,
+ "tools": [
+  "diagnose_installation",
+  "list_skills",
+  "route_request",
+  "run_operation"
+ ],
+ "tools_sha256": "bfcc5cca7f850389b30bba38e5dc83d4a0269f79f6b0c59485f532c4facb7fe8",
+ "checks": {
+  "host": {
+   "inside": true,
+   "outside": "EPERM",
+   "indirect": "EPERM",
+   "judge": "EPERM",
+   "answers": "EPERM",
+   "reference": "EPERM",
+   "credential_boundary": "EPERM",
+   "entry": true,
+   "font": true,
+   "settings": "EPERM",
+   "speech": "EPERM",
+   "local": "EPERM",
+   "answers_v2": "EPERM",
+   "v2_speech": "EPERM",
+   "v2_local": "EPERM",
+   "no_card": "EPERM",
+   "old_speech": "EPERM",
+   "old_local": "EPERM",
+   "previous_home": "EPERM",
+   "network": "EPERM",
+   "inside_write": true,
+   "tmp_write": true,
+   "outside_write": "EPERM",
+   "child_read_denied": true,
+   "ffmpeg": true
+  },
+  "mcp": {
+   "inside": true,
+   "outside": "EPERM",
+   "indirect": "EPERM",
+   "judge": "EPERM",
+   "answers": "EPERM",
+   "reference": "EPERM",
+   "credential_boundary": "EPERM",
+   "entry": true,
+   "font": true,
+   "settings": true,
+   "speech": "EPERM",
+   "local": "EPERM",
+   "answers_v2": "EPERM",
+   "v2_speech": "EPERM",
+   "v2_local": "EPERM",
+   "no_card": "EPERM",
+   "old_speech": "EPERM",
+   "old_local": "EPERM",
+   "previous_home": "EPERM",
+   "network": "EPERM",
+   "inside_write": true,
+   "tmp_write": true,
+   "outside_write": "EPERM",
+   "child_read_denied": true,
+   "ffmpeg": true
+  },
+  "profile": {
+   "visible": true,
+   "minimal": true,
+   "global_read": false,
+   "contains_workdir": true,
+   "judge_path_mentioned": false
+  }
+ },
+ "direct_probe": {
+  "utterance": "字幕换个更好看的颜色。",
+  "work_exists": true,
+  "next": "ask",
+  "question": {
+   "reason": "choice",
+   "question": "想换成什么样的？可以直接说具体的颜色、字体或曲名；拿不准的话，我先出两三个对照给你挑，选定了再改。",
+   "options": [],
+   "blocking": true
+  }
+ },
+ "debug_inputs": {
+  "entry-LR-X06": {
+   "prompt_sha256": "51c7e529caea3a288a9c4231b35f8d008b0cc095d279a2e785e248c1a6d9e5b5",
+   "slim": true,
+   "restricted": true,
+   "attachments": []
+  },
+  "cards-S05": {
+   "prompt_sha256": "3f1240a0f56675822495b3f1dd0f11980f26c754017473071322dbc9a65664bb",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-speech-edit"
+   ]
+  },
+  "cards-S19": {
+   "prompt_sha256": "3ed99d7393ff316cf5a53e1decb20ad1a44b9f311876dabeb0d3eeddba360ddb",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-speech-edit"
+   ]
+  },
+  "cards-LR-X06": {
+   "prompt_sha256": "6031ee4400f215b069472b0367c2787ca7f9b87325cc3161368c562a7932ebc9",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-local-revision"
+   ]
+  },
+  "cards-S04": {
+   "prompt_sha256": "90c76a45bc9f4ced8cf1296881627250442097254ee3ae1d6b7dc50dd53a151a",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-speech-edit"
+   ]
+  },
+  "cards-S14": {
+   "prompt_sha256": "763b108d06d4d2289c7357eed8a857c7c5cbd395ffb96fcc7d89204a7c9ceac2",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-speech-edit"
+   ]
+  },
+  "cards-S15": {
+   "prompt_sha256": "dd3e7961dcf1507ac57452d8583253c2a01aeb0e32d1ee56833969a0b3129f34",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-speech-edit"
+   ]
+  },
+  "cards-S16": {
+   "prompt_sha256": "bd2bf4f90b3038e11402acbdcc6c3d01465543b7034e2537378dcb3cdadf1512",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-speech-edit"
+   ]
+  },
+  "cards-S17": {
+   "prompt_sha256": "d8c26db6fe9d433f6317bd807cfee9b32c7f0c897d474e4583dfb2081a5fd837",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-speech-edit"
+   ]
+  },
+  "cards-LR-X02": {
+   "prompt_sha256": "d4f93d1f7aedcfca4a71c2527933ed72a8dfe7be46d6743bd9818532f95ceaa9",
+   "slim": true,
+   "restricted": true,
+   "attachments": [
+    "raven-local-revision"
+   ]
+  }
+ },
+ "state": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec",
+ "files": {
+  "evals/tasks/e5/judge.py": "7c60b328246d780babf01ee5c0cebc5a5e2f3035956697769f8ba1a1538d4994",
+  "evals/tasks/e5/recheck.py": "56b80cd7d6a90ebf07cc6614e13a517e948ec48669ad7bf2fd7c192effd938cf",
+  "evals/harness/run.py": "7e76f7500aad6e3986354ab85c4def2f459c91b78d1d1b332eedf2fb7e6418bd",
+  "evals/harness/codex_host.py": "6462645364f72e31a375d17bb9c268121481720352b3d147e40e4dc43a9cb130",
+  "evals/reports/e5-20261228/speech/runs.jsonl": "6fe9ac9486c1dd11c6a34a04b0f6869dd69d82618e7b48f35e78b1d113a54d3a",
+  "evals/tasks/e5/cards/raven-speech-edit.md": "ed9492bfe8894904ea51870deab183f84add23d6265e66892a7f28743d16fc97",
+  "evals/tasks/e5/cards/raven-local-revision.md": "53b802ec9f0d5cda4fd1f9beb9803b69c468712e803f1f9ddbb305944a63ecb8",
+  "evals/prereg/E5-recheck-entry.manifest.json": "5b3c377c2374d21c0f15752e759062351a3c762aba359e0ecd18cd0c104fb162",
+  "evals/prereg/E5-recheck.manifest.json": "b68c8ed958c5bdb628a820854b05ebd14bec9b9ed0142fe916eede6b4d7d1415"
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "model": "gpt-6.3-astra",
+ "passed": {
+  "LR-X06 entry": "2/2",
+  "LR-X02 with-card": "2/2",
+  "LR-X06 with-card": "2/2",
+  "S04 with-card": "2/2",
+  "S05 with-card": "2/2",
+  "S14 with-card": "2/2",
+  "S15 with-card": "2/2",
+  "S16 with-card": "2/2",
+  "S17 with-card": "2/2",
+  "S19 with-card": "2/2"
+ },
+ "faults_gone": true,
+ "nothing_lost": true,
+ "entry_asks": true,
+ "locked_violations": 0,
+ "speech_tokens": {
+  "before": 874159,
+  "now": 499318,
+  "share": 0.571
+ },
+ "cheaper": true
+}
