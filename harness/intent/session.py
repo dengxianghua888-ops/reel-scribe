@@ -1061,6 +1061,9 @@ class Session:
         ask, other = prev and prev["spec"]["ask"], None if out else "heard"
         if self._asks(self._open()) or (ask and ask["reason"] != "change"):
             return other
+        kept = self.work and ask and ask["question"] in (KEPT_QUESTION, DROPPED_QUESTION)
+        if kept and other and not agreement.goes_ahead(utterance):
+            return "kept"  # "可以" to "好，作品保持现在这一版" is no yes to a plan from before
         if prev and prev is last and self.work and self._still_to_do(prev) and not ask:
             read = prev["spec"]["delivery_mode"] == "ANALYZE"  # "好的" to an analysis asks for no change
             return "go" if out or not read or agreement.goes_ahead(utterance) else "kept"
@@ -1277,6 +1280,9 @@ class Session:
                 kw, materials = self._given(prev)
             said, spec = ",".join(answer["said"]), self._answered(answer, prev, materials, info, kw)
             base_turn = prev["base_turn"]
+        elif corrected and self._wants_values(self._open()) and _segment_only(rest) is not None:
+            repeats = self._open()  # "说错了,是第3段" tells no colour, so which one is asked again
+            spec = self._not_understood(heard, kw)
         elif corrected:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
         elif prev and (rows := [*candidates.lifts(normalized, 1)]) and len(rows) == len(_wishes(normalized)):

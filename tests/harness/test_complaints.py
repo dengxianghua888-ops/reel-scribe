@@ -213,7 +213,13 @@ def test_nothing_was_heard_of_a_plan():
 
 @pytest.mark.parametrize(
     ("said", "then"),
-    [("不", "黄色"), ("没变化", "黄色"), ("第一段别动", "黄色")],
+    [
+        ("不", "黄色"),
+        ("没变化", "黄色"),
+        ("第一段别动", "黄色"),
+        ("说错了，是第三段", "黄色"),
+        ("不对，是第三段", "黄色"),
+    ],
 )
 def test_which_colour_is_asked_until_it_is_answered(said, then):
     first, wish = "第二段降3dB", "字幕换个更好看的颜色"
@@ -245,3 +251,9 @@ def test_praise_leaves_the_work_alone_when_nobody_said_it_was_done(praise):
 def test_no_change_after_an_edit_of_the_speech_asks_what_is_missing():
     done, s = talk(("把“嗯”删掉，其他不动", "没变化"))
     assert done[-1] == ASKS and "没有生效吗" in s.turns[-1]["spec"]["ask"]["question"]
+
+
+def test_yes_to_leaving_it_as_it_is_is_no_yes_to_the_plan_before():
+    plan, wish = "第二段降3dB，先给方案", "字幕换个更好看的颜色"
+    done, s = talk((plan, wish, "不用了", "可以"))
+    assert done[-1] == ASKS and s.turns[-1]["spec"]["ask"]["question"] == session.KEPT_QUESTION
