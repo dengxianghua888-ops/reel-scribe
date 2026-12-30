@@ -11,8 +11,8 @@ the choice left to the agent ("你来定", "挑一个") leaves a word over, and 
 
 import re
 
+from . import agreement, rules
 from . import normalize as nz
-from . import rules
 from .named_change import LOCAL_REVISION, _asks
 
 REASON = "choice"
@@ -38,15 +38,26 @@ _FILLER = (
 _KNOWN = re.compile("|".join((_WHERE, _DISLIKED, _TASTE, _PART, _LOOK, _MUSIC, _WISH, _FILLER)))
 _ANOTHER = re.compile(rf"(?:{_WISH}|{_TASTE}|{_FILLER})+")  # "字幕颜色不好看,换一个"
 
-_LEAD = re.compile(r"(?:那|就|要|想要|用|还是|我(?:要|想要|选)|[换改](?:成|为)?)+")
+_LEAD = r"(?:那种?|就|要|想要|用|还是|我(?:要|想要|选)|[换改](?:成|为)?)+"
 _BIT = r"(?:更|再)?(?:[深浅亮暗淡]|鲜艳|柔和|醒目)(?:[一1]?[点些])?的?"
-_DIRECTED = re.compile(rf"把?(?:{_WHERE}|{_PART}|的)*{_PART}的?{_LOOK}{_BIT}")  # "字幕颜色更亮一点"
-_COLOUR = r"(?:[深浅亮暗淡]?(?:[白黑红黄蓝绿橙紫灰粉棕金银青]|米白|米黄|天蓝|墨绿|奶白)色?|#?[0-9A-Fa-f]{6})"
-_FONT = r"[^\s,]{1,10}(?:[体黑宋楷]|字体)"
-_TUNE = r"《[^》]+》|[^\s,]+\.(?:mp3|wav|m4a|aac|flac)"
+_DIRECTED = re.compile(  # "字幕颜色更亮一点", "背景音乐换成《晴天》"
+    rf"把?(?:{_WHERE}|{_PART}|的)*(?:{_PART}的?{_LOOK}{_BIT}|{_MUSIC}[换改](?:成|为)《[^》]+》)"
+)
+_HUE = r"[^\s\d,或和跟像同什哪]"  # "橘色", "香槟金"; not "黄或白", "跟标题一个色", "什么颜色"
+_COLOUR = (
+    rf"(?!太|偏|过|有[点些])(?:{_HUE}{{0,3}}[白黑红黄蓝绿橙橘紫灰粉棕褐金银青]|{_HUE}{{1,4}}色|#?[0-9A-Fa-f]{{6}})"
+)
+_FONT = r"(?![什哪])(?:[^\s,]{1,10}(?:[体黑宋楷圆]|字体)|[^\s,]{0,4}苹方|[A-Za-z][A-Za-z0-9 _-]{2,30})"
+# "那年.mp3" is all name: only what cannot be part of one leads up to it ("用b.mp3", "用 晴天.mp3", "换成晴天.mp3")
+_TUNE = re.compile(
+    rf"(?:{_LEAD}(?=[\s/《A-Za-z0-9])\s*|(?:那|就|要|想|还是)*[换改](?:成|为)\s*)?"
+    r"(《[^》]+》|(?:[^\s,]+|[\x21-\x7e][\x20-\x7e]*)\.(?i:mp3|wav|m4a|aac|flac))"
+)
+_REFUSED = re.compile(r"不(?:是|要|用|想|喜欢)(?!动|改|变|碰)|别(?:用|换成?|选)")
 _YOURS = re.compile(r"你(?:来|看着)?(?:定|决定|挑|选|办)(?:吧|就行|就好)?|(?:随便|随意|都行|都可以)(?:吧|啦)?")
 _SHOW = re.compile(
-    r"(?:那|就|你|先|给我|帮我)*(?:出|给|做|来)(?:我)?[几两三一123]+[个种版](?:对照|方案|候选)?(?:给?我?(?:看看|挑挑?|选选?))?(?:吧)?"
+    r"(?:那|就|你|先|给我|帮我)*(?:出|给|做|来)(?:我)?(?:[几两三一123]+[个种版](?:对照|方案|候选)?|个?(?:对照|方案|候选|计划))"
+    r"(?:给?我?(?:看看|挑挑?|选选?))?(?:吧)?"
     r"|(?:还?没想好|不知道|拿不准)(?:呢|啊)?|(?:可以|好|行)(?:的|啊|呀|吧)?"  # to "我先出两三个对照给你挑"
 )
 
@@ -80,11 +91,14 @@ def settle(decision, r1, *, work_exists):
 
 def _with(query, change):
     """``query`` with ``change(what the clauses that ask say)`` in their place; the other clauses stay as said."""
-    said, heard = nz.normalize(query), rules.joined_exception(nz.spoken(query))  # of the same length
-    asking, clauses, asked = {clause for clause, _ in _asks(heard)}, [], ""
-    for clause, start in rules.clauses(heard):
+    heard, whole = rules.clauses(rules.joined_exception(nz.spoken(query))), nz.normalize(query)  # of the same length
+    said = rules.clauses(rules.joined_exception(nz.to_halfwidth(query)))  # "第一次.mp3" is a name, not the 1st time
+    if len(said) != len(heard):  # a comma in the words of a caption
+        said = [(whole[start : start + len(clause)], start) for clause, start in heard]
+    asking, clauses, asked = {clause for clause, _ in _asks(nz.spoken(query))}, [], ""
+    for (clause, _), (as_said, _) in zip(heard, said, strict=True):
         if clause not in asking:
-            clauses.append(said[start : start + len(clause)])
+            clauses.append(as_said)
             continue
         if not asked:
             lead = re.match(r".*[:：]|", clause).group()  # "第2段:字幕换个颜色"
@@ -94,26 +108,50 @@ def _with(query, change):
     return ",".join([*clauses[:at], lead + new, *clauses[at:]]) if new else None
 
 
-def answered(query, words):
-    """The request ``query`` with the choice that ``words`` make, or ``None`` when they are no answer to it.
-
-    The choice takes the place of the wish, and nothing else: "第2条字幕" stays the second one, "其他别动" stays said.
-    """
-    said = words.strip(" 。.!！~")
+def _chosen(query, said):
+    """``query`` with the choice that ``said`` makes in the place of the wish, or ``None``."""
     if _YOURS.fullmatch(said):
         return f"{query.rstrip(' 。.!！~')},你来定"
-    if _SHOW.fullmatch(said):
+    if _SHOW.fullmatch(said) or (rules.only_delivery(said) and rules.delivery_said(said) == "PLAN"):
         return f"{query.rstrip(' 。.!！~')},{PLAN_FIRST}"
-    value = _LEAD.sub("", re.sub(r"的?(?:吧|呗|就行|就好|好了)?$", "", said, count=1), count=1)
+    if re.match("[别不]", said):
+        return None  # "不要宋体" names no other
+    said = re.sub(r"的?(?:吧|呗|就行|就好|好了)?$", "", said, count=1)
+    value, tune = re.sub(rf"^{_LEAD}\s*", "", said), _TUNE.fullmatch(said)
 
     def change(asked):
         named = "".join(dict.fromkeys(re.findall(f"{_WHERE}|{_PART}", asked)))
         looks = re.findall(_LOOK, asked) if re.search(_PART, asked) else []
         if not looks:
-            return f"{named}背景音乐换成{value}" if re.fullmatch(_TUNE, value) else None
+            return tune and f"{named}背景音乐换成{tune.group(1)}"
         if re.fullmatch(_BIT, value):
             return f"{named}{looks[0]}{value}"
         look = next((look for look in looks if re.fullmatch(_FONT if look == "字体" else _COLOUR, value)), None)
         return look and f"{named}{look}换成{value}"
 
     return _with(query, change)
+
+
+def answered(query, words):
+    """The request ``query`` with the choice that ``words`` make, or ``None`` when they are no answer to it.
+
+    The choice takes the place of the wish, and nothing else: "第2条字幕" stays the second one, "其他别动" stays said.
+    So does what the answer adds: "黄色,第3段别动". A yes or a refusal before the choice says no more than the choice.
+    """
+    parts = [part for part in (part.strip(" .~") for part in re.split(r"[,，;；。!！\n]", words)) if part]
+    request, more = None, []
+    for part in parts:
+        agrees = agreement.agrees(part) and len(parts) > 1
+        if not request and not agrees and (request := _chosen(query, part)):
+            continue
+        if rules.only_delivery(part) or not any(True for _ in _asks(nz.spoken(part))):
+            more.append(part)
+        elif request or not (agrees or _REFUSED.match(part)):
+            return None  # "黄色,第2段降3dB": another change is a request of its own
+    return ",".join([request, *more]) if request else None
+
+
+def unread(words):
+    """Whether words that ``answered`` made nothing of only say "换成晴天": of what is in the request they answer."""
+    lead = re.match(r"(?:那|就|要|想|还是)*(?:[换改](?:成|为|[一1]?[个首种])|用|选)", words.strip())
+    return bool(lead) and len(words) <= 14 and not re.search(rf"{_WHERE}|{_PART}|{_LOOK}|{_MUSIC}|[,，]", words)

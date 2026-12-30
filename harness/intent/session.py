@@ -1210,9 +1210,12 @@ class Session:
             elif active and self._names_nothing(spec, utterance):
                 spec = self._still_a_plan(self._inherit(spec, active, materials, info), active, normalized, materials)
                 base_turn = active["base_turn"]
-            if self.work and prev and not versions and self._lost(spec, heard):
+            waits = not filled and self._wants_values(self._open())
+            lost = self._lost(spec, heard, ("scenario", "disambiguation") if waits else ("scenario",))
+            lost = lost or (waits and taste.unread(heard))
+            if self.work and prev and not versions and lost:
                 spec = self._not_understood(heard, kw)
-                repeats = self._open() if self._wants_values(self._open()) else repeats  # "黄色", then "思源黑体"
+                repeats = self._open() if waits else repeats  # "黄色", then "思源黑体"
 
         if not versions and (filled or answer or corrected or info["inherited"] or info["relative"]):
             # what goes on from a request nobody has done yet starts from the version that one named

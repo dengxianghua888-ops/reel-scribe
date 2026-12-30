@@ -113,6 +113,88 @@ def test_the_answer_completes_the_request(first, answer, request_, mode):
     assert (spec["ask"] or {}).get("reason") != taste.REASON
 
 
+COLOUR, FONT, TUNE = OPEN[0], "标题换个好看点的字体", "背景音乐换一首更有感觉的"
+
+
+@pytest.mark.parametrize("answer", ("先给方案", "先出方案", "先给计划", "好，先出几个看看"))
+def test_a_plan_first_is_an_answer(answer):
+    talk = session.Session(work_exists=True)
+    talk.compile(COLOUR)
+    spec = talk.compile(answer)
+    assert (spec["query"], spec["delivery_mode"], spec["ask"]) == ("字幕换个更好看的颜色,先给方案", "PLAN", None)
+
+
+@pytest.mark.parametrize(
+    "answer,tune",
+    [
+        ("那年.mp3", "那年.mp3"),
+        ("用心.mp3", "用心.mp3"),
+        ("我要飞.mp3吧", "我要飞.mp3"),
+        ("晴天用.mp3", "晴天用.mp3"),
+        ("第一次.mp3", "第一次.mp3"),
+        ("/a/b/那年.mp3", "/a/b/那年.mp3"),
+        ("my song.mp3", "my song.mp3"),
+        ("就用b.mp3", "b.mp3"),
+        ("那就用 晴天.mp3", "晴天.mp3"),
+        ("换成那年.mp3", "那年.mp3"),
+        ("用《晴天》", "《晴天》"),
+    ],
+)
+def test_a_name_is_kept_whole(answer, tune):
+    talk = session.Session(work_exists=True)
+    talk.compile(TUNE)
+    spec = talk.compile(answer)
+    assert spec["query"] == f"背景音乐换成{tune}" and spec["ask"] is None
+
+
+@pytest.mark.parametrize(
+    "first,answer,value",
+    [(COLOUR, one, one) for one in ("橘色", "香槟金", "荧光绿", "藏青色", "亮黄", "#ffd400", "原来的颜色")]
+    + [(FONT, one, one) for one in ("苹方", "PingFang SC", "得意黑", "圆体")]
+    + [(COLOUR, "换成 奶油色的吧", "奶油色")],
+)
+def test_common_colours_and_fonts_are_read(first, answer, value):
+    talk = session.Session(work_exists=True)
+    talk.compile(first)
+    spec = talk.compile(answer)
+    assert spec["query"].endswith(f"换成{value}") and spec["ask"] is None
+
+
+@pytest.mark.parametrize(
+    "first,answer",
+    [(FONT, "不要宋体"), (TUNE, "不要b.mp3"), (TUNE, "别用b.mp3"), (COLOUR, "不要黄色")]
+    + [(COLOUR, "太黄"), (COLOUR, "黄或白"), (COLOUR, "跟标题一个色"), (FONT, "ab.mp3")]
+    + [(TUNE, "晴天"), (TUNE, "换成晴天"), (TUNE, "换成好听的"), (TUNE, "选第二首")],
+)
+def test_a_refusal_or_an_unclear_answer_is_no_choice(first, answer):
+    talk = session.Session(work_exists=True)
+    talk.compile(first)
+    spec = talk.compile(answer)
+    assert taste.QUESTION in spec["ask"]["question"] and not spec["intents"]
+
+
+@pytest.mark.parametrize(
+    "first,answer,request_",
+    [
+        (COLOUR, "黄色，第3段别动", "字幕颜色换成黄色,第3段别动"),
+        (COLOUR, "换成黄色，然后导出", "字幕颜色换成黄色,然后导出"),
+        (COLOUR, "好的，黄色", "字幕颜色换成黄色"),
+        (COLOUR, "不要红色，要黄色", "字幕颜色换成黄色"),
+        (TUNE, "第一次.mp3，原声别动", "背景音乐换成第一次.mp3,原声别动"),
+        ("第一次.mp3别动，字幕换个更好看的颜色", "黄色", "第一次.mp3别动,字幕颜色换成黄色"),
+        (
+            "第1条字幕写着“大家好，欢迎”别动，标题换个好看的颜色",
+            "黄色",
+            '第1条字幕写着"大家好,欢迎"别动,标题颜色换成黄色',
+        ),
+    ],
+)
+def test_what_is_said_beside_the_choice_is_kept(first, answer, request_):
+    talk = session.Session(work_exists=True)
+    talk.compile(first)
+    assert talk.compile(answer)["query"] == request_
+
+
 @pytest.mark.parametrize("first", (OPEN[0], "第2条字幕换个好看的颜色", "字幕字体换一种，其他别动"))
 @pytest.mark.parametrize("answer", ("你来定", "先出几个看看", "更亮一点"))
 def test_the_answer_does_not_lead_to_another_question(first, answer):
