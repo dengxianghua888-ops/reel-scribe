@@ -7,7 +7,7 @@ left to the agent, who reads the versions of the work, if there was more.
 
 import re
 
-from harness.intent import agreement, answers, kept_only, parts, places, rules, same_again, take_back
+from harness.intent import agreement, answers, by_id, kept_only, parts, places, rules, same_again, take_back
 from harness.plan import candidates
 
 LAST_VERSION = "撤回刚才的修改"
@@ -50,7 +50,7 @@ _ALL_BACK = re.compile(
     re.I,
 )
 _AS_IT_WAS = re.compile(rf"{_LEAD}(?:恢复|还原|回)(?:(?:到|成|为)*{_WAS})?{_END}")
-_A_SOUND = r"(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|原声|人声)"
+_A_SOUND = r"(?:音轨\s*)?(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|原声|人声)(?:音?轨)?"
 _OF_ALL = (
     r"(?:(?P<all>整体|整个|(?:全部|全都?|统统|通通|一切|所有|一律|都)+|作品|成片)|(?P<level>音量|声音)|(?P<speed>速度|变速)"
     rf"|{_A_SOUND})"
@@ -317,7 +317,7 @@ def _asked(said, turns, others):
         return (LAST_VERSION, None, True) if last else (None, WHICH_VERSION, None)
     if but_for := kept_only.goes_back(said, turns):  # "除了音乐都改回去"
         return *but_for, but_for[0] and True
-    if found := _of_no_clip(said):
+    if (found := _of_no_clip(said)) and not by_id.goes_back(said, turns):
         last = _all_of_it(turns[0], found) and not any(_some_of_it(rows, found) for rows in turns[1:])
         words = LAST_VERSION if last else _levels_back(turns, found)
         return (words, None, True) if words else (None, WHICH_VERSION, None)
@@ -337,7 +337,9 @@ def _asked(said, turns, others):
             others = take_back.numbers(dict(places.groups(clause)[0], but=False)) or set()
             told.remove(clause)
             continue
-        if (every := _of_no_clip(clause)) and len(told) > 1 and _kind(every) not in (None, _UNCLEAR):
+        if track := by_id.goes_back(clause, turns):  # "音轨 bed 改回去"
+            found = track
+        elif (every := _of_no_clip(clause)) and len(told) > 1 and _kind(every) not in (None, _UNCLEAR):
             back = _levels_back(turns, every)  # "音乐改回去,第3段降1dB"
             found = (back, None if back else WHICH_VERSION)
         elif (found := _of_a_clip(clause, turns, others, sure=bool(_WRONG.match(said)))) is None:

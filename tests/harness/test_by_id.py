@@ -1,0 +1,88 @@
+"""A track that is named by its id is taken back, or let go of in a plan: "音轨 bed 改回去", "音轨 bed 不改了"."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests/harness")]
+
+from test_going_on import talk  # noqa: E402
+from test_planned import ASKS, EACH_SOUND, WAITS  # noqa: E402
+
+TWO = "音轨 music 降3dB，第二段降1dB"
+
+
+@pytest.mark.parametrize(
+    "words", ["音轨 music 改回去", "把音轨 music 恢复原样", "取消音轨 music 的改动", "音轨 music 的音量还原吧"]
+)
+def test_the_track_goes_back_and_the_rest_stays(words):
+    assert talk([TWO, words], EACH_SOUND)[0][-1] == {"music": 1.0}
+    assert talk([TWO, f"{words}，先给方案", "可以"], EACH_SOUND)[0][1:] == [WAITS, {"music": 1.0}]
+    assert talk([f"{TWO}，先给方案", words, "可以"], EACH_SOUND)[0] == [WAITS, WAITS, {"b": -1.0}]
+
+
+@pytest.mark.parametrize(
+    ("turns", "words", "says"),
+    [
+        (["音乐降3dB"], "音轨 music 改回去", "跟别的声音一起改过"),
+        (["整体降3dB"], "音轨 music 改回去", "跟别的声音一起改过"),
+        (["音轨 music 降3dB", "音轨 music 降1dB"], "音轨 music 改回去", "改过不止一次"),
+        ([TWO], "音轨 voice-a 改回去", "没有改过“音轨 voice-a”"),
+        ([TWO], "音轨 music 不改了", "还是把刚才的改动撤回来"),
+    ],
+)
+def test_what_only_the_work_tells_is_asked(turns, words, says):
+    out, state = talk([*turns, words], EACH_SOUND)
+    assert out[-1] == ASKS and says in state.turns[-1]["spec"]["ask"]["question"]
+
+
+@pytest.mark.parametrize("words", ["音轨 music 不改了", "音轨 music 不降了", "音轨 music 取消"])
+def test_the_track_is_let_go_of_in_a_plan(words):
+    assert talk([f"{TWO}，先给方案", words, "可以"], EACH_SOUND)[0] == [WAITS, WAITS, {"b": -1.0}]
+    assert talk([f"{TWO}，先给方案", f"{words}，直接改"], EACH_SOUND)[0] == [WAITS, {"b": -1.0}]
+    out, _ = talk(["音轨 music 降3dB，先给方案", words, "可以"], EACH_SOUND)
+    assert out == [WAITS, ASKS, ASKS], "nothing is left to do"
+
+
+def test_a_track_that_the_plan_leaves_alone():
+    plan = "第二段降1dB，先给方案"
+    assert talk([plan, "音轨 voice-a 不改了", "可以"], EACH_SOUND)[0] == [WAITS, WAITS, {"b": -1.0}]
+    out = talk(["音轨 voice-a 降3dB", plan, "音轨 voice-a 改回去", "可以"], EACH_SOUND)[0]
+    assert out[1:] == [WAITS, WAITS, {"b": -1.0, "voice-a": 1.0}]
+    out = talk(["整体降1dB，先给方案", "音轨 music 不改了", "可以"], EACH_SOUND)[0]
+    assert out[-1] is None, "whether the music goes its own way is for the agent to tell"
+
+
+@pytest.mark.parametrize(
+    ("words", "does"),
+    [
+        ("音轨 music 不改了，音轨 voice-a 降1dB", {"b": -1.0, "voice-a": -3.0}),
+        ("音轨 music 不改了，第二段再降1dB", {"b": -2.0}),
+        ("音轨 music 改回去，第三段降2dB", {"b": -1.0, "c": -2.0}),
+        ("音轨 music 不改了，第三段别动", {"b": -1.0}),
+        ("音轨 music 不改了，第二段不改了", ASKS),  # nothing is left to do
+        ("音轨 music 不改了，第二段别动", ASKS),
+    ],
+)
+def test_other_wishes_beside_it(words, does):
+    assert talk([f"{TWO}，先给方案", words, "可以"], EACH_SOUND)[0][-1] == does
+
+
+def test_it_goes_back_beside_another_change():
+    out, _ = talk([TWO, "音轨 music 改回去，第三段降1dB"], EACH_SOUND)
+    assert out[-1] == {"c": -1.0, "music": 1.0}
+    out, _ = talk([TWO, "音轨 music 改回去，第二段改回去"], EACH_SOUND)
+    assert out[-1] == {"b": 1.0, "music": 1.0}
+
+
+@pytest.mark.parametrize("words", ["音轨旁白改回去", "旁白音轨改回去", "旁白轨改回去"])
+def test_the_track_may_be_a_word_for_a_sound(words):
+    _, state = talk(["旁白降3dB", words], EACH_SOUND)
+    assert state.turns[-1]["spec"]["query"] == "撤回刚才的修改"
+    assert talk(["旁白降3dB，第二段降1dB，先给方案", words.replace("改回去", "不改了"), "可以"], EACH_SOUND)[0][-1] == {
+        "b": -1.0
+    }
+    by_id = talk(["音轨 旁白 降3dB", "音轨 旁白 改回去"], EACH_SOUND)[0][-1]
+    assert by_id == {"voice-a": 1.0, "voice-b": 1.0, "voice-c": 1.0}

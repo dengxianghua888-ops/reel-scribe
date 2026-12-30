@@ -206,3 +206,30 @@ def test_a_yes_beside_a_permission_is_a_yes(words):
 def test_thanks_beside_a_permission_ask_for_nothing(what):
     out, state = talk([f"{what}别动", f"{what}可以动了，谢谢"], EACH_SOUND)
     assert out[1] == ASKS and question(state) == "好，记下了。要做什么改动？"
+
+
+KEPT = "第二段音乐别动"
+
+
+@pytest.mark.parametrize(
+    ("turns", "free"),
+    [
+        ([KEPT, "第二段可以动了"], True),
+        ([KEPT, "第二段声音可以动了"], True),
+        ([KEPT, "都可以动了"], True),
+        ([f"{KEPT}，第三段音乐别动", "第二段可以动了", "第三段可以动了"], True),
+        ([f"第一段降1dB，{KEPT}", "第二段可以动了"], True),
+        ([KEPT, "第二段原声可以动了"], False),
+        ([KEPT, "第二段画面可以动了"], False),
+        ([KEPT, "第三段可以动了"], False),
+        ([f"{KEPT}，第三段音乐别动", "第二段可以动了"], False),
+        ([KEPT, "音乐别动", "第二段可以动了"], False),  # all of it was to stay, whatever the clip may do
+        ([KEPT, "第二段可以动了，音乐别动"], False),
+        ([KEPT, "第二段可以动了", "音乐别动"], False),
+        ([KEPT, "第二段可以动了", KEPT], False),
+    ],
+)
+def test_music_that_was_kept_for_a_clip_is_free_with_that_clip(turns, free):
+    assert talk([*turns, "音乐降1dB"], EACH_SOUND)[0][-1] == ({"music": -3.0} if free else STAYS)
+    around = {k: v for k, v in EVERY.items() if free or k != "music"}
+    assert talk([*turns, "整体降1dB"], EACH_SOUND)[0][-1] == around

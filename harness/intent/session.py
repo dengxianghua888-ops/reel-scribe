@@ -30,6 +30,7 @@ import re
 from harness.intent import (
     agreement,
     answers,
+    by_id,
     further,
     in_full,
     kept_only,
@@ -545,6 +546,10 @@ def _freed_beside(words):
     return freed if len(freed) < len(_wishes(text)) else []
 
 
+def _freezes(clause):
+    return rules.extract_freeze(rules.default_rules(), clause)["frozen"]
+
+
 def _segment_only(text):
     """What the words name when that is all they do: "第3段吧", "第2段和第3段", "除了第1段"."""
     aim = clip_places.named_only(_FILLER.sub("", text))
@@ -771,6 +776,8 @@ class Session:
             return planned.instead(said, rest)
         if self._plans() and (left := kept_only.of_a_plan(utterance, said)):  # "除了音乐都不改了"
             return left
+        if self._plans() and (left := by_id.of_a_plan(utterance, said)):  # "音轨 bed 不改了,第2段降1dB"
+            return planned.with_the_rest(said, *left, had)
         words = planned.to_the_point(said, doubt["words"], words) if doubt else words
         left = planned.joined(said, words, had) if self._plans() else None
         if left is None:
@@ -2021,6 +2028,8 @@ class Session:
             elif field in stated:
                 merged = [k for k in merged if k not in keys]
             if field == "frozen":
+                let_go = "music" in merged and "music" not in mine and freed and self._music_let_go()
+                merged = [k for k in merged if k != "music" or not let_go]
                 merged = _merge_unique(merged, fixed)
             if merged != spec[field]:
                 out[field] = merged
@@ -2038,6 +2047,20 @@ class Session:
         tracks = [t for t in tracks if t not in {t for r in freed for t in r["tracks"]}]
         out |= {"frozen_tracks": tracks} if tracks else {}
         return dict(out, voices=held) if held else out
+
+    def _music_let_go(self):
+        """Whether the music was kept for the sake of some clips only, "第2段音乐别动", and these may change again."""
+        held, before = set(), False
+        for row in self.fixed_places:
+            if row.get("only") == ["music"]:
+                held |= take_back.numbers(dict(clip_places.groups(row["said"])[0], but=False)) or {None}
+                before = True
+            for free in candidates.lifts(row["said"], 1000):
+                if candidates.frees_for(free, {"music"}):
+                    held -= held if free["everything"] else {*free["places"]}
+        said = [clause for turn in self.turns for clause in take_back.clauses(turn["utterance"])]
+        by_itself = (c for c in said if not clip_places.groups(c) and "music" in _freezes(c))
+        return before and not held and not any(by_itself)
 
     @staticmethod
     def _still_allowed(before, mine, freed):

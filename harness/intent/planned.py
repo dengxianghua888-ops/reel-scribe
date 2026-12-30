@@ -482,6 +482,18 @@ def beside(query, said):
     return ",".join([request, *kept, *filter(None, [delivery])])
 
 
+def with_the_rest(query, left, rest, changes=()):
+    """What is left of a plan ("" for nothing) with the other things that were said beside what it lost, or ``None``
+    where they are no plain change: "第2段降1dB", "第2段不改了" or "第3段别动"."""
+    if not rest:
+        return left
+    if not left:
+        return "" if take_back.only_stays(rest) else instead(query, rest)
+    if (more := joined(left, rest, changes)) is None and (more := take_back.without(left, rest)) is None:
+        return beside(left, rest)
+    return more
+
+
 def beside_a_kept_sound(query, said):
     """The plan beside words that only tell that one sound of a clip is to stay ("第2段原声别动", kept in the session), or
     ``None`` for other words."""
