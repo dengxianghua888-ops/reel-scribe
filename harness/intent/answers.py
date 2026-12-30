@@ -59,7 +59,10 @@ _TOO = re.compile(r"也(?!可以|行|好|没)|还有|再加上")  # "第3段也�
 _STEPS = re.compile(r"再|更|又")  # goes on from a value, which "第2段改成2倍速" does not
 _HEARD = re.compile(r"声|音|旁白|配乐|(?i:bgm)")
 _BUT = re.compile(r"除|以外|之外|不(?:含|包括|算)|(?i:\b(?:except|but|without)\b)")  # the sound it names is left out
-_EVERY = re.compile(r"全部|全都|所有|都|每[1一]?段|(?:所有|全部)的?片段")
+_EVERY = re.compile(r"全部|全都|所有|都[改要]?|统[1一]|每[1一]?段|(?:所有|全部)的?片段")
+_ALL_OF_IT = re.compile(  # "整体", "整个视频": the answer to "要改的是哪几段"
+    r"(?:整体|全片|整[个条部片]的?(?:视频|片子|影片|作品|成片)?|视频|成片)的?(?:声音|音量|速度)?(?:都要?|全都要?)?"
+)
 _VALUE = re.compile(
     r"(?:音量|速度|[调设改变降升加减提压拉放]|[高低大小快慢]|成|到|为|掉|[1一]共|[+-]|\s)*"
     r"\d+(?:\.\d+)?\s*(?:dB|倍速?|[x×](?![a-z]))"
@@ -95,17 +98,21 @@ def has_a_place(segment):
     return bool(segment.get("index")) or "places" in segment
 
 
+_OVER = {"more": "再", "instead": "改成"}  # beside a change that may be of the same clip, see ``rules._over_another``
+
+
 def _change(op):
     """The words for the value of an operation, or ``None`` when it has none."""
     params = op["params"]
+    over = (params.get("segment") or {}).get("over")
     if op["rule"] == "op.level":
         return _BITS[params["gain_db"] > 0]
     if "gain_db" in params:
-        return f"{'升' if params['gain_db'] > 0 else '降'}{abs(params['gain_db']):g}dB"
+        return f"{_OVER.get(over, '')}{'升' if params['gain_db'] > 0 else '降'}{abs(params['gain_db']):g}dB"
     if "gain_to_db" in params:
         level = params["gain_to_db"]
-        return f"音量设为{'+' if level > 0 else ''}{level:g}dB"  # without its sign no level is read
-    return f"改成{params['speed']:g}倍速" if "speed" in params else None
+        return f"{'单独把' if over else ''}音量设为{'+' if level > 0 else ''}{level:g}dB"  # without its sign no level is read
+    return f"{'单独' if over else ''}改成{params['speed']:g}倍速" if "speed" in params else None
 
 
 def amount(params):
@@ -236,8 +243,11 @@ def _meant(words, core, segment, asked):
         known = ("alone",) if _BUT.search(segment.get("unread", "")) else OF_A_PLACE
         kept = {k: segment[k] for k in known if k in segment}
         return aim({**places.segment(named, None), **kept}), "place"
-    if _EVERY.fullmatch(core or words.strip(" ,")) and (not aim(segment) or "unread" in segment):
+    open_to_all = not aim(segment) or "unread" in segment or segment.get("all")  # "都改" to "各段现在的倍速不一样"
+    if _EVERY.fullmatch(core or words.strip(" ,")) and open_to_all:
         return "每一段" + (alone.called(segment) or ""), "place"
+    if "unread" in segment and _ALL_OF_IT.fullmatch(core or words.strip(" ,")):
+        return "整体" if "倍" in segment["unread"] else "整体声音", "place"
     for names, sound in _SOUNDS.items():
         if re.fullmatch(rf"(?:整[条首段])?的?(?:{names})", core):
             return aim({"whole": True} if re.match("整[条首]", core) else segment, sound), "sound"

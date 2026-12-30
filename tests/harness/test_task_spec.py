@@ -304,6 +304,7 @@ def test_the_single_steps_are_registered_operations():
         *[(said, "previous") for said in ("撤回刚才的修改", "把上一步撤销", "刚才那一处改动撤掉吧")],
         ("撤销到第二版的状态", 2),
         ("恢复到第1版", 1),
+        *[(said, 1) for said in ("恢复到最初的版本", "恢复到最开始的样子", "还原成原始版本", "回到最初")],
     ],
 )
 def test_going_back_a_version_needs_no_number(retriever, utterance, version):
@@ -316,7 +317,14 @@ def test_going_back_a_version_needs_no_number(retriever, utterance, version):
 
 @pytest.mark.parametrize(
     "utterance",
-    ["第一段恢复到第2版的音量", "恢复到上一版的音量", "上一版的开头删了", "用回原来的音乐", "恢复成原来的版本"],
+    [
+        "第一段恢复到第2版的音量",
+        "恢复到上一版的音量",
+        "上一版的开头删了",
+        "用回原来的音乐",
+        "恢复成原来的版本",
+        "恢复最初的字幕",
+    ],
 )
 def test_going_back_for_one_part_leaves_the_rest_of_the_work(retriever, utterance):
     spec = compile_(utterance, retriever, work_exists=True)

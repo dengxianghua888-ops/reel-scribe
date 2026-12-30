@@ -70,7 +70,9 @@ DONE = "{}刚才已经这样改过了。还要改别的地方的话，请说第�
 def _wishes(words):
     """``(the clauses that ask for something, those beside them)``: "其他别动", "但音乐别动", "先给方案"."""
     said = [clause.strip() for clause, _ in rules.clauses(words)]  # "好的，第3段也一样，其他别动" is one wish
-    said = [clause for clause in said if clause and not agreement.agrees(clause)]
+    said = [
+        clause for clause in said if clause and not agreement.agrees(clause) and not rules.COURTESY.fullmatch(clause)
+    ]
     kept = {clause: _YET.sub("", clause) for clause in said}
     kept = {
         clause: plain

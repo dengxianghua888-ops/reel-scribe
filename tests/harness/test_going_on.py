@@ -703,3 +703,18 @@ def test_a_wish_left_undone_is_named_although_the_sound_that_stays_is_carried_on
     assert out[-1] == "PLAN_CONTRADICTS_FREEZE"
     notes = [a for a in state.turns[1]["spec"]["assumptions"] if a["field"] == "earlier_request"]
     assert len(notes) == 1 and first in notes[0]["why"]
+
+
+@pytest.mark.parametrize("polite", ["谢谢", "可以吗", "好不好", "行吗", "怎么样", "辛苦了", "你觉得怎么样", "拜托了"])
+@pytest.mark.parametrize(
+    "turns", [["第一段降1dB"], ["第一段降1dB", "第二段也一样"], ["第一段降1dB", "不对，降5dB"], ["第一段降1dB，导出"]]
+)
+def test_a_polite_clause_changes_nothing(turns, polite):
+    said = talk(turns)[0][-1]
+    assert isinstance(said, dict) and talk([*turns[:-1], f"{turns[-1]}，{polite}"])[0][-1] == said
+
+
+def test_how_a_clip_is_remains_a_question():
+    """ "第一段好不好" asks for a look at the clip; beside a change it is still not left out without a word."""
+    assert talk(["第一段好不好"])[0] == [None]
+    assert not isinstance(talk(["第二段降3dB，第一段好不好"])[0][-1], dict)

@@ -12,11 +12,17 @@ from harness.intent import rules
 KEPT_QUESTION = "好，作品保持现在这一版。还要改什么，直接说就行。"
 _THIS = r"(?:这(?:个|[1一]?[版份条]|样|么)?|你说的|你的|上面的?|刚才的?|刚刚的?)"
 _FINE = r"(?:可以|没问题|没毛病|不错|满意|完美|漂亮|好[看听]|到位|[行好赞棒])"
+_AT_ONCE = r"(?:马上|立刻|立即|赶紧|现在)就?(?:[做改]|执行|开始|动手)(?=[吧了啊]?\s*(?:,|$))"
+GO = "直接出片"
+_NO_ASKING = r"(?:(?:不[用必]|无需|不需要|别)再?(?:问|请示)我?|(?:不[用必]|无需|不需要)再?(?:跟我|找我|让我)?确认)"
+# beside a change only: "不要方案了" alone may call the plan off
+_NO_PLAN = re.compile(rf"{rules.NO_PLAN.pattern}了?[吧啊]?")
 _UNITS = re.compile(
     rf"(?:就|先|直接)?[按照]{_THIS}?(?:方案|思路|计划|建议)?(?:[做改来办]|执行)?"
     rf"|{_THIS}?(?:方案|思路|计划|建议){_FINE}"
     rf"|(?:用|要|定|选|就)+这[1一]?(?:版|个)|这[1一]?(?:版|个)(?=[就也都很挺]*{_FINE})"
     rf"|这[样么](?:[做改来办]|{_FINE})?|(?:执行|开始|动手)(?:[做改])?|(?:直接|(?<![\u4e00-\u9fff]))[做改](?=[吧了])|直接[做改](?=\s*(?:,|$))"
+    rf"|{_AT_ONCE}|{_NO_ASKING}"
     rf"|{_FINE}|嗯+|对|是的|同意|确认|辛苦|谢谢你?|多谢|感谢"
     r"|(?i:\b(?:ok|okay|yes|yep|sure|great|good|nice|perfect|fine|thanks|thank\s+you|go\s+ahead|do\s+it|love\s+it"
     r"|(?:that\s+|it\s+)?(?:looks|sounds)\s+(?:good|great|fine)|lgtm)\b)"
@@ -44,7 +50,7 @@ def thanks(words):
 
 def goes_ahead(words):
     """Whether words that agree also say to do it: "就这么改", and not only "好的"."""
-    return bool(re.search(r"[改做办]|执行|开始|动手|(?i:\b(?:go\s+ahead|do\s+it)\b)", nz.spoken(words)))
+    return bool(re.search(rf"[改做办]|执行|开始|动手|{_NO_ASKING}|(?i:\b(?:go\s+ahead|do\s+it)\b)", nz.spoken(words)))
 
 
 def told_to_go(words):
@@ -53,7 +59,13 @@ def told_to_go(words):
     parts = [clause for clause, _ in rules.clauses(said) if clause.strip()]
     if said != nz.normalize(words) or len(parts) < 2:  # with a quoted text it may be what a caption says
         return words
-    return ",".join("直接出片" if agrees(clause) and goes_ahead(clause) else clause for clause in parts)
+    out = [
+        GO if (agrees(clause) and goes_ahead(clause)) or _NO_PLAN.fullmatch(clause.strip()) else clause
+        for clause in parts
+    ]
+    if out == parts:
+        return words
+    return ",".join(clause for n, clause in enumerate(out) if clause != GO or GO not in out[:n])
 
 
 def wants_it_out(words):
