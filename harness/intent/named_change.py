@@ -80,12 +80,27 @@ def _said_in_full(asks):
     return bool(asks) and not waiting
 
 
+_SAYS_IT = r"(?:觉得|感觉|好像|听起来|听着|现在|整体|整个|全片|视频|片子|里面?|[的都就还是也]|有点儿?|有些|太|过于|偏|稍微|实在|真的|\s)"
+_IS_HEARD = re.compile(
+    rf"{_SAYS_IT}*(?:{rules.DROWNED.pattern}|(?:(?P<sound>{rules.SOUND_NAMES}){_SAYS_IT}*)?(?P<how>大声|小声|[吵响闹]|(?(sound)[大小轻低高弱]|(?!))))"
+    r"(?:了|啦|啊|呀|[1一]?点儿?|一些|\s)*"
+)
+
+
+def only_how_loud(words):
+    """Whether all that is said is how loud something is: "音乐太吵了,听不清人声" is no wish for another montage."""
+    clauses = [clause for clause, _ in _asks(words)]
+    return bool(clauses) and all(_IS_HEARD.fullmatch(clause) for clause in clauses)
+
+
 def settle(decision, r1, *, work_exists):
     """``decision``, or the route to a local revision when the words already say the place and the change."""
     open_ = decision["kind"] in ("route", "disambiguate") or decision.get("missing") == ["scenario"]
     if not work_exists or not open_ or r1["ask"] or r1["delivery_mode"] not in ("REVISION", "PLAN"):
         return decision
     asks = list(_asks(r1["normalized"]))
+    if only_how_loud(r1["normalized"]):
+        return {"kind": "route", "capability": LOCAL_REVISION, "rule": RULE}
     if any(_WIDER.search(clause) for clause, _ in asks) or not _said_in_full(asks):
         return decision
     return {"kind": "route", "capability": LOCAL_REVISION, "rule": RULE}

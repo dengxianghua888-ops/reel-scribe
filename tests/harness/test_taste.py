@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 
 import pytest
+from test_going_on import talk
+from test_planned import EACH_SOUND
 
 from harness import entry
 from harness.intent import session, taste
@@ -289,3 +291,32 @@ def test_the_name_of_new_music_asks_for_nothing_and_what_stands_beside_it_does()
     assert not nz.analyze("背景音乐换成2倍速.mp3")["speeds"]
     assert nz.analyze("背景音乐换成别离.mp3，第2段降3dB")["gains_db"]
     assert nz.analyze("音乐换成2倍速，再加b.mp3")["speeds"] and nz.analyze("音乐改成2倍速然后配b.mp3")["speeds"]
+
+
+@pytest.mark.parametrize("between", ((), ("那个啥",)))
+def test_what_is_to_stay_is_remembered_while_the_question_is_open(between):
+    words = [OPEN[0], *between, "第3段原声别动", "黄色"]
+    assert say(*words)[-1]["query"] == "字幕颜色换成黄色"
+    told = talk([*words, "第3段原声降1dB", "第2段降1dB"], EACH_SOUND)[0]
+    assert told[-2:] == ["PLAN_CONTRADICTS_FREEZE", {"b": -1.0}]
+
+
+@pytest.mark.parametrize("look", ("字幕换成黄色", "第2条字幕换成黄色", "音乐换成b.mp3"))
+@pytest.mark.parametrize(
+    ("change", "then", "params"),
+    (
+        ("第3段降3dB", "再降一点", {"gain_db": -6.0}),
+        ("第3段降3dB，第2段画面别动", "降太多了", {"gain_db": 1.5}),
+    ),
+)
+def test_the_next_words_go_on_from_the_change_beside_a_look(look, change, then, params):
+    spec = say(f"{look}，{change}", then)[-1]
+    (said,) = [i["params"] for i in spec["intents"] if i["target"] == "timeline-patch"]
+    assert said == {"segment": {"index": 3, "noun": "段", "track": None}, **params}
+
+
+@pytest.mark.parametrize("beside", ("", "，第2段画面别动", "，第3段太吵了"))
+def test_all_of_the_sound_beside_a_look_is_all_of_it(beside):
+    for words in (f"字幕换成黄色，整体降3dB{beside}", f"整体降3dB{beside}，字幕换成黄色"):
+        (row,) = [i for i in say(words)[0]["intents"] if i["target"] == "timeline-patch"]
+        assert row["params"]["segment"] == {"index": None, "noun": "段", "whole": True, "track": "audio"}

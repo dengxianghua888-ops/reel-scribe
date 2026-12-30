@@ -295,6 +295,31 @@ def sounds_left(held, free):
     return out - ({"own", "over"} if "sound" in named or "any" in free["voices"] else set())
 
 
+_SOUNDS = {"own", "over", "music"}
+
+
+def frees_for(free, kinds):
+    """Whether a row of ``lifts`` lets a clip that is fixed change in these ways: "第2段旁白可以动了" frees it for its
+    narration, not for its own sound or another speed. ``None`` is for any other change, of what is seen."""
+    named = {key for key in free["objects"] if not key.startswith("range:")}
+    if free["everything"] or not named:
+        return True
+    if kinds is None or not kinds <= _SOUNDS:
+        return bool(named - {"voice", "sound", "music"})
+    return not sounds_left(kinds, free)
+
+
+def sounds_changed(changes):
+    """What changes of sound or speed are of, for ``frees_for``."""
+    out = set()
+    for params in changes:
+        aim = params.get("segment") or {}
+        voice = {True: {"own"}, False: {"over"}}.get(aim.get("own"), {"own", "over"})
+        of = {None: {"own"}, "voice": voice, "music": {"music"}}.get(aim.get("track"), _SOUNDS)
+        out |= {"speed"} if "speed" in params else _SOUNDS if "audio_id" in aim else of
+    return out
+
+
 def fixes_places(words):
     """Whether the words fix a place in the Work ("第3段别动", "结尾别动"), not just a kind of thing."""
     text = nz.spoken(words or "")
@@ -335,12 +360,22 @@ def freeze_words(words):
     return " ".join(text[a:b] for a, b in rules.extract_freeze(rules.default_rules(), text)["spans"])
 
 
+_BY_NOW, _AND_SO = re.compile(r"现在|这次"), re.compile(r"[\s,，]*(?:那么?就?|就)?")
+
+
 def without_lifts(words):
-    """The words without their permissions. "第3段可以动了" still names the place when nothing else does."""
+    """The words without their permissions. "第3段可以动了" still names the place when nothing else does, and so does
+    "音乐可以动了" the sound: "音乐可以动了,降3dB" is "音乐降3dB"."""
     text = nz.normalize(words or "")
     freed = list(lifts(text, 1))
     rest = rules._mask(nz.spoken(text), [r["span"] for r in freed])
-    named = _places(rest, 1)[0] or any(re.search(p, rest) for p in rules.TRACK_WORDS.values())
+    own = [p for kind, p in rules.TRACK_WORDS.items() if kind != "audio" or not any(r["places"] for r in freed)]
+    named = _places(rest, 1)[0] or any(re.search(p, rest) for p in own)  # "第2段可以动了,声音小一点" is of that clip
+    named = named or any(rules._says_all(clause) for clause, _ in rules.clauses(rest))  # "第2段可以动了,整体降1dB"
+    if len(freed) == 1 and not (named or freed[0]["everything"]):
+        (start, end), first = freed[0]["may"], freed[0]["span"][0]
+        now = [(first + m.start(), first + m.end()) for m in _BY_NOW.finditer(text[first:start])]
+        return rules._mask(text, [*now, (start, end + len(_AND_SO.match(text[end:]).group()))])
     return rules._mask(text, [r["span" if named or r["everything"] else "may"] for r in freed])
 
 

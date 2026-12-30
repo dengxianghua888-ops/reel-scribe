@@ -145,7 +145,18 @@ def normalize(text):
     text = _HALF_MORE.sub(lambda m: f"{m.group(1)}.5{m.group(2) or ''}", text)
     text = re.sub(r"(\d)\s*个\s*(?=dB)", r"\1", text)
     text = re.sub(r"(\d)\s+(?=(dB|秒|分钟|倍|帧|号))", r"\1", text)
-    return text
+    return _NORMAL_SPEED.sub(lambda m: m.group(0) if _in_quotes(text, m.start()) else "1倍速", text)
+
+
+# "第2段恢复正常速度" is 1x; "比正常速度快一点" and "正常速度的1.5倍" are not
+_NORMAL_SPEED = re.compile(r"(?<![比非无])(?<!不是)(?<!没有)(?:正常|标准)的?(?:播放速度|速度|倍速)(?!的?\s*[\d快慢])")
+
+
+def _in_quotes(text, at):
+    """Whether a place is inside the words of a caption or of a title."""
+    return any(text.count(a, 0, at) > text.count(b, 0, at) for a, b in ("“”", "‘’", "「」", "『』")) or (
+        text.count('"', 0, at) % 2 == 1
+    )
 
 
 _NUMBER = r"(\d+(?:\.\d+)?)"
@@ -261,7 +272,8 @@ _EN_GAIN = re.compile(
 )
 
 
-_GAIN_LEVEL = re.compile(r"(?:到|成|为|至|=|(?i:\b(?:to|at)\b))\s*([-+]?\d+(?:\.\d+)?)\s*dB")
+_SOME = r"\s*(?:个|差不多|大概|大约|约|(?i:about|around|roughly)\s)?\s*"  # "降大约3dB" is 3 dB
+_GAIN_LEVEL = re.compile(rf"(?:到|成|为|至|=|(?i:\b(?:to|at)\b)){_SOME}([-+]?\d+(?:\.\d+)?)\s*dB")
 
 
 def parse_gain_to_db(text):
@@ -283,7 +295,7 @@ def parse_gain_db(text):
     text = _GAIN_LEVEL.sub(lambda m: " " * len(m.group(0)), text)
     rows = []
     for m in re.finditer(
-        r"(降低|调低|压低|减小|减少|降|减|小|升高|提高|调高|增大|增加|升|加|大)\s*" + _NUMBER + r"\s*dB", text
+        r"(降低|调低|压低|减小|减少|降|减|小|升高|提高|调高|增大|增加|升|加|大)" + _SOME + _NUMBER + r"\s*dB", text
     ):
         sign = -1 if m.group(1) in ("降低", "调低", "压低", "减小", "减少", "降", "减", "小") else 1
         rows.append((sign * float(m.group(2)), m.span()))

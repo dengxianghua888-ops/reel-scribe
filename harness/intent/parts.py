@@ -21,6 +21,11 @@ def every_sound(op):
     return bool(whole) and "audio_id" not in segment and not segment.get("without")
 
 
+def all_but_music(op):
+    """Whether a change is "除了音乐整体降3dB"."""
+    return (op["params"].get("segment") or {}).get("without") == MUSIC
+
+
 def sounds(segment):
     """The sounds that a segment for all of the piece is of, or leaves out: ``[]`` for all of them and for any other."""
     if not segment.get("whole") or "audio_id" in segment:
