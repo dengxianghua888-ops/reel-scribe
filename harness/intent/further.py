@@ -318,17 +318,17 @@ def _beside(clause, before, after, fine):
     return said if is_a_place(said) or _complains(said) or why else None
 
 
-def _without_but(said):
+def without_but(said):
     return said[found.end() :] if (found := BUT_THEN.match(said)) else said  # "不过音乐别动"
 
 
 def _takes_out(said):
-    return places.takes_out(_without_but(said))
+    return places.takes_out(without_but(said))
 
 
 def stays(said):
     """Whether a clause says of a place that it is left alone: "音乐别动", "其他段不变"."""
-    said = _without_but(said)
+    said = without_but(said)
     return candidates.only_fixes(said) or bool(rules.REST_KEPT.search(said))
 
 
@@ -352,15 +352,46 @@ def in_short(text, heard):
     return plain(text) if heard else _without_why(plain(text))
 
 
+_AS_WELL = re.compile("还有|另外|此外|然后|接着")
+_SO = r"\s*那么?就(?!是|\s*\d)"  # "那就音乐再小一点"
+_BEGINS = re.compile(rf"(?P<words>{_SO}|{places.OPENING.pattern})[\s,]*")
+_SAYS_SOMETHING = re.compile("先|(?<!那)(?<!那么)就(?!是)")
+_AS_IT_IS = re.compile(rf"\s*再(?:小声|大声|[轻响快慢]){_BIT}\s*")  # known to the session without ``in_words``
+
+
+def without_empty_words(utterance, praises):
+    """What was said without words at its very beginning that ask for nothing: "第2段太吵了" for "我觉得第2段太吵了".
+
+    "还有第2段" is one more place and "还有声音再小一点" may be about all that is heard: those words are left out only of
+    what is to stay ("另外音乐别动") or is fine. "先" and "就第2段" say something themselves.
+    """
+    said = nz.spoken(utterance)
+    begins = _BEGINS.match(said)
+    if not begins or _SAYS_SOMETHING.search(begins.group()):
+        return utterance
+    at = re.match(rf"\s*{re.escape(begins.group('words').strip())}[\s,，]*", utterance)
+    clause = next((clause for clause, _ in rules.clauses(said[begins.end() :]) if clause.strip()), "")
+    if not at or not clause:
+        return utterance
+    named = _place_of(clause)[1]
+    if _AS_WELL.search(begins.group()):
+        plain = named and (praises(clause) or stays(clause))
+    else:
+        plain = named or _SOUNDS.search(clause) or _AS_IT_IS.fullmatch(clause) or is_one(clause) or _complains(clause)
+    return utterance[at.end() :] if plain else utterance
+
+
 def _without_opening(text):
     """ "第3段太吵了,再小一点" for "还有第3段太吵了,再小一点". Behind a wish "还有第3段" is one more place for it."""
     clauses = rules.clauses(text)
     for i, (clause, start) in enumerate(clauses):
-        if _place_of(clause)[1]:
-            begins = places.OPENING.match(clause)
-            said = clause[begins.end() :] if begins and not _YET.fullmatch(begins.group()) else ""
+        begins = places.OPENING.match(clause)
+        said = clause[begins.end() :] if begins and not _YET.fullmatch(begins.group()) else ""
+        # "只是声音再升2dB" goes on from the change before; "还有声音再升2dB" may be about all that is heard
+        sound = said and _SOUNDS.search(said) and not _AS_WELL.search(begins.group())
+        if _place_of(clause)[1] or sound or (said and i == 0 and not _SOUNDS.search(said)):  # "我觉得有点大"
             for_a_wish = is_a_place(said) and any(is_one(later) for later, _ in clauses[i + 1 :])
-            if said and (is_one(said) or _complains(said) or for_a_wish):
+            if said and (is_one(said) or _AS_IT_IS.fullmatch(said) or _complains(said) or for_a_wish):
                 return text[:start] + said + text[start + len(clause) :]
             return text
         if is_one(clause):
@@ -541,6 +572,8 @@ def _gone_on_from(clause, before, changes, speeds, heard):
         return changes, speeds, False
     asks = any(map(_asks, before))
     rows = _rows(changes, of) if len(of) == 1 and of[0] and not asks else []  # not "第2段可以,第3段可以,不过有点小"
+    if rows and not _covered(changes, of):  # "第2段和第3段可以,不过再降2dB" is not to be done to the 2nd alone
+        return [], [], True
     all_ = [(i, params.get("segment") or {}) for i, params in enumerate(changes)]
     if not but and rows != all_:
         known = [

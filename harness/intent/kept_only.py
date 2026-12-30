@@ -175,6 +175,9 @@ def praised_too(words, changes=()):
     of more than what is fine, "第2段可以,再降1dB" names no place for the rest."""
     _, fine, wishes = _praise_apart(words, done=True)
     if not without_praise(words, done=True):
+        if is_fine_of_more(words, changes):
+            wish = "，".join(further.without_but(clause) for clause in wishes)
+            return WHICH_THEN.format("，".join(fine), wish, wish)
         return _of_the_rest(fine, wishes, changes)
     rows = [row for clause in fine for group in places.all_groups(clause) for row in group["places"]]
     others = _THE_REST.search(",".join(fine))
@@ -186,6 +189,21 @@ def praised_too(words, changes=()):
         return WHICH_THEN.format(said, wish, wish)
     kept = places.words({"places": rows, "but": False})
     return PRAISED_TOO.format(wish, kept, said, kept, wish, wish)
+
+
+def is_fine_of_more(words, changes):
+    """Whether a wish that names nothing stands beside praise of clips that ``changes`` reached in part: "第2段和第3段可以,
+    不过再降2dB" after a change of the 2nd alone."""
+    _, fine, wishes = _praise_apart(words, done=True)
+    rows = [row for clause in fine for group in places.all_groups(clause) for row in group["places"]]
+    clips = [segment for params in changes if not (segment := params.get("segment") or {}).get("track")]
+    mine = [take_back.numbers(segment) for segment in clips]  # music that was changed with them is not in question
+    said, mine = take_back.numbers({"places": rows}) or set(), set().union(*mine) if all(mine) else set()
+    if not said & mine or said <= mine:  # "第3段可以,再小一点" of a plan for the 2nd is of what is left
+        return False
+    return bool(wishes) and all(
+        further.is_one(clause) and not places.groups(clause) and not re.search(_SOUND, clause) for clause in wishes
+    )
 
 
 def _of_the_rest(fine, wishes, changes):

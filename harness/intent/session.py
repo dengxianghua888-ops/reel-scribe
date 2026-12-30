@@ -111,7 +111,7 @@ _NOWHERE = re.compile(
     r"|整体|整个|整片|全片|全部|全长|成片|视频|片子|影片|作品|内容|片长|总?时长|长度|时间|节奏|语速|速度|声音|音量"
     r"|这1?[版条个段]|那1?[版条个段]|刚才|上面|[这那它把将给让帮请]|麻烦|基础上?|[在上里]"
     r"|能不能|可不可以|是不是|要不要|可以|需要|希望|觉得|感觉|好像|应该|最好|稍微|稍|可能|[能要想会得好行]"
-    r"|但是?|不过|然后|所以|那么|另外|还是|还|也|都|就|再|又|太|挺|很|有点|有些|更|最后|第1|1下|[一1]?[点些]"
+    r"|但是?|不过|可是|然后|所以|那么|另外|还是|还|也|都|就|再|又|太|挺|很|有点|有些|更|最后|第1|1下|[一1]?[点些]"
     r"|[剪改调做弄放变搞讲说加]|[的地得了吗吧呢啊呀哈嘛哦成到]"
     r"|\b(?:make|it|a|an|bit|little|even|much|some|slightly|please|the|this|that|whole|video|clip|cut|version|thing|"
     r"still|could|can|would|you|be|is|too|just|now|again|speed|sound|volume|audio|let'?s|i|we|want|like|to|way|more|"
@@ -1159,6 +1159,9 @@ class Session:
 
     def compile(self, utterance, **kw):
         """The task spec of the next turn; see ``task_spec.compile_spec`` for what may come with the words."""
+        if self.turns and (words := further.without_empty_words(utterance, kept_only.praises)) != utterance:
+            self.compile(words, **kw)
+            return self._as_said(utterance, words, [])
         if self.turns and self.turns[-1].get("where"):
             question, wish = self.turns[-1]["where"]
             if words := held_back.at_the_place(utterance, wish):  # "第2段" to the question where to
@@ -1195,7 +1198,7 @@ class Session:
                 return self._as_said(utterance, back, [])
             if held:  # beside another matter it is no wish for more
                 return self._compile(utterance, **kw)
-        elif last and not done and self._plans() and self._is_unplaced(utterance, told, changes):
+        elif last and not done and self._plans() and self._is_unplaced(utterance, told, changes, heard):
             question = held_back.WHERE_IN_PLAN.format(utterance.strip(_ENDS))
             return self._asks_beside_a_plan(utterance, question, further.what_is_wanted(utterance), kw)
         if last and (corrected := self._corrected(utterance, told, changes, last["utterance"])):
@@ -1218,8 +1221,10 @@ class Session:
         self._compile(words, **kw)
         return self._as_said(utterance, words, told)
 
-    def _is_unplaced(self, utterance, told, changes):
+    def _is_unplaced(self, utterance, told, changes, heard):
         """Whether what is to change in a plan is at a place that nobody can tell: "说话的那段再降1dB"."""
+        if kept_only.is_fine_of_more(heard, changes):
+            return True
         if held_back.is_unplaced(utterance, told, changes, _is_understood, kept_only.praises):
             return True
         if not planned.is_unplaced(utterance) or self._left_of_it(utterance) is not None:

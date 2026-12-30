@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from harness.intent import from_now, held_back, session
+from harness.intent import from_now, further, held_back, kept_only, session
 from test_going_on import talk
 from test_planned import EACH_SOUND
 
@@ -458,6 +458,137 @@ def test_a_clip_told_by_what_is_in_it_and_the_wish_in_one_clause(place, rest):
     assert talk([*said, "可以"], EACH_SOUND)[0][1:] == ["PLAN_BLOCKED_BY_QUESTION"] * 2
     assert talk([*said, "第二段", "可以"], EACH_SOUND)[0][-1] == {"a": -3.0, "b": -6.0, "c": -3.0}
     assert talk([*said, "按方案做"], EACH_SOUND)[0][-1] == dict.fromkeys("abc", -3.0)
+
+
+@pytest.mark.parametrize("opening", ["就是", "只是", "其实", "我觉得", "那就是", "行，就是", "挺好，就是", "不过"])
+@pytest.mark.parametrize(
+    "wish, done",
+    [
+        ("音乐再升2dB", {"music": 0.0}),
+        ("背景音乐再小一点", {"music": -5.0}),
+        ("音乐太吵了，再小一点", {"music": -5.0}),
+        ("旁白再降1dB", dict.fromkeys(["voice-a", "voice-b", "voice-c"], -3.0)),
+        ("原声再降1dB", dict.fromkeys("abc", -1.0)),
+        ("第三段再升2dB", {"c": 2.0}),
+    ],
+)
+def test_a_sound_is_named_whatever_a_sentence_begins_with(opening, wish, done):
+    assert talk(["第二段降3dB", opening + wish], EACH_SOUND)[0][-1] == done
+
+
+@pytest.mark.parametrize("opening", ["就是", "只是", "其实", "我觉得", "那就是", "不过", "还有"])
+def test_all_of_the_sound_and_the_sound_just_changed_behind_an_opening_word(opening):
+    every = dict.fromkeys("abc", -1.0) | dict.fromkeys(EACH_SOUND, -3.0)
+    assert talk(["第二段降3dB", f"{opening}整体再降1dB"], EACH_SOUND)[0][-1] == every
+    if opening != "还有":  # which may as well be about all that is heard
+        assert talk(["第二段降3dB", f"{opening}声音再降1dB"], EACH_SOUND)[0][-1] == {"b": -1.0}
+
+
+@pytest.mark.parametrize("opening", ["可是", "不过", "但是", "其实", "我觉得", "就是", "只是", "还有", "先", "对了，"])
+@pytest.mark.parametrize("wish", ["有点大", "太吵了", "还是太大声", "再小一点", "再小声一点", "再降3dB"])
+def test_a_wish_without_a_place_goes_on_whatever_it_begins_with(opening, wish):
+    assert talk(["第二段降3dB", opening + wish], EACH_SOUND)[0] == [{"b": -3.0}] * 2
+    plan = "第二段降3dB，先给方案"
+    assert talk([plan, opening + wish, "可以"], EACH_SOUND)[0] == talk([plan, wish, "可以"], EACH_SOUND)[0]
+
+
+@pytest.mark.parametrize("rest", ["先别改", "算了", "不过没关系", "第三段也是"])
+@pytest.mark.parametrize("opening", ["可是", "其实", "我觉得", "就是"])
+def test_an_opening_word_does_not_do_what_is_held_back(opening, rest):
+    assert not isinstance(talk(["第二段降3dB", f"{opening}有点大，{rest}"], EACH_SOUND)[0][-1], dict)
+
+
+@pytest.mark.parametrize(
+    "wish", ["再降2dB", "不过再降2dB", "不过有点大", "但是太吵了", "再小一点", "不过再降2dB，导出"]
+)
+@pytest.mark.parametrize("fine", ["第二段和第三段可以", "第二段、第三段可以"])
+def test_a_wish_beside_clips_that_are_fine_is_not_done_to_some_of_them(fine, wish):
+    said = f"{fine}，{wish}"
+    for first in ("第二段降3dB", "前两段降3dB", "第二段和音乐都降3dB"):
+        assert talk([first, said], EACH_SOUND)[0][-1] == ASKS
+    plan = "第二段降3dB，先给方案"
+    assert talk([plan, said, "可以"], EACH_SOUND)[0][1:] == [ASKS, ASKS]
+    assert talk([plan, said, "按方案做"], EACH_SOUND)[0][-1] == {"b": -3.0}
+
+
+def test_clips_that_were_all_changed_and_are_fine_go_on_together():
+    for first in ("每段降3dB", "整体降3dB", "第二段和第三段降3dB"):
+        assert talk([first, "第二段和第三段可以，不过再降2dB"], EACH_SOUND)[0][-1] == {"b": -2.0, "c": -2.0}
+
+
+EMPTY_WORDS = ["就是", "只是", "其实", "我觉得", "那就", "那就是", "不过", "可是", "但是", "对了，", "可是，"]
+
+
+@pytest.mark.parametrize("opening", EMPTY_WORDS)
+@pytest.mark.parametrize(
+    "talked",
+    [
+        ("整体降3dB，先给方案", "第二段的音乐别动，第三段降1dB", "可以"),
+        ("第二段和音乐都降3dB，先给方案", "音乐别动，第三段降1dB", "可以"),
+        ("第二段降3dB，先给方案", "除了第二段，其他降多了", "可以"),
+        ("音乐降3dB，先给方案", "整体再小声一点，第三段降1dB", "可以"),
+        ("每段降3dB", "前两段可以，再小一点"),
+        ("第二段和音乐都降3dB", "音乐不够，再小一点"),
+        ("每段降3dB", "旁白恢复原来的音量，再小一点"),
+    ],
+)
+def test_empty_words_at_the_beginning_change_nothing(talked, opening):
+    first, said, *yes = talked
+    assert talk([first, opening + said, *yes], EACH_SOUND)[0] == talk([first, said, *yes], EACH_SOUND)[0]
+
+
+@pytest.mark.parametrize("opening", ["还有", "另外", "然后", "接着", "此外"])
+def test_what_is_fine_or_stays_is_not_changed_behind_one_more_word(opening):
+    for first, said in (("每段降3dB", "前两段可以，再小一点"), ("第二段降3dB", "音乐别动，第三段降1dB")):
+        assert talk([first, opening + said], EACH_SOUND)[0] == talk([first, said], EACH_SOUND)[0]
+
+
+@pytest.mark.parametrize(
+    "said",
+    [  # what is left would say something else, or what comes first says something itself
+        *(
+            "就是这样",
+            "那就这样吧",
+            "那就算了",
+            "那就不改了",
+            "其实不用了",
+            "我觉得可以",
+            "但是",
+            "嗯",
+            "那就3段都降1dB",
+        ),
+        *("就第二段再降1dB", "先第二段再降1dB", "还有第三段", "还有声音再小一点", "另外第二段再小一点"),
+    ],
+)
+def test_words_that_say_something_are_left(said):
+    assert further.without_empty_words(said, kept_only.praises) == said
+
+
+def test_what_the_user_said_is_kept_as_it_was_said():
+    _, session = talk(["第二段降3dB", "我觉得第三段再降1dB"], EACH_SOUND)
+    assert session.turns[-1]["utterance"] == session.turns[-1]["spec"]["query"] == "我觉得第三段再降1dB"
+
+
+def test_a_sound_behind_an_opening_word_joins_the_plan():
+    plan = ["第二段降3dB，先给方案", "就是音乐再升2dB"]
+    assert talk([*plan, "可以"], EACH_SOUND)[0] == ["PLAN_NOTHING_TO_RENDER"] * 2 + [{"b": -3.0, "music": 0.0}]
+
+
+@pytest.mark.parametrize(
+    "before, words, done",
+    [
+        ("第二段和音乐都降3dB", "第二段再小声一点，第一段和第三段别动", {"b": -3.0}),
+        ("第二段和音乐都降3dB", "第二段再小一点，音乐别动", {"b": -3.0}),
+        ("第二段和旁白都降3dB", "第二段再小一点，旁白别动", {"b": -3.0}),
+        ("第二段降3dB，第三段降2dB", "第二段再小一点，第三段别动", {"b": -3.0}),
+        ("音乐和旁白都降3dB", "音乐再小一点，旁白别动", {"music": -5.0}),
+        ("第二段和音乐都降3dB", "第二段再小一点，第二段别动", "PLAN_CONTRADICTS_FREEZE"),
+    ],
+)
+def test_what_is_done_already_does_not_stand_against_what_is_to_stay(before, words, done):
+    out, state = talk([before, words], EACH_SOUND)
+    assert out[-1] == done
+    assert not any("不动" in row["why"] for row in state.turns[-1]["spec"]["assumptions"])
 
 
 def test_why_a_clip_may_change_again_is_no_second_step():

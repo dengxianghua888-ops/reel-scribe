@@ -120,7 +120,7 @@ _DESCRIBED = re.compile(
 # What a sentence about a place may begin with: "不过前2段再降1dB", "那最后1段太吵了", but not "那2段" or "那片段都"
 OPENING = re.compile(
     r"\s*(?:(?:嗯|哦|噢|呃|只?不过|但是?|可是|只是|就是|其实|另外|还有|此外|然后|接着|对了|我?(?:觉得|感觉|认为)"
-    r"|先|就|那么?(?=[第前后最头开末每各整全音配人原对旁解]))\s*)+(?!\s*(?:\d|片段|镜头|画面))"
+    r"|先|就|那么?(?=[第前后最头开末每各整全音配人原对旁解]|就是))\s*)+(?!\s*(?:\d|片段|镜头|画面))"
 )
 # What may stand before "每段" or "片段都" without saying that only some of them are meant
 _NO_CHOICE = re.compile(
