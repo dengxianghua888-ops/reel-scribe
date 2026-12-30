@@ -695,11 +695,11 @@ class Session:
         return dict(copy.deepcopy(self._last_asked()["spec"]), ask=dict(ask, question=question))
 
     @staticmethod
-    def _lost(spec, utterance, reasons=("scenario",)):
+    def _lost(spec, utterance, reasons=("scenario",), limit=10):
         """Whether a few words led to nothing but the question what kind of video to make."""
         asks = spec["ask"] and spec["ask"]["reason"] in reasons and not any(i["target"] for i in spec["intents"])
         words = utterance.strip(_ENDS)
-        return bool(asks) and len(words) <= 10 and not _MAKES_ONE.search(words)
+        return bool(asks) and len(words) <= limit and not _MAKES_ONE.search(words)
 
     def _waiting(self):
         """``(the open request in words or None, what was asked about it, whether it waits for an answer)``."""
@@ -1211,7 +1211,8 @@ class Session:
                 spec = self._still_a_plan(self._inherit(spec, active, materials, info), active, normalized, materials)
                 base_turn = active["base_turn"]
             waits = not filled and self._wants_values(self._open())
-            lost = self._lost(spec, heard, ("scenario", "disambiguation") if waits else ("scenario",))
+            lost = self._lost(spec, heard, limit=100 if waits else 10)
+            lost = lost or (waits and self._lost(spec, heard, ("disambiguation",)))
             lost = lost or (waits and taste.unread(heard))
             if self.work and prev and not versions and lost:
                 spec = self._not_understood(heard, kw)

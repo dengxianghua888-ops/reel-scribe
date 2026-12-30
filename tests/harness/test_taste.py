@@ -116,7 +116,7 @@ def test_the_answer_completes_the_request(first, answer, request_, mode):
 COLOUR, FONT, TUNE = OPEN[0], "标题换个好看点的字体", "背景音乐换一首更有感觉的"
 
 
-@pytest.mark.parametrize("answer", ("先给方案", "先出方案", "先给计划", "好，先出几个看看"))
+@pytest.mark.parametrize("answer", ("先给方案", "先出方案", "先给计划", "好，先出几个看看", "我也不知道该换成什么"))
 def test_a_plan_first_is_an_answer(answer):
     talk = session.Session(work_exists=True)
     talk.compile(COLOUR)
@@ -138,6 +138,14 @@ def test_a_plan_first_is_an_answer(answer):
         ("那就用 晴天.mp3", "晴天.mp3"),
         ("换成那年.mp3", "那年.mp3"),
         ("用《晴天》", "《晴天》"),
+        # punctuation in a name begins no clause, and its words ask for nothing
+        ("my,song.mp3", "my,song.mp3"),
+        ("Mr. Smith; live.mp3", "Mr. Smith; live.mp3"),
+        ("你好，明天.mp3", "你好，明天.mp3"),
+        ("换成你好，明天.mp3", "你好，明天.mp3"),
+        ("《你好，明天》", "《你好，明天》"),
+        ("《第2段降3dB》", "《第2段降3dB》"),
+        ("《音乐别动》", "《音乐别动》"),
     ],
 )
 def test_a_name_is_kept_whole(answer, tune):
@@ -145,6 +153,7 @@ def test_a_name_is_kept_whole(answer, tune):
     talk.compile(TUNE)
     spec = talk.compile(answer)
     assert spec["query"] == f"背景音乐换成{tune}" and spec["ask"] is None
+    assert not spec["frozen"] and not any(i["params"] for i in spec["intents"])
 
 
 @pytest.mark.parametrize(
@@ -181,6 +190,8 @@ def test_a_refusal_or_an_unclear_answer_is_no_choice(first, answer):
         (COLOUR, "好的，黄色", "字幕颜色换成黄色"),
         (COLOUR, "不要红色，要黄色", "字幕颜色换成黄色"),
         (TUNE, "第一次.mp3，原声别动", "背景音乐换成第一次.mp3,原声别动"),
+        (TUNE, "原声别动，《你好，明天》", "背景音乐换成《你好，明天》,原声别动"),
+        (TUNE, "不要a.mp3，b.mp3", "背景音乐换成b.mp3"),
         ("第一次.mp3别动，字幕换个更好看的颜色", "黄色", "第一次.mp3别动,字幕颜色换成黄色"),
         (
             "第1条字幕写着“大家好，欢迎”别动，标题换个好看的颜色",
@@ -215,6 +226,7 @@ def say(*words):
         (("标题换个好看点的字体", "黄色", "思源黑体"), "标题字体换成思源黑体"),
         (("第2条字幕换个好看的颜色", "那个啥", "嗯", "黄色"), "第2条字幕颜色换成黄色"),
         ((OPEN[0], "第3段别动", "黄色"), "字幕颜色换成黄色"),
+        ((OPEN[0], "就是那种看起来高级一点的感觉", "黄色"), "字幕颜色换成黄色"),
         (("帮我截图", "那个啥", "5秒、10秒"), "在5秒、10秒截图"),
         (("帮我截图", "第3段别动", "第3秒"), "在第3秒截图"),
     ],

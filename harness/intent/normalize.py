@@ -444,6 +444,7 @@ _NAMES_LINE = re.compile(
 QUOTE = re.compile(r"\"([^\"]+)\"|「([^」]+)」|『([^』]+)』|(?<![A-Za-z])'([^']+)'(?![A-Za-z])")
 
 
+_TITLE = re.compile(r"(?<=《)[^《》]+(?=》)")
 _SUFFIXES = (
     r"(?:mp4|mov|mkv|webm|avi|m4v|mxf|wav|mp3|m4a|aac|flac|ogg|png|jpe?g|webp|heic|tiff?|srt|vtt|ass|ssa|txt|md|docx?|pdf"
     r"|cube|json|ttf|otf|ttc|otc)"
@@ -510,9 +511,11 @@ def spoken(text, names=()):
     the length stays the same.
 
     In "把第1句字幕改成“音乐别动”" the quote is what the caption is to say: it fixes, asks for and names nothing.
-    Other quotes stay ("第1段改成“2倍速”", "字幕“别动”"): losing a limit is worse than a question too many.
+    Other quotes stay ("第1段改成“2倍速”", "字幕“别动”"): losing a limit is worse than a question too many. What
+    《》 holds is always a title: "背景音乐换成《别动》".
     """
-    text = out = _names_out(normalize(text), names)
+    text = _TITLE.sub(lambda m: "…" * len(m.group(0)), _names_out(normalize(text), names))
+    out = text
     for m in QUOTE.finditer(text):
         head = re.split(r"[,;.!?]", out[: m.start()].rstrip(" ,"))
         dictated = _WRITES.search(head[-1]) or (

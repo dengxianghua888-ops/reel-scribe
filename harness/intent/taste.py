@@ -48,17 +48,20 @@ _COLOUR = (
     rf"(?!太|偏|过|有[点些])(?:{_HUE}{{0,3}}[白黑红黄蓝绿橙橘紫灰粉棕褐金银青]|{_HUE}{{1,4}}色|#?[0-9A-Fa-f]{{6}})"
 )
 _FONT = r"(?![什哪])(?:[^\s,]{1,10}(?:[体黑宋楷圆]|字体)|[^\s,]{0,4}苹方|[A-Za-z][A-Za-z0-9 _-]{2,30})"
+_SOUND_FILE = r"\.(?i:mp3|wav|m4a|aac|flac)(?![A-Za-z0-9])"
 # "那年.mp3" is all name: only what cannot be part of one leads up to it ("用b.mp3", "用 晴天.mp3", "换成晴天.mp3")
 _TUNE = re.compile(
     rf"(?:{_LEAD}(?=[\s/《A-Za-z0-9])\s*|(?:那|就|要|想|还是)*[换改](?:成|为)\s*)?"
-    r"(《[^》]+》|(?:[^\s,]+|[\x21-\x7e][\x20-\x7e]*)\.(?i:mp3|wav|m4a|aac|flac))"
+    rf"(《[^》]+》|\S.*{_SOUND_FILE})"
 )
+_NAMED_TUNE = re.compile(rf"(?<=[换改][成为])(?:《[^》]+》|\S.*?{_SOUND_FILE})")
+_BETWEEN = re.compile(r"[,，;；。!！\n](?![^《》]*》)")  # not within "《你好，明天》"
 _REFUSED = re.compile(r"不(?:是|要|用|想|喜欢)(?!动|改|变|碰)|别(?:用|换成?|选)")
 _YOURS = re.compile(r"你(?:来|看着)?(?:定|决定|挑|选|办)(?:吧|就行|就好)?|(?:随便|随意|都行|都可以)(?:吧|啦)?")
 _SHOW = re.compile(
     r"(?:那|就|你|先|给我|帮我)*(?:出|给|做|来)(?:我)?(?:[几两三一123]+[个种版](?:对照|方案|候选)?|个?(?:对照|方案|候选|计划))"
     r"(?:给?我?(?:看看|挑挑?|选选?))?(?:吧)?"
-    r"|(?:还?没想好|不知道|拿不准)(?:呢|啊)?|(?:可以|好|行)(?:的|啊|呀|吧)?"  # to "我先出两三个对照给你挑"
+    r"|(?:我|也)*(?:还?没想好|不(?:知道|清楚|确定)|拿不准|说不好)[^\d]{0,16}|(?:可以|好|行)(?:的|啊|呀|吧)?"  # to "我先出两三个对照给你挑"
 )
 
 
@@ -66,6 +69,11 @@ def _open(words):
     """Whether ``words`` ask for another look, or other music, and say nothing about which."""
     named = re.search(_LOOK, words) and re.search(_PART, words) or re.search(_MUSIC, words)
     return bool(named and re.search(_WISH, words) and not _KNOWN.sub("", words))
+
+
+def _changes(words):
+    """Whether ``words`` ask for a change of their own, and so are no part of a name ("换成你好" of "换成你好，明天.mp3")."""
+    return any(changes for _, changes in _asks(nz.spoken(re.sub(rf"^{_LEAD}", "", words))))
 
 
 def settle(decision, r1, *, work_exists):
@@ -77,7 +85,9 @@ def settle(decision, r1, *, work_exists):
         return decision
     if decision["kind"] not in ("route", "disambiguate") and decision.get("missing") != ["scenario"]:
         return decision
-    asks = [re.sub(r"^.*[:：]", "", clause) for clause, _ in _asks(r1["normalized"])]  # "请完成委托:字幕换个颜色"
+    # "换成my,song.mp3" is one clause, "换成b.mp3,第2段调到1.5倍速,再加c.mp3" is not
+    text = _NAMED_TUNE.sub(lambda m: m.group() if _changes(m.group()) else "《…》", r1["normalized"])
+    asks = [re.sub(r"^.*[:：]", "", clause) for clause, _ in _asks(text)]  # "请完成委托:字幕换个颜色"
     left = len(asks) > 1 and bool(asks[-1] == PLAN_FIRST or _YOURS.fullmatch(asks[-1]))
     asks = asks[:-1] if left else asks
     if len(asks) == 2 and _ANOTHER.fullmatch(asks[1]):
@@ -138,16 +148,18 @@ def answered(query, words):
     The choice takes the place of the wish, and nothing else: "第2条字幕" stays the second one, "其他别动" stays said.
     So does what the answer adds: "黄色,第3段别动". A yes or a refusal before the choice says no more than the choice.
     """
-    parts = [part for part in (part.strip(" .~") for part in re.split(r"[,，;；。!！\n]", words)) if part]
+    parts = [part for part in (part.strip(" .~") for part in _BETWEEN.split(words)) if part]
     request, more = None, []
     for part in parts:
-        agrees = agreement.agrees(part) and len(parts) > 1
+        agrees = agreement.agrees(part) and len(parts) > 1 and "你好" not in part
         if not request and not agrees and (request := _chosen(query, part)):
             continue
         if rules.only_delivery(part) or not any(True for _ in _asks(nz.spoken(part))):
             more.append(part)
         elif request or not (agrees or _REFUSED.match(part)):
-            return None  # "黄色,第2段降3dB": another change is a request of its own
+            # "黄色,第2段降3dB": another change is a request of its own; "你好，明天.mp3" is one name
+            whole = words.strip(" 。!！~")
+            return None if any(map(_changes, parts)) or not _TUNE.fullmatch(whole) else _chosen(query, whole)
     return ",".join([request, *more]) if request else None
 
 
