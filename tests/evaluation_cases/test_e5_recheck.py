@@ -46,10 +46,19 @@ def test_the_manifests_hold_the_runs_the_reader_expects_and_the_e5_tasks_unchang
         assert m['host']['command'].count('--withhold') == 2
 
 
-def test_the_limits_are_those_the_preregistration_names():
-    limits = [manifest(n)['stop']['max_tokens'] for n in ('E5-recheck', 'E5-recheck-entry')]
-    assert limits == [16_000_000, 3_000_000]
-    assert '1,600 万与 300 万，合计 1,900 万' in (ROOT / 'evals/prereg/E5-recheck.md').read_text(encoding='utf-8')
+def test_the_limits_stay_inside_what_was_approved():
+    """The runner stops after the run that passes the limit, so one more run comes on top of each batch."""
+    cards, entry = (manifest(n)['stop']['max_tokens'] for n in ('E5-recheck', 'E5-recheck-entry'))
+    rows = [
+        json.loads(line)
+        for part in ('speech', 'local')
+        for line in (ROOT / f'evals/reports/e5-20261228/{part}/runs.jsonl').read_text(encoding='utf-8').splitlines()
+    ]
+    largest = max(recheck.e2.tokens(r) for r in rows if r['task'] in CARDS and r['arm'] == 'with-card')
+    assert largest < 1_500_000 and entry == 1_500_000
+    assert cards + 1_500_000 + entry <= 19_000_000
+    text = (ROOT / 'evals/prereg/E5-recheck.md').read_text(encoding='utf-8')
+    assert '总上限 1,900 万' in text and '正常入口设 150 万；改后的卡设 1,600 万' in text
 
 
 def test_a_clean_recheck(batch):

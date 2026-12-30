@@ -4,7 +4,7 @@
  "prereg": "evals/prereg/E5-recheck.md",
  "repeats": 2,
  "stop": {
-  "max_tokens": 3000000,
+  "max_tokens": 1500000,
   "faults": 3
  },
  "fixed": {
