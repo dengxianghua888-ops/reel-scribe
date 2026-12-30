@@ -292,6 +292,7 @@
     "harness/intent/rules.py",
     "harness/intent/same_again.py",
     "harness/intent/split.py",
+    "harness/intent/spoken_words.py",
     "harness/intent/step_values.py",
     "harness/intent/take_back.py",
     "harness/intent/task_spec.py",
