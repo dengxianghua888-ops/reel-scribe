@@ -8,13 +8,13 @@
   "faults": 3
  },
  "fixed": {
-  "model": "开工前填写",
-  "reasoning": "开工前填写",
-  "host": "开工前填写",
+  "model": "gpt-6.3-astra",
+  "reasoning": "ultra",
+  "host": "ChatGPT.app codex-cli 0.180.0-alpha.5.1 · exec --json --ephemeral",
   "tier": "atomic（run_operation）",
   "entry": "registry/entry-slim.md（由 MCP 服务下发）",
   "card": "无；不附任何说明，走正常入口",
-  "runtime": "开工当日提交"
+  "runtime": "4f9aa02f1fa65e8dfa3b69337254ccd1c5f4e95e"
  },
  "host": {
   "setup": [
