@@ -1119,7 +1119,7 @@ class Session:
         if last and not self._values_answer(heard, kw.get("brief")):  # "你好,音乐别动.mp3" may be the music asked for
             heard = kept_only.without_praise(heard, done=done) or heard  # "第2段可以,第3段再降1dB"
         speeds = self._speed_ways(last, changes) if last else ()
-        words, told = further.in_words(heard, changes, speeds, heard=done)
+        words, told = further.in_words(heard, changes, speeds, heard=done, fine=kept_only.praises)
         words = (told and kept_only.without_praise(words, done=done)) or words  # "好多了,不过有点小了"
         if words == utterance:
             return self._compile(utterance, **kw)

@@ -11,7 +11,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests/harness")]
 from test_going_on import talk  # noqa: E402
 from test_planned import ASKS, EACH_SOUND, WAITS  # noqa: E402
 
-from harness.intent import session  # noqa: E402
+from harness.intent import further, session  # noqa: E402
 
 LOWER, LOUDER = {"music": -5.0}, dict.fromkeys(("voice-a", "voice-b", "voice-c"), 1.0)
 
@@ -430,3 +430,91 @@ def test_a_plan_goes_on_with_what_is_left(plan, words, does):
 )
 def test_a_plan_does_not_guess_what_is_left(words):
     assert not isinstance(talk(["整体降3dB，先给方案", words, "可以"], EACH_SOUND)[0][-1], dict)
+
+
+UP_AND_DOWN = "第一段降3dB，第二段升2dB"
+
+
+@pytest.mark.parametrize("words", ["太吵了", "第三段太吵了", "音乐太吵了", "现在太小了", "变化不大"])
+def test_after_one_up_and_one_down_a_complaint_tells_no_way(words):
+    assert not isinstance(talk([UP_AND_DOWN, words], EACH_SOUND)[0][-1], dict)
+
+
+@pytest.mark.parametrize(
+    ("before", "words", "does"),
+    [
+        *[
+            ("第二段降3dB", f"{place}，再降2dB", {"c": -2.0})
+            for place in (
+                "第三段太吵了",
+                "第三段有点大",
+                "第三段听不清",
+                "最后一段太吵了",
+                "第三段还是太大声",
+                "第三段",
+            )
+        ],
+        ("音乐降3dB", "第三段太吵了，再降2dB", {"c": -2.0}),
+        (UP_AND_DOWN, "第三段太吵了，再降2dB", {"c": -2.0}),
+        ("第二段降3dB", "音乐太吵了，再降1dB", {"music": -3.0}),
+        ("第二段降3dB", "第三段太吵了，再小一点", {"c": -3.0}),
+        ("第二段降3dB", "后两段太吵了，再小一点", {"b": -3.0, "c": -3.0}),
+        ("第二段和音乐都降3dB", "后两段太吵了，再小一点", {"b": -3.0, "c": -3.0}),
+        ("第二段和音乐都降3dB", "第三段太吵了，再小一点", {"c": -3.0}),
+        ("第二段降3dB，第三段降2dB", "第一段，再小一点", {"a": -3.0}),
+        ("每段降3dB", "第二段太大声，再降2dB", {"b": -2.0}),
+        ("每段降3dB", "后两段太吵了，太吵了", {"b": -3.0, "c": -3.0}),
+        ("每段降3dB", "第二段还是太大声，再降2dB", {"b": -2.0}),
+        ("每段降3dB", "第二段还是太大声，再小一点", {"b": -3.0}),
+        ("第二段降3dB", "再降1dB，第三段太吵了", {"c": -1.0}),
+        ("每段降3dB", "再小一点，第二段变化不大", {"b": -3.0}),
+        ("第二段降3dB", "第二段太小了，降多了1dB", {"b": 1.0}),
+        ("每段降3dB", "第二段，降多了", {"b": 1.5}),
+        ("第二段降3dB", "第三段太吵了，再降2dB，第一段太小了，再升1dB", {"a": 1.0, "c": -2.0}),
+        ("每段降3dB", "除了第二段，再小一点", {"a": -3.0, "c": -3.0}),
+        ("第二段降3dB", "第三段别动，再降2dB", {"b": -2.0}),
+    ],
+)
+def test_a_wish_is_of_the_place_named_beside_it(before, words, does):
+    assert talk([before, words], EACH_SOUND)[0][-1] == does
+
+
+@pytest.mark.parametrize(
+    ("words", "does"),
+    [
+        ("第一段降3dB，有点小", {"a": -3.0}),
+        ("太吵了，第一段降3dB", {"a": -3.0}),
+        ("音乐降3dB，太吵了", {"music": -5.0}),
+        ("再降1dB，第三段降3dB", {"b": -1.0, "c": -3.0}),
+    ],
+)
+def test_a_complaint_beside_a_request_is_no_second_one(words, does):
+    assert talk(["第二段降3dB", words], EACH_SOUND)[0][-1] == does
+
+
+@pytest.mark.parametrize("before", ["第二段降3dB", "第二段和音乐都降3dB", "第二段降3dB，第三段降2dB"])
+@pytest.mark.parametrize("words", ["除了第二段，再小一点", "再小一点，除了第二段"])
+def test_the_clip_taken_out_is_not_the_one_that_changes(before, words):
+    assert talk([before, words], EACH_SOUND)[0][-1] is None
+
+
+@pytest.mark.parametrize(
+    ("before", "does"),
+    [("音乐降3dB", {"music": -5.0}), ("第二段降3dB", {"b": -3.0}), ("第二段和音乐都降3dB", {"b": -3.0, "music": -5.0})],
+)
+@pytest.mark.parametrize("words", ["旁白听不清，再小一点", "再小一点，旁白听不清", "旁白听不清，还不够"])
+def test_what_drowns_a_voice_goes_down_and_not_the_voice(before, words, does):
+    assert talk([before, words], EACH_SOUND)[0][-1] == does
+
+
+def test_a_drowned_voice_itself_goes_up():
+    assert set(talk(["音乐降3dB", "旁白听不清，再大一点"], EACH_SOUND)[0][-1]) == {"voice-a", "voice-b", "voice-c"}
+
+
+def test_a_long_message_is_read_once_over(monkeypatch):
+    reads, apply = [], further.rules.apply
+    monkeypatch.setattr(further.rules, "apply", lambda *a, **kw: reads.append(a) or apply(*a, **kw))
+    story = [f"我们在海边走了{n}圈然后一起去吃了午饭" for n in range(60)]
+    change = [{"gain_db": -3.0, "segment": {"index": 2}}]
+    assert further.in_words("，".join([*story, "再小一点"]), change)[1]
+    assert len(reads) < 60

@@ -146,7 +146,7 @@ def of_a_plan(words, query):
     return ",".join([*told, *fixes, *filter(None, [now or delivery])])
 
 
-def _praises(clause):
+def praises(clause):
     around = _around_places(clause, places.all_groups)
     return bool(_IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around))
 
@@ -156,7 +156,7 @@ def only_praise(words):
     clauses = [clause for clause, _ in rules.clauses(nz.spoken(words))]
     said = [clause for clause in clauses if not rules.COURTESY.fullmatch(clause) and not agreement.thanks(clause)]
     # "第2段不用改了" also keeps it from any other change
-    return bool(said) and all(_praises(clause) and "不用" not in clause for clause in said)
+    return bool(said) and all(praises(clause) and "不用" not in clause for clause in said)
 
 
 def without_praise(words, done=False):
@@ -230,7 +230,7 @@ def _praise_apart(words, done):
 
     def praise(clause, first):
         yes = agreement.agrees(clause) and not agreement.goes_ahead(clause)
-        return _praises(clause) or (done and first and yes)
+        return praises(clause) or (done and first and yes)
 
     clauses = [clause for clause, _ in rules.clauses(nz.spoken(words))]
     fine = [clause for i, clause in enumerate(clauses) if praise(clause, i == 0)]
