@@ -570,3 +570,18 @@ def test_a_long_message_is_read_once_over(monkeypatch):
     change = [{"gain_db": -3.0, "segment": {"index": 2}}]
     assert further.in_words("，".join([*story, "再小一点"]), change)[1]
     assert len(reads) < 60
+
+
+@pytest.mark.parametrize(
+    ("before", "words"),
+    [
+        *[("每段降3dB", words) for words in ("太吵了，第三段有点小", "太吵了，第三段听不清", "第三段听不清，太吵了")],
+        *[("每段降3dB", words) for words in ("第三段有点小，变化不大", "第三段听不清，还不够", "有点小，第三段太吵了")],
+        *[("第二段升3dB", f"第二段太吵了，{how}") for how in ("变化不大", "还不够")],
+        ("第二段降3dB", "第二段太吵了，降多了1dB"),
+        ("第二段和音乐都降3dB", "第三段听不清，再小一点"),
+        ("第二段和音乐都降3dB", "再大一点，第三段太吵了"),
+    ],
+)
+def test_a_wish_does_not_go_against_the_complaint_beside_it(before, words):
+    assert not isinstance(talk([before, words], EACH_SOUND)[0][-1], dict)

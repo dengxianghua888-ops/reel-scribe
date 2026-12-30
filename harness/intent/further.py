@@ -114,7 +114,10 @@ def in_words(words, changes, speeds=(), heard=True, fine=lambda clause: False):
                 continue
             alone = bool(aim) and not itself
             if not mine:
-                if now := _says_which_way(clause, there, changes, speeds, aim if alone else ""):
+                now = _says_which_way(clause, there, changes, speeds, aim if alone else "")
+                if now == "":
+                    return words, []
+                if now:
                     text = text[:start] + now + text[start + len(clause) :]
                     told.insert(0, (clause, now, None))
                 continue
@@ -128,7 +131,10 @@ def in_words(words, changes, speeds=(), heard=True, fine=lambda clause: False):
         kind, way = _went(mine, ways)
         if not kind:
             continue
+        lean = _leans(there, kind) if there else 0
         if kind == "level" and (by := _by_so_much(clause, way, mine, alone or (heard and not there))):
+            if lean == (-1 if "升" in by else 1):
+                return words, []
             text = text[:start] + by + text[start + len(clause) :]
             told.insert(0, (clause, by, None))
             continue
@@ -137,6 +143,8 @@ def in_words(words, changes, speeds=(), heard=True, fine=lambda clause: False):
         ) or not _of_the_change(clause, found, mine, kind, way):
             continue
         (begin, end), sign, less = found
+        if lean == -sign:  # "太吵了,第3段有点小" is not to lower the 3rd
+            return words, []
         now, note = clause[:begin] + _WORDS[kind][sign > 0] + clause[end:], None
         if alone:
             now = ",".join(answers.aim(params["segment"]) + _WORDS[kind][sign > 0] for params in mine)
@@ -259,6 +267,18 @@ def _complains(clause):
     return any(_is_said_all(clause, pattern) for pattern in _COMPLAINTS)
 
 
+def _leans(said, kind):
+    """Which way a complaint wants what it is about to go: up for "第3段有点小" and "第3段听不清", 0 when it does not say."""
+    if kind == "level" and rules.DROWNED.search(said):
+        return 1
+    for pattern in (_NOW, _STILL, _NOT_ENOUGH, _TOO_MUCH, _TOO_LITTLE):
+        for m in pattern.finditer(said):
+            says = {name.rstrip("_") for name, text in m.groupdict().items() if text}
+            if says and _fits(m, kind):
+                return (1 if "up" in says else -1) * (-1 if pattern in _TURNED else 1)
+    return 0
+
+
 def _asks(clause):
     return bool(rules.apply(clause, work_exists=True)["explicit_ops"])
 
@@ -293,7 +313,8 @@ def _says_the_same(clause, words, changes, speeds, heard):
 
 def _says_which_way(clause, there, changes, speeds, aim):
     """A clause that needs no change before it, "再小一点" or "再降2dB", in the words the rules know, with the words for
-    its place. Without these it goes on from a change alone; more than one would take it for all of them."""
+    its place. Without these it goes on from a change alone; more than one would take it for all of them. "" for one that
+    goes against the complaint about that place."""
     kind, _ = _went(changes, speeds)
     one = len(changes) == 1 and not (_complains(clause) and _asks(there))
     if not kind or not (aim or one or (_is_a_place(there) and not places.takes_out(there))):
@@ -304,6 +325,8 @@ def _says_which_way(clause, there, changes, speeds, aim):
         for m in pattern.finditer(clause):
             says = {name.rstrip("_") for name, said in m.groupdict().items() if said}
             if says and _is_all(clause, m, kind) and _fits(m, kind):
+                if _leans(there, kind) == (-1 if "up" in says else 1):
+                    return ""
                 now = _WORDS[kind]["up" in says]
                 return aim + now if aim else clause[: m.start()] + now + clause[m.end() :]
     return None
