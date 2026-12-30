@@ -137,7 +137,7 @@ _JOB = re.compile(
 )
 _SMALL_TALK = re.compile(r"看看?|效果|发|给|(?i:\b(?:thanks?|thank|cheers)\b)")
 _EXPORT = re.compile(r"导出|生成|输出|(?i:\bexport\b)")  # delivering the piece is no job of its own: "然后导出成片"
-_LENGTH_AFTER = re.compile(r"(?:压缩|缩短|[缩压剪改变做]|控制|限制|保持|不(?:要)?超过|[成到在])*\s*$")
+_LENGTH_AFTER = re.compile(r"(?:缩短|[缩压剪改变做]|控制|限制|保持|不(?:要)?超过|[成到在])*\s*$")
 _LENGTH_BEFORE = re.compile(r"\s*(?:以内|之内|内|左右)?")
 _HOW = re.compile(r"[\u4e00-\u9fff]得")  # "剪得不错" says how it was cut
 # a clause that only calls the work off: "别剪了", "不要再来一版了", "不用了", "算了"
@@ -157,7 +157,7 @@ _LET_BE = re.compile(
 _BARE_NO = re.compile(r"[\s,.!]*(?:不|否|no|nope)[\s,.!了啊哦]*", re.IGNORECASE)
 _CORRECT = re.compile(
     r"^\s*(?:不对|不是这样|不是这个(?:意思)?|错了|搞错了|弄错了|理解错了"
-    r"|(?:我|你|刚才?|刚刚|是|\s)*(?:[搞弄说讲打写记选改]错了?|口误)(?:了|啦)*"
+    r"|(?:我|你|刚才?|是|\s)*(?:[搞弄说讲打写记选改]错了?|口误)(?:了|啦)*"
     r"(?=[\s,.!。！]|$|(?:应该)?是(?!不是)|第\d+[段条个]\s*$|[升降加减提]\D{0,2}\d)"  # not "说错的地方剪掉"
     r"|不(?=,\s*(?:应该)?(?:是(?!吧)|(?:最后|倒数)|第\d|[升降加减提]\D{0,2}\d))"  # "不,第3段"
     r"|no\b(?!\s+\w+er\b)|nope\b|not that\b)[\s,.!。！]*",
@@ -381,11 +381,15 @@ _PLEASE = re.compile(
 )
 
 
-def _says_no_more(clause):
-    """Whether a clause beside "太吵了" asks for a job of its own or says nothing: "再加上字幕", "帮我弄一下"."""
-    if _PLEASE.fullmatch(clause) or not re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause)):
-        return True
-    return bool(other_clauses(clause)[0]) and not re.search(rf"{_NEVER.pattern}|来不及|懒得|没|错|坏|白", clause)
+def _is_polite(clause):
+    """Whether a clause asks for nothing of its own: "帮我弄一下", "你看着办"."""
+    return bool(_PLEASE.fullmatch(clause)) or not re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause))
+
+
+def _is_understood(clause):
+    """Whether a clause beside a wish says nothing, or asks for a job of its own that is known: "再加上字幕"."""
+    asks = other_clauses(clause)[0] and not re.search(rf"{_NEVER.pattern}|来不及|懒得|没|错|坏|白", clause)
+    return bool(asks) or _is_polite(clause)
 
 
 def _goes_back_for(utterance, told):
@@ -1167,17 +1171,17 @@ class Session:
         words, told = further.in_words(heard, changes, speeds, heard=done, fine=kept_only.praises)
         words = (told and kept_only.without_praise(words, done=done)) or words  # "好多了,不过有点小了"
         if done and (told or relative_changes(nz.spoken(heard))):
-            held = held_back.by_what(utterance, told, changes, _says_no_more, kept_only.praises)
+            held = held_back.by_what(utterance, told, changes, _is_understood, _is_polite, kept_only.praises)
             if held in (held_back.STOPPED, held_back.FINE):  # "太吵了,先别改", "有点大,不过没关系"
                 asks = held_back.HELD_QUESTION if held == held_back.STOPPED else KEPT_QUESTION
                 return self._compile(utterance, asks=asks, **kw)
             if held == held_back.WHERE:
                 return self._compile(utterance, asks=held_back.WHERE_QUESTION.format(utterance.strip(_ENDS)), **kw)
-            if held:  # with words that are not understood it is no wish for more
+            if back := _goes_back_for(utterance, told):  # "音乐改回去,太小了"
+                self._compile(back, **kw)
+                return self._as_said(utterance, back, [])
+            if held:  # beside another matter it is no wish for more
                 return self._compile(utterance, **kw)
-        if done and (back := _goes_back_for(utterance, told)):  # "音乐改回去,太小了"
-            self._compile(back, **kw)
-            return self._as_said(utterance, back, [])
         if last and (corrected := self._corrected(utterance, told, changes, last["utterance"])):
             words, now = corrected
             if now == from_now.OPEN:

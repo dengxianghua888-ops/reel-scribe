@@ -239,10 +239,11 @@ def test_marks_alone_change_nothing(before, said):
     assert not isinstance(talk([*before, said], EACH_SOUND)[0][-1], dict)
 
 
-def test_what_about_a_clip_of_a_plan_is_asked():
-    assert talk(["每段降3dB", "第二段呢，再小一点"], EACH_SOUND)[0][-1] == {"b": -3.0}
-    planned, _ = talk(["每段降3dB，先给方案", "第二段呢，再小一点", "可以"], EACH_SOUND)
-    assert planned[-1] == "PLAN_SEGMENT_UNCLEAR"  # the rest of the plan would be gone with it
+def test_a_clip_of_a_plan_goes_on_from_the_plan():
+    for words in ("第二段呢，再小一点", "第二段，再小一点", "再小一点，第二段"):
+        assert talk(["每段降3dB", words], EACH_SOUND)[0][-1] == {"b": -3.0}, words
+        planned, _ = talk(["每段降3dB，先给方案", words, "可以"], EACH_SOUND)
+        assert planned[-1] == {"a": -3.0, "b": -6.0, "c": -3.0}, words  # the rest of the plan stays
 
 
 def test_what_a_step_is_for_is_no_place():
@@ -252,3 +253,120 @@ def test_what_a_step_is_for_is_no_place():
 def test_a_clip_that_is_fine_is_not_changed_with_the_others():
     for words in ("太吵了，不过第三段可以", "再降一点，不过第三段可以", "再降一点，第三段可以"):
         assert talk(["每段降3dB", words], EACH_SOUND)[0][-1] == ASKS, words
+
+
+FEELS = ("变化不大", "太吵了", "有点大", "不明显")
+
+
+@pytest.mark.parametrize("feels", FEELS)
+@pytest.mark.parametrize("where", ["第二段和第三段", "第三段和第二段", "前两段", "后两段", "第一到二段", "每段"])
+def test_a_feeling_about_places_that_were_not_all_changed_is_no_wish_for_more(where, feels):
+    for words in (f"{where}，{feels}", f"{feels}，{where}", f"{where}{feels}", f"{where}，{feels}，谢谢"):
+        done, _ = talk(["第二段降3dB", words], EACH_SOUND)
+        assert not isinstance(done[-1], dict), words
+
+
+@pytest.mark.parametrize("words", ["前两段，变化不大", "前两段，太吵了", "变化不大，前两段"])
+def test_a_range_is_not_taken_for_the_clips_that_were_changed(words):
+    done, _ = talk(["第一段降3dB，第三段降2dB", words], EACH_SOUND)
+    assert not isinstance(done[-1], dict)  # the 2nd was not changed, and the 3rd is not of them
+
+
+@pytest.mark.parametrize("feels", ["变化不大", "不明显", "还不够"])
+def test_a_feeling_about_places_that_were_all_changed_goes_on_there(feels):
+    for before, where, now in (
+        ("每段降3dB", "第二段和第三段", {"b": -3.0, "c": -3.0}),
+        ("前两段降3dB", "前两段", {"a": -3.0, "b": -3.0}),
+        ("第一段降3dB，第三段降2dB", "第三段", {"c": -3.0}),
+    ):
+        for words in (f"{where}，{feels}", f"{feels}，{where}"):
+            done = talk([before, words], EACH_SOUND)[0][-1]
+            assert {clip: by for clip, by in done.items() if by} == now, words
+
+
+@pytest.mark.parametrize(
+    "where, clips",
+    [("前两段", "ab"), ("后两段", "bc"), ("第一到二段", "ab"), ("第一、二段", "ab"), ("第一段和第三段", "ac")],
+)
+@pytest.mark.parametrize("before", ["第二段降3dB", "第一段降3dB，第三段降2dB", "音乐降3dB"])
+def test_a_wish_is_for_all_of_the_places_beside_it(before, where, clips):
+    now = dict.fromkeys(clips, -3.0)
+    for words in (f"{where}，再小一点", f"再小一点，{where}", f"太吵了，{where}再小一点", f"{where}，再小一点，谢谢"):
+        assert talk([before, words], EACH_SOUND)[0][-1] == now, words
+
+
+def test_two_places_each_with_a_wish_of_its_own():
+    for words in ("第二段，再小一点，第三段，再大一点", "再小一点，第二段，再大一点，第三段"):
+        assert talk(["每段降3dB", words], EACH_SOUND)[0][-1] == {"b": -3.0, "c": 3.0}, words
+
+
+@pytest.mark.parametrize(
+    "words, now",
+    [
+        ("第二段，再降1dB", {"a": -3.0, "b": -4.0, "c": -3.0}),
+        ("前两段，再小一点", {"a": -6.0, "b": -6.0, "c": -3.0}),
+        ("第二段太吵了，再小一点", {"a": -3.0, "b": -6.0, "c": -3.0}),
+        ("太吵了，第二段，再小一点", {"a": -3.0, "b": -6.0, "c": -3.0}),
+        ("第二段太吵了，再降1dB", {"a": -3.0, "b": -4.0, "c": -3.0}),
+        ("第二段太吵了，还是太大", {"a": -3.0, "b": -6.0, "c": -3.0}),
+        ("第三段有点小，降多了", {"a": -3.0, "b": -3.0, "c": -1.5}),
+        ("降多了1dB，第三段有点小", {"a": -3.0, "b": -3.0, "c": -2.0}),
+    ],
+)
+def test_a_wish_for_a_part_of_a_plan_keeps_the_rest_of_it(words, now):
+    assert talk(["每段降3dB，先给方案", words, "可以"], EACH_SOUND)[0][-1] == now
+
+
+@pytest.mark.parametrize("words", ["第三段，再小一点", "第三段太吵了，再小一点", "第三段呢，再小一点"])
+def test_a_wish_for_another_clip_is_added_to_a_plan(words):
+    assert talk(["第二段降3dB，先给方案", words, "可以"], EACH_SOUND)[0][-1] == {"b": -3.0, "c": -3.0}
+
+
+@pytest.mark.parametrize("words", ["前两段，降多了1dB", "第三段降多了1dB", "前两段降多了", "第二段和第三段，降多了1dB"])
+def test_too_much_of_a_change_that_was_not_made_there_is_asked_about(words):
+    for turns in (["第二段降3dB", words], ["第二段降3dB，先给方案", words, "可以"]):
+        assert not isinstance(talk(turns, EACH_SOUND)[0][-1], dict), turns
+
+
+@pytest.mark.parametrize("says", [*FEELS, "太小了", "现在太小了", "还是太大声", "再小一点", "再降1dB", "降多了"])
+@pytest.mark.parametrize("before, where", [("第二段降3dB", "第二段"), ("每段降3dB", "前两段"), ("音乐降3dB", "音乐")])
+def test_a_comma_after_the_place_makes_no_difference(before, where, says):
+    apart, together = (talk([before, where + mark + says], EACH_SOUND)[0][-1] for mark in ("，", ""))
+    assert apart == together
+
+
+@pytest.mark.parametrize("where", ["音乐和旁白", "旁白和音乐", "整体", "全部", "其他段", "第二段的音乐和旁白"])
+def test_a_wish_for_a_place_that_is_more_than_was_changed_is_asked_about(where):
+    for words in (f"{where}，再小一点", f"再小一点，{where}"):
+        done, session = talk(["第二段降3dB", words], EACH_SOUND)
+        assert done[-1] == ASKS, words
+        assert "位置没看懂" in session.turns[-1]["spec"]["ask"]["question"]
+
+
+def test_the_whole_is_what_was_changed_when_that_was_everything():
+    for before in ("整体降3dB", "每段降3dB"):
+        done, _ = talk([before, "整体，再小一点"], EACH_SOUND)
+        assert done[0] == done[1], before
+
+
+@pytest.mark.parametrize("but", ["", "不过", "但是"])
+@pytest.mark.parametrize("before", ["每段降3dB", "第二段降3dB", "音乐降3dB"])
+def test_what_is_taken_out_is_not_changed(before, but):
+    for wish in ("再小一点", "降多了", "再降2dB", "太吵了", "变化不大"):
+        for words in (f"{wish}，{but}除了第二段", f"{but}除了第二段，{wish}"):
+            done = talk([before, words], EACH_SOUND)[0][-1]
+            assert not (isinstance(done, dict) and done.get("b")), words
+
+
+def test_not_enough_is_no_reason_for_a_change_elsewhere():
+    assert talk(["第二段降3dB", "还不够，音乐降1dB"], EACH_SOUND)[0][-1] == {"b": -3.0, "music": -3.0}
+    assert talk(["第二段降3dB", "还不够，第三段升2dB"], EACH_SOUND)[0][-1] == {"b": -3.0, "c": 2.0}
+    assert not isinstance(talk(["第二段降3dB", "还不够，第三段再小一点"], EACH_SOUND)[0][-1], dict)  # one or both
+
+
+@pytest.mark.parametrize(
+    "words", ["音乐太吵了，再降一点", "再降一点，音乐太吵了", "音乐太吵了，再小一点", "音乐再降一点"]
+)
+def test_a_wish_for_a_sound_is_added_to_a_plan(words):
+    first = "第二段降3dB，先给方案"
+    assert talk([first, words, "可以"], EACH_SOUND)[0][-1] == {"b": -3.0, "music": -5.0}

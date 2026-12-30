@@ -1,7 +1,7 @@
 """Words that hold a change back beside a wish to go on: "太吵了，先别改", "再降一点，撤回这次改动", "有点大，不过没关系".
 
-How the piece sounds asks for more of a change only as long as all that stands beside it is understood and says nothing
-else. "再降一点" asks for it in so many words, so that only a clause that stops the work or takes it back is held
+How the piece sounds asks for more of a change only as long as nothing stands beside it but a place, praise, courtesy or
+the same wish in other words. "再降一点" asks for it in so many words, so that only a clause that stops the work or takes it back is held
 against it: "再降一点，就这样吧" wants that step and no more.
 """
 
@@ -18,10 +18,10 @@ HELD_QUESTION = (
 WHERE_QUESTION = "“{}”里说的位置没看懂，作品保持现在这一版。要改哪一处，请和怎么改连起来说，比如“第3段再降2dB”。"
 
 _LEAD = (
-    r"(?:但是?|不过|可是|其实|那么?|就|都|也|还是|先|暂时|暂且|请|你|我们?|咱们?|我?觉得|要不|不如|干脆|帮我|给我|让我|可"
-    r"|拜托你?|麻烦你?|把|全部?|统统|[,\s])*"
+    r"(?:但是?|不过|可是|其实|那么?|就|都|也|还是|先|暂时|暂且|请|你|我们?|咱们?|觉得|要不|不如|干脆|帮我|给我|让我|可"
+    r"|拜托|麻烦|把|全部?|统统|[,\s])*"
 )
-_END = r"(?:了|吧|啊|呀|啦|呢|哦|哈|好了?|就好|就行|[1一]下|先|[!?~.\s])*"
+_END = r"(?:了|吧|啊|呀|啦|呢|哦|哈|好|就好|就行|[1一]下|先|[!?~.\s])*"
 _DOWN_OR_UP = r"(?P<down>[降减压][低小弱慢]?|调[低小])|(?P<up>[升抬]高?|提[高升]|加[大高强快]?|调[高大])"
 _WORK = rf"(?:{_DOWN_OR_UP}|改动?|修改|动|调整?|处理|执行|做|弄|搞|剪|渲染|继续|进行)"
 _THAT = r"(?:刚才|刚刚|[这那][1一]?[次个处步轮版]?|上[1一]?[次个步版处]|之前|前面|上面|原来|最初|开始|所有|全部|任何|什么)的?"
@@ -66,29 +66,32 @@ _LETS_BE = re.compile(  # "不过没关系", "可以接受", "就这样吧", "�
 _MORE = re.compile(r"再|还|[点些]|\b(?:more|bit|little|\w+er)\b", re.I)
 _UP = re.compile(r"[大高响升加提快]|\b(?:louder|faster|quicker)\b", re.I)
 _DOWN = re.compile(r"[小低轻弱降减压慢]|\b(?:quieter|softer|slower)\b", re.I)
+_LONGEST = 40  # of a clause that may stop or let be
 _ASKED_BACK = re.compile(r"[你您]们?(?:觉得|看(?!着)|认为|说)|是不是|[是对]吧|[是对]不对|[是对]吗")
 
 
-def by_what(words, told, changes, understood, praises):
+def by_what(words, told, changes, understood, polite, praises):
     """What holds back a wish to go on from the change before: ``STOPPED`` for a clause that stops it or takes the
-    change back, ``FINE`` for "有点大,不过没关系", ``UNREAD`` where "太吵了" stands beside words that are not understood,
+    change back, ``FINE`` for "有点大,不过没关系", ``UNREAD`` where "太吵了" stands beside another matter or is a question,
     ``WHERE`` for a wish without a place beside one that is not ("再降一点,不是第2段"), or ``None``.
 
-    ``told`` are the clauses that ``further.in_words`` read as such wishes, and ``understood`` tells whether a clause
-    says or asks something that is known. ``changes`` were made before; ``praises`` tells a clause of praise.
+    ``told`` are the clauses that ``further.in_words`` read as such wishes. ``understood`` tells whether a clause says
+    or asks something that is known, ``polite`` whether it is "帮我弄一下" and asks for nothing of its own, and ``praises``
+    whether it is praise. ``changes`` were made before.
     """
     if nz.spoken(words) != nz.normalize(words):  # a quoted text may be what a caption says
         return None
-    clauses = [clause for clause, _ in rules.clauses(nz.normalize(words)) if clause.strip()]
+    text = further.plain(nz.normalize(words))
+    clauses = [clause for clause, _ in rules.clauses(text) if clause.strip()]
     feels = [clause for clause, _, _ in told if further.only_feels(clause)]
     complaints = [clause for clause, _, _ in told if further.complains(clause)]
     if _may_stay(clauses, complaints, praises):
         return FINE
-    if complaints and any(_LETS_BE.fullmatch(said) and not _IS_GOOD.fullmatch(said) for said in clauses):
+    if complaints and any(_is_all(_LETS_BE, said) and not _is_all(_IS_GOOD, said) for said in clauses):
         return STOPPED  # "就这样吧,有点大"
     if any(_stops(clause, clauses[:i], clauses[i + 1 :], praises, bool(feels)) for i, clause in enumerate(clauses)):
         return STOPPED
-    if any(re.search(rf"{re.escape(clause)}\s*\?", nz.normalize(words)) for clause in feels):  # "太吵了?" only asks
+    if any(re.search(rf"{re.escape(clause)}\s*\?", text) for clause in feels):  # "太吵了?" only asks
         return UNREAD
     if any(further.is_one(clause) and not further.names_a_place(clause) for clause in clauses):
         told_where = any(map(further.is_a_place, clauses))
@@ -97,11 +100,17 @@ def by_what(words, told, changes, understood, praises):
                 unread = not told_where and further.is_of_changes(place, changes)
             else:
                 unread = further.names_a_clip(clause) and not further.is_of_changes(clause, changes, all_too=True)
-                unread = unread and not _is_known(clause, understood, praises)
+                unread = further.is_not_clear(clause, changes) or (
+                    unread and not _is_known(clause, understood, praises)
+                )
             if unread:
                 return WHERE
     rest = [clause for clause in clauses if clause not in feels]
-    return UNREAD if feels and not all(_is_known(clause, understood, praises) for clause in rest) else None
+    return UNREAD if feels and not all(_adds_nothing(clause, polite, praises) for clause in rest) else None
+
+
+def _is_all(pattern, clause):
+    return pattern.fullmatch(clause) if len(clause) <= _LONGEST else None
 
 
 def _may_stay(clauses, complaints, praises):
@@ -109,7 +118,7 @@ def _may_stay(clauses, complaints, praises):
 
     def is_fine(clause):
         better = praises(clause) and not further.names_a_place(clause)  # "太吵了,现在好多了"
-        return (better or _LETS_BE.fullmatch(clause)) and not agreement.WONDERS.search(clause)
+        return (better or _is_all(_LETS_BE, clause)) and not agreement.WONDERS.search(clause)
 
     said = [clause for clause in clauses if not rules.COURTESY.fullmatch(clause) and not agreement.thanks(clause)]
     fine = [clause for clause in said if is_fine(clause)]
@@ -124,19 +133,32 @@ def _way_to_go(clause):
 
 
 def _stops(clause, before, after, praises, feels):
-    found = None if rules.only_delivery(clause) else _STOPS.fullmatch(clause)  # "再快一点,不用渲染"
+    found = None if rules.only_delivery(clause) else _is_all(_STOPS, clause)  # "再快一点,不用渲染"
     if not found or (before and praises(before[-1]) and further.names_a_place(before[-1])):  # "第2段可以,不用改"
         return False
     if feels:
         return True
-    if _ONE_MOMENT.fullmatch(clause) and any(_MORE.search(said) for said in after):  # "等等,再小一点"
+    if _is_all(_ONE_MOMENT, clause) and any(_MORE.search(said) for said in after):  # "等等,再小一点"
         return False
     way = -1 if found.group("down") else 1 if found.group("up") else 0
     return not way or not any(_way_to_go(said) == -way for said in before + after)  # "别降了,再大声一点"
 
 
-def _is_known(clause, understood, praises):
+def _adds_nothing(clause, polite, praises):
+    """Whether a clause beside "太吵了" leaves it at that: "谢谢", "直接改", "第2段", "再小一点", "好多了", "音乐别动"."""
     if _ASKED_BACK.search(clause):
         return False
     known = further.is_one(clause) or praises(clause) or rules.COURTESY.fullmatch(clause) or agreement.agrees(clause)
-    return bool(known) or rules.only_delivery(clause) or further.is_of_a_place(clause) or understood(clause)
+    return (
+        bool(known)
+        or rules.only_delivery(clause)
+        or further.is_a_place(clause)
+        or further.stays(clause)
+        or polite(clause)
+    )
+
+
+def _is_known(clause, understood, praises):
+    return _adds_nothing(clause, understood, praises) or (
+        not _ASKED_BACK.search(clause) and further.is_of_a_place(clause)
+    )
