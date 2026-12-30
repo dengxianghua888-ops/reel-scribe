@@ -445,6 +445,11 @@ QUOTE = re.compile(r"\"([^\"]+)\"|「([^」]+)」|『([^』]+)』|(?<![A-Za-z])'
 
 
 _TITLE = re.compile(r"(?<=《)[^《》]+(?=》)")
+_NEW_MUSIC = re.compile(  # "背景音乐换成2倍速.mp3"; not "音乐换成慢一点的然后加b.mp3"
+    r"(?:(?<=音乐[换改][成为])|(?<=配乐[换改][成为])|(?<=bgm[换改][成为]))(?:(?!然后|并且|同时|再[加配把用放])[^,;《》]){1,30}?"
+    r"(?=\.(?:mp3|wav|m4a|aac|flac)(?![A-Za-z0-9]))",
+    re.I,
+)
 _SUFFIXES = (
     r"(?:mp4|mov|mkv|webm|avi|m4v|mxf|wav|mp3|m4a|aac|flac|ogg|png|jpe?g|webp|heic|tiff?|srt|vtt|ass|ssa|txt|md|docx?|pdf"
     r"|cube|json|ttf|otf|ttc|otc)"
@@ -512,9 +517,11 @@ def spoken(text, names=()):
 
     In "把第1句字幕改成“音乐别动”" the quote is what the caption is to say: it fixes, asks for and names nothing.
     Other quotes stay ("第1段改成“2倍速”", "字幕“别动”"): losing a limit is worse than a question too many. What
-    《》 holds is always a title: "背景音乐换成《别动》".
+    《》 holds is always a title: "背景音乐换成《别动》". So is the file that new music comes from: "音乐换成别动.mp3".
     """
-    text = _TITLE.sub(lambda m: "…" * len(m.group(0)), _names_out(normalize(text), names))
+    text = _names_out(normalize(text), names)
+    for title in (_TITLE, _NEW_MUSIC):
+        text = title.sub(lambda m: "…" * len(m.group(0)), text)
     out = text
     for m in QUOTE.finditer(text):
         head = re.split(r"[,;.!?]", out[: m.start()].rstrip(" ,"))

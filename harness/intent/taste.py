@@ -56,7 +56,8 @@ _TUNE = re.compile(
 )
 _NAMED_TUNE = re.compile(rf"(?<=[换改][成为])(?:《[^》]+》|\S.*?{_SOUND_FILE})")
 _BETWEEN = re.compile(r"[,，;；。!！\n](?![^《》]*》)")  # not within "《你好，明天》"
-_REFUSED = re.compile(r"不(?:是|要|用|想|喜欢)(?!动|改|变|碰)|别(?:用|换成?|选)")
+_REFUSED = re.compile(r"不(?:是|要|用|想|喜欢)(?!动|改|变|碰)|别(?:用|换成?|选)|(?:不[行好对了]?|算了)[吧啊]?$")
+_NOT_THIS = re.compile(r"(?:不(?:是|要|用|喜欢|想[要用换选])|别再?[要用换选])(?!\.)")  # "不要b.mp3"; not "别离.mp3"
 _YOURS = re.compile(r"你(?:来|看着)?(?:定|决定|挑|选|办)(?:吧|就行|就好)?|(?:随便|随意|都行|都可以)(?:吧|啦)?")
 _SHOW = re.compile(
     r"(?:那|就|你|先|给我|帮我)*(?:出|给|做|来)(?:我)?(?:[几两三一123]+[个种版](?:对照|方案|候选)?|个?(?:对照|方案|候选|计划))"
@@ -122,12 +123,14 @@ def _chosen(query, said):
     """``query`` with the choice that ``said`` makes in the place of the wish, or ``None``."""
     if _YOURS.fullmatch(said):
         return f"{query.rstrip(' 。.!！~')},你来定"
-    if _SHOW.fullmatch(said) or (rules.only_delivery(said) and rules.delivery_said(said) == "PLAN"):
+    if "《" not in said and (
+        _SHOW.fullmatch(said) or (rules.only_delivery(said) and rules.delivery_said(said) == "PLAN")
+    ):
         return f"{query.rstrip(' 。.!！~')},{PLAN_FIRST}"
-    if re.match("[别不]", said):
-        return None  # "不要宋体" names no other
     said = re.sub(r"的?(?:吧|呗|就行|就好|好了)?$", "", said, count=1)
     value, tune = re.sub(rf"^{_LEAD}\s*", "", said), _TUNE.fullmatch(said)
+    if re.match("[别不]", said) and (_NOT_THIS.match(said) or not tune):
+        return None  # "不要宋体" names no other
 
     def change(asked):
         named = "".join(dict.fromkeys(re.findall(f"{_WHERE}|{_PART}", asked)))
@@ -165,5 +168,5 @@ def answered(query, words):
 
 def unread(words):
     """Whether words that ``answered`` made nothing of only say "换成晴天": of what is in the request they answer."""
-    lead = re.match(r"(?:那|就|要|想|还是)*(?:[换改](?:成|为|[一1]?[个首种])|用|选)", words.strip())
+    lead = re.match(r"(?:那|就|要|想|还是|别|不)*(?:[换改](?:成|为|[一1]?[个首种])|用|选)", words.strip())
     return bool(lead) and len(words) <= 14 and not re.search(rf"{_WHERE}|{_PART}|{_LOOK}|{_MUSIC}|[,，]", words)

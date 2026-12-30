@@ -10,6 +10,7 @@ import pytest
 
 from harness import entry
 from harness.intent import session, taste
+from harness.intent import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[2]
 OPEN = (
@@ -146,6 +147,15 @@ def test_a_plan_first_is_an_answer(answer):
         ("《你好，明天》", "《你好，明天》"),
         ("《第2段降3dB》", "《第2段降3dB》"),
         ("《音乐别动》", "《音乐别动》"),
+        ("音乐别动.mp3", "音乐别动.mp3"),
+        ("2倍速.mp3", "2倍速.mp3"),
+        ("《方案》", "《方案》"),
+        ("方案.mp3", "方案.mp3"),
+        # "别" and "不" begin names as well as refusals
+        ("别离.mp3", "别离.mp3"),
+        ("不再见.mp3", "不再见.mp3"),
+        ("不想长大.mp3", "不想长大.mp3"),
+        ("不，b.mp3", "b.mp3"),
     ],
 )
 def test_a_name_is_kept_whole(answer, tune):
@@ -171,7 +181,14 @@ def test_common_colours_and_fonts_are_read(first, answer, value):
 
 @pytest.mark.parametrize(
     "first,answer",
-    [(FONT, "不要宋体"), (TUNE, "不要b.mp3"), (TUNE, "别用b.mp3"), (COLOUR, "不要黄色")]
+    [
+        (FONT, "不要宋体"),
+        (TUNE, "不要b.mp3"),
+        (TUNE, "别用b.mp3"),
+        (TUNE, "别换成b.mp3"),
+        (TUNE, "不要那年.mp3"),
+        (COLOUR, "不要黄色"),
+    ]
     + [(COLOUR, "太黄"), (COLOUR, "黄或白"), (COLOUR, "跟标题一个色"), (FONT, "ab.mp3")]
     + [(TUNE, "晴天"), (TUNE, "换成晴天"), (TUNE, "换成好听的"), (TUNE, "选第二首")],
 )
@@ -191,6 +208,7 @@ def test_a_refusal_or_an_unclear_answer_is_no_choice(first, answer):
         (COLOUR, "不要红色，要黄色", "字幕颜色换成黄色"),
         (TUNE, "第一次.mp3，原声别动", "背景音乐换成第一次.mp3,原声别动"),
         (TUNE, "原声别动，《你好，明天》", "背景音乐换成《你好，明天》,原声别动"),
+        (TUNE, "原声别动，别离.mp3", "背景音乐换成别离.mp3,原声别动"),
         (TUNE, "不要a.mp3，b.mp3", "背景音乐换成b.mp3"),
         ("第一次.mp3别动，字幕换个更好看的颜色", "黄色", "第一次.mp3别动,字幕颜色换成黄色"),
         (
@@ -243,3 +261,9 @@ def test_the_request_can_be_dropped_while_the_question_is_open(words):
     dropped, later = say(*words, "黄色")[-2:]
     assert taste.QUESTION not in dropped["ask"]["question"]
     assert not later["intents"] and "字幕" not in later["query"]
+
+
+def test_the_name_of_new_music_asks_for_nothing_and_what_stands_beside_it_does():
+    assert not nz.analyze("背景音乐换成2倍速.mp3")["speeds"]
+    assert nz.analyze("背景音乐换成别离.mp3，第2段降3dB")["gains_db"]
+    assert nz.analyze("音乐换成2倍速，再加b.mp3")["speeds"] and nz.analyze("音乐改成2倍速然后配b.mp3")["speeds"]
