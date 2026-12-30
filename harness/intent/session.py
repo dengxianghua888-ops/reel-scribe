@@ -724,16 +724,22 @@ class Session:
             return with_values(query)
         return other_place.answered(query, place, with_values if utterance else str) if place else None
 
+    def _names_a_file(self, utterance):
+        """Whether an answer begins with the name of a file that has a comma: "不过第3段,音乐.mp3"."""
+        turn = self._open()
+        return self._wants_values(turn) and taste.begins_a_name(turn["spec"]["query"], nz.normalize(utterance))
+
     @staticmethod
     def _for_another_place(query, utterance):
         """``(the place that is named instead of the one in the request that waits for a value, what else is said)``:
         "不对，是第3条" and "不对，是第3条，黄色". "" for a place that can not be put in, ``None`` when none is named."""
-        _, rest, _ = split_correction(nz.normalize(utterance))
+        corrected, rest, _ = split_correction(nz.normalize(utterance))
         rows = [(clause, other_place.named(clause, query)) for clause, _ in rules.clauses(rest)]
         found = [place for _, place in rows if place is not None]
-        if not found:
+        named = not corrected and other_place.in_a_file(rows) if found else True
+        if named:  # "第3段,音乐.mp3" is the music asked for
             return None, utterance
-        place = found[0] if len(found) == 1 and other_place.moved(query, found[0]) else ""
+        place = found[0] if named is False and len(found) == 1 and other_place.moved(query, found[0]) else ""
         return place, ",".join(clause for clause, place in rows if place is None)
 
     @staticmethod
@@ -1164,7 +1170,8 @@ class Session:
 
     def compile(self, utterance, **kw):
         """The task spec of the next turn; see ``task_spec.compile_spec`` for what may come with the words."""
-        if self.turns and (words := further.without_empty_words(utterance, kept_only.praises)) != utterance:
+        words = further.without_empty_words(utterance, kept_only.praises) if self.turns else utterance
+        if words != utterance and (other_place.is_meant(words) or not self._names_a_file(utterance)):
             self.compile(words, **kw)
             return self._as_said(utterance, words, [])
         if self.turns and self.turns[-1].get("where"):
@@ -1176,17 +1183,24 @@ class Session:
                 return self._asks_beside_a_plan(utterance, question, wish, kw)
         asked = self.turns and self._asks(self._open())  # what is said next is an answer
         last = self.active(looks=False) if self.work and not asked else None
+        done = bool(last) and not self._waiting()[2]
+        if done and last["spec"]["delivery_mode"] == "PLAN" and not last["version"]:
+            done = False
+            last = last if last is self._open() else None  # "哪里不对？" asked of a plan, or words nobody understood
         rows = last["spec"]["intents"] if last else []
         changes = [row["params"] for row in rows if row["target"] == "timeline-patch"]
         heard = self._only_takes_back(utterance)
-        done = bool(last) and not self._waiting()[2]
-        if done and last["spec"]["ask"] and last["spec"]["delivery_mode"] == "PLAN":  # "哪里不对？" asked of a plan
-            done = bool(last["version"])
         about = further.unchanged(heard, changes) or (KEPT_QUESTION if kept_only.only_praise(heard) else None)
         about = None if self._wants_values(self._open()) else about  # "想换成什么样的？"
         if done and (about := about or kept_only.praised_too(heard, changes)):
             return self._compile(utterance, asks=about, **kw)
-        if last and not self._values_answer(heard, kw.get("brief")):  # "你好,音乐别动.mp3" may be the music asked for
+        answers_it = last and self._values_answer(heard, kw.get("brief"))
+        if last and not answers_it and (wish := self._wish_for_a_place(heard, last, changes, done)):
+            if done or not self._plans():
+                return self._compile(utterance, asks=held_back.STILL_WHERE.format(utterance.strip(_ENDS)), **kw)
+            question = held_back.STILL_WHERE_IN_PLAN.format(utterance.strip(_ENDS))
+            return self._asks_beside_a_plan(utterance, question, wish, kw)
+        if last and not answers_it:  # "你好,音乐别动.mp3" may be the music asked for
             heard = kept_only.without_praise(heard, done=done) or heard  # "第2段可以,第3段再降1dB"
             heard = heard if done else kept_only.without_every(heard)  # "每段可以,再降1dB" of a plan
         speeds = self._speed_ways(last, changes) if last else ()
@@ -1211,6 +1225,8 @@ class Session:
             words, now = corrected
             if now == from_now.OPEN:
                 asks = from_now.OPEN_QUESTION.format(utterance.strip(_ENDS), words.strip(_ENDS))
+                if not done and self._plans():
+                    return self._asks_beside_a_plan(utterance, asks, None, kw)
                 return self._compile(utterance, asks=asks, **kw)
             words, told = (
                 further.in_words(words, changes, speeds, heard=done, fine=kept_only.praises) if now else (utterance, [])
@@ -1226,6 +1242,25 @@ class Session:
             return self._compile(utterance, **kw)
         self._compile(words, **kw)
         return self._as_said(utterance, words, told)
+
+    def _wish_for_a_place(self, words, last, changes, done):
+        """What ``words`` want done when they do not say where and a place was named since the turn ``last`` that is not
+        the one of its ``changes``: "再降2dB" after "说话的那段再小一点" or "第3段可以"."""
+        if self.turns[-1].get("doubt"):  # "1.8倍速" to "是一共 1.2 倍速，还是在 1.5 倍速上再快 1.2 倍？"
+            return ""
+
+        def goes_on(clause):
+            speeds = self._speed_ways(last, changes)
+            told = further.in_words(clause, changes, speeds, heard=done, fine=kept_only.praises)[1]
+            return bool(told) or bool(relative_changes(nz.spoken(clause)))
+
+        wish = held_back.without_a_place(words, several=further.are_several(changes), goes_on=goes_on)
+        ask = last["spec"]["ask"]
+        first = self.turns.index(last) + (0 if ask and ask["reason"] == "correction" else 1)  # "说错了，是第3段"
+        since = [turn["utterance"] for turn in self.turns[first:]] if wish else []
+        clauses = [clause for said in since for clause, _ in rules.clauses(nz.spoken(said))]
+        elsewhere = any(further.is_elsewhere(said, changes) or held_back.is_for_something(said) for said in clauses)
+        return wish if elsewhere else ""
 
     def _is_unplaced(self, utterance, told, changes, heard):
         """Whether what is to change in a plan is at a place that nobody can tell: "说话的那段再降1dB"."""
@@ -1340,11 +1375,11 @@ class Session:
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
             before = _without_version(self.turns[-1]["utterance"]).strip(" ,，")
             utterance = ",".join([before, *more])
-        left = None if which or brief else self._left_of_it(utterance)
+        left = None if which or brief or asks else self._left_of_it(utterance)  # what is asked about settles nothing
         doubt = None if which or brief else self._unsure(utterance, left)
         left, planning = None if doubt else left, bool(left) and self._plans()
         filled = left or self._values_answer(utterance, brief)
-        filled = filled or (None if which or brief or doubt or left == "" else self._short_answer(utterance))
+        filled = filled or (None if which or brief or asks or doubt or left == "" else self._short_answer(utterance))
         still = []  # "音乐别动" beside "可以" to "可以动的话，回我“原声可以动了”"
         if filled and filled.endswith(answers.FREES):
             still = [clause for clause in filled.split(",") if candidates.only_fixes(clause)]

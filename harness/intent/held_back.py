@@ -20,6 +20,27 @@ WHERE_QUESTION = "“{}”里说的位置没看懂，作品保持现在这一版
 WHERE_IN_PLAN = (
     "“{}”里说的位置没看懂，方案先不变。要改哪一处，请和怎么改连起来说，比如“第3段再降2dB”；不用改的话，请说“按方案做”。"
 )
+STILL_WHERE = "“{}”要改的是哪一处？请连起来说，比如“第3段再降2dB”。"
+STILL_WHERE_IN_PLAN = "“{}”要改的是哪一处？方案先不变。请连起来说，比如“第3段再降2dB”；不用改的话，请说“按方案做”。"
+_LEVEL = re.compile(r"\d\s*(?:db|分贝)", re.I)  # of the sound, whatever is said around it: "应该是5dB"
+_HOW_MUCH = re.compile(
+    r"(?:[就那再也都请把将要改降升减加提压抬调放多少变高低大小快慢到成为先更想+-]|一起|全部|直接|帮我|给我|声音|音量|速度|往[上下]"
+    r"|刚[才刚]|[这那](?:[1一]?[段处个条次边]|里)|它们?|然后|接着|继续|同样|还是|可以|最好|稍微|略微)*"
+    r"(?:\d+(?:\.\d+)?\s*(?:倍速?|%)|[大小]声一?[点些]|(?<=[大小高低快慢轻响])一?[点些])"
+    r"[吧啊呀了的左右]*(?:就[行好]|就可以)?[吧啊呀了]*"
+)
+
+_WISHED = re.compile(  # wherever it stands in a clause
+    r"[-+]?\d+(?:\.\d+)?\s*(?:db|分贝|倍速?|%)|[大小高低轻响吵闹快慢弱强降升]|不够|听不[清见到]|不明显|没变", re.I
+)
+_SOMEWHERE = re.compile(
+    r"[这那]边|那[头儿里]|有\s*[1一几两]?\s*[个段处句]|有的|几\s*[个段处句]|某|哪|地方|位置|[前后上下左右][面边头]|中间|开头|[结末]尾"
+)
+_ON_ITS_OWN = re.compile(  # said around a wish, and no word of what it is for
+    r"[把将让给请帮我你的地得了吧啊呀呢嘛哦吗么是不就都也还再更要想会能那这个段处句里它下上往有没好行嗯太偏过于点些多少调减加提压拉放到成变先停用够谢1一\s,.!?~]"
+    r"|觉得|感觉|听[着起来去]|好像|可[能以]|现在|目前|[刚才]|样|声音?|音量|速度|应[该当]|其实|直接|麻烦|继续|希望|最好|稍微?|略微?|一样|变化|差不多|差别|区别|(?<!个)别(?![的处段])"
+)
+
 
 _LEAD = (
     r"(?:但是?|不过|可是|其实|那么?|就|都|也|还是|先|暂时|暂且|请|你|我们?|咱们?|觉得|要不|不如|干脆|帮我|给我|让我|可"
@@ -118,6 +139,31 @@ def at_the_place(words, wish):
     if len(where) != 1 or not all(map(agreement.agrees, rest)):
         return None
     return ",".join([further.plain(f"{where[0]},{wish}"), *rest]) if wish else ""
+
+
+def without_a_place(words, several, goes_on=lambda clause: False):
+    """What the words want done when they do not say where, "再降2dB" of "可以,再降2dB,音乐别动", or "".
+
+    After changes at ``several`` places "都再降2dB" is for them all. ``goes_on`` tells what else would go on from the
+    changes: "接着还是太大声"."""
+    wishes = []
+    for clause, _ in rules.clauses(nz.normalize(words)):
+        if further.stays(clause):
+            continue
+        if further.names_a_place(clause) or (several and re.search("都|一起|全", clause)):
+            return ""
+        if further.is_one(clause) or _LEVEL.search(clause) or _HOW_MUCH.fullmatch(clause.strip()) or goes_on(clause):
+            wishes.append(clause.strip())
+    return ",".join(wishes)
+
+
+def is_for_something(clause):
+    """Whether a clause is about a place or a thing that it does not call by a name the rules know: "那个地方不对",
+    "有1段太吵了", "风声太大了"."""
+    if further.names_a_place(clause):
+        return False
+    wished = _WISHED.sub(" ", clause)
+    return bool(_SOMEWHERE.search(clause)) or (wished != clause and bool(_ON_ITS_OWN.sub("", wished)))
 
 
 def is_unplaced(words, told, changes, understood, praises):

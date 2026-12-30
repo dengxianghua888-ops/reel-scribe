@@ -85,9 +85,11 @@ def _open(words):
     return bool(named and re.search(_WISH, words) and not _KNOWN.sub("", words))
 
 
-def _changes(words):
-    """Whether ``words`` ask for a change of their own, and so are no part of a name ("换成你好" of "换成你好，明天.mp3")."""
-    return any(changes for _, changes in _asks(nz.spoken(re.sub(rf"^{_LEAD}", "", words))))
+def _changes(words, by_feel=False):
+    """Whether ``words`` ask for a change of their own, and so are no part of a name ("换成你好" of "换成你好，明天.mp3").
+
+    "再小一点.mp3" does not: only what stands before the name of a file may ask ``by_feel``."""
+    return any(changes for _, changes in _asks(nz.spoken(re.sub(rf"^{_LEAD}", "", words)), by_feel))
 
 
 def settle(decision, r1, *, work_exists):
@@ -206,7 +208,7 @@ def _parts(query, words):
                 and "你好" not in before
                 or _chosen(query, before)
                 or _REFUSED.match(before)
-                or _changes(before)
+                or _changes(before, by_feel=True)
             ):
                 start, _ = spans.pop()
                 part = words[start:end].strip(" .~")
@@ -214,6 +216,18 @@ def _parts(query, words):
             spans.append((start, part))
         start = m.end() if m else end
     return [part for _, part in spans]
+
+
+def is_a_file(clause):
+    """Whether a clause is the name of a sound file and no more: "音乐.mp3吧", but not "换成音乐.mp3"."""
+    found = _TUNE.match(clause.strip())
+    return bool(found) and not found.start(1) and bool(re.search(rf"{_SOUND_FILE}[\s吧啊呀哦的]*$", clause))
+
+
+def begins_a_name(query, words):
+    """Whether an answer begins with the name of a sound file that has a comma: "第3段,音乐.mp3"."""
+    first = _parts(query, words)[:1]
+    return bool(first) and bool(_BETWEEN.search(first[0])) and bool(re.search(rf"{_SOUND_FILE}$", first[0]))
 
 
 def unread(words):

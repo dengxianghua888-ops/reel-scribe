@@ -60,11 +60,13 @@ _WHERE_THINGS_ARE = re.compile(
 )
 
 
-def _asks(normalized):
-    """The clauses that ask for something, without those that say what stays or where things are."""
+def _asks(normalized, by_feel=True):
+    """The clauses that ask for something, without those that say what stays or where things are.
+
+    Without ``by_feel`` "小一点" is no change: it may be a word of a name."""
     for clause, _ in rules.clauses(rules.joined_exception(normalized)):
         open_ = _KEPT.sub(" ", clause)
-        changes = _CHANGE.search(open_) or _BY_FEEL.search(open_)
+        changes = _CHANGE.search(open_) or (by_feel and _BY_FEEL.search(open_))
         if changes or not (_KEPT.search(clause) or _WHERE_THINGS_ARE.search(clause)):
             yield clause, bool(changes)
 

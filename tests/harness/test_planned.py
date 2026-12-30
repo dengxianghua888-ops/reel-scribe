@@ -1368,3 +1368,19 @@ def test_what_was_not_to_change_joins_the_plan_and_the_others_stay_in_it():
 def test_a_clip_goes_out_of_the_plan_and_the_others_stay_in_it():
     assert after("每段降3dB，先给方案", "第二段再降1dB其他别动")[0] == {"a": -3.0, "b": -4.0, "c": -3.0}
     assert after("每段降3dB，先给方案", "第二段不改了，其他别动")[0] == {"a": -3.0, "c": -3.0}
+
+
+@pytest.mark.parametrize(
+    "words, done",
+    [
+        (["说错了，再降1dB", "再降1dB"], dict.fromkeys("abc", -4.0)),
+        (["说错了，第三段再降1dB", "第三段再降1dB"], {"a": -3.0, "b": -3.0, "c": -4.0}),
+        (["说错了，第三段再降1dB", "再降1dB", "第三段"], {"a": -3.0, "b": -3.0, "c": -4.0}),
+        (["说错了，再降1dB", "第二段再降1dB"], {"a": -3.0, "b": -4.0, "c": -3.0}),
+    ],
+)
+def test_a_plan_stays_open_while_it_is_asked_what_a_correction_means(words, done):
+    plan = "每段降3dB，先给方案"
+    assert talk([plan, *words, "可以"], EACH_SOUND)[0][-1] == done
+    assert talk([plan, words[0], "按方案做"], EACH_SOUND)[0][-1] == dict.fromkeys("abc", -3.0)
+    assert talk([plan, words[0], "可以"], EACH_SOUND)[0][-1] == "PLAN_BLOCKED_BY_QUESTION"

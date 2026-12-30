@@ -6,13 +6,14 @@ import re
 from harness.plan import candidates
 
 from . import normalize as nz
-from . import places, rules
+from . import places, rules, taste
 
 _AT = r"最后|倒数|开头|中间|结尾|末尾|[前后]面|片[头尾]"
 _LEAD = re.compile(
     r"^(?:不过|但是?|应该|其实)*(?:改成|换成|改为|是|说的是|要改的是|我要改|要改|改)?(?:的是)?"
     rf"(?=第|除|所有|全部|其[他它余]|[前后每各]|{_AT})"
 )
+_MEANT = re.compile(r"(?:不过|但是?|其实)*(?:应该|是|说的是|要改的是|我要改|要改|改(?![成为]))")
 _ABOUT = re.compile(r"字幕|标题|花字|贴纸|背景音乐|音乐|配乐|旁白|配音")
 _ENDS = re.compile(r"[\s吧啊呀哦的那这]+$")
 _SOME = re.compile(r"(?:最后|倒数|[前后])第?\s*(?:\d+|几)?\s*[条段句个]|[每各]\s*1?\s*[条段句个]")
@@ -39,6 +40,24 @@ def named(clause, query):
         return None
     found = places.groups(clause)
     return clause if len(found) == 1 and found[0]["span"] == (0, len(clause)) else ""
+
+
+def is_meant(clause):
+    """Whether a clause says of its place that it is the one: "是第3段", but not "第3段" or "换成第3段"."""
+    return bool(_MEANT.match(clause.strip()))
+
+
+def in_a_file(rows):
+    """What a place before the name of a file is, when nothing says that another place was meant: ``True`` for the first
+    part of that name, "第3段,音乐.mp3", ``None`` where it may be either, "第3段,雨天,音乐.mp3", and ``False`` for a place.
+
+    ``rows`` are the clauses of an answer with the place that each one names."""
+    found = [i for i, (_, place) in enumerate(rows) if place is not None]
+    files = [i for i, (clause, _) in enumerate(rows) if taste.is_a_file(clause)]
+    if not files or files[0] < found[0] or any(is_meant(rows[i][0]) for i in found):
+        return False
+    whole = not re.search(r"[\s吧啊呀哦的]$", rows[files[0]][0])
+    return True if whole and found == [files[0] - 1] else None
 
 
 def answered(query, place, answer):

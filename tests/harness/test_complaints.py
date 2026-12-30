@@ -310,6 +310,45 @@ def test_the_colour_does_not_go_to_captions_that_nobody_can_tell(place):
     assert done[-1] == ASKS and s.turns[-1]["spec"]["ask"]["question"] == session.OTHER_PLACE_QUESTION
 
 
+TUNES = ["背景音乐换个更好听的", "第2段背景音乐换个更好听的"]
+
+
+@pytest.mark.parametrize("wish", TUNES)
+@pytest.mark.parametrize(
+    "said, name",
+    [
+        ("第三段，音乐.mp3", "第三段，音乐.mp3"),
+        ("第3段,音乐.MP3", "第3段,音乐.MP3"),
+        ("片尾，晴天.wav", "片尾，晴天.wav"),
+        ("前两段，音乐.flac", "前两段，音乐.flac"),
+        ("换成第三段，音乐.mp3", "第三段，音乐.mp3"),
+        ("好的，第三段，音乐.mp3", "第三段，音乐.mp3"),
+        ("不过第三段，音乐.mp3", "不过第三段，音乐.mp3"),
+        ("不过你好，明天.mp3", "不过你好，明天.mp3"),
+        ("第三段，用心.mp3", "第三段，用心.mp3"),
+        ("好多了，再小一点.mp3", "好多了，再小一点.mp3"),
+        ("最后一段，再见.mp3", "最后一段，再见.mp3"),
+        ("Clip 3, Final.mp3", "Clip 3, Final.mp3"),
+    ],
+)
+def test_a_place_that_a_file_name_begins_with_is_part_of_the_name(wish, said, name):
+    spec = talk((wish, said))[1].turns[-1]["spec"]
+    assert spec["query"] == f"{wish.split('换')[0]}换成《{name}》" and spec["ask"] is None
+
+
+@pytest.mark.parametrize("wish", TUNES)
+@pytest.mark.parametrize("place", ["不对，第三段", "是第三段", "不对，是第三段", "应该是第三段", "不过是第三段"])
+def test_a_place_that_is_said_to_be_meant_is_no_part_of_a_file_name(wish, place):
+    assert talk((wish, f"{place}，音乐.mp3"))[1].turns[-1]["spec"]["query"] == "第3段背景音乐换成音乐.mp3"
+    assert talk((wish, "第三段，换成音乐.mp3"))[1].turns[-1]["spec"]["query"] == "第3段背景音乐换成音乐.mp3"
+
+
+@pytest.mark.parametrize("said", ["第三段，雨天，音乐.mp3", "第一段，第二段，音乐.mp3", "第三段，音乐.mp3吧"])
+def test_a_place_that_may_be_part_of_a_file_name_or_not_is_asked_about(said):
+    done, s = talk((TUNES[1], said))
+    assert done[-1] == ASKS and s.turns[-1]["spec"]["ask"]["question"] == session.OTHER_PLACE_QUESTION
+
+
 @pytest.mark.parametrize("wish", ["第二段截个图", "提取第二段的声音"])
 def test_a_time_in_another_clip_is_not_taken_for_one_of_the_whole_video(wish):
     done, s = talk((wish, "不对，是第三段，5秒"))

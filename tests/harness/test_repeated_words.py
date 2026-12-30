@@ -11,7 +11,6 @@ import pytest
 
 import harness.intent
 import harness.plan
-from harness.intent import places, rules
 from test_going_on import talk
 from test_planned import EACH_SOUND
 from two_ways import compiled, two_ways
@@ -150,7 +149,8 @@ def letters_read(monkeypatch, module, name, said):
     ],
 )
 def test_four_times_as_long_a_message_is_about_four_times_the_work(reads, said, monkeypatch):
-    module, name = reads.split(".")
+    file, name = reads.split(".")
+    module = importlib.import_module(f"harness.intent.{file}")
     before, again = said.rstrip("}").split("{")
-    few, many = (letters_read(monkeypatch, globals()[module], name, before + again * n) for n in (15, 60))
+    few, many = (letters_read(monkeypatch, module, name, before + again * n) for n in (15, 60))
     assert many < max(6 * few, 3000)  # sixteen times where each part is read once more for every other

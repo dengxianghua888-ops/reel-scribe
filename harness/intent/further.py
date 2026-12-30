@@ -94,6 +94,7 @@ _SLOWER = re.compile(r"减速|降速|放慢|慢|(?i:\bslow(?:er|ed)?\b)")
 NOT_SEEN = "“{}”是说刚才的改动没有生效吗？请说一下打开的是哪个文件、哪一处没有变。"
 UNCHANGED = "“{}”是说听不出差别，还是改动没有生效？要改得更多，请直接说{}；没有生效的话，请说一下打开的是哪个文件。"
 # letters in a clause: what goes on for longer without a stop is no plain wish, and slow to look through
+_TIME = re.compile(r"第?\s*\d+(?:\.\d+)?\s*[秒分帧]")
 _ONE_BREATH = 120
 _WORDS = {"level": ("再小声一点", "再大声一点"), "speed": ("再慢一点", "再快一点")}
 _WHOLE = re.compile("整体上?|整个|整片|全片|全部")
@@ -226,6 +227,32 @@ def is_of_changes(clause, changes, all_too=False):
         return False
     segment, there = _place_of(clause)
     return not there or (segment is not None and (_covered(changes, [segment]) or (all_too and _every(segment))))
+
+
+def is_elsewhere(clause, changes):
+    """Whether a clause names a place other than all of those that ``changes`` were made at: "第2段" after "每段降3dB",
+    "说话的那段" after any. What only stays as it is does not count, nor does a time: "在第5秒截图"."""
+    clause = _TIME.sub(" ", clause)
+    segment, there = _place_of(clause)
+    if not there or stays(clause):
+        return False
+    if places.OTHERS.search(clause) or _takes_out(clause) or segment is None:
+        return True
+    there = take_back.numbers(segment) or set()
+
+    def is_of_it(place):
+        clips = take_back.numbers(place)
+        same = bool(clips) and clips <= there and answers.whose(place) == answers.whose(segment)
+        return same or place == segment or _within(place, segment)
+
+    of_it = all(is_of_it(params.get("segment") or {}) for params in changes)
+    return not (_every(segment) or (of_it and _covered(changes, [segment])))
+
+
+def are_several(changes):
+    """Whether ``changes`` are of more than one clip or sound."""
+    clips = [take_back.numbers(params.get("segment") or {}) for params in changes]
+    return len(changes) > 1 or any(clip is None or len(clip) > 1 for clip in clips)
 
 
 def what_is_wanted(words):
