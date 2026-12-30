@@ -385,7 +385,9 @@ def asked(words):
     "第3段可以动了" is the target only when the words name no other: "第3段可以动了，降3dB".
     """
     text = without_lifts(words)
-    doc, plain = rules.default_rules(), nz.spoken(text)  # what a caption is to say fixes nothing, and stays
+    doc = rules.default_rules()
+    # what a caption is to say fixes nothing, and stays; read before the blanks, which are cut off at the start
+    plain = "".join(" " if left == " " else said for said, left in zip(nz.spoken(words or ""), text, strict=True))
     spans = rules.extract_freeze(doc, plain)["spans"] + [n["span"] for n in rules.extract_negations(doc, plain)]
     spans += [span for span, _, _ in _place_freezes(plain, 1)]
     spans += [m.span() for m in rules.REST_KEPT.finditer(rules._mask(plain, spans))]

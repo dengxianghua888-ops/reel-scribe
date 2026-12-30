@@ -1189,7 +1189,8 @@ def _more_asked(rules, clause, ops):
     if any("audio_id" in (op["params"].get("segment") or {}) for op in ops):  # "音轨 bed 再降1dB"
         clause = re.sub(_BY_ID, lambda m: " " * len(m.group(0)), clause)
     if any("places" in (op["params"].get("segment") or {}) for op in ops):  # "除了第1段以外的各段再降1dB"
-        clause = _mask(clause, [m.span() for m in _EACH_BUT.finditer(clause)])
+        opening = places.OPENING.match(clause)  # "可是前2段再降1dB"
+        clause = _mask(clause, [*(m.span() for m in _EACH_BUT.finditer(clause)), opening.span() if opening else (0, 0)])
     if ids & set(_LEVELS):  # "除了音乐和原声以外的整体声音降3dB"
         clause = _mask(clause, [m.span() for m in _BUT_A_SOUND.finditer(clause)])
     cuts = [m.span() for m in _JOINT.finditer(clause) if not any(s < m.end() and m.start() < e for s, e in does)]

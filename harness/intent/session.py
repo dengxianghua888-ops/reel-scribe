@@ -628,7 +628,9 @@ class Session:
     def __init__(self, *, work_exists=False, retriever=None):
         self.retriever = retriever or route.default_retriever()
         self.work = bool(work_exists)
-        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt", "undoes", "back_of"}
+        # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt", "undoes", "back_of"}, and
+        # "where" when ``held_back.WHERE_IN_PLAN`` was asked
+        self.turns = []
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
         self.fixed_places = []  # turns that fix or free places, by the number of the "turn", see ``_keep_places``
 
@@ -1098,12 +1100,16 @@ class Session:
             settled += [row for row in rows if row["segment"] == question["segment"]] or rows
         return [same_again.in_words(row) if row in settled else row for row in rows]
 
+    def _shown(self):
+        """The turn a yes is for: the last one, or the plan that ``held_back.WHERE_IN_PLAN`` left as it was."""
+        return self._open() if self.turns and self.turns[-1].get("where") else self.turns[-1] if self.turns else None
+
     def _agreed(self, utterance):
         """What words that only agree mean here: ``"go"`` for a plan, ``"kept"`` for the piece as it is.
 
         ``"heard"`` when something else was asked: they are then no more than "可以". ``None`` for other words.
         """
-        prev, last = self.turns[-1] if self.turns else None, self.active(looks=False)
+        prev, last = self._shown(), self.active(looks=False)
         out = agreement.wants_it_out(utterance)
         if not out and not agreement.agrees(utterance):
             return None
@@ -1153,6 +1159,13 @@ class Session:
 
     def compile(self, utterance, **kw):
         """The task spec of the next turn; see ``task_spec.compile_spec`` for what may come with the words."""
+        if self.turns and self.turns[-1].get("where"):
+            question, wish = self.turns[-1]["where"]
+            if words := held_back.at_the_place(utterance, wish):  # "第2段" to the question where to
+                self.compile(words, **kw)
+                return self._as_said(utterance, words, [])
+            if words == "" or held_back.is_no_more_than_yes(utterance):
+                return self._asks_beside_a_plan(utterance, question, wish, kw)
         asked = self.turns and self._asks(self._open())  # what is said next is an answer
         last = self.active(looks=False) if self.work and not asked else None
         rows = last["spec"]["intents"] if last else []
@@ -1182,6 +1195,9 @@ class Session:
                 return self._as_said(utterance, back, [])
             if held:  # beside another matter it is no wish for more
                 return self._compile(utterance, **kw)
+        elif last and not done and self._plans() and self._is_unplaced(utterance, told, changes):
+            question = held_back.WHERE_IN_PLAN.format(utterance.strip(_ENDS))
+            return self._asks_beside_a_plan(utterance, question, further.what_is_wanted(utterance), kw)
         if last and (corrected := self._corrected(utterance, told, changes, last["utterance"])):
             words, now = corrected
             if now == from_now.OPEN:
@@ -1194,10 +1210,36 @@ class Session:
             asked = self.turns[-1]
             if now and not done and asked["spec"]["ask"] and len(self.turns) > 1:  # it goes on from the plan itself
                 asked["rejected"], asked["repeats"] = True, asked["repeats"] or self.turns[-2]
+        if last and not done and self._plans():
+            bare, note = self._beside_the_others(words)
+            words, told = bare or words, [*told, (words, words, note)]
         if words == utterance:
             return self._compile(utterance, **kw)
         self._compile(words, **kw)
         return self._as_said(utterance, words, told)
+
+    def _is_unplaced(self, utterance, told, changes):
+        """Whether what is to change in a plan is at a place that nobody can tell: "说话的那段再降1dB"."""
+        if held_back.is_unplaced(utterance, told, changes, _is_understood, kept_only.praises):
+            return True
+        if not planned.is_unplaced(utterance) or self._left_of_it(utterance) is not None:
+            return False
+        return self._beside_the_others(utterance)[0] is None  # "第2段少降1dB,其他别动"
+
+    def _beside_the_others(self, words):
+        """``planned.beside_the_others`` for words that are said of the plan that waits."""
+        said, _, waits = self._waiting()
+        return planned.beside_the_others(said, words, self._had_it(self._open(), words)) if waits else (None, None)
+
+    def _asks_beside_a_plan(self, utterance, question, wish, kw):
+        """The question of ``held_back.WHERE_IN_PLAN``: the plan stays open as it is, and a mere yes is no answer.
+
+        ``wish`` is what was to be done at the place that was not understood, or ``None``."""
+        plan = self._open()
+        spec = self._compile(utterance, asks=question, **kw)
+        if spec["ask"]["question"] == question:
+            self.turns[-1].update(repeats=plan, where=(question, wish))
+        return spec
 
     def _corrected(self, utterance, told, changes, before):
         """``(the words without the "不对" they begin with, how from_now reads them)``, or ``None`` when nothing is
@@ -1364,6 +1406,7 @@ class Session:
             spec = self._nothing_to_do(utterance, KEPT_QUESTION, kw)
         elif agreed == "go":
             info["inherited"].append("intents")
+            prev = self._shown()
             kw, materials = self._given(prev)
             spec, base_turn = self._carried_out(prev, utterance, materials, kw), prev["base_turn"]
         elif which == "restore":

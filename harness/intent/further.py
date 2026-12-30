@@ -75,6 +75,7 @@ _TURNED = (_LESS, _TOO_MUCH)  # "少降" is up
 _TOLD_AT_ONCE = ((_FURTHER, 1), (_BY_MORE, 1), *_BY)
 _TOLD = (*_TOLD_AT_ONCE, (_TOO_MUCH, -1), (_TOO_LITTLE, 1), (_STILL, 1))
 BUT_THEN = re.compile(r"\s*(?:只?不过|但是?|可是|就是|只是|可惜|然而)")
+_YET = re.compile(r"\s*(?:不过|但是?|可是)\s*")  # known wherever a place is read
 _FILLER = re.compile(r"[把将让给请帮我的地了吧啊呀呢嘛哦\s,.!~]|稍微|麻烦|只?不过|但是?|可是|就是")
 # around a place, all that points at it: "就第3段", "我说的是第3段", "第3段那里"
 _BUT = r"(?:只?不过|但是?|可是|那么?|\s)*"
@@ -110,7 +111,7 @@ def in_words(words, changes, speeds=(), heard=True, fine=lambda clause: False):
     if nz.spoken(words) != nz.normalize(words):  # a quoted text may be what a caption says
         return words, []
     text, told = nz.normalize(words), []
-    now = plain(text) if heard else _without_why(plain(text))
+    now = in_short(text, heard)
     if now != text:
         words = text = now
     clauses = rules.clauses(text)
@@ -175,7 +176,16 @@ def in_words(words, changes, speeds=(), heard=True, fine=lambda clause: False):
                 note = {"field": "speed" if kind == "speed" else "gain_db", "value": back[0][1], "why": note}
         text = text[:start] + now + text[start + len(clause) :]
         told.insert(0, (clause, now, note))
-    return (text, told) if told else (words, [])
+    return (_said_once(text, told), told) if told else (words, [])
+
+
+def _said_once(text, told):
+    """One step for "第3段可以动了,太吵了,再小一点", where why and what to do both are "第3段再小声一点"."""
+    why, what = ({now for said, now, _ in told if _complains(said) == is_why} for is_why in (True, False))
+    twice, out = {now for now in why & what if names_a_place(now)}, []
+    for clause, _ in rules.clauses(text) if twice else []:
+        out += [] if clause in twice and clause in out else [clause]
+    return ",".join(out) if twice else text
 
 
 def unchanged(words, changes):
@@ -214,6 +224,13 @@ def is_of_changes(clause, changes, all_too=False):
         return False
     segment, there = _place_of(clause)
     return not there or (segment is not None and (_covered(changes, [segment]) or (all_too and _every(segment))))
+
+
+def what_is_wanted(words):
+    """ "再小一点" of "说话的那段太吵了,再小一点", "再降1dB" of "说话的那段再降1dB", or ``None`` for none or several."""
+    text = nz.normalize(words)
+    found = {(m.start(), m.group()) for pattern in (_FURTHER, _BY_MORE) for m in pattern.finditer(text)}
+    return found.pop()[1] if len(found) == 1 else None
 
 
 def names_a_place(clause):
@@ -265,7 +282,7 @@ def _place_of(said):
 @functools.lru_cache(maxsize=512)
 def _place(said):
     """``_place_of``, once for a clause: each other clause of a long message is looked at beside every wish."""
-    if places.OTHERS.search(said):
+    if places.OTHERS.search(said) or places.describes_a_clip(said):
         return None, True
     if not (places.names_a_clip(said) or _SOUNDS.search(said) or _MORE_PLACES.search(said)):
         return None, False
@@ -330,8 +347,30 @@ def _blank(said):
     return _SOUNDS.sub(lambda m: " " * len(m.group()), places.blanked(said))
 
 
+def in_short(text, heard):
+    """The words that ``in_words`` reads: ``plain``, and of a plan ``_without_why``."""
+    return plain(text) if heard else _without_why(plain(text))
+
+
+def _without_opening(text):
+    """ "第3段太吵了,再小一点" for "还有第3段太吵了,再小一点". Behind a wish "还有第3段" is one more place for it."""
+    clauses = rules.clauses(text)
+    for i, (clause, start) in enumerate(clauses):
+        if _place_of(clause)[1]:
+            begins = places.OPENING.match(clause)
+            said = clause[begins.end() :] if begins and not _YET.fullmatch(begins.group()) else ""
+            for_a_wish = is_a_place(said) and any(is_one(later) for later, _ in clauses[i + 1 :])
+            if said and (is_one(said) or _complains(said) or for_a_wish):
+                return text[:start] + said + text[start + len(clause) :]
+            return text
+        if is_one(clause):
+            break
+    return text
+
+
 def plain(text):
     """The words with "第3段" for "我说的是第3段" beside a wish that names no place, and "前2段再小一点" for "前2段,再小一点"."""
+    text = _without_opening(text)
     clauses = rules.clauses(text)
     if not any(is_one(clause) and not _place_of(clause)[1] for clause, _ in clauses):
         return text
@@ -366,9 +405,9 @@ def _without_why(text):
     why, wish = clauses[whys[0]], clauses[wishes[0]]
     (at, there), (_, placed) = _place_of(why), _place_of(wish)
     ways = {_is_told(wish, [told]) for told in _TOLD} - {0}
-    if there == placed or len(ways) != 1 or not any(_leans(why, kind) in ways for kind in _WORDS):
+    if (there and placed) or len(ways) != 1 or not any(_leans(why, kind) in ways for kind in _WORDS):
         return text
-    aim = "" if placed else answers.aim(at) if at else None
+    aim = "" if placed or not there else answers.aim(at) if at else None
     if aim is None or _takes_out(why):
         return text
     clauses[wishes[0]] = aim.removeprefix("整条") + wish.strip()  # "音乐再降一点", as they would say it

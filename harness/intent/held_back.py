@@ -9,6 +9,7 @@ import re
 
 from harness.intent import agreement, further, rules
 from harness.intent import normalize as nz
+from harness.plan import candidates
 
 STOPPED, FINE, UNREAD, WHERE = "stopped", "fine", "unread", "where"
 HELD_QUESTION = (
@@ -16,6 +17,9 @@ HELD_QUESTION = (
     "要接着改，请直接说改哪里、改多少；要退回去，请说“撤回刚才的修改”。"
 )
 WHERE_QUESTION = "“{}”里说的位置没看懂，作品保持现在这一版。要改哪一处，请和怎么改连起来说，比如“第3段再降2dB”。"
+WHERE_IN_PLAN = (
+    "“{}”里说的位置没看懂，方案先不变。要改哪一处，请和怎么改连起来说，比如“第3段再降2dB”；不用改的话，请说“按方案做”。"
+)
 
 _LEAD = (
     r"(?:但是?|不过|可是|其实|那么?|就|都|也|还是|先|暂时|暂且|请|你|我们?|咱们?|觉得|要不|不如|干脆|帮我|给我|让我|可"
@@ -93,20 +97,54 @@ def by_what(words, told, changes, understood, polite, praises):
         return STOPPED
     if any(re.search(rf"{re.escape(clause)}\s*\?", text) for clause in feels):  # "太吵了?" only asks
         return UNREAD
-    if any(further.is_one(clause) and not further.names_a_place(clause) for clause in clauses):
-        told_where = any(map(further.is_a_place, clauses))
-        for clause in clauses:
-            if place := further.denied(clause):  # "再降一点,不是第2段"
-                unread = not told_where and further.is_of_changes(place, changes)
-            else:
-                unread = further.names_a_clip(clause) and not further.is_of_changes(clause, changes, all_too=True)
-                unread = further.is_not_clear(clause, changes) or (
-                    unread and not _is_known(clause, understood, praises)
-                )
-            if unread:
-                return WHERE
-    rest = [clause for clause in clauses if clause not in feels]
+    if _is_unplaced(clauses, told, changes, understood, praises):
+        return WHERE
+    placed = bool(told) and all(further.names_a_place(now) for _, now, _ in told)
+    rest = [clause for clause in clauses if clause not in feels and not (placed and any(candidates.lifts(clause, 1)))]
     return UNREAD if feels and not all(_adds_nothing(clause, polite, praises) for clause in rest) else None
+
+
+def is_no_more_than_yes(words):
+    """Whether they agree without a word of what to: "可以" to ``WHERE_IN_PLAN``, but not "按方案做"."""
+    said = [clause for clause, _ in rules.clauses(nz.normalize(words)) if clause.strip()]
+    return bool(said) and all(map(agreement.agrees, said)) and not re.search("方案|计划|思路|建议", words)
+
+
+def at_the_place(words, wish):
+    """ "第2段再小一点" for "第2段" said to ``WHERE_IN_PLAN``, "" when the ``wish`` is not known, ``None`` for other words."""
+    said = [clause for clause, _ in rules.clauses(nz.normalize(words)) if clause.strip()]
+    where = [clause for clause in said if further.names_a_place(clause) and further.is_a_place(clause)]
+    rest = [clause for clause in said if clause not in where and not rules.COURTESY.fullmatch(clause)]
+    if len(where) != 1 or not all(map(agreement.agrees, rest)):
+        return None
+    return ",".join([further.plain(f"{where[0]},{wish}"), *rest]) if wish else ""
+
+
+def is_unplaced(words, told, changes, understood, praises):
+    """Whether what is said of a plan that waits is a wish without a place beside one that is not understood: the plan
+    has more than one change to go on from, and a wish for one of them is not for all."""
+    if nz.spoken(words) != nz.normalize(words):
+        return False
+    clauses = [clause for clause, _ in rules.clauses(further.in_short(nz.normalize(words), False)) if clause.strip()]
+    return _is_unplaced(clauses, told, changes, understood, praises)
+
+
+def _is_unplaced(clauses, told, changes, understood, praises):
+    if not any(further.is_one(clause) and not further.names_a_place(clause) for clause in clauses):
+        return False
+    told_where = any(map(further.is_a_place, clauses))
+    placed = bool(told) and all(further.names_a_place(now) for _, now, _ in told)
+    for clause in clauses:
+        if placed and any(candidates.lifts(clause, 1)):  # "第1段可以动了,再大一点" is of that clip
+            continue
+        if place := further.denied(clause):  # "再降一点,不是第2段"
+            unread = not told_where and further.is_of_changes(place, changes)
+        else:
+            unread = further.names_a_clip(clause) and not further.is_of_changes(clause, changes, all_too=True)
+            unread = further.is_not_clear(clause, changes) or (unread and not _is_known(clause, understood, praises))
+        if unread:
+            return True
+    return False
 
 
 def _is_all(pattern, clause):
