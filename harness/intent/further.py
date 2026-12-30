@@ -38,7 +38,7 @@ _HARDLY = re.compile(  # of what was heard, and not of a plan
 )
 # no word of how much: the change may be missing from what was heard
 _NOT_THERE = re.compile(
-    r"(?:还是?|好像|感觉|怎么|完全|根本|[1一]点(?:儿|都|也)*|都|也|声音|音量|速度)*没(?:有)?(?:任何)?(?:变化?|区别|差别|效果|反应|生效)"
+    r"(?:还是?|好像|感觉|怎么|完全|根本|[1一]点儿?|都|也|声音|音量|速度)*没(?:有)?(?:任何)?(?:变化?|区别|差别|效果|反应|生效)"
 )
 _OVER = re.compile(r"(?:有点|有些|太|又|好像|感觉)*(?:过头?|过火)了")
 # "现在太小了" after a lower level is too much of it, "现在太大了" is too little

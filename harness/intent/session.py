@@ -58,6 +58,9 @@ WRITE_MODES = ("PRODUCE", "REVISION", "EDITABLE")
 NAMED_MIN_SCORE = 0.3  # below this the turn is treated as naming no scenario of its own
 CORRECTION_QUESTION = "哪里不对？可以直接说要改成什么，比如“是第三段”或“我要的是竖版”。"
 OTHER_PLACE_QUESTION = "要改的是哪里、改成什么样？请连起来再说一遍，比如“第3条字幕颜色换成黄色”。"
+OTHER_TIME_QUESTION = (
+    "截图和提取声音看的是整条视频里的时间，某一段里的第几秒我分不清。请说整条视频里的时间，比如“1分20秒”。"
+)
 WHICH_CHANGE_QUESTION = "上一轮改了不止一处，是哪一处不对？请把对的改法整句再说一遍，比如“第1段降3dB，第3段降6dB”。"
 NOTED_QUESTION = "好，记下了。要做什么改动？"
 PERHAPS_PLANNED = (
@@ -150,8 +153,8 @@ _CALLED_OFF = re.compile(
 )
 # To "想换成什么样的？" or "要截第几秒的画面？": the wish is dropped. "不要音乐了" would be one of its own
 _LET_BE = re.compile(
-    r"(?:(?:那|还是|就|先|暂时|我)*(?:算了|取消|(?:不|不用|不要|不想|不必|别)再?(?:换|改|截图?|提取|弄)(?:颜色|字体|音乐|声音|图)?"
-    r"|(?:颜色|字体|音乐)(?:先|就)*不[换改动]|这样|保持(?:原样|不变)|不变)[了吧啊啦]*[\s,.;]*)+"
+    r"(?:(?:那|还是|就|先|暂时|我)*(?:算了|取消|(?:不|不用|不要|不想|不必|别)再?(?:换|改|截图?|提取|弄)(?:颜色|字体|音乐|声音|(?<!截)图)?"
+    r"|(?:颜色|字体|音乐)(?:先|就)*不动|(?<![换改截取弄])(?<!截图)(?:颜色|字体|音乐)(?:先|就)*不[换改]|这样|保持(?:原样|不变)|不变)[了吧啊啦]*[\s,.;]*)+"
 )
 # To "想换成什么样的？拿不准的话，我先出两三个对照": no need of those, or no to all of it, so it is asked again
 _BARE_NO = re.compile(r"[\s,.!]*(?:不|否|no|nope)[\s,.!了啊哦]*", re.IGNORECASE)
@@ -709,27 +712,29 @@ class Session:
         if not self._wants_values(turn):
             return None
         query = turn["spec"]["query"]
-        elsewhere, utterance = self._for_another_place(query, utterance)
-        if elsewhere is not None:
-            if not elsewhere or not utterance:
-                return elsewhere or None
-            query = elsewhere
-        if turn["spec"]["ask"]["reason"] == taste.REASON:
-            return taste.answered(query, utterance)
         names = route.names_of(brief or turn["given"]["brief"])
-        return step_values.answered(query, utterance, given=brief is not None, names=names)
+
+        def with_values(request):
+            if turn["spec"]["ask"]["reason"] == taste.REASON:
+                return taste.answered(request, utterance)
+            return step_values.answered(request, utterance, given=brief is not None, names=names)
+
+        place, utterance = self._for_another_place(query, utterance)
+        if place is None:
+            return with_values(query)
+        return other_place.answered(query, place, with_values if utterance else str) if place else None
 
     @staticmethod
     def _for_another_place(query, utterance):
-        """``(the request that waits for a value, for the place that is named instead, what else is said)``: "不对，是第3条"
-        and "不对，是第3条，黄色". "" for a place that can not be put in, ``None`` when none is named."""
+        """``(the place that is named instead of the one in the request that waits for a value, what else is said)``:
+        "不对，是第3条" and "不对，是第3条，黄色". "" for a place that can not be put in, ``None`` when none is named."""
         _, rest, _ = split_correction(nz.normalize(utterance))
         rows = [(clause, other_place.named(clause, query)) for clause, _ in rules.clauses(rest)]
         found = [place for _, place in rows if place is not None]
         if not found:
             return None, utterance
-        now = other_place.moved(query, found[0]) if len(found) == 1 and found[0] else None
-        return now or "", ",".join(clause for clause, place in rows if place is None)
+        place = found[0] if len(found) == 1 and other_place.moved(query, found[0]) else ""
+        return place, ",".join(clause for clause, place in rows if place is None)
 
     @staticmethod
     def _wants_values(turn):
@@ -1183,6 +1188,7 @@ class Session:
             return self._compile(utterance, asks=about, **kw)
         if last and not self._values_answer(heard, kw.get("brief")):  # "你好,音乐别动.mp3" may be the music asked for
             heard = kept_only.without_praise(heard, done=done) or heard  # "第2段可以,第3段再降1dB"
+            heard = heard if done else kept_only.without_every(heard)  # "每段可以,再降1dB" of a plan
         speeds = self._speed_ways(last, changes) if last else ()
         words, told = further.in_words(heard, changes, speeds, heard=done, fine=kept_only.praises)
         words = (told and kept_only.without_praise(words, done=done)) or words  # "好多了,不过有点小了"
@@ -1223,7 +1229,7 @@ class Session:
 
     def _is_unplaced(self, utterance, told, changes, heard):
         """Whether what is to change in a plan is at a place that nobody can tell: "说话的那段再降1dB"."""
-        if kept_only.is_fine_of_more(heard, changes):
+        if kept_only.is_fine_of_more(heard, changes) or kept_only.leaves_open(heard, changes, told):
             return True
         if held_back.is_unplaced(utterance, told, changes, _is_understood, kept_only.praises):
             return True
@@ -1431,7 +1437,8 @@ class Session:
             base_turn = prev["base_turn"]
         elif elsewhere is not None:
             prev["rejected"] = self._open()["rejected"] = True  # not for the place it was asked for
-            spec = self._nothing_to_do(utterance, OTHER_PLACE_QUESTION, kw)
+            timed = self._open()["spec"]["ask"]["reason"] != taste.REASON  # a picture or a sound of that time
+            spec = self._nothing_to_do(utterance, OTHER_TIME_QUESTION if timed else OTHER_PLACE_QUESTION, kw)
         elif corrected:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
         elif prev and (rows := [*candidates.lifts(normalized, 1)]) and len(rows) == len(_wishes(normalized)):

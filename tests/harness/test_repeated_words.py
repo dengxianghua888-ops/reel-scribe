@@ -10,26 +10,19 @@ import time
 import pytest
 
 import harness.intent
+import harness.plan
 from test_going_on import talk
 from test_planned import EACH_SOUND
+from two_ways import compiled, two_ways
 
 SIZE = 64  # characters of one word again and again
+REPEATS = 26  # of words with two readings: 2 ** 26 ways to split them
 LIMIT = 60  # seconds for all patterns of a module, or for a message; each takes less than one
 
 
 def patterns(module):
     """The compiled patterns of a module, those in its tables as well."""
-
-    def within(value):
-        if isinstance(value, re.Pattern):
-            yield value
-        elif isinstance(value, dict):
-            yield from within(list(value.values()))
-        elif isinstance(value, (tuple, list)):
-            for part in value:
-                yield from within(part)
-
-    return {found.pattern: found for value in vars(module).values() for found in within(value)}.values()
+    return {found.pattern: found for value in vars(module).values() for found in compiled(value)}.values()
 
 
 def words_of(pattern):
@@ -51,14 +44,60 @@ def read_all(name):
                 pattern.search(said)
 
 
-MODULES = [f"harness.intent.{found.name}" for found in pkgutil.iter_modules(harness.intent.__path__)]
+def read_twice(name):
+    """Every pattern of a module over the words that it can read in two ways."""
+    for pattern in patterns(importlib.import_module(name)):
+        for before, word in two_ways(pattern):
+            for end in ("吗", "嚯"):
+                for said in (before + word * REPEATS + end, word * REPEATS + end):
+                    pattern.fullmatch(said)
+                    pattern.search(said)
+
+
+MODULES = [
+    f"{package.__name__}.{found.name}"
+    for package in (harness.intent, harness.plan)
+    for found in pkgutil.iter_modules(package.__path__)
+]
+
+
+def in_time(call):
+    """In a process of its own: a match that takes for ever can not be stopped from within."""
+    code = f"import sys; sys.path[:0] = {sys.path!r}; import test_repeated_words as t; t.{call}"
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=LIMIT)
 
 
 @pytest.mark.parametrize("name", MODULES)
 def test_no_pattern_of_the_rules_splits_a_repeated_word_in_every_way(name):
-    """In a process of its own: a match that takes for ever can not be stopped from within."""
-    code = f"import sys; sys.path[:0] = {sys.path!r}; import test_repeated_words as t; t.read_all({name!r})"
-    subprocess.run([sys.executable, "-c", code], check=True, timeout=LIMIT)
+    in_time(f"read_all({name!r})")
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_words_that_a_pattern_can_read_in_two_ways_are_read_at_once(name):
+    in_time(f"read_twice({name!r})")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "word"),
+    [
+        (r"(?:好了?|了)*", "好了"),
+        (r"(?:都|全都?)+", "全都"),
+        (r"(?:还|[1一]点(?:儿|都)*|都)*", "一点都"),
+        (r"(?:[1一]?个?|的)*", "一个"),
+        (r"(?:嗯+)+", "嗯"),
+        (r"(?:(?:不换|改)(?:字体)?|字体不换)*", "字体不换不换"),
+    ],
+)
+def test_a_repetition_with_two_readings_is_found(pattern, word):
+    found = two_ways(re.compile(pattern))
+    assert any(set(words) <= set(word) for _, words in found)
+
+
+@pytest.mark.parametrize(
+    "pattern", [r"(?:好|了|吧)*", r"(?:全部|全|都)+", r"(?:嗯|啊)++", r"(?:ab)*(?:ab)*", r"\d+\s*段"]
+)
+def test_a_repetition_with_one_reading_is_not(pattern):
+    assert not two_ways(re.compile(pattern))
 
 
 @pytest.mark.parametrize(
@@ -71,6 +110,9 @@ def test_no_pattern_of_the_rules_splits_a_repeated_word_in_every_way(name):
         "刚刚" * 26 + "说错了嚯",
         "再降一点，" + "给我" * 26 + "嚯",
         "全都" * 26 + "撤销嚯",
+        "一点都" * 26 + "吗",
+        "撤销就" + "行好了就" * 26 + "嚯",
+        "再" + "稍微再" * 26 + "嚯",
         "但是" * 26 + "再降一点",
         "再降一点，" + "都" * 60 + "改回去嚯",
     ],

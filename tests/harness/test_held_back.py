@@ -511,6 +511,67 @@ def test_a_wish_beside_clips_that_are_fine_is_not_done_to_some_of_them(fine, wis
     assert talk([plan, said, "按方案做"], EACH_SOUND)[0][-1] == {"b": -3.0}
 
 
+@pytest.mark.parametrize("wish", ["再升1dB", "不过再升1dB", "不过再小一点", "再小一点", "但是有点大"])
+@pytest.mark.parametrize("fine", ["音乐和旁白可以", "旁白和音乐好多了", "音乐、旁白都挺好"])
+def test_a_wish_beside_sounds_that_are_fine_is_not_done_to_one_of_them(fine, wish):
+    assert talk(["音乐降3dB", f"{fine}，{wish}"], EACH_SOUND)[0][-1] == ASKS
+    assert talk(["音乐降3dB，先给方案", f"{fine}，{wish}", "按方案做"], EACH_SOUND)[0][-1] == {"music": -5.0}
+
+
+@pytest.mark.parametrize("fine", ["音乐和旁白好多了", "音乐好多了", "第三段和音乐好多了", "音乐和旁白可以"])
+def test_what_is_fine_does_not_lend_its_wish_to_a_clip_that_nobody_named(fine):
+    for wish in ("不过再小一点", "不过还不够", "但是太吵了"):
+        assert not isinstance(talk(["第二段降3dB", f"{fine}，{wish}"], EACH_SOUND)[0][-1], dict)
+
+
+@pytest.mark.parametrize("wish", ["再降2dB", "再小一点", "不过再降2dB"])
+@pytest.mark.parametrize("fine", ["第二段和音乐可以", "音乐和第二段都挺好"])
+@pytest.mark.parametrize("first, kept", [("第二段降3dB", {"b": -3.0}), ("音乐降3dB", {"music": -5.0})])
+def test_a_wish_beside_a_clip_and_a_sound_that_are_fine_is_not_done_to_one_of_them(first, kept, fine, wish):
+    assert not isinstance(talk([first, f"{fine}，{wish}"], EACH_SOUND)[0][-1], dict)
+    said = f"{fine}，{wish}"
+    assert not isinstance(talk([f"{first}，先给方案", said, "可以"], EACH_SOUND)[0][-1], dict)
+    assert talk([f"{first}，先给方案", said, "按方案做"], EACH_SOUND)[0][-1] == kept
+
+
+@pytest.mark.parametrize("wish", ["再降2dB", "再小一点"])
+def test_a_wish_beside_a_part_of_a_plan_that_is_fine_does_not_lose_the_rest_of_it(wish):
+    plan, said = "每段降3dB，先给方案", f"第二段可以，{wish}"
+    all_of_it = {"a": -3.0, "b": -3.0, "c": -3.0}
+    assert talk([plan, said, "可以"], EACH_SOUND)[0][-1] == ASKS
+    assert talk([plan, said, "按方案做"], EACH_SOUND)[0][-1] == all_of_it
+
+
+@pytest.mark.parametrize("fine", ["每段可以", "各段都挺好", "所有段都可以", "整体可以", "整体好多了", "声音可以"])
+@pytest.mark.parametrize("plan, mine", [("每段降3dB", "abc"), ("第二段降3dB", "b")])
+def test_every_clip_that_is_fine_is_no_place_for_a_wish_of_a_plan(plan, mine, fine):
+    for wish, now in (("再降1dB", -4.0), ("再升2dB", -1.0)):
+        does, state = talk([f"{plan}，先给方案", f"{fine}，{wish}", "可以"], EACH_SOUND)
+        assert does[-1] == dict.fromkeys(mine, now), state.turns[1]["spec"]["query"]
+    does = talk(["每段降3dB，先给方案", "三段都可以，再降1dB", "可以"], EACH_SOUND)[0]
+    assert does[-1] == {"a": -4.0, "b": -4.0, "c": -4.0}
+
+
+def test_the_others_that_are_fine_do_not_lose_the_plan():
+    for wish in ("再降1dB", "再小一点"):
+        does = talk(["第二段降3dB，先给方案", f"其他段可以，{wish}", "按方案做"], EACH_SOUND)[0]
+        assert does[1:] == [ASKS, {"b": -3.0}]
+
+
+@pytest.mark.parametrize("wish", ["再降1dB", "再小一点", "还是太大", "降多了1dB"])
+def test_the_own_sound_of_a_clip_that_is_fine_does_not_lend_its_wish_to_the_music_of_a_plan(wish):
+    plan, said = "第二段和音乐都降3dB，先给方案", f"原声可以，{wish}"
+    assert talk([plan, said, "可以"], EACH_SOUND)[0][-1] == ASKS
+    assert talk([plan, said, "按方案做"], EACH_SOUND)[0][-1] == {"b": -3.0, "music": -5.0}
+
+
+def test_a_plan_for_nothing_but_what_is_fine_goes_on():
+    assert talk(["第二段降3dB，先给方案", "原声可以，再降1dB", "可以"], EACH_SOUND)[0][-1] == {"b": -4.0}
+    assert talk(["原声降3dB，先给方案", "原声可以，再降1dB", "可以"])[0][-1] == {"a": -4.0, "b": -4.0, "c": -4.0}
+    both = ["第二段和音乐都降3dB，先给方案", "音乐和第二段可以，再降1dB", "可以"]
+    assert talk(both, EACH_SOUND)[0][-1] == {"b": -4.0, "music": -6.0}
+
+
 def test_clips_that_were_all_changed_and_are_fine_go_on_together():
     for first in ("每段降3dB", "整体降3dB", "第二段和第三段降3dB"):
         assert talk([first, "第二段和第三段可以，不过再降2dB"], EACH_SOUND)[0][-1] == {"b": -2.0, "c": -2.0}

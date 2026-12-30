@@ -7,7 +7,7 @@ from harness.intent import agreement, answers, rules, take_back
 from harness.intent import normalize as nz
 
 _LEAD = r"(?:[那就请先还是把给我,\s]|帮我|麻烦|不对)*"
-_END = r"(?:吧|了|啦|就好|就行|好了?|[!\s])*"
+_END = r"(?:吧|了|啦|就好|就行|好|[!\s])*"
 _IT = rf"{rules.TRACK_ID.pattern}\s*(?:的?(?:音量|声音|改动|修改|调整))?"
 _BACK = r"(?:(?:改|变|调|换|退|弄|恢复|还原)(?:回去|回来)|恢复|还原|(?:恢复|还原|回)(?:到|成)?(?:原样|原状|原来的?(?:样子?|音量)?))"
 _OFF = r"(?:撤销掉?|撤回|撤掉|取消掉?)"

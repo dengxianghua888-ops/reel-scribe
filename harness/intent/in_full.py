@@ -17,7 +17,7 @@ _SOUNDS = re.compile(
 )
 _ITEM = rf"(?:@(?:的?{_ONE})?|{_ONE})(?:的?(?:声音|音量))?"
 _ITEMS = re.compile(rf"(?P<items>{_ITEM}(?:{_BESIDE}{_ITEM})+)(?:[1一]起|两[条个处]|都|全)*")  # "音乐和第2段都"
-_MORE_OR_LESS = re.compile(r"(?:再?稍微|略微|再|也)*(?:调|关|压|放|开|弄|改|降|拉|提|加|升|减)?[小低轻弱大高]")
+_MORE_OR_LESS = re.compile(r"(?:稍微|略微|再|也)*(?:调|关|压|放|开|弄|改|降|拉|提|加|升|减)?[小低轻弱大高]")
 _LEFT_OUT = re.compile(r"[除比像](?:了|如)?[^,]*$|不|别")
 
 

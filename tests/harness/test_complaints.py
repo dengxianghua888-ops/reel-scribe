@@ -11,7 +11,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests/harness")]
 from test_going_on import talk  # noqa: E402
 from test_planned import ASKS, EACH_SOUND, WAITS  # noqa: E402
 
-from harness.intent import further, session  # noqa: E402
+from harness.intent import further, session, taste  # noqa: E402
+from harness.intent import normalize as nz  # noqa: E402
 
 LOWER, LOUDER = {"music": -5.0}, dict.fromkeys(("voice-a", "voice-b", "voice-c"), 1.0)
 
@@ -240,6 +241,11 @@ def test_which_colour_is_asked_until_it_is_answered(said, then):
         ("字幕换个更好看的颜色", "说错了，是第三段", "第3段字幕颜色换成黄色"),
         ("第2段：字幕换个好看的颜色，音乐别动", "不对，是第三段", "第3段:字幕颜色换成黄色,音乐别动"),
         ("第一条别动，第2条字幕换个颜色", "不对，是第三条", "第1条别动,第3条字幕颜色换成黄色"),
+        ("最后一条字幕换个好看的颜色", "不对，是第三条", "第3条字幕颜色换成黄色"),
+        ("前两条字幕换个颜色，音乐别动", "不对，是后两条", "后2条字幕颜色换成黄色,音乐别动"),
+        ("第2条字幕换个好看的颜色", "不对，是第一条和第三条", "第1条和第3条字幕颜色换成黄色"),
+        ("第2条字幕换个好看的颜色", "不对，是第一条到第三条", "第1条到第3条字幕颜色换成黄色"),
+        ("第2条字幕换个好看的颜色", "不对，是所有", "所有字幕颜色换成黄色"),
     ],
 )
 def test_the_place_that_was_meant_is_the_one_that_gets_the_colour(wish, said, becomes):
@@ -257,12 +263,65 @@ def test_the_place_that_was_meant_and_the_colour_in_one_breath(said):
 
 
 @pytest.mark.parametrize(
+    ("place", "kept"),
+    [
+        ("最后一条", "最后1条"),
+        ("最后两条字幕", "最后2条"),
+        ("前两条", "前2条"),
+        ("后两条", "后2条"),
+        ("每一条", "每1条"),
+        ("倒数第二条", "倒数第2条"),
+        ("最后一段", "最后1段"),
+        ("开头那条", "开头那条"),
+        ("第一条和第三条", "第1条和第3条"),
+        ("第一条到第三条", "第1条到第3条"),
+        ("所有字幕", "所有"),
+        ("所有", "所有"),
+    ],
+)
+def test_the_place_that_was_meant_is_kept_as_it_was_said(place, kept):
+    wish = "第2条字幕换个好看的颜色"
+    for said in (f"不对，是{place}，黄色", f"黄色，不过是{place}", f"是{place}，黄色"):
+        assert talk((wish, said))[1].turns[-1]["spec"]["query"] == f"{kept}字幕颜色换成黄色"
+    query = talk((f"{wish}，音乐别动", f"不对，是{place}，黄色，其他别动"))[1].turns[-1]["spec"]["query"]
+    assert query == f"{kept}字幕颜色换成黄色,音乐别动,其他别动"
+
+
+@pytest.mark.parametrize("place", ["最后一条", "前两条", "倒数第二条", "每条", "中间那条", "最后一段", "片尾"])
+def test_the_colour_is_asked_for_any_place(place):
+    wish = f"{place}字幕换个好看的颜色"
+    for turns in ((wish,), ("第2条字幕换个好看的颜色", f"不对，是{place}")):
+        done, s = talk(turns)
+        assert done[-1] == ASKS and s.turns[-1]["spec"]["ask"]["reason"] == taste.REASON
+        query = talk((*turns, "黄色"))[1].turns[-1]["spec"]["query"]
+        assert query == f"{nz.normalize(place)}字幕颜色换成黄色"
+
+
+@pytest.mark.parametrize("said", ["片尾", "开头", "最后5秒", "中间那段", "开头，结尾"])
+def test_a_part_of_the_video_is_still_an_answer_about_the_time(said):
+    s = talk(("截个图", said))[1]
+    assert s.turns[-1]["spec"]["ask"]["question"] != session.OTHER_TIME_QUESTION
+    assert not s.turns[-1]["spec"]["query"].endswith("截个图")
+
+
+@pytest.mark.parametrize("place", ["其他的", "除了第三条"])
+def test_the_colour_does_not_go_to_captions_that_nobody_can_tell(place):
+    done, s = talk(("第2条字幕换个好看的颜色", f"不对，是{place}，黄色"))
+    assert done[-1] == ASKS and s.turns[-1]["spec"]["ask"]["question"] == session.OTHER_PLACE_QUESTION
+
+
+@pytest.mark.parametrize("wish", ["第二段截个图", "提取第二段的声音"])
+def test_a_time_in_another_clip_is_not_taken_for_one_of_the_whole_video(wish):
+    done, s = talk((wish, "不对，是第三段，5秒"))
+    assert done[-1] == ASKS and s.turns[-1]["spec"]["ask"]["question"] == session.OTHER_TIME_QUESTION
+    assert talk((wish, "5秒"))[1].turns[-1]["spec"]["ask"]["question"] != session.OTHER_TIME_QUESTION
+
+
+@pytest.mark.parametrize(
     ("wish", "said"),
     [
         ("所有字幕换个颜色", "不对，是第三条"),
         ("第2条字幕换个好看的颜色", "除了第三条"),
-        ("第2条字幕换个好看的颜色", "后两条"),
-        ("第2条字幕换个好看的颜色", "不对，是最后一条"),
         ("第2条字幕换个好看的颜色", "不对，是第三条，再大一点"),
     ],
 )

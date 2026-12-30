@@ -135,7 +135,7 @@ _HIGHLIGHT = re.compile(
 )
 # What a cleanup is told to do with each kind of thing it knows: "去掉停顿，语气词都保留".
 # The 啊 of "停顿去掉啊" is only the end of a sentence.
-_SAID_FILLER = re.compile(r"语气词|口头禅|嗯+啊*|呃+|(?:^|(?<=[、和跟与或把些,，:：\s\"“「']))啊+")
+_SAID_FILLER = re.compile(r"语气词|口头禅|嗯++啊*+|呃++|(?:^|(?<=[、和跟与或把些,，:：\s\"“「']))啊++")
 _KINDS = {"filler": _SAID_FILLER, "retake": RETAKE, "pause": re.compile(r"停顿|气口|空白|静音|沉默")}
 _CUTS = r"(?:删|剪|去|丢|漏|砍|清|掐|拿|动(?![画态作感])|碰|管|处理)(?:掉|除|走|干净)?"
 _LAST_ONE = re.compile(  # keeping the last take is dropping the others

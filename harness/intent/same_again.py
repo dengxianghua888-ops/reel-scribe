@@ -43,7 +43,7 @@ _ENGLISH = (
 _SOUND = re.compile(r"(?P<rest>.*?)的?(?P<sound>原声|旁白|配音|解说|背景音乐|音乐|配乐|(?i:bgm))")
 _SAID = {"原声": "原声", "旁白": "旁白", "配音": "旁白", "解说": "旁白"}
 _REST = re.compile(
-    r"(?:的|[1一2-9几两各]?个?|段落?|片段|镜头|画面|都|那些|\s|(?i:\b(?:the|clips?|segments?|shots?|ones?)\b))*"
+    r"(?:的|[1一2-9几两各个]|段落?|片段|镜头|画面|都|那些|\s|(?i:\b(?:the|clips?|segments?|shots?|ones?)\b))*"
 )
 _YET = re.compile(rf"^{rules.AND_YET}")
 _AND = re.compile(r"(?:和|跟|与|、|以及|还有)\s*$")
