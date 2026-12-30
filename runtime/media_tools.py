@@ -4,6 +4,7 @@ Imports only kernel modules plus the tool-identity and Vorbis clock helpers.
 """
 
 import copy
+from contextlib import contextmanager
 import json
 import math
 import os
@@ -13,6 +14,9 @@ from fractions import Fraction
 
 from contract_core import ContractError, require, sha256
 from process_core import ACTIVE_BINDING, CLOCK_OBSERVATIONS, exec_tool
+
+# Observations a session keeps between edits; a clip needs two (picture and sound).
+CLOCK_OBSERVATION_LIMIT = 4096
 
 
 class Tools:
@@ -395,20 +399,51 @@ def audio_intersection(clock, start, end, *, require_full=False, require_precise
     return bool(hits)
 
 
+@contextmanager
+def clock_observation_scope(kept=None):
+    """Let everything inside reuse one decoded scan per source window (see ``windowed_mix_clock``).
+
+    ``run()`` opens its own scope. Work done outside it, such as an edit that validates the head and the candidate
+    several times, opens one here. A scope inside another joins it. ``kept`` is a dict the caller holds on to, so
+    the next edit of a session starts from what this one saw; the oldest entries go when it grows past the limit.
+    """
+    if CLOCK_OBSERVATIONS.get() is not None:
+        yield
+        return
+    observations = {} if kept is None else kept
+    token = CLOCK_OBSERVATIONS.set(observations)
+    try:
+        yield
+    finally:
+        CLOCK_OBSERVATIONS.reset(token)
+        while len(observations) > CLOCK_OBSERVATION_LIMIT:
+            del observations[next(iter(observations))]
+
+
+def _file_state(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
 def windowed_mix_clock(
     tools, path, media, end, *, kind, start=0, window_seconds=240, allow_no_audio=False, playback=False, identity=None
 ):
-    """Reuse an identical observation within one run when the caller supplies
-    the content SHA it has just verified for ``path``.
+    """Reuse an identical observation within one run or observation scope when the
+    caller supplies the content SHA it has just verified for ``path``.
 
     The entry also binds the active source-consumption binding and tool
     instance, so observations never cross a consumption boundary, nested run or
     another ffprobe. Entries hold strong references to both objects and are
     compared by identity, so a recycled ``id()`` cannot alias a different one.
     Results are deep copies; a changed file fails its SHA check upstream.
+    An entry also holds the file state seen before and after the scan, so a file
+    swapped between its SHA check and the scan never answers for the first one.
     """
     cache = CLOCK_OBSERVATIONS.get()
-    key = None
+    key = state = None
     if cache is not None and identity is not None:
         binding, owner = ACTIVE_BINDING.get(), getattr(tools, 'tools', tools)
         key = (
@@ -423,8 +458,9 @@ def windowed_mix_clock(
             id(binding),
             id(owner),
         )
+        state = _file_state(path)
         entry = cache.get(key)
-        if entry is not None and entry[0] is binding and entry[1] is owner:
+        if entry is not None and entry[0] is binding and entry[1] is owner and entry[3] == state:
             return copy.deepcopy(entry[2])
     result = _windowed_mix_clock(
         tools,
@@ -437,8 +473,8 @@ def windowed_mix_clock(
         allow_no_audio=allow_no_audio,
         playback=playback,
     )
-    if key is not None:
-        cache[key] = (binding, owner, copy.deepcopy(result))
+    if state is not None and state == _file_state(path):
+        cache[key] = (binding, owner, copy.deepcopy(result), state)
     return result
 
 

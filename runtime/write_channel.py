@@ -56,6 +56,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import editing_runtime as runtime  # noqa: E402
+from media_tools import clock_observation_scope  # noqa: E402
 import speech_ops  # noqa: E402
 import work_ops  # noqa: E402
 
@@ -2200,6 +2201,7 @@ def open_proposal(store, edit_id):
     return json.loads(row[1]) if row and row[0] == 'proposed' else None
 
 
+@clock_observation_scope()  # the head and the candidate are validated several times over the same windows
 def propose(store, intent, lease_id, tools, now=None):
     """Compile an intent under the lease. Returns an edit-proposal/1 (outcome "proposed") or
     {"outcome": "rejected" | "replayed", "receipt": write-receipt/1}."""
@@ -2240,6 +2242,7 @@ def propose(store, intent, lease_id, tools, now=None):
     return result
 
 
+@clock_observation_scope()
 def commit(store, edit_id, lease_id, tools, author='agent', reader=None, now=None):
     """Commit a proposed edit under the lease and read it back. Returns write-receipt/1."""
     started = time.monotonic()
@@ -2391,6 +2394,7 @@ def discard(store, edit_id, lease_id, now=None):
     return receipt
 
 
+@clock_observation_scope()
 def submit(store, intent, lease_id, tools, author='agent', reader=None, now=None):
     """propose, then commit when the proposal stands. Returns write-receipt/1."""
     result = propose(store, intent, lease_id, tools, now=now)
