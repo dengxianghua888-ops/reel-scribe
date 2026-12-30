@@ -93,7 +93,7 @@ _SPARE = re.compile(
     r"|[讲说念拍录唱]得(?=[^,]{1,8}(?:$|,))|(?:不[太够]?好|难听|无聊|平淡|[乱卡])了?(?=\s*(?:$|,))"
     r"|稍微?|稍稍|略微?|整体|单独|直接|适当|一起|同时|一下|现在|目前|只(?=\s*[降减调升提增加改变设把将])"
     r"|(?i:bgm|\b(?:volume|audio|sound|music|voice|speed|level|gain|is|are|too|a|bit|little|loud|quiet|fast|slow"
-    rf"|please|by|the|its?|both|all|just|only|{_EN})\b)"
+    rf"|please|by|about|around|roughly|the|its?|both|all|just|only|{_EN})\b)"
 )
 _CHANGE = re.compile(  # the change itself; what follows is its value
     r"[降减调升提增加压拉放变改设置换用按恢还]|以(?![后前上下内外])|成|为(?!止)|[到至]?\s*[-+]?\d|消音|静音"
@@ -411,18 +411,25 @@ def _of_the_rest(parts, kept, i):
     return out
 
 
-def aims(parts, asks, kept):
+def counts_all(clause):
+    """Whether a clause names every clip: "每段降3dB"."""
+    return any(place["places"] == [[1, -1]] for place in _counted(clause))
+
+
+def aims(parts, asks, kept, beside=None):
     """``{clause number: what it changes}`` for the clauses that ``asks`` marks, each read as ``read`` does.
 
     ``parts`` are the clauses of a request and ``kept`` marks those that say what stays as it is, "partly" when
-    that is not a place alone. The clauses around a change may name its place ("第2段太吵,降3dB") or take one out of it ("都降3dB,除了第2段").
+    that is not a place alone. The clauses around a change may name its place ("第2段太吵,降3dB") or take one out of it
+    ("都降3dB,除了第2段"); ``beside`` has those that do not, by the clause of the change.
     """
     out, wanted = {}, [i for i, ask in enumerate(asks) if ask]
     own = {i: bool(groups(parts[i])) for i in wanted}
     for n, i in enumerate(wanted):
         before, after = wanted[n - 1] if n else None, wanted[n + 1] if n + 1 < len(wanted) else None
-        lead = [k for k in range(0 if before is None else before + 1, i) if not kept[k]]
-        trail = [k for k in range(i + 1, len(parts) if after is None else after) if not kept[k]]
+        no_place = (beside or {}).get(i, ())
+        lead = [k for k in range(0 if before is None else before + 1, i) if not kept[k] and k not in no_place]
+        trail = [k for k in range(i + 1, len(parts) if after is None else after) if not kept[k] and k not in no_place]
         also = _of_the_rest(parts, kept, i) or ()
         if own[i]:
             # what lies between two changes goes with the one that names no place itself
@@ -504,6 +511,8 @@ def words(segment):
         return segment["unread"]
     if "whole" in (segment or {}):
         return "每一段"
+    if "all" in (segment or {}):
+        return "整体"
     index, rows = (segment or {}).get("index") or 1, []
     for first, last in (segment or {}).get("places") or [[index, index]]:
         if [first, last] == [1, -1]:

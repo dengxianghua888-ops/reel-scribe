@@ -53,6 +53,16 @@ def muted(**tracks):
         ("除了人声，其他都降3dB", "", ["music"]),
         ("音乐别动，其他声音降3dB", "abc", ["voice"]),
         ("其他声音降3dB，音乐别动", "abc", ["voice"]),
+        # what one part is like says why, not where
+        ("整体降3dB，第三段太吵了", "abc", ["music", "voice"]),
+        ("第三段太吵了，整体降3dB", "abc", ["music", "voice"]),
+        ("整体降3dB，音乐太吵了", "abc", ["music", "voice"]),
+        ("第三段音乐太吵了，全部降3dB", "abc", ["music", "voice"]),
+        ("第三段太吵了，然后整体声音再小一点", "abc", ["music", "voice"]),
+        ("第三段太吵了，每段都降3dB", "abc", []),
+        ("每段小一点，第三段太吵了", "abc", []),
+        ("整体降大概3dB", "abc", ["music", "voice"]),
+        ("背景音乐降低大约3dB", "", ["music"]),
     ],
 )
 def test_one_sound_is_changed_all_through_the_piece(said, clips, tracks):
@@ -103,7 +113,7 @@ def test_several_sounds_and_places_in_one_request(said, expected):
         ("除了原声以外都别动，旁白降3dB", THROUGH, "PLAN_CONTRADICTS_FREEZE", "要改哪里"),
         ("除了旁白以外都别动，原声降3dB", THROUGH, "PLAN_CONTRADICTS_FREEZE", "哪一条声音"),
         ("旁白别动，原声降3dB", {}, "PLAN_CONTRADICTS_FREEZE", "哪一条声音"),  # it can only be heard in the clips
-        ("整体降3dB，音乐再降3dB", THROUGH, "PLAN_TWO_VALUES", "说了两次"),
+        ("整体降3dB，音乐降6dB", THROUGH, "PLAN_TWO_VALUES", "说了两次"),
         ("第一段降3dB，音乐设为-20dB", THROUGH, "PLAN_MUSIC_REACHES_FURTHER", "第 1 段"),
         ("声音设为-6dB", THROUGH, "PLAN_LEVELS_DIFFER", "整体降3dB"),
         ("除了音乐，其他声音设为-6dB", THROUGH, "PLAN_LEVELS_DIFFER", "整体降3dB"),  # the narration is at -2 dB
@@ -206,3 +216,28 @@ def test_a_limit_typed_with_spaces_holds():
             assert (result[0] if isinstance(result, tuple) else None) == (
                 "PLAN_CONTRADICTS_FREEZE" if clip in places else None
             )
+
+
+@pytest.mark.parametrize("said", ["第三段降3dB，整体1.2倍速", "第三段太慢了，整体1.2倍速", "第三段降3dB，全部1.2倍速"])
+def test_a_speed_for_all_of_it_is_no_speed_of_the_clip_named_before(said):
+    ops = rules.apply(said, work_exists=True)["explicit_ops"]
+    (segment,) = [op["params"]["segment"] for op in ops if "speed" in op["params"]]
+    assert (segment["places"], segment["but"]) == ([[1, -1]], False)
+
+
+@pytest.mark.parametrize("said", ["降大约3dB", "降低大概3dB", "降个3dB", "降差不多三个分贝", "降约3dB"])
+def test_a_rough_level_is_the_level(said):
+    assert nz.parse_gain_db(nz.normalize("第二段" + said))[0][0] == -3.0
+
+
+@pytest.mark.parametrize(
+    ("said", "music"),
+    [
+        ("整体降3dB，音乐再降3dB", -8.0),
+        ("整体降3dB，音乐改成降6dB", -8.0),
+        ("除了音乐整体降3dB，除了原声整体再降1dB", -3.0),
+    ],
+)
+def test_one_sound_goes_further_than_the_rest_in_one_sentence(said, music):
+    voice = -6.0 if "除了" in said else -5.0  # the music and the narration are at -2 dB
+    assert changed(said, sounding(**THROUGH)) == at(-3.0, "abc") | at(voice, ["voice"]) | at(music, ["music"])

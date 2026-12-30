@@ -22,6 +22,7 @@ def last(state):
         *["不对，第二段不改了", "好的，第二段改回去", "第二段改回去，谢谢", "可以把第二段改回去吗", "第二段声音改回去"],
         *["undo clip 2", "revert clip 2", "put clip 2 back", "undo the change to clip 2"],
         *["取消第二段的降音", "取消第二段的音量调整", "第二段的音量调整取消"],
+        *["第二段的改动不要了", "恢复第二段原来的音量", "第二段恢复到最初的样子"],
     ],
 )
 def test_one_clip_goes_back_by_the_step_it_went(words):
@@ -58,9 +59,13 @@ def test_only_the_clips_that_are_named_go_back(turns, words, done):
     [
         *[(TWO, words) for words in ("撤销", "撤回", "改回去", "改回来吧", "恢复原样", "还是原来的好", "用回原来的")],
         *[(TWO, words) for words in ("undo", "undo that", "声音改回去", "都改回去吧", "取消所有的改动")],
+        *[(TWO, words) for words in ("全部撤销", "统统改回去", "全都改回去", "全部取消", "所有的改动都不要了")],
+        *[(TWO, words) for words in ("把刚才的改动全部撤销", "一切恢复原样", "全部撤回来", "麻烦全部撤销一下")],
+        *[(TWO, words) for words in ("undo everything", "undo all the changes", "revert all", "reset everything")],
         ("第二段改成1.5倍速", "第二段改回去"),  # what the speed was only the versions tell, and nothing else changed
         ("第二段改成1.5倍速", "速度改回去"),
         *[("第二段改成1.5倍速", words) for words in ("取消第二段的加速", "第二段加速取消", "取消第二段的变速")],
+        *[("第二段改成1.5倍速", words) for words in ("恢复第二段原来的速度", "第二段恢复原速", "第二段改回原速")],
         ("第二段音量设为-6dB", "第二段恢复原样"),
         ("整体降2dB", "整体改回去"),
         ("原声降2dB", "原声改回去"),
@@ -76,7 +81,6 @@ def test_all_of_the_last_change_goes_back_with_its_version(first, words):
         ("第二段改成1.5倍速，第三段降2dB", "第二段改回去"),
         ("第二段改成1.5倍速，第三段降2dB", "取消第二段的改动"),
         ("第一段改成1.5倍速，第二段降3dB", "undo clip 1"),
-        ("整体降2dB", "第二段改回去"),  # with the music under it, or without?
         ("最后一段降3dB", "第三段改回去"),
     ],
 )
@@ -109,7 +113,7 @@ def test_it_is_asked_how_far_to_go_back_when_a_clip_was_changed_more_than_once()
     out, state = talk(["第二段降3dB", "第二段再降2dB", "第二段改回去"])
     assert out[-1] == ASKS and "“第2段升2dB”" in question(state) and "“第2段升5dB”" in question(state)
     out, state = talk(["整体降2dB", "第二段降3dB", "第二段改回去"])
-    assert out[-1] == ASKS and "“第2段升3dB”" in question(state) and "第几版" in question(state)
+    assert out[-1] == ASKS and "“第2段升3dB”" in question(state) and "“第2段升5dB”" in question(state)
     assert question(talk(["第二段降3dB", "第三段降2dB", "恢复原样"])[1]) == undone.WHICH_VERSION
     assert question(talk([TWO, "速度改回去"])[1]) == undone.WHICH_VERSION
 
@@ -466,7 +470,7 @@ def test_the_speed_that_is_named_last_goes_back_alone(words):
     assert talk(left)[0][-1] == {"b": -3.0}
 
 
-@pytest.mark.parametrize("words", ["恢复到原来的速度", "用回原来的音量", "恢复到原来的大小", "声音恢复到原来的速度"])
+@pytest.mark.parametrize("words", ["恢复到原来的速度", "恢复到原来的大小", "声音恢复到原来的速度"])
 def test_what_is_named_without_a_clip_is_no_word_for_all_of_the_last_change(words):
     out, state = talk([BOTH, words])
     assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION
@@ -497,10 +501,10 @@ def test_what_is_said_beside_words_that_may_mean_the_clip_is_told_to_be_left_out
     ],
 )
 def test_all_of_one_kind_is_not_all_of_the_last_change(levels, speeds):
-    for words in (levels, speeds):
-        out, state = talk(["第二段改成1.5倍速，第三段降3dB", words])
-        assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION, words
-        assert not state.turns[-1]["spec"]["intents"]
+    out, state = talk(["第二段改成1.5倍速，第三段降3dB", speeds])
+    assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION
+    assert not state.turns[-1]["spec"]["intents"]
+    assert talk(["第二段改成1.5倍速，第三段降3dB", levels])[0][-1] == {"c": 3.0}  # a step can be told the other way
     assert last(talk([TWO, levels])[1]) == [("work-version", WHOLE)]
     assert last(talk(["第二段改成1.5倍速", speeds])[1]) == [("work-version", WHOLE)]
 
@@ -559,14 +563,27 @@ def test_what_is_still_to_stay_is_asked_about_before_all_goes_back(fixed, free):
     [
         ("音轨 music 降3dB", "原声改回去"),
         ("音轨 music 降3dB", "人声改回去"),
-        ("整体降3dB", "原声改回去"),
-        ("整体降3dB", "音乐改回去"),
         ("除了音乐整体降3dB", "音乐改回去"),
+        ("音乐音量设为-6dB，第二段降3dB", "音乐改回去"),
     ],
 )
 def test_one_sound_going_back_does_not_take_the_others_with_it(first, words):
     out, state = talk([first, words], MUSIC_OVER_ALL)
     assert out[-1] == ASKS and "要退回到哪一步" in question(state)
+
+
+@pytest.mark.parametrize(
+    ("first", "words", "done"),
+    [
+        ("整体降3dB", "原声改回去", {"a": 3.0, "b": 3.0, "c": 3.0}),
+        ("整体降3dB", "音乐改回去", {"music": 1.0}),
+        ("音乐降3dB，第二段降1dB", "音乐改回去", {"music": 1.0}),
+        ("音乐降3dB，第二段降1dB", "原声恢复到原来的音量", {"b": 1.0}),
+        ("第二段降3dB，第二段改成1.5倍速", "用回原来的音量", {"b": 3.0}),
+    ],
+)
+def test_the_levels_of_one_sound_go_back_by_as_much_as_they_were_changed(first, words, done):
+    assert talk([first, words], MUSIC_OVER_ALL if "倍速" not in first else None)[0][-1] == done
 
 
 @pytest.mark.parametrize(
@@ -587,7 +604,7 @@ def test_the_way_back_that_is_offered_is_of_the_kind_that_was_named(words, back)
 def test_a_kind_that_was_not_changed_is_not_offered_to_go_back():
     level, speed = "第二段降3dB", "第二段改成1.5倍速"
     turns = [[speed, "第二段音量不改了"], [speed, "音量不改了"], [speed, "音量不降了"]]
-    turns += [[level, words] for words in ("速度不改了", "速度不降了", "速度不加速了", "第二段速度不降了")]
+    turns += [[level, words] for words in ("速度不改了", "速度不降了", "速度不加速了")]
     for told in turns:
         out, state = talk(told)
         assert out[-1] == ASKS and "作品保持现在这一版" in question(state), told
@@ -723,3 +740,53 @@ def test_what_is_to_stay_of_a_clip_is_named_as_far_as_it_still_is():
         assert (
             undone.held_since([*rows, {"said": free, "frozen": [], "frozen_all_except": []}], {}, [], steps) is None
         ), free
+
+
+@pytest.mark.parametrize("words", ["全部撤销", "统统改回去", "所有改动都撤销", "全部取消", "undo everything"])
+def test_all_of_several_turns_is_no_one_version(words):
+    out, state = talk([TWO, "第一段降1dB", words])
+    assert out[-1] == ASKS and question(state) == undone.WHICH_VERSION
+    out, state = talk([TWO + "，先给方案", words])  # nobody has done it yet
+    assert out[-1] == ASKS and "作品保持现在这一版" in question(state)
+
+
+@pytest.mark.parametrize("words", ["都别改了", "全都不改了", "别改了"])
+def test_leaving_all_of_it_may_mean_the_end_or_the_way_back(words):
+    out, state = talk([TWO, words])
+    assert out[-1] == ASKS and "还是把刚才的改动撤回来" in question(state)
+
+
+@pytest.mark.parametrize("words", ["取消所有字幕", "把转场全部撤销", "所有字幕都不要了", "第二段的字幕不要了"])
+def test_what_is_to_be_gone_is_no_change_taken_back(words):
+    assert last(talk([TWO, words])[1]) != [("work-version", WHOLE)]
+
+
+@pytest.mark.parametrize(
+    ("turns", "done"),
+    [
+        (["整体降3dB", "第二段改回去"], {"b": 3.0}),
+        (["整体降3dB", "第二段改回去", "第三段也一样"], {"c": 3.0}),
+        (["整体降3dB", "第二段改回去，第三段降1dB"], {"b": 3.0, "c": -1.0}),
+        (["除了音乐整体降3dB", "第二段改回去"], {"b": 3.0}),
+        (["音乐降3dB，第二段降1dB", "音乐改回去，第三段降1dB"], {"c": -1.0, "music": 1.0}),
+        (["音乐降3dB，第二段降1dB", "音乐改回去，第二段也改回去"], {"b": 1.0, "music": 1.0}),
+        (["音乐降3dB，第二段降1dB", "第二段改回去，音乐改回去"], {"b": 1.0, "music": 1.0}),
+    ],
+)
+def test_a_part_of_a_change_for_all_of_it_goes_back(turns, done):
+    assert talk(turns, MUSIC_OVER_ALL)[0][-1] == done
+
+
+def test_it_is_told_that_the_music_does_not_go_back_with_one_clip():
+    def left(*turns):
+        rows = talk(turns, MUSIC_OVER_ALL)[1].turns[-1]["spec"]["assumptions"]
+        return [row["why"] for row in rows if row["field"] == "audio_tracks"]
+
+    assert ["没有跟着改回去" in why for why in left("整体降3dB", "第二段改回去")] == [True]
+    assert left("整体降3dB", "第二段原声改回去") == left("第二段降3dB", "第二段改回去") == []
+    assert left("整体降3dB", "音乐改回去") == left("整体降3dB", "撤销") == []
+
+
+def test_a_kind_goes_back_beside_a_plan_for_another():
+    turns = ["第二段降3dB", "第一段改成1.2倍速，先给方案", "音量改回去", "可以"]
+    assert talk(turns)[0][-1] == {"a": "6/5", "b": 3.0}

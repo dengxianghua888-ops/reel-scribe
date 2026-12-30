@@ -203,10 +203,11 @@ def test_a_clip_that_is_not_to_change_stays_as_it_is_beside_another_change():
     assert after(TWO, "第一段降1dB，第三段别动")[0] == {"a": -1.0, "b": -3.0}
 
 
-@pytest.mark.parametrize("words", ["第三段再降3dB", "第三段降3dB", "第三段降5dB"])
-def test_it_is_asked_when_which_clips_the_plan_means_takes_the_work_to_tell(words):
-    assert talk(["最后一段降3dB，先给方案", words, "可以"])[0] == [WAITS, WAITS, "PLAN_TWO_VALUES"]
-    assert talk(["除了最后一段都降3dB，先给方案", words.replace("三", "二"), "可以"])[0][-1] == "PLAN_TWO_VALUES"
+@pytest.mark.parametrize(("words", "third"), [("第三段再降3dB", -6.0), ("第三段降3dB", -3.0), ("第三段降5dB", -5.0)])
+def test_the_later_change_counts_when_only_the_work_tells_whether_it_is_the_same_clip(words, third):
+    assert talk(["最后一段降3dB，先给方案", words, "可以"])[0] == [WAITS, WAITS, {"c": third}]
+    others = talk(["除了最后一段都降3dB，先给方案", words.replace("三", "二"), "可以"])[0][-1]
+    assert others == {"a": -3.0, "b": third}
 
 
 @pytest.mark.parametrize("last", ["第三段", "最后一段"])
@@ -222,21 +223,20 @@ def test_a_clip_gets_a_value_of_its_own_in_a_plan_for_all_or_all_but_some(last, 
 
 
 @pytest.mark.parametrize(
-    "turns",
+    ("turns", "done"),
     [
-        [
-            "第二段和第三段降3dB，先给方案",
-            "最后一段再升2dB",
-            "除了第一段都再降2dB",
-        ],  # that of the last one comes to nothing
-        ["第二段和第三段降3dB，先给方案", "最后一段降5dB", "第三段再升3dB"],
-        ["每段降3dB，先给方案", "最后一段降5dB", "第三段再升3dB"],
-        ["最后一段降3dB", "每段都这样，先给方案", "除了第三段都再降1dB"],
-        ["第二段到最后一段降3dB，先给方案", "最后一段降1dB", "第二段再降1dB", "除了第二段都降1dB"],
+        (["第二段和第三段降3dB，先给方案", "最后一段再升2dB", "除了第一段都再降2dB"], {"b": -5.0, "c": -3.0}),
+        (["第二段和第三段降3dB，先给方案", "最后一段降5dB", "第三段再升3dB"], {"b": -3.0, "c": -2.0}),
+        (["每段降3dB，先给方案", "最后一段降5dB", "第三段再升3dB"], {"a": -3.0, "b": -3.0, "c": -2.0}),
+        (["最后一段降3dB", "每段都这样，先给方案", "除了第三段都再降1dB"], {"a": -4.0, "b": -4.0}),
+        (
+            ["第二段到最后一段降3dB，先给方案", "最后一段降1dB", "第二段再降1dB", "除了第二段都降1dB"],
+            {"a": -1.0, "b": -4.0, "c": -1.0},
+        ),
     ],
 )
-def test_two_levels_that_may_be_of_the_last_clip_are_never_done_as_one(turns):
-    assert talk([*turns, "可以"])[0][-1] == "PLAN_TWO_VALUES"
+def test_changes_that_may_be_of_the_last_clip_are_counted_in_their_order(turns, done):
+    assert talk([*turns, "可以"])[0][-1] == done
 
 
 def test_the_clips_of_a_plan_for_all_can_each_go_their_own_way():
@@ -358,7 +358,8 @@ def test_a_clip_that_is_taken_out_stays_so_when_another_is_named_again():
     turns = ["第一段和第二段和第三段降3dB，先给方案", "第二段和第三段不改了，最后一段降1dB"]
     assert talk([*turns, "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
     assert talk([*turns, "第二段降2dB", "可以"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
-    assert talk([*turns, "第二段降2dB", "第三段降1dB", "可以"])[0][-1] == "PLAN_TWO_VALUES"  # and "最后一段降1dB"
+    named_again = talk([*turns, "第二段降2dB", "第三段降1dB", "可以"])[0][-1]
+    assert named_again == {"a": -3.0, "b": -2.0, "c": -1.0}
     named = ["第一段和第二段和第三段降3dB，先给方案", "第二段和第三段不改了", "第二段降2dB", "可以"]
     assert talk(named)[0][-1] == {"a": -3.0, "b": -2.0}
 
@@ -742,9 +743,9 @@ def test_a_level_without_a_clip_is_for_those_the_plan_names(words):  # "再小�
     assert talk([*THE_LAST_TWO, "再小声一点", "可以"])[0][-1] == {"b": -6.0, "c": -3.0}
 
 
-def test_a_clip_is_asked_about_that_two_levels_are_told_for_although_it_had_one_of_them():
+def test_the_last_level_of_a_clip_may_be_the_one_that_it_has():
     turns = ["第三段升2dB", "每段都这样，第一段别动，先给方案", "第三段降6dB", "最后一段升2dB", "可以"]
-    assert talk(turns)[0] == [{"c": 2.0}, WAITS, WAITS, WAITS, "PLAN_TWO_VALUES"]
+    assert talk(turns)[0] == [{"c": 2.0}, WAITS, WAITS, WAITS, {"b": 2.0}]
     assert talk([*turns[:3], "可以"])[0][-1] == {"b": 2.0, "c": -8.0}
 
 
@@ -1209,3 +1210,68 @@ def test_a_sound_kept_beside_a_plan_stays_from_then_on():
     for change in ("每段降1dB", "第二段降1dB", "第二段原声降1dB"):
         assert talk([*turns, change], EACH_SOUND)[0][-1] == "PLAN_CONTRADICTS_FREEZE", change
     assert talk([*turns, "第二段旁白降1dB"], EACH_SOUND)[0][-1] == {"voice-b": -3.0}
+
+
+    ("turns", "done"),
+    [
+        (["整体降3dB", "第二段再降1dB", "除了音乐整体再降1dB"], {**on_all(-4.0, -5.0), "b": -5.0}),
+        (["除了音乐整体降3dB", "第二段再降1dB"], {**on_all(-3.0, None), "b": -4.0}),
+        (["除了音乐整体降2dB", "原声降3dB", "整体再降3dB"], on_all(-6.0, -5.0)),
+        (["第三段降2dB", "原声再降5dB", "除了音乐整体再降1dB", "整体再降2dB"], {**on_all(-8.0, -4.0), "c": -10.0}),
+        (["原声降4dB", "整体降5dB", "第二段再升3dB", "除了音乐整体再降2dB"], {**on_all(-7.0, -7.0), "b": -4.0}),
+    ],
+)
+def test_several_sounds_and_clips_each_go_their_own_way_in_one_plan(turns, done):
+    first, *more = turns
+    assert talk([f"{first}，先给方案", *more, "可以"], MUSIC_OVER_ALL)[0][-1] == done
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("音乐不改了，其他照旧", on_all(-3.0, None)),
+        ("音乐不改了，第三段不改了", {"a": -3.0, "b": -3.0}),
+        ("第三段不改了，音乐不改了", {"a": -3.0, "b": -3.0}),
+        ("音乐不改了，第三段别动", {"a": -3.0, "b": -3.0}),
+        ("音乐不改了，第二段再降1dB", {**on_all(-3.0, None), "b": -4.0}),
+        ("音乐改回去，第二段再降1dB", {**on_all(-3.0, None), "b": -4.0}),
+        ("音乐别动，第三段别动", {"a": -3.0, "b": -3.0}),
+        ("音乐和第三段别动", {"a": -3.0, "b": -3.0}),
+        ("第三段和音乐都别动", {"a": -3.0, "b": -3.0}),
+    ],
+)
+def test_several_things_are_let_go_of_at_once(words, done):
+    assert talk(["整体降3dB，先给方案", words, "可以"], MUSIC_OVER_ALL)[0] == [WAITS, WAITS, done]
+
+
+def test_both_sounds_that_are_let_go_of_leave_the_third():
+    for words in ("音乐不改了，原声不改了", "音乐和原声不改了", "原声和音乐都不改了"):
+        done = talk(["整体降3dB，先给方案", words, "可以"], EACH_SOUND)[0][-1]
+        assert done == levels(None, -5.0, None), words
+
+
+@pytest.mark.parametrize("words", ["音量不改了，速度不改了", "音量不改了，第二段不改了"])
+def test_all_kinds_let_go_of_call_off_the_plan(words):
+    out, state = talk(["第二段1.5倍速，第三段降3dB，先给方案", words])
+    assert out[-1] == ASKS and "作品保持现在这一版" in question(state)
+
+
+@pytest.mark.parametrize("words", ["第三段不改了，直接改", "音量不改了，直接改", "音量改回去，直接出片"])
+def test_what_is_left_is_done_at_once_when_the_words_say_so(words):
+    assert talk(["第二段1.5倍速，第三段降3dB，先给方案", words])[0] == [WAITS, {"b": "3/2"}]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "除了音乐整体降3dB，第二段别动",
+        "第二段别动，除了音乐整体降3dB",
+        "除了音乐，其他声音降3dB，第二段别动",
+        "整体降3dB，音乐别动，第二段别动",
+        "整体降3dB，第二段和音乐都别动",
+        "整体降3dB，字幕和第二段别动",
+    ],
+)
+def test_a_fixed_clip_and_a_fixed_sound_beside_a_change_of_all(words):
+    assert talk([words], MUSIC_OVER_ALL)[0] == [{"a": -3.0, "c": -3.0}]
+    assert talk([f"{words}，先给方案", "可以"], MUSIC_OVER_ALL)[0] == [WAITS, {"a": -3.0, "c": -3.0}]

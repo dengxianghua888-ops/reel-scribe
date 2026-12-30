@@ -1169,8 +1169,9 @@ def _segment_clips(document, segment):
                 {"yes": answers.aim({"index": named.pop(), "noun": "段"}), "of": "声音"} if len(named) == 1 else {}
             )
             raise CompileError("PLAN_SEGMENT_UNCLEAR", question, replies)
+        to = "1.5倍速" if "倍" in said else "降3dB"
         question = (
-            f"“{said}”要改的是哪几段，我拿不准。请直接说第几段，比如“第2段和第3段降3dB”或“除了第2段，其他段都降3dB”。"
+            f"“{said}”要改的是哪几段，我拿不准。请直接说第几段，比如“第2段和第3段{to}”或“除了第2段，其他段都{to}”。"
         )
         raise CompileError("PLAN_SEGMENT_UNCLEAR", question)
     found = places.positions(segment, len(clips))
@@ -1559,6 +1560,38 @@ def _same_level(document, params, found):
         raise CompileError("PLAN_LEVELS_DIFFER", question)
 
 
+def _same_speed(params, found):
+    """Ask before one speed is set for all of the piece where its clips run at several: "整体1.2倍速" may be meant on top."""
+    if not params["segment"].get("all") or params["speed"] == 1:
+        return
+    now, to = {}, params["speed"]
+    for n, clip, _ in found:
+        now.setdefault(Fraction(str(clip.get("speed", 1))), []).append(n)
+    if len(now) == 1:
+        return
+    called = {speed: places.words({"places": _runs(clips), "but": False}) for speed, clips in now.items()}
+    told = "，".join(f"{clips}是 {float(speed):g} 倍速" for speed, clips in called.items())
+    question = f"各段现在的倍速不一样：{told}。都改成 {to:g} 倍速的话，请说“每段{to:g}倍速”"
+    each = {clips: round(float(speed) * to, 2) for speed, clips in called.items()}
+    low, high = map(float, runtime_bridge.load().judgments.SPEED_RANGE)
+    if all(low <= speed <= high for speed in each.values()):
+        question += (
+            f"；在现在的基础上再乘的话，请说“{'，'.join(f'{clips}{speed:g}倍速' for clips, speed in each.items())}”"
+        )
+    raise CompileError("PLAN_SPEEDS_DIFFER", question + "。")
+
+
+def _runs(numbers):
+    """``[[first, last]]`` of the numbers that follow one another."""
+    out = []
+    for n in numbers:
+        if out and out[-1][1] == n - 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return out
+
+
 def _the_way_said(document, params, found):
     """Ask before "第3段也降" after "第2段音量设为-6dB" makes louder what is at -10 dB now, or "第3段也加速" after
     "第2段改成1.5倍速" slows down what runs at 2x: ``way`` is what was said."""
@@ -1683,6 +1716,38 @@ def _patched_values(b, spec, intent, document, clip, target):
     return change
 
 
+def _nothing_in_the_end(spec, document, out):
+    """Takes what one change gives and a later one takes away out of ``out``: "最后1段降3dB" of a plan and "第3段再升
+    3dB". What is left without a change comes back as ``{intent id: the answer}``."""
+    if not any("over" in (intent["params"].get("segment") or {}) for intent in spec["intents"]):
+        return {}
+    gone = {}
+    for key, row in [*out.items()]:
+        if row["set"].get("gain_db") == _level_now(document, key):
+            del row["set"]["gain_db"]
+        if not row["set"]:
+            gone |= dict.fromkeys(out.pop(key)["intents"], f"第 {row['at']} 段" if row["at"] else "声音")
+    left = {ident for row in out.values() for ident in row["intents"]}
+    question = "{}加在一起没有变化，没有要改的。还要改什么，直接说就行。"
+    return {
+        ident: CompileError("PLAN_ALREADY_CHANGED", question.format(where))
+        for ident, where in gone.items()
+        if ident not in left
+    }
+
+
+def _level_now(document, key):
+    kind, ident = key
+    clips = {clip["id"]: clip for clip in document["plan"]["clips"]}
+    return float((clips if kind == "clip" else document["audio_tracks"])[ident].get("gain_db", 0))
+
+
+def _so_far(out, clip, track, tracks, over):
+    """What a change goes on from: the clip or track as it is, with what the request has set there for "再降1dB"."""
+    now = clip if track is None else tracks[track]
+    return {**now, **out.get(_key(clip, track), {}).get("set", {})} if over == "more" else now
+
+
 def _track_called(document, track):
     kind = {"music": "音乐", "voice": "旁白"}.get(_role(track, document["audio_tracks"][track]), "音轨")
     return f"{kind} {track}"
@@ -1793,12 +1858,17 @@ def _patched_targets(b, spec, document):
     for intent in spec["intents"]:
         params, words, done = intent["params"], _own_words(spec, intent), set()
         what, left = "speed" if "speed" in params else "gain_db", _left_as_it_is(spec, document, intent, words)
-        if at := next((at for key, at in left.items() if key in out and what in out[key]["set"]), None):
+        over = (params.get("segment") or {}).get("over")
+        if not over and (at := next((at for key, at in left.items() if key in out and what in out[key]["set"]), None)):
             raise _told_twice(document, *at, what)
+        if over == "instead" and what == "gain_db":  # "最后1段改成降3dB" of a clip that had the 3 dB before
+            for key in left.keys() & out.keys():
+                out[key]["set"][what] = _level_now(document, key)
         # a step goes on from what the clip had; another value for that is told beside it
         anew, nothing = {"had", "had_own"} & set(params.get("segment") or {}), params.get("gain_db") == 0
         try:
             aims = _to_change(spec, document, intent, _aimed_at(spec, document, params, words))
+            _same_speed(params, aims) if "speed" in params else None
             _check_taken_back(spec, document, intent, aims)
             _check_what_stays(spec, document, intent, aims)
             _the_way_said(document, params, aims)
@@ -1806,7 +1876,7 @@ def _patched_targets(b, spec, document):
                 raise stop
             tracks = document["audio_tracks"]
             values = [
-                _patched_values(b, spec, intent, document, clip, clip if track is None else tracks[track])
+                _patched_values(b, spec, intent, document, clip, _so_far(out, clip, track, tracks, over))
                 for _, clip, track in aims
             ]
         except CompileError as exc:
@@ -1830,15 +1900,20 @@ def _patched_targets(b, spec, document):
             done.add(key)
             row = out.setdefault(key, {"set": {}, "at": position, "intents": [], "why": {}})
             for param in change:
-                if param in row["set"] or stay.get((key, param)) or (anew and (key, param) in stay):
+                if over:  # "每段降3dB,最后1段再降1dB": one goes on from the other, or stands in its place
+                    stay.pop((key, param), None)
+                elif param in row["set"] or stay.get((key, param)) or (anew and (key, param) in stay):
                     raise _told_twice(document, position, track, param)
             row["set"].update(change)
             row["intents"].append(intent["id"])
             if "gain_db" in change:
-                held = _held_of_it(spec, intent, document, clip)
+                held, before = _held_of_it(spec, intent, document, clip), over == "more" and row["why"].get("gain_db")
                 row["why"]["gain_db"] = _gain_told(spec, intent, words, held)
+                if before:
+                    row["why"]["gain_db"] = f"这一段先后说了两次，加在一起算，最后一次是 {params['gain_db']:+g} dB"
             if "speed" in change:
                 row["why"]["speed"] = _only_picture_named(words)
+    there |= _nothing_in_the_end(spec, document, out)
     if there and not out:
         raise next(iter(there.values()))
     for ident in there:  # the step for the others stands for it as well, as for one clip of several that had it

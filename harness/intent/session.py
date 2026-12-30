@@ -30,6 +30,7 @@ import re
 from harness.intent import (
     agreement,
     answers,
+    further,
     in_full,
     planned,
     route,
@@ -339,6 +340,8 @@ def other_clauses(normalized):
     for clause, start in rules.clauses(text):
         if any(start <= at < start + len(clause) for at in changes) or _CALLED_OFF.fullmatch(clause):
             continue
+        if agreement.told_to_go(clause) == agreement.GO:  # "再小声一点，直接改"
+            continue
         if stated_length(clause) is not None:
             continue
         said = _HOW.sub(" ", clause)
@@ -348,6 +351,14 @@ def other_clauses(normalized):
             if not _ONLY_NAMES.fullmatch(rules._mask(clause, [o["span"] for o in nz.parse_ordinals(clause)])):
                 unclear.append(clause.strip())
     return asks, unclear
+
+
+def _without_courtesy(text):
+    """Without the polite clauses at the end: "第2段" of "第2段，谢谢"."""
+    said = rules.clauses(text)
+    while len(said) > 1 and rules.COURTESY.fullmatch(said[-1][0]):
+        said.pop()
+    return text[: said[-1][1] + len(said[-1][0])] if said else text
 
 
 def split_correction(normalized):
@@ -366,7 +377,7 @@ def split_correction(normalized):
     if m:
         text, corrected = text[m.end() :], True
     if corrected:
-        text = _LEAD.sub("", text)
+        text = _without_courtesy(_LEAD.sub("", text))
     return corrected, text.strip(), mention
 
 
@@ -741,6 +752,8 @@ class Session:
         doubt, had = self.turns[-1].get("doubt") if self._plans() else None, self._had_it(self._open(), utterance)
         if doubt and (filled := planned.answered(said, doubt["words"], words, had)):
             return filled  # "1.8倍速" to "一共 1.2 倍速，还是……？"
+        if self._plans() and (rest := undone.over_again(utterance)):  # "全部撤销，第2段降1dB"
+            return planned.instead(said, rest)
         words = planned.to_the_point(said, doubt["words"], words) if doubt else words
         left = planned.joined(said, words, had) if self._plans() else None
         if left is None:
@@ -777,6 +790,8 @@ class Session:
         """
         steps = [] if take_back.says(utterance) else self._steps()
         found = undone.asked(utterance, steps, bool(self._went_back(self._turn_done()))) if steps else None
+        if found and found[0] == undone.LAST_VERSION and (back := undone.levels_back(utterance, steps)):
+            return back, None  # "音量改回去" beside a plan for another speed
         return found[:2] if found else (None, None)
 
     def _plans(self):
@@ -795,6 +810,8 @@ class Session:
         doubt = self.turns[-1].get("doubt")
         if doubt and left == "" and undone.called_off(utterance, said, self._plans()):
             return None  # "算了": all of it is let go of
+        if doubt and left and self._plans() and undone.over_again(utterance):
+            return None
         if doubt and not (self._plans() and planned.answered(said, doubt["words"], utterance)):
             parts = take_back.clauses(utterance)
             bare = [take_back.yes_or_no(clause) for clause in parts if not agreement.thanks(clause)] or [True]
@@ -954,7 +971,10 @@ class Session:
                 had = held.get("gain_db" if len(rows) == 1 else f"{row['id']}.gain_db", 0)
                 level = {"gain_db": round(row["params"]["gain_db"] - had, 3)} if "gain_db" in row["params"] else {}
                 steps += undone.steps_of(dict(row, params={**row["params"], **level}), had)
-            out.append(None if any(row["target"] == "work-version" for row in rows) else steps)
+            unknown = any(
+                row["target"] == "work-version" or "over" in (row["params"].get("segment") or {}) for row in rows
+            )  # what each clip got of "每段降3dB,最后1段再降1dB" the work tells
+            out.append(None if unknown else steps)
         return out
 
     @staticmethod
@@ -1027,7 +1047,43 @@ class Session:
 
     # --- one turn --------------------------------------------------------------------------------
 
-    def compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
+    def compile(self, utterance, **kw):
+        """The task spec of the next turn; see ``task_spec.compile_spec`` for what may come with the words."""
+        asked = self.turns and self._asks(self._open())  # what is said next is an answer
+        last = self.active(looks=False) if self.work and not asked else None
+        rows = last["spec"]["intents"] if last else []
+        changes = [row["params"] for row in rows if row["target"] == "timeline-patch"]
+        words, told = further.in_words(self._only_takes_back(utterance), changes)
+        if words == utterance:
+            return self._compile(utterance, **kw)
+        self._compile(words, **kw)
+        return self._as_said(utterance, words, told)
+
+    def _only_takes_back(self, utterance):
+        """The words without the "不对" before "第3段不改了" of a plan: that is no more than what follows it."""
+        if not self.turns or not self._waiting()[2] or not self._plans():
+            return utterance
+        corrected, rest, _ = split_correction(nz.normalize(utterance))
+        return rest if corrected and rest and all(map(take_back.says, take_back.clauses(rest))) else utterance
+
+    def _as_said(self, utterance, words, told):
+        """The spec of the last turn with what the user said in the place of the words it was read as."""
+        turn = self.turns[-1]
+
+        def back(text):
+            for said, now, _ in told:
+                text = text.replace(now, said)
+            return text
+
+        spec, turn["utterance"] = turn["spec"], utterance
+        spec = dict(spec, query=utterance if spec["query"] == words else spec["query"])
+        spec["assumptions"] = [dict(row, why=back(row["why"])) for row in spec["assumptions"]]
+        spec["assumptions"] += [note for _, _, note in told if note]
+        spec["ask"] = spec["ask"] and dict(spec["ask"], question=back(spec["ask"]["question"]))
+        turn["spec"] = task_spec.validate(spec)
+        return turn["spec"]
+
+    def _compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
         n, heard = len(self.turns), utterance
         which, more = self._version_answer(utterance)
         if which == "change" and (more or self.turns[-1]["spec"]["session"]["relative"]):
@@ -1051,7 +1107,7 @@ class Session:
             which, again, unclear, back = None, None, held, None
         unclear = doubt["ask"] if doubt else unclear
         utterance = again or utterance
-        agreed = None if skipped or again or unclear else self._agreed(utterance)
+        agreed = None if skipped or again or unclear else self._agreed(agreement.told_to_go(utterance))
         if agreed == "go" and self._goes_back(self.turns[-1]) and (held := self._held_since()):
             agreed, unclear = None, held  # "第2段别动" said while the plan to go back waited
             for turn in self.turns[(-1 if (done := self._last_delivered()) is None else done) + 1 :]:
@@ -1149,6 +1205,8 @@ class Session:
             if versions and self._turn_of_version(versions[0]) is not None:
                 active = self.turns[self._turn_of_version(versions[0])]  # its values are the ones to go on from
             words = candidates.without_lifts(utterance) if any(candidates.lifts(normalized, 1)) else utterance
+            if (now := agreement.told_to_go(words)) != words:  # "第3段降1dB,直接改"
+                words, normalized = now, nz.spoken(now)
             spec = task_spec.compile_spec(words, work={"exists": self.work}, retriever=self.retriever, **kw)
             spec["query"] = utterance
             changes = relative_changes(normalized)
@@ -1227,6 +1285,8 @@ class Session:
             told += planned.back_to_none([i["params"] for i in spec["intents"] if i["kind"] == "atomic"])
             spec = dict(spec, assumptions=[*spec["assumptions"], *told])
         spec = spec if goes_on else self._leaves_open(self._not_yet(spec, normalized, materials))
+        if back:
+            spec = dict(spec, assumptions=[*spec["assumptions"], *undone.tracks_left(heard, spec, self._steps())])
         spec = task_spec.validate(dict(spec, session=info))
         goes_on_from = self._open() if self.turns and (filled or agreed == "go") else {"undoes": [], "back_of": set()}
         carried, back_of = goes_on_from["undoes"], goes_on_from["back_of"] | back_of

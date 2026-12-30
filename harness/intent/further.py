@@ -1,0 +1,142 @@
+"""Wishes that only the change before them makes plain: "再降一点", "降太多了", "不够" after "第3段降3dB".
+
+They say which way to go, and what is to go there was said a turn earlier. They are put in the words the rules know,
+"再小声一点" or "再快一点", and are then read like these: a step on top of what there is. "少降一点" is no wish to have
+all of it back: a change of less than two steps goes back by half.
+"""
+
+import re
+
+from harness.intent import answers, places, rules, take_back
+from harness.intent import normalize as nz
+
+_BIT = r"(?:[一1]?(?:点|些)|[一1]下)"
+_ON = r"(?:再|还要?|继续|稍微|稍|多|往[下上])"
+_DOWN = r"(?:降[低小]?|压[低小]?|减[小低弱慢]?|调[低小慢]|低)"
+_UP = r"(?:升高?|提[高升]?|加[大高快]?|抬高?|调[高大快]|高)"
+_SAYS = rf"(?:(?P<down>{_DOWN})|(?P<up>{_UP}))"
+_SAYS_TOO = _SAYS.replace("down>", "down_>").replace("up>", "up_>")
+_FURTHER = re.compile(rf"{_ON}+{_SAYS}{_BIT}|{_SAYS_TOO}多{_BIT}")
+_LESS = re.compile(rf"再?少{_SAYS}{_BIT}|{_SAYS_TOO}少{_BIT}")
+_HOW = r"(?:得)?(?:还是|太|有点|有些|稍微)"
+_TOO_MUCH = re.compile(rf"{_SAYS}(?:{_HOW}+[多过狠猛]了?|得?[多过狠猛]了){_BIT}?")
+_TOO_LITTLE = re.compile(rf"{_SAYS}(?:{_HOW}+少了?|得?少了|得?(?:还是?)?(?:不太|不)够多?){_BIT}?")
+_STILL = re.compile(
+    r"(?:还是|还|依然|仍然?)(?:太|有点|有些|偏|挺|很)?"
+    rf"(?:(?P<down>大声|[大吵响高]|快)|(?P<up>小声|[小轻弱低]|听不[清见到]|慢))了?{_BIT}?"
+)
+_NOT_ENOUGH = re.compile(r"还?是?(?:不太|不)够(?:(?P<up>大声|响|快)|(?P<down>小声|轻|慢))?")
+_OVER = re.compile(r"(?:有点|有些|太|又|好像|感觉)*(?:过头?|过火)了")
+# what each says of the change before: 1 for more of it, -1 for less, 0 for nothing
+_WISHES = ((_LESS, -1), (_TOO_MUCH, -1), (_TOO_LITTLE, 1), (_FURTHER, 0), (_STILL, 0), (_NOT_ENOUGH, 1), (_OVER, -1))
+_TURNED = (_LESS, _TOO_MUCH)  # "少降" is up
+_FILLER = re.compile(r"[把将让给请帮我的地了吧啊呀呢嘛哦\s,.!~]|稍微|麻烦")
+# another matter than the change before: "亮度再降一点"
+_SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items() if kind != "captions"))
+_SPEEDS = re.compile(r"速度|倍速|语速")
+_WORDS = {"level": ("再小声一点", "再大声一点"), "speed": ("再慢一点", "再快一点")}
+_STEP = {"level": rules.LEVEL_STEP, "speed": 0.25}  # that of "再快一点", see ``session.STEPS``
+
+
+def in_words(words, changes):
+    """``(the words, [(what was said, the words for it, what is assumed or None)])`` with such a wish in plain words.
+
+    ``changes`` are the ``params`` of the turn before; words stay as they are when these are not of one kind.
+    """
+    kind, way = _went(changes)
+    if not kind or nz.spoken(words) != nz.normalize(words):  # a quoted text may be what a caption says
+        return words, []
+    text, told = nz.normalize(words), []
+    for clause, start in reversed(rules.clauses(text)):
+        if not (found := _wish(clause, kind, way)):
+            continue
+        (begin, end), sign, less = found
+        now, note = clause[:begin] + _WORDS[kind][sign > 0] + clause[end:], None
+        if less:
+            back = _back(changes, kind, clause[:begin] + ("改成1.5倍速" if kind == "speed" else "降1dB") + clause[end:])
+            if not back:
+                return words, []
+            if any(size < _STEP[kind] for _, size in back):
+                now = ",".join(request for request, _ in back)
+                note = f"“{clause}”没说少多少，先按“{now.replace(',', '，')}”算；要多少可以直接说数字"
+                note = {"field": "speed" if kind == "speed" else "gain_db", "value": back[0][1], "why": note}
+        text = text[:start] + now + text[start + len(clause) :]
+        told.insert(0, (clause, now, note))
+    return (text, told) if told else (words, [])
+
+
+def _went(changes):
+    """What the changes were of, ``"level"`` or ``"speed"``, and which way: 1, -1, 0 where that was not said, as for a
+    level that is set outright, or ``None`` for both."""
+    if changes and all("speed" in params for params in changes):
+        signs = {(params["speed"] > 1) - (params["speed"] < 1) for params in changes}
+        return "speed", signs.pop() if len(signs) == 1 else None
+    if not changes or not all("gain_db" in params or "gain_to_db" in params for params in changes):
+        return None, None
+    signs = {(params.get("gain_db", 0) > 0) - (params.get("gain_db", 0) < 0) for params in changes}
+    return "level", signs.pop() if len(signs) == 1 else None
+
+
+def _wish(clause, kind, way):
+    """``(its span, which way, whether that is less of the change)`` for a clause that is one such wish and no more, but
+    for a place it may name; "降太多了" is none after "升2dB"."""
+    for pattern, more in _WISHES:
+        for m in pattern.finditer(clause):
+            says = {name.rstrip("_") for name, said in m.groupdict().items() if said}
+            if not _is_all(clause, m, kind) or not _fits(m, kind) or not (says or more):
+                continue
+            if says:
+                sign = (1 if "up" in says else -1) * (-1 if pattern in _TURNED else 1)
+            else:
+                sign = (way or 0) * more
+            if more and says and way != 0 and sign != (way or 0) * more:
+                return None
+            return (m.span(), sign, more < 0 and way != 0) if sign else None
+    return None
+
+
+def _back(changes, kind, some):
+    """``[(the words for less of a change, how much less)]`` for the changes a wish is about, ``some`` being any change
+    of the place it names. There is none for a place or sound that did not change."""
+    named = [row["params"].get("segment") or {} for row in rules.apply(some, work_exists=True)["explicit_ops"]]
+    named = [segment for segment in named if "unread" not in segment and not _any_sound(segment, some)]
+    out = []
+    for params in changes:
+        row = {"params": params}
+        if named:
+            clips = take_back.numbers(named[0])
+            if not answers.same_aim(row, named[0]):
+                mine = take_back.numbers(params.get("segment") or {})
+                shared = clips & mine if clips and mine else None
+                if not shared or answers.whose(named[0]) != answers.whose(params["segment"]):
+                    continue
+                row = take_back.narrowed(row, shared)
+        where = answers.aim(row["params"].get("segment"))
+        if not where:
+            return []
+        if kind == "speed":
+            size = round(min(_STEP[kind], abs(params["speed"] - 1) / 2), 3)
+            speed = round(params["speed"] + (size if params["speed"] < 1 else -size), 3)
+            out.append((f"{where}改成{speed:g}倍速", size))
+        else:
+            size = round(min(_STEP[kind], abs(params["gain_db"]) / 2), 2)
+            out.append((f"{where}再{'升' if params['gain_db'] < 0 else '降'}{size:g}dB", size))
+    return out
+
+
+def _any_sound(segment, words):
+    """Whether "声音" or "音量" names no sound of its own; "整体声音" does."""
+    named = segment.get("without") or segment.get("audio_id") or re.search(r"整[体个条]|全[部片]|所有", words)
+    return bool(segment.get("whole")) and segment.get("track") == "audio" and not named
+
+
+def _is_all(clause, m, kind):
+    rest = places.blanked(clause[: m.start()] + "," + clause[m.end() :])
+    if re.search(r"\d", rest):
+        return False
+    return not _FILLER.sub("", (_SOUNDS if kind == "level" else _SPEEDS).sub("", rest))
+
+
+def _fits(m, kind):
+    """Whether the word for how it is now fits: "还是太快" says nothing of a level."""
+    return not re.search(r"[快慢]" if kind == "level" else r"[大小]声|[大小吵响轻弱]|听不", m.group(0))

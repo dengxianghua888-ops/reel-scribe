@@ -25,25 +25,35 @@ _ITS_KIND = re.compile(rf"{_KIND}$")
 _WHAT = rf"(?:{_KIND}|的)?"
 _WAS = (
     r"(?:(?:改|变|调|换|退|弄|用|恢复|还原|保留|要|是)*(?:回|到|成|为)*"
-    r"(?:原来|之前|以前|先前|原先|原本|本来|原)的?(?:样子?|状态|(?P<its_level>音量|声音)|(?P<its_speed>速度|倍速)|(?P<its_size>大小))?)"
+    r"(?:原来|之前|以前|先前|原先|原本|本来|最初|最开始|原)的?"
+    r"(?:样子?|状态|(?P<its_level>音量|声音)|(?P<its_speed>速度|倍速|速)|(?P<its_size>大小))?)"
 )
 _TO_WHAT_IT_WAS = rf"(?:(?:改|变|调|换|退|弄|用|恢复|还原)(?:回去|回来)|恢复|还原|{_WAS})"
 _BACK = [
     re.compile(rf"{_LEAD}@{_WHAT}{_LEAD}{_TO_WHAT_IT_WAS}{_END}"),  # "第2段改回去", "第2段还是原来的吧"
     re.compile(rf"{_LEAD}(?:撤销|撤回|撤掉|取消|还原|恢复)@{_WHAT}{_END}"),  # "取消第2段的改动", "取消第2段的加速"
-    re.compile(rf"{_LEAD}@{_KIND}{_LEAD}(?:撤销|撤回|撤掉|取消){_END}"),  # "第2段的加速取消"
+    re.compile(rf"{_LEAD}(?:恢复|还原|用回|改回)@的?{_WAS}{_END}"),  # "恢复第2段原来的速度"
+    re.compile(rf"{_LEAD}@{_KIND}{_LEAD}(?:撤销|撤回|撤掉|取消|不要了?){_END}"),  # "第2段的加速取消"
     re.compile(r"(?:please\s+)?(?:undo|revert|restore|reset)\s+(?:the\s+)?(?:changes?\s+(?:to|on|of|in)\s+)?@", re.I),
     re.compile(r"(?:please\s+)?(?:put|change|set)\s+@\s+back(?:\s+(?:as|to\s+(?:what|how))\s+it\s+was)?", re.I),
 ]
+_CHANGES = r"(?:改动|修改|调整|变化)"
+_ALL = r"(?:全部|全都?|都|统统|通通|一切|所有|一律)"
+_SO_FAR = r"(?:(?:刚才|刚刚|之前|前面|这些|这几处|上面)+的?)?"
+_EVERYTHING = rf"(?:{_SO_FAR}(?:{_ALL}|整个|整体)*的?{_CHANGES}?{_ALL}+)"  # "全部撤销", "刚才的改动全部撤销"
 _ALL_BACK = re.compile(
-    rf"{_LEAD}(?:撤销|撤回|撤掉|(?:改|变|调|换|退|弄)(?:回去|回来)|(?:(?:改|变|调|换|退|用)回|(?:用|是))*(?:原来|之前|以前|原先)的?(?:样子)?)"
-    rf"{_END}|(?:please\s+)?(?:undo|revert)(?:\s+(?:it|that|this|the\s+last\s+(?:change|edit|step)))?",
+    rf"{_LEAD}(?:{_EVERYTHING}{_LEAD})?(?:撤销掉?|撤回(?:来|去)?|撤掉|(?:改|变|调|换|退|弄)(?:回去|回来)|(?:(?:改|变|调|换|退|用)回|(?:用|是))*(?:原来|之前|以前|原先)的?(?:样子)?)"
+    rf"{_END}|{_LEAD}{_EVERYTHING}{_LEAD}取消掉?{_END}|{_LEAD}{_SO_FAR}{_ALL}?的?{_CHANGES}{_ALL}*不要了?{_END}"
+    rf"|{_LEAD}(?:撤销|撤回|撤掉|取消)(?:全部|所有|一切)的?{_CHANGES}?{_END}"
+    r"|(?:please\s+)?(?:undo|revert)(?:\s+(?:it|that|this|the\s+last\s+(?:change|edit|step)))?"
+    r"|(?:please\s+)?(?:undo|revert|reset)\s+(?:all|everything|(?:all\s+)?(?:of\s+)?(?:it|(?:the\s+)?changes))",
     re.I,
 )
 _AS_IT_WAS = re.compile(rf"{_LEAD}(?:恢复|还原|回)(?:(?:到|成|为)*{_WAS})?{_END}")
+_A_SOUND = r"(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|原声|人声)"
 _OF_ALL = (
-    r"(?:(?P<all>整体|整个|全部|所有|都|作品|成片)|(?P<level>音量|声音)|(?P<speed>速度|变速)"
-    r"|(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|原声|人声))"
+    r"(?:(?P<all>整体|整个|(?:全部|全都?|统统|通通|一切|所有|一律|都)+|作品|成片)|(?P<level>音量|声音)|(?P<speed>速度|变速)"
+    rf"|{_A_SOUND})"
     r"(?:的?(?:(?P<of_level>音量|声音)(?:改动|调整)?|(?P<of_speed>速度|倍速|变速)|改动|修改|调整|变化))?"
 )
 _NOWHERE = [  # "声音改回去", "取消原声的改动"
@@ -51,13 +61,16 @@ _NOWHERE = [  # "声音改回去", "取消原声的改动"
     re.compile(rf"{_LEAD}(?:撤销|撤回|撤掉|取消|还原|恢复){_OF_ALL}{_END}"),
     re.compile(rf"{_LEAD}{_WAS}{_END}"),  # "恢复到原来的速度"
 ]
-_EACH = re.compile("[都全]|统统|所有")
+_EACH = re.compile(r"[都全]|统统|通通|所有|一切|一律|\b(?:all|everything|changes)\b", re.I)
 _CANCEL = re.compile(rf"{_LEAD}取消{_END}")
 _NEVER_MIND = re.compile(rf"{_LEAD}算了{_END}")
 _NO_MORE = re.compile(
-    rf"{_LEAD}@?{_WHAT}{_LEAD}不要?再?(?:改|动|调|处理|(?P<up_or_down>降|升)|(?P<its_speed>加速|减速|变速))(?:了|吧|啦)+"
+    rf"{_LEAD}(?:@|{_ALL}+|{_A_SOUND})?{_WHAT}{_LEAD}(?:不要?|(?<!@)别)再?"
+    r"(?:改|动|调|处理|(?P<up_or_down>降|升)|(?P<its_speed>加速|减速|变速))(?:了|吧|啦)+"
 )
-_NONE_OF_IT = re.compile(rf"{_LEAD}(?:都|全都?|全部|统统|整体)+(?:不要?再?(?:改|动|调|处理)|取消|撤掉|不要|算了){_END}")
+_NONE_OF_IT = re.compile(
+    rf"{_LEAD}(?:都|全都?|全部|统统|整体)+(?:(?:不要?|别)再?(?:改|动|调|处理)|取消|撤掉|不要|算了){_END}"
+)
 _ENOUGH = re.compile(rf"{_LEAD}@?{_WHAT}{_LEAD}(?:不(?:用|需要|必)再?|不再)(?:改|动|调|处理)(?:了|吧|啦)*")
 _WRONG = re.compile(r"(?:那|[,\s])*(?:不对|错了|算了)[,\s]")
 
@@ -71,6 +84,7 @@ KEPT_SINCE = (
     "你后来说过“{}”，撤回刚才的修改会把这里也退回去。要一起退回，请先说“{}可以动了”，再说一遍“撤销”；"
     "只退回别的地方，请说第几段，比如“第3段改回去”。"
 )
+IN_TWO = "先撤回再改别的，要分两步做。{}退回去以后再说“{}”。"
 HOW_FAR = "{}前面改过不止一次，一共{}，最近一次{}。只撤掉最近一次，请说“{}”；全部撤掉，请说“{}”。"
 
 
@@ -269,7 +283,26 @@ def _numbers_of(rows):
     return set().union(*(take_back.numbers(op["params"].get("segment") or {}) or () for op in rows))
 
 
+def over_again(words):
+    """The other changes where a clause lets go of all that was asked for: "第2段降1dB" of "全部撤销,第2段降1dB"."""
+    parts = take_back.clauses(words)
+    rest = [c for c in parts if not (_all_back(c) or _NONE_OF_IT.fullmatch(c) or rules.UNDO_IT.fullmatch(c))]
+    if len(rest) == len(parts) or any((found := _parted(c)) and found[3] for c in rest):
+        return None
+    beside = (
+        agreement.agrees,
+        candidates.only_fixes,
+        rules.only_delivery,
+        take_back.as_before,
+        rules.COURTESY.fullmatch,
+    )
+    return ",".join(rest) if any(not any(says(c) for says in beside) for c in rest) else None
+
+
 def _asked(said, turns, others):
+    if rest := over_again(said):
+        last = turns[0] is not None and len(turns) == 1
+        return None, IN_TWO.format(f"请先说“{LAST_VERSION}”，" if last else WHICH_VERSION, rest), None
     if _all_back(said):
         one = _ALL_BACK.fullmatch(said) and not _EACH.search(
             said
@@ -278,33 +311,38 @@ def _asked(said, turns, others):
         return (LAST_VERSION, None, True) if last else (None, WHICH_VERSION, None)
     if found := _of_no_clip(said):
         last = _all_of_it(turns[0], found) and not any(_some_of_it(rows, found) for rows in turns[1:])
-        return (LAST_VERSION, None, True) if last else (None, WHICH_VERSION, None)
+        words = LAST_VERSION if last else _levels_back(turns, found)
+        return (words, None, True) if words else (None, WHICH_VERSION, None)
     if _ENOUGH.fullmatch(said):
         return None, agreement.KEPT_QUESTION, None
-    if (more := _NO_MORE.fullmatch(said)) or _CANCEL.fullmatch(said):
-        kind = _kind(more) if more else None
+    if (more := _NO_MORE.fullmatch(said)) or any(row.fullmatch(said) for row in (_CANCEL, _NONE_OF_IT)):
+        kind, sound = (_kind(more), more["sound"]) if more else (None, None)
         kind = None if kind == _UNCLEAR else kind  # "声音不加速了"
         if kind and None not in turns and not any(_is_of(op, kind) for rows in turns for op in rows):
             return None, agreement.KEPT_QUESTION, None  # "速度不改了" where only levels were changed
-        whole = kind is None or all(_is_of(op, kind) for op in turns[0] or ())
-        return None, END_OR_BACK.format(said, LAST_VERSION if whole else _KIND_CALLED[kind][1:] + "改回去"), None
-    parts, out = [c for c in take_back.clauses(_WRONG.sub("", said)) if not take_back.as_before(c)], []
-    for clause in list(parts):
+        whole = kind is None or all(_is_of(op, kind) and take_back.of_that_sound(op, sound) for op in turns[0] or ())
+        back = LAST_VERSION if whole else (sound or _KIND_CALLED[kind][1:]) + "改回去"
+        return None, END_OR_BACK.format(said, back), None
+    told, out = [c for c in take_back.clauses(_WRONG.sub("", said)) if not take_back.as_before(c)], []
+    for clause in list(told):
         if places.takes_out(clause):  # "除了第2段,其他段改回去"
             others = take_back.numbers(dict(places.groups(clause)[0], but=False)) or set()
-            parts.remove(clause)
+            told.remove(clause)
             continue
-        if (found := _of_a_clip(clause, turns, others, sure=bool(_WRONG.match(said)))) is None:
+        if (every := _of_no_clip(clause)) and len(told) > 1 and _kind(every) not in (None, _UNCLEAR):
+            back = _levels_back(turns, every)  # "音乐改回去,第3段降1dB"
+            found = (back, None if back else WHICH_VERSION)
+        elif (found := _of_a_clip(clause, turns, others, sure=bool(_WRONG.match(said)))) is None:
             continue
         request, question = found
         if not request:
-            return None, question + (take_back.NOT_YET if len(parts) > 1 else ""), None
+            return None, question + (take_back.NOT_YET if len(told) > 1 else ""), None
         out.append((clause, request))
     if not out:
         return None
-    if len(parts) == 1:
+    if len(told) == 1:
         return out[0][1], None, True
-    return _beside_others(parts, dict(out))
+    return _beside_others(told, dict(out))
 
 
 def called_off(words, query, plan):
@@ -329,16 +367,38 @@ def called_off(words, query, plan):
     return any(pattern.fullmatch(said) for pattern in (_NONE_OF_IT, *alike))
 
 
+_ONE_SOUND = _A_SOUND.replace("?P<sound>", "?:")
+_BOTH_SOUNDS = re.compile(rf"(?P<one>{_LEAD}{_ONE_SOUND})(?:和|与|跟|、|以及)(?P<other>{_ONE_SOUND})(?P<gone>.+)")
+
+
+def each_kind(clause):
+    """ "音乐和原声不改了" as "音乐不改了" and "原声不改了"; ``[clause]`` for any other."""
+    both = _BOTH_SOUNDS.fullmatch(clause)
+    out = [both["one"] + both["gone"], both["other"] + both["gone"]] if both else []
+    return out if out and all(map(a_kind, out)) else [clause]
+
+
+def a_kind(words):
+    """``(kind, sound)`` of the changes that words without a clip let go of, or ``None``: "音乐不改了", "音量改回去"."""
+    said = alone(words)
+    found = _of_no_clip(said) or _NO_MORE.fullmatch(said)
+    kind = _kind(found) if found else None
+    return None if kind in (None, _UNCLEAR) else (kind, found.groupdict().get("sound"))
+
+
 def without_a_kind(words, query):
     """The plan without its changes of the one kind that words let go of, ``None`` when they name none: "音量不改了" and
-    "整体音量改回去" leave its speeds. "速度不改了" of a plan without any leaves it as it is. What is fixed beside it stays: "音量不改了,第1段别动"."""
+    "整体音量改回去" leave its speeds. "速度不改了" of a plan without any leaves it as it is. What is fixed beside it
+    stays: "音量不改了,第1段别动"."""
     fixes = [clause for clause in take_back.clauses(words) if candidates.only_fixes(clause)]
-    said = alone(",".join(clause for clause in take_back.clauses(words) if clause not in fixes) if fixes else words)
-    back, no_more = _of_no_clip(said), _NO_MORE.fullmatch(said)
-    found = "@" not in said and (back or no_more)
-    kind, sound = (_kind(found), found.groupdict().get("sound")) if found else (None, None)
-    if kind in (None, _UNCLEAR):
+    words = ",".join(clause for clause in take_back.clauses(words) if clause not in fixes) if fixes else words
+    if not (found := a_kind(words)):
         return None
+    (kind, sound), no_more, now = (
+        found,
+        _NO_MORE.fullmatch(alone(words)),
+        agreement.apart(agreement.told_to_go(words))[1],
+    )
     request, delivery = agreement.apart(query)
     plan = rules.apply(request or query, work_exists=True)
     ops = plan["explicit_ops"]
@@ -350,11 +410,10 @@ def without_a_kind(words, query):
     left = [op for op, gone in zip(ops, alike, strict=True) if not gone]
     told = answers.said_again(left)
     if len(left) == len(ops):  # "速度改回去" may be about what was done before the plan
-        beside = ",".join(filter(None, [request, *fixes, delivery])) if fixes else query
-        return beside if no_more else None
+        return ",".join(filter(None, [request or query, *fixes, now or delivery])) if no_more else None
     if not answers.plain_changes(plan) or None in told or not take_back.read_alike(told):
         return None
-    return ",".join([*told, *fixes, *([delivery] if delivery else [])]) if left else ""
+    return ",".join([*told, *fixes, *filter(None, [now or delivery])]) if left else ""
 
 
 def _is_of(op, kind):
@@ -392,15 +451,52 @@ def _some_of_it(rows, found):
     return kind != _UNCLEAR and any(_is_of(op, kind) and take_back.of_that_sound(op, sound) is not False for op in rows)
 
 
-def _beside_others(parts, back):
+def tracks_left(words, spec, turns):
+    """The note that only the clips' own sound goes back by "第2段改回去" after "整体降3dB": the music goes on there."""
+    rows = [i["params"].get("segment") or {} for i in spec["intents"] if i["target"] == "timeline-patch"]
+    own = any(row.get("own") is True and answers.has_a_place(row) for row in rows) and "原声" not in words
+    if not own or not any(parts.every_sound(op) or parts.all_but_music(op) for ops in turns for op in ops or ()):
+        return []
+    why = "撤回的是片段自带的声音；作品里另有音乐或旁白轨的，那些没有跟着改回去，要的话请单独说"
+    return [{"field": "audio_tracks", "value": "没有改回去", "why": why}]
+
+
+def levels_back(words, turns):
+    """``_levels_back`` for words of their own: "音量改回去" while a plan for something else waits."""
+    found = _of_no_clip(alone(words))
+    return _levels_back(turns, found) if found else None
+
+
+def _levels_back(turns, found):
+    """The words that take back all levels of a sound where one turn alone changed it, or ``None``: "整条音乐升3dB" for
+    "音乐改回去" after "整体降3dB"."""
+    kind, sound = _kind(found), found.groupdict().get("sound")
+    if kind != "level" or None in turns:
+        return None
+    one, touched = parts.called(answers.sound_named(sound)), []
+    for rows in turns:
+        rows = parts.apart(rows, one) if one else rows
+        alike = [(op, _is_of(op, kind) and take_back.of_that_sound(op, sound)) for op in rows]
+        if any(same is None or (same and "over" in (op["params"].get("segment") or {})) for op, same in alike):
+            return None
+        touched += [ops] if (ops := [op for op, same in alike if same]) else []
+    if len(touched) != 1 or not all(op["params"].get("gain_db") for op in touched[0]):
+        return None
+    words = [answers.request(_opposite(op)["params"]) for op in touched[0]]
+    return ",".join(words) if None not in words and take_back.read_alike(words) else None
+
+
+def _beside_others(told, back):
     """All the wishes in one request, or ``None`` when one of them is no plain change of another place."""
-    requests = [back.get(clause, clause) for clause in parts]
+    requests = [back.get(clause, clause) for clause in told]
     found = rules.apply(",".join(requests), work_exists=True)
-    clips = [take_back.numbers(op["params"].get("segment") or {}) for op in found["explicit_ops"]]
+    aims = [op["params"].get("segment") or {} for op in found["explicit_ops"]]
+    aims = [aim for aim in aims if not aim.get("whole") or parts.may_be_own(aim)]  # the music is no sound of a clip
+    clips = [take_back.numbers(aim) for aim in aims]
     apart = None not in clips and LAST_VERSION not in requests and sum(map(len, clips)) == len(set().union(*clips))
     if not answers.plain_changes(found) or not apart:
         return None
-    return ",".join(requests), None, len(back) == len(parts) or ",".join(back.values())
+    return ",".join(requests), None, len(back) == len(told) or ",".join(back.values())
 
 
 def _around(clause, span):
@@ -438,10 +534,12 @@ def _of_a_clip(clause, turns, others, sure):
     more = _NO_MORE.fullmatch(core)
     found = found or (more if sure else None)
     if not found:
-        kind = _kind(more, whose) if more else None
+        kind, changed = _kind(more, whose) if more else None, any(_touched(rows, place, whose, None) for rows in turns)
         if more and any(_touched(rows, place, whose, kind) != [] for rows in turns):
             return None, END_OR_BACK.format(clause, f"{this}{'' if whose else _KIND_CALLED.get(kind, '')}改回去")
-        if kind and not whose and any(_touched(rows, place, None, None) for rows in turns):
+        if kind == "speed" and changed:
+            return None, _not_changed(this, kind)  # "第2段不加速了" after "第2段降3dB"
+        if kind and not whose and changed:
             return None, agreement.KEPT_QUESTION  # "第2段音量不改了" where only its speed was changed
         return (f"{this}别动", None) if more or _ENOUGH.fullmatch(core) else None
     return _back(turns, place, whose, _kind(found, whose), this)
@@ -457,9 +555,11 @@ _SOUND = re.compile(r"的?(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|�
 def _touched(rows, place, sound, kind):
     """The changes of one turn that are of the clips of ``place``, or ``None`` when only the work tells."""
     out = []
+    if rows and answers.sound_named(sound) in (None, "声音", "音量", "原声"):
+        rows = parts.apart(rows, parts.OWN, clip_by_clip=True)  # "第2段改回去" after "整体降3dB"
     for op in rows or [None]:
         segment = (op and op["params"].get("segment")) or {}
-        if segment.get("whole") and (segment.get("track") == "music" or segment.get("own") is False) and not sound:
+        if segment.get("whole") and not parts.may_be_own(segment) and not sound:
             continue  # all of the music is no sound of the clip
         if (here := _shared(op, segment, place)) is None:
             return None
