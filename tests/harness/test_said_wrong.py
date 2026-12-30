@@ -82,7 +82,8 @@ VOICES = ("voice-a", "voice-b", "voice-c")
         ("旁白和第二段都降1dB", {**dict.fromkeys(VOICES, -3.0), "b": -1.0}),
         ("第二段的旁白和第三段的原声降1dB", {"voice-b": -3.0, "c": -1.0}),
         ("第二段的原声和音乐降1dB", "PLAN_MUSIC_REACHES_FURTHER"),  # the music under that clip
-        ("第二段和音乐降1dB", "PLAN_SEGMENT_UNCLEAR"),
+        ("第二段和音乐降1dB", {"b": -1.0, "music": -3.0}),
+        ("音乐、旁白和第二段都降1dB", {**dict.fromkeys(("music", *VOICES), -3.0), "b": -1.0}),
         ("除了音乐和第二段都降1dB", "PLAN_SEGMENT_UNCLEAR"),
     ],
 )
@@ -155,3 +156,12 @@ def test_a_no_beside_a_yes_is_no_answer():
     done, _ = talk(["第二段音乐降1dB", "不，可以"], {"music": ("a", 0, 3)})
     assert done == ["PLAN_MUSIC_REACHES_FURTHER", ASKS]
     assert not isinstance(talk(["第二段降3dB，先给方案", "不，可以"])[0][-1], dict)
+
+
+@pytest.mark.parametrize("words", ["不用了，直接做", "不用了，直接导出吧", "不需要，直接改", "不用，开始吧"])
+def test_no_need_of_a_plan_is_no_no_to_the_change(words):
+    assert talk(["第二段降3dB，先给方案", words], EACH_SOUND)[0][-1] == {"b": -3.0}
+
+
+def test_no_need_after_the_work_is_done_leaves_it():
+    assert talk(["第二段降3dB", "不用了，导出吧"], EACH_SOUND)[0][-1] == ASKS

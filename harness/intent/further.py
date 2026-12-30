@@ -27,8 +27,15 @@ _STILL = re.compile(
 )
 _NOT_ENOUGH = re.compile(
     r"还?是?(?:不太|不)够(?:(?P<up>大声|响|快)|(?P<down>小声|轻|慢))?"
-    rf"|再(?:来|多){_BIT}|(?:还是?|好像|效果)*(?:不太|不)明显|(?:还是?|好像|感觉)*没(?:什么|啥|有)?(?:变化?|区别|差别|效果)"
-    r"|(?:还是?|好像|完全|根本)*(?:听|看)不出(?:来)?(?:有)?(?:什么|啥)?(?:变化|区别|差别)"
+    rf"|再(?:来|多){_BIT}"
+)
+_HARDLY = re.compile(  # of what was heard, and not of a plan
+    r"(?:还是?|好像|效果|感觉|都|也|根本)*(?:(?:不太|不)明显|没(?:什么|啥|多大|太大)(?:变化|区别|差别|效果)"
+    r"|(?:变化|区别|差别|效果)(?:不大|很小|太小)|(?:听|看)不(?:太)?出(?:来)?(?:有)?(?:什么|啥)?(?:变化|区别|差别))"
+)
+# no word of how much: the change may be missing from what was heard
+_NOT_THERE = re.compile(
+    r"(?:还是?|好像|感觉|怎么|完全|根本|[1一]点(?:儿|都|也)*|都|也|声音|音量|速度)*没(?:有)?(?:任何)?(?:变化?|区别|差别|效果|反应|生效)"
 )
 _OVER = re.compile(r"(?:有点|有些|太|又|好像|感觉)*(?:过头?|过火)了")
 # "现在太小了" after a lower level is too much of it, "现在太大了" is too little
@@ -52,9 +59,11 @@ _WISHES = (
     (_FURTHER, 0),
     (_STILL, 0),
     (_NOT_ENOUGH, 1),
+    (_HARDLY, 1),
     (_OVER, -1),
     (_NOW, 0),
 )
+_SAYS_WHICH = re.compile(r"[大小吵响高低轻弱快慢升降加减提]|听不清")
 _TURNED = (_LESS, _TOO_MUCH)  # "少降" is up
 _FILLER = re.compile(r"[把将让给请帮我的地了吧啊呀呢嘛哦\s,.!~]|稍微|麻烦|只?不过|但是?|可是|就是")
 # another matter than the change before: "亮度再降一点"
@@ -62,6 +71,7 @@ _SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items()
 _SPEEDS = re.compile(r"速度|倍速|语速")
 _FASTER = re.compile(r"加速|提速|加快|快|(?i:\b(?:faster|speed(?:ed)?[\s-]+(?:\w+\s+)*?up|quicker)\b)")
 _SLOWER = re.compile(r"减速|降速|放慢|慢|(?i:\bslow(?:er|ed)?\b)")
+UNCHANGED = "“{}”是说听不出差别，还是改动没有生效？要改得更多，请直接说{}；没有生效的话，请说一下打开的是哪个文件。"
 _WORDS = {"level": ("再小声一点", "再大声一点"), "speed": ("再慢一点", "再快一点")}
 _STEP = {"level": rules.LEVEL_STEP, "speed": 0.25}  # that of "再快一点", see ``session.STEPS``
 
@@ -85,7 +95,7 @@ def in_words(words, changes, speeds=(), heard=True):
             continue
         if not (
             found := _drowned(clause, changes) if rules.DROWNED.search(clause) else _wish(clause, kind, way, heard)
-        ):
+        ) or not _of_the_change(clause, found, changes, kind, way):
             continue
         (begin, end), sign, less = found
         now, note = clause[:begin] + _WORDS[kind][sign > 0] + clause[end:], None
@@ -102,6 +112,24 @@ def in_words(words, changes, speeds=(), heard=True):
         text = text[:start] + now + text[start + len(clause) :]
         told.insert(0, (clause, now, note))
     return (text, told) if told else (words, [])
+
+
+def unchanged(words, changes):
+    """The question about "没变化", which says that the change is hard to hear, or that it is not there at all."""
+    clauses = [clause for clause, _ in rules.clauses(nz.spoken(words)) if not rules.COURTESY.fullmatch(clause)]
+    if len(clauses) != 1 or not _NOT_THERE.fullmatch(clauses[0].strip(" ,.!~了啊呀呢")):
+        return None
+    way, aims = _went(changes, [(0, None)] * len(changes)), [where for _, where in _changed(changes, "降1dB")]
+    more = (
+        f"“{aims[0]}再{'升' if way[1] > 0 else '降'}3dB”" if way[0] == "level" and way[1] and all(aims) else "改成多少"
+    )
+    return UNCHANGED.format(clauses[0], more)
+
+
+def is_one(clause):
+    """Whether a clause is such a wish, whatever it goes on from: "再降1dB", "还是太大声"."""
+    patterns = [*(pattern for pattern, _ in (*_WISHES, *_BY)), _BY_MORE, rules.DROWNED]
+    return any(_is_all(clause, m, kind) for kind in _WORDS for pattern in patterns for m in pattern.finditer(clause))
 
 
 def way_of(speed, before, said, earlier=""):
@@ -165,10 +193,24 @@ def _wish(clause, kind, way, heard=True):
                 sign = (way or 0) * more
             if more and says and way != 0 and sign != (way or 0) * more:
                 return None
+            if pattern is _HARDLY and not heard:
+                return None
             if pattern is _NOW:
                 return _how_it_is(clause, m, sign, way) if heard else None
             return (m.span(), sign, more < 0 and way != 0) if sign else None
     return None
+
+
+def _of_the_change(clause, found, changes, kind, way):
+    """Whether a wish that does not say which way to go is of the change before: "第3段不够" is not after "第2段降3dB",
+    and "音乐不够" is a wish for louder music, whatever it was made before."""
+    (begin, end), _, less = found
+    if less or _SAYS_WHICH.search(clause[begin:end]):
+        return True
+    rest = clause[:begin] + clause[end:]
+    if way < 0 and (_SOUNDS if kind == "level" else _SPEEDS).search(rest):
+        return False
+    return bool(_changed(changes, clause[:begin] + ("改成1.5倍速" if kind == "speed" else "降1dB") + clause[end:]))
 
 
 def _by_so_much(clause, way, changes, heard):

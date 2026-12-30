@@ -172,3 +172,38 @@ def test_how_it_is_now_is_too_much_or_too_little_of_the_change(before, words, do
 def test_too_little_of_a_plan_may_be_the_number_itself():
     out, state = talk(["音乐降3dB，先给方案", "太小了"], EACH_SOUND)
     assert out[-1] in (WAITS, ASKS) and "1.5" not in state.turns[-1]["spec"]["query"]
+
+
+@pytest.mark.parametrize(
+    ("before", "words"),
+    [
+        ("第二段降3dB", "音乐不够"),  # that would be less of it
+        ("第二段降3dB", "音乐不明显"),
+        ("第二段降3dB", "再来一点音乐"),
+        ("音乐降3dB", "再来一点音乐"),
+        ("第二段降3dB", "旁白不够"),
+        ("第二段降3dB", "第三段不够"),  # the third did not change
+        ("第二段降3dB", "第三段没变化"),
+        ("第三段放慢到0.8倍", "速度不够"),
+    ],
+)
+def test_too_little_of_what_did_not_change_is_no_more_of_the_change(before, words):
+    assert not isinstance(talk([before, words], EACH_SOUND)[0][-1], dict)
+
+
+def test_too_little_of_what_changed_is_more_of_it():
+    assert talk(["第二段降3dB", "第二段不够"], EACH_SOUND)[0][-1] == {"b": -3.0}
+    assert talk(["音乐升3dB", "再来一点音乐"], EACH_SOUND)[0][-1] == {"music": 1.0}
+    assert talk(["第二段降3dB", "变化不大"], EACH_SOUND)[0][-1] == {"b": -3.0}
+
+
+@pytest.mark.parametrize("words", ["没变化", "完全没变", "没效果", "声音没变化", "没生效"])
+def test_no_change_at_all_may_be_a_change_that_is_missing(words):
+    out, state = talk(["第二段降3dB", words], EACH_SOUND)
+    question = state.turns[-1]["spec"]["ask"]["question"]
+    assert out[-1] == ASKS and "没有生效" in question and "“第2段再降3dB”" in question
+    assert talk(["第二段降3dB", words, "第2段再降3dB"], EACH_SOUND)[0][-1] == {"b": -3.0}
+
+
+def test_nothing_was_heard_of_a_plan():
+    assert talk(["第二段降3dB，先给方案", "没什么变化", "可以"], EACH_SOUND)[0][-1] != {"b": -6.0}

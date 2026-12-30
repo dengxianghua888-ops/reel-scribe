@@ -5,7 +5,7 @@ alone; here a sound may stand among them, or a change of all the music among tho
 
 import re
 
-from harness.intent import agreement, answers, parts, places, rules, take_back
+from harness.intent import agreement, answers, further, parts, places, rules, take_back
 from harness.intent import normalize as nz
 from harness.plan import candidates
 
@@ -34,7 +34,9 @@ _IS_BETTER = re.compile(
 
 IN_PARTS = "“{}”里有几处我分不清该不该退。请直接说哪几处改回去，比如“第3段改回去”或“音乐改回去”。"
 PRAISED_TOO = "“{}”会连{}一起改，可你刚说了“{}”。那里不动的话，请说“{}别动，{}”；要一起改，请只说“{}”。"
-WHICH_THEN = "“{}”以后，“{}”要改的是哪几段？请连段号一起说，比如“第3段{}”。"
+WHICH_THEN = "“{}”以后，“{}”要改的是哪几段？请连段号或声音一起说，比如“第3段{}”。"
+_THE_REST = re.compile(r"其[他它余]|别的|剩[下余]")
+_BUT_THEN = re.compile(r"\s*(?:只?不过|但是?|可是|就是|只是|可惜|然而)")
 END_OR_BACK = "“{}”是说就到这里，还是把别的改动撤回来？要撤回的话，请说“{}”。"
 NOTHING_ELSE = "“{}”以外，这次对话里没有改过别的。要改什么，请直接说。"
 
@@ -166,14 +168,15 @@ def without_praise(words, done=False):
     return ",".join(rest) if named and fine else None
 
 
-def praised_too(words):
+def praised_too(words, changes=()):
     """The question whether a clip that is fine is to change with the others: "第2段可以,原声降1dB" is of that clip as
-    well, "第2段可以,第3段再降1dB" is not. ``None`` where nothing of the kind is said, or for the music."""
-    if not without_praise(words, done=True):
-        return None
+    well, "第2段可以,第3段再降1dB" is not. ``None`` where nothing of the kind is said, or for the music. After ``changes``
+    of more than what is fine, "第2段可以,再降1dB" names no place for the rest."""
     _, fine, wishes = _praise_apart(words, done=True)
+    if not without_praise(words, done=True):
+        return _of_the_rest(fine, wishes, changes)
     rows = [row for clause in fine for group in places.groups(clause) for row in group["places"]]
-    others = re.search(r"其[他它余]|别的|剩[下余]", ",".join(fine))
+    others = _THE_REST.search(",".join(fine))
     wide = [c for c in wishes if not places.groups(c) and rules.named_sound(c)["track"] != "music"]
     if not wide or not (rows or others):
         return None
@@ -182,6 +185,39 @@ def praised_too(words):
         return WHICH_THEN.format(said, wish, wish)
     kept = places.words({"places": rows, "but": False})
     return PRAISED_TOO.format(wish, kept, said, kept, wish, wish)
+
+
+def _of_the_rest(fine, wishes, changes):
+    """``praised_too`` for a wish that names nothing. "第2段可以,不过有点小" is of that clip."""
+    praised = [
+        (clause, take_back.numbers({"places": [row for g in places.groups(clause) for row in g["places"]]}))
+        for clause in fine
+    ]
+    praised = [(clause, clips, re.search(_SOUND, clause)) for clause, clips in praised]
+    others = _THE_REST.search(",".join(fine))
+    if not others and not any(clips or sound for _, clips, sound in praised):
+        return None
+    open_ = [clause for clause in wishes if not places.groups(clause) and not re.search(_SOUND, clause)]
+    open_ = [clause for clause in open_ if not _BUT_THEN.match(clause) and not _THE_REST.search(clause)]
+    open_ = [clause for clause in open_ if further.is_one(clause)]
+    if not open_:
+        return None
+
+    def of_it(params):
+        mine = take_back.numbers(params.get("segment") or {})
+        if others:
+            return bool(mine)
+        return any(
+            (not clips or (mine and mine <= clips))
+            and (not sound or take_back.of_that_sound({"params": params}, sound.group()))
+            for _, clips, sound in praised
+            if clips or sound
+        )
+
+    if all(map(of_it, changes)):
+        return None
+    wish = "，".join(open_)
+    return WHICH_THEN.format("，".join(fine), wish, wish)
 
 
 def _praise_apart(words, done):

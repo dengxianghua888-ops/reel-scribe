@@ -1085,7 +1085,7 @@ class Session:
         changes = [row["params"] for row in rows if row["target"] == "timeline-patch"]
         heard = self._only_takes_back(utterance)
         done = bool(last) and not self._waiting()[2]
-        if done and (too := kept_only.praised_too(heard)):
+        if done and (too := further.unchanged(heard, changes) or kept_only.praised_too(heard, changes)):
             return self._compile(utterance, asks=too, **kw)
         if done and kept_only.only_praise(heard):  # "好多了": fine as it is
             heard = "可以"

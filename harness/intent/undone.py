@@ -373,7 +373,7 @@ def called_off(words, query, plan):
     said = alone(words)
     if plan:  # "撤销，第2段别动"
         said = ",".join(c for c in take_back.clauses(said) if not candidates.only_fixes(c))
-    if "@" in said or not said or agreement.no_and_yes(words):
+    if "@" in said or not said or agreement.no_and_yes(words) or (plan and agreement.no_need_but_go(words)):
         return False
     if every := _of_no_clip(said):
         asked_for = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]

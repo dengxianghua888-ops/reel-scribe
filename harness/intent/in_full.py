@@ -35,7 +35,13 @@ def _changes(text):
 
 def apart(clause):
     """The clauses of "音乐和旁白都再降1dB" or "音乐和第2段都再降1dB", one for each, and any other as it is."""
-    return take_back.clauses(_each_aim(_each_sound(clause, [], []), [], []))
+    return take_back.clauses(_one_each(clause, [], []))
+
+
+def _one_each(clause, before, after):
+    """The clause once for every sound or clip that it joins."""
+    aims = _each_aim(clause, before, after)
+    return aims if aims != clause else _each_sound(clause, before, after)
 
 
 def _each_aim(clause, before, after):
@@ -52,7 +58,8 @@ def _each_aim(clause, before, after):
     if not here or any("@" not in item for item in items[of_a_clip:]):
         return clause
     aims = iter(clause[slice(*place["span"])] for place in here)
-    items = [item.replace("@", next(aims)) if "@" in item else item for item in items]
+    items = [(item.replace("@", next(aims)), 1) if "@" in item else (item, 0) for item in items]
+    items = [item for item, _ in sorted(items, key=lambda item: item[1])]  # "第2段降1dB,音乐降1dB" is all of that clip
     return _one_by_one(clause, [core[: said.start()] + item + core[said.end() :] for item in items], before, after)
 
 
@@ -219,8 +226,7 @@ def read(utterance):
     said, out = [clause for clause, _ in rules.clauses(text)], []
     clauses = [places.one_by_one(c) if len(said) > 1 and candidates.only_fixes(c) else c for c in said]
     for n, clause in enumerate(clauses):
-        clause, after, again = _each_sound(clause, out, clauses[n + 1 :]), clauses[n + 1 :], None
-        clause = _each_aim(clause, out, after)
+        clause, after, again = _one_each(clause, out, clauses[n + 1 :]), clauses[n + 1 :], None
         taken_out = any(places.takes_out(later) for later in after)  # from both, or from the last one?
         if out and not taken_out and same_again.heard(clause) and (before := _before(",".join(out))):
             again = same_again.asked(clause, before)
