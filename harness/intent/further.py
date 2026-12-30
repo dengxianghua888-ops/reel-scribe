@@ -241,7 +241,10 @@ def _by_so_much(clause, way, changes, heard):
 
 def _how_it_is(clause, m, sign, way):
     """What ``_wish`` finds for "现在太小了": too little of the change before, or too much of it, of which half goes
-    back. Of another sound or place it is no more than a complaint, and so is "太吵了" after a louder voice."""
+    back. Of another sound or place it is no more than a complaint, and so is "太吵了" after a louder voice. "变小了" may
+    be all that was wanted."""
+    if not re.search("太|有点|有些|偏|过|吵", m.group()):
+        return None
     elsewhere = _FILLER.sub("", clause[: m.start()] + clause[m.end() :])
     noise = "吵" in m.group() and way > 0 and not re.search("现在|又|变|这下", m.group())
     return None if elsewhere or noise or not way else (m.span(), sign, sign != way)

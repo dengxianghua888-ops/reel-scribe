@@ -319,3 +319,32 @@ def test_one_of_all_that_changed_changed_too(before, words, does):
 )
 def test_what_was_left_out_did_not_change(before, words):
     assert not isinstance(talk([before, words], EACH_SOUND)[0][-1], dict)
+
+
+@pytest.mark.parametrize(
+    ("before", "words"),
+    [
+        *[("第二段降3dB", f"{how}小了") for how in ("变", "现在", "这下", "又", "嗯，变", "好多了，不过变")],
+        *[("第二段降3dB", f"变小{how}") for how in ("声了", "了一点", "了，谢谢", "了，可以", "了，挺好")],
+        ("第二段降3dB", "变大了"),
+        ("第二段升3dB", "变大了"),
+        ("第二段升3dB", "现在大了"),
+        ("音乐降3dB", "变小了"),
+        ("整体降3dB", "变小了"),
+    ],
+)
+def test_that_it_changed_is_no_complaint(before, words):
+    assert talk([before, words], EACH_SOUND)[0][-1] == ASKS
+
+
+@pytest.mark.parametrize(
+    ("before", "words", "does"),
+    [
+        *[("第二段降3dB", words, {"b": 1.5}) for words in ("变得太小了", "有点小了", "现在小过头了", "变得有点小")],
+        ("第二段降3dB", "变小了，再小一点", {"b": -3.0}),
+        ("第二段升3dB", "现在吵了", {"b": -1.5}),
+        ("第二段降3dB", "现在太大了", {"b": -3.0}),
+    ],
+)
+def test_that_it_is_too_much_is_one(before, words, does):
+    assert talk([before, words], EACH_SOUND)[0][-1] == does
