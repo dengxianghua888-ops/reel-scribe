@@ -55,10 +55,11 @@ def no_and_yes(words):
 
 
 def no_need_but_go(words):
-    """Whether "不用了" is of the plan and not of the change: "不用了,直接做"."""
-    parts = [clause for clause, _ in rules.clauses(nz.spoken(words)) if clause.strip()]
+    """Whether "不用了" is of the plan and not of the change: "不用了,直接做", with or without thanks."""
+    parts = [clause for clause, _ in rules.clauses(nz.spoken(words)) if clause.strip() and not thanks(clause)]
     at_once = [clause for clause in parts if (agrees(clause) and goes_ahead(clause)) or _OUT_AT_ONCE.search(clause)]
-    return len(at_once) > 0 and all(clause in at_once or _NO_NEED.fullmatch(clause) for clause in parts)
+    fits = (_NO_NEED.fullmatch(clause) or (agrees(clause) and not _AS_IT_IS.fullmatch(clause)) for clause in parts)
+    return len(at_once) > 0 and all(fit or clause in at_once for fit, clause in zip(fits, parts, strict=True))
 
 
 def thanks(words):

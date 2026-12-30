@@ -206,12 +206,15 @@ def _wish(clause, kind, way, heard=True):
 
 def _of_the_change(clause, found, changes, kind, way):
     """Whether a wish that does not say which way to go is of the change before: "第3段不够" is not after "第2段降3dB",
-    and "音乐不够" is a wish for louder music, whatever it was made before."""
+    and "音乐不够" is a wish for louder music, whatever it was made before. The "大" of "变化不大" is no way to go."""
     (begin, end), _, less = found
-    if less or _SAYS_WHICH.search(clause[begin:end]):
+    hardly = _HARDLY.fullmatch(clause[begin:end])
+    if less or (not hardly and _SAYS_WHICH.search(clause[begin:end])):
         return True
     rest = clause[:begin] + clause[end:]
-    if way < 0 and (_SOUNDS if kind == "level" else _SPEEDS).search(rest):
+    # "音乐变化不大" and "音乐还不够" are of its change, "音乐不明显" and "音乐不够" may not be
+    of_it = "明显" not in hardly.group() if hardly else "还" in clause[begin:end]
+    if not of_it and way < 0 and (_SOUNDS if kind == "level" else _SPEEDS).search(rest):
         return False
     return bool(_changed(changes, clause[:begin] + ("改成1.5倍速" if kind == "speed" else "降1dB") + clause[end:]))
 
@@ -250,6 +253,19 @@ def _named(some):
     return [segment for segment in named if "unread" not in segment and not _any_sound(segment, some)]
 
 
+def _within(named, changed):
+    """Whether a place or sound is one of "每段", "整体" or "除了第2段", which say no numbers: "第1段不够" after these."""
+    if any(changed.get(k) for k in ("without", "audio_id")) or named.get("audio_id"):
+        return False
+    if changed.get("but"):
+        clips, others = take_back.numbers(named), take_back.numbers(dict(changed, but=False))
+        return bool(clips and others) and not clips & others and answers.whose(named) == answers.whose(changed)
+    if changed.get("whole"):
+        return changed.get("track") == "audio"
+    own = named.get("whole") and named.get("track") == "voice" and named.get("own") is True
+    return changed.get("places") == [[1, -1]] and (own or answers.whose(named) == answers.whose(changed))
+
+
 def _changed(changes, some):
     """``[(which change, the words for its place)]`` for the changes a wish is about, ``some`` being any change of the place
     it names. There is none for a place or sound that did not change."""
@@ -258,7 +274,9 @@ def _changed(changes, some):
         row = {"params": params}
         if named:
             clips = take_back.numbers(named[0])
-            if not answers.same_aim(row, named[0]):
+            if _within(named[0], params.get("segment") or {}):
+                row = {"params": {"segment": named[0]}}
+            elif not answers.same_aim(row, named[0]):
                 mine = take_back.numbers(params.get("segment") or {})
                 shared = clips & mine if clips and mine else None
                 if not shared or answers.whose(named[0]) != answers.whose(params["segment"]):

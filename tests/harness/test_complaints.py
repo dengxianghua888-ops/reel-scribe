@@ -257,3 +257,65 @@ def test_yes_to_leaving_it_as_it_is_is_no_yes_to_the_plan_before():
     plan, wish = "第二段降3dB，先给方案", "字幕换个更好看的颜色"
     done, s = talk((plan, wish, "不用了", "可以"))
     assert done[-1] == ASKS and s.turns[-1]["spec"]["ask"]["question"] == session.KEPT_QUESTION
+
+
+@pytest.mark.parametrize(
+    ("before", "words"),
+    [
+        *[("第二段降3dB", f"第三段{how}") for how in ("变化不大", "没什么变化", "效果很小", "听不出区别")],
+        *[("音乐降3dB", f"旁白{how}") for how in ("变化不大", "效果很小", "差别不大")],
+        *[("第二段降3dB", words) for words in ("音乐差别不大", "第一段和第三段变化不大", "第二段音乐变化不大")],
+    ],
+)
+def test_too_little_heard_of_what_did_not_change_changes_nothing(before, words):
+    """The "大" and "小" of "变化不大" are of the change and do not say which way a new place is to go."""
+    assert not isinstance(talk([before, words], EACH_SOUND)[0][-1], dict)
+
+
+@pytest.mark.parametrize(
+    ("before", "words", "does"),
+    [
+        ("第二段降3dB", "第二段变化不大", {"b": -3.0}),
+        ("音乐降3dB", "音乐变化不大", {"music": -5.0}),
+        ("旁白升3dB", "旁白没什么变化", dict.fromkeys(("voice-a", "voice-b", "voice-c"), 1.0)),
+    ],
+)
+def test_too_little_heard_of_what_changed_is_more_of_it(before, words, does):
+    assert talk([before, words], EACH_SOUND)[0][-1] == does
+
+
+VOICES = dict.fromkeys(("voice-a", "voice-b", "voice-c"), -5.0)
+
+
+@pytest.mark.parametrize(
+    ("before", "words", "does"),
+    [
+        *[("每段降3dB", f"第二段{how}", {"b": -3.0}) for how in ("不够", "还不够", "变化不大")],
+        *[("整体降3dB", f"第二段{how}", {"b": -3.0}) for how in ("不够", "变化不大")],
+        ("每段降3dB", "后两段不够", {"b": -3.0, "c": -3.0}),
+        ("每段降3dB", "第二段降多了2dB", {"b": 2.0}),
+        ("整体降3dB", "第二段降多了", {"b": 1.5}),
+        ("除了第二段都降3dB", "第一段不够", {"a": -3.0}),
+        ("音乐降3dB", "音乐还不够", {"music": -5.0}),
+        ("整体降3dB", "音乐还不够", {"music": -5.0}),
+        ("整体降3dB", "旁白还不够", VOICES),
+        ("每段降3dB", "原声还不够", dict.fromkeys("abc", -3.0)),
+    ],
+)
+def test_one_of_all_that_changed_changed_too(before, words, does):
+    assert talk([before, words], EACH_SOUND)[0][-1] == does
+
+
+@pytest.mark.parametrize(
+    ("before", "words"),
+    [
+        ("除了第二段都降3dB", "第二段不够"),
+        ("除了音乐整体降3dB", "音乐还不够"),
+        ("每段降3dB", "音乐还不够"),
+        ("每段降3dB", "旁白还不够"),
+        ("第二段降3dB", "音乐还不够"),
+        ("音乐降3dB", "旁白还不够"),
+    ],
+)
+def test_what_was_left_out_did_not_change(before, words):
+    assert not isinstance(talk([before, words], EACH_SOUND)[0][-1], dict)

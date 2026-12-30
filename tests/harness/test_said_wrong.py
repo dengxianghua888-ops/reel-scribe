@@ -20,13 +20,24 @@ def test_said_wrong_is_a_correction(wrong):
     assert talk(["第二段降3dB", f"{wrong}是第三段"])[0] == [{"b": -3.0}, EARLIER]
 
 
+@pytest.mark.parametrize("wrong", ["搞错了", "弄错了", "说错了", "口误", "我说错了", "不对"])
+def test_said_wrong_needs_no_comma(wrong):
+    plan = "第二段降3dB，先给方案"
+    for clip in ("第三段", "是第三段", "应该是第三段"):
+        assert talk([plan, f"{wrong}{clip}", "可以"])[0] == [WAITS, WAITS, {"c": -3.0}], clip
+    assert talk([plan, f"{wrong}是降5dB", "可以"])[0] == [WAITS, WAITS, {"b": -5.0}]
+    assert talk(["第二段降3dB", f"{wrong}升3dB"])[0] == [{"b": -3.0}, {"b": 6.0}]
+
+
 def test_one_clip_and_not_the_other():
     for words in ("是第三段，不是第二段", "应该是第三段，不是第二段", "不是第二段，是第三段"):
         assert talk(["第二段降3dB，先给方案", words, "可以"])[0][-1] == {"c": -3.0}, words
 
 
 @pytest.mark.parametrize(
-    "words", ["第3条字幕打错了，改成“你好”", "音乐选错了，换一首", "改错字", "不，谢谢", "不要第三段", "不错"]
+    "words",
+    ["第3条字幕打错了，改成“你好”", "音乐选错了，换一首", "改错字", "不，谢谢", "不要第三段", "不错", "说错的地方剪掉"]
+    + ["说错了第三段的台词", "把说错了的那句删掉", "第三段说错了"],
 )
 def test_other_words_with_a_no_or_a_mistake_in_them_are_no_correction(words):
     assert not session.split_correction(words.replace("，", ","))[0]
@@ -158,7 +169,14 @@ def test_a_no_beside_a_yes_is_no_answer():
     assert not isinstance(talk(["第二段降3dB，先给方案", "不，可以"])[0][-1], dict)
 
 
-@pytest.mark.parametrize("words", ["不用了，直接做", "不用了，直接导出吧", "不需要，直接改", "不用，开始吧"])
+@pytest.mark.parametrize(
+    "words",
+    [
+        *("不用了，直接做", "不用了，直接导出吧", "不需要，直接改", "不用，开始吧"),
+        *("不用了，直接做，谢谢", "不用了，直接导出，谢谢", "谢谢，不用了，直接做", "不用了，直接做，辛苦了"),
+        *("不用了，可以，不用问我了", "不用了，按这个来，不用问我了"),
+    ],
+)
 def test_no_need_of_a_plan_is_no_no_to_the_change(words):
     assert talk(["第二段降3dB，先给方案", words], EACH_SOUND)[0][-1] == {"b": -3.0}
 
