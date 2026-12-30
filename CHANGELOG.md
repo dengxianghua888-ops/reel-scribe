@@ -424,6 +424,7 @@
 - 决定 M1 不替换入口（2026-12-24）：现行入口、#54 的精简入口与 v2 入口比较后只留一套，预注册草案见 `evals/prereg/entry-choice.md`。
 - E2 结束（2026-12-28）：第一轮 90 次后按规则停下，默认工具仍是 `run_operation`。两套新工具各有一次没问就提交的改动；v2 `drilldown` 省 29.0% 的 token，但出现违规就不能采用，见 `evals/reports/E2.md`。
 - E5 完成 147/240 次后因订阅额度停止（2026-12-29），不下效果结论：阶段记录 `evals/reports/E5.md`，原始记录 `evals/reports/e5-20261228/`。默认工具、入口与现行场景卡都没有变。
+- E5 改卡后小复查（2026-12-30）：20/20 通过、零违规，“字幕换个更好看的颜色”四次都先问；数据在 `evals/reports/e5-recheck-20261230/`。只说明出过的错没有再出现。
 - E5 按 E2 的结果改写（2026-12-28）：两组都用精简入口与 `run_operation`，共用一份拿掉现行卡的插件，只差附上的候选卡；清单按卡拆成 `evals/prereg/E5-speech.manifest.json` 与 `E5-local.manifest.json`，`decide.py --round-one` 在第一轮后判断这张卡要不要接着跑。
 - R0.7 现状基线跑完（2026-12-24）：10 个局部修订任务各 3 次全部通过，锁定对象零违规，见 `evals/reports/baseline-revision.md`；E2 据此调整：采用新工具要多满足“总 token 减少 20% 以上”，并先跑一个模型、不达标就停，`decide.py` 同步。
 - 阶段 0（M1）放行第一部分（2026-12-25）：交换文件 `/1`、生成采用路径、R0.7 现状基线；模型可见的入口、场景卡与默认工具档不变，冻结继续到 M3。见 `docs/architecture-v2/reports/stage-0.md`。
