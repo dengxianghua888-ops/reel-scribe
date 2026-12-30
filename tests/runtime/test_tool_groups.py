@@ -419,6 +419,48 @@ def test_retrying_an_applied_edit_with_its_edit_id_replays_it(workspace):
     )
 
 
+def _counted_scans(session):
+    """Decoded scans the session's tools make from here on, as (window start, window end)."""
+    scans, observe = [], session.tools.selected_video_clock
+
+    def counted(path, media, start, end):
+        scans.append((float(start), float(end)))
+        return observe(path, media, start, end)
+
+    session.tools.selected_video_clock = counted
+    return scans
+
+
+@needs_media
+def test_later_edits_of_a_session_scan_only_what_is_new(workspace):
+    session, _ = workspace
+    scans = _counted_scans(session)
+    call(session, 'work_read')
+    first = call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c2', 'gain_db': -3})
+    assert first['status'] == 'COMMITTED' and scans, first
+    scans.clear()
+    second = call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c2', 'gain_db': -6})
+    assert second['status'] == 'COMMITTED' and scans == [], (second, scans)
+    trimmed = call(session, 'edit_apply', op='trim_clip', params={'clip_id': 'c1', 'end': 1.8})
+    assert trimmed['status'] == 'COMMITTED' and scans == [(0.0, 1.8)], (trimmed, scans)
+
+
+@needs_media
+def test_a_source_changed_between_edits_is_refused_though_its_scan_is_kept(workspace):
+    session, initial = workspace
+    call(session, 'work_read')
+    assert call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c2', 'gain_db': -3})['status'] == 'COMMITTED'
+    source = Path(initial['head_document']['plan']['sources']['s2']['path'])  # shared with the other tests: put back
+    original = source.read_bytes()
+    try:
+        source.write_bytes(original + b'x')
+        refused = call(session, 'edit_apply', op='set_clip', params={'clip_id': 'c2', 'gain_db': -6})
+    finally:
+        source.write_bytes(original)
+    assert refused['status'] == 'REJECTED', refused
+    assert 'SOURCE_HASH_MISMATCH' in json.dumps(refused['receipt']['rejection'], ensure_ascii=False), refused
+
+
 @needs_media
 def test_read_first_preview_commit_check_and_discard(workspace):
     session, initial = workspace
