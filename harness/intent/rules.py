@@ -994,6 +994,8 @@ def may_be_one(before, segment, kind):
             return False
         if sound(other) == "own":
             mine = {"track": "voice", "own": True}
+        if mine["track"] == "music" and out.get("music"):  # "除了旁白和音乐以外的整体声音降3dB"
+            return True
         return out["track"] == mine["track"] and out.get("own") in (None, mine["own"])
 
     alike = every_sound(before) or every_sound(segment) or sound(before) == sound(segment)

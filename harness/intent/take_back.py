@@ -24,7 +24,7 @@ _OFF = r"跳过|取消|撤销|撤掉|撤回"
 _ITS = r"的?(?:改动|修改|调整|要求|那处|那个|(?P<speed>变速|[加提减]速|放慢|倍速)|(?P<level>降音|音量(?:改动|调整)?))?"
 _TAKEN = [
     re.compile(rf"{_LEAD}@的?{_OR_PACE}{_LEAD}{_NOT}{_VERB}{_END}"),  # "第2段不改了", "第2段速度就不改了"
-    re.compile(rf"{_LEAD}@的?{_PACE}{_LEAD}不(?:用|要|需要)了{_END}"),  # "第2段的变速不用了"
+    re.compile(rf"{_LEAD}@的?{_PACE}{_LEAD}(?:不(?:用|要|需要)|{_NOT}[加减变提])了{_END}"),  # "第2段的变速不用了"
     re.compile(rf"{_LEAD}{_NOT}{_VERB}@的?{_SOUND}{_END}"),  # "先不改第2段", "别加速第2段了"
     re.compile(rf"{_LEAD}@的?{_SOUND}{_LEAD}(?:保持|维持)(?:不变|原样|原状|现状){_END}"),
     re.compile(rf"{_LEAD}(?:{_OFF})@{_ITS}{_END}"),  # "取消第2段的改动"
@@ -309,12 +309,16 @@ _WHAT_STAYS = {
 }  # "人声", "声音" and "音量": of the clip and over it
 
 
-def only_stays(clause):
-    """Whether a clause tells nothing but what is to stay: "第2段别动", "第2段画面别动"."""
-    if candidates.only_fixes(clause) or len(named := places.groups(clause)) != 1:
-        return candidates.only_fixes(clause)
-    first, last = named[0]["span"]
-    return candidates.only_fixes((clause[:first] + clause[last:]).removeprefix("的"))
+def only_stays(words):
+    """Whether words tell nothing but what is to stay: "第2段别动", "第2段画面别动", "第2段原声别动,第3段别动"."""
+
+    def stays(clause):
+        if candidates.only_fixes(clause) or len(named := places.groups(clause)) != 1:
+            return candidates.only_fixes(clause)
+        first, last = named[0]["span"]
+        return candidates.only_fixes((clause[:first] + clause[last:]).removeprefix("的"))
+
+    return candidates.only_fixes(words) or (bool(said := clauses(words)) and all(map(stays, said)))
 
 
 def staying_in_part(words):

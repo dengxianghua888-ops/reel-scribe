@@ -66,7 +66,7 @@ _CANCEL = re.compile(rf"{_LEAD}取消{_END}")
 _NEVER_MIND = re.compile(rf"{_LEAD}算了{_END}")
 _NO_MORE = re.compile(
     rf"{_LEAD}(?:@|{_ALL}+|{_A_SOUND})?{_WHAT}{_LEAD}(?:不要?|(?<!@)别)再?"
-    r"(?:改|动|调|处理|(?P<up_or_down>降|升)|(?P<its_speed>加速|减速|变速))(?:了|吧|啦)+"
+    r"(?:改|动|调|处理|(?P<up_or_down>降|升)|(?P<its_speed>[加减变提]速)|(?(speed)[加减变提]|(?!)))(?:了|吧|啦)+"
 )
 _NONE_OF_IT = re.compile(
     rf"{_LEAD}(?:都|全都?|全部|统统|整体)+(?:(?:不要?|别)再?(?:改|动|调|处理)|取消|撤掉|不要|算了){_END}"
@@ -114,7 +114,7 @@ def as_well(words, after):
     clause before it, or in the turn before with what ``of_what`` told of that. What it did there is no step for
     another clip."""
     out = []
-    for clause in take_back.clauses(words):
+    for clause in (one for several in take_back.clauses(words) for one in each_kind(several)):
         if after and (alike := same_again.heard(clause)) and alike[0]:
             if alike[1] or len(after) > 1:  # "第3段也升": as much as that, or back to what it was?
                 return words, AS_WELL.format(alike[0], alike[0])
@@ -210,6 +210,9 @@ def held_since(rows, kinds, tracks, steps, only=None):
             unread = [] if free["everything"] else [(clause, far) for clause, far in unread if far != set()]
             fixed = set() if free["everything"] else fixed
     clips = [take_back.numbers(op["params"].get("segment") or {}) for op in steps]
+    if steps:  # "第2段原声别动" is no matter of its narration; what is heard goes at another speed as well
+        reached = changed | ({"own", "over"} if "speed" in changed else set())
+        part = {n: held for n, held in part.items() if held & reached}
     fixed, whole = fixed | {n for n in part if part[n]}, bool(fixed or unread)
     hit = fixed & set().union(*clips) if clips and None not in clips else fixed
     alike = kinds.keys() & set().union(*map(_kinds_of, steps)) if steps else kinds
@@ -370,20 +373,39 @@ def called_off(words, query, plan):
 
 
 _ONE_SOUND = _A_SOUND.replace("?P<sound>", "?:")
-_BOTH_SOUNDS = re.compile(rf"(?P<one>{_LEAD}{_ONE_SOUND})(?:和|与|跟|、|以及)(?P<other>{_ONE_SOUND})(?P<gone>.+)")
+_ONE = rf"(?:@(?:的?{_ONE_SOUND})?|{_ONE_SOUND})"  # "第2段", "第2段的原声", "音乐"
+_AND = re.compile(r"和|与|跟|、|以及")
+_SEVERAL = re.compile(
+    rf"(?P<lead>{_LEAD}(?:撤销|撤回|撤掉|取消|还原|恢复)?)(?P<each>{_ONE}(?:(?:{_AND.pattern}){_ONE})+)(?P<gone>.*)"
+)
+_CALLED_OFF = re.compile(rf"{_LEAD}{_A_SOUND}(?:{_KIND})?{_LEAD}(?:取消|撤掉|撤销|撤回){_END}")
 
 
 def each_kind(clause):
-    """ "音乐和原声不改了" as "音乐不改了" and "原声不改了"; ``[clause]`` for any other."""
-    both = _BOTH_SOUNDS.fullmatch(clause)
-    out = [both["one"] + both["gone"], both["other"] + both["gone"]] if both else []
-    return out if out and all(map(a_kind, out)) else [clause]
+    """ "音乐和原声不改了" as "音乐不改了" and "原声不改了", "音乐和第2段都改回去" as one of the music and one of the clip;
+    ``[clause]`` for any other. "第2段的原声和音乐" may both be of the clip."""
+    here, core = places.groups(clause), clause
+    for place in reversed(here):
+        core = _around(core, place["span"])
+    found = _SEVERAL.fullmatch(core)
+    if "@" in clause or not found or found["each"].count("@") != len(here):
+        return [clause]
+    each, aims = _AND.split(found["each"]), iter(clause[slice(*place["span"])] for place in here)
+    out = [found["lead"] + (one.replace("@", next(aims)) if "@" in one else one) + found["gone"] for one in each]
+    first = next((n for n, one in enumerate(each) if one.startswith("@") and one != "@"), len(each))
+    unclear = any("@" not in one for one in each[first:])
+    return out if not unclear and all(a_kind(one) or _of_one_place(one) for one in out) else [clause]
+
+
+def _of_one_place(clause):
+    """Whether a clause takes back what is done, or is to be done, to one place."""
+    return bool(take_back.says(clause) or ((parted := _parted(clause)) and parted[3]))
 
 
 def a_kind(words):
     """``(kind, sound)`` of the changes that words without a clip let go of, or ``None``: "音乐不改了", "音量改回去"."""
     said = alone(words)
-    found = _of_no_clip(said) or _NO_MORE.fullmatch(said)
+    found = _of_no_clip(said) or _NO_MORE.fullmatch(said) or _CALLED_OFF.fullmatch(said)
     kind = _kind(found) if found else None
     return None if kind in (None, _UNCLEAR) else (kind, found.groupdict().get("sound"))
 
@@ -561,7 +583,8 @@ def _touched(rows, place, sound, kind):
         rows = parts.apart(rows, parts.OWN, clip_by_clip=True)  # "第2段改回去" after "整体降3dB"
     for op in rows or [None]:
         segment = (op and op["params"].get("segment")) or {}
-        if segment.get("whole") and not parts.may_be_own(segment) and not sound:
+        others = not parts.may_be_own(segment) if not sound else op and take_back.of_that_sound(op, sound) is False
+        if segment.get("whole") and others:
             continue  # all of the music is no sound of the clip
         if (here := _shared(op, segment, place)) is None:
             return None

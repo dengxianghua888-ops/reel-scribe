@@ -486,8 +486,13 @@ def beside_a_kept_sound(query, said):
     """The plan beside words that only tell that one sound of a clip is to stay ("第2段原声别动", kept in the session), or
     ``None`` for other words."""
     clauses = [part for part in take_back.clauses(said) if not agreement.agrees(part) and not agreement.thanks(part)]
-    if not clauses or not all(map(take_back.staying_in_part, clauses)):
+    fixes = [part for part in clauses if not take_back.staying_in_part(part)]  # and "第3段别动" beside it
+    if fixes == clauses or any(not candidates.only_fixes(c) or _takes_back(query, c) for c in fixes):
         return None
+    if fixes:
+        sounds = [clause for clause in clauses if clause not in fixes]
+        off = any(_takes_back(query, clause) for clause in sounds)  # "第3段别动,第2段原声别动" beside "整体降3dB"
+        return take_back.without(query, ",".join([*sounds, *fixes])) if off else beside(query, ",".join(fixes))
     around = [told for part in clauses if (told := _around_the_music(query, part)) != part]
     return (beside(query, around[0]) if around else None) or query
 

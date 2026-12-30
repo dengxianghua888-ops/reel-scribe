@@ -923,6 +923,9 @@ def levels(own, over, music, **clips):
         (["旁白降2dB", "除了音乐和原声以外的整体声音再降5dB"], levels(None, -9.0, None)),
         (["除了旁白和音乐整体降3dB", "除了原声和旁白整体升1dB"], levels(-3.0, None, -1.0)),
         (["第三段原声降2dB", "除了旁白整体再降3dB", "除了音乐整体再降5dB"], levels(-8.0, -7.0, -5.0, c=-10.0)),
+        (["整体降4dB", "除了音乐整体降3dB", "除了原声整体降1dB"], levels(-3.0, -3.0, -3.0)),
+        (["除了旁白整体降4dB", "除了音乐整体降2dB", "除了原声和音乐整体再降1dB"], levels(-2.0, -5.0, -6.0)),
+        (["整体降3dB", "除了音乐整体再升3dB", "除了旁白整体再升3dB"], levels(3.0, None, None)),
     ],
 )
 def test_each_of_three_sounds_goes_its_own_way_in_one_plan(turns, done):

@@ -99,3 +99,50 @@ def test_going_back_reaches_only_what_may_change_again():
     out, state = talk(turns, EACH_SOUND)
     assert out[-1] == ASKS and "第2段" in question(state)
     assert talk(["第二段旁白降3dB", *turns[1:]], EACH_SOUND)[0][-1] != ASKS
+
+
+def test_going_back_is_no_matter_of_a_sound_that_was_not_changed():
+    """ "第二段原声别动" says nothing of the narration that was changed, so "撤销" goes back at once."""
+    stays = ["第一段降1dB，先给方案", "第二段原声别动", "算了", "撤销"]
+    assert talk(["第二段旁白降3dB", *stays], EACH_SOUND)[0][-1] == "PLAN_TEMPLATE_UNAVAILABLE"
+    out, state = talk(["第二段降3dB", *stays], EACH_SOUND)
+    assert out[-1] == ASKS and "第2段的原声" in question(state)
+
+
+@pytest.mark.parametrize("words", ["第二段原声别动，第三段别动", "第三段别动，第二段原声别动"])
+def test_a_sound_and_a_clip_stay_beside_a_plan_for_another(words):
+    plan = "第一段降1dB，先给方案"
+    assert talk([plan, words, "可以"], EACH_SOUND)[0] == [WAITS, WAITS, {"a": -1.0}]
+    for change in ("第二段降1dB", "第三段降1dB", "每段降1dB"):
+        assert talk([plan, words, "可以", change], EACH_SOUND)[0][-1] == STAYS
+    assert talk(["整体降1dB，先给方案", words, "可以"], EACH_SOUND)[0][-1] == {"a": -1.0}
+
+
+@pytest.mark.parametrize("beside", ["音乐别动", "第三段别动", "第二段画面别动", "先不要渲染"])
+def test_nothing_waits_once_a_plan_with_more_beside_it_is_called_off(beside):
+    before = ["第二段降3dB", "第一段降1dB，先给方案", beside, "算了"]
+    assert talk([*before, "撤销"], EACH_SOUND)[0][-1] == "PLAN_TEMPLATE_UNAVAILABLE"
+    assert talk([*before, "第二段改回去"], EACH_SOUND)[0][-1] == {"b": 3.0}
+    assert not isinstance(talk([*before, "可以"], EACH_SOUND)[0][-1], dict)
+
+
+@pytest.mark.parametrize(
+    "stays", ["第三段原声别动", "第三段旁白别动", "第三段画面别动", "第三段原声别动，第一段画面别动"]
+)
+def test_what_stays_of_a_clip_is_noted_and_the_talk_goes_on_from_the_last_change(stays):
+    """It is no request of its own: "第2段改回去" and "第1段也一样" are still about the change before it."""
+    out, state = talk(["第二段降3dB", stays], EACH_SOUND)
+    assert out[1] == ASKS and question(state) == "好，记下了。要做什么改动？"
+    assert talk(["第二段降3dB", stays, "第二段改回去"], EACH_SOUND)[0][2] == {"b": 3.0}
+    assert talk(["第二段降3dB", stays, "第一段也一样"], EACH_SOUND)[0][2] == {"a": -3.0}
+    own = "第三段原声别动" in stays
+    assert talk(["第二段降3dB", stays, "第三段也一样"], EACH_SOUND)[0][2] == (STAYS if own else {"c": -3.0})
+
+
+@pytest.mark.parametrize("stays", ["第三段别动", "第三段原声别动", "音乐别动"])
+def test_what_stays_goes_with_a_request_that_the_agent_has(stays):
+    state = talk(["第二段提亮一点", stays])[1]
+    assert state.turns[-1]["spec"]["query"] == f"第二段提亮一点，{stays}"
+    assert state.turns[-1]["spec"]["scenario"] == "raven-local-revision"
+    later = "音乐降1dB" if stays.startswith("音乐") else "第三段降1dB"
+    assert talk(["第二段提亮一点", stays, later], EACH_SOUND)[0][-1] == STAYS

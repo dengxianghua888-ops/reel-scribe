@@ -1191,11 +1191,12 @@ class Session:
                 kw, materials = self._given(prev)
             base_turn = prev["base_turn"]
             spec = self._also_said(copy.deepcopy(prev["spec"]), utterance, materials, kw)
+            prev["rejected"] = True  # this turn stands for it now, so that "算了" leaves nothing behind
         elif active and calls_off(normalized):
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
-        elif self.work and (active is None or active["version"]) and candidates.only_fixes(normalized):
+        elif self.work and (active is None or active["version"]) and take_back.only_stays(normalized):
             spec = self._nothing_to_do(utterance, NOTED_QUESTION, kw)
-        elif self.work and self._asks(self._open()) and candidates.only_fixes(normalized):
+        elif self.work and self._asks(self._open()) and take_back.only_stays(normalized):
             # "第2段别动" while a question is open: noted, and the question stays
             repeats = self._open()
             spec = self._nothing_to_do(utterance, f"好，记下了。{repeats['question']['text']}", kw)
@@ -1642,10 +1643,10 @@ class Session:
         return bool(named) and not turn["version"] and not turn["rejected"]
 
     def _goes_with(self, turn, words):
-        """Whether the words only add to a request nobody has done yet how to deliver it, or what a plan is to leave."""
-        planned = self.work and turn["spec"]["delivery_mode"] == "PLAN" and not turn["spec"]["ask"]
+        """Whether the words only add to a request nobody has done yet how to deliver it, or what it is to leave."""
+        clear = self.work and not turn["spec"]["ask"] and not self._asks(turn)
         rest = [clause for clause in take_back.clauses(words) if not agreement.agrees(clause)]
-        return rules.only_delivery(words) or (planned and bool(rest) and all(map(take_back.only_stays, rest)))
+        return rules.only_delivery(words) or (clear and bool(rest) and all(map(take_back.only_stays, rest)))
 
     def _also_said(self, spec, more, materials, kw):
         """``spec`` with what else an answer says, read by the same rules as a request."""

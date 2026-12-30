@@ -8,6 +8,7 @@ from harness.intent import session, undone
 
 TWO = "第二段降3dB，第三段降2dB"
 ASKS, WHOLE = "PLAN_BLOCKED_BY_QUESTION", {"version": "previous"}
+WAITS = "PLAN_NOTHING_TO_RENDER"
 
 
 def last(state):
@@ -790,3 +791,59 @@ def test_what_is_to_stay_of_a_clip_is_named_as_far_as_it_still_is():
         assert (
             undone.held_since([*rows, {"said": free, "frozen": [], "frozen_all_except": []}], {}, [], steps) is None
         ), free
+
+
+@pytest.mark.parametrize("first", [["音乐降3dB，第二段降2dB"], ["音乐降3dB", "第二段降2dB"]])
+@pytest.mark.parametrize(
+    "words",
+    [
+        *["音乐和第二段都改回去", "第二段和音乐都改回去", "第二段跟音乐恢复原样", "取消音乐和第二段的改动"],
+        *["音乐改回去，第二段改回去", "音乐和第二段的原声都改回去"],
+    ],
+)
+def test_the_music_and_a_clip_go_back_in_one_breath(first, words):
+    assert talk([*first, words], MUSIC_OVER_ALL)[0][-1] == {"b": 2.0, "music": 1.0}
+
+
+def test_two_sounds_and_a_list_go_back_in_one_breath():
+    sounds = {**MUSIC_OVER_ALL, **NARRATIONS}
+    back = {"voice-a": 1.0, "voice-b": 1.0, "voice-c": 1.0, "music": 0.0}
+    assert talk(["旁白降3dB", "音乐降2dB", "旁白和音乐都改回去"], sounds)[0][-1] == back
+    turns = ["音乐降3dB，第二段降2dB，第三段降1dB", "音乐、第二段和第三段都改回去"]
+    assert talk(turns, MUSIC_OVER_ALL)[0][-1] == {"music": 1.0, "b": 2.0, "c": 1.0}
+
+
+@pytest.mark.parametrize(
+    ("words", "left"),
+    [
+        *[(f"{both}{gone}", {"c": -1.0}) for both in ("音乐和第二段", "第二段和音乐") for gone in ("都不改了", "取消")],
+        ("第二段取消，音乐取消", {"c": -1.0}),
+        ("音乐取消", {"b": -2.0, "c": -1.0}),
+        ("音乐和第三段不改了", {"b": -2.0}),
+        ("音乐、第二段和第三段都不改了", None),
+    ],
+)
+def test_the_music_and_a_clip_leave_the_plan_in_one_breath(words, left):
+    turns = ["音乐降3dB，第二段降2dB，第三段降1dB，先给方案", words]
+    out, state = talk([*turns, "可以"], MUSIC_OVER_ALL)
+    assert out[1:] == ([WAITS, left] if left else [ASKS, ASKS])
+    assert left or question(state) == undone.agreement.KEPT_QUESTION
+
+
+@pytest.mark.parametrize("no", ["不加", "不提", "不变", "别加", "就不加", "不加速", "不提速", "不改"])
+def test_a_speed_is_let_go_of_however_it_is_said(no):
+    """ "速度不加了" is neither a new pace of the whole work nor left for the agent to guess."""
+    words = f"{'' if no.endswith('速') else '速度'}{no}了"
+    turns = ["第二段加速到1.5倍，第三段降2dB，先给方案", words, "可以"]
+    assert talk(turns)[0][1:] == [WAITS, {"c": -2.0}]
+    assert talk([turns[0], f"第二段{words}", "可以"])[0][1:] == [WAITS, {"c": -2.0}]
+    out, state = talk(["第二段加速到1.5倍", words])
+    assert out[-1] == ASKS and question(state) == undone.END_OR_BACK.format(words, undone.LAST_VERSION)
+
+
+def test_what_is_added_is_no_speed():
+    """ "字幕不加了" and "不加了" tell nothing about a speed."""
+    for words in ("字幕不加了", "不加了"):
+        assert undone.a_kind(words) is None and not undone.each_kind(words)[1:]
+    assert undone.each_kind("@小明和音乐都不改了") == ["@小明和音乐都不改了"]
+    assert undone.each_kind("第二段的原声和音乐都不改了") == ["第二段的原声和音乐都不改了"]  # both of the clip?
