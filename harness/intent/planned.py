@@ -56,12 +56,15 @@ def as_many(query, said):
     return 0 < len(_clips(_changes_of(query))) <= len(_clips(_changes_of(said)))
 
 
-def _joined(query, said, changes):
-    """``(the plan in words, its changes)``, see ``joined`` and ``known``; ``(None, None)`` when it is no plain change."""
-    told = [one for clause in take_back.clauses(said) for one in undone.each_kind(clause)]
+def _joined(query, said, changes, held=()):
+    """``(the plan in words, its changes)``, see ``joined`` and ``known``; ``(None, None)`` when it is no plain change.
+
+    ``held`` are the clauses that the plan goes without already."""
+    told = [_around_the_music(query, one) for c in take_back.clauses(said) for one in undone.each_kind(c)]
     more = [clause for clause in told if not take_back.staying_in_part(clause) or _takes_back(query, clause)]
-    if more and more != told:  # "第2段原声别动" is kept beside the plan, see ``only_keeps_a_sound``
-        return _joined(query, ",".join(more), changes)
+    if more and more != told:  # "第2段原声别动" is kept beside the plan, see ``beside_a_kept_sound``
+        return _joined(query, ",".join(more), changes, held)
+    said = ",".join(told)
     if kinds := [clause for clause in told if undone.a_kind(clause)]:
         rest = [clause for clause in told if clause not in kinds and not take_back.as_before(clause)]
         left = _without_kinds(query, kinds, rest)
@@ -70,17 +73,14 @@ def _joined(query, said, changes):
         if not rest or not left:  # "音乐不改了,原声不改了"
             return left, None if left is None else _changes_of(left)
         joined_up = _joined(left, ",".join(rest), changes)
-        if (
-            joined_up[0] is None and (left := take_back.without(left, ",".join(rest))) is not None
-        ):  # "音乐不改了,第3段不改了"
-            return left, _changes_of(left)
-        return joined_up
-    if off := [clause for clause in told if _takes_back(query, clause)]:
+        gone = take_back.without(left, ",".join(rest)) if joined_up[0] is None else None  # "音乐不改了,第3段不改了"
+        return joined_up if gone is None else (gone, _changes_of(gone))
+    if off := [clause for clause in told if clause not in held and _takes_back(query, clause)]:
         rest = [clause for clause in told if clause not in off]  # "第2段不改了,第3段再降3dB"
         left = take_back.without(query, ",".join(off)) if rest else None
         fixes = [clause for clause in off if candidates.only_fixes(clause)] + take_back.left_alone(off, ",".join(rest))
         changes = take_back.changes_left(changes, ",".join(off))
-        return _joined(left, ",".join([*rest, *fixes]), changes) if left else (None, None)
+        return _joined(left, ",".join([*rest, *fixes]), changes, (*held, *fixes)) if left else (None, None)
     request, delivery = agreement.apart(query)
     more, now = agreement.apart(agreement.told_to_go(said))
     fixed = [c for c in take_back.clauses(more or "") if candidates.only_fixes(c) and candidates.fixes_places(c)]
@@ -472,18 +472,33 @@ def _called(clips):
 
 
 def beside(query, said):
-    """The plan with "第3段别动" in it, or ``None`` for words that ask for more than that."""
+    """The plan with "第3段别动" in it, or what is to be done now for "第3段别动,直接改"; ``None`` for words that ask for
+    more than that."""
     request, delivery = agreement.apart(query)
+    delivery = "直接出片" if any(map(agreement.goes_ahead, take_back.clauses(said))) else delivery
     kept = [clause for clause in take_back.clauses(said) if not agreement.agrees(clause)]
-    if not request or not kept or not all(map(candidates.only_fixes, kept)):
+    if not request or not kept or not all(map(take_back.only_stays, kept)):
         return None
     return ",".join([request, *kept, *filter(None, [delivery])])
 
 
-def only_keeps_a_sound(said):
-    """Whether words only tell that one sound of a clip is to stay: "第2段原声别动"."""
+def beside_a_kept_sound(query, said):
+    """The plan beside words that only tell that one sound of a clip is to stay ("第2段原声别动", kept in the session), or
+    ``None`` for other words."""
     clauses = [part for part in take_back.clauses(said) if not agreement.agrees(part) and not agreement.thanks(part)]
-    return bool(clauses) and all(map(take_back.staying_in_part, clauses))
+    if not clauses or not all(map(take_back.staying_in_part, clauses)):
+        return None
+    around = [told for part in clauses if (told := _around_the_music(query, part)) != part]
+    return (beside(query, around[0]) if around else None) or query
+
+
+def _around_the_music(query, clause):
+    """ "第2段音乐别动" as "音乐别动" beside "整体降3dB": it goes on under the other clips."""
+    kept = take_back.staying_in_part(clause)
+    aims = [op["params"].get("segment") or {} for op in _changes_of(query) if _level(op)]
+    whole = any(aim.get("whole") and aim.get("track") == "audio" and aim.get("without") != parts.MUSIC for aim in aims)
+    whole = whole and kept and kept[0]["only"] == ["music"]
+    return "音乐别动" if whole else clause
 
 
 def _two_speeds(query, said):

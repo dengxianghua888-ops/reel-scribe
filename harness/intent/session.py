@@ -760,13 +760,14 @@ class Session:
             left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
         if left is None and self._plans():
             left = undone.without_a_kind(utterance, said)  # "音量不改了"
-        if left is None and self._plans() and planned.only_keeps_a_sound(words):
-            return said  # "第2段原声别动" beside a plan for clip 3: kept in ``fixed_places``, and the plan as it is
+        if left is None and self._plans() and (left := planned.beside_a_kept_sound(said, words)):
+            return left  # "第2段原声别动" beside a plan for clip 3: kept in ``fixed_places``, and the plan as it is
         if left is None and undone.called_off(utterance, said, self._plans()):
             return ""
         if left is None and self._plans() and (back := self._back_beside_a_plan(utterance)[0]):
             return planned.joined(said, back, had)
-        if left is None and doubt:  # "第3段别动" to "方案里没有改第3段"
+        now = self._plans() and any(map(agreement.goes_ahead, take_back.clauses(utterance)))  # "第1段别动,直接改"
+        if left is None and (doubt or now):  # "第3段别动" to "方案里没有改第3段"
             return planned.beside(said, utterance)
         return left
 
@@ -1275,10 +1276,15 @@ class Session:
             self._forget_withdrawn()
         elif left:
             self._forget_withdrawn(heard)
+        words = nz.spoken(said)
         if filled:  # its words tell the changes that are left, not that "第2段原声别动" holds from now on
-            fixed = {"frozen": [], "frozen_all_except": [], "moved": False, "turn": len(self.turns)}
-            self.fixed_places += [{**fixed, **row} for row in take_back.staying_in_part(heard)]
-        spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
+            self._keep_in_part(take_back.staying_in_part(heard))
+        elif all(i["kind"] == "atomic" or not i["target"] for i in spec["intents"]):
+            rows, rest = take_back.apart_from_staying(words)
+            if rows:  # "第3段降3dB,第2段原声别动" leaves the sound of the 3rd clip to change
+                self._keep_in_part(rows)
+                spec, words = self._fixed_by_alone(spec, rest), rest
+        spec = self._carry_constraints(spec, words, info, withdrawn)
         spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
         if left and planning:
             told = planned.assumed(self._as_well(heard))
@@ -1638,7 +1644,8 @@ class Session:
     def _goes_with(self, turn, words):
         """Whether the words only add to a request nobody has done yet how to deliver it, or what a plan is to leave."""
         planned = self.work and turn["spec"]["delivery_mode"] == "PLAN" and not turn["spec"]["ask"]
-        return rules.only_delivery(words) or (planned and candidates.only_fixes(words))
+        rest = [clause for clause in take_back.clauses(words) if not agreement.agrees(clause)]
+        return rules.only_delivery(words) or (planned and bool(rest) and all(map(take_back.only_stays, rest)))
 
     def _also_said(self, spec, more, materials, kw):
         """``spec`` with what else an answer says, read by the same rules as a request."""
@@ -1944,6 +1951,24 @@ class Session:
             resolved_by="session",
             work_exists=self.work,
             materials=materials,
+        )
+
+    def _keep_in_part(self, rows):
+        """Remember of which clips one sound alone is to stay, see ``take_back.staying_in_part``."""
+        fixed = {"frozen": [], "frozen_all_except": [], "moved": False, "turn": len(self.turns)}
+        self.fixed_places += [{**fixed, **row} for row in rows]
+
+    @staticmethod
+    def _fixed_by_alone(spec, said):
+        """The spec with what ``said`` fixes, and nothing that other words of the request do."""
+        own = rules.extract_freeze(rules.default_rules(), said)
+        out = {k: v for k, v in spec.items() if k not in ("voices", "frozen_tracks")}
+        out |= {"frozen": own["frozen"], "protected": own["protected"], "frozen_all_except": own["all_except"]}
+        voices_of = {field: kinds for field, kinds in own["voices"].items() if kinds}
+        return (
+            out
+            | ({"voices": voices_of} if voices_of else {})
+            | ({"frozen_tracks": own["tracks"]} if own["tracks"] else {})
         )
 
     def _carry_constraints(self, spec, said, info, withdrawn=False):

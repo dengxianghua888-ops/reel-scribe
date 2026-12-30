@@ -189,7 +189,7 @@ def without(query, answer, *, segment=None, asked=()):
         elif read := _read(clause, about):
             fixes = candidates.only_fixes(clause)
             perhaps = any(_perhaps_of(op, read[1]) for op in left)
-            left = _taken_from(left, *read, fixes=fixes)
+            left = taken_from(left, *read, fixes=fixes)
             taken |= read[1]
             kept += [f"{_called(read[1])}{read[2] or ''}别动"] if perhaps or fixes else []
         else:
@@ -219,7 +219,7 @@ def changes_left(changes, answer, segment=None):
     left = [{"params": params} for params in changes]
     for clause in clauses(agreement.apart(answer)[0]):
         if read := _read(clause, segment):
-            left = _taken_from(left, *read) or left
+            left = taken_from(left, *read) or left
     return [op["params"] for op in left]
 
 
@@ -249,7 +249,9 @@ def read_alike(words):
 
 
 def clauses(answer):
-    return [clause.strip() for clause, _ in rules.clauses(nz.spoken(answer).strip(" ,.!。")) if clause.strip()]
+    """The clauses of an answer; "前2段不改了" is told by the number of each clip: "第1段、第2段不改了"."""
+    said = [clause.strip() for clause, _ in rules.clauses(nz.spoken(answer).strip(" ,.!。")) if clause.strip()]
+    return [told if read(told := places.one_by_one(clause)) else clause for clause in said]
 
 
 def _around(clause, place):
@@ -307,20 +309,36 @@ _WHAT_STAYS = {
 }  # "人声", "声音" and "音量": of the clip and over it
 
 
+def only_stays(clause):
+    """Whether a clause tells nothing but what is to stay: "第2段别动", "第2段画面别动"."""
+    if candidates.only_fixes(clause) or len(named := places.groups(clause)) != 1:
+        return candidates.only_fixes(clause)
+    first, last = named[0]["span"]
+    return candidates.only_fixes((clause[:first] + clause[last:]).removeprefix("的"))
+
+
 def staying_in_part(words):
     """``[{"said": "第2段别动", "only": ["own"]}]`` for "第2段原声别动": of these clips that sound alone is to stay.
 
     "第2段原声不改了" is for one request, and "第2段别动" is no part of a clip.
     """
-    out = []
+    return apart_from_staying(words)[0]
+
+
+def apart_from_staying(words):
+    """``(the rows of staying_in_part, the other words)``. The music goes on under the clips beside it, so "第2段音乐别动"
+    is left in the words as well: "整体降3dB" goes around it."""
+    out, rest = [], []
     for clause in clauses(words):
         only, clips, sound, kind = read(clause) or (True, (), None, None)
-        plain = places.words({"places": [[n, n] for n in sorted(clips)], "but": False}) + "别动" if clips else ""
         if only or not kind or not _STAYS.search(clause):
+            rest.append(clause)
             continue
+        plain = places.words({"places": [[n, n] for n in sorted(clips)], "but": False}) + "别动"
         named = ["speed"] if kind == "speed" else _WHAT_STAYS.get(answers.sound_named(sound), ["own", "over"])
         out.append({"said": plain, "only": named})
-    return out
+        rest += [clause] if named == ["music"] else []
+    return out, ",".join(rest)
 
 
 _STAYS = re.compile(r"(?:别|不要|不许|不用|不能)(?:再)?(?:动|碰)|保持|维持")
@@ -330,12 +348,12 @@ def beside_fixed(ops, clauses):
     """The changes for all of the piece as those of the clips that "第2段别动" does not fix, others as they are."""
     for read in filter(None, (_read(clause, None) for clause in clauses)):
         if any(parts.every_sound(op) or parts.all_but_music(op) for op in ops):
-            left = _taken_from(parts.apart(ops, parts.OWN, clip_by_clip=True), *read, fixes=True)
+            left = taken_from(parts.apart(ops, parts.OWN, clip_by_clip=True), *read, fixes=True)
             ops = ops if left is None else left
     return ops
 
 
-def _taken_from(ops, only, clips, sound, kind, fixes=False):
+def taken_from(ops, only, clips, sound, kind, fixes=False):
     """What is left of the changes, or ``None`` when the words fit none of them or not surely. A clip that is fixed
     ("第2段别动") stays beside "整体降3dB", which is read without it then."""
     if fixes:

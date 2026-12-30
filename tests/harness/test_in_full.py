@@ -4,7 +4,7 @@ import pytest
 
 from harness.intent import in_full, task_spec
 from test_going_on import NARRATED, PLANNED, talk
-from test_short_answers import VOICE_IN_C
+from test_short_answers import MUSIC_OVER_ALL, VOICE_IN_C
 
 IN_C = {"voice": ("c", 0, 1), "music": ("c", 0, 1)}
 NOT_PLAIN = "PLAN_TEMPLATE_UNAVAILABLE"  # the words ask for more than changes of level or speed
@@ -220,3 +220,38 @@ def test_a_wish_for_a_clip_does_not_narrow_the_change_after_it(change, wish, tra
 def test_the_place_still_goes_on_to_a_change_that_names_no_sound_of_its_own():
     assert talk(["第三段小一点，降5dB"])[0] == [{"c": -5.0}]
     assert talk(["第三段声音小一点，背景音乐降3dB"], {"music": ("c", 0, 1)})[0] == [{"c": -3.0, "music": -5.0}]
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("整体降3dB，第二段画面别动", {"a": -3.0, "b": -3.0, "c": -3.0, "music": -5.0}),
+        ("整体降3dB，第二段画面不要动", {"a": -3.0, "b": -3.0, "c": -3.0, "music": -5.0}),
+        ("整体降3dB，第二段字幕别动", {"a": -3.0, "b": -3.0, "c": -3.0, "music": -5.0}),
+        ("第二段画面别动，整体降3dB", {"a": -3.0, "b": -3.0, "c": -3.0, "music": -5.0}),
+        ("原声降3dB，第二段画面别动", {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("每段降3dB，第二段画面别动", {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("背景音乐降3dB，第二段画面别动", {"music": -5.0}),
+        ("整体降3dB，第二段音乐别动", {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("整体降3dB，第二段原声别动", {"a": -3.0, "c": -3.0, "music": -5.0}),
+        ("整体降3dB，第二段的声音别动", {"a": -3.0, "c": -3.0, "music": -5.0}),
+        ("第二段降3dB，第二段画面别动", {"b": -3.0}),
+    ],
+)
+def test_a_part_of_a_clip_that_stays_is_not_the_clip_to_change(words, done):
+    assert talk([words], MUSIC_OVER_ALL)[0] == [done]
+
+
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("每段降3dB，前两段别动", {"c": -3.0}),
+        ("整体降3dB，前两段别动", {"c": -3.0}),
+        ("前两段别动，整体降3dB", {"c": -3.0}),
+        ("每段降3dB，第二段到第三段别动", {"a": -3.0}),
+        ("第三段降3dB，前两段别动", {"c": -3.0}),
+        ("每段降3dB，前两段画面别动", {"a": -3.0, "b": -3.0, "c": -3.0}),
+    ],
+)
+def test_a_few_clips_that_stay_are_told_by_their_number(words, done):
+    assert talk([words], MUSIC_OVER_ALL)[0] == [done]

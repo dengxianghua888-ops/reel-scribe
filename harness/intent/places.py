@@ -179,6 +179,18 @@ def _counted(text):
     return out or [{"places": [[1, -1]], "noun": "段", "span": m.span()} for m in every.finditer(text)]
 
 
+def one_by_one(clause):
+    """ "前2段别动" as "第1段、第2段别动", "第2段到第4段别动" and "后2段别动" too: each of a few clips by its number."""
+    found = groups(clause) or _counted(clause)
+    rows = found[0]["places"] if len(found) == 1 else []
+    if not any(first != last for first, last in rows) or not all((first > 0) == (last > 0) for first, last in rows):
+        return clause
+    clips = [[n, n] for first, last in rows for n in range(first, last + 1)]
+    start, end = found[0]["span"]
+    told = words({"places": clips, "but": False, "noun": found[0]["noun"]})
+    return clause[:start] + told + clause[end:] if 0 < len(clips) < 10 else clause
+
+
 def _some_of_them(clause, group):
     """Whether words before "每段", "前2段" or "片段都" pick some of the clips: "选中的片段都", "有人说话的每段".
 

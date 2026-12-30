@@ -363,11 +363,17 @@ def _fixed_by(row, spans, earlier):
     return fixed | (pieces - only if excepts else set())
 
 
-def _freed_by(said, spans):
-    """The pieces of the clips "第3段可以动了", "前半段可以动了" or "都可以动了" sets free."""
+def _freed_by(said, spans, spec=None):
+    """The pieces of the clips "第3段可以动了", "前半段可以动了" or "都可以动了" sets free; with ``spec`` only as far as
+    the changes it asks for are let go ahead, see ``candidates.frees_for``."""
+    rows = spec["intents"] if spec else ()
+    plain = rows and all(row["target"] == "timeline-patch" for row in rows)
+    kinds = candidates.sounds_changed(row["params"] for row in rows) if plain else None
     pieces, at, free = _halves(spans), {i: n for n, i in enumerate(spans, 1)}, set()
     first_half = {p for p in pieces if p[1] == 0}
     for row in candidates.lifts(said, len(at)):
+        if spec and not candidates.frees_for(row, kinds):
+            continue
         free |= {p for p in pieces if row["everything"] or at[p[0]] in row["places"]}
         free |= {p for p in pieces if at[p[0]] == len(at)} if "range:end" in row["objects"] else set()
         if "range:before-target" in row["objects"]:
@@ -395,7 +401,7 @@ def _pieces_left_alone(spec, document, earlier=False):
         now = row["said"] == nz.spoken(spec["query"])
         in_part = "but_for" in row or "only" in row  # see ``_check_taken_back`` and ``_check_what_stays``
         fixed |= set() if (now and earlier) or in_part else _fixed_by(row, spans, not now)
-        fixed -= _freed_by(row["said"], spans)
+        fixed -= _freed_by(row["said"], spans, spec)
     return fixed
 
 
@@ -408,7 +414,7 @@ def _check_taken_back(spec, document, intent, aims):
     for row in (spec.get("session") or {}).get("fixed_places") or ():
         if "but_for" in row:
             held |= {clip: row["but_for"] for clip, _ in _fixed_by(row, spans, True)}
-        for clip, _ in _freed_by(row["said"], spans):
+        for clip, _ in _freed_by(row["said"], spans, spec):
             held.pop(clip, None)
     at, kind = {n: clip for n, clip in enumerate(spans, 1)}, answers.kind_of(intent["params"])
     names = [f"第{n}段" for n in sorted({n for n, _, _ in aims if n}) if kind not in held.get(at[n], [kind])]

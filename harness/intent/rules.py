@@ -629,6 +629,15 @@ def named_sound(text):
     return {"track": track, "own": own} if own != over else {"track": track}
 
 
+def _another_sound(changed, stays):
+    """Whether "第2段原声别动" leaves alone something else than what a change is of, so that its clip is not the place of
+    that change: "旁白降3dB,第2段原声别动", and any beside "第2段画面别动"."""
+    if stays["track"] not in ("voice", "audio"):
+        return True
+    voices = {changed.get("own"), stays.get("own")} == {True, False}
+    return stays["track"] == "voice" and (voices or changed.get("track") == "music")
+
+
 def clauses(text):
     out, start = [], 0
     for m in list(_SEP.finditer(text)) + [None]:
@@ -853,7 +862,12 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
     shown = _mask(plain, [m.span() for m in TRACK_ID.finditer(plain)])
     over_all = [_says_all(c) for c, _ in parts]
     moans = {k for k, (c, _) in enumerate(parts) if not changing[k] and not triggered[k] and _COMPLAINS.search(c)}
-    beside = {i: moans for i, all_of_it in enumerate(over_all) if all_of_it}
+    # "整体降3dB,第2段画面别动" is no change of the 2nd clip alone, and no more is "原声降3dB,第2段画面别动"
+    held = {k for k, how in enumerate(kept) if how == "partly" and places.groups(parts[k][0]) and not changing[k]}
+    held = {k: named_sound(parts[k][0]) for k in held}
+    beside = {i: moans | {k for k in held if _another_sound({}, held[k])} for i, whole in enumerate(over_all) if whole}
+    for i in (i for i, asks in enumerate(changing) if asks and i not in beside and named_sound(parts[i][0])["track"]):
+        beside[i] = {k for k in held if k > i and _another_sound(named_sound(parts[i][0]), held[k])}
     speeds = _speeds(parts, triggered) if work_exists else {}
     asked = [shown[s : s + len(c)] for c, s in parts]
     asked = ["每段" + _A_SPEED.search(c).group() if speeds.get(i) else c for i, c in enumerate(asked)]

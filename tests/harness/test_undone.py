@@ -726,22 +726,6 @@ def test_a_clip_that_is_to_stay_once_more_is_since_the_change():
     assert last(talk(["第一段别动", TWO, "第一段别动", "撤销"])[1]) == [("work-version", WHOLE)]
 
 
-def test_what_is_to_stay_of_a_clip_is_named_as_far_as_it_still_is():
-    rows = [{"said": "第2段别动", "frozen": [], "frozen_all_except": [], "only": ["own", "over"]}]
-    steps = [{"params": {"gain_db": -3.0, "segment": {"index": 2}}}]
-    for free, named in (
-        ("第2段旁白可以动了", "第2段的原声"),
-        ("旁白可以动了", "第2段的原声"),
-        ("第3段可以动了", "第2段的声音"),
-    ):
-        asked = undone.held_since([*rows, {"said": free, "frozen": [], "frozen_all_except": []}], {}, [], steps)
-        assert asked and f"{named}可以动了" in asked, free
-    for free in ("第2段可以动了", "第2段声音可以动了", "声音可以动了", "都可以动了"):
-        assert (
-            undone.held_since([*rows, {"said": free, "frozen": [], "frozen_all_except": []}], {}, [], steps) is None
-        ), free
-
-
 @pytest.mark.parametrize("words", ["全部撤销", "统统改回去", "所有改动都撤销", "全部取消", "undo everything"])
 def test_all_of_several_turns_is_no_one_version(words):
     out, state = talk([TWO, "第一段降1dB", words])
@@ -790,3 +774,19 @@ def test_it_is_told_that_the_music_does_not_go_back_with_one_clip():
 def test_a_kind_goes_back_beside_a_plan_for_another():
     turns = ["第二段降3dB", "第一段改成1.2倍速，先给方案", "音量改回去", "可以"]
     assert talk(turns)[0][-1] == {"a": "6/5", "b": 3.0}
+
+
+def test_what_is_to_stay_of_a_clip_is_named_as_far_as_it_still_is():
+    rows = [{"said": "第2段别动", "frozen": [], "frozen_all_except": [], "only": ["own", "over"]}]
+    steps = [{"params": {"gain_db": -3.0, "segment": {"index": 2}}}]
+    for free, named in (
+        ("第2段旁白可以动了", "第2段的原声"),
+        ("旁白可以动了", "第2段的原声"),
+        ("第3段可以动了", "第2段的声音"),
+    ):
+        asked = undone.held_since([*rows, {"said": free, "frozen": [], "frozen_all_except": []}], {}, [], steps)
+        assert asked and f"{named}可以动了" in asked, free
+    for free in ("第2段可以动了", "第2段声音可以动了", "声音可以动了", "都可以动了"):
+        assert (
+            undone.held_since([*rows, {"said": free, "frozen": [], "frozen_all_except": []}], {}, [], steps) is None
+        ), free

@@ -194,6 +194,7 @@ def held_since(rows, kinds, tracks, steps, only=None):
     if only and not (steps and all(_let_change(op, *only[:2]) for op in steps)):
         return KEPT_SINCE.format(f"除了{'和'.join(only[2])}，其他都别动", "都")
     fixed, unread, part = set(), [], {}  # ``part`` for "第2段原声别动"
+    changed = candidates.sounds_changed(op["params"] for op in steps)
     for row in rows:
         clips = {n for n in candidates.places_left_alone(row["said"], _MANY)[0] if not _far(n)}
         fixed |= set() if "only" in row else clips
@@ -204,6 +205,7 @@ def held_since(rows, kinds, tracks, steps, only=None):
             now = set(free["places"])
             for n in part.keys() & (now or part.keys()):  # "旁白可以动了" is of every clip
                 part[n] = candidates.sounds_left(part[n], free)
+            now = now if not steps or candidates.frees_for(free, changed) else set()
             fixed, unread = fixed - now, [(clause, far and far - now) for clause, far in unread]
             unread = [] if free["everything"] else [(clause, far) for clause, far in unread if far != set()]
             fixed = set() if free["everything"] else fixed

@@ -295,6 +295,31 @@ def sounds_left(held, free):
     return out - ({"own", "over"} if "sound" in named or "any" in free["voices"] else set())
 
 
+_SOUNDS = {"own", "over", "music"}
+
+
+def frees_for(free, kinds):
+    """Whether a row of ``lifts`` lets a clip that is fixed change in these ways: "第2段旁白可以动了" frees it for its
+    narration, not for its own sound or another speed. ``None`` is for any other change, of what is seen."""
+    named = {key for key in free["objects"] if not key.startswith("range:")}
+    if free["everything"] or not named:
+        return True
+    if kinds is None or not kinds <= _SOUNDS:
+        return bool(named - {"voice", "sound", "music"})
+    return not sounds_left(kinds, free)
+
+
+def sounds_changed(changes):
+    """What changes of sound or speed are of, for ``frees_for``."""
+    out = set()
+    for params in changes:
+        aim = params.get("segment") or {}
+        voice = {True: {"own"}, False: {"over"}}.get(aim.get("own"), {"own", "over"})
+        of = {None: {"own"}, "voice": voice, "music": {"music"}}.get(aim.get("track"), _SOUNDS)
+        out |= {"speed"} if "speed" in params else _SOUNDS if "audio_id" in aim else of
+    return out
+
+
 def fixes_places(words):
     """Whether the words fix a place in the Work ("第3段别动", "结尾别动"), not just a kind of thing."""
     text = nz.spoken(words or "")

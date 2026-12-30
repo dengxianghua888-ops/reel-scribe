@@ -7,7 +7,7 @@ clips it is about, so that the rules read nothing but plain changes. Words that 
 import re
 
 from harness.intent import normalize as nz
-from harness.intent import answers, parts, places, rules, same_again
+from harness.intent import answers, parts, places, rules, same_again, take_back
 from harness.plan import candidates
 
 _ONE = rf"(?:{rules.TRACK_WORDS['music']}|人声|原声|口播|对白|旁白|解说|配音)"
@@ -99,6 +99,33 @@ def _one_sound(params):
     return "own" in segment or "audio_id" in segment or segment.get("track") == "music"
 
 
+def _but_their_sound(clauses):
+    """ "整体降3dB,第2段原声别动" with the change in parts, as in a plan: the music goes on under clip 2 and is changed."""
+    kept = {
+        n: read for n, c in enumerate(clauses) if (read := take_back.read(c)) and _THEIR_SOUND.fullmatch(read[2] or "")
+    }
+    changing = [n for n, c in enumerate(clauses) if n not in kept and not _leaves_as_it_is(c)]
+    ops = _ops(clauses[changing[0]]) if kept and len(changing) == 1 else None
+    segment = ops[0]["params"].get("segment") or {} if ops and len(ops) == 1 else {}
+    if not (segment.get("whole") or segment.get("places") == [[1, -1]]) or segment.get("track") == "music":
+        return clauses
+    left = ops
+    for row in kept.values():
+        left = left and take_back.taken_from(left, *row)
+    words = answers.said_again(left) if left else [None]
+    if None in words:
+        return clauses
+    rest = [[",".join(words)] if n == changing[0] else [c] for n, c in enumerate(clauses) if n not in kept]
+    return [c for row in rest for c in row]
+
+
+_THEIR_SOUND = re.compile("原声|旁白|声音|音量")
+
+
+def _leaves_as_it_is(clause):
+    return rules.only_delivery(clause) or candidates.only_fixes(clause)
+
+
 def _but_those_kept(clauses):
     """ "原声降3dB,第1段别动" is about every clip but the 1st: ``clauses`` with "除了第1段" before the change.
 
@@ -114,6 +141,11 @@ def _but_those_kept(clauses):
     ops = _ops(clauses[changing[0]]) if kept and len(changing) == 1 else None
     segment = ops[0]["params"].get("segment") or {} if ops and len(ops) == 1 else {}
     but_music = segment.get("without") == parts.MUSIC  # "除了音乐整体降3dB,第2段别动"
+    stay = {"places": [place for c in kept for group in places.groups(c) for place in group["places"]]}
+    each = segment.get("places") == [[1, -1]] and not segment.get("but") and not any("换" in c for c in kept)
+    if each and any(n < 0 for row in stay["places"] for n in row):
+        change = answers.request(dict(ops[0]["params"], segment={**segment, **stay, "but": True}))  # "最后1段别动"
+        return [c if n != changing[0] or not change else change for n, c in enumerate(clauses)]
     if (
         any("换" in clause for clause in kept)
         or not segment.get("whole")
@@ -121,7 +153,6 @@ def _but_those_kept(clauses):
         or not (segment.get("own") or segment["track"] == "audio")
     ):
         return clauses
-    stay = {"places": [place for c in kept for group in places.groups(c) for place in group["places"]]}
     change = [f"除了{places.words(stay)}", clauses[changing[0]]]
     if but_music:
         aim = {**places.segment({**stay, "but": True, "noun": "段"}, "voice"), "own": True}
@@ -154,7 +185,8 @@ def read(utterance):
     text, told = nz.normalize(utterance), []
     if nz.spoken(utterance) != text:
         return utterance, []
-    clauses, out = [clause for clause, _ in rules.clauses(text)], []
+    said, out = [clause for clause, _ in rules.clauses(text)], []
+    clauses = [places.one_by_one(c) if len(said) > 1 and candidates.only_fixes(c) else c for c in said]
     for n, clause in enumerate(clauses):
         clause, after, again = _each_sound(clause, out, clauses[n + 1 :]), clauses[n + 1 :], None
         taken_out = any(places.takes_out(later) for later in after)  # from both, or from the last one?
@@ -162,9 +194,9 @@ def read(utterance):
             again = same_again.asked(clause, before)
             told += [same_again.only_the_way(params) for params in again[2]] if again and again[0] else []
         out.append(again[0] if again and again[0] else clause)
-    out = _but_those_kept([one for clause in _as_heard(out) for one in _each_kept(clause)])
+    out = _but_those_kept(_but_their_sound([one for clause in _as_heard(out) for one in _each_kept(clause)]))
     if not any(same_again.beyond_words(params) for params in told):
-        return ",".join(out) if out != clauses else utterance, []
+        return ",".join(out) if out != said else utterance, []
     others = [row["params"] for rows in _before(",".join(out)) for row in rows]
     return ",".join(out), told + [one for one in others if not any(_same_aim(one, params) for params in told)]
 

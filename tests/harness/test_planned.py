@@ -1166,52 +1166,6 @@ def test_a_clip_that_is_to_stay_in_an_answer_stays_from_then_on(more):
 
 
 @pytest.mark.parametrize(
-    ("kept", "free", "change", "done"),
-    [
-        ("第二段原声别动", "第二段旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
-        ("第二段原声别动", "旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
-        ("第二段原声别动", "第二段画面可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
-        ("第二段原声别动", "第三段可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
-        ("第二段原声别动", "第九段原声可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
-        ("第二段原声别动", "第二段原声可以动了", "第二段原声降1dB", {"b": -1.0}),
-        ("第二段原声别动", "原声可以动了", "第二段原声降1dB", {"b": -1.0}),
-        ("第二段原声别动", "人声可以动了", "第二段原声降1dB", {"b": -1.0}),
-        ("第二段原声别动", "第二段声音可以动了", "第二段原声降1dB", {"b": -1.0}),
-        ("第二段原声别动", "第二段可以动了", "第二段原声降1dB", {"b": -1.0}),
-        ("第二段声音别动", "第二段旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
-        ("第二段声音别动", "第二段旁白可以动了", "第二段旁白降1dB", {"voice-b": -3.0}),
-    ],
-)
-def test_a_permission_frees_only_the_sound_that_it_names(kept, free, change, done):
-    turns = ["第三段降3dB，先给方案", kept, "可以", free, change]
-    assert talk(turns, EACH_SOUND)[0][-1] == done
-
-
-@pytest.mark.parametrize(
-    ("said", "done"),
-    [
-        ("第二段原声别动", {"c": -3.0}),
-        ("第二段音乐别动", {"c": -3.0}),
-        ("第三段旁白别动", {"c": -3.0}),
-        ("第二段原声别动，第三段再降1dB", {"c": -4.0}),
-        ("第三段再降1dB，第二段原声别动", {"c": -4.0}),
-        ("第二段原声别动，第一段降1dB", {"a": -1.0, "c": -3.0}),
-        ("第二段旁白别动，第三段旁白降1dB", {"c": -3.0, "voice-c": -3.0}),
-        ("第二段原声别动，第二段降1dB", "PLAN_CONTRADICTS_FREEZE"),
-    ],
-)
-def test_a_sound_that_the_plan_does_not_change_is_kept_beside_it(said, done):
-    """Nothing is asked about it, and the plan is not lost either."""
-    assert talk(["第三段降3dB，先给方案", said, "可以"], EACH_SOUND)[0] == [WAITS, WAITS, done]
-
-
-def test_a_sound_kept_beside_a_plan_stays_from_then_on():
-    turns = ["第三段降3dB，先给方案", "第二段原声别动", "可以"]
-    for change in ("每段降1dB", "第二段降1dB", "第二段原声降1dB"):
-        assert talk([*turns, change], EACH_SOUND)[0][-1] == "PLAN_CONTRADICTS_FREEZE", change
-    assert talk([*turns, "第二段旁白降1dB"], EACH_SOUND)[0][-1] == {"voice-b": -3.0}
-
-
     ("turns", "done"),
     [
         (["整体降3dB", "第二段再降1dB", "除了音乐整体再降1dB"], {**on_all(-4.0, -5.0), "b": -5.0}),
@@ -1275,3 +1229,82 @@ def test_what_is_left_is_done_at_once_when_the_words_say_so(words):
 def test_a_fixed_clip_and_a_fixed_sound_beside_a_change_of_all(words):
     assert talk([words], MUSIC_OVER_ALL)[0] == [{"a": -3.0, "c": -3.0}]
     assert talk([f"{words}，先给方案", "可以"], MUSIC_OVER_ALL)[0] == [WAITS, {"a": -3.0, "c": -3.0}]
+
+
+@pytest.mark.parametrize("plan", ["每段降3dB，先给方案", "整体降3dB，先给方案"])
+@pytest.mark.parametrize("words", ["前两段别动", "第一段到第二段别动", "第一段和第二段别动"])
+def test_a_few_clips_of_a_plan_are_to_stay(plan, words):
+    assert talk([plan, words, "可以"], MUSIC_OVER_ALL)[0] == [WAITS, WAITS, {"c": -3.0}]
+    assert talk([plan, f"{words}，直接改"], MUSIC_OVER_ALL)[0] == [WAITS, {"c": -3.0}]
+
+
+def test_a_few_clips_are_taken_out_of_a_plan():
+    assert talk(["每段降3dB，先给方案", "前两段不改了", "可以"])[0] == [WAITS, WAITS, {"c": -3.0}]
+    assert talk(["每段降3dB，先给方案", "前两段不改了，第三段再降1dB", "可以"])[0][-1] == {"c": -4.0}
+
+
+@pytest.mark.parametrize(
+    ("plan", "words", "done"),
+    [
+        ("第二段降3dB", "最后一段别动，直接改", {"b": -3.0}),
+        ("第二段降3dB", "第三段别动，直接改", {"b": -3.0}),
+        ("每段降3dB", "最后一段别动，直接改", {"a": -3.0, "b": -3.0}),
+        ("整体降3dB", "最后一段别动，直接改", {"a": -3.0, "b": -3.0}),
+        ("整体降3dB", "音乐别动，直接改", {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("原声降3dB", "倒数第二段别动，直接改", {"a": -3.0, "c": -3.0}),
+    ],
+)
+def test_what_is_to_stay_is_said_along_with_the_yes(plan, words, done):
+    assert talk([f"{plan}，先给方案", words], MUSIC_OVER_ALL)[0] == [WAITS, done]
+    assert talk([f"{plan}，先给方案", words.split("，")[0], "可以"], MUSIC_OVER_ALL)[0] == [WAITS, WAITS, done]
+
+
+def test_a_plan_for_the_very_clip_that_is_to_stay_asks():
+    assert talk(["第二段降3dB，先给方案", "倒数第二段别动，直接改"])[0][-1] == "PLAN_CONTRADICTS_FREEZE"
+
+
+@pytest.mark.parametrize(
+    ("kept", "free", "change", "done"),
+    [
+        ("第二段原声别动", "第二段旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "第二段画面可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "第三段可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "第九段原声可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段原声别动", "第二段原声可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段原声别动", "原声可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段原声别动", "人声可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段原声别动", "第二段声音可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段原声别动", "第二段可以动了", "第二段原声降1dB", {"b": -1.0}),
+        ("第二段声音别动", "第二段旁白可以动了", "第二段原声降1dB", "PLAN_CONTRADICTS_FREEZE"),
+        ("第二段声音别动", "第二段旁白可以动了", "第二段旁白降1dB", {"voice-b": -3.0}),
+    ],
+)
+def test_a_permission_frees_only_the_sound_that_it_names(kept, free, change, done):
+    turns = ["第三段降3dB，先给方案", kept, "可以", free, change]
+    assert talk(turns, EACH_SOUND)[0][-1] == done
+
+
+@pytest.mark.parametrize(
+    ("said", "done"),
+    [
+        ("第二段原声别动", {"c": -3.0}),
+        ("第二段音乐别动", {"c": -3.0}),
+        ("第三段旁白别动", {"c": -3.0}),
+        ("第二段原声别动，第三段再降1dB", {"c": -4.0}),
+        ("第三段再降1dB，第二段原声别动", {"c": -4.0}),
+        ("第二段原声别动，第一段降1dB", {"a": -1.0, "c": -3.0}),
+        ("第二段旁白别动，第三段旁白降1dB", {"c": -3.0, "voice-c": -3.0}),
+        ("第二段原声别动，第二段降1dB", "PLAN_CONTRADICTS_FREEZE"),
+    ],
+)
+def test_a_sound_that_the_plan_does_not_change_is_kept_beside_it(said, done):
+    """Nothing is asked about it, and the plan is not lost either."""
+    assert talk(["第三段降3dB，先给方案", said, "可以"], EACH_SOUND)[0] == [WAITS, WAITS, done]
+
+
+def test_a_sound_kept_beside_a_plan_stays_from_then_on():
+    turns = ["第三段降3dB，先给方案", "第二段原声别动", "可以"]
+    for change in ("每段降1dB", "第二段降1dB", "第二段原声降1dB"):
+        assert talk([*turns, change], EACH_SOUND)[0][-1] == "PLAN_CONTRADICTS_FREEZE", change
+    assert talk([*turns, "第二段旁白降1dB"], EACH_SOUND)[0][-1] == {"voice-b": -3.0}
