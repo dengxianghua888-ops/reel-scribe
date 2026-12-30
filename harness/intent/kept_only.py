@@ -63,7 +63,8 @@ def _in_two(ops, sounds, clips):
     stay, go = [], []
     for op in ops:
         segment = op["params"].get("segment") or {}
-        alike = [take_back.of_that_sound(op, sound) for sound in sounds]
+        seen = "speed" in op["params"] and not segment.get("track")  # the picture goes faster too: more than its sound
+        alike = [] if seen else [take_back.of_that_sound(op, sound) for sound in sounds]
         mine = None if segment.get("whole") or segment.get("but") else take_back.numbers(segment)
         if True in alike:
             stay.append(op)

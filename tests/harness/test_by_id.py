@@ -86,3 +86,13 @@ def test_the_track_may_be_a_word_for_a_sound(words):
     }
     by_id = talk(["音轨 旁白 降3dB", "音轨 旁白 改回去"], EACH_SOUND)[0][-1]
     assert by_id == {"voice-a": 1.0, "voice-b": 1.0, "voice-c": 1.0}
+
+
+@pytest.mark.parametrize("plan", ["第二段旁白降1dB", "第二段人声降1dB", "第二段旁白降1dB，第三段降1dB"])
+def test_a_track_that_a_change_of_a_clip_may_be_of_is_not_changed_all_the_same(plan):
+    out, _ = talk([f"{plan}，先给方案", "音轨 voice-b 不改了", "可以"], EACH_SOUND)
+    assert out[-1] is None  # the agent sees to it
+    done = {"voice-b": -3.0}
+    assert talk(["第二段旁白降1dB，先给方案", "音轨 music 不改了", "可以"], EACH_SOUND)[0][-1] == done
+    out, state = talk(["第二段旁白降1dB", "音轨 voice-b 改回去"], EACH_SOUND)
+    assert out[-1] == ASKS and "没有改过" not in state.turns[-1]["spec"]["ask"]["question"]

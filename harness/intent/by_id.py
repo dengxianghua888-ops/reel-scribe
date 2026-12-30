@@ -55,8 +55,12 @@ def _of(op):
 
 def _may_reach(op, track):
     segment = op["params"].get("segment") or {}
-    whole = "audio_id" not in segment and bool(segment.get("whole"))
-    return whole and (segment.get("track") == "audio" or rules.may_be(track, segment))  # "整体降3dB", "音乐降3dB"
+    if "audio_id" in segment or "speed" in op["params"]:
+        return False
+    if segment.get("whole") and segment.get("track") == "audio":  # "整体降3dB"
+        return True
+    of_a_track = segment.get("track") in ("music", "voice") and segment.get("own") is not True
+    return of_a_track and rules.may_be(track, segment)  # "音乐降3dB", "第2段旁白降1dB"
 
 
 def of_a_plan(words, query):

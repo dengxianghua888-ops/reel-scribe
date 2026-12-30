@@ -63,7 +63,9 @@ def told_to_go(words):
         GO if (agrees(clause) and goes_ahead(clause)) or _NO_PLAN.fullmatch(clause.strip()) else clause
         for clause in parts
     ]
-    return ",".join(dict.fromkeys(out)) if out != parts else words
+    if out == parts:
+        return words
+    return ",".join(clause for n, clause in enumerate(out) if clause != GO or GO not in out[:n])
 
 
 def wants_it_out(words):

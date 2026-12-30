@@ -241,3 +241,18 @@ def test_a_rough_level_is_the_level(said):
 def test_one_sound_goes_further_than_the_rest_in_one_sentence(said, music):
     voice = -6.0 if "除了" in said else -5.0  # the music and the narration are at -2 dB
     assert changed(said, sounding(**THROUGH)) == at(-3.0, "abc") | at(voice, ["voice"]) | at(music, ["music"])
+
+
+@pytest.mark.parametrize("how", ["", "，直接改", "，马上改", "，直接改，马上改"])
+def test_each_step_counts_however_it_is_told_to_go(how):
+    from test_going_on import talk
+
+    assert talk([f"第二段降3dB，第二段再降1dB，第二段再降1dB{how}"])[0] == [{"b": -5.0}]
+
+
+@pytest.mark.parametrize(
+    "words", ["整个视频调整倍速", "整个视频变速", "整体降3dB，整个视频调整倍速", "整体变速，第二段降3dB"]
+)
+def test_a_speed_for_all_of_it_without_a_number_is_asked_about(words):
+    spec = session.Session(work_exists=True).compile(words)
+    assert not any("speed" in row["params"] for row in spec["intents"])

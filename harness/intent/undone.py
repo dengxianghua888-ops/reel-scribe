@@ -184,6 +184,16 @@ def asked(words, turns, after=False):
     return (",".join([request, *how]), None, alone) if request else None
 
 
+def _changed_at(clip, steps):
+    """What the steps changed of one clip, for ``candidates.frees_for``: not the own sound or the speed of another."""
+
+    def elsewhere(op):
+        clips = take_back.numbers(op["params"].get("segment") or {})
+        return clips and clip not in clips and candidates.sounds_changed([op["params"]]) <= {"own", "speed"}
+
+    return candidates.sounds_changed(op["params"] for op in steps if not elsewhere(op))
+
+
 def held_since(rows, kinds, tracks, steps, only=None):
     """The question whether to go back a version all the same, or ``None`` when that changes nothing that is to stay.
 
@@ -206,7 +216,7 @@ def held_since(rows, kinds, tracks, steps, only=None):
             now = set(free["places"])
             for n in part.keys() & (now or part.keys()):  # "旁白可以动了" is of every clip
                 part[n] = candidates.sounds_left(part[n], free)
-            now = now if not steps or candidates.frees_for(free, changed) else set()
+            now = {n for n in now if not steps or candidates.frees_for(free, _changed_at(n, steps))}
             fixed, unread = fixed - now, [(clause, far and far - now) for clause, far in unread]
             unread = [] if free["everything"] else [(clause, far) for clause, far in unread if far != set()]
             fixed = set() if free["everything"] else fixed

@@ -879,7 +879,8 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
         beside[i] = {k for k in held if k > i and _another_sound(named_sound(parts[i][0]), held[k])}
     speeds = _speeds(parts, triggered) if work_exists else {}
     asked = [shown[s : s + len(c)] for c, s in parts]
-    asked = ["每段" + _A_SPEED.search(c).group() if speeds.get(i) else c for i, c in enumerate(asked)]
+    values = {i: m.group() for i, whole in speeds.items() if whole and (m := _A_SPEED.search(asked[i]))}
+    asked = ["每段" + values[i] if i in values else c for i, c in enumerate(asked)]
     aims = places.aims(asked, changing, kept, beside)  # "整体1.2倍速" is read as "每段1.2倍速" is
     found, last_segment = [], None
     for i, (clause, start) in enumerate(parts):

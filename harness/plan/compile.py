@@ -363,26 +363,40 @@ def _fixed_by(row, spans, earlier):
     return fixed | (pieces - only if excepts else set())
 
 
-def _freed_by(said, spans, spec=None):
-    """The pieces of the clips "第3段可以动了", "前半段可以动了" or "都可以动了" sets free; with ``spec`` only as far as
-    the changes it asks for are let go ahead, see ``candidates.frees_for``."""
-    rows = spec["intents"] if spec else ()
-    plain = rows and all(row["target"] == "timeline-patch" for row in rows)
-    kinds = candidates.sounds_changed(row["params"] for row in rows) if plain else None
+def _kinds_by_clip(spec, document):
+    """``{clip id: what the changes of the request do to it}`` for ``candidates.frees_for``, ``None`` where one is no
+    plain change of sound or speed. A clip that a change does not name counts for the tracks that go on over it."""
+    rows, clips = spec["intents"], document["plan"]["clips"]
+    if not rows or any(row["target"] != "timeline-patch" for row in rows):
+        return None
+    over, tracks, out = _sounds_over(document), document["audio_tracks"], {clip["id"]: set() for clip in clips}
+    for row in rows:
+        aim, kinds = row["params"].get("segment") or {}, candidates.sounds_changed([row["params"]])
+        at = places.positions(aim, len(clips)) if "audio_id" not in aim else None
+        named = {clips[n - 1]["id"] for n in at} if at else set(out)
+        heard = set().union(*(over.get(i, ()) for i in named))
+        for i in out:
+            on = {"music" if _is_music(track, tracks[track]) else "over" for track in heard & set(over.get(i, ()))}
+            out[i] |= kinds if i in named else kinds & on
+    return out
+
+
+def _freed_by(said, spans, kinds=False):
+    """The pieces of the clips "第3段可以动了", "前半段可以动了" or "都可以动了" sets free; with ``kinds``, see
+    ``_kinds_by_clip``, only the clips whose changes are let go ahead (``candidates.frees_for``)."""
     pieces, at, free = _halves(spans), {i: n for n, i in enumerate(spans, 1)}, set()
     first_half = {p for p in pieces if p[1] == 0}
     for row in candidates.lifts(said, len(at)):
-        if spec and not candidates.frees_for(row, kinds):
-            continue
-        free |= {p for p in pieces if row["everything"] or at[p[0]] in row["places"]}
-        free |= {p for p in pieces if at[p[0]] == len(at)} if "range:end" in row["objects"] else set()
+        now = {p for p in pieces if row["everything"] or at[p[0]] in row["places"]}
+        now |= {p for p in pieces if at[p[0]] == len(at)} if "range:end" in row["objects"] else set()
         if "range:before-target" in row["objects"]:
             if "开头" in said:
-                free |= {p for p in pieces if at[p[0]] == 1}
+                now |= {p for p in pieces if at[p[0]] == 1}
             elif re.search(r"前半|前段", said):
-                free |= first_half
+                now |= first_half
             else:  # "前面" is no exact place: every clip that begins in the first half
-                free |= {p for p in pieces if (p[0], 0) in first_half}
+                now |= {p for p in pieces if (p[0], 0) in first_half}
+        free |= {p for p in now if kinds is False or candidates.frees_for(row, kinds and kinds[p[0]])}
     return free
 
 
@@ -396,12 +410,12 @@ def _pieces_left_alone(spec, document, earlier=False):
     rows = session.get("fixed_places")
     if rows is None:
         rows = [{"said": nz.spoken(spec["query"]), **{k: spec[k] for k in ("frozen", "frozen_all_except")}}]
-    fixed = set()
+    fixed, kinds = set(), _kinds_by_clip(spec, document)
     for row in rows:
         now = row["said"] == nz.spoken(spec["query"])
         in_part = "but_for" in row or "only" in row  # see ``_check_taken_back`` and ``_check_what_stays``
         fixed |= set() if (now and earlier) or in_part else _fixed_by(row, spans, not now)
-        fixed -= _freed_by(row["said"], spans, spec)
+        fixed -= _freed_by(row["said"], spans, kinds)
     return fixed
 
 
@@ -410,11 +424,11 @@ def _check_taken_back(spec, document, intent, aims):
 
     "第2段不改了,倒数第2段降1dB" and then "第2段1.5倍速": that the 1 dB are for clip 2 only the Work tells.
     """
-    spans, held = _clip_spans(document), {}
+    spans, held, kinds = _clip_spans(document), {}, _kinds_by_clip(spec, document)
     for row in (spec.get("session") or {}).get("fixed_places") or ():
         if "but_for" in row:
             held |= {clip: row["but_for"] for clip, _ in _fixed_by(row, spans, True)}
-        for clip, _ in _freed_by(row["said"], spans, spec):
+        for clip, _ in _freed_by(row["said"], spans, kinds):
             held.pop(clip, None)
     at, kind = {n: clip for n, clip in enumerate(spans, 1)}, answers.kind_of(intent["params"])
     names = [f"第{n}段" for n in sorted({n for n, _, _ in aims if n}) if kind not in held.get(at[n], [kind])]

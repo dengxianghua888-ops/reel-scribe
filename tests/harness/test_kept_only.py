@@ -134,3 +134,13 @@ def test_what_is_fine_as_it_is_asks_for_nothing(words, planned, done):
 def test_a_clip_that_is_fine_to_change_is_no_praise():
     out, state = talk(["第二段降2dB，第三段降1dB", "第二段可以，再降1dB"], EACH_SOUND)  # of the 2nd clip, or of both?
     assert out[-1] != {"a": -1.0, "b": -1.0, "c": -1.0} and state.turns[-1]["spec"]["query"] == "第二段可以，再降1dB"
+
+
+def test_the_sound_alone_is_no_speed_of_the_picture():
+    plan = "第三段0.8倍速，第三段降3dB，先给方案"
+    for words in ("只改原声", "除了原声都不改了"):
+        _, state = talk([plan, words, "可以"], EACH_SOUND)
+        (change,) = [row["params"] for row in state.turns[-1]["spec"]["intents"]]
+        assert change["gain_db"] == -3 and "speed" not in change, words
+    assert talk([plan, "除了第三段都不改了", "可以"], EACH_SOUND)[0][-1] == {"c": "4/5"}  # and its 3 dB
+    assert talk(["第三段0.8倍速，第三段降3dB", "除了原声都改回去"], {})[0][-1] == ASKS

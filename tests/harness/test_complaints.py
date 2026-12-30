@@ -107,3 +107,9 @@ def test_a_yes_beside_a_plan_is_no_praise():
     out, _ = talk(["第二段降3dB，先给方案", "好，旁白大一点", "可以"], EACH_SOUND)
     assert out == [WAITS, WAITS, {"b": -3.0} | LOUDER]
     assert talk(["音乐降3dB", "好多了"], EACH_SOUND)[0][-1] in (ASKS, None)
+
+
+@pytest.mark.parametrize("before", ["音轨 music 升3dB", "音轨 voice-b 升3dB", "整体升3dB", "音乐升3dB"])
+def test_what_may_be_the_music_is_not_turned_up_for_a_voice(before):
+    for words in ("还是听不清", "人声还是听不清"):
+        assert talk([before, words], EACH_SOUND)[0][-1] is None, words

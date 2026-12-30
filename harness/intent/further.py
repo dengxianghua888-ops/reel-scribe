@@ -89,7 +89,8 @@ def _drowned(clause, changes):
     if way < 0:
         only = all(segment.get("track") == "music" for segment in of) and not places.names_a_clip(clause)
         return ((0, len(clause)), way, False) if only else None  # "人声还是听不清" after "音乐降3dB"
-    voices = not any(segment.get("track") == "music" for segment in of) and named != "music"
+    # "第2段升3dB" is its own sound; "音轨 bed" and "整体" may be the music, or have it with them
+    voices = named != "music" and all(segment.get("track") in (None, "voice") for segment in of)
     return (found.span(), way, False) if voices else None
 
 

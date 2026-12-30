@@ -233,3 +233,30 @@ def test_music_that_was_kept_for_a_clip_is_free_with_that_clip(turns, free):
     assert talk([*turns, "音乐降1dB"], EACH_SOUND)[0][-1] == ({"music": -3.0} if free else STAYS)
     around = {k: v for k, v in EVERY.items() if free or k != "music"}
     assert talk([*turns, "整体降1dB"], EACH_SOUND)[0][-1] == around
+
+
+@pytest.mark.parametrize(
+    ("free", "words", "does"),
+    [
+        ("第二段旁白可以动了", "第二段旁白降1dB，第三段降1dB", {"voice-b": -3.0, "c": -1.0}),
+        ("第二段原声可以动了", "第二段原声降1dB，第三段旁白降1dB", {"b": -1.0, "voice-c": -3.0}),
+        ("第二段旁白可以动了", "第二段降1dB，第三段降1dB", STAYS),
+        ("第二段原声可以动了", "整条旁白降1dB", STAYS),  # that goes on over the 2nd clip
+        ("第二段旁白可以动了", "整体降1dB", STAYS),
+    ],
+)
+def test_a_permission_is_held_against_the_changes_of_its_own_clip(free, words, does):
+    assert talk(["第二段别动", free, words], EACH_SOUND)[0][-1] == does
+
+
+def test_a_permission_for_one_track_does_not_free_what_goes_on_over_the_clip():
+    over_both = {"voice": ("b", 0, 2)}  # one narration through the 2nd and the 3rd clip
+    assert talk(["第二段别动", "第二段原声可以动了", "第三段旁白降1dB"], over_both)[0][-1] != {"voice": -3.0}
+
+
+def test_going_back_asks_only_about_what_the_clip_had():
+    turns = ["第二段旁白降1dB，第三段降1dB", "第二段别动"]
+    assert (
+        talk([*turns, "第二段旁白可以动了", "撤销"], EACH_SOUND)[0][-1] == "PLAN_TEMPLATE_UNAVAILABLE"
+    )  # it goes back
+    assert talk([*turns, "第二段原声可以动了", "撤销"], EACH_SOUND)[0][-1] == ASKS
