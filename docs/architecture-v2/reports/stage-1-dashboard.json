@@ -1,6 +1,6 @@
 {
  "schema": "stage1-dashboard/1",
- "generated": "2026-12-29",
+ "generated": "2026-12-30",
  "build": {
   "default_exposure": "atomic",
   "v2_activated": false,
@@ -110,12 +110,12 @@
    "note": "NOT_RECORDED"
   },
   "runs": {
-   "attempts": 237,
+   "attempts": 257,
    "status": {
-    "completed": 237
+    "completed": 257
    },
-   "tokens_recorded": 237,
-   "tokens_mean": 660442
+   "tokens_recorded": 257,
+   "tokens_mean": 650358
   }
  }
 }
