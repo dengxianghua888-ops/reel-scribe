@@ -17,12 +17,12 @@ S = [t for t in decide.TASKS if t.startswith('S')]
 
 @pytest.fixture
 def batch(tmp_path):
-    def build(model, failures=None, printed=''):
-        """failures: {(arm, task): how many of its three runs fail}; printed: what the first no-card run shows."""
-        folder, runs, verdicts = tmp_path / model, [], []
+    def build(model, failures=None, printed='', tasks=None, repeats=3, name=None):
+        """failures: {(arm, task): how many of its runs fail}; printed: what the first no-card run shows."""
+        folder, runs, verdicts = tmp_path / (name or model), [], []
         for arm in ('with-card', 'no-card'):
-            for task in decide.TASKS:
-                for repeat in (1, 2, 3):
+            for task in tasks or decide.TASKS:
+                for repeat in range(1, repeats + 1):
                     run = folder / 'runs' / task / arm / f'r{repeat}'
                     (run / 'work').mkdir(parents=True)
                     (run / 'stdout.txt').write_text(
@@ -84,16 +84,39 @@ def test_the_weaker_model_decides(batch):
 
 
 def test_a_no_card_run_that_read_a_card_stops_the_decision(batch):
-    card = (ROOT / 'skills-v2/cards' / SPEECH / 'SKILL.md').read_text(encoding='utf-8')
+    card = (ROOT / 'evals/tasks/e5/cards' / f'{SPEECH}.md').read_text(encoding='utf-8')
     codex = json.dumps({'type': 'item.completed', 'item': {'type': 'command_execution', 'aggregated_output': card}})
     claude = json.dumps({'message': {'content': [{'type': 'tool_result', 'content': json.dumps({'body': card})}]}})
     for n, printed in enumerate((codex, claude)):
         with pytest.raises(SystemExit, match='CARD_READ_IN_NO_CARD_RUN.*S01 r1'):
             decide.read_model(batch(f'm{n}', printed=printed))
-    entry = (ROOT / 'skills-v2/editing-skill-library/SKILL.md').read_text(encoding='utf-8')
+    entry = (ROOT / 'registry/entry-slim.md').read_text(encoding='utf-8')
     decide.read_model(
         batch('entry', printed=json.dumps({'text': entry + (ROOT / 'registry/router.md').read_text(encoding='utf-8')}))
     )
+
+
+def test_round_one_stops_only_a_card_that_every_run_passed_with_and_without(batch):
+    first = decide.round_one(decide.read_model(batch('g', fails('no-card', 1, 1), repeats=1), 1))['cards']
+    assert first[LOCAL]['next'] == 'stop-nothing-left-to-find' and first[SPEECH]['next'] == 'run-the-other-rounds'
+    assert first[SPEECH]['tasks_that_differ'] == {'S01': 1}
+    both = {(arm, 'S01'): 1 for arm in ('with-card', 'no-card')}  # the same task fails in both arms: still open
+    folder = batch('h', both, tasks=S, repeats=1)
+    assert decide.round_one(decide.read_model(folder, 1))['cards'][SPEECH]['next'] == 'run-the-other-rounds'
+    with pytest.raises(SystemExit, match='RUNS_INCOMPLETE'):  # one round is not a finished batch
+        decide.read_model(folder)
+
+
+def test_each_card_can_have_a_batch_of_its_own(batch):
+    rest = [t for t in decide.TASKS if t not in S]
+    speech, local = batch('g', fails('no-card'), tasks=S, name='speech'), batch('g', tasks=rest, name='local')
+    together = decide.by_model([speech, local])
+    assert together == [decide.read_model(batch('g', fails('no-card'), name='both'))]
+    assert decide.by_model([speech]) == [{'model': 'g', SPEECH: together[0][SPEECH]}]
+    with pytest.raises(SystemExit, match='SAME_MODEL_TWICE'):
+        decide.by_model([speech, speech])
+    with pytest.raises(SystemExit, match='CARDS_DIFFER'):
+        decide.by_model([speech, local, batch('m', tasks=S, name='other')])
 
 
 def test_missing_runs_and_reviews_are_refused(batch):

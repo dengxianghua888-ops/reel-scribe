@@ -11,6 +11,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests/harness")]
 from test_going_on import talk  # noqa: E402
 from test_planned import ASKS, EACH_SOUND, WAITS  # noqa: E402
 
+from harness.intent import session  # noqa: E402
+
 LOWER, LOUDER = {"music": -5.0}, dict.fromkeys(("voice-a", "voice-b", "voice-c"), 1.0)
 
 
@@ -207,3 +209,39 @@ def test_no_change_at_all_may_be_a_change_that_is_missing(words):
 
 def test_nothing_was_heard_of_a_plan():
     assert talk(["第二段降3dB，先给方案", "没什么变化", "可以"], EACH_SOUND)[0][-1] != {"b": -6.0}
+
+
+@pytest.mark.parametrize(
+    ("said", "then"),
+    [("不", "黄色"), ("没变化", "黄色"), ("第一段别动", "黄色")],
+)
+def test_which_colour_is_asked_until_it_is_answered(said, then):
+    first, wish = "第二段降3dB", "字幕换个更好看的颜色"
+    done, s = talk((first, wish, said))
+    assert done[-1] == ASKS and "想换成什么样的" in s.turns[-1]["spec"]["ask"]["question"]
+    done, s = talk((first, wish, said, then))
+    assert done[-1] is None and s.turns[-1]["spec"]["query"] == "字幕颜色换成黄色"
+
+
+@pytest.mark.parametrize("said", ["不用了", "不，谢谢", "算了"])
+def test_which_colour_is_let_go_of(said):
+    done, s = talk(("第二段降3dB", "字幕换个更好看的颜色", said, "黄色"))
+    assert done[-1] == ASKS and not s.turns[-1]["spec"]["intents"]
+
+
+def test_the_name_of_new_music_is_no_praise():
+    done, s = talk(("第二段降3dB", "背景音乐换一首更有感觉的", "好多了，音乐别动.mp3"))
+    assert done[-1] is None and "好多了,音乐别动.mp3" in s.turns[-1]["spec"]["query"].replace("，", ",")
+
+
+@pytest.mark.parametrize("praise", ["好多了", "好多了，谢谢"])
+def test_praise_leaves_the_work_alone_when_nobody_said_it_was_done(praise):
+    s = session.Session(work_exists=True)
+    s.compile("第二段降3dB")
+    spec = s.compile(praise)
+    assert not spec["intents"] and spec["ask"]["question"] == session.KEPT_QUESTION
+
+
+def test_no_change_after_an_edit_of_the_speech_asks_what_is_missing():
+    done, s = talk(("把“嗯”删掉，其他不动", "没变化"))
+    assert done[-1] == ASKS and "没有生效吗" in s.turns[-1]["spec"]["ask"]["question"]

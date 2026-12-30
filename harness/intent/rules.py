@@ -845,6 +845,35 @@ def _over_all(said, scope, segment, left_out, found):
     return {"index": None, "noun": "段", "track": named, "unread": scope.strip()}
 
 
+_BECOMES = re.compile(r"[换改](?:成|为|[一1]?[个首种条])")
+
+
+def _becomes(clause):
+    """Whether a clause says what the captions or the music become: "字幕颜色换成黄色", "背景音乐换成b.mp3"."""
+    return bool(_BECOMES.search(clause)) and _track(clause) in ("captions", "music")
+
+
+def _goes_by_itself(clause, change, after):
+    """Whether such a clause tells nothing of the change of level or speed beside it.
+
+    "第2段降3dB" is about the clip after "字幕换成黄色", too, and "音乐降3dB" about all of the music after "第2条字幕换成
+    黄色". But "第2段字幕换成黄色,音乐降3dB" stays with that clip, "音乐换成b.mp3,音量降3dB" with that music.
+    """
+    if _of_a_line(change):
+        return False  # "字幕第2句改成欢迎,第3句…"
+    if after or _says_all(change) or places.groups(change) or places.names_a_clip(change):
+        return True
+    of = _track(change)
+    if of in (None, "captions") or (of == "audio" and _track(clause) == "music"):
+        return False
+    return _of_a_line(clause) or not places.groups(clause)
+
+
+def _of_a_line(clause):
+    """Whether the place a clause names is one of the captions: "第2条"."""
+    return any(o["noun"] in ("条", "句") for o in nz.analyze(clause)["ordinals"])
+
+
 def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), work_exists=False):
     """Explicit-parameter operations, scoped clause by clause.
 
@@ -877,6 +906,10 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
     beside = {i: moans | {k for k in held if _another_sound({}, held[k])} for i, whole in enumerate(over_all) if whole}
     for i in (i for i, asks in enumerate(changing) if asks and i not in beside and named_sound(parts[i][0])["track"]):
         beside[i] = {k for k in held if k > i and _another_sound(named_sound(parts[i][0]), held[k])}
+    becomes = {k for k, (c, _) in enumerate(parts) if not triggered[k] and _becomes(c)}
+    for i in (i for i in range(len(parts)) if triggered[i] or changing[i]):
+        beside[i] = {*beside.get(i, ()), *(k for k in becomes if _goes_by_itself(parts[k][0], parts[i][0], k > i))}
+    lines = {k for i, row in beside.items() for k in row & becomes if k < i and _of_a_line(parts[k][0])}
     speeds = _speeds(parts, triggered) if work_exists else {}
     asked = [shown[s : s + len(c)] for c, s in parts]
     values = {i: m.group() for i, whole in speeds.items() if whole and (m := _A_SPEED.search(asked[i]))}
@@ -892,13 +925,15 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
         named = {o["index"] for o in nz.analyze(clause)["ordinals"] if o["noun"]}
         sub = nz.analyze(scope)
         # "音乐太大了，第一段降3dB": what the lead-in complains about is what the change is for
-        lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k] or k in beside.get(i, ())), 0)
-        own_segment = _segment(sub, ",".join(plain[s : s + len(c)] for c, s in parts[lead:j]))
+        apart = beside.get(i, set())
+        lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k] or k in apart - becomes), 0)
+        told = {k: plain[s : s + len(c)] for k, (c, s) in enumerate(parts) if lead <= k < j and k not in apart}
+        own_segment = _segment(sub, ",".join(told.values()))
         if own_segment:
-            itself = named_sound(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
+            itself = named_sound(",".join(words for k, words in told.items() if k >= i))
             if itself["track"] not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
                 own_segment = {"index": own_segment["index"], "noun": own_segment["noun"], **itself}
-            if kept[i] is not True or not last_segment:  # "第1段降3dB，第3段别动，再改成1.5倍速"
+            if i not in lines and (kept[i] is not True or not last_segment):  # "第1段降3dB，第3段别动，再改成1.5倍速"
                 last_segment = own_segment
         elif last_segment and (sound := named_sound(clause))["track"] not in (None, "audio"):
             last_segment = {
@@ -924,7 +959,7 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
                 params["gain_db"] = level_step(clause)
             if rule["id"] in _TAKES_TIMES and not _times_whole(rules, rule, parts, triggered, i, scope):
                 params = {k: v for k, v in params.items() if k not in ("times", "start", "end")}
-            segment, said = last_segment, plain[parts[lead][1] : parts[j - 1][1] + len(parts[j - 1][0])]
+            segment, said = last_segment, ",".join(told.values())
             until = parts[j - 1][1] + len(parts[j - 1][0])
             all_but = next((one for (s, e), one in left_out if s < until and e > parts[lead][1]), None)
             near = [parts[k][0] for k in beside.get(i, ()) if abs(k - i) == 1]  # "每段小一点,第3段太吵了"

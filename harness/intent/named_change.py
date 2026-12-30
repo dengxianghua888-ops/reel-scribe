@@ -16,6 +16,7 @@ RULE = "named-change"
 _THING = r"(?:个?(?:片段|镜头|画面)|段|条(?:字幕)?|句(?:字幕)?)"
 _PLACE = re.compile(
     rf"(?:倒数)?第\s*\d+\s*{_THING}|(?:最后|结尾|开头|中间)的?那?[1一]?{_THING}|(?<![说讲提])的那[1一]?{_THING}|片[头尾]字幕"
+    r"|这\d?段(?=整体)|第\s*\d+(?:\.\d+)?\s*秒"
     r"|\b(?:clip|segment|shot|caption)\s*#?\d+\b"
     r"|\b(?:first|second|third|fourth|fifth|last)\s+(?:clip|segment|shot|caption)\b",
     re.IGNORECASE,
@@ -28,6 +29,7 @@ _CHANGE = re.compile(
     r"|(?:改|调|变|写|设)(?:成|为|到|[大小高低快慢])|静音|消音|关(?:掉|了|闭)|合并|[挪移]到|加粗|居中|定格|倒放|提前|推[迟后]|延[后迟]|[早晚]\s*[\d半]"
     r"|缩(?:短|到|成|小)|拉长|延长|加长|放大|往[上下左右前后]|[上下左右]移|去\s*\d|剪\s*\d"
     rf"|{_HEARD_OR_READ}[^,]*{_STARTS}|{_STARTS}[^,]*{_HEARD_OR_READ}"  # "音乐从第2段才开始进"
+    r"|[前后]面的?(?:部分|内容)?(?:都|就|全)?不要(?=了?$)"  # "从第1秒开始,前面的不要"
     r"|[降升加减压提](?:低|高|到|掉)?\s*-?\d|\b(?:delete|remove|mute|swap|replace|trim)\b",
     re.IGNORECASE,
 )
@@ -43,7 +45,7 @@ _KEPT = re.compile(
     r"|(?:接着|继续|照常|照样)(?:往下)?(?:放(?![大慢])|播|响|走|$)|(?:后面|前面)的?(?:往前|往后|接)"
 )
 _WIDER = re.compile(
-    r"整体|整[部条个支]|全[片部程篇]|通篇|从头|节奏|总时长|片长|(?<!段)(?<!段的)时长|版|平台|抖音|小红书|快手|视频号|B站"
+    r"(?<!段)整体|整[部条个支]|全[片部程篇]|通篇|从头|节奏|总时长|片长|(?<!段)(?<!段的)时长|版|平台|抖音|小红书|快手|视频号|B站"
     r"|竖屏|横屏|竖版|横版|比例|\d+:\d+|译|双语|[中英日韩法德]文|[英日韩法德俄粤]语|配音|风格|模板|参考|参照|模仿|按照?第|照着|像(?!素)"
     r"|合集|集锦|精华|混剪|高光|精彩|预告|重新?[剪做写]|生成|(?<![A-Za-z])AI(?![A-Za-z])"
     r"|什么|怎么|哪|多[长少大久]|会不会|能不能|为何|分析|看看|吗|[?？]"
@@ -52,8 +54,10 @@ _WIDER = re.compile(
 )
 
 
-# What comes along with the request and asks for nothing: "素材在 media/ 目录", "逐词稿是 talk.json"
-_WHERE_THINGS_ARE = re.compile(r"(?:是|在|位于)[^,]*(?:目录|文件夹?|作品|\.[A-Za-z][A-Za-z0-9]{1,7}\b)")
+# What comes along with the request and asks for nothing: "素材在 media/ 目录", "逐词稿是 talk.json", "只有一段口播"
+_WHERE_THINGS_ARE = re.compile(
+    r"(?:是|在|位于)[^,]*(?:目录|文件夹?|作品|\.[A-Za-z][A-Za-z0-9]{1,7}\b)|^只有\s*\d+\s*[段条个](?:口播|视频|录音|素材|片段|对话|音乐)$"
+)
 
 
 def _asks(normalized):

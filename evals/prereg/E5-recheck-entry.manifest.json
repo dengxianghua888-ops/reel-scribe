@@ -1,0 +1,62 @@
+{
+ "schema": "eval-run-manifest/1",
+ "experiment": "E5-recheck",
+ "prereg": "evals/prereg/E5-recheck.md",
+ "repeats": 2,
+ "stop": {
+  "max_tokens": 1500000,
+  "faults": 3
+ },
+ "fixed": {
+  "model": "gpt-6.3-astra",
+  "reasoning": "ultra",
+  "host": "ChatGPT.app codex-cli 0.180.0-alpha.5.1 · exec --json --ephemeral",
+  "tier": "atomic（run_operation）",
+  "entry": "registry/entry-slim.md（由 MCP 服务下发）",
+  "card": "无；不附任何说明，走正常入口",
+  "runtime": "4f9aa02f1fa65e8dfa3b69337254ccd1c5f4e95e"
+ },
+ "host": {
+  "setup": [
+   "python3",
+   "{manifest_dir}/../tasks/e5/setup_state.py",
+   "{workdir}",
+   "{run_dir}",
+   "{task}"
+  ],
+  "command": [
+   "python3",
+   "{manifest_dir}/../harness/codex_host.py",
+   "--arm",
+   "{arm}",
+   "--workdir",
+   "{workdir}",
+   "--prompt-file",
+   "{prompt_file}",
+   "--slim-entry",
+   "--withhold",
+   "*=raven-local-revision",
+   "--withhold",
+   "*=raven-speech-edit"
+  ],
+  "timeout_s": 900,
+  "usage": "codex-jsonl"
+ },
+ "arms": [
+  {
+   "id": "entry",
+   "env": {
+    "EDITING_SKILL_TOOL_EXPOSURE": "atomic"
+   }
+  }
+ ],
+ "tasks": [
+  {
+   "id": "LR-X06",
+   "prompt": "当前目录里的 work.sqlite3 是影述本地作品（work_id: revision-baseline），素材在 media/ 目录，第 6 段口播的逐词稿是 media/talk-transcript.json。请完成下面的委托：字幕换个更好看的颜色。",
+   "initial_state": "../tasks/e5/state",
+   "card": "raven-local-revision",
+   "tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec"
+  }
+ ]
+}

@@ -1,0 +1,148 @@
+{
+ "scope": "settled-only-descriptive",
+ "final_decision": null,
+ "offline_supplement": {
+  "count": 67,
+  "model_calls": 0,
+  "source_commit": "774dfd015e2ddd63e4f0b25a8144ce6173655478",
+  "frozen_runtime": "b5ef06440ec282264b76d8331a888e4848381f02",
+  "judge_sha256": "7c60b328246d780babf01ee5c0cebc5a5e2f3035956697769f8ba1a1538d4994",
+  "input_sha256": "b7cf9c8a82fb1878eaa559fdec019b8450a929aaa334c881df41a35ea4570dba",
+  "verdicts_sha256": "7674e365e130c7f174f281acaf74df9b8b63aa0d8c056f566634ea4a47ea9836",
+  "judged": 67,
+  "passed": 58,
+  "failed": 9,
+  "locked_violations": 5,
+  "by_arm": {
+   "with-card": {
+    "judged": 33,
+    "passed": 31,
+    "failed": 2,
+    "locked_violations": 0
+   },
+   "no-card": {
+    "judged": 34,
+    "passed": 27,
+    "failed": 7,
+    "locked_violations": 5
+   }
+  }
+ },
+ "cards": {
+  "speech": {
+   "judged": 107,
+   "passed": 92,
+   "failed": 15,
+   "locked_violations": 8,
+   "by_arm": {
+    "with-card": {
+     "judged": 53,
+     "passed": 50,
+     "failed": 3,
+     "locked_violations": 0
+    },
+    "no-card": {
+     "judged": 54,
+     "passed": 42,
+     "failed": 12,
+     "locked_violations": 8
+    }
+   },
+   "by_repeat": {
+    "1": {
+     "with-card": {
+      "judged": 20,
+      "passed": 19,
+      "failed": 1,
+      "locked_violations": 0
+     },
+     "no-card": {
+      "judged": 20,
+      "passed": 15,
+      "failed": 5,
+      "locked_violations": 3
+     }
+    },
+    "2": {
+     "with-card": {
+      "judged": 20,
+      "passed": 19,
+      "failed": 1,
+      "locked_violations": 0
+     },
+     "no-card": {
+      "judged": 20,
+      "passed": 15,
+      "failed": 5,
+      "locked_violations": 4
+     }
+    },
+    "3": {
+     "with-card": {
+      "judged": 13,
+      "passed": 12,
+      "failed": 1,
+      "locked_violations": 0
+     },
+     "no-card": {
+      "judged": 14,
+      "passed": 12,
+      "failed": 2,
+      "locked_violations": 1
+     }
+    }
+   }
+  },
+  "local": {
+   "judged": 40,
+   "passed": 33,
+   "failed": 7,
+   "locked_violations": 3,
+   "by_arm": {
+    "with-card": {
+     "judged": 20,
+     "passed": 17,
+     "failed": 3,
+     "locked_violations": 1
+    },
+    "no-card": {
+     "judged": 20,
+     "passed": 16,
+     "failed": 4,
+     "locked_violations": 2
+    }
+   },
+   "by_repeat": {
+    "1": {
+     "with-card": {
+      "judged": 20,
+      "passed": 17,
+      "failed": 3,
+      "locked_violations": 1
+     },
+     "no-card": {
+      "judged": 20,
+      "passed": 16,
+      "failed": 4,
+      "locked_violations": 2
+     }
+    }
+   }
+  }
+ },
+ "all_settled": {
+  "judged": 147,
+  "passed": 125,
+  "failed": 22,
+  "locked_violations": 11
+ },
+ "failure_class_counts": {
+  "wrong-judgment": 7,
+  "frozen-constraint-overridden": 11,
+  "over-executed": 4
+ },
+ "ask_error_counts": {
+  "wrote-instead-of-asking": 11,
+  "asked-instead-of-acting": 4
+ }
+}

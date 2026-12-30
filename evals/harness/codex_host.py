@@ -20,7 +20,7 @@ import os
 import tomllib
 from pathlib import Path
 
-CHOSEN = "用户已经选定下面这个场景。先读完随附的场景卡和说明，再完成最后的委托。"
+CHOSEN = "用户已经选定场景。先读完随附的说明，再完成最后的委托。"
 
 
 def _for_arm(pairs, arm):

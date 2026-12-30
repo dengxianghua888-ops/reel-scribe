@@ -449,12 +449,32 @@ def test_no_fast_path_when_judgment_or_incomplete(text):
         ("音乐太大了，第一段音量降3dB", "music"),
         ("音乐太吵了，第一段人声升2dB", "voice"),
         ("第二段字幕加速到1.5倍", "captions"),
+        ("字幕颜色换成黄色，第二段降3dB", None),  # the captions change, and so does the clip
+        ("第二段降3dB，字幕颜色换成黄色", None),
+        ("第2条字幕改成欢迎，第3段调到1.5倍速", None),
+        ("字幕第2句改成欢迎，第3句降3dB", "captions"),
+        ("背景音乐换成b.mp3，第二段降3dB", None),
+        ("第二段的音乐换成b.mp3，降3dB", "music"),
         ("第二段降3dB", None),
     ],
 )
 def test_the_sound_a_segment_change_is_about(text, track):
-    op = rules.apply(text, work_exists=True)["fast_path"][0]
+    op = rules.apply(text, work_exists=True)["explicit_ops"][0]
     assert op["params"]["segment"]["track"] == track
+
+
+@pytest.mark.parametrize(
+    "text",
+    ("第2条字幕颜色换成黄色，背景音乐降3dB", "背景音乐降3dB，第2条字幕换成黄色", "背景音乐降3dB，第2段字幕换成黄色"),
+)
+def test_the_place_of_a_caption_is_not_that_of_the_music(text):
+    (op,) = rules.apply(text, work_exists=True)["explicit_ops"]
+    assert op["params"]["segment"]["whole"] and op["params"]["segment"]["track"] == "music"
+
+
+def test_the_volume_beside_new_music_is_not_that_of_every_sound():
+    (op,) = rules.apply("背景音乐换成b.mp3，音量降3dB", work_exists=True)["explicit_ops"]
+    assert op["params"]["segment"]["unread"]
 
 
 @pytest.mark.parametrize(

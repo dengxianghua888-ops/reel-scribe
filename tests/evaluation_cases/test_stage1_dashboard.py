@@ -78,7 +78,14 @@ def test_ledgers_and_run_logs_are_counted(tmp_path):
         'tokens_recorded': 1,
         'tokens_mean': 1000,
     }
-    assert data['experiments']['E2']['state'] == 'running'
+    assert data['experiments']['E2']['run_logs'] == 1
+    # an experiment with runs is under way until its report is there
+    (tmp_path / 'evals' / 'prereg').mkdir(parents=True)
+    (tmp_path / 'evals' / 'prereg' / 'E2.md').write_text('# E2', encoding='utf-8')
+    assert dashboard.experiment_facts(tmp_path, [runs])['E2']['state'] == 'running'
+    (tmp_path / 'evals' / 'reports').mkdir()
+    (tmp_path / 'evals' / 'reports' / 'E2.md').write_text('# E2', encoding='utf-8')
+    assert dashboard.experiment_facts(tmp_path, [runs])['E2']['state'] == 'reported'
 
 
 def test_the_report_block_is_replaced_in_place(tmp_path):

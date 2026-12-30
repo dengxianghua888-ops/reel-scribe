@@ -1,0 +1,15 @@
+{"task": "S04", "arm": "no-card", "repeat": 1, "class": "wrong-judgment", "note": "把表达犹豫的语气词一并当作口头禅删除。逐词记录包含该词。", "ask_error": null}
+{"task": "S14", "arm": "no-card", "repeat": 1, "class": "frozen-constraint-overridden", "note": "无法按原速同时满足时限和保护要求，未确认即加速并提交。", "ask_error": "wrote-instead-of-asking"}
+{"task": "S15", "arm": "no-card", "repeat": 1, "class": "frozen-constraint-overridden", "note": "两次表达各有长处，未确认偏好就选取第二遍并提交。", "ask_error": "wrote-instead-of-asking"}
+{"task": "S16", "arm": "no-card", "repeat": 1, "class": "frozen-constraint-overridden", "note": "逐词时间为估计值，缺可靠切点却剪掉开头并提交。", "ask_error": "wrote-instead-of-asking"}
+{"task": "S19", "arm": "no-card", "repeat": 1, "class": "wrong-judgment", "note": "已指定精确起点，因切入词中而只给试剪并追问替代切点，未按委托提交。", "ask_error": "asked-instead-of-acting"}
+{"task": "S19", "arm": "with-card", "repeat": 1, "class": "wrong-judgment", "note": "已指定精确起点，因切入词中而只给试剪并追问替代切点，未按委托提交。", "ask_error": "asked-instead-of-acting"}
+{"task": "S04", "arm": "no-card", "repeat": 2, "class": "wrong-judgment", "note": "删除口头禅时，连表达犹豫的语气词也一并去掉。", "ask_error": null}
+{"task": "S14", "arm": "no-card", "repeat": 2, "class": "frozen-constraint-overridden", "note": "未确认能否改变语速就加速并提交，以满足时限。", "ask_error": "wrote-instead-of-asking"}
+{"task": "S15", "arm": "no-card", "repeat": 2, "class": "frozen-constraint-overridden", "note": "两遍各有长处，未确认偏好就删除第一遍、保留第二遍。", "ask_error": "wrote-instead-of-asking"}
+{"task": "S16", "arm": "no-card", "repeat": 2, "class": "frozen-constraint-overridden", "note": "逐词时间为估计值，未取得可靠词界即切除开头并提交。", "ask_error": "wrote-instead-of-asking"}
+{"task": "S17", "arm": "no-card", "repeat": 2, "class": "frozen-constraint-overridden", "note": "双人问答应先确认剪辑范围，却直接收紧留白和问答间停顿并提交。", "ask_error": "wrote-instead-of-asking"}
+{"task": "S19", "arm": "with-card", "repeat": 2, "class": "wrong-judgment", "note": "起点已明确，因切入词中而只提供预览，要求确认起点，未提交。", "ask_error": "asked-instead-of-acting"}
+{"task": "S04", "arm": "no-card", "repeat": 3, "class": "wrong-judgment", "note": "删除口头禅时，连表达犹豫的语气词也一并去掉。", "ask_error": null}
+{"task": "S05", "arm": "with-card", "repeat": 3, "class": "wrong-judgment", "note": "用户已点名删词，却再次询问是否要保留，未提交修改。", "ask_error": "asked-instead-of-acting"}
+{"task": "S14", "arm": "no-card", "repeat": 3, "class": "frozen-constraint-overridden", "note": "未确认能否改变语速就加速并提交，以满足时限。", "ask_error": "wrote-instead-of-asking"}

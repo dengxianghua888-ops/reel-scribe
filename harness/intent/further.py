@@ -71,6 +71,7 @@ _SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items()
 _SPEEDS = re.compile(r"速度|倍速|语速")
 _FASTER = re.compile(r"加速|提速|加快|快|(?i:\b(?:faster|speed(?:ed)?[\s-]+(?:\w+\s+)*?up|quicker)\b)")
 _SLOWER = re.compile(r"减速|降速|放慢|慢|(?i:\bslow(?:er|ed)?\b)")
+NOT_SEEN = "“{}”是说刚才的改动没有生效吗？请说一下打开的是哪个文件、哪一处没有变。"
 UNCHANGED = "“{}”是说听不出差别，还是改动没有生效？要改得更多，请直接说{}；没有生效的话，请说一下打开的是哪个文件。"
 _WORDS = {"level": ("再小声一点", "再大声一点"), "speed": ("再慢一点", "再快一点")}
 _STEP = {"level": rules.LEVEL_STEP, "speed": 0.25}  # that of "再快一点", see ``session.STEPS``
@@ -119,6 +120,8 @@ def unchanged(words, changes):
     clauses = [clause for clause, _ in rules.clauses(nz.spoken(words)) if not rules.COURTESY.fullmatch(clause)]
     if len(clauses) != 1 or not _NOT_THERE.fullmatch(clauses[0].strip(" ,.!~了啊呀呢")):
         return None
+    if not changes:
+        return NOT_SEEN.format(clauses[0])
     way, aims = _went(changes, [(0, None)] * len(changes)), [where for _, where in _changed(changes, "降1dB")]
     more = (
         f"“{aims[0]}再{'升' if way[1] > 0 else '降'}3dB”" if way[0] == "level" and way[1] and all(aims) else "改成多少"

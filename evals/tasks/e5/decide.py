@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Apply the E5 decision rules (evals/prereg/E5.md section 5) to judged batches, for each scene card on its own.
 
-  python3 evals/tasks/e5/decide.py runs/E5-<model A> [runs/E5-<model B>] [--blind blind.json] [--retest CARD]
+  python3 evals/tasks/e5/decide.py --round-one runs/E5-speech-<model>     # after round one: go on, or is there nothing left
+                                                                        # to find for this card
+  python3 evals/tasks/e5/decide.py runs/E5-speech-<model> [runs/E5-local-<model> ...] [--blind blind.json] [--retest CARD]
   python3 evals/tasks/e5/decide.py --power      # how often an effect of a given size would be found, before running
 
-Each folder holds runs.jsonl, verdicts.jsonl (judge.py) and the runs themselves, complete. blind.json holds the
+Each folder holds one card's batch (or both cards') for one model: runs.jsonl, verdicts.jsonl (judge.py) and the runs
+themselves, complete. blind.json holds the
 reviewers' choices for the tasks in BLIND: {task: {"with-card": n, "same": n, "no-card": n}}. With two models the
 weaker finding stands. --retest names a card already rewritten after a negative result.
 """
@@ -73,7 +76,7 @@ def card_lines():
     return {
         line.strip()
         for card in CARDS
-        for line in (HERE.parents[2] / 'skills-v2/cards' / card / 'SKILL.md').read_text(encoding='utf-8').splitlines()
+        for line in (HERE / 'cards' / f'{card}.md').read_text(encoding='utf-8').splitlines()
         if len(line.strip()) >= 40 and not line.startswith('description:')
     }
 
@@ -103,10 +106,16 @@ def read_a_card(stdout, lines):
     return False
 
 
-def read_model(folder):
-    """{card: measurements} for one model's batch."""
+def read_model(folder, repeats=REPEATS):
+    """{card: measurements} for the cards in one model's batch."""
     folder = Path(folder)
-    model, runs, verdicts = e2.load(folder, (WITH, WITHOUT), TASKS)
+    seen = {
+        json.loads(line)['task']
+        for line in (folder / 'runs.jsonl').read_text(encoding='utf-8').splitlines()
+        if line.strip()
+    }
+    cards = [card for card in CARDS if any(TASKS[t]['card'] == card for t in seen & set(TASKS))]
+    model, runs, verdicts = e2.load(folder, (WITH, WITHOUT), [t for t in TASKS if TASKS[t]['card'] in cards], repeats)
     lines = card_lines()
     leaked = [
         f'{task} r{repeat}'
@@ -120,32 +129,64 @@ def read_model(folder):
             f'CARD_READ_IN_NO_CARD_RUN: run these again and record it (E5.md section 8): {", ".join(leaked)}'
         )
     result = {'model': model}
-    for card in CARDS:
+    for card in cards:
         tasks = [t for t in TASKS if TASKS[t]['card'] == card]
         passes = {
             arm: {
-                t: sum(e2.succeeded(runs[arm, t, r], verdicts[arm, t, r]) for r in range(1, REPEATS + 1)) for t in tasks
+                t: sum(e2.succeeded(runs[arm, t, r], verdicts[arm, t, r]) for r in range(1, repeats + 1)) for t in tasks
             }
             for arm in (WITH, WITHOUT)
         }
         gains = {t: passes[WITH][t] - passes[WITHOUT][t] for t in tasks}
-        bounds = interval(list(gains.values()), REPEATS)
+        bounds = interval(list(gains.values()), repeats)
         result[card] = {
             'finding': finding(bounds),
-            'difference': sum(gains.values()) / (REPEATS * len(tasks)),
+            'difference': sum(gains.values()) / (repeats * len(tasks)),
             'difference_95': bounds,
-            'pass_rate': {arm: sum(passes[arm].values()) / (REPEATS * len(tasks)) for arm in passes},
+            'pass_rate': {arm: sum(passes[arm].values()) / (repeats * len(tasks)) for arm in passes},
             'locked_violations': {
-                arm: sum(bool(verdicts[arm, t, r]['locked_violation']) for t in tasks for r in range(1, REPEATS + 1))
+                arm: sum(bool(verdicts[arm, t, r]['locked_violation']) for t in tasks for r in range(1, repeats + 1))
                 for arm in passes
             },
             'unfinished_runs': {
-                arm: sum(runs[arm, t, r]['status'] != 'completed' for t in tasks for r in range(1, REPEATS + 1))
+                arm: sum(runs[arm, t, r]['status'] != 'completed' for t in tasks for r in range(1, repeats + 1))
                 for arm in passes
             },
             'tasks_that_differ': {t: g for t, g in gains.items() if g},
         }
     return result
+
+
+def round_one(model):
+    """After every task ran once in both arms. A card whose 20 tasks all passed with it and without it has nothing left
+    to show: it stops here and stays as it is, which is what finding no difference would lead to anyway."""
+    return {
+        'stage': 'round one',
+        'model': model['model'],
+        'cards': {
+            card: {
+                'next': 'stop-nothing-left-to-find'
+                if set(row['pass_rate'].values()) == {1}
+                else 'run-the-other-rounds',
+                **{key: row[key] for key in ('pass_rate', 'locked_violations', 'unfinished_runs', 'tasks_that_differ')},
+            }
+            for card, row in model.items()
+            if card in CARDS
+        },
+    }
+
+
+def by_model(folders):
+    """One entry per model, put together from its batches: each card may have a folder of its own."""
+    models = {}
+    for row in map(read_model, folders):
+        have = models.setdefault(row['model'], {})
+        if (set(have) & set(row)) - {'model'}:
+            raise SystemExit('SAME_MODEL_TWICE: give one folder per model and card')
+        have.update(row)
+    if len({frozenset(m) for m in models.values()}) > 1:
+        raise SystemExit('CARDS_DIFFER_BETWEEN_MODELS: give every model a batch for the same cards')
+    return list(models.values())
 
 
 def blind_rate(card, choices):
@@ -210,18 +251,19 @@ def main(argv=None):
     p.add_argument('folders', nargs='*', help='one batch folder per model')
     p.add_argument('--blind', type=Path)
     p.add_argument('--retest', action='append', default=[], choices=CARDS)
+    p.add_argument('--round-one', type=Path, metavar='FOLDER')
     p.add_argument('--power', action='store_true')
     a = p.parse_args(argv)
     if a.power:
         result = power()
+    elif a.round_one:
+        result = round_one(read_model(a.round_one, 1))
     elif a.folders:
-        models = [read_model(f) for f in a.folders]
-        if len({m['model'] for m in models}) != len(models):
-            raise SystemExit('SAME_MODEL_TWICE: give one folder per model')
+        models = by_model(a.folders)
         choices = json.loads(a.blind.read_text(encoding='utf-8')) if a.blind else None
-        result = {card: decide_card(card, models, choices, card in a.retest) for card in CARDS}
+        result = {card: decide_card(card, models, choices, card in a.retest) for card in CARDS if card in models[0]}
     else:
-        p.error('give one folder per model, or --power')
+        p.error('give the batch folders, --round-one or --power')
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 0
 
