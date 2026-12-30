@@ -19,6 +19,7 @@ from harness.intent import agreement, alone, places, rules
 from harness.plan import candidates
 
 OF_A_PLACE = ("track", "own", "audio_id", "alone")  # what of a clip a segment is about
+_IN_PART = {"own": "原声", "over": "旁白", "music": "音乐", "speed": "速度"}  # what alone stays of a clip
 FREES = "可以动了"  # what an answer means when it frees something instead of completing the request
 _NO = re.compile(r"不(?!过)|别|没(?!问题)|算了|(?i:\b(?:no|not|don'?t)\b)")
 # "不，只改原声", "音乐不动，改原声": a no, with what to do instead after it
@@ -51,12 +52,13 @@ _BOTH = re.compile(
     r"(?:(?P<count>[2-9两])|几|所有)?[条个种]?声?音?都(?:想?要|选|改|变|降|升|调|动)?(?:[吧啊了呀的\s])*"
     r"|(?i:both(?: of (?:them|these))?)"
 )
-_NAMED = re.compile(r"声音|音乐|旁白|原声|人声|画面")
+NAMED = re.compile(r"声音|音乐|旁白|原声|人声|画面")
 _WIDE = {"声音": ["原声", "旁白", "音乐"], "人声": ["原声", "旁白"]}
 _SOUNDS = {"原声": "原声", "旁白|配音|解说|画外音": "旁白", "背景音乐|音乐|配乐|(?i:bgm)": "音乐", "声音|音量": "声音"}
 _TOO = re.compile(r"也(?!可以|行|好|没)|还有|再加上")  # "第3段也降": the place joins the one before
 _STEPS = re.compile(r"再|更|又")  # goes on from a value, which "第2段改成2倍速" does not
 _HEARD = re.compile(r"声|音|旁白|配乐|(?i:bgm)")
+_BUT = re.compile(r"除|以外|之外|不(?:含|包括|算)|(?i:\b(?:except|but|without)\b)")  # the sound it names is left out
 _EVERY = re.compile(r"全部|全都|所有|都|每[1一]?段|(?:所有|全部)的?片段")
 _VALUE = re.compile(
     r"(?:音量|速度|[调设改变降升加减提压拉放]|[高低大小快慢]|成|到|为|掉|[1一]共|[+-]|\s)*"
@@ -71,12 +73,14 @@ def aim(segment, sound=None):
     """The words for a segment, or ``""`` when none is known; ``sound`` stands in for the one it names."""
     segment = segment or {}
     if sound is None:
+        if "unread" in segment:  # "第2段音乐临时降3dB": all of the music is more than was asked for
+            return ""
         sound = {"music": "音乐", "voice": "人声"}.get(segment.get("track"), "")
         sound = {True: "原声", False: "旁白"}.get(segment.get("own"), sound)
         if segment.get("audio_id"):
             return (places.words(segment) if has_a_place(segment) else "") + rules.track_named(segment["audio_id"])
         if segment.get("without"):
-            return f"除了{aim(segment['without'])}以外的声音"
+            return f"除了{aim(segment['without'])}{'和音乐' if segment['without'].get('music') else ''}以外的整体声音"
         if segment.get("whole") and not sound:
             return "整体声音"
         if has_a_place(segment):
@@ -170,7 +174,7 @@ def _at_odds(kept, freed):
     """Whether an answer leaves alone what it lets change: "原声不动，好的" to "原声可以动的话……"."""
 
     def sounds(words):
-        return {one for name in _NAMED.findall(words) for one in _WIDE.get(name, [name])}
+        return {one for name in NAMED.findall(words) for one in _WIDE.get(name, [name])}
 
     names = freed[: -len(FREES)].split("和")
     return any(sounds(freed) & sounds(clause) or any(name in clause for name in names) for clause in kept)
@@ -222,14 +226,14 @@ def _meant(words, core, segment, asked):
     plain = not _NO.search(words) and "?" not in words and not _OF_A_YES.sub("", words)
     plain_yes = _YES.search(words) or _TOGETHER.search(words)
     for reply, says in (("together", _TOGETHER.search(words)), ("yes", plain_yes), ("anyway", plain_yes)):
-        repeats = set(_NAMED.findall(words)) <= set(_NAMED.findall(asked.get("of") or asked.get(reply, "")))
+        repeats = set(NAMED.findall(words)) <= set(NAMED.findall(asked.get("of") or asked.get(reply, "")))
         if plain and says and repeats and reply in asked:
             return asked[reply], "asked"
     if _NO.search(words):
         return None, None
     named = places.named_only(re.sub(r"整个?(?=第)|整段", "", core))
     if named:
-        known = OF_A_PLACE if "unread" not in segment or segment.get("track") == "captions" else ("alone",)
+        known = ("alone",) if _BUT.search(segment.get("unread", "")) else OF_A_PLACE
         kept = {k: segment[k] for k in known if k in segment}
         return aim({**places.segment(named, None), **kept}), "place"
     if _EVERY.fullmatch(core or words.strip(" ,")) and (not aim(segment) or "unread" in segment):
@@ -243,8 +247,24 @@ def _meant(words, core, segment, asked):
 def same_aim(op, segment):
     """Whether a change is of this place and this sound."""
     mine, segment = op["params"].get("segment") or {}, segment or {}
-    same = all(mine.get(k) == segment.get(k) for k in OF_A_PLACE)
+    same = all(mine.get(k) == segment.get(k) for k in (*OF_A_PLACE, "without"))
     return same and places.where(mine) == places.where(segment)
+
+
+def whose(segment):
+    """Which sound of its place a segment is about. "第2段", "第2段音量" and "第2段原声" are all the clip's own one."""
+    track, by_id = segment.get("track"), segment.get("audio_id")
+    if not segment.get("whole") and not by_id and (track in (None, "audio") or segment.get("own") is True):
+        return "own", segment.get("alone")
+    left_out = segment.get("without")  # "除了音乐整体再降1dB" is not of all that "整体降3dB" is of
+    return (*(segment.get(k) for k in OF_A_PLACE), *(sorted(map(str, left_out.items())) if left_out else ()))
+
+
+def kind_of(params):
+    """What a change is of, for ``but_for`` of a clip that is held: "speed", "own", "music", "voice:True"."""
+    if "speed" in params:
+        return "speed"
+    return ":".join(str(told) for told in whose(params.get("segment") or {}) if told is not None)
 
 
 def plain_changes(found, asked=()):
@@ -309,7 +329,7 @@ def said_again(ops):
 
 def sound_named(word):
     """What the compiler calls a sound: "音乐" for "bgm"."""
-    return next((sound for names, sound in _SOUNDS.items() if re.fullmatch(names, word)), word)
+    return word and next((sound for names, sound in _SOUNDS.items() if re.fullmatch(names, word)), word)
 
 
 def _same_place(op, other):
@@ -365,3 +385,12 @@ def completed(query, answer, *, asked=None, segment=None, correcting=False, name
     if value in _BITS:  # "第2段小一点" could be about the picture
         aims = [one if _HEARD.search(one) else f"{one}声音" for one in aims]
     return ",".join([*(where + what for where, what in others), *(one + value for one in aims), *kept])
+
+
+def in_part(kinds):
+    """What alone stays of a clip as the user calls it; both that is heard of it is "声音"."""
+    both = {"own", "over"} <= set(kinds)
+    return "和".join(
+        ["声音"] * both
+        + [name for kind, name in _IN_PART.items() if kind in set(kinds) - ({"own", "over"} if both else set())]
+    )

@@ -5,7 +5,8 @@ like any other. Clips that already had the same change are left out: a second "�
 and "最后一段" may be one clip, which only the Work tells, so there the segment says who ``had`` it and the compiler
 leaves them out. "第2段旁白也一样" after "第2段降3dB" is another sound if the Work has a narration there, and the one
 that was changed if not (``had_own``). "第3段也降" after a level was set outright, "第3段也加速" after a speed, says the
-``way`` it is to go, which the compiler checks as well.
+``way`` it is to go, which the compiler checks as well. Where the value is told anew before it is done ("再降1dB"), such
+a clip gets what is missing: ``had_db`` is what it had.
 """
 
 import re
@@ -48,7 +49,7 @@ _YET = re.compile(rf"^{rules.AND_YET}")
 _AND = re.compile(r"(?:和|跟|与|、|以及|还有)\s*$")
 _KEYS = ("gain_db", "gain_to_db", "speed")
 _WHOSE = ("track", "own", "audio_id")  # what tells the sounds of one place apart
-_BEYOND = ("had", "had_own", "way")
+_BEYOND = ("had", "had_own", "had_db", "named", "way")
 _EVERY = {"places": [[1, -1]], "but": False}
 _ALL = {"whole": True}
 
@@ -128,7 +129,8 @@ def _holds(segment, sound):
 
     if segment.get("audio_id"):
         return False  # one track, and only the Work tells which sound it is
-    return named(segment) and not (segment.get("without") and named(segment["without"]))
+    out = segment.get("without") or {}
+    return named(segment) and not (out and named(out)) and not (out.get("music") and whose["track"] == "music")
 
 
 def _spread(segment):
@@ -232,6 +234,14 @@ def _still_to_change(aim, had):
     return {"places": left, "but": False} if left else {}
 
 
+def _all_but(aim, stay):
+    """The clips of ``aim``, which are every clip or all but some, without those that are to stay as they are."""
+    if not stay:
+        return aim
+    out = aim["places"] if aim["but"] else []
+    return {"places": out + [p for row in stay for p in row["places"] if p not in out], "but": True}
+
+
 def _left_alone(kept):
     """The clips that clauses like "第1段别动" name."""
     rows = [c for c in kept if rules.PLACE_KEPT.fullmatch(c) and not re.search("除|外", c)]
@@ -311,9 +321,15 @@ def way_of(params, sign):
 
 def beyond_words(params):
     """What a segment tells that no words of a request do: which clips ``had`` the change, or had it in their own sound
-    (``had_own``), and the ``way`` it is to go."""
+    (``had_own``), how much of it (``had_db``) where the change is another by now, the clips that were ``named`` where
+    some of them are left out as they had it, and the ``way`` it is to go."""
     segment = params.get("segment") or {}
     return {k: segment[k] for k in _BEYOND if k in segment}
+
+
+def had_it(params):
+    """Whether some clips of a change had it, or a part of it, before: they are to get what is missing."""
+    return any(key in beyond_words(params) for key in ("had", "had_own"))
 
 
 def in_words(params):
@@ -323,8 +339,43 @@ def in_words(params):
 
 def only_the_way(params):
     """The change without the clips that had it: those of one sentence get it together."""
-    segment = {k: v for k, v in params["segment"].items() if k not in ("had", "had_own")}
-    return dict(params, segment=segment)
+    return dict(params, segment={k: v for k, v in params["segment"].items() if k == "way" or k not in _BEYOND})
+
+
+def with_value(params, key, value):
+    """The change with another value. Of a step up or down, clips that had the one before are to have as much as the
+    others in the end; what is set outright is the same for all."""
+    if key != "gain_db":
+        return dict(only_the_way(params) if params.get("segment") else params, **{key: value})
+    segment = params.get("segment") or {}
+    if not {"had", "had_own"} & set(segment):
+        return dict(params, gain_db=value)
+    was = segment.get("had_db", params["gain_db"])
+    segment = {k: v for k, v in segment.items() if k != "had_db"}
+    return dict(params, gain_db=value, segment=segment if value == was else dict(segment, had_db=was))
+
+
+def anew(params, before):
+    """A step up or down with what it takes from the one ``before`` it, in the place of which it is said: the clips of
+    that one which ``had`` it already get what is missing. Its other clips never had it, and which clips the two share
+    may take the work to tell: "最后一段降5dB" for "第2段、第3段降3dB"."""
+    mine, was = params.get("segment") or {}, before.get("segment") or {}
+    had = {key: was[key] for key in ("had", "had_own") if key in was}
+    if not had or "gain_db" not in params or "gain_db" not in before or answers.whose(mine) != answers.whose(was):
+        return params
+    if places.where(mine) != places.where(theirs := was.get("named", was)):
+        had = {key: [{**row, "among": [*row.get("among", ()), _place(theirs)]} for row in had[key]] for key in had}
+    had = {key: [*mine.get(key, ()), *had[key]] for key in had}
+    known = {key: was[key] for key in ("had_db", "named") if key in was}
+    return with_value(dict(before, segment={**known, **mine, **had}), "gain_db", params["gain_db"])
+
+
+def revalued(changes, request):
+    """The changes, after those of ``request`` that are said in their place: "降5dB" to a plan that lowers clips by 3."""
+    out = [op["params"] for op in rules.apply(request, work_exists=True)["explicit_ops"]]
+    for before in changes:
+        out = [anew(params, before) for params in out]
+    return [*filter(beyond_words, out), *changes]
 
 
 def _known_of(change, segment):
@@ -334,18 +385,26 @@ def _known_of(change, segment):
     原声吗？", where the clips that count are those that had the change in their own sound.
     """
     was, now, beyond = change["segment"], segment, beyond_words(change)
-    if all(was.get(k) == now.get(k) for k in _WHOSE):
+    if answers.whose(was) == answers.whose(now) or all(was.get(k) == now.get(k) for k in _WHOSE):
         return beyond
     if was.get("track") != now.get("track") or was.get("audio_id") or now.get("audio_id"):
         return None
     if was.get("own") is False and now.get("own"):
         had = {"had": beyond["had_own"]} if "had_own" in beyond else {}
-        return had | ({"way": beyond["way"]} if "way" in beyond else {})
+        return had | {k: beyond[k] for k in ("had_db", "way") if k in beyond}
     return beyond if was.get("own") is None else None
 
 
-def spare(spec, changes):
-    """``spec`` with what ``beyond_words`` tells about these changes: the same values, for the same place and sound.
+def _part_of(segment, whole):
+    """Whether a place is some of the clips of another, both told by numbers from the front."""
+    rows = [_spread(one) for one in (segment, whole)]
+    plain = all(listed and not but and all(a == b > 0 for a, b in listed) for listed, but in rows)
+    return plain and all(row in rows[1][0] for row in rows[0][0])
+
+
+def spare(spec, changes, parts=False):
+    """``spec`` with what ``beyond_words`` tells about these changes: the same values, for the same place and sound,
+    or with ``parts`` for some of the clips, where another change was told for the rest since.
 
     The way holds wherever an answer puts the change: "可以" to "要整条音乐一起改吗？" goes the way that was said.
     """
@@ -353,6 +412,7 @@ def spare(spec, changes):
         params, segment = intent["params"], intent["params"].get("segment") or {}
         alike = [p for p in changes if intent["kind"] == "atomic" and same_change(p, params)]
         there = [p for p in alike if places.where(p["segment"]) == places.where(segment)]
+        there = there or [p for p in alike if parts and _part_of(segment, p["segment"])]
         there.sort(key=lambda p: any(p["segment"].get(k) != segment.get(k) for k in _WHOSE))  # the same sound first
         known = [more for p in there if (more := _known_of(p, segment)) is not None]
         ways = [{"way": p["segment"]["way"]} for p in alike if "way" in p["segment"]]
@@ -376,9 +436,10 @@ def _there(params, where, sound, before, kept):
     if question := _not_again(params, where, sound, before, all_of_it):
         return None, question
     own = _own_sound_had_it(params, before) if about == "旁白" else {}
+    stay = []
     if where:
         aim = _aim(where)
-        had += kept if aim and (aim["but"] or aim == _EVERY) else []
+        stay = kept if aim and (aim["but"] or aim == _EVERY) else []
         if clips and _all_the_others(where):  # than those just changed, whichever sound it was there
             had += [row for row in _had_it(params, _called(segment), before)[1] if row not in had]
     elif had and not clips and about != "原声":
@@ -388,11 +449,13 @@ def _there(params, where, sound, before, kept):
     else:
         same = {k: v for k, v in segment.items() if k not in _BEYOND} if clips else _ALL
         return ({**{k: params[k] for k in _KEYS if k in params}, "segment": {**same, **own}}, sound), None
-    told = {}
-    if aim and had and not _told_apart([*had, *([] if aim == _EVERY else [aim])]):
-        told = {"had": [_place(row) for row in had]}
+    named, told = _all_but(aim, stay), {}
+    if aim and had and not _told_apart([*had, *stay, *([] if aim == _EVERY else [aim])]):
+        aim, told = named, {"had": [_place(row) for row in had]}
     elif aim:
-        aim = _still_to_change(aim, had)
+        aim = _still_to_change(aim, [*had, *stay])
+        if aim and had and not _all_the_others(where) and places.where(aim) != places.where(named):
+            told = {"had": [_place(row) for row in had], "named": _place(named)}
     if aim is None:
         return None, WHICH
     if not aim:

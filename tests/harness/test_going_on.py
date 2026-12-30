@@ -5,7 +5,9 @@ import copy
 import pytest
 
 from harness.intent import agreement, session
+from harness.plan import compile as plan_compile
 from test_short_answers import MUSIC_OVER_ALL, VOICE_IN_C, told
+from test_vertical_slice import sounding
 
 KEPT = session.KEPT_QUESTION
 PLANNED = "PLAN_NOTHING_TO_RENDER"
@@ -182,12 +184,47 @@ def test_a_clip_that_had_the_change_is_not_changed_twice():
         (["最后一段降3dB", "第二段和第三段也一样"], {"b": -3.0}),
         (["除了最后一段，其他都降3dB", "第三段也一样"], {"c": -3.0}),  # the one that had not changed yet
         (["最后一段降3dB", "第二段降3dB", "其他段也一样"], {"a": -3.0}),
-        (["最后一段降3dB", "第二段和第三段也一样", "再小声一点"], {"b": -3.0}),  # what is still to come of the 6 dB
+        (["最后一段降3dB", "第二段和第三段也一样", "再小声一点"], {"b": -3.0, "c": -3.0}),  # both were named
+        (["最后一段降3dB", "第二段和第三段也一样", "再小声一点，第一段降2dB"], {"a": -2.0, "b": -3.0, "c": -3.0}),
+        (["最后一段改成1.5倍速", "第二段和第三段也一样", "再快一点"], {"b": "7/4", "c": "7/4"}),
         (["最后一段降3dB", "第二段和第三段也一样", "第一段和第三段也一样"], {"a": -3.0}),
     ],
 )
 def test_the_third_clip_of_three_is_also_the_last(turns, last):
     assert talk(turns)[0][-1] == last
+
+
+@pytest.mark.parametrize("last", ["最后一段", "第三段"])
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("每段都这样，第一段别动", {"b": -3.0}),
+        ("其他段也一样，第一段别动", {"b": -3.0}),
+        ("所有片段都这样，第二段别动", {"a": -3.0}),
+        ("除了第一段，其他段也一样", {"b": -3.0}),
+        ("第二段和第三段也一样，第一段别动", {"b": -3.0}),
+    ],
+)
+def test_a_clip_that_is_to_stay_lets_no_other_be_changed_twice(last, words, done):
+    assert talk([f"{last}降3dB", words])[0][-1] == done
+    assert talk([f"{last}降3dB", words + "，先给方案", "可以"])[0][-2:] == [PLANNED, done]
+
+
+def test_nothing_is_left_when_the_others_are_to_stay():
+    for words in ("其他段也一样，第一段和第二段别动", "除了第一段都这样，第二段别动"):
+        out, state = talk(["最后一段降3dB", words])
+        assert out[-1] == "PLAN_ALREADY_CHANGED"
+        assert state.turns[-1]["question"]["text"].startswith("第3段刚才已经这样改过了")
+
+
+def test_what_was_changed_before_is_told_beside_what_is_left_to_do():
+    for words in ("第三段也一样，第一段也一样", "第一段也一样，第三段也一样"):
+        out, state = talk(["最后一段降3dB", words])
+        assert out[-1] == {"a": -3.0}, words
+        plan = plan_compile.compile_plan(state.turns[-1]["spec"], trace_id="t", work=sounding())
+        told = [row["why"] for row in plan["assumptions"] if row["field"] == "already_changed"]
+        assert told == ["第3段刚才已经这样改过了"]
+        assert next(n["intent"] for n in plan["nodes"] if n["id"] == "commit") == ["i1", "i2"]
 
 
 def test_a_clip_that_had_the_change_stays_out_once_a_question_is_answered():
@@ -524,7 +561,10 @@ def test_one_track_by_its_id_is_no_other():
 def test_a_plan_for_a_sound_that_may_be_the_track_named_is_not_carried_out(planned, then):
     out, state = talk([f"{planned}降3dB，先给方案", f"{then}再小声一点"], MUSIC_OVER_ALL)
     assert out == [PLANNED, "PLAN_BLOCKED_BY_QUESTION"] and "方案还没执行" in question(state)
-    assert told(state, f"{then}降6dB", MUSIC_OVER_ALL) == ({"music": -8.0}, None)
+    assert told(state, f"{then}降6dB", MUSIC_OVER_ALL) == (None, PLANNED)  # nothing is done before the yes
+    assert told(state, "可以", MUSIC_OVER_ALL) == ({"music": -8.0}, None)
+    out, _ = talk([f"{planned}降3dB，先给方案", f"{then}再小声一点", f"{then}降6dB，直接出片"], MUSIC_OVER_ALL)
+    assert out[-1] == {"music": -8.0}
     assert talk([f"{planned}降3dB", f"{then}再小声一点"], MUSIC_OVER_ALL)[0] == [{"music": -5.0}] * 2
 
 
@@ -655,3 +695,11 @@ def test_an_answer_that_wants_a_plan_keeps_the_other_changes():
         "PLAN_OTHER_WAY",
         {"a": "3/2", "b": "3/2", "c": -6.0},
     ]
+
+
+@pytest.mark.parametrize("first", ["第二段声音不变改成1.5倍速，先给方案", "第二段声音不变改成1.5倍速"])
+def test_a_wish_left_undone_is_named_although_the_sound_that_stays_is_carried_on(first):
+    out, state = talk([first, "第三段降1dB", *(["可以"] if "先给方案" in first else [])])
+    assert out[-1] == "PLAN_CONTRADICTS_FREEZE"
+    notes = [a for a in state.turns[1]["spec"]["assumptions"] if a["field"] == "earlier_request"]
+    assert len(notes) == 1 and first in notes[0]["why"]

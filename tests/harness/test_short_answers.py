@@ -517,3 +517,32 @@ def test_a_plan_for_two_places_stays_a_plan_when_one_of_them_changes(words):
     plan = "第一段降3dB，第二段降6dB，先给方案"
     nothing = "PLAN_NOTHING_TO_RENDER"
     assert outcomes([plan, words, "可以"]) == [nothing, nothing, {"a": -3.0, "b": -5.0}]
+
+
+UNREAD = ["第二段音乐临时降3dB", "第二段除了音乐降3dB", "第二段的人声慢一拍降3dB"]
+
+
+@pytest.mark.parametrize("first", UNREAD)
+@pytest.mark.parametrize("answer", ["降5dB", "不对，降5dB", "再降1dB"])
+def test_a_value_for_a_place_that_was_not_read_changes_no_whole_sound(first, answer):
+    from test_going_on import talk
+
+    assert not any(isinstance(done, dict) for done in talk([first, answer], MUSIC_OVER_ALL)[0])
+    assert not any(isinstance(done, dict) for done in talk([f"{first}，先给方案", answer, "可以"], MUSIC_OVER_ALL)[0])
+
+
+@pytest.mark.parametrize("first", UNREAD)
+def test_a_plan_whose_place_was_not_read_is_not_done_beside_another_change(first):
+    from test_going_on import talk
+
+    out, state = talk([f"{first}，先给方案", "第三段降1dB", "可以"], MUSIC_OVER_ALL)
+    assert out[1:] == ["PLAN_NOTHING_TO_RENDER", {"c": -1.0}]
+    assert "earlier_request" in [note["field"] for note in state.turns[1]["spec"]["assumptions"]]
+
+
+def test_the_clip_that_is_named_afterwards_keeps_the_sound():
+    from test_going_on import talk
+
+    out = talk(["第二段音乐临时降3dB", "第二段"], MUSIC_OVER_ALL)[0]
+    assert out[1] == "PLAN_MUSIC_REACHES_FURTHER"
+    assert talk(["第二段除了音乐降3dB", "第二段"], MUSIC_OVER_ALL)[0][1] == {"b": -3.0}  # the clip's own sound

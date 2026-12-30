@@ -77,8 +77,8 @@ _NAMES = re.compile(
 
 # "其他别动" asks for nothing: what the request does not name stays as it is anyway
 REST_KEPT = re.compile(
-    r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|片段|镜头|内容)?(?:都|就|也)?"
-    r"(?:保持(?:不变|原样)?|别动|不动|不要动|不变|不要变|别改|不改|不要改)"
+    r"(?:其他|其它|其余|别的|剩下)的?(?:地方|部分|内容|[几各]?个?(?:片段|镜头|段))?(?:都|就|也)?"
+    r"(?:保持(?:不变|原样)?|别动|不动|不[要用]动|不变|不要变|别改|不改|不[要用]改)"
 )
 # "第3段和第5段都别动", "除了第2段以外都不要动": a whole clause that fixes places by number
 _PLACE = r"(?:(?:倒数)?第\d+\s*|(?:最后|开头)(?:的|那)*[1一]?)(?:个?(?:片段|镜头|画面)|段|个)"
@@ -146,10 +146,10 @@ _BACKWARDS = re.compile(
     r"(?<!不)(?<!不要)(?<!不用)(?<!别)(?:倒放|反放|倒带|(?:倒着|反着|反向|逆向|倒序)播?放?)"
     r"|(?<!not )(?<!don't )(?i:\breverse[ds]?\b|\bbackwards?\b)"
 )
-# "音量调到2倍" is twice as loud, "画面放大1.5倍" is larger, "时长变成2倍" is slower
+# "音量调到2倍" is twice as loud, "画面放大1.5倍" is larger, "时长变成2倍" is slower, "提亮1.5倍" is no speed at all
 _TIMES_OF = re.compile(
     r"音量|声音|人声|原声|对白|旁白|音乐|配乐|(?i:bgm|volume|louder)|响|[放加变调]大|[缩变调]小|大声|小声|大到|小到"
-    r"|[大小](?=\d)|时长|长度|[变拉]长|[变缩]短|变亮|调亮|亮度"
+    r"|[大小](?=\d)|时长|长度|[变拉]长|[变缩]短|[变调提加增压]?[亮暗]|变焦|[推拉]近|[推拉]远|[增加]强|减弱"
 )
 _SPEED_WORD = re.compile(r"速|快|慢|(?i:speed|slow|fast|quick|\dx)|[x×]")
 # "加快一倍" is not 1x and "放慢2倍" is not 2x: a direction and a value that point different ways
@@ -185,7 +185,7 @@ _DEFAULT = None
 
 # The whole turn is about going back: "恢复到第2版", "退回上个版本吧", "撤销刚才的改动".
 _BACK = "恢复|回到|退回|回退|还原|撤回|撤销|撤掉|用回|改回|换回"
-_LEADS, _SOFT = "(?:那就|就|先|还是|请|帮我)*", "(?:吧|了|[1一]下)*"
+_LEADS, _SOFT = "(?:那就|就|先|还是|请|帮我|麻烦你?)*", "(?:吧|了|[1一]下)*"
 _LAST_EDIT = "(?:刚才|刚刚|上[1一]?[次步])(?:的|那|[1一]|[次步个处])*(?:修改|改动|操作|编辑)?"
 GOES_BACK = re.compile(_BACK)
 RESTORE_IT = re.compile(
@@ -201,8 +201,12 @@ CUTS = re.compile(r"(?<!裁)剪(?!映|好|完|过)|挑(?!战)|精选")
 
 
 def goes_back_to(normalized):
-    """The version a turn that only restores one names: its number, ``PREVIOUS``, or ``None``."""
-    words = normalized.strip(" ,，。.!！~")
+    """The version a turn that only restores one names: its number, ``PREVIOUS``, or ``None``.
+
+    How to deliver it may be said beside: "恢复到上一版，导出".
+    """
+    said = [clause.strip(" ,，。.!！~") for clause, _ in clauses(normalized)]
+    words = ",".join(clause for clause in said if clause and not only_delivery(clause))
     said = RESTORE_IT.fullmatch(words)
     if said and said.group("n"):
         return int(said.group("n"))
@@ -383,7 +387,7 @@ def _track(text):
 # The whole piece, or all of one sound: "整首音乐", "全片的声音", "整体"
 _EVERYWHERE = re.compile(r"整[首条个体片](?:视频|片子|影片|作品|成片)?|全[部片程]|所有|从头到尾")
 _ABOUT_IT = re.compile(  # beside the name of a sound; what is left over is more than its level
-    r"视频|片子|影片|成片|作品|里面?|[把将给让的都也就先请它中上]|音轨|轨道?|部分|声音|音量|音频|响度|增益|整体|稍微?|略微?"
+    r"视频|片子|影片|成片|作品|里面?|[把将给让的都也就先请它中上]|只(?=\s*[降减调升提增加改变设])|音轨|轨道?|部分|声音|音量|音频|响度|增益|整体|稍微?|略微?"
     r"|设置?|调整?|改|变|弄|控制|减少?|增加?|升|降|加|压|拉|放|开|关|[成为到至在以约]|[+-]"
 )
 
@@ -408,27 +412,40 @@ def _whole_sound(words):
 
 
 # "除了音乐,其他声音都降3dB"; "音乐别动,其他声音降3dB" says what "其他" leaves out in a clause of its own
+_A_SOUND = rf"(?:{TRACK_WORDS['music']}|人声|原声|对白|旁白|解说|配音|(?i:\bvoice\b))"
 _BUT_A_SOUND = re.compile(
-    rf"(?<![删去清移扣])(?:除[了开去]?)(?P<sound>{TRACK_WORDS['music']}|人声|原声|对白|旁白|解说|配音|(?i:\bvoice\b))"
+    rf"(?<![删去清移扣])(?:除[了开去]?)(?P<sound>{_A_SOUND})(?:(?:和|与|跟|以及|、)(?P<also>{_A_SOUND}))?"
     r"(?:之外|以外|外)?[,的]?\s*(?:其[他它余]|别的|剩下)?的?(?:声音|音轨)?"
 )
 _OTHER_SOUNDS = re.compile(r"(?:其[他它余]|剩下)的?(?:声音|音轨)")
 
 
 def _sounds_left_out(rules, text, plain):
-    """``(plain without the words for "every sound but this one", their span, the sound)``.
+    """``(plain without the words for "every sound but this one", [(their span, the sound), ...])``.
 
-    The sound is ``{}`` when a clause of its own leaves it alone. Beside a clip such words stay unread.
+    The sound is ``{}`` when a clause of its own leaves it alone. Beside a clip such words stay unread, unless their
+    clause says that it is about all of the piece: "第2段降3dB,除了音乐整体降1dB".
     """
-    but, others = _BUT_A_SOUND.search(plain), _OTHER_SOUNDS.search(plain)
+    found = [(m.span(), _both_sounds(m["sound"], m["also"])) for m in _BUT_A_SOUND.finditer(plain)]
     kept = {"music", "voice"} & set(extract_freeze(rules, text)["frozen"])
-    found = but or (others if kept and "sound" not in kept else None)
-    if not found:
-        return plain, None, None
-    rest = _mask(plain, [found.span()])
-    if places.names_a_clip(rest):
-        return plain, None, None
-    return rest, found.span(), named_sound(but["sound"]) if but else {}
+    if not found and kept and "sound" not in kept and (others := _OTHER_SOUNDS.search(plain)):
+        found = [(others.span(), {})]
+    rest = _mask(plain, [span for span, _ in found])
+    for (at, _), sound in found:
+        here = next(rest[s : s + len(c)] for c, s in clauses(plain) if s <= at < s + len(c))
+        if places.names_a_clip(here if sound and _EVERYWHERE.search(here) else rest):
+            return plain, []
+    return rest, found
+
+
+def _both_sounds(sound, also):
+    """What "除了原声" or "除了原声和音乐" leaves out: the voice by its keys, with ``music`` where that is out as well."""
+    rows = [named_sound(one) for one in filter(None, (sound, also))]
+    voice = [row for row in rows if row["track"] == "voice"]
+    if not voice or len(rows) == 1:
+        return rows[0]
+    out = {"track": "voice"} if any(row.get("own") != voice[0].get("own") for row in voice) else voice[0]
+    return dict(out, music=True) if len(voice) < len(rows) else out
 
 
 # "小声一点", "把音乐关小", "音量调低一些"; "小了一点" and "有点小" say how it is, which asks for the opposite
@@ -437,6 +454,7 @@ _LOUDER_OR_NOT = re.compile(
     r"(?:(?P<few>点|些)(?=声|音))?(?P<voice>声|音量?)?(?P<bit>[一1]?(?:点|些)|[一1]下)?(?!了|的)"
 )
 _SOUND = re.compile("|".join(v for k, v in TRACK_WORDS.items() if k != "captions") + "|[声音吵响]")
+_GOES_ON = re.compile(r"再[^,]{0,3}?(?:[1一]?[点些]|[1一]下)")  # "再小一点", "再快一些"
 LEVEL_STEP = 3.0  # dB for "小一点", as for "再小声一点" in a conversation
 
 
@@ -763,19 +781,22 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
     """
     forbidden = {(n["clause"], n["op"]) for n in negations if n["rule"] == "ng.no-operation"}
     text = joined_exception(analysis["text"])
-    plain, others, left_out = _sounds_left_out(rules, text, _without_freezes(rules, text))
+    plain, left_out = _sounds_left_out(rules, text, _without_freezes(rules, text))
     parts = clauses(text)
     triggered = [_triggered(rules, c, text) for c, _ in parts]
     if not work_exists:
         triggered = [[rule for rule in row if rule["id"] != "op.level"] for row in triggered]
     kept = [bool(PLACE_KEPT.fullmatch(c)) or (plain[s : s + len(c)] != c and "partly") for c, s in parts]
-    changing = [any(rule["id"] in _OVER_CLIPS for rule in row) for row in triggered]
+    wishes = [_own_wish(c) for c, _ in parts]
+    changing = [
+        any(rule["id"] in _OVER_CLIPS for rule in row) or own for row, own in zip(triggered, wishes, strict=True)
+    ]
     shown = _mask(plain, [m.span() for m in TRACK_ID.finditer(plain)])
     aims = places.aims([shown[s : s + len(c)] for c, s in parts], changing, kept)
     found, last_segment = [], None
     for i, (clause, start) in enumerate(parts):
         j, scope = i + 1, clause
-        while j < len(parts) and not triggered[j]:
+        while j < len(parts) and not triggered[j] and not wishes[j]:
             scope += "," + parts[j][0]
             j += 1
         ruled_out = _NOT_VALUE.search(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
@@ -809,11 +830,14 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
             if rule["id"] in _TAKES_TIMES and not _times_whole(rules, rule, parts, triggered, i, scope):
                 params = {k: v for k, v in params.items() if k not in ("times", "start", "end")}
             segment, said = last_segment, plain[parts[lead][1] : parts[j - 1][1] + len(parts[j - 1][0])]
-            all_but = others and others[0] < parts[j - 1][1] + len(parts[j - 1][0]) and others[1] > parts[lead][1]
-            if rule["id"] == "op.level" and not (all_but or _SOUND.search(said)):
+            until = parts[j - 1][1] + len(parts[j - 1][0])
+            all_but = next((one for (s, e), one in left_out if s < until and e > parts[lead][1]), None)
+            if rule["id"] == "op.level" and all_but is None and not _SOUND.search(said):
                 continue  # "第2段放大一点" is about the picture
             if rule["id"] in _LEVELS and work_exists and not own_segment and not aims.get(i):
-                segment = _over_all(said, scope, segment, left_out if all_but else None, found)
+                if i and _apart(parts, i - 1) and i - 1 not in {op["clause"] for op in found}:
+                    segment, said = None, plain[start : parts[j - 1][1] + len(parts[j - 1][0])]
+                segment = _over_all(said, scope, segment, all_but, found)
             if rule["id"] in (*_OVER_CLIPS, "op.trim") and segment:
                 params["segment"] = alone.noted(segment, said) if rule["id"] == "op.speed" else segment
             if materials:
@@ -835,6 +859,24 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
                 }
             )
     return _one_value_each(_without_lead_ins(found))
+
+
+def _own_wish(clause):
+    """Whether a clause asks for more of something in a clip of its own: "背景音乐降3dB,第3段再小一点" is two wishes."""
+    return bool(_GOES_ON.search(clause)) and places.names_a_clip(clause)
+
+
+def _apart(parts, i):
+    """Whether clause ``i`` asks for more or less in a clip and the next is about a sound all through or all of it.
+
+    The 3 dB of "第3段小一点,背景音乐降3dB" are not told of the 3rd clip; those of "第3段小一点,降3dB" are.
+    """
+    if i + 1 >= len(parts) or not places.names_a_clip(clause := parts[i][0]):
+        return False
+    after = parts[i + 1][0]
+    more = _GOES_ON.search(clause) or level_step(clause) is not None
+    own = _EVERYWHERE.search(after) or _track(after) in ("music", "voice")
+    return bool(more and own and not places.names_a_clip(after))
 
 
 def _without_lead_ins(ops):
@@ -863,7 +905,8 @@ def _one_value_each(ops):
         for key in {"gain_db", "gain_to_db", "speed", "time"} & set(op["params"]):
             segment = op["params"].get("segment") or {}
             kind = op["params"].get("edge") if key == "time" else key.replace("gain_to_", "gain_")
-            sound = segment.get("audio_id"), segment.get("track"), segment.get("own")
+            left_out = sorted(map(str, (segment.get("without") or {}).items()))
+            sound = segment.get("audio_id"), segment.get("track"), segment.get("own"), *left_out
             place = (kind, places.where(segment), sound if kind == "gain_db" else None)
             by_place.setdefault(place, []).append((op, key))
     for rows in by_place.values():
@@ -909,6 +952,8 @@ def _more_asked(rules, clause, ops):
     ids = {op["rule"] for op in ops}
     does = [m.span() for r in rules["explicit_ops"] if r["id"] in ids for m in re.finditer(r["trigger"], clause)]
     clause = _WHICH.sub(lambda m: " " * len(m.group(0)), clause)
+    if ids & set(_LEVELS):  # "除了音乐和原声以外的整体声音降3dB"
+        clause = _BUT_A_SOUND.sub(lambda m: " " * len(m.group(0)), clause)
     cuts = [m.span() for m in _JOINT.finditer(clause) if not any(s < m.end() and m.start() < e for s, e in does)]
     out = []
     for start, end in zip([0, *(e for _, e in cuts)], [*(s for s, _ in cuts), len(clause)], strict=True):
@@ -1028,8 +1073,8 @@ def _is_heard_in(sound, segment):
 def free_clauses(rules, text, ops, spans):
     """Clauses, or parts of one, that ask for something beyond the explicit operations and constraints."""
     used = {op["clause"] for op in ops}
-    out = []
-    for i, (clause, start) in enumerate(clauses(joined_exception(text))):
+    out, parts = [], clauses(joined_exception(text))
+    for i, (clause, start) in enumerate(parts):
         if i in used:
             kept = [(max(s - start, 0), min(e - start, len(clause))) for s, e in spans if s < start + len(clause)]
             kept += [m.span() for m in REST_KEPT.finditer(clause)]
@@ -1045,6 +1090,8 @@ def free_clauses(rules, text, ops, spans):
         wanted = _AS_IT_IS.sub("", clause) if _only_describes(rules, clause, text, ops) else clause
         wanted = REST_KEPT.sub("", wanted)
         elsewhere = not _COMPLAINS.search(wanted) and of_another_clip(wanted, ops)
+        # "再小一点" after "第2段降6dB" is no symptom that the 6 dB mend; "声音再小一点,降3dB" tells how much
+        elsewhere = elsewhere or (used and i > max(used) and _GOES_ON.search(wanted)) or _apart(parts, i)
         if len(_residue(wanted, [op for op in ops if op["rule"] not in _OVER_CLIPS] if elsewhere else ops)) >= 2:
             out.append(clause)
     return out

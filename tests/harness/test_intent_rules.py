@@ -314,6 +314,11 @@ def test_the_dash_of_a_range_is_no_minus(words):
         "第一段人声大1.5倍",
         "第一段画面放大到1.5倍",
         "第一段时长变成两倍",
+        "第一段提亮1.5倍",
+        "第一段压暗0.5倍",
+        "第一段变焦1.5倍",
+        "第一段推近1.5倍",
+        "第一段增强1.5倍",
     ],
 )
 def test_what_is_no_speed_forwards_is_asked_about(words):
