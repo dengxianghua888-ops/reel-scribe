@@ -36,6 +36,7 @@ _SYMPTOM = {
 }
 _FILLER = re.compile(
     r"能不能|可不可以|可以|麻烦|请|帮我|帮忙|谢谢|辛苦(?:了|一下)?|拜托|好的|可以吗|行吗|就行|就好|一下|吧|呢|啊|了|呀|哈|另外|然后|再|并且|同时|还有|\s"
+    r"|(?<![^\s,])(?:只?不过|但是?|可是)"  # "不过第3段再降1dB"
 )
 # A clause of its own beside a request: "第1段降1dB，好不好". "第1段好不好" asks whether it is good.
 COURTESY = re.compile(

@@ -32,6 +32,7 @@ from harness.intent import (
     answers,
     further,
     in_full,
+    kept_only,
     planned,
     route,
     rules,
@@ -532,6 +533,18 @@ def choose_option(words, options):
     return answer["open"][0] if answer and answer["settled"] and not answer["more"] else None
 
 
+def _wishes(text):
+    """The clauses of a turn without the thanks: "音乐可以动了,谢谢" is one."""
+    return [clause for clause, _ in rules.clauses(text) if not rules.COURTESY.fullmatch(clause)]
+
+
+def _freed_beside(words):
+    """The permissions in a turn that asks for a change as well: ["音乐可以动了"] of "音乐可以动了,降1dB"."""
+    text = nz.spoken(words)
+    freed = [text[slice(*row["span"])] for row in candidates.lifts(text, 1)]
+    return freed if len(freed) < len(_wishes(text)) else []
+
+
 def _segment_only(text):
     """What the words name when that is all they do: "第3段吧", "第2段和第3段", "除了第1段"."""
     aim = clip_places.named_only(_FILLER.sub("", text))
@@ -747,6 +760,8 @@ class Session:
         said, question, waits = self._waiting()
         if not waits:
             return None
+        if self._plans() and _freed_beside(utterance):
+            utterance = candidates.without_lifts(utterance)  # "音乐可以动了,降1dB": freed at the end of ``_compile``
         utterance = self._as_well(utterance)
         words = undone.unwanted(utterance)  # "第2段改回去" of what nobody has done
         doubt, had = self.turns[-1].get("doubt") if self._plans() else None, self._had_it(self._open(), utterance)
@@ -754,6 +769,8 @@ class Session:
             return filled  # "1.8倍速" to "一共 1.2 倍速，还是……？"
         if self._plans() and (rest := undone.over_again(utterance)):  # "全部撤销，第2段降1dB"
             return planned.instead(said, rest)
+        if self._plans() and (left := kept_only.of_a_plan(utterance, said)):  # "除了音乐都不改了"
+            return left
         words = planned.to_the_point(said, doubt["words"], words) if doubt else words
         left = planned.joined(said, words, had) if self._plans() else None
         if left is None:
@@ -1054,7 +1071,9 @@ class Session:
         last = self.active(looks=False) if self.work and not asked else None
         rows = last["spec"]["intents"] if last else []
         changes = [row["params"] for row in rows if row["target"] == "timeline-patch"]
-        words, told = further.in_words(self._only_takes_back(utterance), changes)
+        heard = self._only_takes_back(utterance)
+        heard = (last and kept_only.without_praise(heard)) or heard  # "第2段可以,第3段再降1dB"
+        words, told = further.in_words(heard, changes)
         if words == utterance:
             return self._compile(utterance, **kw)
         self._compile(words, **kw)
@@ -1108,7 +1127,11 @@ class Session:
             which, again, unclear, back = None, None, held, None
         unclear = doubt["ask"] if doubt else unclear
         utterance = again or utterance
-        agreed = None if skipped or again or unclear else self._agreed(agreement.told_to_go(utterance))
+        freed = _freed_beside(utterance) if self._waiting()[2] else []
+        yes = (
+            ",".join(clause for clause in _wishes(nz.spoken(utterance)) if clause not in freed) if freed else utterance
+        )
+        agreed = None if skipped or again or unclear else self._agreed(agreement.told_to_go(yes))
         if agreed == "go" and self._goes_back(self.turns[-1]) and (held := self._held_since()):
             agreed, unclear = None, held  # "第2段别动" said while the plan to go back waited
             for turn in self.turns[(-1 if (done := self._last_delivered()) is None else done) + 1 :]:
@@ -1181,9 +1204,11 @@ class Session:
             base_turn = prev["base_turn"]
         elif corrected:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
-        elif prev and len(list(candidates.lifts(normalized, 1))) == len(rules.clauses(normalized)):
+        elif prev and (rows := [*candidates.lifts(normalized, 1)]) and len(rows) == len(_wishes(normalized)):
             said, spec, base_turn = self._free(self._open(), normalized, utterance, info, kw)
             said = ",".join([said, *still])
+            if info["inherited"]:  # this turn stands for that request now
+                prev["rejected"] = self._open()["rejected"] = True
         elif prev and self._still_to_do(prev) and self._goes_with(prev, normalized):
             # "先不要渲染" about a request nobody has done yet: the same request, delivered another way
             info["inherited"].append("intents")
@@ -1277,7 +1302,7 @@ class Session:
             self._forget_withdrawn()
         elif left:
             self._forget_withdrawn(heard)
-        words = nz.spoken(said)
+        words = nz.spoken(",".join([*(_freed_beside(heard) if left and planning else []), said]))
         if filled:  # its words tell the changes that are left, not that "第2段原声别动" holds from now on
             self._keep_in_part(take_back.staying_in_part(heard))
         elif all(i["kind"] == "atomic" or not i["target"] for i in spec["intents"]):
@@ -1441,6 +1466,9 @@ class Session:
                 if not named or row["everything"] or freed & wanted or _may_be_one(row["places"], aim["places"]):
                     info["inherited"].append("intents")
                     return said, copy.deepcopy(prev["spec"]), prev["base_turn"]
+        if self._still_to_do(prev) and request["delivery_mode"] == "PLAN" and not request["ask"]:
+            info["inherited"].append("intents")  # "音乐可以动了" beside a plan for clip 1: the plan still waits
+            return said, copy.deepcopy(request), prev["base_turn"]
         return said, self._nothing_to_do(utterance, NOTED_QUESTION, kw), self._last_delivered()
 
     def _level_alone(self, words, active, changes, normalized, kw):

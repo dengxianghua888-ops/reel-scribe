@@ -281,6 +281,7 @@
     "harness/intent/further.py",
     "harness/intent/guard.py",
     "harness/intent/in_full.py",
+    "harness/intent/kept_only.py",
     "harness/intent/material_brief.py",
     "harness/intent/material_files.py",
     "harness/intent/named_change.py",

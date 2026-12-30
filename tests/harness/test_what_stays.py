@@ -146,3 +146,63 @@ def test_what_stays_goes_with_a_request_that_the_agent_has(stays):
     assert state.turns[-1]["spec"]["scenario"] == "raven-local-revision"
     later = "音乐降1dB" if stays.startswith("音乐") else "第三段降1dB"
     assert talk(["第二段提亮一点", stays, later], EACH_SOUND)[0][-1] == STAYS
+
+
+EVERY = levels(-1.0, -3.0, -3.0)
+
+
+@pytest.mark.parametrize(
+    ("kept", "words", "done"),
+    [
+        ("音乐", "音乐可以动了，降3dB", {"music": -5.0}),
+        ("音乐", "音乐可以动了，那就降3dB", {"music": -5.0}),
+        ("音乐", "音乐可以动了，第二段降3dB", {"b": -3.0}),
+        ("音乐", "音乐可以动了，整体降1dB", EVERY),
+        ("音乐", "音乐可以动了，声音降1dB", EVERY),
+        ("旁白", "现在旁白可以动了，降3dB，直接改", OVER),
+        ("原声", "原声可以动了，降3dB", OWN),
+        ("第二段原声", "第二段原声可以动了，降1dB", {"b": -1.0}),
+        ("第二段原声", "第二段原声可以动了，再降1dB", {"b": -1.0}),
+        ("第二段原声", "第二段旁白可以动了，降1dB", {"voice-b": -3.0}),
+        ("第二段", "第二段可以动了，降1dB", {"b": -1.0}),
+        ("第二段", "第二段可以动了，声音降1dB", {"b": -1.0}),  # of the clip that was just freed
+        ("第二段", "第二段可以动了，音乐降1dB", {"music": -3.0}),
+        ("第二段", "第二段可以动了，整体降1dB", EVERY),
+        ("第二段", "第二段可以动了，每段降1dB", {"a": -1.0, "b": -1.0, "c": -1.0}),
+    ],
+)
+def test_a_permission_and_the_change_that_it_is_for(kept, words, done):
+    assert talk([f"{kept}别动", words], EACH_SOUND)[0][-1] == done
+    held = talk([f"{kept}别动", words, f"{kept}降1dB"], EACH_SOUND)[0][-1]
+    assert (held == STAYS) == (words.startswith("第二段旁白")), "what was freed stays free"
+
+
+@pytest.mark.parametrize(
+    ("plan", "words", "done"),
+    [
+        ("音乐别动，整体降3dB", "音乐可以动了，降1dB", {**AROUND, "music": -3.0}),
+        ("第二段别动，每段降3dB", "第二段可以动了，降1dB", {"a": -3.0, "b": -1.0, "c": -3.0}),
+        ("每段降3dB，第二段原声别动", "第二段原声可以动了，降1dB", {"a": -3.0, "b": -1.0, "c": -3.0}),
+        ("第一段降3dB，第二段别动", "第二段可以动了，降1dB", {"a": -3.0, "b": -1.0}),
+        ("第一段降3dB，第二段别动", "第二段可以动了，整体再降1dB", {**EVERY, "a": -4.0}),
+        ("第一段降3dB，第二段别动", "第二段可以动了", {"a": -3.0}),
+        ("第一段降3dB", "音乐可以动了，谢谢", {"a": -3.0}),
+    ],
+)
+def test_a_permission_beside_a_plan_leaves_the_plan_waiting(plan, words, done):
+    turns = [f"{plan}，先给方案", words]
+    assert talk([*turns, "可以"], EACH_SOUND)[0] == [WAITS, WAITS, done]
+    assert talk(["第三段降2dB", *turns, "算了", "撤销"], EACH_SOUND)[0][-1] == "PLAN_TEMPLATE_UNAVAILABLE"
+    assert talk(["第三段降2dB", *turns, "算了", "第三段改回去"], EACH_SOUND)[0][-1] == {"c": 2.0}
+
+
+@pytest.mark.parametrize("words", ["可以，第二段可以动了", "第二段可以动了，可以", "第二段可以动了，直接改"])
+def test_a_yes_beside_a_permission_is_a_yes(words):
+    turns = ["第一段降3dB，先给方案", "第二段别动", words]
+    assert talk([*turns, "第二段降1dB"], EACH_SOUND)[0] == [WAITS, WAITS, {"a": -3.0}, {"b": -1.0}]
+
+
+@pytest.mark.parametrize("what", ["音乐", "第三段", "第三段原声"])
+def test_thanks_beside_a_permission_ask_for_nothing(what):
+    out, state = talk([f"{what}别动", f"{what}可以动了，谢谢"], EACH_SOUND)
+    assert out[1] == ASKS and question(state) == "好，记下了。要做什么改动？"

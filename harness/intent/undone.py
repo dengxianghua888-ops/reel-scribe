@@ -7,7 +7,7 @@ left to the agent, who reads the versions of the work, if there was more.
 
 import re
 
-from harness.intent import agreement, answers, parts, places, rules, same_again, take_back
+from harness.intent import agreement, answers, kept_only, parts, places, rules, same_again, take_back
 from harness.plan import candidates
 
 LAST_VERSION = "撤回刚才的修改"
@@ -60,6 +60,7 @@ _NOWHERE = [  # "声音改回去", "取消原声的改动"
     re.compile(rf"{_LEAD}{_OF_ALL}{_LEAD}{_TO_WHAT_IT_WAS}{_END}"),
     re.compile(rf"{_LEAD}(?:撤销|撤回|撤掉|取消|还原|恢复){_OF_ALL}{_END}"),
     re.compile(rf"{_LEAD}{_WAS}{_END}"),  # "恢复到原来的速度"
+    re.compile(rf"{_LEAD}{_A_SOUND}的?(?:改动|修改|调整|变化)?{_LEAD}(?:取消|撤销|撤回|撤掉)掉?{_END}"),  # "音乐取消"
 ]
 _EACH = re.compile(r"[都全]|统统|通通|所有|一切|一律|\b(?:all|everything|changes)\b", re.I)
 _CANCEL = re.compile(rf"{_LEAD}取消{_END}")
@@ -314,6 +315,8 @@ def _asked(said, turns, others):
         )  # "都改回去" is more than the last change where there was more
         last = turns[0] is not None and (one or len(turns) == 1)  # once more after "撤销" would bring it back
         return (LAST_VERSION, None, True) if last else (None, WHICH_VERSION, None)
+    if but_for := kept_only.goes_back(said, turns):  # "除了音乐都改回去"
+        return *but_for, but_for[0] and True
     if found := _of_no_clip(said):
         last = _all_of_it(turns[0], found) and not any(_some_of_it(rows, found) for rows in turns[1:])
         words = LAST_VERSION if last else _levels_back(turns, found)

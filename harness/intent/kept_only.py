@@ -1,0 +1,142 @@
+"""Words that name all that is to stay changed, so that the rest is let go of: "除了音乐都改回去" after a change that was
+carried out, "除了音乐和第2段都不改了" and "只改音乐" of a plan. ``undone`` and ``take_back`` read those that name clips
+alone; here a sound may stand among them, or a change of all the music among those that go.
+"""
+
+import re
+
+from harness.intent import agreement, answers, parts, places, rules, take_back
+from harness.intent import normalize as nz
+from harness.plan import candidates
+
+_SOUND = r"(?:背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|原声|人声)"
+_ONE = rf"(?:@|{_SOUND})(?:的(?:改动|修改|调整|变化))?"
+_AND = r"(?:和|与|跟|、|以及)"
+_THESE = rf"(?P<these>{_ONE}(?:{_AND}{_ONE})*)"
+_LEAD = r"(?:[那就请先还是把给我,\s]|帮我|麻烦)*"
+_REST = r"(?:的?,?(?:其[他它余]|别的|剩[下余]|另外)?的?(?:改动|修改|调整|变化|地方|部分)?,?)(?:全部|全都?|都|统统|通通|一律)+(?:给我|帮我|再|先|就)*"
+_END = r"(?:吧|了|啦|就好|就行|好了?|[!\s])*"
+_BUT = rf"{_LEAD}(?:除[了开去]?{_THESE}(?:以外|之外|外)?|{_THESE.replace('these', 'those')}(?:以外|之外)){_REST}"
+_GOES_BACK = re.compile(
+    rf"{_BUT}(?:(?:改|变|调|换|退|弄|恢复|还原)(?:回去|回来)|恢复|还原|(?:恢复|还原|回)(?:到|成)?(?:原样|原状|原来的?样子?)|撤销掉?|撤回|撤掉|取消掉?){_END}"
+)
+_NO_MORE = re.compile(rf"{_BUT}(?:(?:不要?|不用|别)再?(?:改|动|调|处理)|不要){_END}")
+_ONLY = re.compile(rf"{_LEAD}(?:只|仅|就)(?:需要?|用|想)?(?:改|动|调|保留|留){_THESE}{_END}")
+_IS_FINE = re.compile(
+    rf"{_LEAD}(?:{_ONE}(?:{_AND}{_ONE})*|(?:其[他它余]|别的|剩[下余])(?:的|几?段|地方|部分)*)的?(?:声音|音量|速度)?"
+    rf"(?:都|就|这样|现在|已经|很|挺|还|我?觉得|改得)*(?:{agreement._FINE}|OK|ok|不用再?改|就这样)(?:了|的|啦|吧|呀)*"
+)
+
+IN_PARTS = "“{}”里有几处我分不清该不该退。请直接说哪几处改回去，比如“第3段改回去”或“音乐改回去”。"
+END_OR_BACK = "“{}”是说就到这里，还是把别的改动撤回来？要撤回的话，请说“{}”。"
+NOTHING_ELSE = "“{}”以外，这次对话里没有改过别的。要改什么，请直接说。"
+
+
+def _around_places(words):
+    for place in reversed(places.groups(words)):
+        words = words[: place["span"][0]] + "@" + words[place["span"][1] :]
+    return words
+
+
+def _named(words, *patterns):
+    """``(sounds, clips)`` the words keep: ``clips`` is ``None`` where only the work tells them; ``None`` for others."""
+    here, core = places.groups(words), _around_places(words)
+    found = next(filter(None, (pattern.fullmatch(core) for pattern in patterns)), None)
+    if "@" in words or not found:
+        return None
+    each = next(filter(None, found.groupdict().values()))
+    if each.count("@") != len(here):
+        return None
+    clips = [take_back.numbers(dict(place, but=False)) for place in here]
+    return re.findall(_SOUND, each), None if None in clips else set().union(*clips)
+
+
+def _in_two(ops, sounds, clips):
+    """``(those that stay, those that go)``, or ``None`` where a change is of both in a way that no words tell apart."""
+    for sound in sounds:
+        ops = parts.apart(ops, parts.called(answers.sound_named(sound)))
+    stay, go = [], []
+    for op in ops:
+        segment = op["params"].get("segment") or {}
+        alike = [take_back.of_that_sound(op, sound) for sound in sounds]
+        mine = None if segment.get("whole") or segment.get("but") else take_back.numbers(segment)
+        if True in alike:
+            stay.append(op)
+        elif None in alike or not segment:
+            return None
+        elif not clips or mine == set():
+            go.append(op)
+        elif mine is None:  # all of the music is no sound of a clip; "整体降3dB" and a narration may be
+            if segment.get("track") != "music" and "audio_id" not in segment:
+                return None
+            go.append(op)
+        else:
+            stay += [take_back.narrowed(op, mine & clips)] if mine & clips else []
+            go += [take_back.narrowed(op, mine - clips)] if mine - clips else []
+    return stay, go
+
+
+def goes_back(words, turns):
+    """``(request, question)`` for "除了音乐都改回去" after changes that were carried out, ``None`` for other words.
+
+    ``turns`` as ``undone.asked`` takes them. Clips alone are for ``undone``, unless a whole sound was changed too.
+    """
+    if (over := _named(words, _NO_MORE)) and over[0]:  # said of what is done: is that all, or is it to go back?
+        return None, END_OR_BACK.format(words, f"除了{_kept(words)}都改回去")
+    named = _named(words, _GOES_BACK)
+    whole = any((op["params"].get("segment") or {}).get("whole") for rows in turns for op in rows or ())
+    if not named or not (named[0] or whole):
+        return None
+    if None in turns or named[1] is None:
+        return None, IN_PARTS.format(words)
+    split = [_in_two(rows, *named) for rows in turns]
+    if None in split:
+        return (None, IN_PARTS.format(words)) if named[0] else None
+    gone = [go for _, go in split if go]
+    if not gone:
+        return None, NOTHING_ELSE.format(_kept(words))
+    levels = [op["params"].get("gain_db") for go in gone for op in go]
+    if len(gone) > 1 or not all(levels):
+        return None, IN_PARTS.format(words)
+    back = [dict(op, params=dict(op["params"], gain_db=-op["params"]["gain_db"])) for op in gone[0]]
+    told = [answers.request(op["params"]) for op in back]
+    if None in told or not take_back.read_alike(told):
+        return None, IN_PARTS.format(words)
+    return ",".join(told), None
+
+
+def _kept(words):
+    return re.sub(r"^.*?除[了开去]?|(?:以外|之外).*$|(?:,|的?其[他它余]|全|都|统统|通通|一律).*$", "", words)
+
+
+def of_a_plan(words, query):
+    """What is left of a plan by "除了音乐都不改了" or "只改音乐", ``None`` where the words or the plan do not tell.
+
+    "除了音乐都别动" holds from now on as well. "只改第2段" is for ``take_back``.
+    """
+    clauses = take_back.clauses(words)
+    fixes = [clause for clause in clauses if candidates.only_fixes(clause)]
+    how = [clause for clause in clauses if agreement.agrees(clause) or rules.only_delivery(clause)]
+    said = ",".join(clause for clause in clauses if clause not in (*fixes, *how) or _named(clause, _NO_MORE))
+    only = _named(said, _ONLY)
+    named = _named(said, _GOES_BACK, _NO_MORE) or (only if only and only[0] else None)
+    request, delivery = agreement.apart(query)
+    plan = rules.apply(request or query, work_exists=True)
+    if not named or named[1] is None or not answers.plain_changes(plan):
+        return None
+    split = _in_two(plan["explicit_ops"], *named)
+    told = answers.said_again(split[0]) if split else [None]
+    if not told or None in told or not take_back.read_alike(told):
+        return None
+    now = agreement.apart(agreement.told_to_go(words))[1]
+    return ",".join([*told, *fixes, *filter(None, [now or delivery])])
+
+
+def without_praise(words):
+    """The words without "第2段可以" beside a wish that names a place or a sound of its own: "第2段可以,第3段再降1dB";
+    ``None`` for any other."""
+    clauses = [clause for clause, _ in rules.clauses(nz.spoken(words))]
+    rest = [clause for clause in clauses if not _IS_FINE.fullmatch(_around_places(clause))]
+    wishes = [c for c in rest if not (agreement.agrees(c) or rules.only_delivery(c) or rules.COURTESY.fullmatch(c))]
+    named = bool(wishes) and all(places.groups(clause) or re.search(_SOUND, clause) for clause in wishes)
+    return ",".join(rest) if named and len(rest) < len(clauses) else None
