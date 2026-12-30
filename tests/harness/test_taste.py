@@ -91,6 +91,18 @@ def test_only_the_open_colour_among_the_e5_requests_is_asked_about():
         ("标题换个好看点的字体", "思源黑体", "标题字体换成思源黑体", "REVISION"),
         ("背景音乐换一首更有感觉的", "b.mp3", "背景音乐换成b.mp3", "REVISION"),
         (OPEN[0], "第2段降3dB", "第2段降3dB", "REVISION"),  # something else is something else
+        (OPEN[0], "要红色的吧", "字幕颜色换成红色", "REVISION"),
+        (OPEN[0], "可以", "字幕换个更好看的颜色,先给方案", "PLAN"),  # to "我先出两三个对照给你挑"
+        # the answer takes the place of the wish; where it holds and what stays are said as before
+        ("第2条字幕换个好看的颜色", "黄色", "第2条字幕颜色换成黄色", "REVISION"),
+        ("第二条字幕换个好看的颜色", "更亮一点", "第2条字幕颜色更亮一点", "REVISION"),
+        ("所有字幕换个好看的颜色", "黄色", "所有字幕颜色换成黄色", "REVISION"),
+        ("第2段：字幕换个好看的颜色，音乐别动", "白色吧", "第2段:字幕颜色换成白色,音乐别动", "REVISION"),
+        ("字幕字体换一种，其他别动", "思源黑体", "字幕字体换成思源黑体,其他别动", "REVISION"),
+        ("音乐别动，字幕颜色换个亮眼的", "黄色", "音乐别动,字幕颜色换成黄色", "REVISION"),
+        ("第2段背景音乐换一首更有感觉的", "b.mp3", "第2段背景音乐换成b.mp3", "REVISION"),
+        ("字幕颜色字体换一种", "思源黑体", "字幕字体换成思源黑体", "REVISION"),
+        ("第1条字幕保留“大家好”，标题换个好看的颜色", "黄色", '第1条字幕保留"大家好",标题颜色换成黄色', "REVISION"),
     ],
 )
 def test_the_answer_completes_the_request(first, answer, request_, mode):
@@ -101,8 +113,39 @@ def test_the_answer_completes_the_request(first, answer, request_, mode):
     assert (spec["ask"] or {}).get("reason") != taste.REASON
 
 
-def test_an_answer_of_the_wrong_kind_is_asked_about_once_more():
+@pytest.mark.parametrize("first", (OPEN[0], "第2条字幕换个好看的颜色", "字幕字体换一种，其他别动"))
+@pytest.mark.parametrize("answer", ("你来定", "先出几个看看", "更亮一点"))
+def test_the_answer_does_not_lead_to_another_question(first, answer):
     talk = session.Session(work_exists=True)
-    talk.compile("标题换个好看点的字体")
-    ask = talk.compile("黄色")["ask"]
-    assert taste.QUESTION in ask["question"]
+    talk.compile(first)
+    spec = talk.compile(answer)
+    assert spec["ask"] is None and spec["scenario"] == "raven-local-revision"
+
+
+def say(*words):
+    talk = session.Session(work_exists=True)
+    return [talk.compile(one) for one in words]
+
+
+@pytest.mark.parametrize(
+    "words,request_",
+    [
+        (("标题换个好看点的字体", "黄色", "思源黑体"), "标题字体换成思源黑体"),
+        (("第2条字幕换个好看的颜色", "那个啥", "嗯", "黄色"), "第2条字幕颜色换成黄色"),
+        ((OPEN[0], "第3段别动", "黄色"), "字幕颜色换成黄色"),
+        (("帮我截图", "那个啥", "5秒、10秒"), "在5秒、10秒截图"),
+        (("帮我截图", "第3段别动", "第3秒"), "在第3秒截图"),
+    ],
+)
+def test_the_question_stays_open_until_it_is_answered(words, request_):
+    first, *between, last = say(*words)
+    for spec in between:
+        assert first["ask"]["question"] in spec["ask"]["question"] and not spec["intents"]
+    assert last["query"] == request_ and (last["ask"] or {}).get("reason") not in ("change", taste.REASON)
+
+
+@pytest.mark.parametrize("words", ((OPEN[0], "撤销"), (OPEN[0], "那个啥", "撤销"), (OPEN[0], "那个啥", "算了")))
+def test_the_request_can_be_dropped_while_the_question_is_open(words):
+    dropped, later = say(*words, "黄色")[-2:]
+    assert taste.QUESTION not in dropped["ask"]["question"]
+    assert not later["intents"] and "字幕" not in later["query"]
