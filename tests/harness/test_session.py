@@ -403,10 +403,19 @@ def test_how_to_deliver_said_afterwards_is_about_the_request_that_waits(stack):
     spec = say(stack, "先不要渲染")
     assert (spec["delivery_mode"], told(spec), spec["ask"]) == ("PLAN", [(PATCH, -3.0, 2)], None)
     spec = say(stack, "再小声一点")  # still a plan, until they ask for more than that
-    assert (spec["delivery_mode"], told(spec)) == ("PLAN", [(PATCH, -6.0, 2)])
+    assert (spec["delivery_mode"], told(spec)[1:]) == ("PLAN", [(PATCH, -6.0, 2)])
     spec = say(stack, "可以，出片吧", deliver=True)
     assert (spec["delivery_mode"], told(spec)) == ("REVISION", [(PATCH, -6.0, 2)])
     assert say(stack, "再小声一点")["delivery_mode"] == "REVISION"
+
+
+@pytest.mark.parametrize("again", ["不对，做成影视解说", "我要的是影视解说"])
+def test_a_plan_for_something_else_is_a_plan_as_well(retriever, again):
+    for more, mode in ((again, "PLAN"), (f"{again}，直接出片", "PRODUCE")):
+        talk = session.Session(retriever=retriever)
+        assert say(talk, "做个旅行vlog，先给方案")["delivery_mode"] == "PLAN"
+        spec = say(talk, more)
+        assert (spec["delivery_mode"], spec["session"]["correction"]["kind"]) == (mode, "scenario")
 
 
 def test_the_delivery_said_afterwards_keeps_the_materials_in_mind(retriever):

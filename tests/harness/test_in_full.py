@@ -22,7 +22,9 @@ THROUGH = {"voice": ("a", 0, 6), "music": ("a", 0, 6)}
         ("旁白和音乐都小一点", THROUGH, {"voice": -5.0, "music": -5.0}),
         ("旁白和音乐都降3dB，第一段原声升3dB", THROUGH, {"voice": -5.0, "music": -5.0, "a": 3.0}),
         ("人声和音乐都降3dB", THROUGH, "PLAN_VOICE_AMBIGUOUS"),
-        ("除了旁白和音乐，其他声音降3dB", THROUGH, "PLAN_SEGMENT_UNCLEAR"),
+        ("除了旁白和音乐，其他声音降3dB", THROUGH, {"a": -3.0, "b": -3.0, "c": -3.0}),
+        ("除了原声和音乐，其他声音降3dB", THROUGH, {"voice": -5.0}),
+        ("除了原声、旁白以外的整体声音降3dB", THROUGH, {"music": -5.0}),
         ("第三段旁白和第一段原声都降3dB", IN_C, "PLAN_SEGMENT_UNCLEAR"),
         ("除了第二段，原声和旁白都降3dB", IN_C, "PLAN_VOICE_AMBIGUOUS"),  # the 1st clip has no narration of its own
         ("第一段和第三段的旁白和音乐都降3dB", IN_C, "PLAN_VOICE_AMBIGUOUS"),
@@ -94,6 +96,8 @@ def test_a_conversation_goes_on_from_what_was_said_in_full(turns, tracks, last):
     [
         *dict.fromkeys(["第二段降6dB，第三段小一点", "第三段也小一点，第二段降6dB"], {"b": -6.0, "c": -3.0}).items(),
         *dict.fromkeys(["第二段降6dB，把第三段调小一点", "第二段降6dB，最后一段调小"], {"b": -6.0, "c": -3.0}).items(),
+        *dict.fromkeys(["第二段降6dB，第三段再小一点", "第二段降6dB，第三段再小点"], {"b": -6.0, "c": -3.0}).items(),
+        ("第二段降6dB，第三段再小一点，第一段再大一点", {"a": 3.0, "b": -6.0, "c": -3.0}),
         ("第一段小一点，第二段降6dB，第三段大一点", {"a": -3.0, "b": -6.0, "c": 3.0}),
         ("第二段声音小一点，第三段也小一点", {"b": -3.0, "c": -3.0}),
         ("第一段和第三段小一点，第二段降6dB", {"a": -3.0, "b": -6.0, "c": -3.0}),
@@ -104,6 +108,7 @@ def test_a_conversation_goes_on_from_what_was_said_in_full(turns, tracks, last):
         *dict.fromkeys(["第二段改成1.5倍速，第三段小一点", "第二段降6dB，第三段快一点"], NOT_PLAIN).items(),
         *dict.fromkeys(["第二段旁白降6dB，第三段小一点", "第二段音乐降6dB，第三段小一点"], NOT_PLAIN).items(),
         ("第二段降6dB，第三段画面小一点", NOT_PLAIN),
+        ("第二段降6dB，第三段放大一点", None),  # a wish for the picture
         *dict.fromkeys(["第二段改成2倍速，第三段慢放", "音乐降3dB，第二段小一点"], NOT_PLAIN).items(),
         ("第二段降6dB，第三段声音太吵了", {"b": -6.0}),  # how it is, and no word of what to do
     ],
@@ -186,3 +191,32 @@ def test_what_was_left_open_is_told_after_the_question_is_answered(answers, done
     assert (out[0], out[-1]) == ("PLAN_VOICE_AMBIGUOUS", done)
     told = [a["value"] for a in state.turns[-1]["spec"]["assumptions"] if a["field"] == task_spec.LEFT_OPEN]
     assert told == left
+
+
+@pytest.mark.parametrize("words", ["第三段再小一点", "第三段再快一点"])
+def test_the_place_of_another_wish_is_not_taken_for_that_of_the_music(words):
+    out, state = talk([f"背景音乐降3dB，{words}"], THROUGH)
+    assert out == [NOT_PLAIN]  # it is asked about: of the picture, or of which sound?
+    (music,) = [i["params"] for i in state.turns[0]["spec"]["intents"] if i["target"] == "timeline-patch"]
+    assert music["segment"].get("whole") and music["segment"]["index"] is None
+
+
+def test_more_of_it_after_the_value_is_not_dropped():
+    out, state = talk(["第二段降6dB，再小一点"])
+    assert out == [None] and len(state.turns[0]["spec"]["intents"]) == 2  # left to the agent, with the 6 dB
+    assert talk(["第二段再小一点，降3dB"])[0] == [{"b": -3.0}]  # the number tells how much
+
+
+@pytest.mark.parametrize("tracks", [{"music": ("c", 0, 1)}, {"music": ("a", 0, 12)}])
+@pytest.mark.parametrize("wish", ["再小一点", "小一点", "再大一点", "再快一点"])
+@pytest.mark.parametrize("change", ["背景音乐降3dB", "整体降3dB", "全部降3dB"])
+def test_a_wish_for_a_clip_does_not_narrow_the_change_after_it(change, wish, tracks):
+    out, state = talk([f"第三段{wish}，{change}"], tracks)
+    assert not isinstance(out[0], dict)  # neither the music of the 3rd clip alone nor the 3rd clip alone
+    changes = [i["params"]["segment"] for i in state.turns[-1]["spec"]["intents"] if i["target"] == "timeline-patch"]
+    assert all(segment.get("whole") and segment["index"] is None for segment in changes)
+
+
+def test_the_place_still_goes_on_to_a_change_that_names_no_sound_of_its_own():
+    assert talk(["第三段小一点，降5dB"])[0] == [{"c": -5.0}]
+    assert talk(["第三段声音小一点，背景音乐降3dB"], {"music": ("c", 0, 1)})[0] == [{"c": -3.0, "music": -5.0}]

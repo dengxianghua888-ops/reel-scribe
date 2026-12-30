@@ -9,13 +9,14 @@ import re
 from harness.intent import normalize as nz
 from harness.intent import rules
 
+KEPT_QUESTION = "好，作品保持现在这一版。还要改什么，直接说就行。"
 _THIS = r"(?:这(?:个|[1一]?[版份条]|样|么)?|你说的|你的|上面的?|刚才的?|刚刚的?)"
 _FINE = r"(?:可以|没问题|没毛病|不错|满意|完美|漂亮|好[看听]|到位|[行好赞棒])"
 _UNITS = re.compile(
     rf"(?:就|先|直接)?[按照]{_THIS}?(?:方案|思路|计划|建议)?(?:[做改来办]|执行)?"
     rf"|{_THIS}?(?:方案|思路|计划|建议){_FINE}"
     rf"|(?:用|要|定|选|就)+这[1一]?(?:版|个)|这[1一]?(?:版|个)(?=[就也都很挺]*{_FINE})"
-    rf"|这[样么](?:[做改来办]|{_FINE})?|(?:执行|开始|动手)(?:[做改])?|(?:直接|(?<![\u4e00-\u9fff]))[做改](?=[吧了])"
+    rf"|这[样么](?:[做改来办]|{_FINE})?|(?:执行|开始|动手)(?:[做改])?|(?:直接|(?<![\u4e00-\u9fff]))[做改](?=[吧了])|直接[做改](?=\s*(?:,|$))"
     rf"|{_FINE}|嗯+|对|是的|同意|确认|辛苦|谢谢你?|多谢|感谢"
     r"|(?i:\b(?:ok|okay|yes|yep|sure|great|good|nice|perfect|fine|thanks|thank\s+you|go\s+ahead|do\s+it|love\s+it"
     r"|(?:that\s+|it\s+)?(?:looks|sounds)\s+(?:good|great|fine)|lgtm)\b)"
@@ -23,7 +24,8 @@ _UNITS = re.compile(
 _FILLER = re.compile(
     r"[吧啊呀哦呢了的就那很挺真太先也都我你]|非常|直接|觉得|感觉|(?i:\b(?:please|then|now)\b)|[\s,.!~]"
 )
-_WONDERS = re.compile(r"(?:怎么样|如何|行不行|好不好|可不可以|(?:可以|行|好|合适)吗)\s*\??$")
+_THANKS = re.compile(r"(?:(?:多谢|谢谢|感谢)[你您]?|辛苦[你您]?|(?i:thanks|thank\s+you))[了啦啊\s!~.]*")
+WONDERS = re.compile(r"(?:怎么样|如何|行不行|好不好|可不可以|(?:可以|行|好|合适)吗)\s*\??$")
 
 
 def agrees(words):
@@ -35,9 +37,23 @@ def agrees(words):
     return left != said and not _FILLER.sub("", left)
 
 
+def thanks(words):
+    """Whether words are thanks, which are no yes beside an answer: "第2段不改了,谢谢"."""
+    return bool(_THANKS.fullmatch(nz.spoken(words).strip()))
+
+
 def goes_ahead(words):
     """Whether words that agree also say to do it: "就这么改", and not only "好的"."""
     return bool(re.search(r"[改做办]|执行|开始|动手|(?i:\b(?:go\s+ahead|do\s+it)\b)", nz.spoken(words)))
+
+
+def told_to_go(words):
+    """Words with "直接改" as "直接出片", which says of a request how to deliver it: "降5dB,直接改"."""
+    said = nz.spoken(words)
+    parts = [clause for clause, _ in rules.clauses(said) if clause.strip()]
+    if said != nz.normalize(words) or len(parts) < 2:  # with a quoted text it may be what a caption says
+        return words
+    return ",".join("直接出片" if agrees(clause) and goes_ahead(clause) else clause for clause in parts)
 
 
 def wants_it_out(words):
@@ -52,5 +68,5 @@ def apart(query):
     if said != nz.normalize(query):
         return None, ""
     clauses = [clause for clause, _ in rules.clauses(said) if clause.strip()]
-    asked = [_WONDERS.sub("", clause) for clause in clauses if not rules.only_delivery(clause)]
+    asked = [WONDERS.sub("", clause) for clause in clauses if not rules.only_delivery(clause)]
     return ",".join(asked) or None, ",".join(clause for clause in clauses if rules.only_delivery(clause))

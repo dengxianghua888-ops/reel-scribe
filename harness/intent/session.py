@@ -31,12 +31,14 @@ from harness.intent import (
     agreement,
     answers,
     in_full,
+    planned,
     route,
     rules,
     same_again,
     step_values,
     take_back,
     task_spec,
+    undone,
     voices,
 )
 from harness.intent import normalize as nz
@@ -51,11 +53,11 @@ WHICH_CHANGE_QUESTION = "上一轮改了不止一处，是哪一处不对？请�
 NOTED_QUESTION = "好，记下了。要做什么改动？"
 PERHAPS_PLANNED = (
     "方案还没执行，里面改的是{}；{}和它是不是同一条，我拿不准，所以没有动。"
-    "请连同一共要改多少一起说，比如“{}降6dB”，要先看方案就加一句“先给方案”。"
+    "请连同一共要改多少一起说，比如“{}降6dB”，要马上改就加一句“直接出片”。"
 )
 _ENDS = " ,.!，。！"
 _MAKES_ONE = re.compile(r"做|剪|拍|视频|片子|短片|(?i:\b(?:make|cut|edit|video)\b)")  # a new wish, not an answer
-KEPT_QUESTION = "好，作品保持现在这一版。还要改什么，直接说就行。"
+KEPT_QUESTION = agreement.KEPT_QUESTION
 DROPPED_QUESTION = "刚才那个要求还没有执行，已经取消，作品没有变。要做什么改动？"
 STEPS = {"target_duration_s": 0.2, "speed": 0.25, "gain_db": 3.0}  # the duration step is a ratio
 SPEEDS = (0.5, 2.0)  # what the runtime can render (``judgments.SPEED_RANGE``)
@@ -212,7 +214,7 @@ def calls_off(normalized):
     for clause, start in rules.clauses(normalized):
         if _CALLED_OFF.fullmatch(clause) or any(start <= a < start + len(clause) for a, _ in refused):
             off = True
-        elif re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause)):
+        elif re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause)) and not rules.only_delivery(clause):
             more = True
     return off and not more
 
@@ -552,9 +554,9 @@ class Session:
     def __init__(self, *, work_exists=False, retriever=None):
         self.retriever = retriever or route.default_retriever()
         self.work = bool(work_exists)
-        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt"}
+        self.turns = []  # {"utterance", "spec", "given", "base_turn", "version", "rejected", "repeats", "doubt", "undoes", "back_of"}
         self.corrections = []  # {"turn", "kind", "rejected", "replaced_by"}
-        self.fixed_places = []  # turns that fix or free places: {"said", "frozen", "frozen_all_except", "moved"}
+        self.fixed_places = []  # turns that fix or free places, by the number of the "turn", see ``_keep_places``
 
     # --- conversation state ---------------------------------------------------------------------
 
@@ -587,9 +589,25 @@ class Session:
             self.fixed_places = [dict(row, moved=True) for row in self.fixed_places]
         return turn["version"]
 
-    def _forget_withdrawn(self):
-        """Clips that are left alone only because a change of them was taken back are so for that request, not for good."""
-        self.fixed_places = [row for row in self.fixed_places if not row.get("withdrawn")]
+    def _forget_withdrawn(self, words=None):
+        """Clips that are left alone only because a change of them was taken back are so for that request, not for good,
+        and no longer for a change that ``words`` ask for after all: "第2段1.5倍速" frees its speed, not its sound."""
+        ops, named = rules.apply(nz.spoken(words), work_exists=True)["explicit_ops"] if words else (), {}
+        for op in ops:
+            for n in take_back.numbers(op["params"].get("segment") or {}) or ():
+                named.setdefault(n, set()).add(answers.kind_of(op["params"]))
+
+        def held(row):  # "第3段别动" is left of "第2段、第3段别动" when clip 2 is to change
+            clips = candidates.places_left_alone(row["said"], 1000)[0]
+            if not row.get("withdrawn") or (words and not named.keys() & clips):
+                return [row]
+            stay = [[n, n] for n in sorted(clips - named.keys())] if words else []
+            left = [dict(row, said=clip_places.words({"places": stay, "but": False}) + "别动")] if stay else []
+            for n in sorted(clips & named.keys()):
+                left.append(dict(row, said=f"第{n}段别动", but_for=sorted({*named[n], *row.get("but_for", ())})))
+            return left
+
+        self.fixed_places = [left for row in self.fixed_places for left in held(row)]
 
     def _only_withdrawn(self, heard):
         """Whether nobody said "第2段别动": the open request holds it for "第2段不改了,最后1段降1dB" (``take_back``)."""
@@ -678,14 +696,38 @@ class Session:
         waits = said and (question or spec["delivery_mode"] == "PLAN")
         return said, question or {"answers": {}, "segment": None}, bool(waits)
 
+    def _planned(self):
+        """The turn with the plan nobody has agreed to or let go of yet, although something was asked since."""
+        for turn in reversed(self.turns if self.work else []):
+            rows = turn["spec"]["intents"]
+            if rows and all(row["target"] in (*rules.READ_ONLY, "audio-extract") for row in rows):
+                continue  # "截第5秒的图" leaves the work as it is
+            if turn["version"] or turn["rejected"]:
+                return None
+            if rows and not (turn["spec"]["ask"] and turn["spec"]["ask"]["blocking"]):
+                return turn if turn["spec"]["delivery_mode"] == "PLAN" else None
+        return None
+
+    def _not_yet(self, spec, normalized, materials):
+        """``spec`` as a plan as well when it only changes sound or speed beside a plan that waits for a yes."""
+        changes = spec["intents"] and all(i["target"] == "timeline-patch" for i in spec["intents"])
+        waits = self._planned() if changes else None
+        return self._still_a_plan(spec, waits, normalized, materials) if waits else spec
+
     def _leaves_open(self, spec):
-        """``spec`` with a note when it is about something else than the question that is still open: what that was about
-        is not done, and nobody is asked again."""
-        before = self._open()
+        """``spec`` with a note when it is about something else than the question or the plan that is still open: what
+        that was about is not done, and nobody is asked again."""
+        before = self._planned() or self._open()
         begins = any(i["target"] for i in spec["intents"]) and not (spec["ask"] and spec["ask"]["blocking"])
-        if not begins or not self._asks(before) or before["version"] or before["rejected"]:
+        begins = begins or bool(spec["ask"] and spec["ask"]["options"])  # "加个字幕": which way, of a list
+        if not begins or not before or before["version"] or before["rejected"]:
             return spec
-        why = f"“{before['spec']['query']}”还有一个问题没有答复，所以没有做；还要的话，请连同答复再说一遍"
+        if self._asks(before):
+            why = f"“{before['spec']['query']}”还有一个问题没有答复，所以没有做；还要的话，请连同答复再说一遍"
+        elif before["spec"]["delivery_mode"] == "PLAN" and before["spec"]["intents"] and self.work:
+            why = f"“{before['spec']['query']}”只给了方案，没有照着改；还要的话，请再说一遍"
+        else:
+            return spec
         note = {"field": "earlier_request", "value": "没有做", "why": why}
         return dict(spec, assumptions=[*spec["assumptions"], note])
 
@@ -694,24 +736,83 @@ class Session:
         said, question, waits = self._waiting()
         if not waits:
             return None
-        return take_back.without(said, utterance, segment=question["segment"], asked=question["answers"])
+        utterance = self._as_well(utterance)
+        words = undone.unwanted(utterance)  # "第2段改回去" of what nobody has done
+        doubt, had = self.turns[-1].get("doubt") if self._plans() else None, self._had_it(self._open(), utterance)
+        if doubt and (filled := planned.answered(said, doubt["words"], words, had)):
+            return filled  # "1.8倍速" to "一共 1.2 倍速，还是……？"
+        words = planned.to_the_point(said, doubt["words"], words) if doubt else words
+        left = planned.joined(said, words, had) if self._plans() else None
+        if left is None:
+            left = take_back.without(said, words, segment=question["segment"], asked=question["answers"])
+        if left is None and self._plans():
+            left = undone.without_a_kind(utterance, said)  # "音量不改了"
+        if left is None and self._plans() and planned.only_keeps_a_sound(words):
+            return said  # "第2段原声别动" beside a plan for clip 3: kept in ``fixed_places``, and the plan as it is
+        if left is None and undone.called_off(utterance, said, self._plans()):
+            return ""
+        if left is None and self._plans() and (back := self._back_beside_a_plan(utterance)[0]):
+            return planned.joined(said, back, had)
+        if left is None and doubt:  # "第3段别动" to "方案里没有改第3段"
+            return planned.beside(said, utterance)
+        return left
+
+    def _had_by_now(self, changes, utterance, left, filled):
+        """The changes of ``_had_it`` as the words leave them: without a clip, or with another level than before."""
+        said, question, _ = self._waiting()
+        if not left:
+            return same_again.revalued(changes, filled)  # "降5dB"
+        words = undone.unwanted(self._as_well(utterance))
+        by_now = planned.known(said, words, changes) if self._plans() else None  # "再降1dB"
+        return take_back.changes_left(changes, utterance, question["segment"]) if by_now is None else by_now
+
+    def _as_well(self, utterance):
+        """The words with "第3段也一样" as "第3段改回去" where the open request takes changes back."""
+        return undone.as_well(utterance, self._went_back(self._open()))[0]
+
+    def _back_beside_a_plan(self, utterance):
+        """``(request, question)`` for "第3段改回去" while a plan for other clips waits: clip 3 is as the work has it.
+
+        "取消第3段" may as well be about the plan, which leaves that clip alone already.
+        """
+        steps = [] if take_back.says(utterance) else self._steps()
+        found = undone.asked(utterance, steps, bool(self._went_back(self._turn_done()))) if steps else None
+        return found[:2] if found else (None, None)
+
+    def _plans(self):
+        """Whether a plan waits for a yes, with nothing asked about it."""
+        return self._open()["spec"]["delivery_mode"] == "PLAN" and not self._asks(self._open())
 
     def _unsure(self, utterance, left):
-        """The question what words mean that may take something back (``take_back.unsure``).
+        """The question what words mean that may take something back or may add to a plan.
 
         It stays until it is answered: what was not cleared up is not done because of a yes, or because something else
         of the request is settled (``left`` is the request without what the words take back).
         """
-        if not self._waiting()[2]:
+        said, _, waits = self._waiting()
+        if not waits:
             return None
-        if doubt := self.turns[-1].get("doubt"):
-            bare = [take_back.yes_or_no(clause) for clause in take_back.clauses(utterance)]
-            about = take_back.about_the_same(doubt["words"], utterance)
-            if any(bare) or (not about and (left is not None or self._short_answer(utterance))):
+        doubt = self.turns[-1].get("doubt")
+        if doubt and left == "" and undone.called_off(utterance, said, self._plans()):
+            return None  # "算了": all of it is let go of
+        if doubt and not (self._plans() and planned.answered(said, doubt["words"], utterance)):
+            parts = take_back.clauses(utterance)
+            bare = [take_back.yes_or_no(clause) for clause in parts if not agreement.thanks(clause)] or [True]
+            else_where = left is not None or self._short_answer(utterance) or take_back.not_in(said, utterance)
+            else_where = else_where or planned.tells_a_speed(utterance) or planned.beside_a_doubt(utterance)
+            some = planned.without_some(said, doubt["words"], utterance) if self._plans() else None
+            if some and (again := planned.unsure(said, some[1])):
+                return {"question": again[0], "ask": some[0] + again[0], "words": some[1]}
+            if any(bare) or (else_where and not planned.settled(said, doubt["words"], utterance, left)):
                 more = "" if all(bare) else "先说清这一处，刚才这句还没有算进去。"
                 return dict(doubt, ask=more + doubt["question"])
-        asked = take_back.unsure(utterance) if left is None else None
-        return asked and {"question": asked, "ask": asked, "words": utterance}
+        asked, about = (take_back.unsure(utterance) if left is None else None) or (None, utterance)
+        if left is None and not asked and self._plans():  # "第3段也一样" of a plan for "第2段改回去"
+            utterance, asked = undone.as_well(utterance, self._went_back(self._open()))
+        if left is None and not asked and self._plans():
+            asked, about = planned.unsure(said, utterance) or (None, utterance)
+            asked = asked or self._back_beside_a_plan(utterance)[1] or take_back.not_in(said, utterance)
+        return asked and {"question": asked, "ask": asked, "words": about}
 
     def _short_answer(self, utterance):
         """The open request with the short answer in it ("原声", "第3段", "6dB"), or ``None``."""
@@ -743,25 +844,118 @@ class Session:
         query = in_full.said(spec["query"])
         if not follows and rules.apply(query, work_exists=True)["explicit_ops"]:
             return query
-        if turn["base_turn"] != self._last_delivered() or any(i["target"] != "timeline-patch" for i in spec["intents"]):
-            return None
-        said = [answers.request(i["params"]) for i in spec["intents"]]
         planned = ["先只给方案"] if spec["delivery_mode"] == "PLAN" else []
+        # of a plan the scenario says no more than that it is one of the work there is
+        rows = [i for i in spec["intents"] if not planned or i["target"] != "raven-local-revision" or i["params"]]
+        if turn["base_turn"] != self._last_delivered() or any(i["target"] != "timeline-patch" for i in rows):
+            return None
+        said = [answers.request(i["params"]) for i in rows]
         return ",".join([*said, *planned]) if said and all(said) else None
 
     def _same_again(self, utterance):
-        """``same_again.asked`` for "第3段也一样" after a change that was carried out, or three times ``None``."""
-        ask = self.turns[-1]["spec"]["ask"] if self.turns else None
-        if not self.work or not self.turns or (ask and ask["options"]) or self._asks(self._open()):
-            return None, None, None
-        done, last = [], self.active(looks=False)
+        """``same_again.asked`` for "第3段也一样" and ``undone.asked`` for "第2段改回去" after a change that was carried
+        out, or three times ``None``, and what of the request takes changes back."""
+        ask, done, last = self.turns[-1]["spec"]["ask"] if self.turns else None, [], self.active(looks=False)
+        nothing = None, None, None, False
+        if not self.work or (ask and ask["options"]) or self._asks(self._open()):
+            return nothing
         for turn in reversed(self.turns):
             rows = turn["spec"]["intents"]
             if turn["version"] and not all(i["target"] in rules.READ_ONLY for i in rows):
                 done.append(rows)
+        if not last and undone.bare(utterance):  # of what an earlier conversation did
+            return None, undone.WHICH_VERSION, None, False
         if not last or not last["version"] or not done or done[0] is not last["spec"]["intents"]:
-            return None, None, None
-        return same_again.asked(nz.spoken(utterance), done) or (None, None, None)
+            return nothing
+        words, question = undone.as_well(nz.spoken(utterance), self._went_back(last))
+        if question:
+            return None, question, None, False
+        if words == nz.spoken(utterance) and (again := same_again.asked(words, done)):
+            return *again, False
+        found = undone.asked(words, self._steps(), bool(self._went_back(last)))
+        request, question, back = found or (None, None, False)
+        return request, question, None, (back, undone.of_what(words)) if back else False
+
+    def _held_since(self):
+        """``undone.held_since`` for what was told to stay after the last change of the work was carried out."""
+        if not (turn := self._turn_done()):
+            return None
+        then, now = turn["spec"], self.turns[-1]["spec"]
+        at = next(n for n, one in enumerate(self.turns) if one is turn)
+        rows = [row for row in self.fixed_places if row["turn"] > at]  # the same words may have been said before it too
+        fields = ("frozen", "protected")
+        kinds = {k for field in fields for k in now[field] if k not in then[field]}
+        told = {field: voices.named(then, field) for field in fields}
+        whose = [k for field in fields for k in voices.named(now, field) if not {k, "any"} & {*told[field]}]
+        kinds |= {"voice"} if whose else set()  # "旁白别动" after "原声别动"
+        called = {k: voices.names([k], [*dict.fromkeys(whose)]) for k in kinds if not k.startswith("range:")}
+        tracks = [t for t in now.get("frozen_tracks", []) if t not in then.get("frozen_tracks", [])]
+        only = self._only_since(then, now)
+        return undone.held_since(rows, called, tracks, self._steps()[0] or [], only)
+
+    @staticmethod
+    def _only_since(then, now):
+        """``(kinds, whose voice, their names)`` that alone may change since: "字幕以外都别动", or ``None`` when that is as
+        before."""
+        before, only = (
+            (
+                {k for k in spec["frozen_all_except"] if not k.startswith("range:")},
+                voices.named(spec, "frozen_all_except"),
+            )
+            for spec in (then, now)
+        )
+        return (*only, voices.names(*only)) if only[0] and only != before else None
+
+    @staticmethod
+    def _goes_back(turn):
+        """Whether a turn asks for the version before the last change."""
+        rows = (i["params"] for i in turn["spec"]["intents"] if i["target"] == "work-version")
+        return any(row.get("version") == rules.PREVIOUS for row in rows)
+
+    def _turn_done(self):
+        """The last turn that changed the work, or ``{}``."""
+        rows = (t for t in reversed(self.turns) if t["version"])
+        return next((t for t in rows if any(i["target"] not in rules.READ_ONLY for i in t["spec"]["intents"])), None)
+
+    @staticmethod
+    def _went_back(turn):
+        """``undone.of_what`` a turn takes back when that is all it does, else nothing: its values are then no wish of
+        their own."""
+        rows = [i["params"] for i in turn["spec"]["intents"]] if turn and turn["undoes"] else []
+
+        def within(mine, theirs):  # "第3段不改了" leaves clip 2 of "第2段、第3段升3dB"
+            some, all_of = (clip_places.positions(one or {"index": None}, 1000) for one in (mine, theirs))
+            return clip_places.where(mine) == clip_places.where(theirs) or set(some or [0]) <= set(all_of or ())
+
+        def is_one(params):
+            mine, undoes = params.get("segment") or {}, [u for u in turn["undoes"] if same_again.same_change(params, u)]
+            undoes = [u.get("segment") or {} for u in undoes]
+            return any(answers.whose(mine) == answers.whose(theirs) and within(mine, theirs) for theirs in undoes)
+
+        return (turn["back_of"] or {""}) if rows and all(map(is_one, rows)) else set()
+
+    @staticmethod
+    def _takes_back_in(words):
+        """The changes that words such as "第3段升2dB" make, for ``undoes``."""
+        return [op["params"] for op in rules.apply(words, work_exists=True)["explicit_ops"]]
+
+    def _steps(self):
+        """What the turns that were carried out changed, the newest first, each as steps from the version before it."""
+        out = []
+        for turn in reversed([turn for turn in self.turns if turn["version"]]):
+            rows, held = turn["spec"]["intents"], turn["spec"]["session"]["applied"]
+            if all(row["target"] in rules.READ_ONLY for row in rows):
+                continue
+            plain = (
+                all(row["target"] == "timeline-patch" for row in rows) and not turn["spec"]["session"]["base_is_older"]
+            )
+            steps = []
+            for row in rows if plain else ():
+                had = held.get("gain_db" if len(rows) == 1 else f"{row['id']}.gain_db", 0)
+                level = {"gain_db": round(row["params"]["gain_db"] - had, 3)} if "gain_db" in row["params"] else {}
+                steps += undone.steps_of(dict(row, params={**row["params"], **level}), had)
+            out.append(None if any(row["target"] == "work-version" for row in rows) else steps)
+        return out
 
     @staticmethod
     def _had_it(turn, answer=""):
@@ -817,7 +1011,8 @@ class Session:
             root = before.pop()
         rows = [i for i in turn["spec"]["intents"] if i["kind"] == "atomic"]
         words = agreement.apart(root["spec"]["query"])[0]
-        plain = words and rows and self._one_step(words, kw)
+        beyond = any(i["params"] for i in turn["spec"]["intents"] if i not in rows)  # "再快一点" of no clip
+        plain = words and rows and not beyond and self._one_step(words, kw)
         if plain and root is not turn:  # "再小声一点" after the plan: the values are those of the last turn
             said = [answers.request(i["params"]) for i in rows]
             plain = None if None in said else self._one_step(",".join(said), kw)
@@ -842,7 +1037,7 @@ class Session:
             utterance = ",".join([before, *more])
         left = None if which or brief else self._left_of_it(utterance)
         doubt = None if which or brief else self._unsure(utterance, left)
-        left = None if doubt else left
+        left, planning = None if doubt else left, bool(left) and self._plans()
         filled = left or self._values_answer(utterance, brief)
         filled = filled or (None if which or brief or doubt or left == "" else self._short_answer(utterance))
         still = []  # "音乐别动" beside "可以" to "可以动的话，回我“原声可以动了”"
@@ -850,13 +1045,24 @@ class Session:
             still = [clause for clause in filled.split(",") if candidates.only_fixes(clause)]
             utterance, filled = ",".join(c for c in filled.split(",") if c not in still), None
         skipped = which or filled or brief or left == ""
-        again, unclear, had = (None, None, None) if skipped else self._same_again(utterance)
+        again, unclear, had, back = (None, None, None, False) if skipped else self._same_again(utterance)
+        last_one = again == undone.LAST_VERSION or rules.goes_back_to(nz.normalize(again or heard)) == rules.PREVIOUS
+        if (which == "restore" or again) and last_one and (held := self._held_since()):
+            which, again, unclear, back = None, None, held, None
         unclear = doubt["ask"] if doubt else unclear
         utterance = again or utterance
         agreed = None if skipped or again or unclear else self._agreed(utterance)
+        if agreed == "go" and self._goes_back(self.turns[-1]) and (held := self._held_since()):
+            agreed, unclear = None, held  # "第2段别动" said while the plan to go back waited
+            for turn in self.turns[(-1 if (done := self._last_delivered()) is None else done) + 1 :]:
+                turn["rejected"] = True  # "撤销" once more is a wish of its own
         had = self._had_it(self._open(), heard) if filled or agreed == "go" else had
-        had = take_back.narrowed(had, heard, self._waiting()[1]["segment"]) if left and had else had
+        had = self._had_by_now(had, heard, left, filled) if had and filled else had
         withdrawn = bool(filled) and self._only_withdrawn(heard)
+        back, back_of = back or (None, set())
+        put_back = back if isinstance(back, str) else None
+        if left and planning and (put_back := self._back_beside_a_plan(self._as_well(heard))[0]):
+            back_of = undone.of_what(self._as_well(heard))
         utterance = "可以" if agreed == "heard" else utterance
         if left == "":  # "第2段不改了", where nothing else was to change
             self.turns[-1]["rejected"] = self._open()["rejected"] = True
@@ -978,15 +1184,13 @@ class Session:
                     lengths = [stated_length(clause) for clause, _ in rules.clauses(candidates.asked(normalized))]
                     length = next((n for n in lengths if n is not None), None)
                     spec, base_turn = self._relative(spec, active, changes, length, jobs, materials, info, kw)
-                    planned = active["spec"]["delivery_mode"] == "PLAN" and not active["version"]
-                    if info["relative"] and planned and rules.delivery_said(normalized) is None:
-                        # "只给方案", then "再小声一点": still a plan, until they ask for more than that
-                        spec = task_spec.redeliver(spec, "PLAN", work_exists=self.work, materials=materials)
+                    if info["relative"]:
+                        spec = self._still_a_plan(spec, active, normalized, materials)
                 spec = dict(spec, assumptions=[*spec["assumptions"], *jobs["notes"]])
             elif repeated := self._asked_again(self._open(), spec, heard, kw):
                 spec, repeats = repeated, self._open()
             elif active and self._names_nothing(spec, utterance):
-                spec = self._inherit(spec, active, materials, info)
+                spec = self._still_a_plan(self._inherit(spec, active, materials, info), active, normalized, materials)
                 base_turn = active["base_turn"]
             if self.work and prev and not versions and self._lost(spec, heard):
                 spec = self._not_understood(prev, heard, spec, kw)
@@ -1008,14 +1212,25 @@ class Session:
         spec = self._still_left_open(spec) if filled else spec
         goes_on = (
             skipped or answer or corrected or agreed or unclear or repeats or info["inherited"] or info["relative"]
-        )
+        )  # not because of what is carried on below: "声音不变" holds for any wish
         if not goes_on:
             self._forget_withdrawn()
+        elif left:
+            self._forget_withdrawn(heard)
+        if filled:  # its words tell the changes that are left, not that "第2段原声别动" holds from now on
+            fixed = {"frozen": [], "frozen_all_except": [], "moved": False, "turn": len(self.turns)}
+            self.fixed_places += [{**fixed, **row} for row in take_back.staying_in_part(heard)]
         spec = self._carry_constraints(spec, nz.spoken(said), info, withdrawn)
-        spec = same_again.spare(spec, had) if had else spec
-        goes_on = goes_on or info["inherited"]
-        spec = spec if goes_on else self._leaves_open(spec)
+        spec = same_again.spare(spec, had, parts=bool(left)) if had else spec
+        if left and planning:
+            told = planned.assumed(self._as_well(heard))
+            told += planned.back_to_none([i["params"] for i in spec["intents"] if i["kind"] == "atomic"])
+            spec = dict(spec, assumptions=[*spec["assumptions"], *told])
+        spec = spec if goes_on else self._leaves_open(self._not_yet(spec, normalized, materials))
         spec = task_spec.validate(dict(spec, session=info))
+        goes_on_from = self._open() if self.turns and (filled or agreed == "go") else {"undoes": [], "back_of": set()}
+        carried, back_of = goes_on_from["undoes"], goes_on_from["back_of"] | back_of
+        carried = carried + self._takes_back_in(put_back) if put_back else carried
         self.turns.append(
             {
                 "utterance": heard,
@@ -1027,6 +1242,8 @@ class Session:
                 "repeats": repeats,
                 "doubt": doubt,
                 "withdrawn": withdrawn,
+                "undoes": [i["params"] for i in spec["intents"]] if back is True else carried,
+                "back_of": back_of,
             }
         )
         return spec
@@ -1072,8 +1289,12 @@ class Session:
         """
         said, prev = nz.normalize(utterance).strip(" ,，。.!！~"), self.turns[-1] if self.turns else None
         back = rules.RESTORE_IT.fullmatch(said)
-        if prev and not prev["version"] and prev["spec"]["intents"] and rules.UNDO_IT.fullmatch(said):
-            return "drop", []  # nobody has done that request yet, so there is nothing in the Work to undo
+        if prev and not prev["version"] and prev["spec"]["intents"]:
+            older = self._version_of(prev) or prev["spec"]["session"]["base_is_older"]  # "恢复吧" is about that one
+            if rules.UNDO_IT.fullmatch(undone.alone(said)) or (
+                undone.bare(said) and not older and not self._waiting()[2]
+            ):
+                return "drop", []  # nobody has done that request yet, so there is nothing in the Work to undo
         if self.work and rules.goes_back_to(said) is not None:
             return "restore", []
         if not prev or prev["version"] or (prev["spec"]["ask"] and prev["spec"]["ask"]["blocking"]):
@@ -1188,12 +1409,11 @@ class Session:
         named = named_place(normalized) if waits and any(param == "gain_db" for param, _ in changes) else None
         if not named or not named[1] or not self._elsewhere(active, changes, normalized):
             return None
-        for segment in (r["params"].get("segment") or {} for r in active["spec"]["intents"]):
-            said, planned = _segment(named[1]), {k: segment[k] for k in answers.OF_A_PLACE if k in segment}
-            for one, other in ((said, planned), (planned, said)):
-                if "audio_id" in one and "audio_id" not in other and rules.may_be(one["audio_id"], other):
-                    now = answers.aim({"whole": True, **said})
-                    return PERHAPS_PLANNED.format(answers.aim(segment).strip(), now, now)
+        said = _segment(named[1])
+        for row in active["spec"]["intents"]:
+            if planned.perhaps_one(row, {"params": {"segment": said}}):
+                now = answers.aim({"whole": True, **said})
+                return PERHAPS_PLANNED.format(answers.aim(row["params"]["segment"]).strip(), now, now)
         return None
 
     def _stated(self, spec, active, changes, normalized):
@@ -1414,6 +1634,7 @@ class Session:
         rejected = {"scenario": old["scenario"], "intents": [i["target"] for i in old["intents"]]}
         if mention:
             rejected["mention"] = mention
+        rest = agreement.told_to_go(rest)
         segment = _segment_only(rest)
         atomic = [i for i in old["intents"] if i["kind"] == "atomic"]
         if segment is not None and len({_spot(i["params"])[0] for i in atomic}) == 1:
@@ -1421,7 +1642,9 @@ class Session:
             for row in intents:
                 if row["kind"] == "atomic":
                     was = row["params"].get("segment") or {"noun": "段", "track": None}
-                    now = dict(segment, **{k: was[k] for k in ("noun", *answers.OF_A_PLACE, "way") if k in was})
+                    kept = {k: was[k] for k in ("noun", *answers.OF_A_PLACE) if k in was}
+                    now = {**segment, **kept, **same_again.beyond_words(row["params"])}
+                    now.pop("named", None)  # another clip was meant
                     row["params"] = dict(row["params"], segment=now)
                     row["anchor"] = "base_version"
                     row["source"] = "session:correction"
@@ -1441,7 +1664,6 @@ class Session:
             spec = dict(spec, query=utterance, provenance=dict(spec["provenance"], intents="session"))
             for row in spec["intents"]:
                 row.update(anchor="base_version", source="session:correction")
-            spec = same_again.spare(spec, self._had_it(active, rest))
             kind = "value"
         elif segment is not None and atomic or not _FILLER.sub("", rest):
             wrong = CORRECTION_QUESTION if segment is None else WHICH_CHANGE_QUESTION
@@ -1456,10 +1678,11 @@ class Session:
             return task_spec.validate(spec), active["base_turn"]
         else:
             excluded = [old["scenario"]] if old["scenario"] else []
+            rest = planned.in_parts(rest, self._had_it(active, rest))
             spec = task_spec.compile_spec(
                 rest, work={"exists": self.work}, retriever=_Without(self.retriever, excluded), **kw
             )
-            spec["query"] = utterance
+            spec = dict(self._still_a_plan(spec, active, rest, materials), query=utterance)
             if self._names_nothing(spec, rest):
                 # the remainder names no scenario of its own: keep the old one, take the new mode
                 rejected = {"delivery_mode": old["delivery_mode"]}
@@ -1476,6 +1699,8 @@ class Session:
             else:
                 spec = dict(spec, routing=dict(spec["routing"], resolved_by="session"))
                 kind = "scenario"
+        if kind != "segment" and (had := self._had_it(active, rest)):
+            spec = same_again.spare(spec, same_again.revalued(had, said or rest))
         info["correction"] = {"kind": kind, "rejected": rejected}
         self.corrections.append(
             {
@@ -1487,16 +1712,31 @@ class Session:
         )
         return spec, active["base_turn"]
 
+    def _still_a_plan(self, spec, active, words, materials):
+        """ "只给方案", then "再小声一点" or "不对，做成影视解说": still a plan, until they ask for more than that."""
+        planned = active["spec"]["delivery_mode"] == "PLAN" and not active["version"]
+        if not planned or rules.delivery_said(nz.spoken(agreement.told_to_go(words))) is not None:
+            return spec
+        return task_spec.redeliver(spec, "PLAN", work_exists=self.work, materials=materials)
+
     def _corrected_words(self, turn, atomic, rest, kw):
         """The change of a turn said again with another value or sound, or ``None`` when ``rest`` is not just that."""
+        said = self._put_right(turn, atomic, rest, kw)
+        return said and planned.in_parts(said, self._had_it(turn, rest))
+
+    def _put_right(self, turn, atomic, rest, kw):
+        waits = turn["spec"]["delivery_mode"] == "PLAN" and not turn["version"]
         if self.work and not turn["version"] and len(atomic) > 1 and (whole := self._in_words(turn)):
-            return answers.in_its_place(whole, rest, (turn.get("question") or {}).get("segment"))
+            if (turn["spec"]["ask"] or {}).get("reason") == "correction" and planned.as_many(whole, rest):
+                return None  # to "请把对的改法整句再说一遍": this is all of it
+            said = answers.in_its_place(whole, rest, (turn.get("question") or {}).get("segment"))
+            return said or (planned.put_right(whole, rest, self._had_it(turn, rest)) if waits else None)
         ops = [i for i in atomic if i["target"] == "timeline-patch"]
-        planned = turn["spec"]["delivery_mode"] == "PLAN" and not turn["version"]
-        alone = self._planned_step(turn, kw) if planned else len(turn["spec"]["intents"]) == 1
+        alone = self._planned_step(turn, kw) if waits else len(turn["spec"]["intents"]) == 1
         said = answers.request(ops[0]["params"]) if self.work and len(ops) == 1 and alone else None
-        said = said and answers.completed(said, rest, correcting=True)
-        return f"{said},先只给方案" if said and planned else said
+        rest, how = agreement.apart(rest)  # "降5dB,直接改"
+        said = said and rest and answers.completed(said, rest, correcting=True)
+        return ",".join(filter(None, [said, how or ("先只给方案" if waits else "")])) if said else None
 
     def _relative(self, spec, active, changes, length, jobs, materials, info, kw):
         """``(spec, base turn)``: the active turn with its values stepped, and what else this turn asks for.
@@ -1514,7 +1754,7 @@ class Session:
         for row in intents if held else ():
             if "gain_db" in row["params"]:
                 left = round(row["params"]["gain_db"] - held[self._place(row)].get("gain_db", 0), 2)
-                row["params"] = dict(row["params"], gain_db=left)
+                row["params"] = dict(same_again.only_the_way(row["params"]), gain_db=left)
         for param, sign in changes:
             step = STEPS[param]
             if param == "target_duration_s" and length is not None:
@@ -1540,7 +1780,7 @@ class Session:
                         )
                         info["relative"] = []
                         return self._nothing_to_do(spec["query"], text, kw), self._last_delivered()
-                    row["params"] = dict(row["params"], **{key: after})
+                    row["params"] = same_again.with_value(row["params"], key, after)
                     if "way" in (row["params"].get("segment") or {}):  # "再快一点" is to be faster than it is now
                         row["params"]["segment"]["way"] = same_again.way_of(row["params"], sign)
                     row["source"] = "session:relative"
@@ -1650,7 +1890,9 @@ class Session:
         """What was fixed or ruled out earlier stays so, except what ``said`` frees; places keep their own words."""
         own, freed = rules.extract_freeze(rules.default_rules(), said), list(candidates.lifts(said, 1000))
         self._keep_places(said, own, freed, withdrawn)
-        info["fixed_places"] = [{k: v for k, v in row.items() if k != "withdrawn"} for row in self.fixed_places]
+        info["fixed_places"] = [
+            {k: v for k, v in row.items() if k not in ("withdrawn", "turn")} for row in self.fixed_places
+        ]
         if not self.turns:
             return spec
         last, out = self.turns[-1]["spec"], dict(spec)
@@ -1721,6 +1963,7 @@ class Session:
             if not ((row["moved"] or candidates.unplaced(row["said"])) and settled(row))
         ]
         row = {"said": said, "frozen": own["frozen"], "frozen_all_except": own["all_except"], "moved": False}
+        row["turn"] = len(self.turns)  # for ``_held_since``
         self.fixed_places.append(dict(row, withdrawn=True) if withdrawn and fixes else row)
 
     # --- helpers --------------------------------------------------------------------------------

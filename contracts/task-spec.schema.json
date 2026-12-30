@@ -417,6 +417,25 @@
        },
        "moved": {
         "type": "boolean"
+       },
+       "but_for": {
+        "description": "The clip was held because a change of it was taken back; only these kinds of change were asked for since (\"speed\", \"own\" for its own sound, \"music\"). A compiler asks before any other.",
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "only": {
+        "description": "Of these clips only this is to stay (\"第2段原声别动\" said while a plan waited): \"own\" for their own sound, \"over\" for a narration over them, \"music\", \"speed\". A compiler asks before it changes that.",
+        "type": "array",
+        "items": {
+         "enum": [
+          "own",
+          "over",
+          "music",
+          "speed"
+         ]
+        }
        }
       }
      }
