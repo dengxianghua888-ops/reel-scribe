@@ -168,3 +168,35 @@ def test_no_plan_alone_may_call_it_off(words):
 @pytest.mark.parametrize("words", ["第三段降1dB，别直接改", "第三段降1dB，不要马上改", "第三段降1dB，先别改"])
 def test_a_change_that_is_not_to_be_done_at_once_is_not(words):
     assert not isinstance(last([words])[0], dict)
+
+
+@pytest.mark.parametrize(
+    ("turns", "speed"),
+    [
+        (["第三段放慢到1.5倍速", "不够"], "5/4"),  # it ran at more than that
+        (["第三段放慢到1.5倍速", "太过了"], "7/4"),
+        (["slow down clip 3 to 1.5x", "不够"], "5/4"),
+        (["第三段2倍速", "第三段1.5倍速", "不够"], "5/4"),
+        (["第三段2倍速", "第三段1.5倍速", "太过了"], "7/4"),
+        (["第三段加速到1.5倍", "再快一点", "太过了"], "13/8"),  # half of the last step
+        (["第三段加速到1.5倍", "还是太快", "不够"], "1"),
+        (["第三段放慢到0.8倍，先给方案", "可以", "太过了"], "9/10"),
+        (["第三段1.5倍速", "不够快"], "7/4"),
+    ],
+)
+def test_which_way_a_speed_went_is_told_by_the_words_and_the_speed_before(turns, speed):
+    assert last(turns)[0] == {"c": speed}
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        ["第三段1.5倍速", "不够"],  # faster than 1, or slower than 2?
+        ["第三段1.5倍速", "太过了"],
+        ["第三段放慢到0.8倍，先给方案", "不对，改成1.2倍速", "可以", "不够"],
+        ["每段1.2倍速", "第三段1.1倍速", "不够"],
+        ["第二段加速到1.5倍，第三段放慢到0.8倍", "太过了"],
+    ],
+)
+def test_which_way_a_speed_went_is_not_guessed(turns):
+    assert not isinstance(last(turns)[0], dict)

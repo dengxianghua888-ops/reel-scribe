@@ -144,3 +144,26 @@ def test_the_sound_alone_is_no_speed_of_the_picture():
         assert change["gain_db"] == -3 and "speed" not in change, words
     assert talk([plan, "除了第三段都不改了", "可以"], EACH_SOUND)[0][-1] == {"c": "4/5"}  # and its 3 dB
     assert talk(["第三段0.8倍速，第三段降3dB", "除了原声都改回去"], {})[0][-1] == ASKS
+
+
+def test_a_clip_that_needs_no_change_is_no_praise():
+    """ "第二段不用改" beside a wish keeps that clip as it is, now and later."""
+    out, _ = talk(["第三段降3dB", "第二段不用改，原声降1dB", "每段降1dB"], EACH_SOUND)
+    assert out[1:] == [{"a": -1.0, "c": -1.0}, STAYS]
+
+
+def test_a_clip_that_is_fine_and_a_change_of_all_is_asked_about():
+    out, state = talk(["第三段降3dB", "第二段可以，原声降1dB"], EACH_SOUND)
+    question = state.turns[-1]["spec"]["ask"]["question"]
+    assert out[-1] == ASKS and "请说“第2段别动，原声降1dB”" in question and "请只说“原声降1dB”" in question
+    more = ["第三段降3dB", "第二段可以，原声降1dB"]
+    assert talk([*more, "第2段别动，原声降1dB"], EACH_SOUND)[0][-1] == {"a": -1.0, "c": -1.0}
+    assert talk([*more, "原声降1dB"], EACH_SOUND)[0][-1] == {"a": -1.0, "b": -1.0, "c": -1.0}
+    assert talk(["第三段降3dB", "其他段都可以，旁白大一点"], EACH_SOUND)[0][-1] == ASKS
+    for words, does in {
+        "第二段可以，第三段再降1dB": {"c": -1.0},
+        "第二段可以，不过第二段再降1dB": {"b": -1.0},
+        "第二段可以，音乐降1dB": {"music": -3.0},
+        "好多了，旁白大一点": {"voice-a": 1.0, "voice-b": 1.0, "voice-c": 1.0},
+    }.items():
+        assert talk(["第三段降3dB", words], EACH_SOUND)[0][-1] == does, words

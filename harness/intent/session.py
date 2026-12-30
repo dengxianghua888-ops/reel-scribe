@@ -1080,14 +1080,46 @@ class Session:
         rows = last["spec"]["intents"] if last else []
         changes = [row["params"] for row in rows if row["target"] == "timeline-patch"]
         heard = self._only_takes_back(utterance)
-        heard = (
-            last and kept_only.without_praise(heard, done=not self._waiting()[2])
-        ) or heard  # "第2段可以,第3段再降1dB"
-        words, told = further.in_words(heard, changes)
+        done = bool(last) and not self._waiting()[2]
+        if done and (too := kept_only.praised_too(heard)):
+            return self._compile(utterance, asks=too, **kw)
+        heard = (last and kept_only.without_praise(heard, done=done)) or heard  # "第2段可以,第3段再降1dB"
+        words, told = further.in_words(heard, changes, self._speed_ways(last, changes) if last else ())
         if words == utterance:
             return self._compile(utterance, **kw)
         self._compile(words, **kw)
         return self._as_said(utterance, words, told)
+
+    def _speed_ways(self, last, changes):
+        """For each change of the turn ``last``: which way its speed went and what it was before, as far as this talk
+        tells: ``(1, 1.5)``, ``(-1, None)`` for "放慢到1.5倍速", ``(0, None)`` where nothing does."""
+        at, earlier = self.turns.index(last), ""
+        for turn in reversed(self.turns[:at]):
+            if turn["version"]:
+                break
+            earlier = ",".join([turn["utterance"], earlier])
+
+        def before(params):
+            for row in last["spec"]["session"]["relative"]:
+                if row["param"] == "speed" and row["from"] and row["to"] == params["speed"]:
+                    return row["from"]
+            for turn in reversed(self.turns[:at]):
+                rows = turn["spec"]["intents"] if turn["version"] else []
+                if any(row["target"] != "timeline-patch" for row in rows):
+                    return None
+                was = [row["params"] for row in rows if "speed" in row["params"]]
+                if was:  # "每段1.2倍速" may have been of this clip as well
+                    here = clip_places.where(params.get("segment") or {})
+                    return next((p["speed"] for p in was if clip_places.where(p.get("segment") or {}) == here), None)
+            return None
+
+        said = ",".join([last["utterance"], last["spec"]["query"]])
+        return [
+            (further.way_of(params["speed"], was := before(params), said, earlier), was)
+            if "speed" in params
+            else (0, None)
+            for params in changes
+        ]
 
     def _only_takes_back(self, utterance):
         """The words without the "不对" before "第3段不改了" of a plan: that is no more than what follows it."""
@@ -1113,7 +1145,7 @@ class Session:
         turn["spec"] = task_spec.validate(spec)
         return turn["spec"]
 
-    def _compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
+    def _compile(self, utterance, *, asks=None, brief=None, material_text="", unavailable=(), availability=None):
         n, heard = len(self.turns), utterance
         which, more = self._version_answer(utterance)
         if which == "change" and (more or self.turns[-1]["spec"]["session"]["relative"]):
@@ -1135,7 +1167,7 @@ class Session:
         last_one = again == undone.LAST_VERSION or rules.goes_back_to(nz.normalize(again or heard)) == rules.PREVIOUS
         if (which == "restore" or again) and last_one and (held := self._held_since()):
             which, again, unclear, back = None, None, held, None
-        unclear = doubt["ask"] if doubt else unclear
+        unclear = doubt["ask"] if doubt else asks or unclear
         utterance = again or utterance
         freed = _freed_beside(utterance) if self._waiting()[2] else []
         yes = (

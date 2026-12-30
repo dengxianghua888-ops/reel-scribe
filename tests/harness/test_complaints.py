@@ -113,3 +113,21 @@ def test_a_yes_beside_a_plan_is_no_praise():
 def test_what_may_be_the_music_is_not_turned_up_for_a_voice(before):
     for words in ("还是听不清", "人声还是听不清"):
         assert talk([before, words], EACH_SOUND)[0][-1] is None, words
+
+
+@pytest.mark.parametrize(
+    ("before", "words"),
+    [
+        ("音乐降3dB", "音乐还是听不清"),  # the music itself, which went down
+        ("音乐降3dB", "还是听不清音乐"),
+        ("旁白升3dB", "原声还是听不清"),  # another sound than the one that went up
+        ("第二段升3dB", "旁白还是听不清"),
+    ],
+)
+def test_more_of_a_change_that_makes_it_worse_is_not_made(before, words):
+    assert not isinstance(talk([before, words], EACH_SOUND)[0][-1], dict)
+
+
+def test_what_is_hard_to_hear_goes_on_from_the_change_that_helps():
+    assert talk(["音乐降3dB", "音乐还是盖住人声"], EACH_SOUND)[0][-1] == {"music": -5.0}
+    assert talk(["原声升3dB", "人声还是听不清"], EACH_SOUND)[0][-1] == {"a": 3.0, "b": 3.0, "c": 3.0}
