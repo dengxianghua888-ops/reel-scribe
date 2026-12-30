@@ -47,7 +47,12 @@ _HUE = r"[^\s\d,或和跟像同什哪]"  # "橘色", "香槟金"; not "黄或白
 _COLOUR = (
     rf"(?!太|偏|过|有[点些])(?:{_HUE}{{0,3}}[白黑红黄蓝绿橙橘紫灰粉棕褐金银青]|{_HUE}{{1,4}}色|#?[0-9A-Fa-f]{{6}})"
 )
-_FONT = r"(?![什哪])(?:[^\s,]{1,10}(?:[体黑宋楷圆]|字体)|[^\s,]{0,4}苹方|[A-Za-z][A-Za-z0-9 _-]{2,30})"
+# "Inter", "Times New Roman"; not "delete clip 3"
+_LATIN_FONT = (
+    r"(?!(?i:undo|cancel|stop|skip|none|yes|okay|sure|bold|italic|bigger|smaller|export|delete|keep|make)(?![A-Za-z]))"
+    r"(?:[A-Z][A-Za-z0-9_-]*(?: [A-Z0-9][A-Za-z0-9_-]*){0,5}|[a-z][A-Za-z0-9_-]{2,30})"
+)
+_FONT = rf"(?![什哪])(?:[^\s,]{{1,10}}(?:[体黑宋楷圆]|字体)|[^\s,]{{0,4}}苹方|{_LATIN_FONT})"
 _SOUND_FILE = r"\.(?i:mp3|wav|m4a|aac|flac)(?![A-Za-z0-9])"
 # "那年.mp3" is all name: only what cannot be part of one leads up to it ("用b.mp3", "用 晴天.mp3", "换成晴天.mp3")
 _TUNE = re.compile(
@@ -56,7 +61,8 @@ _TUNE = re.compile(
 )
 _NAMED_TUNE = re.compile(rf"(?<=[换改][成为])(?:《[^》]+》|\S.*?{_SOUND_FILE})")
 _BETWEEN = re.compile(r"[,，;；。!！\n](?![^《》]*》)")  # not within "《你好，明天》"
-_REFUSED = re.compile(r"不(?:是|要|用|想|喜欢)(?!动|改|变|碰)|别(?:用|换成?|选)|(?:不[行好对了]?|算了)[吧啊]?$")
+_CALLED_OFF = re.compile(r"(?:不[行好对了]?|算了)[吧啊]?")
+_REFUSED = re.compile(rf"不(?:是|要|用|想|喜欢)(?!动|改|变|碰)|别(?:用|换成?|选)|{_CALLED_OFF.pattern}$")
 _NOT_THIS = re.compile(r"(?:不(?:是|要|用|喜欢|想[要用换选])|别再?[要用换选])(?!\.)")  # "不要b.mp3"; not "别离.mp3"
 _YOURS = re.compile(r"你(?:来|看着)?(?:定|决定|挑|选|办)(?:吧|就行|就好)?|(?:随便|随意|都行|都可以)(?:吧|啦)?")
 _SHOW = re.compile(
@@ -119,6 +125,13 @@ def _with(query, change):
     return ",".join([*clauses[:at], lead + new, *clauses[at:]]) if new else None
 
 
+def _as_a_name(tune):
+    """The name of a file as it reads as one in a request: "你好，2倍速.mp3" goes between 《》, or it would set a speed."""
+    stem = tune.rpartition(".")[0]
+    kept = "《" in tune or set(nz.spoken(f"音乐换成{tune}")[4 : 4 + len(stem)]) == {"…"}
+    return tune if kept else f"《{tune}》"
+
+
 def _chosen(query, said):
     """``query`` with the choice that ``said`` makes in the place of the wish, or ``None``."""
     if _YOURS.fullmatch(said):
@@ -129,6 +142,8 @@ def _chosen(query, said):
         return f"{query.rstrip(' 。.!！~')},{PLAN_FIRST}"
     said = re.sub(r"的?(?:吧|呗|就行|就好|好了)?$", "", said, count=1)
     value, tune = re.sub(rf"^{_LEAD}\s*", "", said), _TUNE.fullmatch(said)
+    if tune and re.match(rf"(?:{_WHERE}).{{0,4}}(?:用|[换改](?:成|为)).", tune.group(1)):
+        return None  # "第2段用c.mp3" is for one clip
     if re.match("[别不]", said) and (_NOT_THIS.match(said) or not tune):
         return None  # "不要宋体" names no other
 
@@ -136,7 +151,7 @@ def _chosen(query, said):
         named = "".join(dict.fromkeys(re.findall(f"{_WHERE}|{_PART}", asked)))
         looks = re.findall(_LOOK, asked) if re.search(_PART, asked) else []
         if not looks:
-            return tune and f"{named}背景音乐换成{tune.group(1)}"
+            return tune and f"{named}背景音乐换成{_as_a_name(tune.group(1))}"
         if re.fullmatch(_BIT, value):
             return f"{named}{looks[0]}{value}"
         look = next((look for look in looks if re.fullmatch(_FONT if look == "字体" else _COLOUR, value)), None)
@@ -149,21 +164,49 @@ def answered(query, words):
     """The request ``query`` with the choice that ``words`` make, or ``None`` when they are no answer to it.
 
     The choice takes the place of the wish, and nothing else: "第2条字幕" stays the second one, "其他别动" stays said.
-    So does what the answer adds: "黄色,第3段别动". A yes or a refusal before the choice says no more than the choice.
+    So does what the answer adds: "黄色,第3段别动", "黄色,第3段降3dB". A yes or a refusal before the choice says no more
+    than the choice, and after it, like a second choice, takes it back: "黄色,还是红色吧".
     """
-    parts = [part for part in (part.strip(" .~") for part in _BETWEEN.split(words)) if part]
+    parts = _parts(query, words)
+    nods = [agreement.agrees(part) and len(parts) > 1 and "你好" not in part for part in parts]
     request, more = None, []
-    for part in parts:
-        agrees = agreement.agrees(part) and len(parts) > 1 and "你好" not in part
-        if not request and not agrees and (request := _chosen(query, part)):
-            continue
-        if rules.only_delivery(part) or not any(True for _ in _asks(nz.spoken(part))):
+    for part, nod in zip(parts, nods, strict=True):
+        pick = None if nod else _chosen(query, part)
+        if pick and not request:
+            request = pick
+        elif request and (_CALLED_OFF.fullmatch(part) or (pick and _asks_for(part) and not re.fullmatch(_BIT, part))):
+            return None
+        elif not nod and (request or not (_asks_for(part) and _REFUSED.match(part))):
             more.append(part)
-        elif request or not (agrees or _REFUSED.match(part)):
-            # "黄色,第2段降3dB": another change is a request of its own; "你好，明天.mp3" is one name
-            whole = words.strip(" 。!！~")
-            return None if any(map(_changes, parts)) or not _TUNE.fullmatch(whole) else _chosen(query, whole)
     return ",".join([request, *more]) if request else None
+
+
+def _asks_for(part):
+    """Whether a part of an answer is more than what stays as it is or how to deliver."""
+    return not rules.only_delivery(part) and any(True for _ in _asks(nz.spoken(part)))
+
+
+def _parts(query, words):
+    """The clauses of an answer. A name with a comma is one: "你好，明天.mp3", of which "你好" alone says nothing."""
+    spans, start = [], 0
+    for m in [*_BETWEEN.finditer(words), None]:
+        end = m.start() if m else len(words)
+        part = words[start:end].strip(" .~")
+        if part and spans and re.search(rf"{_SOUND_FILE}$", part) and not _changes(part):
+            before = spans[-1][1]
+            if _asks_for(before) and not (
+                agreement.agrees(before)
+                and "你好" not in before
+                or _chosen(query, before)
+                or _REFUSED.match(before)
+                or _changes(before)
+            ):
+                start, _ = spans.pop()
+                part = words[start:end].strip(" .~")
+        if part:
+            spans.append((start, part))
+        start = m.end() if m else end
+    return [part for _, part in spans]
 
 
 def unread(words):

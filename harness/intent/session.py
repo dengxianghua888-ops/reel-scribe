@@ -140,6 +140,11 @@ _CALLED_OFF = re.compile(
     r"|\s*(?:please\s+)?(?:stop|never ?mind|forget it|don'?t|cancel(?: (?:it|that))?)(?:\s+(?:it|that|this))?\s*",
     re.IGNORECASE,
 )
+# To "想换成什么样的？" or "要截第几秒的画面？": the wish is dropped. "不要音乐了" would be one of its own
+_LET_BE = re.compile(
+    r"(?:(?:那|还是|就|先|暂时|我)*(?:算了|取消|(?:不|不用|不要|不想|不必|别)再?(?:换|改|截图?|提取|弄)(?:颜色|字体|音乐|声音|图)?"
+    r"|(?:颜色|字体|音乐)(?:先|就)*不[换改动]|这样|保持(?:原样|不变)|不变)[了吧啊啦]*[\s,.;]*)+"
+)
 _CORRECT = re.compile(
     r"^\s*(?:不对|不是这样|不是这个(?:意思)?|错了|搞错了|弄错了|理解错了|no\b(?!\s+\w+er\b)|nope\b|not that\b)[\s,.!。！]*",
     re.IGNORECASE,
@@ -1045,6 +1050,8 @@ class Session:
     def compile(self, utterance, *, brief=None, material_text="", unavailable=(), availability=None):
         n, heard = len(self.turns), utterance
         which, more = self._version_answer(utterance)
+        if which is None and self.work and not brief and self._wants_values(self._open()):
+            which = "drop" if _LET_BE.fullmatch(nz.normalize(utterance).strip(_ENDS)) else None
         if which == "change" and (more or self.turns[-1]["spec"]["session"]["relative"]):
             # said again without its version: "再小声一点" goes on from what the current version holds
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
@@ -1212,8 +1219,9 @@ class Session:
                 base_turn = active["base_turn"]
             waits = not filled and self._wants_values(self._open())
             lost = self._lost(spec, heard, limit=100 if waits else 10)
-            lost = lost or (waits and self._lost(spec, heard, ("disambiguation",)))
-            lost = lost or (waits and taste.unread(heard))
+            if waits and not (nz.analyze(heard)["ratios"] or any(i["params"] for i in spec["intents"])):
+                # "换成晴天" is no request of its own; "换成1.5倍速" and "改成横版" are
+                lost = lost or self._lost(spec, heard, ("disambiguation",)) or taste.unread(heard)
             if self.work and prev and not versions and lost:
                 spec = self._not_understood(heard, kw)
                 repeats = self._open() if waits else repeats  # "黄色", then "思源黑体"

@@ -140,10 +140,12 @@ def test_a_plan_first_is_an_answer(answer):
         ("换成那年.mp3", "那年.mp3"),
         ("用《晴天》", "《晴天》"),
         # punctuation in a name begins no clause, and its words ask for nothing
-        ("my,song.mp3", "my,song.mp3"),
-        ("Mr. Smith; live.mp3", "Mr. Smith; live.mp3"),
-        ("你好，明天.mp3", "你好，明天.mp3"),
-        ("换成你好，明天.mp3", "你好，明天.mp3"),
+        ("my,song.mp3", "《my,song.mp3》"),
+        ("Mr. Smith; live.mp3", "《Mr. Smith; live.mp3》"),
+        ("你好，明天.mp3", "《你好，明天.mp3》"),
+        ("换成你好，明天.mp3", "《你好，明天.mp3》"),
+        ("你好，2倍速.mp3", "《你好，2倍速.mp3》"),
+        ("你好，音乐别动.mp3", "《你好，音乐别动.mp3》"),
         ("《你好，明天》", "《你好，明天》"),
         ("《第2段降3dB》", "《第2段降3dB》"),
         ("《音乐别动》", "《音乐别动》"),
@@ -190,7 +192,8 @@ def test_common_colours_and_fonts_are_read(first, answer, value):
         (COLOUR, "不要黄色"),
     ]
     + [(COLOUR, "太黄"), (COLOUR, "黄或白"), (COLOUR, "跟标题一个色"), (FONT, "ab.mp3")]
-    + [(TUNE, "晴天"), (TUNE, "换成晴天"), (TUNE, "换成好听的"), (TUNE, "选第二首")],
+    + [(TUNE, "晴天"), (TUNE, "换成晴天"), (TUNE, "换成好听的"), (TUNE, "选第二首")]
+    + [(COLOUR, "黄色，还是红色吧"), (TUNE, "a.mp3，b.mp3"), (FONT, "export it")],
 )
 def test_a_refusal_or_an_unclear_answer_is_no_choice(first, answer):
     talk = session.Session(work_exists=True)
@@ -210,6 +213,14 @@ def test_a_refusal_or_an_unclear_answer_is_no_choice(first, answer):
         (TUNE, "原声别动，《你好，明天》", "背景音乐换成《你好，明天》,原声别动"),
         (TUNE, "原声别动，别离.mp3", "背景音乐换成别离.mp3,原声别动"),
         (TUNE, "不要a.mp3，b.mp3", "背景音乐换成b.mp3"),
+        # another change beside the choice
+        ("第2条字幕换个好看的颜色", "黄色，第3段降3dB", "第2条字幕颜色换成黄色,第3段降3dB"),
+        ("第2条字幕换个好看的颜色", "第3段降3dB，黄色", "第2条字幕颜色换成黄色,第3段降3dB"),
+        (COLOUR, "黄色，深一点", "字幕颜色换成黄色,深一点"),
+        (COLOUR, "黄色，好的", "字幕颜色换成黄色"),
+        (TUNE, "b.mp3，第2段用c.mp3", "背景音乐换成b.mp3,第2段用c.mp3"),
+        (TUNE, "第2段降3dB，你好，明天.mp3", "背景音乐换成《你好，明天.mp3》,第2段降3dB"),
+        (FONT, "Inter, lower clip 1 by 3dB", "标题字体换成Inter,lower clip 1 by 3dB"),
         ("第一次.mp3别动，字幕换个更好看的颜色", "黄色", "第一次.mp3别动,字幕颜色换成黄色"),
         (
             "第1条字幕写着“大家好，欢迎”别动，标题换个好看的颜色",
@@ -256,11 +267,22 @@ def test_the_question_stays_open_until_it_is_answered(words, request_):
     assert last["query"] == request_ and (last["ask"] or {}).get("reason") not in ("change", taste.REASON)
 
 
-@pytest.mark.parametrize("words", ((OPEN[0], "撤销"), (OPEN[0], "那个啥", "撤销"), (OPEN[0], "那个啥", "算了")))
+@pytest.mark.parametrize(
+    "words",
+    ((OPEN[0], "撤销"), (OPEN[0], "那个啥", "撤销"), (OPEN[0], "那个啥", "算了"))
+    + tuple((OPEN[0], one) for one in ("不换了", "算了不换了", "取消", "颜色不换了", "先这样吧")),
+)
 def test_the_request_can_be_dropped_while_the_question_is_open(words):
     dropped, later = say(*words, "黄色")[-2:]
     assert taste.QUESTION not in dropped["ask"]["question"]
     assert not later["intents"] and "字幕" not in later["query"]
+
+
+@pytest.mark.parametrize("first", ("帮我截图", TUNE))
+def test_a_request_of_its_own_is_not_taken_for_an_unclear_answer(first):
+    spec = say(first, "换成1.5倍速")[-1]
+    assert spec["ask"] is None and [i["params"] for i in spec["intents"] if i["params"]] == [{"speed": 1.5}]
+    assert "没听明白" not in (say(first, "改成竖屏")[-1]["ask"] or {"question": ""})["question"]
 
 
 def test_the_name_of_new_music_asks_for_nothing_and_what_stands_beside_it_does():

@@ -769,6 +769,15 @@ def _over_all(said, scope, segment, left_out, found):
     return {"index": None, "noun": "段", "track": named, "unread": scope.strip()}
 
 
+# "字幕颜色换成黄色", "背景音乐换成b.mp3": what the captions or the music become, not what the clip of another clause is of
+_BECOMES = re.compile(r"[换改](?:成|为|[一1]?[个首种条])")
+
+
+def _of_a_line(clause):
+    """Whether the place a clause names is one of the captions: "第2条"."""
+    return any(o["noun"] in ("条", "句") for o in nz.analyze(clause)["ordinals"])
+
+
 def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), work_exists=False):
     """Explicit-parameter operations, scoped clause by clause.
 
@@ -792,7 +801,17 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
         any(rule["id"] in _OVER_CLIPS for rule in row) or own for row, own in zip(triggered, wishes, strict=True)
     ]
     shown = _mask(plain, [m.span() for m in TRACK_ID.finditer(plain)])
-    aims = places.aims([shown[s : s + len(c)] for c, s in parts], changing, kept)
+    beside = [
+        not row and bool(_BECOMES.search(c)) and _track(c) in ("captions", "music")
+        for (c, _), row in zip(parts, triggered, strict=True)
+    ]
+    # the place in one of them is its own when no change follows, or one of a sound: "第2条字幕换成黄色,音乐降3dB"
+    sounds = any(ask and _track(c) not in (None, "captions") for (c, _), ask in zip(parts, changing, strict=True))
+    elsewhere = [
+        one and (not any(changing[k:]) or (sounds and _of_a_line(parts[k][0]))) for k, one in enumerate(beside)
+    ]
+    apart = [keep or ("partly" if one else False) for keep, one in zip(kept, elsewhere, strict=True)]
+    aims = places.aims([shown[s : s + len(c)] for c, s in parts], changing, apart)
     found, last_segment = [], None
     for i, (clause, start) in enumerate(parts):
         j, scope = i + 1, clause
@@ -804,12 +823,15 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
         sub = nz.analyze(scope)
         # "音乐太大了，第一段降3dB": what the lead-in complains about is what the change is for
         lead = next((k + 1 for k in range(i - 1, -1, -1) if triggered[k]), 0)
-        own_segment = _segment(sub, ",".join(plain[s : s + len(c)] for c, s in parts[lead:j]))
+        about = [k for k in range(lead, j) if k == i or not beside[k] or _of_a_line(clause)]
+        told = {k: plain[parts[k][1] : parts[k][1] + len(parts[k][0])] for k in about}
+        placed = sub if len(about) == j - lead else nz.analyze(",".join(parts[k][0] for k in about if k >= i))
+        own_segment = _segment(placed, ",".join(told.values()))
         if own_segment:
-            itself = named_sound(plain[start : parts[j - 1][1] + len(parts[j - 1][0])])
+            itself = named_sound(",".join(words for k, words in told.items() if k >= i))
             if itself["track"] not in (None, "audio"):  # "音乐太吵了，第一段人声升2dB" is about the voice
                 own_segment = {"index": own_segment["index"], "noun": own_segment["noun"], **itself}
-            if kept[i] is not True or not last_segment:  # "第1段降3dB，第3段别动，再改成1.5倍速"
+            if not elsewhere[i] and (kept[i] is not True or not last_segment):  # "第1段降3dB，第3段别动，再改成1.5倍速"
                 last_segment = own_segment
         elif last_segment and (sound := named_sound(clause))["track"] not in (None, "audio"):
             last_segment = {
@@ -830,6 +852,9 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
             if rule["id"] in _TAKES_TIMES and not _times_whole(rules, rule, parts, triggered, i, scope):
                 params = {k: v for k, v in params.items() if k not in ("times", "start", "end")}
             segment, said = last_segment, plain[parts[lead][1] : parts[j - 1][1] + len(parts[j - 1][0])]
+            of = _track(clause)
+            if of and (of != "audio" or not any(beside[k] and _track(parts[k][0]) == "music" for k in range(lead, j))):
+                said = ",".join(told.values())  # "字幕换成黄色,背景音乐降3dB"; not "音乐换成b.mp3,音量降3dB"
             until = parts[j - 1][1] + len(parts[j - 1][0])
             all_but = next((one for (s, e), one in left_out if s < until and e > parts[lead][1]), None)
             if rule["id"] == "op.level" and all_but is None and not _SOUND.search(said):
