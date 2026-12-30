@@ -65,6 +65,7 @@ _WISHES = (
 )
 _SAYS_WHICH = re.compile(r"[大小吵响高低轻弱快慢升降加减提]|听不清")
 _TURNED = (_LESS, _TOO_MUCH)  # "少降" is up
+BUT_THEN = re.compile(r"\s*(?:只?不过|但是?|可是|就是|只是|可惜|然而)")
 _FILLER = re.compile(r"[把将让给请帮我的地了吧啊呀呢嘛哦\s,.!~]|稍微|麻烦|只?不过|但是?|可是|就是")
 # another matter than the change before: "亮度再降一点"
 _SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items() if kind != "captions"))
@@ -74,6 +75,7 @@ _SLOWER = re.compile(r"减速|降速|放慢|慢|(?i:\bslow(?:er|ed)?\b)")
 NOT_SEEN = "“{}”是说刚才的改动没有生效吗？请说一下打开的是哪个文件、哪一处没有变。"
 UNCHANGED = "“{}”是说听不出差别，还是改动没有生效？要改得更多，请直接说{}；没有生效的话，请说一下打开的是哪个文件。"
 _WORDS = {"level": ("再小声一点", "再大声一点"), "speed": ("再慢一点", "再快一点")}
+_ANY = {"level": "降1dB", "speed": "改成1.5倍速"}  # any change, to see what place the words beside it name
 _STEP = {"level": rules.LEVEL_STEP, "speed": 0.25}  # that of "再快一点", see ``session.STEPS``
 
 
@@ -85,25 +87,29 @@ def in_words(words, changes, speeds=(), heard=True):
     ``heard``: they were carried out. "太小了" of a plan may be the 3 dB themselves.
     """
     speeds = [*speeds] or [(0, None)] * len(changes)
-    kind, way = _went(changes, speeds)
-    if not kind or nz.spoken(words) != nz.normalize(words):  # a quoted text may be what a caption says
+    if nz.spoken(words) != nz.normalize(words):  # a quoted text may be what a caption says
         return words, []
     text, told = nz.normalize(words), []
-    for clause, start in reversed(rules.clauses(text)):
-        if kind == "level" and (by := _by_so_much(clause, way, changes, heard)):
+    clauses = rules.clauses(text)
+    for i, (clause, start) in reversed([*enumerate(clauses)]):
+        mine, ways, alone = _gone_on_from(clause, [said for said, _ in clauses[:i]], changes, speeds, heard)
+        kind, way = _went(mine, ways)
+        if not kind:
+            continue
+        if kind == "level" and (by := _by_so_much(clause, way, mine, heard, alone)):
             text = text[:start] + by + text[start + len(clause) :]
             told.insert(0, (clause, by, None))
             continue
         if not (
-            found := _drowned(clause, changes) if rules.DROWNED.search(clause) else _wish(clause, kind, way, heard)
-        ) or not _of_the_change(clause, found, changes, kind, way):
+            found := _drowned(clause, mine) if rules.DROWNED.search(clause) else _wish(clause, kind, way, heard)
+        ) or not _of_the_change(clause, found, mine, kind, way):
             continue
         (begin, end), sign, less = found
         now, note = clause[:begin] + _WORDS[kind][sign > 0] + clause[end:], None
+        if alone:
+            now = ",".join(answers.aim(params["segment"]) + _WORDS[kind][sign > 0] for params in mine)
         if less:
-            back = _back(
-                changes, speeds, clause[:begin] + ("改成1.5倍速" if kind == "speed" else "降1dB") + clause[end:]
-            )
+            back = _back(mine, ways, clause[:begin] + _ANY[kind] + clause[end:])
             if not back:
                 return words, []
             if any(size < _STEP[kind] for _, size in back):
@@ -147,6 +153,42 @@ def way_of(speed, before, said, earlier=""):
             way = 1 if up else -1
             return way if words == said or (speed - 1) * way > 0 else 0
     return 0
+
+
+def _place_of(said):
+    """``(the segment, or None when it is not clear, whether there is one)`` for what a clause such as "音乐可以" is about.
+    "整体好多了" is about all that was changed."""
+    for end in range(len(said), 0, -1):
+        if rows := _named(said[:end] + _ANY["level"]):
+            rest = said[end:]
+            if len(rows) > 1 or places.names_a_clip(rest) or _SOUNDS.search(rest):  # "第2段和音乐都可以"
+                return None, True
+            every = rows[0].get("whole") and rows[0].get("track") == "audio"
+            every = every and not rows[0].get("audio_id") and not rows[0].get("without")
+            return (None, False) if every else (rows[0], True)
+    return None, places.names_a_clip(said)
+
+
+def _gone_on_from(clause, before, changes, speeds, heard):
+    """``(the changes, their speeds, whether these are told apart)`` that a clause goes on from. "不过有点小" after
+    "第2段可以" is of that clip alone, whatever else was changed, and of nothing when that clip was not. Without the "不过"
+    ``kept_only.praised_too`` asks about what was heard; of a plan it is what is left, as far as that can be told."""
+    but = BUT_THEN.match(clause)
+    if (heard and not but) or _place_of(clause)[1]:
+        return changes, speeds, False
+    of = [segment for segment, there in map(_place_of, before) if there]
+    if not of:
+        return changes, speeds, False
+    asks = any(rules.apply(said, work_exists=True)["explicit_ops"] for said in before)
+    rows = _rows(changes, of) if len(of) == 1 and of[0] and not asks else []  # not "第2段可以,第3段可以,不过有点小"
+    all_ = [(i, params.get("segment") or {}) for i, params in enumerate(changes)]
+    if not but and rows != all_:
+        known = [
+            segment.get("whole") or take_back.numbers(segment) for segment in (*of, *(at for _, at in all_)) if segment
+        ]
+        rows = all_ if not rows and len(of) == 1 and not asks and all(known) and len(known) > len(all_) else []
+    rows = rows if all(answers.aim(segment) for _, segment in rows) else []
+    return [dict(changes[i], segment=segment) for i, segment in rows], [speeds[i] for i, _ in rows], True
 
 
 def _went(changes, speeds):
@@ -216,12 +258,13 @@ def _of_the_change(clause, found, changes, kind, way):
     of_it = "明显" not in hardly.group() if hardly else "还" in clause[begin:end]
     if not of_it and way < 0 and (_SOUNDS if kind == "level" else _SPEEDS).search(rest):
         return False
-    return bool(_changed(changes, clause[:begin] + ("改成1.5倍速" if kind == "speed" else "降1dB") + clause[end:]))
+    return bool(_changed(changes, clause[:begin] + _ANY[kind] + clause[end:]))
 
 
-def _by_so_much(clause, way, changes, heard):
+def _by_so_much(clause, way, changes, heard, alone=False):
     """ "降多了2dB" after "第2段降5dB" as "第2段再升2dB", "少降了1dB" and "再降1dB" as "第2段再降1dB"; ``None`` for
-    other words, and for a place or sound that did not change. A plan is told no more than the number."""
+    other words, and for a place or sound that did not change. A plan is told no more than the number, but for changes
+    that are told apart, see ``_gone_on_from``."""
     for pattern, more in (*_BY, (_BY_MORE, 0)):
         for m in pattern.finditer(clause):
             said = {name.rstrip("_"): text for name, text in m.groupdict().items() if text}
@@ -229,7 +272,7 @@ def _by_so_much(clause, way, changes, heard):
             if not _is_all(clause, m, "level") or (more and (not way or up != (way > 0))):
                 continue
             by = f"再{'升' if up == (more >= 0) else '降'}{said['much']}"
-            if not heard:
+            if not heard and not alone:
                 return clause[: m.start()] + by + clause[m.end() :] if more else None
             some = clause[: m.start()] + "降1dB" + clause[m.end() :]
             if not more and (places.names_a_clip(clause) or (_SOUNDS.search(clause) and _named(some))):
@@ -270,9 +313,14 @@ def _within(named, changed):
 
 
 def _changed(changes, some):
-    """``[(which change, the words for its place)]`` for the changes a wish is about, ``some`` being any change of the place
-    it names. There is none for a place or sound that did not change."""
-    named, out = _named(some), []
+    """``[(which change, the words for its place)]`` for the changes a wish is about, see ``_rows``."""
+    return [(i, answers.aim(segment)) for i, segment in _rows(changes, _named(some))]
+
+
+def _rows(changes, named):
+    """``[(which change, the segment of it)]`` for the places a wish names, or for all when it names none. There is none for
+    a place or sound that did not change."""
+    out = []
     for i, params in enumerate(changes):
         row = {"params": params}
         if named:
@@ -285,7 +333,7 @@ def _changed(changes, some):
                 if not shared or answers.whose(named[0]) != answers.whose(params["segment"]):
                     continue
                 row = take_back.narrowed(row, shared)
-        out.append((i, answers.aim(row["params"].get("segment"))))
+        out.append((i, row["params"].get("segment")))
     return out
 
 

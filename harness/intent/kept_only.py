@@ -36,13 +36,12 @@ IN_PARTS = "“{}”里有几处我分不清该不该退。请直接说哪几处
 PRAISED_TOO = "“{}”会连{}一起改，可你刚说了“{}”。那里不动的话，请说“{}别动，{}”；要一起改，请只说“{}”。"
 WHICH_THEN = "“{}”以后，“{}”要改的是哪几段？请连段号或声音一起说，比如“第3段{}”。"
 _THE_REST = re.compile(r"其[他它余]|别的|剩[下余]")
-_BUT_THEN = re.compile(r"\s*(?:只?不过|但是?|可是|就是|只是|可惜|然而)")
 END_OR_BACK = "“{}”是说就到这里，还是把别的改动撤回来？要撤回的话，请说“{}”。"
 NOTHING_ELSE = "“{}”以外，这次对话里没有改过别的。要改什么，请直接说。"
 
 
-def _around_places(words):
-    for place in reversed(places.groups(words)):
+def _around_places(words, found=places.groups):
+    for place in reversed(found(words)):
         words = words[: place["span"][0]] + "@" + words[place["span"][1] :]
     return words
 
@@ -148,7 +147,7 @@ def of_a_plan(words, query):
 
 
 def _praises(clause):
-    around = _around_places(clause)
+    around = _around_places(clause, places.all_groups)
     return bool(_IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around))
 
 
@@ -164,7 +163,8 @@ def without_praise(words, done=False):
     """The words without "第2段可以" or "好多了" beside a wish that names a place or a sound of its own: "第2段可以,第3段再降
     1dB"; ``None`` for any other. ``done``: nothing waits for a yes, so that "好" before a wish is praise as well."""
     rest, fine, wishes = _praise_apart(words, done)
-    named = bool(wishes) and all(places.groups(clause) or re.search(_SOUND, clause) for clause in wishes)
+    names = rf"每[一1]?段|{_SOUND}" if done else _SOUND
+    named = bool(wishes) and all(places.groups(clause) or re.search(names, clause) for clause in wishes)
     return ",".join(rest) if named and fine else None
 
 
@@ -175,7 +175,7 @@ def praised_too(words, changes=()):
     _, fine, wishes = _praise_apart(words, done=True)
     if not without_praise(words, done=True):
         return _of_the_rest(fine, wishes, changes)
-    rows = [row for clause in fine for group in places.groups(clause) for row in group["places"]]
+    rows = [row for clause in fine for group in places.all_groups(clause) for row in group["places"]]
     others = _THE_REST.search(",".join(fine))
     wide = [c for c in wishes if not places.groups(c) and rules.named_sound(c)["track"] != "music"]
     if not wide or not (rows or others):
@@ -188,33 +188,38 @@ def praised_too(words, changes=()):
 
 
 def _of_the_rest(fine, wishes, changes):
-    """``praised_too`` for a wish that names nothing. "第2段可以,不过有点小" is of that clip."""
+    """``praised_too`` for a wish that names nothing. "第2段可以,不过有点小" is of that clip, but after two that are fine
+    it may be of either."""
     praised = [
-        (clause, take_back.numbers({"places": [row for g in places.groups(clause) for row in g["places"]]}))
-        for clause in fine
+        ([row for g in places.all_groups(clause) for row in g["places"]], re.search(_SOUND, clause)) for clause in fine
     ]
-    praised = [(clause, clips, re.search(_SOUND, clause)) for clause, clips in praised]
+    praised = [(rows if rows != [[1, -1]] else [], sound) for rows, sound in praised]
+    praised = [(rows, sound) for rows, sound in praised if rows or sound]
     others = _THE_REST.search(",".join(fine))
-    if not others and not any(clips or sound for _, clips, sound in praised):
+    if not others and not praised:
         return None
+    several = len(praised) > 1
     open_ = [clause for clause in wishes if not places.groups(clause) and not re.search(_SOUND, clause)]
-    open_ = [clause for clause in open_ if not _BUT_THEN.match(clause) and not _THE_REST.search(clause)]
-    open_ = [clause for clause in open_ if further.is_one(clause)]
+    open_ = [clause for clause in open_ if several or not further.BUT_THEN.match(clause)]
+    open_ = [clause for clause in open_ if not _THE_REST.search(clause) and further.is_one(clause)]
     if not open_:
         return None
 
+    def within(params, rows):
+        segment = params.get("segment") or {}
+        mine, clips = take_back.numbers(segment), take_back.numbers({"places": rows})
+        return segment.get("places") == rows or bool(mine and clips and mine <= clips)  # "后2段" is not counted here
+
     def of_it(params):
-        mine = take_back.numbers(params.get("segment") or {})
         if others:
-            return bool(mine)
+            return bool(take_back.numbers(params.get("segment") or {}))
         return any(
-            (not clips or (mine and mine <= clips))
+            (not rows or within(params, rows))
             and (not sound or take_back.of_that_sound({"params": params}, sound.group()))
-            for _, clips, sound in praised
-            if clips or sound
+            for rows, sound in praised
         )
 
-    if all(map(of_it, changes)):
+    if all(map(of_it, changes)) and not (several and any(map(further.BUT_THEN.match, open_))):
         return None
     wish = "，".join(open_)
     return WHICH_THEN.format("，".join(fine), wish, wish)

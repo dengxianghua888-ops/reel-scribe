@@ -179,6 +179,12 @@ def _counted(text):
     return out or [{"places": [[1, -1]], "noun": "段", "span": m.span()} for m in every.finditer(text)]
 
 
+def all_groups(words):
+    """All that ``groups`` finds, and "前2段", "后2段" and "每段" too, but not the "段都" of "其他段都"."""
+    counted = [] if OTHERS.search(words) else _counted(words)
+    return sorted([*groups(words), *counted], key=lambda g: g["span"])
+
+
 def one_by_one(clause):
     """ "前2段别动" as "第1段、第2段别动", "第2段到第4段别动" and "后2段别动" too: each of a few clips by its number."""
     found = groups(clause) or _counted(clause)

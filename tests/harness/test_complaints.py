@@ -348,3 +348,85 @@ def test_that_it_changed_is_no_complaint(before, words):
 )
 def test_that_it_is_too_much_is_one(before, words, does):
     assert talk([before, words], EACH_SOUND)[0][-1] == does
+
+
+@pytest.mark.parametrize(
+    ("before", "words", "does"),
+    [
+        ("每段原声降3dB", "第二段可以，不过有点小", {"b": 1.5}),
+        ("每段原声降3dB", "第二段好多了，就是有点小", {"b": 1.5}),
+        ("整体降3dB", "第二段可以，不过有点小", {"b": 1.5}),
+        ("整体降3dB", "音乐可以，不过有点小", {"music": -0.5}),
+        ("整体降3dB", "音乐可以，不过变化不大", {"music": -5.0}),
+        ("第二段和音乐都降3dB", "第二段可以，不过有点小", {"b": 1.5}),
+        ("音乐降3dB，旁白降2dB", "音乐挺好，但是还不够", {"music": -5.0}),
+        ("第一段降3dB，第三段降2dB", "第三段可以，不过有点小", {"c": 1.0}),
+        ("第一段和第三段都降3dB", "第三段可以，但是有点小", {"c": 1.5}),
+        ("第一段和第三段都降3dB", "第一段和第三段可以，但是有点小", {"a": 1.5, "c": 1.5}),
+        ("每段降3dB", "第二段可以，不过再降1dB", {"b": -1.0}),
+        ("每段降3dB", "第二段可以，不过降多了1dB", {"b": 1.0}),
+        ("每段降3dB", "第二段可以，不过还不够", {"b": -3.0}),
+        ("每段降3dB", "好多了，就是有点小了", dict.fromkeys("abc", 1.5)),
+        ("第一段降3dB，第三段降3dB", "第三段可以，不过有点小，第一段再降1dB", {"a": -1.0, "c": 1.5}),
+    ],
+)
+def test_but_is_of_what_was_praised(before, words, does):
+    assert talk([before, words], EACH_SOUND)[0][-1] == does
+
+
+@pytest.mark.parametrize(
+    ("before", "words"),
+    [
+        *[("音乐降3dB", f"第二段可以，不过{how}") for how in ("有点小", "还不够", "再小一点", "降多了1dB")],
+        *[("第二段降3dB", f"{of}可以，不过有点小") for of in ("第三段", "其他段", "音乐", "第一段第三段", "结尾")],
+        ("每段原声降3dB", "音乐可以，不过有点大"),
+        ("第一段降3dB，第三段降2dB", "第一段可以，第三段可以，不过有点小"),
+    ],
+)
+def test_but_is_of_nothing_else(before, words):
+    assert not isinstance(talk([before, words], EACH_SOUND)[0][-1], dict)
+
+
+@pytest.mark.parametrize(
+    ("words", "does"),
+    [
+        ("第三段可以，不过降多了", {"a": -3.0, "c": -1.0}),
+        ("第三段可以，不过降多了1dB", {"a": -3.0, "c": -1.0}),
+        ("第三段可以，不过再降1dB", {"a": -3.0, "c": -3.0}),
+        ("第三段可以，不过再小一点", {"a": -3.0, "c": -5.0}),
+    ],
+)
+def test_but_of_a_plan_is_of_what_was_praised(words, does):
+    assert talk(["第一段降3dB，第三段降2dB，先给方案", words, "可以"], EACH_SOUND)[0] == [WAITS, WAITS, does]
+
+
+def test_the_note_says_what_is_changed():
+    spec = talk(["整体降3dB", "第二段可以，不过有点小"], EACH_SOUND)[1].turns[-1]["spec"]
+    assert "第2段再升1.5dB" in str(spec) and "整体声音再升" not in str(spec)
+
+
+@pytest.mark.parametrize("before", ["每段降3dB", "整体降3dB", "音乐降3dB", "第一段降3dB，第三段降2dB"])
+@pytest.mark.parametrize("words", ["后两段可以，再小一点", "后两段好多了，有点小", "后两段可以。再降1dB"])
+def test_the_last_two_that_are_fine_are_not_the_rest(before, words):
+    assert talk([before, words], EACH_SOUND)[0][-1] == ASKS
+
+
+@pytest.mark.parametrize(
+    ("plan", "words", "does"),
+    [
+        ("第二段降3dB", "第三段可以，再小一点", {"b": -6.0}),
+        ("第二段降3dB", "音乐可以，还不够", {"b": -6.0}),
+        ("第二段降3dB", "第二段可以，再小一点", {"b": -6.0}),
+        ("第二段降3dB", "第三段可以，再降1dB", {"b": -4.0}),
+        ("音乐降3dB", "第二段好多了，降多了1dB", {"music": -4.0}),
+    ],
+)
+def test_a_plan_goes_on_with_what_is_left(plan, words, does):
+    assert talk([f"{plan}，先给方案", words, "可以"], EACH_SOUND)[0][-1] == does
+
+
+@pytest.mark.parametrize(
+    "words", ["第二段可以，再小一点", "音乐可以，还不够", "后两段可以，再小一点", "第二段可以，降多了1dB"]
+)
+def test_a_plan_does_not_guess_what_is_left(words):
+    assert not isinstance(talk(["整体降3dB，先给方案", words, "可以"], EACH_SOUND)[0][-1], dict)
