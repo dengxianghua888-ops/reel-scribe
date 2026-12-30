@@ -35,6 +35,7 @@ from harness.intent import (
     in_full,
     kept_only,
     named_change,
+    other_place,
     planned,
     route,
     rules,
@@ -54,6 +55,7 @@ LOCAL_REVISION = candidates.LOCAL_REVISION
 WRITE_MODES = ("PRODUCE", "REVISION", "EDITABLE")
 NAMED_MIN_SCORE = 0.3  # below this the turn is treated as naming no scenario of its own
 CORRECTION_QUESTION = "哪里不对？可以直接说要改成什么，比如“是第三段”或“我要的是竖版”。"
+OTHER_PLACE_QUESTION = "要改的是哪里、改成什么样？请连起来再说一遍，比如“第3条字幕颜色换成黄色”。"
 WHICH_CHANGE_QUESTION = "上一轮改了不止一处，是哪一处不对？请把对的改法整句再说一遍，比如“第1段降3dB，第3段降6dB”。"
 NOTED_QUESTION = "好，记下了。要做什么改动？"
 PERHAPS_PLANNED = (
@@ -677,10 +679,27 @@ class Session:
         if not self._wants_values(turn):
             return None
         query = turn["spec"]["query"]
+        elsewhere, utterance = self._for_another_place(query, utterance)
+        if elsewhere is not None:
+            if not elsewhere or not utterance:
+                return elsewhere or None
+            query = elsewhere
         if turn["spec"]["ask"]["reason"] == taste.REASON:
             return taste.answered(query, utterance)
         names = route.names_of(brief or turn["given"]["brief"])
         return step_values.answered(query, utterance, given=brief is not None, names=names)
+
+    @staticmethod
+    def _for_another_place(query, utterance):
+        """``(the request that waits for a value, for the place that is named instead, what else is said)``: "不对，是第3条"
+        and "不对，是第3条，黄色". "" for a place that can not be put in, ``None`` when none is named."""
+        _, rest, _ = split_correction(nz.normalize(utterance))
+        rows = [(clause, other_place.named(clause, query)) for clause, _ in rules.clauses(rest)]
+        found = [place for _, place in rows if place is not None]
+        if not found:
+            return None, utterance
+        now = other_place.moved(query, found[0]) if len(found) == 1 and found[0] else None
+        return now or "", ",".join(clause for clause, place in rows if place is None)
 
     @staticmethod
     def _wants_values(turn):
@@ -1244,6 +1263,8 @@ class Session:
         if not self.work or making:  # "做两版，第1版短一点": versions still to be made
             versions = []
 
+        waits = not filled and self._wants_values(self._open())
+        elsewhere = self._for_another_place(self._open()["spec"]["query"], heard)[0] if waits else None
         said, answer, repeats = normalized, None, None
         if prev and prev["spec"]["ask"] and prev["spec"]["ask"]["options"] and which is None:
             answer = read_answer(utterance, prev["spec"]["ask"]["options"])
@@ -1282,9 +1303,9 @@ class Session:
                 kw, materials = self._given(prev)
             said, spec = ",".join(answer["said"]), self._answered(answer, prev, materials, info, kw)
             base_turn = prev["base_turn"]
-        elif corrected and self._wants_values(self._open()) and _segment_only(rest) is not None:
-            repeats = self._open()  # "说错了,是第3段" tells no colour, so which one is asked again
-            spec = self._not_understood(heard, kw)
+        elif elsewhere is not None:
+            prev["rejected"] = self._open()["rejected"] = True  # not for the place it was asked for
+            spec = self._nothing_to_do(utterance, OTHER_PLACE_QUESTION, kw)
         elif corrected:
             spec, base_turn = self._correct(active, utterance, rest, mention, materials, info, kw)
         elif prev and (rows := [*candidates.lifts(normalized, 1)]) and len(rows) == len(_wishes(normalized)):

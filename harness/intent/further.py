@@ -398,7 +398,7 @@ def _of_the_change(clause, found, changes, kind, way):
     of_it = "明显" not in hardly.group() if hardly else "还" in clause[begin:end]
     if not of_it and way < 0 and (_SOUNDS if kind == "level" else _SPEEDS).search(rest):
         return False
-    return bool(_changed(changes, clause[:begin] + _ANY[kind] + clause[end:]))
+    return _covered(changes, _named(clause[:begin] + _ANY[kind] + clause[end:]))
 
 
 def _by_so_much(clause, way, changes, aim):
@@ -464,19 +464,31 @@ def _rows(changes, named):
     a place or sound that did not change."""
     out = []
     for i, params in enumerate(changes):
-        row = {"params": params}
-        if named:
-            clips = take_back.numbers(named[0])
-            if _within(named[0], params.get("segment") or {}):
-                row = {"params": {"segment": named[0]}}
-            elif not answers.same_aim(row, named[0]):
-                mine = take_back.numbers(params.get("segment") or {})
+        for place in named or [None]:
+            row = {"params": params}
+            if place and _within(place, params.get("segment") or {}):
+                row = {"params": {"segment": place}}
+            elif place and not answers.same_aim(row, place):
+                clips, mine = take_back.numbers(place), take_back.numbers(params.get("segment") or {})
                 shared = clips & mine if clips and mine else None
-                if not shared or answers.whose(named[0]) != answers.whose(params["segment"]):
+                if not shared or answers.whose(place) != answers.whose(params["segment"]):
                     continue
                 row = take_back.narrowed(row, shared)
-        out.append((i, row["params"].get("segment")))
+            if (now := (i, row["params"].get("segment"))) not in out:
+                out.append(now)
     return out
+
+
+def _covered(changes, named):
+    """Whether something was changed at all of the places a wish names: "第2段和第3段变化不大" after "第2段降3dB" is about one
+    that was not."""
+    for place in named:
+        rows = _rows(changes, [place])
+        whole = any(_within(place, changes[i].get("segment") or {}) or where == place for i, where in rows)
+        clips = set().union(*(take_back.numbers(where) or () for _, where in rows))
+        if not whole and not (clips and clips >= (take_back.numbers(place) or {None})):
+            return False
+    return bool(named) or bool(changes)
 
 
 def _back(changes, speeds, some):

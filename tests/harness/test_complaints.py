@@ -217,8 +217,6 @@ def test_nothing_was_heard_of_a_plan():
         ("不", "黄色"),
         ("没变化", "黄色"),
         ("第一段别动", "黄色"),
-        ("说错了，是第三段", "黄色"),
-        ("不对，是第三段", "黄色"),
     ],
 )
 def test_which_colour_is_asked_until_it_is_answered(said, then):
@@ -227,6 +225,51 @@ def test_which_colour_is_asked_until_it_is_answered(said, then):
     assert done[-1] == ASKS and "想换成什么样的" in s.turns[-1]["spec"]["ask"]["question"]
     done, s = talk((first, wish, said, then))
     assert done[-1] is None and s.turns[-1]["spec"]["query"] == "字幕颜色换成黄色"
+
+
+@pytest.mark.parametrize(
+    ("wish", "said", "becomes"),
+    [
+        *[
+            ("第2条字幕换个好看的颜色", f"{said}第三条", "第3条字幕颜色换成黄色")
+            for said in ("不对，是", "说错了，是", "不，", "不对，", "改成", "应该是", "")
+        ],
+        ("第2条字幕换个好看的颜色", "是第三条，不是第二条", "第3条字幕颜色换成黄色"),
+        ("第2条字幕换个好看的颜色", "不对，是第三条字幕", "第3条字幕颜色换成黄色"),
+        ("第2条字幕换个好看的颜色", "不对，是第三段", "第3段字幕颜色换成黄色"),
+        ("字幕换个更好看的颜色", "说错了，是第三段", "第3段字幕颜色换成黄色"),
+        ("第2段：字幕换个好看的颜色，音乐别动", "不对，是第三段", "第3段:字幕颜色换成黄色,音乐别动"),
+        ("第一条别动，第2条字幕换个颜色", "不对，是第三条", "第1条别动,第3条字幕颜色换成黄色"),
+    ],
+)
+def test_the_place_that_was_meant_is_the_one_that_gets_the_colour(wish, said, becomes):
+    done, s = talk(("第二段降3dB", wish, said))
+    assert done[-1] == ASKS and "想换成什么样的" in s.turns[-1]["spec"]["ask"]["question"]
+    done, s = talk(("第二段降3dB", wish, said, "黄色"))
+    assert done[-1] is None and s.turns[-1]["spec"]["query"] == becomes
+
+
+@pytest.mark.parametrize(
+    "said", ["不对，是第三条，黄色", "说错了，是第三条，换成黄色", "黄色，是第三条", "第三条，黄色"]
+)
+def test_the_place_that_was_meant_and_the_colour_in_one_breath(said):
+    assert talk(("第2条字幕换个好看的颜色", said))[1].turns[-1]["spec"]["query"] == "第3条字幕颜色换成黄色"
+
+
+@pytest.mark.parametrize(
+    ("wish", "said"),
+    [
+        ("所有字幕换个颜色", "不对，是第三条"),
+        ("第2条字幕换个好看的颜色", "除了第三条"),
+        ("第2条字幕换个好看的颜色", "后两条"),
+        ("第2条字幕换个好看的颜色", "不对，是最后一条"),
+        ("第2条字幕换个好看的颜色", "不对，是第三条，再大一点"),
+    ],
+)
+def test_a_place_that_can_not_be_put_in_leaves_nothing_for_the_old_one(wish, said):
+    for more in ((), ("黄色",)):
+        spec = talk((wish, said, *more))[1].turns[-1]["spec"]
+        assert "颜色换成黄色" not in spec["query"] and not any("第2条" in str(row) for row in spec["intents"])
 
 
 @pytest.mark.parametrize("said", ["不用了", "不，谢谢", "算了"])
@@ -265,6 +308,9 @@ def test_yes_to_leaving_it_as_it_is_is_no_yes_to_the_plan_before():
         *[("第二段降3dB", f"第三段{how}") for how in ("变化不大", "没什么变化", "效果很小", "听不出区别")],
         *[("音乐降3dB", f"旁白{how}") for how in ("变化不大", "效果很小", "差别不大")],
         *[("第二段降3dB", words) for words in ("音乐差别不大", "第一段和第三段变化不大", "第二段音乐变化不大")],
+        *[("第二段降3dB", f"{places}变化不大") for places in ("第二段和第三段", "第三段和第二段", "第一到三段")],
+        ("第二段降3dB", "第二段和第三段还不够"),
+        ("第二段降3dB，第三段升2dB", "第二段和第三段变化不大"),
     ],
 )
 def test_too_little_heard_of_what_did_not_change_changes_nothing(before, words):
@@ -277,6 +323,8 @@ def test_too_little_heard_of_what_did_not_change_changes_nothing(before, words):
     [
         ("第二段降3dB", "第二段变化不大", {"b": -3.0}),
         ("音乐降3dB", "音乐变化不大", {"music": -5.0}),
+        ("每段降3dB", "第二段和第三段变化不大", {"b": -3.0, "c": -3.0}),
+        ("第二段降3dB，第三段降2dB", "第二段和第三段变化不大", {"b": -3.0, "c": -3.0}),
         ("旁白升3dB", "旁白没什么变化", dict.fromkeys(("voice-a", "voice-b", "voice-c"), 1.0)),
     ],
 )
