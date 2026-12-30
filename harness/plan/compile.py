@@ -16,6 +16,7 @@ fills what the request, the Work and the probes already state, and records each 
 
 from bisect import bisect_right
 from fractions import Fraction
+import functools
 from itertools import groupby
 import math
 import re
@@ -1347,6 +1348,12 @@ def _is_heard(clip):
     return not clip.get("mute") and float(clip.get("gain_db", 0)) > -120
 
 
+@functools.lru_cache(maxsize=4)
+def _read_again(text):
+    """The changes that a request asks for, read once for all of them. Only to look at."""
+    return tuple(rules.explicit_ops(rules.default_rules(), nz.analyze(text), materials=0, work_exists=True))
+
+
 def _own_words(spec, intent):
     """The part of the request that one of its several changes was read from; all of it when that cannot be told.
 
@@ -1362,10 +1369,8 @@ def _own_words(spec, intent):
         whose = [segment.get(k) for k in answers.OF_A_PLACE]
         return places.where(segment), whose, sorted({"gain_db", "gain_to_db", "speed"} & set(params))
 
-    ops = rules.explicit_ops(rules.default_rules(), nz.analyze(spec["normalized"]), materials=0, work_exists=True)
-    found = {
-        op["clause"] for op in ops if op["atomic"] == intent["target"] and aim(op["params"]) == aim(intent["params"])
-    }
+    ops, wanted = _read_again(spec["normalized"]), aim(intent["params"])
+    found = {op["clause"] for op in ops if op["atomic"] == intent["target"] and aim(op["params"]) == wanted}
     if len(found) != 1:
         return text
     mine, own, changes = found.pop(), [], {op["clause"] for op in ops}

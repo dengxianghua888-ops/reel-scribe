@@ -660,3 +660,12 @@ def test_why_a_clip_may_change_again_is_no_second_step():
 def test_why_a_plan_is_to_change_adds_nothing_to_it():
     for words in ("太吵了，再降2dB", "还是太大声，再降2dB", "再降2dB，太吵了"):
         assert talk(["第二段降3dB，先给方案", words, "可以"], EACH_SOUND)[0][-1] == {"b": -5.0}, words
+
+
+@pytest.mark.parametrize("name", ["音乐", "第二段", "太吵了", "第二段再小一点", "每段可以"])
+@pytest.mark.parametrize("opening", ["不过", "只是", "其实", "就是", "可是", "我觉得", "还有"])
+def test_an_opening_word_that_belongs_to_the_name_of_a_file_stays(opening, name):
+    _, state = talk(["第二段降3dB", "背景音乐换个更好听的", f"{opening}{name}.mp3"], EACH_SOUND)
+    assert state.turns[-1]["spec"]["query"] == f"背景音乐换成{opening}{name}.mp3"
+    _, state = talk(["第二段换个好看的画面", f"{opening}{name}.mp4，谢谢"], EACH_SOUND)
+    assert state.turns[-1]["spec"]["query"] == f"{opening}{name}.mp4，谢谢"

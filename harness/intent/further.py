@@ -93,6 +93,8 @@ _FASTER = re.compile(r"加速|提速|加快|快|(?i:\b(?:faster|speed(?:ed)?[\s-
 _SLOWER = re.compile(r"减速|降速|放慢|慢|(?i:\bslow(?:er|ed)?\b)")
 NOT_SEEN = "“{}”是说刚才的改动没有生效吗？请说一下打开的是哪个文件、哪一处没有变。"
 UNCHANGED = "“{}”是说听不出差别，还是改动没有生效？要改得更多，请直接说{}；没有生效的话，请说一下打开的是哪个文件。"
+# letters in a clause: what goes on for longer without a stop is no plain wish, and slow to look through
+_ONE_BREATH = 120
 _WORDS = {"level": ("再小声一点", "再大声一点"), "speed": ("再慢一点", "再快一点")}
 _WHOLE = re.compile("整体上?|整个|整片|全片|全部")
 _THE_OTHERS = "其他段"  # which they are is not for the rules to say
@@ -255,7 +257,9 @@ def is_not_clear(clause, changes):
 
 
 def _is_said_all(clause, pattern):
-    return any(_is_all(clause, m, kind) for kind in _WORDS for m in pattern.finditer(clause))
+    return len(clause) <= _ONE_BREATH and any(
+        _is_all(clause, m, kind) for kind in _WORDS for m in pattern.finditer(clause)
+    )
 
 
 def way_of(speed, before, said, earlier=""):
@@ -286,6 +290,8 @@ def _place(said):
         return None, True
     if not (places.names_a_clip(said) or _SOUNDS.search(said) or _MORE_PLACES.search(said)):
         return None, False
+    if len(said) > _ONE_BREATH:
+        return None, True  # said on and on without a stop, it is about more than one place, and slow to look through
     for end in range(len(said), 0, -1):
         if rows := [*filter(None, _named(said[:end] + _ANY["level"]))]:
             rest = said[end:]
@@ -367,7 +373,7 @@ def without_empty_words(utterance, praises):
     """
     said = nz.spoken(utterance)
     begins = _BEGINS.match(said)
-    if not begins or _SAYS_SOMETHING.search(begins.group()):
+    if not begins or _SAYS_SOMETHING.search(begins.group()) or nz.is_in_a_file_name(said, begins.end()):
         return utterance
     at = re.match(rf"\s*{re.escape(begins.group('words').strip())}[\s,，]*", utterance)
     clause = next((clause for clause, _ in rules.clauses(said[begins.end() :]) if clause.strip()), "")
@@ -386,6 +392,7 @@ def _without_opening(text):
     clauses = rules.clauses(text)
     for i, (clause, start) in enumerate(clauses):
         begins = places.OPENING.match(clause)
+        begins = None if begins and nz.is_in_a_file_name(clause, begins.end()) else begins
         said = clause[begins.end() :] if begins and not _YET.fullmatch(begins.group()) else ""
         # "只是声音再升2dB" goes on from the change before; "还有声音再升2dB" may be about all that is heard
         sound = said and _SOUNDS.search(said) and not _AS_WELL.search(begins.group())

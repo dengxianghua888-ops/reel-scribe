@@ -419,7 +419,7 @@ def of_that_sound(op, sound):
         return True
     segment, named = op["params"].get("segment") or {}, answers.sound_named(sound)
     if track := segment.get("audio_id"):
-        kinds = [kind for kind in ("music", "voice") if re.search(rules.TRACK_WORDS[kind], track)]
+        kinds = rules.sounds_said(track)
         if named == "原声" or len(kinds) != 1:
             return False if named == "原声" else None
         return (named == "音乐") == (kinds == ["music"])  # "音轨 music", "音轨 voice-b"

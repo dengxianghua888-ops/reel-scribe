@@ -8,8 +8,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests/harness")]
 
+from harness.intent import rules  # noqa: E402
 from test_going_on import talk  # noqa: E402
 from test_planned import ASKS, EACH_SOUND, WAITS  # noqa: E402
+from test_vertical_slice import bridge  # noqa: E402
 
 TWO = "音轨 music 降3dB，第二段降1dB"
 
@@ -118,3 +120,25 @@ def test_such_a_track_goes_back_by_the_word_for_it():
     assert talk(["音轨 music 降3dB，第二段降1dB", "除了音乐都改回去"], EACH_SOUND)[0][-1] == {"b": 1.0}
     bed = {"bed": ("a", 0, 3)}  # what that is only the Work tells
     assert not isinstance(talk(["音轨 bed 降3dB，第二段降1dB", "音乐改回去"], bed)[0][-1], dict)
+
+
+@pytest.mark.parametrize("words", ["只改音乐", "只改旁白", "旁白不改了", "音乐不改了"])
+@pytest.mark.parametrize("track", ["music-narration", "bgm-speech", "music-voice", "bed"])
+def test_an_id_that_says_both_sounds_or_none_is_asked_about(track, words):
+    out, _ = talk([f"音轨 {track} 降3dB，第二段降1dB，先给方案", words, "可以"], {track: ("a", 0, 6)})
+    assert not isinstance(out[-1], dict)
+
+
+@pytest.mark.parametrize("track", ["narration", "speech-1", "Dialog-a", "voiceover", "vocals"])
+def test_an_id_says_a_voice_in_every_word_that_the_work_knows(track):
+    plan, tracks = f"音轨 {track} 降3dB，第二段降1dB，先给方案", {track: ("a", 0, 6)}
+    assert talk([plan, "旁白不改了", "可以"], tracks)[0][-1] == {"b": -1.0}
+    assert talk([plan, "只改旁白", "可以"], tracks)[0][-1] == {track: -5.0}
+    assert not isinstance(talk([plan, "只改音乐", "可以"], tracks)[0][-1], dict)
+
+
+def test_the_words_of_an_id_are_those_of_the_work():
+    """``runtime/judgments.py`` is what tells the music of a Work from its voices."""
+    for kind, names in (("music", bridge.judgments.MUSIC_NAME), ("voice", bridge.judgments.VOICE_NAME)):
+        for word in names.pattern.removeprefix("(?i)").split("|"):
+            assert rules.sounds_said(f"{word}-1") == rules.sounds_said(word.upper()) == [kind], word

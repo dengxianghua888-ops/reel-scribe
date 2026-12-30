@@ -11,6 +11,7 @@ import pytest
 
 import harness.intent
 import harness.plan
+from harness.intent import places, rules
 from test_going_on import talk
 from test_planned import EACH_SOUND
 from two_ways import compiled, two_ways
@@ -122,3 +123,34 @@ def test_a_message_of_repeated_words_is_answered_at_once(said):
     done, _ = talk(["第二段降3dB", said], EACH_SOUND)
     assert time.perf_counter() - began < LIMIT
     assert done[0] == {"b": -3.0}
+
+
+def letters_read(monkeypatch, module, name, said):
+    """How many letters a function reads in all while ``said`` is answered after a change."""
+    plain, read = getattr(module, name), []
+
+    def counted(*args, **kw):
+        text = next(arg for arg in args if isinstance(arg, str) or "text" in arg)
+        read.append(len(text if isinstance(text, str) else text["text"]))
+        return plain(*args, **kw)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(module, name, counted)
+        talk(["第二段降3dB", said], EACH_SOUND)
+    return sum(read)
+
+
+@pytest.mark.parametrize(
+    ("reads", "said"),
+    [
+        *(("rules.apply", f"{named}{{嚯嚯嚯嚯嚯嚯嚯嚯}}") for named in ("音量", "音乐", "旁白", "整体")),
+        *(("places.blanked", f"{{{wish}}}") for wish in ("太吵了", "再降1dB", "第二段再降1dB")),
+        *(("rules.explicit_ops", f"{{{wish}，}}") for wish in ("再降1dB", "第二段再降1dB")),
+        *(("places.read", f"{{{wish}，}}") for wish in ("再降1dB", "第二段再降1dB")),
+    ],
+)
+def test_four_times_as_long_a_message_is_about_four_times_the_work(reads, said, monkeypatch):
+    module, name = reads.split(".")
+    before, again = said.rstrip("}").split("{")
+    few, many = (letters_read(monkeypatch, globals()[module], name, before + again * n) for n in (15, 60))
+    assert many < max(6 * few, 3000)  # sixteen times where each part is read once more for every other
