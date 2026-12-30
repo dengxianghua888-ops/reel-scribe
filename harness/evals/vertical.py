@@ -217,6 +217,18 @@ def check_expectations(task, run, folder, tools, rt, *, pre_judgments=0):
 # ---------------------------------------------------------------- trace linkage
 
 
+def _ran_again(path):
+    """Whether the plan node ``path`` belongs to was started once more, in ``nodes/<id>~<attempt>``.
+
+    A killed process may leave the file it was writing empty or cut short; the resumed run does not read it.
+    """
+    for node_dir in path.parents:
+        if node_dir.parent.name == "nodes":
+            name, _, attempt = node_dir.name.partition("~")
+            return (node_dir.parent / f"{name}~{int(attempt or 1) + 1}").is_dir()
+    return False
+
+
 def check_linkage(folder, record, plan, run, report, *, run_dir=None, others=()):
     """One trace id must link the task record, the plan, every receipt, the trace and the report.
 
@@ -245,7 +257,12 @@ def check_linkage(folder, record, plan, run, report, *, run_dir=None, others=())
             problems.append("trace.jsonl")
     receipts = sorted(folder.rglob("receipt.json"))
     for path in receipts:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            if _ran_again(path):
+                continue
+            data = {}
         if (data.get("trace") or {}).get("trace_id") != trace_id:
             problems.append("receipt:" + str(path.relative_to(folder)))
     return {"status": "passed" if not problems else "failed", "receipts": len(receipts), "problems": problems}
