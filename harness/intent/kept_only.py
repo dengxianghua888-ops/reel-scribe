@@ -31,6 +31,7 @@ _IS_BETTER = re.compile(
     rf"{_LEAD}(?:{_ONE}|这[样么下]|现在|整体|听起来|听着|感觉|声音|音量|效果|已经|[就都是的])*"
     r"(?:(?:好听?|舒服|清楚|清晰|自然|合适|顺)(?:多|很多|[1一]?[点些])了|差不多了?|刚刚?好|够(?:大声?|小声?|响|快|慢)?了)(?:的|呢|啦|呀|啊)*"
 )
+_BUT_THEN = re.compile(r"^\s*(?:只?不过|但是?|可是|然而)")
 
 IN_PARTS = "“{}”里有几处我分不清该不该退。请直接说哪几处改回去，比如“第3段改回去”或“音乐改回去”。"
 PRAISED_TOO = "“{}”会连{}一起改，可你刚说了“{}”。那里不动的话，请说“{}别动，{}”；要一起改，请只说“{}”。"
@@ -147,7 +148,7 @@ def of_a_plan(words, query):
 
 
 def praises(clause):
-    around = _around_places(clause, places.all_groups)
+    around = _BUT_THEN.sub("", _around_places(clause, places.all_groups), count=1)  # "再降一点,不过第3段可以"
     return bool(_IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around))
 
 

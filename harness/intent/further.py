@@ -67,11 +67,19 @@ _WISHES = (
     (_NOW, 0),
 )
 _COMPLAINTS = (_TOO_MUCH, _TOO_LITTLE, _STILL, _HARDLY, _OVER, _NOW, rules.DROWNED)
+_FEELS = (_HARDLY, _NOW)  # how it is, with no word of what to do
 _DIRECT = (_FURTHER, _STILL, _NOT_ENOUGH)  # may say which way to go, whatever was changed
 _SAYS_WHICH = re.compile(r"[大小吵响高低轻弱快慢升降加减提]|听不清")
 _TURNED = (_LESS, _TOO_MUCH)  # "少降" is up
 BUT_THEN = re.compile(r"\s*(?:只?不过|但是?|可是|就是|只是|可惜|然而)")
 _FILLER = re.compile(r"[把将让给请帮我的地了吧啊呀呢嘛哦\s,.!~]|稍微|麻烦|只?不过|但是?|可是|就是")
+# around a place, all that points at it: "就第3段", "我说的是第3段", "第3段那里"
+_BUT = r"(?:只?不过|但是?|可是|那么?|\s)*"
+_IT_IS = r"(?:我|你|刚|才|其实|应该|这[次回]|就|只|而|还|想|要|改|说|指|讲|的)*"
+_POINTS = re.compile(
+    rf"^{_BUT}(?:{_IT_IS}是[说指讲]?|改|只有)(?=\s)|[这那](?:[1一]?[次回处]|里|边|儿)|[轮换改]到|针对|[在对就只仅]"
+)
+_DENIES = re.compile(rf"{_BUT}{_IT_IS}不是")
 # another matter than the change before: "亮度再降一点"
 _SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items() if kind != "captions"))
 # "第2遍" and "整体" are places as well, "第2版" is none
@@ -98,6 +106,8 @@ def in_words(words, changes, speeds=(), heard=True, fine=lambda clause: False):
     if nz.spoken(words) != nz.normalize(words):  # a quoted text may be what a caption says
         return words, []
     text, told = nz.normalize(words), []
+    if (plain := _plain_places(text, heard)) != text:
+        words = text = plain
     clauses = rules.clauses(text)
     for i, (clause, start) in reversed([*enumerate(clauses)]):
         if not is_one(clause):
@@ -183,6 +193,33 @@ def is_one(clause):
     return any(_is_said_all(clause, pattern) for pattern in patterns)
 
 
+def only_feels(clause):
+    """Whether a clause says how it is and not what to do: "太吵了", "变化不大"."""
+    return any(_is_said_all(clause, pattern) for pattern in _FEELS)
+
+
+def is_of_a_place(clause):
+    """Whether a clause names a place and no more, or says of one that it stays, how it is or what to do there."""
+    return is_a_place(clause) or _stays(clause) or _asks(clause) or _complains(_blank(clause).strip(" 段"))
+
+
+def is_of_changes(clause, changes, all_too=False):
+    """Whether a wish names no place, or one that the changes before it were made at; ``all_too`` takes "整体" as such."""
+    if places.OTHERS.search(clause) or places.takes_out(clause):
+        return False
+    segment, there = _place_of(clause)
+    return not there or (segment is not None and (_covered(changes, [segment]) or (all_too and _every(segment))))
+
+
+def names_a_place(clause):
+    return _place_of(clause)[1]
+
+
+def names_a_clip(clause):
+    """Whether it names more than a sound: "让旁白突出" may be why another one goes down."""
+    return names_a_place(clause) and (places.names_a_clip(clause) or not _SOUNDS.search(clause))
+
+
 def _is_said_all(clause, pattern):
     return any(_is_all(clause, m, kind) for kind in _WORDS for m in pattern.finditer(clause))
 
@@ -236,22 +273,54 @@ def _beside(clause, before, after, fine):
     第1段降3dB". ``None`` for no such clause."""
     louder = any(m.groupdict().get(up) for p in _DIRECT for m in p.finditer(clause) for up in ("up", "up_", "up__"))
     louder = louder or any(m.group("up") for m in _BY_MORE.finditer(clause))
+    before, after = ([said for said in some if not denied(said)] for some in (before, after))
     for said in reversed(before):
         if _place_of(said)[1] and not _stays(said) and (louder or not _is_drowned(said)):
             return None if fine(said) else said
     said = next((said for said in after if _place_of(said)[1]), None)
     if not said or _stays(said) or fine(said) or (not louder and _is_drowned(said)):
         return None
-    return said if _is_a_place(said) or _complains(said) or (_complains(clause) and _asks(said)) else None
+    return said if is_a_place(said) or _complains(said) or (_complains(clause) and _asks(said)) else None
 
 
 def _stays(said):
+    said = said[found.end() :] if (found := BUT_THEN.match(said)) else said  # "不过音乐别动"
     return candidates.only_fixes(said) or bool(rules.REST_KEPT.search(said))
 
 
 def _is_a_place(said):
     """Whether a clause is a place and no more: "再降2dB,第3段"."""
     return not _FILLER.sub("", _SOUNDS.sub("", places.blanked(said)))
+
+
+def is_a_place(said):
+    """Whether a clause is a place and what points at it: "就第3段", "这次是第3段"."""
+    return not _FILLER.sub("", _POINTS.sub("", _blank(said)))
+
+
+def _blank(said):
+    """The clause with its places and sounds left blank."""
+    return _SOUNDS.sub(lambda m: " " * len(m.group()), places.blanked(said))
+
+
+def _plain_places(text, heard):
+    """The words with "第3段" for "我说的是第3段" beside a wish that names no place. "第2段呢" of a plan that nobody has
+    agreed to yet is left to be asked about: the rest of the plan would be gone with it."""
+    clauses = rules.clauses(text)
+    if not any(is_one(clause) and not _place_of(clause)[1] for clause, _ in clauses):
+        return text
+    for clause, start in reversed(clauses):
+        blank = _blank(clause)
+        at = [i for i, (now, was) in enumerate(zip(blank, clause, strict=False)) if now != was]
+        if at and len(blank) == len(clause) and is_a_place(clause) and (heard or "呢" not in clause):
+            text = text[:start] + clause[at[0] : at[-1] + 1] + text[start + len(clause) :]
+    return text
+
+
+def denied(said):
+    """The place that a clause says it is not, "第2段" of "不是第2段", or None."""
+    found = _DENIES.match(said)
+    return said[found.end() :] if found and is_a_place(said[found.end() :]) else None
 
 
 def _is_drowned(said):
@@ -261,6 +330,11 @@ def _is_drowned(said):
         and rules.named_sound(said)["track"] == "voice"
         and not places.names_a_clip(said)
     )
+
+
+def complains(clause):
+    """Whether a clause says what is wrong with how it is: "太吵了", "还是太大声", "还不够", "降多了"."""
+    return _complains(clause) or (_is_said_all(clause, _NOT_ENOUGH) and "够" in clause)
 
 
 def _complains(clause):

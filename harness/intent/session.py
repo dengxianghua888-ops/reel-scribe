@@ -31,7 +31,9 @@ from harness.intent import (
     agreement,
     answers,
     by_id,
+    from_now,
     further,
+    held_back,
     in_full,
     kept_only,
     named_change,
@@ -370,6 +372,28 @@ def other_clauses(normalized):
             if not _ONLY_NAMES.fullmatch(rules._mask(clause, [o["span"] for o in nz.parse_ordinals(clause)])):
                 unclear.append(clause.strip())
     return asks, unclear
+
+
+# "你看着办", "帮我弄一下", "改好发我": words that leave a wish as it is
+_PLEASE = re.compile(
+    r"(?:那|就|请|麻烦|拜托|帮我|给我|[你您]们?|来|看着|尽快|赶紧|快点?|再|\s)*(?:(?:[改调弄搞办定做]|处理|看着办)(?:[完好]了?|[1一]下|[1一]?[版遍次])?)?"
+    r"(?:(?:后|了|再|就|直接)*(?:发(?:给)?我?|给我|导出|出[1一]?版))?[吧啊呀了哦\s!.~]*"
+)
+
+
+def _says_no_more(clause):
+    """Whether a clause beside "太吵了" asks for a job of its own or says nothing: "再加上字幕", "帮我弄一下"."""
+    if _PLEASE.fullmatch(clause) or not re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause)):
+        return True
+    return bool(other_clauses(clause)[0]) and not re.search(rf"{_NEVER.pattern}|来不及|懒得|没|错|坏|白", clause)
+
+
+def _goes_back_for(utterance, told):
+    """The words without the wishes ``told``, where these are no more than why a place goes back to what it was:
+    "第2段改回去" of "第2段改回去,太小了"."""
+    why = [clause for clause, _, _ in told if further.complains(clause) and not further.names_a_place(clause)]
+    rest = [clause for clause, _ in rules.clauses(nz.normalize(utterance)) if clause not in why]
+    return ",".join(rest) if why and len(why) == len(told) and any(map(undone.of_what, rest)) else None
 
 
 def _without_courtesy(text):
@@ -1131,6 +1155,8 @@ class Session:
         changes = [row["params"] for row in rows if row["target"] == "timeline-patch"]
         heard = self._only_takes_back(utterance)
         done = bool(last) and not self._waiting()[2]
+        if done and last["spec"]["ask"] and last["spec"]["delivery_mode"] == "PLAN":  # "哪里不对？" asked of a plan
+            done = bool(last["version"])
         about = further.unchanged(heard, changes) or (KEPT_QUESTION if kept_only.only_praise(heard) else None)
         about = None if self._wants_values(self._open()) else about  # "想换成什么样的？"
         if done and (about := about or kept_only.praised_too(heard, changes)):
@@ -1140,10 +1166,47 @@ class Session:
         speeds = self._speed_ways(last, changes) if last else ()
         words, told = further.in_words(heard, changes, speeds, heard=done, fine=kept_only.praises)
         words = (told and kept_only.without_praise(words, done=done)) or words  # "好多了,不过有点小了"
+        if done and (told or relative_changes(nz.spoken(heard))):
+            held = held_back.by_what(utterance, told, changes, _says_no_more, kept_only.praises)
+            if held in (held_back.STOPPED, held_back.FINE):  # "太吵了,先别改", "有点大,不过没关系"
+                asks = held_back.HELD_QUESTION if held == held_back.STOPPED else KEPT_QUESTION
+                return self._compile(utterance, asks=asks, **kw)
+            if held == held_back.WHERE:
+                return self._compile(utterance, asks=held_back.WHERE_QUESTION.format(utterance.strip(_ENDS)), **kw)
+            if held:  # with words that are not understood it is no wish for more
+                return self._compile(utterance, **kw)
+        if done and (back := _goes_back_for(utterance, told)):  # "音乐改回去,太小了"
+            self._compile(back, **kw)
+            return self._as_said(utterance, back, [])
+        if last and (corrected := self._corrected(utterance, told, changes, last["utterance"])):
+            words, now = corrected
+            if now == from_now.OPEN:
+                asks = from_now.OPEN_QUESTION.format(utterance.strip(_ENDS), words.strip(_ENDS))
+                return self._compile(utterance, asks=asks, **kw)
+            words, told = (
+                further.in_words(words, changes, speeds, heard=done, fine=kept_only.praises) if now else (utterance, [])
+            )
+            kw = dict(kw, goes_on=bool(now))
+            asked = self.turns[-1]
+            if now and not done and asked["spec"]["ask"] and len(self.turns) > 1:  # it goes on from the plan itself
+                asked["rejected"], asked["repeats"] = True, asked["repeats"] or self.turns[-2]
         if words == utterance:
             return self._compile(utterance, **kw)
         self._compile(words, **kw)
         return self._as_said(utterance, words, told)
+
+    def _corrected(self, utterance, told, changes, before):
+        """``(the words without the "不对" they begin with, how from_now reads them)``, or ``None`` when nothing is
+        corrected by them or by an answer to "哪里不对？", or when ``told`` has nothing to do with it."""
+        said = nz.normalize(utterance)
+        corrected, rest, _ = split_correction(said)
+        if told and not corrected and agreement.NO.fullmatch(first := rules.clauses(said)[0][0]):  # "不,降多了"
+            corrected, rest = True, said[len(first) :].lstrip(_ENDS)
+        ask = self.turns[-1]["spec"]["ask"]
+        if not corrected and not (ask and ask["reason"] == "correction"):
+            return None
+        now = from_now.read(utterance, rest, told, changes, before)
+        return (rest, now) if now or told else None
 
     def _speed_ways(self, last, changes):
         """For each change of the turn ``last``: which way its speed went and what it was before, as far as this talk
@@ -1200,7 +1263,17 @@ class Session:
         turn["spec"] = task_spec.validate(spec)
         return turn["spec"]
 
-    def _compile(self, utterance, *, asks=None, brief=None, material_text="", unavailable=(), availability=None):
+    def _compile(
+        self,
+        utterance,
+        *,
+        asks=None,
+        goes_on=False,
+        brief=None,
+        material_text="",
+        unavailable=(),
+        availability=None,
+    ):
         n, heard = len(self.turns), utterance
         which, more = self._version_answer(utterance)
         if which is None and self.work and not brief and self._wants_values(self._open()):
@@ -1274,10 +1347,11 @@ class Session:
             answer, utterance = None, "，".join(answer["said"])
             said = normalized = nz.spoken(utterance)
         whole = nz.normalize(utterance)  # with the words of a caption: a correction is compiled again from it
-        corrected, rest, mention = split_correction(whole) if active else (False, whole, None)
-        if active and not corrected and prev["spec"]["ask"] and prev["spec"]["ask"]["reason"] == "correction":
+        may_correct = active and not goes_on  # "不对,再降2dB" goes on from what is there now
+        corrected, rest, mention = split_correction(whole) if may_correct else (False, whole, None)
+        if may_correct and not corrected and prev["spec"]["ask"] and prev["spec"]["ask"]["reason"] == "correction":
             corrected, rest = True, _LEAD.sub("", whole).strip()  # the answer to "哪里不对？"
-        elif active and active["version"] and _NOT_GOOD.fullmatch(whole):
+        elif may_correct and active["version"] and _NOT_GOOD.fullmatch(whole):
             corrected, rest = True, ""
 
         if unclear:
