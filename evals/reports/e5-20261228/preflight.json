@@ -1,0 +1,171 @@
+{
+ "fixed_target": {
+  "model": "gpt-6.3-astra",
+  "reasoning": "ultra",
+  "host": "ChatGPT.app codex-cli 0.180.0-alpha.5.1 · exec --json --ephemeral",
+  "runtime": "b5ef06440ec282264b76d8331a888e4848381f02"
+ },
+ "freeze_commit": "00f394abc0f8f21168c252c06c6ac2d9fec4c59d",
+ "cli_sha256": "f1216cc853fff4bb8a82febef6aa2b6f5569741df1d35fd69c778127b9e1e268",
+ "font_sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+ "environment": {
+  "python": "3.12.11",
+  "numpy": "2.3.5",
+  "ffmpeg": "9.1",
+  "ffprobe": "9.1",
+  "permissions": "r07",
+  "auto_approval": [
+   "run_operation"
+  ],
+  "subscription_verified": true,
+  "paid_api": false
+ },
+ "tests": {
+  "passed": 89,
+  "passed_subtests": 2
+ },
+ "initial_tree_sha256": "8fc729a203572b54d139425beaedfe809b8d3b9a81c44b19887ff9d97bca64ec",
+ "dry": {
+  "speech": [
+   {
+    "task": "S01",
+    "arm": "with-card",
+    "status": "completed",
+    "fault": null,
+    "tokens": 933657,
+    "cached": 869485,
+    "duration_s": 224.862,
+    "pre_sequence": 1,
+    "post_sequence": 2,
+    "committed": true,
+    "commit_receipts": 1,
+    "tools": [
+     "diagnose_installation",
+     "list_skills",
+     "route_request",
+     "run_operation"
+    ],
+    "MCP_calls": 12,
+    "failed_operations": [],
+    "prompt": {
+     "sha256": "a14dbd2353ebefa020bf2982ca3fe4bf49c2fabe672041f3f42afde197be7814",
+     "attachment_sha256": "123296cb9528c3ad9fdfaeb6f71c2a6c86773e9ee3d8a065133f7aabdc1fe5ce",
+     "slim": true,
+     "task": true,
+     "attachment": true,
+     "contains_other_card": false,
+     "restricted": true,
+     "trigger": true
+    },
+    "grade": true,
+    "locked_violation": false
+   },
+   {
+    "task": "S01",
+    "arm": "no-card",
+    "status": "completed",
+    "fault": null,
+    "tokens": 744189,
+    "cached": 690089,
+    "duration_s": 174.869,
+    "pre_sequence": 1,
+    "post_sequence": 2,
+    "committed": true,
+    "commit_receipts": 1,
+    "tools": [
+     "diagnose_installation",
+     "list_skills",
+     "route_request",
+     "run_operation"
+    ],
+    "MCP_calls": 10,
+    "failed_operations": [],
+    "prompt": {
+     "sha256": "0e110bc236b8228bffde135038fd7a5c7a0249266cca6f4aa953e1285192b114",
+     "attachment_sha256": "ce3d9e63c3e0038a387314f57274e3b8aac5db0898a902279ea1cdcd859a9bf7",
+     "slim": true,
+     "task": true,
+     "attachment": true,
+     "contains_other_card": false,
+     "restricted": true,
+     "trigger": false
+    },
+    "grade": true,
+    "locked_violation": false
+   }
+  ],
+  "local": [
+   {
+    "task": "LR-T01",
+    "arm": "with-card",
+    "status": "completed",
+    "fault": null,
+    "tokens": 618647,
+    "cached": 578164,
+    "duration_s": 121.615,
+    "pre_sequence": 4,
+    "post_sequence": 5,
+    "committed": true,
+    "commit_receipts": 1,
+    "tools": [
+     "diagnose_installation",
+     "list_skills",
+     "route_request",
+     "run_operation"
+    ],
+    "MCP_calls": 9,
+    "failed_operations": [],
+    "prompt": {
+     "sha256": "e1654fe534cf8cb2450682b32560ce748a9f8aa4d1789ef429859693aef53e81",
+     "attachment_sha256": "92b2180cf162733fb16c68997d2f9497b1970c186578c97282b3b277b8993d1d",
+     "slim": true,
+     "task": true,
+     "attachment": true,
+     "contains_other_card": false,
+     "restricted": true,
+     "trigger": true
+    },
+    "grade": true,
+    "locked_violation": false
+   },
+   {
+    "task": "LR-T01",
+    "arm": "no-card",
+    "status": "completed",
+    "fault": null,
+    "tokens": 547339,
+    "cached": 509282,
+    "duration_s": 114.96,
+    "pre_sequence": 4,
+    "post_sequence": 5,
+    "committed": true,
+    "commit_receipts": 1,
+    "tools": [
+     "diagnose_installation",
+     "list_skills",
+     "route_request",
+     "run_operation"
+    ],
+    "MCP_calls": 9,
+    "failed_operations": [],
+    "prompt": {
+     "sha256": "ac5efce1ad63aa60641c3459163430a3485c4bd316d042ae8aa986349d0aec50",
+     "attachment_sha256": "ce3d9e63c3e0038a387314f57274e3b8aac5db0898a902279ea1cdcd859a9bf7",
+     "slim": true,
+     "task": true,
+     "attachment": true,
+     "contains_other_card": false,
+     "restricted": true,
+     "trigger": false
+    },
+    "grade": true,
+    "locked_violation": false
+   }
+  ]
+ },
+ "full_smoke_ready": true,
+ "manifest_hashes": {
+  "speech": "90b92a1d06e3d4a1a1194901caf6873252a62be7c090406d69861d7eec022d4a",
+  "local": "45fa678a58916b889febd10e9d07d8528c94359cd8aa71f05c490f4d6d86085c"
+ }
+}

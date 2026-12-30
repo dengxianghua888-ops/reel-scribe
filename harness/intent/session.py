@@ -42,6 +42,7 @@ from harness.intent import (
     step_values,
     take_back,
     task_spec,
+    taste,
     undone,
     voices,
 )
@@ -142,6 +143,11 @@ _CALLED_OFF = re.compile(
     r"(?:[一1]?(?:版|遍|次|条|个|点|些))?|算|停(?:[一1]?下来?|止)?|到这里?|就这样)(?:了|啦|吧|啊)*\s*"
     r"|\s*(?:please\s+)?(?:stop|never ?mind|forget it|don'?t|cancel(?: (?:it|that))?)(?:\s+(?:it|that|this))?\s*",
     re.IGNORECASE,
+)
+# To "想换成什么样的？" or "要截第几秒的画面？": the wish is dropped. "不要音乐了" would be one of its own
+_LET_BE = re.compile(
+    r"(?:(?:那|还是|就|先|暂时|我)*(?:算了|取消|(?:不|不用|不要|不想|不必|别)再?(?:换|改|截图?|提取|弄)(?:颜色|字体|音乐|声音|图)?"
+    r"|(?:颜色|字体|音乐)(?:先|就)*不[换改动]|这样|保持(?:原样|不变)|不变)[了吧啊啦]*[\s,.;]*)+"
 )
 _CORRECT = re.compile(
     r"^\s*(?:不对|不是这样|不是这个(?:意思)?|错了|搞错了|弄错了|理解错了|no\b(?!\s+\w+er\b)|nope\b|not that\b)[\s,.!。！]*",
@@ -659,11 +665,20 @@ class Session:
 
     def _values_answer(self, utterance, brief):
         """The request of the turn before with the values it was asked for, or ``None`` when this is no answer."""
-        prev = self.turns[-1]["spec"] if self.turns else None
-        if not prev or not prev["ask"] or step_values.REASON not in prev["missing"]:
+        turn = self._open()
+        if not self._wants_values(turn):
             return None
-        names = route.names_of(brief or self.turns[-1]["given"]["brief"])
-        return step_values.answered(prev["query"], utterance, given=brief is not None, names=names)
+        query = turn["spec"]["query"]
+        if turn["spec"]["ask"]["reason"] == taste.REASON:
+            return taste.answered(query, utterance)
+        names = route.names_of(brief or turn["given"]["brief"])
+        return step_values.answered(query, utterance, given=brief is not None, names=names)
+
+    @staticmethod
+    def _wants_values(turn):
+        """Whether this turn was asked for nothing but a value: which colour, which second."""
+        spec = turn["spec"] if turn else {"ask": None}
+        return bool(spec["ask"]) and (spec["ask"]["reason"] == taste.REASON or step_values.REASON in spec["missing"])
 
     def asked(self, question):
         """Tell the session what the compiler asked about the latest turn (a ``CompileError``).
@@ -699,22 +714,27 @@ class Session:
             return None
         return self._nothing_to_do(utterance, f"“{utterance.strip(_ENDS)}”我没听明白。{prev['question']['text']}", kw)
 
-    def _not_understood(self, prev, utterance, spec, kw):
-        """The spec that asks what is to change, or once more what the turn before asked."""
-        ask, words = prev["spec"]["ask"], f"“{utterance.strip(_ENDS)}”我没听明白。"
+    def _last_asked(self):
+        """The turn that still waits for a value, or the last one."""
+        turn = self._open()
+        return turn if self._wants_values(turn) else self.turns[-1] if self.turns else None
+
+    def _not_understood(self, utterance, kw):
+        """The spec that asks what is to change, or once more what the turn that waits for an answer asked."""
+        ask, words = self._last_asked()["spec"]["ask"], f"“{utterance.strip(_ENDS)}”我没听明白。"
         if not ask or ask["reason"] in ("change", "correction"):
             return self._nothing_to_do(utterance, f"{words}要做什么改动？", kw)
         question = words + ask["question"].rpartition("我没听明白。")[2]
         if not ask["options"]:
             return self._nothing_to_do(utterance, question, kw)
-        return dict(copy.deepcopy(prev["spec"]), ask=dict(ask, question=question))
+        return dict(copy.deepcopy(self._last_asked()["spec"]), ask=dict(ask, question=question))
 
     @staticmethod
-    def _lost(spec, utterance, reasons=("scenario",)):
+    def _lost(spec, utterance, reasons=("scenario",), limit=10):
         """Whether a few words led to nothing but the question what kind of video to make."""
         asks = spec["ask"] and spec["ask"]["reason"] in reasons and not any(i["target"] for i in spec["intents"])
         words = utterance.strip(_ENDS)
-        return bool(asks) and len(words) <= 10 and not _MAKES_ONE.search(words)
+        return bool(asks) and len(words) <= limit and not _MAKES_ONE.search(words)
 
     def _waiting(self):
         """``(the open request in words or None, what was asked about it, whether it waits for an answer)``."""
@@ -1083,7 +1103,9 @@ class Session:
         done = bool(last) and not self._waiting()[2]
         if done and (too := kept_only.praised_too(heard)):
             return self._compile(utterance, asks=too, **kw)
-        heard = (last and kept_only.without_praise(heard, done=done)) or heard  # "第2段可以,第3段再降1dB"
+        if not self._values_answer(heard, kw.get("brief")):  # "你好,音乐别动.mp3" may be the music that was asked for
+            # "第2段可以,第3段再降1dB"
+            heard = (last and kept_only.without_praise(heard, done=done)) or heard
         words, told = further.in_words(heard, changes, self._speed_ways(last, changes) if last else ())
         if words == utterance:
             return self._compile(utterance, **kw)
@@ -1148,6 +1170,8 @@ class Session:
     def _compile(self, utterance, *, asks=None, brief=None, material_text="", unavailable=(), availability=None):
         n, heard = len(self.turns), utterance
         which, more = self._version_answer(utterance)
+        if which is None and self.work and not brief and self._wants_values(self._open()):
+            which = "drop" if _LET_BE.fullmatch(nz.normalize(utterance).strip(_ENDS)) else None
         if which == "change" and (more or self.turns[-1]["spec"]["session"]["relative"]):
             # said again without its version: "再小声一点" goes on from what the current version holds
             self.turns[-1]["rejected"] = True  # it was never done, so nothing goes on from it
@@ -1232,7 +1256,7 @@ class Session:
         elif which == "restore":
             spec = self._go_back(utterance, normalized, prev, more, materials, kw)
         elif which == "drop":
-            prev["rejected"] = True
+            prev["rejected"] = self._open()["rejected"] = True
             spec = self._nothing_to_do(utterance, DROPPED_QUESTION, kw)
         elif which == "neither":
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
@@ -1261,6 +1285,9 @@ class Session:
             prev["rejected"] = True  # this turn stands for it now, so that "算了" leaves nothing behind
         elif active and calls_off(normalized):
             spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
+        elif self.work and self._wants_values(self._open()) and take_back.only_stays(normalized):
+            repeats = self._open()
+            spec = self._nothing_to_do(utterance, f"好，记下了。{repeats['spec']['ask']['question']}", kw)
         elif self.work and (active is None or active["version"]) and take_back.only_stays(normalized):
             spec = self._nothing_to_do(utterance, NOTED_QUESTION, kw)
         elif self.work and self._asks(self._open()) and take_back.only_stays(normalized):
@@ -1319,12 +1346,18 @@ class Session:
             elif active and self._names_nothing(spec, utterance):
                 spec = self._still_a_plan(self._inherit(spec, active, materials, info), active, normalized, materials)
                 base_turn = active["base_turn"]
-            if self.work and prev and not versions and self._lost(spec, heard):
-                spec = self._not_understood(prev, heard, spec, kw)
+            waits = not filled and self._wants_values(self._open())
+            lost = self._lost(spec, heard, limit=100 if waits else 10)
+            if waits and not (nz.analyze(heard)["ratios"] or any(i["params"] for i in spec["intents"])):
+                # "换成晴天" is no request of its own; "换成1.5倍速" and "改成横版" are
+                lost = lost or self._lost(spec, heard, ("disambiguation",)) or taste.unread(heard)
+            if self.work and prev and not versions and lost:
+                spec = self._not_understood(heard, kw)
+                repeats = self._open() if waits else repeats  # "黄色", then "思源黑体"
 
         if not versions and (filled or answer or corrected or info["inherited"] or info["relative"]):
             # what goes on from a request nobody has done yet starts from the version that one named
-            before = active if corrected or info["relative"] else prev
+            before = active if corrected or info["relative"] else self._open() if filled else prev
             versions = [] if before["version"] or which else self._version_of(before)
         named = self._turn_of_version(versions[0]) if versions else None
         # A relative change keeps its base: its values are totals against the one they were first given for.
@@ -1421,7 +1454,7 @@ class Session:
         ``answer`` is ``"restore"``, ``"change"``, ``"neither"`` or ``"drop"``, ``more`` what else the words ask
         for. "恢复到第1版" says it whether or not that was asked.
         """
-        said, prev = nz.normalize(utterance).strip(" ,，。.!！~"), self.turns[-1] if self.turns else None
+        said, prev = nz.normalize(utterance).strip(" ,，。.!！~"), self._last_asked()
         back = rules.RESTORE_IT.fullmatch(said)
         if prev and not prev["version"] and prev["spec"]["intents"]:
             older = self._version_of(prev) or prev["spec"]["session"]["base_is_older"]  # "恢复吧" is about that one

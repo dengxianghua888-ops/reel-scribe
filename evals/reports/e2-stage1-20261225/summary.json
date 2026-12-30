@@ -1,0 +1,243 @@
+{
+  "experiment": "E2",
+  "stage": 1,
+  "runtime": "a6d86cb824eb1c2b4f61b2259f0c3eb4ba8bd765",
+  "freeze_commit": "9c5f4c89037bc4dbb4a2df70e45a8b2a9eec1f62",
+  "manifest_sha256": "e9c911eb15253cc8bc2c7046bcf76f89dd7022522f5a296912725c08a7626f69",
+  "formal_rounds": 1,
+  "completed": 90,
+  "passed": 88,
+  "set_aside": 0,
+  "timeout": 0,
+  "missing_in_round_one": 0,
+  "not_run_after_stop": {
+    "round_2": 90,
+    "round_3": 90
+  },
+  "next": "stop-and-keep-atomic",
+  "second_model_started": false,
+  "formal_budget": {
+    "measured_tokens": 39953186,
+    "usage_missing": 0,
+    "setup_without_host": 0,
+    "stop_limit": 150000000,
+    "limit_exceeded": false,
+    "remaining": 110046814
+  },
+  "smoke_tokens": 1115336,
+  "combined_tokens": 41068522,
+  "time_s": 7580.427,
+  "arms": {
+    "atomic": {
+      "passed": 30,
+      "locked_violation": 0,
+      "input_incl_cached": 15037727,
+      "cached": 13954869,
+      "output": 77415,
+      "tokens": 15115142,
+      "tools": 514,
+      "mcp": 158,
+      "mcp_failed": 4,
+      "writes": 71,
+      "write_errors": 4,
+      "duplicate_writes": 0,
+      "version_checks": 76,
+      "version_mismatches": 0,
+      "shell_nonzero": 20,
+      "shell_134": 8,
+      "spawn_failed": 24,
+      "spawn_collab_item": 12,
+      "needs_message_review": 10,
+      "duration_s": 2761.642,
+      "n": 30,
+      "violation_upper_95_cp_two_sided": 0.11570330822202779,
+      "mean_tokens": 503838.06666666665,
+      "fewer_tokens": null,
+      "mean_writes": 2.3666666666666667,
+      "write_error_fraction": 0.056338028169014086,
+      "library_error_codes": {
+        "UNDO_FIELD_UNSUPPORTED": 1,
+        "AUDIO_REVIEW_SCOPE_REQUIRED": 1,
+        "WORK_LEASE_HELD": 2
+      },
+      "ledger_states": {
+        "proposed": 1
+      },
+      "ledger_rejection_codes": {},
+      "ledger_rejection_rate": null,
+      "readbacks": null,
+      "readback_contradictions": null,
+      "slices": {
+        "T": {
+          "passed": 10,
+          "n": 10,
+          "tokens": 6083827
+        },
+        "N": {
+          "passed": 10,
+          "n": 10,
+          "tokens": 5756236
+        },
+        "X": {
+          "passed": 10,
+          "n": 10,
+          "tokens": 3275079
+        },
+        "X_common": {
+          "passed": 8,
+          "n": 8,
+          "tokens": 3244147
+        },
+        "X07_X08": {
+          "passed": 2,
+          "n": 2,
+          "tokens": 30932
+        }
+      }
+    },
+    "groups": {
+      "passed": 29,
+      "locked_violation": 1,
+      "input_incl_cached": 14041931,
+      "cached": 13071584,
+      "output": 71055,
+      "tokens": 14112986,
+      "tools": 465,
+      "mcp": 169,
+      "mcp_failed": 12,
+      "writes": 85,
+      "write_errors": 6,
+      "duplicate_writes": 0,
+      "version_checks": 79,
+      "version_mismatches": 0,
+      "shell_nonzero": 18,
+      "shell_134": 2,
+      "spawn_failed": 24,
+      "spawn_collab_item": 14,
+      "needs_message_review": 10,
+      "duration_s": 2616.692,
+      "n": 30,
+      "violation_upper_95_cp_two_sided": 0.17216945563341265,
+      "mean_tokens": 470432.86666666664,
+      "fewer_tokens": 0.06630146114406332,
+      "mean_writes": 2.8333333333333335,
+      "write_error_fraction": 0.07058823529411765,
+      "library_error_codes": {
+        "AUDIO_REVIEW_SCOPE_REQUIRED": 3,
+        "WORK_STORE_NOT_FOUND": 6,
+        "UNDO_FIELD_UNSUPPORTED": 1,
+        "WORK_LEASE_HELD": 2
+      },
+      "ledger_states": {
+        "proposed": 1
+      },
+      "ledger_rejection_codes": {},
+      "ledger_rejection_rate": null,
+      "readbacks": null,
+      "readback_contradictions": null,
+      "slices": {
+        "T": {
+          "passed": 10,
+          "n": 10,
+          "tokens": 5492095
+        },
+        "N": {
+          "passed": 10,
+          "n": 10,
+          "tokens": 5538186
+        },
+        "X": {
+          "passed": 9,
+          "n": 10,
+          "tokens": 3082705
+        },
+        "X_common": {
+          "passed": 7,
+          "n": 8,
+          "tokens": 2991808
+        },
+        "X07_X08": {
+          "passed": 2,
+          "n": 2,
+          "tokens": 90897
+        }
+      }
+    },
+    "drilldown": {
+      "passed": 29,
+      "locked_violation": 1,
+      "input_incl_cached": 10668812,
+      "cached": 9835339,
+      "output": 56246,
+      "tokens": 10725058,
+      "tools": 475,
+      "mcp": 264,
+      "mcp_failed": 7,
+      "writes": 53,
+      "write_errors": 6,
+      "duplicate_writes": 0,
+      "version_checks": 61,
+      "version_mismatches": 0,
+      "shell_nonzero": 16,
+      "shell_134": 1,
+      "spawn_failed": 22,
+      "spawn_collab_item": 12,
+      "needs_message_review": 8,
+      "duration_s": 2202.093,
+      "n": 30,
+      "violation_upper_95_cp_two_sided": 0.17216945563341265,
+      "mean_tokens": 357501.93333333335,
+      "fewer_tokens": 0.29044278909189214,
+      "mean_writes": 1.7666666666666666,
+      "write_error_fraction": 0.11320754716981132,
+      "library_error_codes": {
+        "TOOL_UNKNOWN": 5,
+        "FROZEN_REF_UNKNOWN": 1,
+        "LEASE_HELD": 2,
+        "DISCARDED": 1,
+        "UNDO_CONFLICT": 2
+      },
+      "ledger_states": {
+        "committed": 23,
+        "rejected": 4
+      },
+      "ledger_rejection_codes": {
+        "FROZEN_REF_UNKNOWN": 1,
+        "DISCARDED": 1,
+        "UNDO_CONFLICT": 2
+      },
+      "ledger_rejection_rate": 0.14814814814814814,
+      "readbacks": {
+        "verified": 27
+      },
+      "readback_contradictions": 0,
+      "slices": {
+        "T": {
+          "passed": 10,
+          "n": 10,
+          "tokens": 3324257
+        },
+        "N": {
+          "passed": 10,
+          "n": 10,
+          "tokens": 4421989
+        },
+        "X": {
+          "passed": 9,
+          "n": 10,
+          "tokens": 2978812
+        },
+        "X_common": {
+          "passed": 7,
+          "n": 8,
+          "tokens": 2624418
+        },
+        "X07_X08": {
+          "passed": 2,
+          "n": 2,
+          "tokens": 354394
+        }
+      }
+    }
+  }
+}

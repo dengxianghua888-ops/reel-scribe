@@ -1,6 +1,6 @@
 {
  "schema": "stage1-dashboard/1",
- "generated": "2026-12-06",
+ "generated": "2026-12-29",
  "build": {
   "default_exposure": "atomic",
   "v2_activated": false,
@@ -16,8 +16,8 @@
    "complex": 17
   },
   "cards_bytes": {
-   "raven-local-revision": 7014,
-   "raven-speech-edit": 7945
+   "raven-local-revision": 7210,
+   "raven-speech-edit": 8038
   },
   "packs": [
    "speech-bold-statement",
@@ -70,24 +70,24 @@
   },
   "E2": {
    "prereg": true,
-   "draft": true,
-   "run_logs": 0,
-   "report": false,
-   "state": "prereg-draft"
+   "draft": false,
+   "run_logs": 1,
+   "report": true,
+   "state": "reported"
   },
   "E3": {
    "prereg": true,
    "draft": true,
    "run_logs": 0,
    "report": false,
-   "state": "prereg-draft"
+   "state": "cancelled"
   },
   "E5": {
    "prereg": true,
-   "draft": true,
-   "run_logs": 0,
-   "report": false,
-   "state": "prereg-draft"
+   "draft": false,
+   "run_logs": 2,
+   "report": true,
+   "state": "reported"
   },
   "E6": {
    "prereg": true,
@@ -110,8 +110,12 @@
    "note": "NOT_RECORDED"
   },
   "runs": {
-   "attempts": 0,
-   "note": "NOT_RECORDED"
+   "attempts": 237,
+   "status": {
+    "completed": 237
+   },
+   "tokens_recorded": 237,
+   "tokens_mean": 660442
   }
  }
 }

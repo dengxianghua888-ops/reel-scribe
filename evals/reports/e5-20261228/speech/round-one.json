@@ -1,0 +1,27 @@
+{
+ "stage": "round one",
+ "model": "gpt-6.3-astra",
+ "cards": {
+  "raven-speech-edit": {
+   "next": "run-the-other-rounds",
+   "pass_rate": {
+    "with-card": 0.95,
+    "no-card": 0.75
+   },
+   "locked_violations": {
+    "with-card": 0,
+    "no-card": 3
+   },
+   "unfinished_runs": {
+    "with-card": 0,
+    "no-card": 0
+   },
+   "tasks_that_differ": {
+    "S04": 1,
+    "S14": 1,
+    "S15": 1,
+    "S16": 1
+   }
+  }
+ }
+}

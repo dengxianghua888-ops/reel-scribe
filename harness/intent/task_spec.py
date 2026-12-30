@@ -11,7 +11,7 @@ from pathlib import Path
 
 from harness import schema_lite
 from harness.intent import availability as avail
-from harness.intent import cards, in_full, retrieve, route, rules, same_again, split, step_values
+from harness.intent import cards, in_full, retrieve, route, rules, same_again, split, step_values, taste
 from harness.intent import normalize as nz
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +39,7 @@ ASK_PRIORITY = (
     "previous-version",
     "change",
     step_values.REASON,
+    taste.REASON,
     "scenario",
 )
 QUESTIONS = {
@@ -57,6 +58,7 @@ QUESTIONS = {
         ],
     ),
     "change": ("原话只说了现状或不要做的事，要做什么改动？", []),
+    taste.REASON: (taste.QUESTION, []),
     "scenario": ("想做成哪一类视频？", []),
 }
 _SCHEMA = None

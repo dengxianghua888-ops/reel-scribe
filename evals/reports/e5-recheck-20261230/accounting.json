@@ -1,0 +1,46 @@
+{
+ "budget": 19000000,
+ "entry_limit": 1500000,
+ "entry_excess": 116088,
+ "card_limit": 15883912,
+ "reserve": 1500000,
+ "remainder": 8382723,
+ "extra_paid_credits": 0,
+ "invalidated": 0,
+ "set_aside": 0,
+ "repeated_failures": 0,
+ "extra_dry_runs": 0,
+ "entry": {
+  "runs": 2,
+  "input_tokens": 1608713,
+  "cached_input_tokens": 1531379,
+  "output_tokens": 7375,
+  "tool_calls": 53,
+  "mcp_tool_calls": 16,
+  "mcp_tool_calls_failed": 1,
+  "tokens": 1616088,
+  "duration_s": 345.901
+ },
+ "cards": {
+  "runs": 18,
+  "input_tokens": 8952517,
+  "cached_input_tokens": 8259357,
+  "output_tokens": 48672,
+  "tool_calls": 335,
+  "mcp_tool_calls": 115,
+  "mcp_tool_calls_failed": 0,
+  "tokens": 9001189,
+  "duration_s": 1786.614
+ },
+ "total": {
+  "runs": 20,
+  "input_tokens": 10561230,
+  "cached_input_tokens": 9790736,
+  "output_tokens": 56047,
+  "tool_calls": 388,
+  "mcp_tool_calls": 131,
+  "mcp_tool_calls_failed": 1,
+  "tokens": 10617277,
+  "duration_s": 2132.515
+ }
+}

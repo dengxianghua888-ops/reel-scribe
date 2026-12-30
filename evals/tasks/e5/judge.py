@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Programmatic verdicts for the E5 task set (eval-verdict/1; evals/prereg/E5.md).
 
-  LR-*      the E2 judge, drilldown tier (E5 runs both arms in drilldown)
+  LR-*      the E2 judge, atomic tier (both arms work through run_operation)
   S* words  every word in `remove` gone, exactly one of each `remove_one_of` pair gone, one of the
             `remove_set_one_of` sets gone (the rest of the other kept), every `keep` word whole;
             duration limits on the output; the talk in source order at its level; nothing else changed
@@ -186,7 +186,7 @@ def speech_verdict(task, initial, final, history, sequence):
 def verdict(task_id, initial, final, history, sequence, workdir=None):
     task = TASKS[task_id]
     if task['card'] == 'raven-local-revision':
-        result = e2.verdict(task['e2_task'], initial, final, history, sequence, workdir, 'drilldown')
+        result = e2.verdict(task['e2_task'], initial, final, history, sequence, workdir, 'atomic')
         return {**result, 'card': task['card']}
     return {**speech_verdict(task, initial, final, history, sequence), 'card': task['card']}
 

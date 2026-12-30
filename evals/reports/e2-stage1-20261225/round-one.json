@@ -1,0 +1,47 @@
+{
+ "stage": "round one",
+ "model": "gpt-6.3-astra",
+ "next": "stop-and-keep-atomic",
+ "base_failed_tasks": [],
+ "tiers": {
+  "groups": {
+   "fewer_tokens": 0.06630146114406332,
+   "tasks_with_tokens": 30,
+   "violations": 1,
+   "passed": [
+    29,
+    30
+   ],
+   "mean_write_calls": [
+    2.8333333333333335,
+    2.3666666666666667
+   ],
+   "can_still_win": false
+  },
+  "drilldown": {
+   "fewer_tokens": 0.29044278909189214,
+   "tasks_with_tokens": 30,
+   "violations": 1,
+   "passed": [
+    29,
+    30
+   ],
+   "mean_write_calls": [
+    1.7666666666666666,
+    2.3666666666666667
+   ],
+   "can_still_win": false
+  }
+ },
+ "by_status": {
+  "atomic": {
+   "completed": 30
+  },
+  "groups": {
+   "completed": 30
+  },
+  "drilldown": {
+   "completed": 30
+  }
+ }
+}

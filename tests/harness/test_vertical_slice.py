@@ -1327,3 +1327,26 @@ def test_a_follow_up_with_another_change_of_the_segment_does_both():
     plan = plan_compile.compile_plan(stack.compile("再快一点，第一段音量降低3dB"), trace_id="t", work=work())
     [change] = next(n for n in plan["nodes"] if n["id"] == "patch")["params"]["changes"]
     assert change == {"clip_id": "a", "set": {"speed": "7/4", "gain_db": -3.0}}
+
+
+def test_a_receipt_cut_short_by_a_kill_is_no_fault_once_the_step_ran_again(tmp_path):
+    """The kill came while ``nodes/render_head`` wrote its receipt; the resumed run made ``nodes/render_head~2``."""
+    done = tmp_path / "run" / "nodes" / "probe" / "receipt.json"
+    left = tmp_path / "run" / "nodes" / "render_head" / "checks" / "receipt.json"
+    for path, text in ((done, '{"trace": {"trace_id": "t"}}'), (left, "")):
+        path.parent.mkdir(parents=True)
+        path.write_text(text, encoding="utf-8")
+
+    def linkage():
+        return vertical.check_linkage(tmp_path, {"trace_id": "t"}, None, None, {"trace_id": "t"})
+
+    assert linkage()["problems"] == ["receipt:run/nodes/render_head/checks/receipt.json"]
+    again = tmp_path / "run" / "nodes" / "render_head~2" / "receipt.json"
+    again.parent.mkdir()
+    again.write_text('{"trace": {"trace_id": "t"}}', encoding="utf-8")
+    assert linkage()["status"] == "passed"
+    again.write_text('{"tra', encoding="utf-8")
+    assert linkage()["problems"] == ["receipt:run/nodes/render_head~2/receipt.json"]
+    again.write_text('{"trace": {"trace_id": "t"}}', encoding="utf-8")
+    left.write_text('{"trace": {"trace_id": "other"}}', encoding="utf-8")
+    assert linkage()["status"] == "failed"  # a whole receipt of the killed step still has to be this run's
