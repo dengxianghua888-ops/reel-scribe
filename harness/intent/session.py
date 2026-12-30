@@ -34,6 +34,7 @@ from harness.intent import (
     further,
     in_full,
     kept_only,
+    named_change,
     planned,
     route,
     rules,
@@ -1079,7 +1080,9 @@ class Session:
         rows = last["spec"]["intents"] if last else []
         changes = [row["params"] for row in rows if row["target"] == "timeline-patch"]
         heard = self._only_takes_back(utterance)
-        heard = (last and kept_only.without_praise(heard)) or heard  # "第2段可以,第3段再降1dB"
+        heard = (
+            last and kept_only.without_praise(heard, done=not self._waiting()[2])
+        ) or heard  # "第2段可以,第3段再降1dB"
         words, told = further.in_words(heard, changes)
         if words == utterance:
             return self._compile(utterance, **kw)
@@ -1636,6 +1639,8 @@ class Session:
         """
         if any(i["kind"] == "atomic" for i in spec["intents"]):
             return False
+        if named_change.only_how_loud(nz.normalize(text)):
+            return self._waiting()[2]  # "太吵了" is a matter of its own, of the work as it is, unless a plan waits
         found = self.retriever.search(nz.spoken(text), k=1, layers=route.SCENARIO_LAYERS)["candidates"]
         lexical = [c for c in found if c["source"] == "retrieval"]
         return not lexical or lexical[0]["score"] < NAMED_MIN_SCORE

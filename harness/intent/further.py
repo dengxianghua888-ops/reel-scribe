@@ -16,14 +16,14 @@ _DOWN = r"(?:降[低小]?|压[低小]?|减[小低弱慢]?|调[低小慢]|低)"
 _UP = r"(?:升高?|提[高升]?|加[大高快]?|抬高?|调[高大快]|高)"
 _SAYS = rf"(?:(?P<down>{_DOWN})|(?P<up>{_UP}))"
 _SAYS_TOO = _SAYS.replace("down>", "down_>").replace("up>", "up_>")
-_FURTHER = re.compile(rf"{_ON}+{_SAYS}{_BIT}|{_SAYS_TOO}多{_BIT}")
+_FURTHER = re.compile(rf"{_ON}+(?:{_SAYS}|(?P<down__>[小轻弱])|(?P<up__>[大响])){_BIT}|{_SAYS_TOO}多{_BIT}")
 _LESS = re.compile(rf"再?少{_SAYS}{_BIT}|{_SAYS_TOO}少{_BIT}")
 _HOW = r"(?:得)?(?:还是|太|有点|有些|稍微)"
 _TOO_MUCH = re.compile(rf"{_SAYS}(?:{_HOW}+[多过狠猛]了?|得?[多过狠猛]了){_BIT}?")
 _TOO_LITTLE = re.compile(rf"{_SAYS}(?:{_HOW}+少了?|得?少了|得?(?:还是?)?(?:不太|不)够多?){_BIT}?")
 _STILL = re.compile(
     r"(?:还是|还|依然|仍然?)(?:太|有点|有些|偏|挺|很)?"
-    rf"(?:(?P<down>大声|[大吵响高]|快)|(?P<up>小声|[小轻弱低]|听不[清见到]|慢))了?{_BIT}?"
+    rf"(?:(?P<down>大声|[大吵响高]|快)|(?P<up>小声|[小轻弱低]|慢))了?{_BIT}?"
 )
 _NOT_ENOUGH = re.compile(r"还?是?(?:不太|不)够(?:(?P<up>大声|响|快)|(?P<down>小声|轻|慢))?")
 _OVER = re.compile(r"(?:有点|有些|太|又|好像|感觉)*(?:过头?|过火)了")
@@ -48,7 +48,7 @@ def in_words(words, changes):
         return words, []
     text, told = nz.normalize(words), []
     for clause, start in reversed(rules.clauses(text)):
-        if not (found := _wish(clause, kind, way)):
+        if not (found := _drowned(clause, changes) if rules.DROWNED.search(clause) else _wish(clause, kind, way)):
             continue
         (begin, end), sign, less = found
         now, note = clause[:begin] + _WORDS[kind][sign > 0] + clause[end:], None
@@ -75,6 +75,22 @@ def _went(changes):
         return None, None
     signs = {(params.get("gain_db", 0) > 0) - (params.get("gain_db", 0) < 0) for params in changes}
     return "level", signs.pop() if len(signs) == 1 else None
+
+
+def _drowned(clause, changes):
+    """What ``_wish`` finds, for "还是听不清": more of a change that let a voice be heard, one of less music or of a
+    louder voice. After any other change the words do not tell which way to go."""
+    kind, way = _went(changes)
+    found = rules.DROWNED.search(clause)
+    if kind != "level" or not way or "还" not in clause or not _is_all(clause, found, kind):
+        return None
+    of = [params.get("segment") or {} for params in changes]
+    named = rules.named_sound(clause)["track"]
+    if way < 0:
+        only = all(segment.get("track") == "music" for segment in of) and not places.names_a_clip(clause)
+        return ((0, len(clause)), way, False) if only else None  # "人声还是听不清" after "音乐降3dB"
+    voices = not any(segment.get("track") == "music" for segment in of) and named != "music"
+    return (found.span(), way, False) if voices else None
 
 
 def _wish(clause, kind, way):

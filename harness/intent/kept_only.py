@@ -26,6 +26,11 @@ _IS_FINE = re.compile(
     rf"{_LEAD}(?:{_ONE}(?:{_AND}{_ONE})*|(?:其[他它余]|别的|剩[下余])(?:的|几?段|地方|部分)*)的?(?:声音|音量|速度)?"
     rf"(?:都|就|这样|现在|已经|很|挺|还|我?觉得|改得)*(?:{agreement._FINE}|OK|ok|不用再?改|就这样)(?:了|的|啦|吧|呀)*"
 )
+# "好多了", "这样清楚多了", "音乐好多了"
+_IS_BETTER = re.compile(
+    rf"{_LEAD}(?:{_ONE}|这[样么下]|现在|整体|听起来|听着|感觉|声音|音量|效果|已经|[就都是的])*"
+    r"(?:(?:好听?|舒服|清楚|清晰|自然|合适|顺)(?:多|很多|[1一]?[点些])了|差不多了?|刚刚?好)(?:的|呢|啦|呀|啊)*"
+)
 
 IN_PARTS = "“{}”里有几处我分不清该不该退。请直接说哪几处改回去，比如“第3段改回去”或“音乐改回去”。"
 END_OR_BACK = "“{}”是说就到这里，还是把别的改动撤回来？要撤回的话，请说“{}”。"
@@ -132,11 +137,16 @@ def of_a_plan(words, query):
     return ",".join([*told, *fixes, *filter(None, [now or delivery])])
 
 
-def without_praise(words):
-    """The words without "第2段可以" beside a wish that names a place or a sound of its own: "第2段可以,第3段再降1dB";
-    ``None`` for any other."""
+def without_praise(words, done=False):
+    """The words without "第2段可以" or "好多了" beside a wish that names a place or a sound of its own: "第2段可以,第3段再降
+    1dB"; ``None`` for any other. ``done``: nothing waits for a yes, so that "好" before a wish is praise as well."""
+
+    def praise(clause, first):
+        around, yes = _around_places(clause), agreement.agrees(clause) and not agreement.goes_ahead(clause)
+        return _IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around) or (done and first and yes)
+
     clauses = [clause for clause, _ in rules.clauses(nz.spoken(words))]
-    rest = [clause for clause in clauses if not _IS_FINE.fullmatch(_around_places(clause))]
+    rest = [clause for i, clause in enumerate(clauses) if not praise(clause, i == 0)]
     wishes = [c for c in rest if not (agreement.agrees(c) or rules.only_delivery(c) or rules.COURTESY.fullmatch(c))]
     named = bool(wishes) and all(places.groups(clause) or re.search(_SOUND, clause) for clause in wishes)
     return ",".join(rest) if named and len(rest) < len(clauses) else None

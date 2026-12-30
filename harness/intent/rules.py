@@ -24,8 +24,15 @@ READ_ONLY = {"media-inspect", "frame-extract", "media-qc"}
 # a dot inside 1.5 or film.cube does not end a clause; "剪好以后…" and "…然后…" do
 _SEP = re.compile(r"[,;!?\n]|\.(?![A-Za-z0-9])|(?<=[好完])(?:以后|之后)|(?=然后)")
 # a clause that only states the symptom an explicit operation of the same kind fixes ("声音小了，调大3dB")
+SOUND_NAMES = r"(?:背景音乐|声音|音量|人声|说话声?|对白|原声|旁白|配音|解说|音乐|配乐|BGM|bgm)"
+# "旁白听不清", "音乐盖住人声了": how loud it is beside another sound
+DROWNED = re.compile(
+    rf"(?:{SOUND_NAMES}?(?:都|又|还是?|有点儿?|根本|完全)*听不(?:太|大)?(?:清楚?|见|到)了?{SOUND_NAMES}?"
+    rf"|{SOUND_NAMES}?(?:都|又|还是?|有点儿?|快|把)*{SOUND_NAMES}?(?:被{SOUND_NAMES}?)?(?:都|给)*[盖压](?:住|过|掉)(?:去)?了?{SOUND_NAMES}?)了?"
+)
 _SYMPTOM = {
     "gain_db": re.compile(
+        rf"{DROWNED.pattern}|"
         r"(?:声音|音量|人声|原声|音乐|背景音乐|配乐|BGM|bgm)?(?:有点|有些|太|偏|稍微|好像|感觉)?"
         r"(?:(?:压|调|拉|降|提|放|加)(?:低|小|高|大)|降低|提高|加大|小|大|轻|响|低|高|吵|弱)"
         r"(?:了|点|一点|些)?"
@@ -513,7 +520,7 @@ _LOUDER_OR_NOT = re.compile(
     r"(?P<verb>[调关压放开弄改降拉提加升减])?(?:(?P<down>[小低轻弱])|[大高响])"
     r"(?:(?P<few>点|些)(?=声|音))?(?P<voice>声|音量?)?(?P<bit>[一1]?(?:点|些)|[一1]下)?(?!了|的)"
 )
-_SOUND = re.compile("|".join(v for k, v in TRACK_WORDS.items() if k != "captions") + "|[声音吵响]")
+_SOUND = re.compile("|".join(v for k, v in TRACK_WORDS.items() if k != "captions") + "|[声音吵响听]")
 _GOES_ON = re.compile(r"再[^,]{0,3}?(?:[1一]?[点些]|[1一]下)")  # "再小一点", "再快一些"
 LEVEL_STEP = 3.0  # dB for "小一点", as for "再小声一点" in a conversation
 
@@ -860,6 +867,7 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
     changing = [
         any(rule["id"] in _OVER_CLIPS for rule in row) or own for row, own in zip(triggered, wishes, strict=True)
     ]
+    plain = _without_the_drowned(plain, parts, triggered)
     shown = _mask(plain, [m.span() for m in TRACK_ID.finditer(plain)])
     over_all = [_says_all(c) for c, _ in parts]
     moans = {k for k, (c, _) in enumerate(parts) if not changing[k] and not triggered[k] and _COMPLAINS.search(c)}
@@ -951,6 +959,34 @@ def explicit_ops(rules, analysis, *, materials, attachments=(), negations=(), wo
                 }
             )
     return _one_value_each(over_another(_without_lead_ins(found), parts))
+
+
+def _without_the_drowned(plain, parts, triggered):
+    """``plain`` without the sounds that a complaint names beside the one a change is of: "音乐盖住人声了,小一点" turns
+    down the music, "音乐盖住人声了,人声大一点" the voice up; "人声听不清,音乐小一点" is no change of the voice."""
+    for i, (clause, start) in enumerate(parts):
+        if triggered[i] or not (told := DROWNED.search(clause)):
+            continue
+        near = [k for k in (*range(i + 1, len(parts)), *range(i - 1, -1, -1)) if triggered[k]]
+        way = next((step for k in near if (step := _louder_by(parts[k][0]))), 0)
+        names = [m.span() for m in re.finditer(SOUND_NAMES, told.group()) if m.group() not in ("声音", "音量")]
+        by = re.search("[盖压]", told.group())
+        if by and "被" in told.group():  # the loud ones, then the one that is drowned
+            quiet = [span for span in names if span[0] < told.group().index("被")]
+        elif by:
+            quiet = [span for span in names if span[0] > by.start()] or names[1:]  # "音乐把人声盖住了"
+        else:
+            quiet = names
+        spare = quiet if way < 0 else [span for span in names if span not in quiet] if way > 0 else []
+        at = start + told.start()
+        plain = _mask(plain, [(at + s, at + e) for s, e in spare])
+    return plain
+
+
+def _louder_by(clause):
+    """Which way a clause changes a level: below 0 for less of it, 0 where it does not tell."""
+    said = nz.parse_gain_db(clause)
+    return said[0][0] if said else level_step(clause) or 0
 
 
 _ON_TOP = re.compile(r"再(?=[降升提调减加]|往)")
@@ -1173,7 +1209,9 @@ def only_delivery(text):
     return delivery_said(text) is not None and not _DELIVERY_FILLER.sub("", _DELIVERY_WORDS.sub("", text))
 
 
-_COMPLAINS = re.compile(r"太|偏|过于|有点|有些|感觉|好像|[小大轻响低高快慢吵弱]了")  # how it is, not what to do
+_COMPLAINS = re.compile(
+    r"太|偏|过于|有点|有些|感觉|好像|[小大轻响低高快慢吵弱]了|听不[清见到]|[盖压](?:住|过)"
+)  # how it is, not what to do
 
 
 def of_another_clip(clause, ops):
@@ -1217,6 +1255,8 @@ def still_open(clauses, changes):
 
 def _answered(clause, ops):
     """Whether one of the changes is to what the clause complains of: its clip, its sound, its speed or level."""
+    if DROWNED.search(clause):  # "人声听不清" is mended by less music as well as by a louder voice
+        return any("speed" not in op["params"] for op in ops) and not of_another_clip(clause, ops)
     speed, level = _OF_SPEED.search(clause), _OF_LEVEL.search(clause)
     if bool(speed) != bool(level):
         ops = [op for op in ops if ("speed" in op["params"]) == bool(speed)]
