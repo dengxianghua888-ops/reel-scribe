@@ -473,6 +473,10 @@ def test_after_one_up_and_one_down_a_complaint_tells_no_way(words):
         ("第二段降3dB", "第三段太吵了，再降2dB，第一段太小了，再升1dB", {"a": 1.0, "c": -2.0}),
         ("每段降3dB", "除了第二段，再小一点", {"a": -3.0, "c": -3.0}),
         ("第二段降3dB", "第三段别动，再降2dB", {"b": -2.0}),
+        ("第二段降3dB", "其他段别动，再小一点", {"b": -3.0}),
+        ("第二段降3dB", "第二段可以，第三段太吵了，再小一点", {"c": -3.0}),
+        ("音乐降3dB", "音乐还是有点大，盖住人声了，再小一点", {"music": -5.0}),
+        ("音乐降3dB", "第三段太吵了，旁白听不清，再小一点", {"c": -3.0}),
     ],
 )
 def test_a_wish_is_of_the_place_named_beside_it(before, words, does):
@@ -493,7 +497,7 @@ def test_a_complaint_beside_a_request_is_no_second_one(words, does):
 
 
 @pytest.mark.parametrize("before", ["第二段降3dB", "第二段和音乐都降3dB", "第二段降3dB，第三段降2dB"])
-@pytest.mark.parametrize("words", ["除了第二段，再小一点", "再小一点，除了第二段"])
+@pytest.mark.parametrize("words", ["除了第二段，再小一点", "再小一点，除了第二段", "其他段太吵了，再小一点"])
 def test_the_clip_taken_out_is_not_the_one_that_changes(before, words):
     assert talk([before, words], EACH_SOUND)[0][-1] is None
 

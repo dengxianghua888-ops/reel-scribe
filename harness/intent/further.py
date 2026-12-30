@@ -203,6 +203,8 @@ def _place_of(said):
 @functools.lru_cache(maxsize=512)
 def _place(said):
     """``_place_of``, once for a clause: each other clause of a long message is looked at beside every wish."""
+    if places.OTHERS.search(said):
+        return None, True
     if not (places.names_a_clip(said) or _SOUNDS.search(said) or _MORE_PLACES.search(said)):
         return None, False
     for end in range(len(said), 0, -1):
@@ -227,12 +229,16 @@ def _beside(clause, before, after, fine):
     louder = any(m.groupdict().get(up) for p in _DIRECT for m in p.finditer(clause) for up in ("up", "up_", "up__"))
     louder = louder or any(m.group("up") for m in _BY_MORE.finditer(clause))
     for said in reversed(before):
-        if _place_of(said)[1] and not candidates.only_fixes(said):
-            return None if fine(said) or (not louder and _is_drowned(said)) else said
+        if _place_of(said)[1] and not _stays(said) and (louder or not _is_drowned(said)):
+            return None if fine(said) else said
     said = next((said for said in after if _place_of(said)[1]), None)
-    if not said or candidates.only_fixes(said) or fine(said) or (not louder and _is_drowned(said)):
+    if not said or _stays(said) or fine(said) or (not louder and _is_drowned(said)):
         return None
     return said if _is_a_place(said) or _complains(said) or (_complains(clause) and _asks(said)) else None
+
+
+def _stays(said):
+    return candidates.only_fixes(said) or bool(rules.REST_KEPT.search(said))
 
 
 def _is_a_place(said):
@@ -266,6 +272,8 @@ def _of_that_place(clause, said, before, changes, speeds):
         # the rules read "除了第2段,再小一点" after "每段降3dB", and take the wrong clips after a change of clips by number
         wide = first and len(changes) == 1 and take_back.numbers(changes[0].get("segment") or {}) is None
         return [], [], "" if wide else _THE_OTHERS
+    if places.OTHERS.search(said):
+        return [], [], _THE_OTHERS
     several = first and [c for c in before[: before.index(said)][-1:] if _complains(c) and _place_of(c)[1]]
     if not segment or _asks(said) or several:  # "第3段太吵了,第1段也太吵了,再小一点"
         return [], [], ""
