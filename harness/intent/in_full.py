@@ -15,6 +15,8 @@ _BESIDE = r"\s*(?:和|跟|与|及|以及|还有|、|\+)\s*"
 _SOUNDS = re.compile(
     rf"(?P<sounds>{_ONE}(?:的?(?:声音|音量))?(?:{_BESIDE}{_ONE}(?:的?(?:声音|音量))?)+)(?:[1一]起|两[条个]|都|全)*"
 )
+_ITEM = rf"(?:@(?:的?{_ONE})?|{_ONE})(?:的?(?:声音|音量))?"
+_ITEMS = re.compile(rf"(?P<items>{_ITEM}(?:{_BESIDE}{_ITEM})+)(?:[1一]起|两[条个处]|都|全)*")  # "音乐和第2段都"
 _MORE_OR_LESS = re.compile(r"(?:再?稍微|略微|再|也)*(?:调|关|压|放|开|弄|改|降|拉|提|加|升|减)?[小低轻弱大高]")
 _LEFT_OUT = re.compile(r"[除比像](?:了|如)?[^,]*$|不|别")
 
@@ -31,6 +33,29 @@ def _changes(text):
     return [op["params"] for op in rules.apply(text, work_exists=True)["explicit_ops"]]
 
 
+def apart(clause):
+    """The clauses of "音乐和旁白都再降1dB" or "音乐和第2段都再降1dB", one for each, and any other as it is."""
+    return take_back.clauses(_each_aim(_each_sound(clause, [], []), [], []))
+
+
+def _each_aim(clause, before, after):
+    """``_each_sound`` for a sound beside clips: "音乐再降1dB,第2段再降1dB" for "音乐和第2段都再降1dB". The sounds of
+    "第2段的旁白和音乐" may both be of the clip."""
+    here, core = places.groups(clause), clause
+    for place in reversed(here):
+        core = core[: place["span"][0]] + "@" + core[place["span"][1] :]
+    said = _ITEMS.search(core)
+    if "@" in clause or not said or said["items"].count("@") != len(here) or _LEFT_OUT.search(core[: said.start()]):
+        return clause
+    items = re.split(_BESIDE, said["items"])
+    of_a_clip = next((n for n, item in enumerate(items) if item.startswith("@") and item != "@"), len(items))
+    if not here or any("@" not in item for item in items[of_a_clip:]):
+        return clause
+    aims = iter(clause[slice(*place["span"])] for place in here)
+    items = [item.replace("@", next(aims)) if "@" in item else item for item in items]
+    return _one_by_one(clause, [core[: said.start()] + item + core[said.end() :] for item in items], before, after)
+
+
 def _each_sound(clause, before, after):
     """The clause once for every sound it joins: "第3段旁白降3dB,第3段音乐降3dB".
 
@@ -41,7 +66,13 @@ def _each_sound(clause, before, after):
     if not said or _SOUNDS.search(clause, said.end()) or _LEFT_OUT.search(clause[: said.start()]):
         return clause
     sounds = re.split(_BESIDE, said.group("sounds"))
-    each = [clause[: said.start()] + sound + clause[said.end() :] for sound in sounds]
+    return _one_by_one(
+        clause, [clause[: said.start()] + sound + clause[said.end() :] for sound in sounds], before, after
+    )
+
+
+def _one_by_one(clause, each, before, after):
+    """The clauses of ``each`` instead of ``clause`` where every one is one change of level, whatever is said beside."""
     ops = [_ops(one) for one in each]
     if not all(row and len(row) == 1 and row[0]["rule"] in rules._LEVELS for row in ops):
         return clause
@@ -189,6 +220,7 @@ def read(utterance):
     clauses = [places.one_by_one(c) if len(said) > 1 and candidates.only_fixes(c) else c for c in said]
     for n, clause in enumerate(clauses):
         clause, after, again = _each_sound(clause, out, clauses[n + 1 :]), clauses[n + 1 :], None
+        clause = _each_aim(clause, out, after)
         taken_out = any(places.takes_out(later) for later in after)  # from both, or from the last one?
         if out and not taken_out and same_again.heard(clause) and (before := _before(",".join(out))):
             again = same_again.asked(clause, before)

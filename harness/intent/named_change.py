@@ -31,6 +31,9 @@ _CHANGE = re.compile(
     r"|[降升加减压提](?:低|高|到|掉)?\s*-?\d|\b(?:delete|remove|mute|swap|replace|trim)\b",
     re.IGNORECASE,
 )
+# "第2段小一点,第3段大一点": what it is of may be open, not that it is these two
+_BY_FEEL = re.compile(r"(?:大声|小声|[大小轻响高低快慢])[1一]?[点些](?![了的])")
+_LEVEL = re.compile(r"[调关压放开弄改降拉提加升减][小低轻弱大高响](?![了的])|" + _BY_FEEL.pattern)
 # A part that runs through the work is a place too once its new value is said: "字幕改成28号"
 _PART = re.compile(rf"字幕|音乐|配乐|{_BGM}")
 _VALUE = re.compile(r"\d+(?![\d\s]*[种首个])|[白黑红黄蓝绿橙紫灰粉]色?|加粗|居中")  # "5首里最燃的" is no value
@@ -56,16 +59,21 @@ _WHERE_THINGS_ARE = re.compile(r"(?:是|在|位于)[^,]*(?:目录|文件夹?|作
 def _asks(normalized):
     """The clauses that ask for something, without those that say what stays or where things are."""
     for clause, _ in rules.clauses(rules.joined_exception(normalized)):
-        changes = _CHANGE.search(_KEPT.sub(" ", clause))
+        open_ = _KEPT.sub(" ", clause)
+        changes = _CHANGE.search(open_) or _BY_FEEL.search(open_)
         if changes or not (_KEPT.search(clause) or _WHERE_THINGS_ARE.search(clause)):
             yield clause, bool(changes)
+
+
+def _sounds_so(clause):
+    return bool(_LEVEL.search(clause) and re.search(rules.SOUND_NAMES, clause))
 
 
 def _said_in_full(asks):
     """Whether each clause names its place and its change, or names the place for the next one to change."""
     place = part = waiting = False
     for clause, changes in asks:
-        here, value = bool(_PLACE.search(clause)), bool(_VALUE.search(clause))
+        here, value = bool(_PLACE.search(clause)), bool(_VALUE.search(clause) or _sounds_so(clause))
         if here or _PART.search(clause):
             place, part = here, not here
         elif not changes:

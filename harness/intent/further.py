@@ -25,12 +25,38 @@ _STILL = re.compile(
     r"(?:还是|还|依然|仍然?)(?:太|有点|有些|偏|挺|很)?"
     rf"(?:(?P<down>大声|[大吵响高]|快)|(?P<up>小声|[小轻弱低]|慢))了?{_BIT}?"
 )
-_NOT_ENOUGH = re.compile(r"还?是?(?:不太|不)够(?:(?P<up>大声|响|快)|(?P<down>小声|轻|慢))?")
+_NOT_ENOUGH = re.compile(
+    r"还?是?(?:不太|不)够(?:(?P<up>大声|响|快)|(?P<down>小声|轻|慢))?"
+    rf"|再(?:来|多){_BIT}|(?:还是?|好像|效果)*(?:不太|不)明显|(?:还是?|好像|感觉)*没(?:什么|啥|有)?(?:变化?|区别|差别|效果)"
+    r"|(?:还是?|好像|完全|根本)*(?:听|看)不出(?:来)?(?:有)?(?:什么|啥)?(?:变化|区别|差别)"
+)
 _OVER = re.compile(r"(?:有点|有些|太|又|好像|感觉)*(?:过头?|过火)了")
+# "现在太小了" after a lower level is too much of it, "现在太大了" is too little
+_NOW = re.compile(
+    r"(?:(?:现在|又|变得?|这下)+(?:太|有点|有些|偏|过于)?|太|有点|有些|偏)"
+    rf"(?:(?P<down>大声|[大吵响]|快)|(?P<up>小声|[小轻弱]|慢))(?:过头)?了{_BIT}?"
+    r"|(?:现在|又|变得?|这下)*(?:太|有点|有些|偏|过于)"  # "不过有点小"; "现在小一点" is what is wanted
+    r"(?:(?P<down_>大声|[大吵响]|快)|(?P<up_>小声|[小轻弱]|慢))(?=[\s,.!~吧啊呀呢]*$)"
+)
+_SO_MUCH = r"(?P<much>\d+(?:\.\d+)?\s*(?i:db))"
+_BY = (  # how much too much or too little it was: "降多了2dB", "少升了1dB"
+    (re.compile(rf"{_SAYS}得?多了{_SO_MUCH}|多{_SAYS_TOO}了{_SO_MUCH.replace('much', 'much_')}"), -1),
+    (re.compile(rf"{_SAYS}得?少了{_SO_MUCH}|少{_SAYS_TOO}了{_SO_MUCH.replace('much', 'much_')}"), 1),
+)
+_BY_MORE = re.compile(rf"(?:再|还要?|继续)+(?:往[下上])?{_SAYS}{_SO_MUCH}")
 # what each says of the change before: 1 for more of it, -1 for less, 0 for nothing
-_WISHES = ((_LESS, -1), (_TOO_MUCH, -1), (_TOO_LITTLE, 1), (_FURTHER, 0), (_STILL, 0), (_NOT_ENOUGH, 1), (_OVER, -1))
+_WISHES = (
+    (_LESS, -1),
+    (_TOO_MUCH, -1),
+    (_TOO_LITTLE, 1),
+    (_FURTHER, 0),
+    (_STILL, 0),
+    (_NOT_ENOUGH, 1),
+    (_OVER, -1),
+    (_NOW, 0),
+)
 _TURNED = (_LESS, _TOO_MUCH)  # "少降" is up
-_FILLER = re.compile(r"[把将让给请帮我的地了吧啊呀呢嘛哦\s,.!~]|稍微|麻烦")
+_FILLER = re.compile(r"[把将让给请帮我的地了吧啊呀呢嘛哦\s,.!~]|稍微|麻烦|只?不过|但是?|可是|就是")
 # another matter than the change before: "亮度再降一点"
 _SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items() if kind != "captions"))
 _SPEEDS = re.compile(r"速度|倍速|语速")
@@ -40,11 +66,12 @@ _WORDS = {"level": ("再小声一点", "再大声一点"), "speed": ("再慢一�
 _STEP = {"level": rules.LEVEL_STEP, "speed": 0.25}  # that of "再快一点", see ``session.STEPS``
 
 
-def in_words(words, changes, speeds=()):
+def in_words(words, changes, speeds=(), heard=True):
     """``(the words, [(what was said, the words for it, what is assumed or None)])`` with such a wish in plain words.
 
     ``changes`` are the ``params`` of the turn before; words stay as they are when these are not of one kind.
     ``speeds`` has for each of them which way a speed went and what it was before, see ``way_of``.
+    ``heard``: they were carried out. "太小了" of a plan may be the 3 dB themselves.
     """
     speeds = [*speeds] or [(0, None)] * len(changes)
     kind, way = _went(changes, speeds)
@@ -52,7 +79,13 @@ def in_words(words, changes, speeds=()):
         return words, []
     text, told = nz.normalize(words), []
     for clause, start in reversed(rules.clauses(text)):
-        if not (found := _drowned(clause, changes) if rules.DROWNED.search(clause) else _wish(clause, kind, way)):
+        if kind == "level" and (by := _by_so_much(clause, way, changes, heard)):
+            text = text[:start] + by + text[start + len(clause) :]
+            told.insert(0, (clause, by, None))
+            continue
+        if not (
+            found := _drowned(clause, changes) if rules.DROWNED.search(clause) else _wish(clause, kind, way, heard)
+        ):
             continue
         (begin, end), sign, less = found
         now, note = clause[:begin] + _WORDS[kind][sign > 0] + clause[end:], None
@@ -118,7 +151,7 @@ def _drowned(clause, changes):
     return (found.span(), way, False) if voices else None  # "原声还是听不清" after "旁白升3dB" is of another sound
 
 
-def _wish(clause, kind, way):
+def _wish(clause, kind, way, heard=True):
     """``(its span, which way, whether that is less of the change)`` for a clause that is one such wish and no more, but
     for a place it may name; "降太多了" is none after "升2dB"."""
     for pattern, more in _WISHES:
@@ -132,17 +165,51 @@ def _wish(clause, kind, way):
                 sign = (way or 0) * more
             if more and says and way != 0 and sign != (way or 0) * more:
                 return None
+            if pattern is _NOW:
+                return _how_it_is(clause, m, sign, way) if heard else None
             return (m.span(), sign, more < 0 and way != 0) if sign else None
     return None
 
 
-def _back(changes, speeds, some):
-    """``[(the words for less of a change, how much less)]`` for the changes a wish is about, ``some`` being any change
-    of the place it names. There is none for a place or sound that did not change."""
+def _by_so_much(clause, way, changes, heard):
+    """ "降多了2dB" after "第2段降5dB" as "第2段再升2dB", "少降了1dB" and "再降1dB" as "第2段再降1dB"; ``None`` for
+    other words, and for a place or sound that did not change. A plan is told no more than the number."""
+    for pattern, more in (*_BY, (_BY_MORE, 0)):
+        for m in pattern.finditer(clause):
+            said = {name.rstrip("_"): text for name, text in m.groupdict().items() if text}
+            up = "up" in said
+            if not _is_all(clause, m, "level") or (more and (not way or up != (way > 0))):
+                continue
+            by = f"再{'升' if up == (more >= 0) else '降'}{said['much']}"
+            if not heard:
+                return clause[: m.start()] + by + clause[m.end() :] if more else None
+            some = clause[: m.start()] + "降1dB" + clause[m.end() :]
+            if not more and (places.names_a_clip(clause) or (_SOUNDS.search(clause) and _named(some))):
+                return None  # "音乐再降1dB" says it all, "音量再降1dB" does not
+            aims = [where for _, where in _changed(changes, some)]
+            return ",".join(where + by for where in aims) if all(aims) and aims else None
+    return None
+
+
+def _how_it_is(clause, m, sign, way):
+    """What ``_wish`` finds for "现在太小了": too little of the change before, or too much of it, of which half goes
+    back. Of another sound or place it is no more than a complaint, and so is "太吵了" after a louder voice."""
+    elsewhere = _FILLER.sub("", clause[: m.start()] + clause[m.end() :])
+    noise = "吵" in m.group() and way > 0 and not re.search("现在|又|变|这下", m.group())
+    return None if elsewhere or noise or not way else (m.span(), sign, sign != way)
+
+
+def _named(some):
+    """The places and sounds that the words for a change name."""
     named = [row["params"].get("segment") or {} for row in rules.apply(some, work_exists=True)["explicit_ops"]]
-    named = [segment for segment in named if "unread" not in segment and not _any_sound(segment, some)]
-    out = []
-    for params, (way, before) in zip(changes, speeds, strict=True):
+    return [segment for segment in named if "unread" not in segment and not _any_sound(segment, some)]
+
+
+def _changed(changes, some):
+    """``[(which change, the words for its place)]`` for the changes a wish is about, ``some`` being any change of the place
+    it names. There is none for a place or sound that did not change."""
+    named, out = _named(some), []
+    for i, params in enumerate(changes):
         row = {"params": params}
         if named:
             clips = take_back.numbers(named[0])
@@ -152,7 +219,15 @@ def _back(changes, speeds, some):
                 if not shared or answers.whose(named[0]) != answers.whose(params["segment"]):
                     continue
                 row = take_back.narrowed(row, shared)
-        where = answers.aim(row["params"].get("segment"))
+        out.append((i, answers.aim(row["params"].get("segment"))))
+    return out
+
+
+def _back(changes, speeds, some):
+    """``[(the words for less of a change, how much less)]`` for the changes a wish is about, see ``_changed``."""
+    out = []
+    for i, where in _changed(changes, some):
+        params, (way, before) = changes[i], speeds[i]
         if not where:
             return []
         if "speed" in params:  # without a word of what it was: from 1, unless it went the other way

@@ -31,6 +31,8 @@ _FILLER = re.compile(
     r"[吧啊呀哦呢了的就那很挺真太先也都我你]|非常|直接|觉得|感觉|(?i:\b(?:please|then|now)\b)|[\s,.!~]"
 )
 _THANKS = re.compile(r"(?:(?:多谢|谢谢|感谢)[你您]?|辛苦[你您]?|(?i:thanks|thank\s+you))[了啦啊\s!~.]*")
+NO = re.compile(r"\s*不了?[吧啊\s]*")
+_AS_IT_IS = re.compile(r"\s*就这样[吧啊了\s]*")
 WONDERS = re.compile(r"(?:怎么样|如何|行不行|好不好|可不可以|(?:可以|行|好|合适)吗)\s*\??$")
 
 
@@ -41,6 +43,13 @@ def agrees(words):
         return False
     left = _UNITS.sub("", said)
     return left != said and not _FILLER.sub("", left)
+
+
+def no_and_yes(words):
+    """Whether the words say both, "不,可以"; "不,谢谢" and "不,就这样" are a no."""
+    parts = [clause for clause, _ in rules.clauses(nz.spoken(words))]
+    yes = (agrees(clause) and not thanks(clause) and not _AS_IT_IS.fullmatch(clause) for clause in parts)
+    return any(map(NO.fullmatch, parts)) and any(yes)
 
 
 def thanks(words):

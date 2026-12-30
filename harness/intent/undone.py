@@ -64,7 +64,7 @@ _NOWHERE = [  # "声音改回去", "取消原声的改动"
 ]
 _EACH = re.compile(r"[都全]|统统|通通|所有|一切|一律|\b(?:all|everything|changes)\b", re.I)
 _CANCEL = re.compile(rf"{_LEAD}取消{_END}")
-_NEVER_MIND = re.compile(rf"{_LEAD}算了{_END}")
+_NEVER_MIND = re.compile(rf"{_LEAD}(?:算了|不(?:用|需要|必)?了?|到此为止){_END}")  # "不,谢谢"
 _NO_MORE = re.compile(
     rf"{_LEAD}(?:@|{_ALL}+|{_A_SOUND})?{_WHAT}{_LEAD}(?:不要?|(?<!@)别)再?"
     r"(?:改|动|调|处理|(?P<up_or_down>降|升)|(?P<its_speed>[加减变提]速)|(?(speed)[加减变提]|(?!)))(?:了|吧|啦)+"
@@ -373,7 +373,7 @@ def called_off(words, query, plan):
     said = alone(words)
     if plan:  # "撤销，第2段别动"
         said = ",".join(c for c in take_back.clauses(said) if not candidates.only_fixes(c))
-    if "@" in said or not said:
+    if "@" in said or not said or agreement.no_and_yes(words):
         return False
     if every := _of_no_clip(said):
         asked_for = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]
@@ -651,6 +651,10 @@ def _shared(op, segment, place):
         return op
     if place["places"] == [[1, -1]] and not place["but"] and answers.has_a_place(segment):
         return op  # "每段都改回去"
+    every = segment.get("places") == [[1, -1]] and not segment.get("but")
+    every = every or (segment.get("whole") and segment.get("own"))
+    if every and (place["but"] or not take_back.numbers(place)):  # each of them had it: "后两段", "除了第2段"
+        return take_back.narrowed_to(op, place)
     if place["but"]:
         mine = take_back.numbers(segment)
         out = take_back.numbers(dict(place, but=False))
@@ -658,7 +662,6 @@ def _shared(op, segment, place):
             return None
         return take_back.narrowed(op, mine - out) if mine - out else False
     clips, mine = take_back.numbers(place), take_back.numbers(dict(segment, but=False))
-    every = segment.get("places") == [[1, -1]] or (segment.get("whole") and segment.get("own"))
     if not clips or not (mine or every):
         return None
     both = clips if every else clips - mine if segment.get("but") else mine & clips

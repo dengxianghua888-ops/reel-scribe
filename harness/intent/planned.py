@@ -60,7 +60,8 @@ def _joined(query, said, changes, held=()):
     """``(the plan in words, its changes)``, see ``joined`` and ``known``; ``(None, None)`` when it is no plain change.
 
     ``held`` are the clauses that the plan goes without already."""
-    told = [_around_the_music(query, one) for c in take_back.clauses(said) for one in undone.each_kind(c)]
+    each = [one for clause in take_back.clauses(said) for one in in_full.apart(clause)]  # "音乐和旁白都再降1dB"
+    told = [_around_the_music(query, one) for clause in each for one in undone.each_kind(clause)]
     more = [clause for clause in told if not take_back.staying_in_part(clause) or _takes_back(query, clause)]
     if more and more != told:  # "第2段原声别动" is kept beside the plan, see ``beside_a_kept_sound``
         return _joined(query, ",".join(more), changes, held)

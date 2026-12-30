@@ -96,6 +96,9 @@ def test_a_plan_waits_beside_a_complaint():
         ("音乐好多了，旁白大一点", LOUDER),
         ("这样清楚多了，第二段再降1dB", {"b": -1.0}),
         ("好多了，再小一点", LOWER),
+        ("可以，不过再小一点", LOWER),
+        ("好多了，不过有点小了", {"music": -0.5}),
+        ("好多了，就是有点小了", {"music": -0.5}),
         ("好，再降一点", LOWER),
     ],
 )
@@ -106,7 +109,13 @@ def test_praise_before_the_next_wish(words, does):
 def test_a_yes_beside_a_plan_is_no_praise():
     out, _ = talk(["第二段降3dB，先给方案", "好，旁白大一点", "可以"], EACH_SOUND)
     assert out == [WAITS, WAITS, {"b": -3.0} | LOUDER]
-    assert talk(["音乐降3dB", "好多了"], EACH_SOUND)[0][-1] in (ASKS, None)
+
+
+@pytest.mark.parametrize("words", ["好多了", "好多了，谢谢", "清楚多了", "音乐好多了"])
+def test_praise_alone_keeps_the_work_as_it_is(words):
+    out, state = talk(["音乐降3dB", words], EACH_SOUND)
+    assert out[-1] == ASKS and state.turns[-1]["spec"]["ask"]["question"].startswith("好，作品保持现在这一版")
+    assert talk(["第二段降3dB", words, "第三段也这样"], EACH_SOUND)[0][-1] == {"c": -3.0}
 
 
 @pytest.mark.parametrize("before", ["音轨 music 升3dB", "音轨 voice-b 升3dB", "整体升3dB", "音乐升3dB"])
@@ -131,3 +140,35 @@ def test_more_of_a_change_that_makes_it_worse_is_not_made(before, words):
 def test_what_is_hard_to_hear_goes_on_from_the_change_that_helps():
     assert talk(["音乐降3dB", "音乐还是盖住人声"], EACH_SOUND)[0][-1] == {"music": -5.0}
     assert talk(["原声升3dB", "人声还是听不清"], EACH_SOUND)[0][-1] == {"a": 3.0, "b": 3.0, "c": 3.0}
+
+
+@pytest.mark.parametrize(
+    ("before", "words", "does"),
+    [
+        ("音乐降3dB", "现在太小了", {"music": -0.5}),  # half of it goes back
+        ("音乐降6dB", "又太小了", {"music": 1.0}),
+        ("音乐降3dB", "现在太大了", LOWER),
+        ("音乐降3dB", "太大声了", LOWER),
+        ("旁白升3dB", "现在太吵了", dict.fromkeys(LOUDER, -3.5)),
+        ("音乐降3dB", "没什么变化", LOWER),
+        ("音乐降3dB", "听不出区别", LOWER),
+        ("旁白升3dB", "再来一点", LOUDER),
+        ("第二段降3dB", "不明显", {"b": -3.0}),
+        ("第二段降3dB", "有点小", {"b": 1.5}),
+        ("第二段降3dB", "好多了，不过有点小", {"b": 1.5}),
+        ("第二段降3dB", "太大声", {"b": -3.0}),
+        ("第二段降3dB", "现在小一点", ASKS),  # it is so, or it is to be so
+        ("旁白升3dB", "太吵了", None),  # that may be the music
+        ("第二段降3dB", "音乐太大声了", None),
+        ("第二段降3dB", "第三段现在太大了", None),
+        ("音乐音量设为-6dB", "现在太小了", ASKS),  # nobody said which way that went
+        ("音乐降3dB，旁白升3dB", "现在太小了", ASKS),
+    ],
+)
+def test_how_it_is_now_is_too_much_or_too_little_of_the_change(before, words, does):
+    assert talk([before, words], EACH_SOUND)[0][-1] == does
+
+
+def test_too_little_of_a_plan_may_be_the_number_itself():
+    out, state = talk(["音乐降3dB，先给方案", "太小了"], EACH_SOUND)
+    assert out[-1] in (WAITS, ASKS) and "1.5" not in state.turns[-1]["spec"]["query"]

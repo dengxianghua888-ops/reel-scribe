@@ -96,3 +96,25 @@ def test_a_track_that_a_change_of_a_clip_may_be_of_is_not_changed_all_the_same(p
     assert talk(["第二段旁白降1dB，先给方案", "音轨 music 不改了", "可以"], EACH_SOUND)[0][-1] == done
     out, state = talk(["第二段旁白降1dB", "音轨 voice-b 改回去"], EACH_SOUND)
     assert out[-1] == ASKS and "没有改过" not in state.turns[-1]["spec"]["ask"]["question"]
+
+
+@pytest.mark.parametrize(
+    ("plan", "words", "does"),
+    [
+        ("音轨 voice-b 降3dB，第三段降1dB", "旁白不改了", {"c": -1.0}),
+        ("音轨 music 降3dB，第二段降1dB", "音乐不改了", {"b": -1.0}),
+        ("音轨 music 降3dB，第二段降1dB", "只改音乐", {"music": -5.0}),
+        ("音轨 music 降3dB，第二段降1dB", "除了音乐都不改了", {"music": -5.0}),
+        ("音轨 voice-b 降3dB", "旁白不改了", ASKS),  # nothing is left to do
+    ],
+)
+def test_an_id_that_says_what_the_track_is_goes_by_that_word_too(plan, words, does):
+    assert talk([f"{plan}，先给方案", words, "可以"], EACH_SOUND)[0][-1] == does
+
+
+def test_such_a_track_goes_back_by_the_word_for_it():
+    assert talk(["音轨 music 降3dB，第二段降1dB", "音乐改回去"], EACH_SOUND)[0][-1] == {"music": 1.0}
+    assert talk(["音轨 voice-b 降3dB，第二段降1dB", "旁白改回去"], EACH_SOUND)[0][-1] == {"voice-b": 1.0}
+    assert talk(["音轨 music 降3dB，第二段降1dB", "除了音乐都改回去"], EACH_SOUND)[0][-1] == {"b": 1.0}
+    bed = {"bed": ("a", 0, 3)}  # what that is only the Work tells
+    assert not isinstance(talk(["音轨 bed 降3dB，第二段降1dB", "音乐改回去"], bed)[0][-1], dict)

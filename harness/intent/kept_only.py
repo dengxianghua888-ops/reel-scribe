@@ -29,7 +29,7 @@ _IS_FINE = re.compile(
 # "好多了", "这样清楚多了", "音乐好多了"
 _IS_BETTER = re.compile(
     rf"{_LEAD}(?:{_ONE}|这[样么下]|现在|整体|听起来|听着|感觉|声音|音量|效果|已经|[就都是的])*"
-    r"(?:(?:好听?|舒服|清楚|清晰|自然|合适|顺)(?:多|很多|[1一]?[点些])了|差不多了?|刚刚?好)(?:的|呢|啦|呀|啊)*"
+    r"(?:(?:好听?|舒服|清楚|清晰|自然|合适|顺)(?:多|很多|[1一]?[点些])了|差不多了?|刚刚?好|够(?:大声?|小声?|响|快|慢)?了)(?:的|呢|啦|呀|啊)*"
 )
 
 IN_PARTS = "“{}”里有几处我分不清该不该退。请直接说哪几处改回去，比如“第3段改回去”或“音乐改回去”。"
@@ -95,6 +95,8 @@ def goes_back(words, turns):
     whole = any((op["params"].get("segment") or {}).get("whole") for rows in turns for op in rows or ())
     if not named or not (named[0] or whole):
         return None
+    if named[1] is None and not named[0]:  # "除了最后1段都改回去"
+        return None
     if None in turns or named[1] is None:
         return None, IN_PARTS.format(words)
     split = [_in_two(rows, *named) for rows in turns]
@@ -133,11 +135,27 @@ def of_a_plan(words, query):
     if not named or named[1] is None or not answers.plain_changes(plan):
         return None
     split = _in_two(plan["explicit_ops"], *named)
+    if not split and not named[0] and only is None:  # "除了第2段都不改了" of "每段降3dB"
+        clips = places.words({"places": [[n, n] for n in sorted(named[1])], "but": False})
+        return take_back.without(query, ",".join([f"只改{clips}", *fixes, *how]))
     told = answers.said_again(split[0]) if split else [None]
     if not told or None in told or not take_back.read_alike(told):
         return None
     now = agreement.apart(agreement.told_to_go(words))[1]
     return ",".join([*told, *fixes, *filter(None, [now or delivery])])
+
+
+def _praises(clause):
+    around = _around_places(clause)
+    return bool(_IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around))
+
+
+def only_praise(words):
+    """Whether words praise what was done and ask for nothing: "好多了,谢谢", "第2段好了"."""
+    clauses = [clause for clause, _ in rules.clauses(nz.spoken(words))]
+    said = [clause for clause in clauses if not rules.COURTESY.fullmatch(clause) and not agreement.thanks(clause)]
+    # "第2段不用改了" also keeps it from any other change
+    return bool(said) and all(_praises(clause) and "不用" not in clause for clause in said)
 
 
 def without_praise(words, done=False):
@@ -170,8 +188,8 @@ def _praise_apart(words, done):
     """``(the words but the praise, the praise, those of the words that ask for something)`` as clauses."""
 
     def praise(clause, first):
-        around, yes = _around_places(clause), agreement.agrees(clause) and not agreement.goes_ahead(clause)
-        return _IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around) or (done and first and yes)
+        yes = agreement.agrees(clause) and not agreement.goes_ahead(clause)
+        return _praises(clause) or (done and first and yes)
 
     clauses = [clause for clause, _ in rules.clauses(nz.spoken(words))]
     fine = [clause for i, clause in enumerate(clauses) if praise(clause, i == 0)]

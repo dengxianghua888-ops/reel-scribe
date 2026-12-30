@@ -139,12 +139,14 @@ _HOW = re.compile(r"[\u4e00-\u9fff]得")  # "剪得不错" says how it was cut
 _CALLED_OFF = re.compile(
     r"\s*(?:那|还是|就|先|暂时|我说|请|你)*(?:(?:不要|不用|不必|不想|不需要|别)(?:再|继续)*(?:给我|帮我)?"
     r"(?:[来做弄剪改动调换搞]|渲染|生成|导出|处理|继续|加?快|[放减]?慢|[缩剪]?短|[加变]?长|大声|小声|响|轻|紧凑|精简|压缩)?"
-    r"(?:[一1]?(?:版|遍|次|条|个|点|些))?|算|停(?:[一1]?下来?|止)?|到这里?|就这样)(?:了|啦|吧|啊)*\s*"
+    r"(?:[一1]?(?:版|遍|次|条|个|点|些))?|算|停(?:[一1]?下来?|止)?|到这里?|就这样|到此为止)(?:了|啦|吧|啊)*\s*"
     r"|\s*(?:please\s+)?(?:stop|never ?mind|forget it|don'?t|cancel(?: (?:it|that))?)(?:\s+(?:it|that|this))?\s*",
     re.IGNORECASE,
 )
 _CORRECT = re.compile(
-    r"^\s*(?:不对|不是这样|不是这个(?:意思)?|错了|搞错了|弄错了|理解错了|no\b(?!\s+\w+er\b)|nope\b|not that\b)[\s,.!。！]*",
+    r"^\s*(?:不对|不是这样|不是这个(?:意思)?|错了|理解错了|(?:我|你|刚才?|刚刚|是|\s)*(?:[搞弄说讲打写记选改]错了?|口误)(?:了|啦)*(?=[\s,.!。！]|$)"
+    r"|不(?=,\s*(?:应该)?(?:是(?!吧)|(?:最后|倒数)|第\d|[升降加减提]\D{0,2}\d))"  # "不,第3段"
+    r"|no\b(?!\s+\w+er\b)|nope\b|not that\b)[\s,.!。！]*",
     re.IGNORECASE,
 )
 _NOT_GOOD = re.compile(
@@ -152,6 +154,7 @@ _NOT_GOOD = re.compile(
 )  # of what was made
 _MEANT = re.compile(r"^\s*(?:我说的是|我要的是|我指的是|我是说|应该是|i meant|i mean)\s*", re.IGNORECASE)
 _NOT_X_BUT_Y = re.compile(r"^\s*不是(?P<x>[^,]{1,16}?)[,\s]*(?:而)?是(?P<y>.+)$")
+_Y_NOT_X = re.compile(r"^\s*(?:应该)?是(?P<y>[^,]{1,16}?),\s*(?:而)?不是(?P<x>[^,]{1,16}?)[啊呀吧\s]*$")
 _LEAD = re.compile(r"^[\s,]*(?:而)?是\s*")
 _FILLER = re.compile(r"[\s,.!。！~吧啊呀哦的那这个]")
 _REF_LAST = re.compile(
@@ -216,11 +219,12 @@ def calls_off(normalized):
     refused = [span for _, _, span, ok in _relative_words(normalized) if not ok]
     off, more = False, False
     for clause, start in rules.clauses(normalized):
-        if _CALLED_OFF.fullmatch(clause) or any(start <= a < start + len(clause) for a, _ in refused):
+        no = _CALLED_OFF.fullmatch(clause) or agreement.NO.fullmatch(clause)
+        if no or any(start <= a < start + len(clause) for a, _ in refused):
             off = True
         elif re.sub(r"[\W_]+", "", _NOWHERE.sub("", clause)) and not rules.only_delivery(clause):
             more = True
-    return off and not more
+    return off and not more and not agreement.no_and_yes(normalized)
 
 
 def versions_named(normalized):
@@ -367,13 +371,13 @@ def _without_courtesy(text):
 def split_correction(normalized):
     """(is_correction, remainder, rejected_mention) for an utterance that may correct the last turn."""
     text, corrected, mention = normalized, False, None
-    m = _NOT_X_BUT_Y.match(text)
+    m = _NOT_X_BUT_Y.match(text) or _Y_NOT_X.match(text)
     if m:
         return True, m.group("y").strip(), m.group("x").strip()
     m = _CORRECT.match(text)
     if m:
         text, corrected = text[m.end() :], True
-        m2 = _NOT_X_BUT_Y.match(text)
+        m2 = _NOT_X_BUT_Y.match(text) or _Y_NOT_X.match(text)
         if m2:
             return True, m2.group("y").strip(), m2.group("x").strip()
     m = _MEANT.match(text)
@@ -1083,8 +1087,13 @@ class Session:
         done = bool(last) and not self._waiting()[2]
         if done and (too := kept_only.praised_too(heard)):
             return self._compile(utterance, asks=too, **kw)
-        heard = (last and kept_only.without_praise(heard, done=done)) or heard  # "第2段可以,第3段再降1dB"
-        words, told = further.in_words(heard, changes, self._speed_ways(last, changes) if last else ())
+        if done and kept_only.only_praise(heard):  # "好多了": fine as it is
+            heard = "可以"
+        elif last:
+            heard = kept_only.without_praise(heard, done=done) or heard  # "第2段可以,第3段再降1dB"
+        speeds = self._speed_ways(last, changes) if last else ()
+        words, told = further.in_words(heard, changes, speeds, heard=done)
+        words = (told and kept_only.without_praise(words, done=done)) or words  # "好多了,不过有点小了"
         if words == utterance:
             return self._compile(utterance, **kw)
         self._compile(words, **kw)
@@ -1260,7 +1269,9 @@ class Session:
             spec = self._also_said(copy.deepcopy(prev["spec"]), utterance, materials, kw)
             prev["rejected"] = True  # this turn stands for it now, so that "算了" leaves nothing behind
         elif active and calls_off(normalized):
-            spec = self._nothing_to_do(utterance, task_spec.QUESTIONS["change"][0], kw)
+            active["rejected"] = active["rejected"] or not active["version"]  # what nobody has done yet is let go of
+            text = KEPT_QUESTION if self.work else task_spec.QUESTIONS["change"][0]  # "不用了"
+            spec = self._nothing_to_do(utterance, text, kw)
         elif self.work and (active is None or active["version"]) and take_back.only_stays(normalized):
             spec = self._nothing_to_do(utterance, NOTED_QUESTION, kw)
         elif self.work and self._asks(self._open()) and take_back.only_stays(normalized):
