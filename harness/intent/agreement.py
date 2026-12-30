@@ -48,10 +48,10 @@ def agrees(words):
 
 
 def no_and_yes(words):
-    """Whether the words say both, "不,可以"; "不,谢谢" and "不,就这样" are a no."""
+    """Whether the words say both, "不,可以" or "不,直接出片"; "不,谢谢", "不,就这样" and "不,导出吧" are a no."""
     parts = [clause for clause, _ in rules.clauses(nz.spoken(words))]
     yes = (agrees(clause) and not thanks(clause) and not _AS_IT_IS.fullmatch(clause) for clause in parts)
-    return any(map(NO.fullmatch, parts)) and any(yes)
+    return any(map(NO.fullmatch, parts)) and (any(yes) or any(map(_OUT_AT_ONCE.search, parts)))
 
 
 def no_need_but_go(words):

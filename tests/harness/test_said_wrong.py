@@ -175,6 +175,7 @@ def test_a_no_beside_a_yes_is_no_answer():
         *("不用了，直接做", "不用了，直接导出吧", "不需要，直接改", "不用，开始吧"),
         *("不用了，直接做，谢谢", "不用了，直接导出，谢谢", "谢谢，不用了，直接做", "不用了，直接做，辛苦了"),
         *("不用了，可以，不用问我了", "不用了，按这个来，不用问我了"),
+        *("不，直接出片", "不，直接做", "不，直接导出，谢谢"),
     ],
 )
 def test_no_need_of_a_plan_is_no_no_to_the_change(words):
@@ -183,3 +184,7 @@ def test_no_need_of_a_plan_is_no_no_to_the_change(words):
 
 def test_no_need_after_the_work_is_done_leaves_it():
     assert talk(["第二段降3dB", "不用了，导出吧"], EACH_SOUND)[0][-1] == ASKS
+
+
+def test_no_beside_an_export_does_not_do_the_plan():
+    assert talk(["第二段降3dB，先给方案", "不，导出吧"], EACH_SOUND)[0][-1] == ASKS
