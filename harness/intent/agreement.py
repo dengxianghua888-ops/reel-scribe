@@ -46,6 +46,9 @@ NO = re.compile(r"\s*不了?[吧啊\s]*")
 _NO_NEED = re.compile(r"\s*(?:那|就|先)*不(?:用|需要|必)了?[吧啊\s]*")
 _OUT_AT_ONCE = re.compile(r"^\s*(?:那|就|你|请)*直接(?:出片|导出|渲染|输出|生成)")
 _AS_IT_IS = re.compile(r"\s*就这样[吧啊了\s]*")
+_NOT_YET = re.compile(  # "先别执行", "先不要改", "暂时别动"; "先别动手" is known as a way to deliver
+    r"\s*(?:你|就|可以|请|也|都)*(?:先|暂时|暂|现在)+(?:别|不(?:要|用|必)?)(?:急着|着急|真的?)?(?:执行|实施|动|[改做剪弄])(?:它|[1一]下|[吧了啊哦哈呀,.!\s])*"
+)
 WONDERS = re.compile(r"(?:怎么样|如何|行不行|好不好|可不可以|(?:可以|行|好|合适)吗)\s*\??$")
 
 
@@ -121,11 +124,23 @@ def wants_it_out(words):
     return rules.only_delivery(said) and rules.delivery_said(said) == "PRODUCE"
 
 
+def _waits(clauses):
+    """The clauses that hold off what a plan is asked for: "先别执行" beside "先给方案" is not to be done before the yes."""
+    how = ",".join(clause for clause in clauses if rules.only_delivery(clause))
+    return [clause for clause in clauses if _NOT_YET.fullmatch(clause)] if rules.delivery_said(how) == "PLAN" else []
+
+
+def only_waits(clauses):
+    """Whether the last clause of a request for a plan only holds it off."""
+    return bool(clauses) and clauses[-1] in _waits(clauses)
+
+
 def apart(query):
     """``(the request, its words for how to deliver it)``: "第2段降3dB", "先给方案"; ``(None, "")`` with a quoted text."""
     said = nz.spoken(query)
     if said != nz.normalize(query):
         return None, ""
     clauses = [clause for clause, _ in rules.clauses(said) if clause.strip()]
-    asked = [WONDERS.sub("", clause) for clause in clauses if not rules.only_delivery(clause)]
+    waits = _waits(clauses)
+    asked = [WONDERS.sub("", clause) for clause in clauses if not rules.only_delivery(clause) and clause not in waits]
     return ",".join(asked) or None, ",".join(clause for clause in clauses if rules.only_delivery(clause))

@@ -42,6 +42,8 @@ def is_called_off(words, plans=False):
 
     ``plans``: a plan is all there is to come of them, so that "先别改" does not go against the change."""
     said = _clauses(words) or []
+    if agreement.only_waits(said):  # "第3段降3dB,先给方案,先别执行"
+        return False
     if len(said) < 2 or not held_back.takes_back(said[-1], for_now=not plans):
         return False
     said = [places.OPENING.sub("", clause, count=1) for clause in said]  # "接着第3段再小一点,算了"
@@ -145,6 +147,9 @@ def _without_drowned(said):
     faint, wish = next(clause for clause in said if clause not in left), left[0].strip()
     music = re.search(rules.TRACK_WORDS["music"], wish) and not places.names_a_clip(wish)
     fits = _way(wish) == (-1 if music else 1) and (music or further.place_in(faint) in (None, further.place_in(wish)))
+    if music and places.names_a_clip(faint):  # "第3段旁白听不清" is of the music there
+        where = places.read(faint)
+        fits, wish = fits and "unread" not in (where or {"unread": faint}), f"{places.words(where or {})}{wish}"
     return [wish if "再" in wish or _A_VALUE.search(wish) else _BY.sub("再", wish, count=1)] if fits else None
 
 
@@ -241,8 +246,8 @@ def of_it_all(words, goes_on=True, levels=False):
     """The words with "整体再小声一点" as "整体小声一点": as much for all there is to hear, and not only for what was
     changed before. "还不够" beside it is only the reason."""
     text = nz.normalize(words)
-    if nz.spoken(words) != text:
-        return words
+    if nz.spoken(words) != text or any(nz.is_in_a_file_name(text, m.end()) for m in _OF_ALL.finditer(text)):
+        return words  # "整体再小声一点.mp3"
     clauses = [clause for clause, _ in rules.clauses(text)]
     said, ways = _with_its_place(clauses, goes_on, levels), set()
     for i, clause in enumerate(said):

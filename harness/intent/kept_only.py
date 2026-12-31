@@ -158,16 +158,20 @@ def praises(clause):
     return bool(_IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around))
 
 
-# "说话的那段" of "说话的那段可以"; with a word for a change it may be a request: "删掉说话的那段可以"
-_DESCRIBED = re.compile(
-    r"\s*[^,把将给要请帮删去剪裁切换加减调改降升提压放缩拉移撤关静]{1,12}?的(?:那[1一]?[段条处个](?:片段|视频|镜头)?|地方|部分)"
+# "说话的那段" of "说话的那段可以"; with a word for a deed it may be a request: "删掉说话的那段可以", "只保留说话的那段可以"
+_DESCRIBED = re.compile(r"\s*[^,]{1,12}?的(?:那[1一]?[段条处个](?:片段|视频|镜头)?|地方|部分)")
+_A_DEED = re.compile(
+    r"[把将给要请帮删去剪裁切换加减调改降升提压放缩拉移撤关静只仅拷贴拼叠替插补转遮挡码抽选挑用找试存标套盖截]"
+    r"|保留|留下|单独|复制|导出|输出|渲染|生成|合[成并]|重[做录复]|循环|定格|突出|强调|模糊|滤镜|美颜|翻译|识别|分离|播放|发布|配[上个]|旋转"
 )
 
 
 def _is_fine_there(clause):
     """Whether a clause praises a clip that it calls by what is in it: "说话的那段可以"."""
     told = _DESCRIBED.match(clause)
-    return bool(told) and not re.search(r"\d", clause) and praises("第1段" + clause[told.end() :])
+    if not told or _A_DEED.search(told.group()) or re.search(r"\d", clause):
+        return False
+    return praises("第1段" + clause[told.end() :])
 
 
 def only_praise(words, every=False):

@@ -12,6 +12,8 @@ from test_going_on import talk  # noqa: E402
 from test_planned import ASKS, EACH_SOUND, WAITS, levels  # noqa: E402
 from test_what_stays import STAYS  # noqa: E402
 
+from harness.intent import kept_only  # noqa: E402
+
 THREE = "音乐降3dB，第二段降2dB，第三段降1dB"
 OUT = "PLAN_TEMPLATE_UNAVAILABLE"  # the version before, which the agent restores
 
@@ -196,3 +198,14 @@ def test_a_wish_without_a_place_is_not_of_what_was_just_praised(before, words):
 )
 def test_a_wish_after_praise_goes_on_where_only_one_place_is_left(before, words, does):
     assert talk([before, words], EACH_SOUND)[0][-1] == does
+
+
+@pytest.mark.parametrize("deed", ["只保留", "复制", "导出", "单独留下", "替换", "选", "重做", "突出"])
+def test_a_request_about_a_described_clip_is_no_praise(deed):
+    """ "复制说话的那段可以" asks for a copy; before it was put down as praise and dropped."""
+    assert not kept_only.only_praise(f"{deed}说话的那段可以")
+
+
+@pytest.mark.parametrize("which", ["说话", "唱歌", "有人", "采访", "海边", "配音"])
+def test_a_described_clip_can_be_praised(which):
+    assert kept_only.only_praise(f"{which}的那段可以")

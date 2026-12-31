@@ -594,3 +594,30 @@ def test_not_loud_enough_goes_up():
 )
 def test_what_is_wrong_elsewhere_is_not_against_a_wish(words):
     assert not second_thoughts.is_against_itself(words)
+
+
+@pytest.mark.parametrize(
+    "words", ["第三段旁白听不清，音乐降1dB", "音乐降1dB，第一段和第三段旁白听不清", "第三段听不清，音乐小一点"]
+)
+def test_the_clip_where_nothing_can_be_heard_stays_in_the_plan(words):
+    """Before the plan was to turn down all of the music, and a yes did so without asking."""
+    out, _ = talk(["第二段降3dB，先给方案", words, "可以"], EACH_SOUND)
+    assert out[-1] == "PLAN_MUSIC_REACHES_FURTHER"
+
+
+@pytest.mark.parametrize("wait", ["先别执行", "先不要执行", "先别做", "暂时别动"])
+@pytest.mark.parametrize("yes", ["可以", "按方案做"])
+def test_a_plan_that_is_not_to_be_done_yet_is_done_after_the_yes(wait, yes):
+    for words in (f"第三段降3dB，先给方案，{wait}", f"第三段降3dB，{wait}，先给方案"):
+        out, _ = talk([words, yes], EACH_SOUND)
+        assert out == ["PLAN_NOTHING_TO_RENDER", {"c": -3.0}]
+
+
+def test_a_plan_that_is_taken_back_is_no_plan():
+    assert said(["第三段降3dB，先给方案，算了"])[0] == ASKS
+
+
+@pytest.mark.parametrize("name", ["整体再小声一点.mp3", "整体太吵了，再小一点.mp3", "配音降3dB.mp3"])
+def test_the_name_of_a_file_is_not_put_in_other_words(name):
+    _, state = talk(["背景音乐换个更好听的", name], EACH_SOUND)
+    assert name in state.turns[-1]["spec"]["query"].replace(",", "，")

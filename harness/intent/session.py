@@ -1325,7 +1325,7 @@ class Session:
 
     def _of_it_all(self, utterance):
         """``second_thoughts.of_it_all`` for what comes after a change, or for a piece that is there already."""
-        if not self.turns and not self.work:
+        if (not self.turns and not self.work) or self._names_a_file(utterance):
             return utterance
         last = self.active(looks=False) if self.turns and self.work else None
         rows = [row for row in last["spec"]["intents"] if row["kind"] == "atomic"] if last else []
