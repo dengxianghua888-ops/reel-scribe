@@ -234,9 +234,11 @@ def _with_its_place(said, goes_on, levels):
 
 
 def _is_the_same_wish(clause, ways):
-    """Whether "还不够" beside a wish for the whole is only the reason for it: not "第3段不够响", nor "不够响" beside "整体降
-    1dB"."""
+    """Whether "还不够" beside a wish for the whole is only the reason for it: not "第3段不够响", nor "不够响" or "不够快" beside
+    "整体降1dB"."""
     if "够" not in clause or not further.complains(clause) or further.names_a_place(clause):
+        return False
+    if re.search("[快慢速]", clause):  # "还不够快", "速度还不够"
         return False
     lean = further.leans(clause) or (1 if re.search("声音|音量", clause) else 0)  # "声音不够"
     return not lean or {lean} == ways

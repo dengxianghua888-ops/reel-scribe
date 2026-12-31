@@ -578,6 +578,15 @@ def test_a_reason_that_goes_the_same_way_is_no_question(words):
     assert said(["第二段降3dB", words])[0] == said(["整体小声一点"])[0]
 
 
+@pytest.mark.parametrize("before", [(), ("第二段降3dB",), ("第二段1.5倍速",)])
+@pytest.mark.parametrize("slow", ["还不够快", "不够慢", "速度还不够", "语速还是不够快"])
+@pytest.mark.parametrize("wish", ["整体降1dB", "整体再小声一点"])
+def test_not_fast_enough_is_no_reason_for_a_level(before, slow, wish):
+    """Before "还不够快" beside "整体降1dB" was left out, and everything was turned down without a word on the speed."""
+    for words in (f"{wish}，{slow}", f"{slow}，{wish}"):
+        assert not isinstance(said([*before, words])[0], dict)
+
+
 def test_not_loud_enough_goes_up():
     assert said(["第二段降3dB", "整体不够响，再大一点"])[0] == said(["整体大声一点"])[0]
 
