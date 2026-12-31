@@ -17,7 +17,7 @@ _KIND_CALLED = {None: "", "speed": "的速度", "level": "的音量"}
 _LEAD = (
     r"(?:那么?|就|都|也|还是|先|请|帮我|给我|麻烦你?|能不能|可不可以|可以|能|要不|不如|我?想|把|算了|不对|错了|[,\s])*"
 )
-_END = r"(?:吧|了|啦|呀|啊|哈|吗|呢|[1一]下|就好|就行|好了?|[!?\s])*"
+_END = r"(?:吧|了|啦|呀|啊|哈|吗|呢|[1一]下|就好|就行|好|[!?\s])*"
 _KIND = (
     r"的?(?:(?P<level>(?:音量|声音)(?:改动|调整)?|降音)|(?P<speed>速度|倍速|变速|[加提减]速|放慢)|改动|修改|调整|变化)"
 )
@@ -38,9 +38,10 @@ _BACK = [
     re.compile(r"(?:please\s+)?(?:put|change|set)\s+@\s+back(?:\s+(?:as|to\s+(?:what|how))\s+it\s+was)?", re.I),
 ]
 _CHANGES = r"(?:改动|修改|调整|变化)"
-_ALL = r"(?:全部|全都?|都|统统|通通|一切|所有|一律)"
+_ALL = r"(?:全部|全都|全(?!都)|都|统统|通通|一切|所有|一律)"
 _SO_FAR = r"(?:(?:刚才|刚刚|之前|前面|这些|这几处|上面)+的?)?"
-_EVERYTHING = rf"(?:{_SO_FAR}(?:{_ALL}|整个|整体)*的?{_CHANGES}?{_ALL}+)"  # "全部撤销", "刚才的改动全部撤销"
+# "++" takes all of them at once: a repeated word is not to be split in every way there is
+_EVERYTHING = rf"(?:{_SO_FAR}(?:{_ALL}|整个|整体)*的?{_CHANGES}?{_ALL}++)"  # "全部撤销", "刚才的改动全部撤销"
 _ALL_BACK = re.compile(
     rf"{_LEAD}(?:{_EVERYTHING}{_LEAD})?(?:撤销掉?|撤回(?:来|去)?|撤掉|(?:改|变|调|换|退|弄)(?:回去|回来)|(?:(?:改|变|调|换|退|用)回|(?:用|是))*(?:原来|之前|以前|原先)的?(?:样子)?)"
     rf"{_END}|{_LEAD}{_EVERYTHING}{_LEAD}取消掉?{_END}|{_LEAD}{_SO_FAR}{_ALL}?的?{_CHANGES}{_ALL}*不要了?{_END}"
@@ -52,7 +53,7 @@ _ALL_BACK = re.compile(
 _AS_IT_WAS = re.compile(rf"{_LEAD}(?:恢复|还原|回)(?:(?:到|成|为)*{_WAS})?{_END}")
 _A_SOUND = r"(?:音轨\s*)?(?P<sound>背景音乐|音乐|配乐|(?i:bgm)|旁白|配音|解说|原声|人声)(?:音?轨)?"
 _OF_ALL = (
-    r"(?:(?P<all>整体|整个|(?:全部|全都?|统统|通通|一切|所有|一律|都)+|作品|成片)|(?P<level>音量|声音)|(?P<speed>速度|变速)"
+    r"(?:(?P<all>整体|整个|(?:全部|全|统统|通通|一切|所有|一律|都)++|作品|成片)|(?P<level>音量|声音)|(?P<speed>速度|变速)"
     rf"|{_A_SOUND})"
     r"(?:的?(?:(?P<of_level>音量|声音)(?:改动|调整)?|(?P<of_speed>速度|倍速|变速)|改动|修改|调整|变化))?"
 )
@@ -64,13 +65,13 @@ _NOWHERE = [  # "声音改回去", "取消原声的改动"
 ]
 _EACH = re.compile(r"[都全]|统统|通通|所有|一切|一律|\b(?:all|everything|changes)\b", re.I)
 _CANCEL = re.compile(rf"{_LEAD}取消{_END}")
-_NEVER_MIND = re.compile(rf"{_LEAD}算了{_END}")
+_NEVER_MIND = re.compile(rf"{_LEAD}(?:算了|不(?:用|需要|必)?了?|到此为止){_END}")  # "不,谢谢"
 _NO_MORE = re.compile(
-    rf"{_LEAD}(?:@|{_ALL}+|{_A_SOUND})?{_WHAT}{_LEAD}(?:不要?|(?<!@)别)再?"
+    rf"{_LEAD}(?:@|{_ALL}++|{_A_SOUND})?{_WHAT}{_LEAD}(?:不要?|(?<!@)别)再?"
     r"(?:改|动|调|处理|(?P<up_or_down>降|升)|(?P<its_speed>[加减变提]速)|(?(speed)[加减变提]|(?!)))(?:了|吧|啦)+"
 )
 _NONE_OF_IT = re.compile(
-    rf"{_LEAD}(?:都|全都?|全部|统统|整体)+(?:(?:不要?|别)再?(?:改|动|调|处理)|取消|撤掉|不要|算了){_END}"
+    rf"{_LEAD}(?:都|全|全部|统统|整体)+(?:(?:不要?|别)再?(?:改|动|调|处理)|取消|撤掉|不要|算了){_END}"
 )
 _ENOUGH = re.compile(rf"{_LEAD}@?{_WHAT}{_LEAD}(?:不(?:用|需要|必)再?|不再)(?:改|动|调|处理)(?:了|吧|啦)*")
 _WRONG = re.compile(r"(?:那|[,\s])*(?:不对|错了|算了)[,\s]")
@@ -373,7 +374,7 @@ def called_off(words, query, plan):
     said = alone(words)
     if plan:  # "撤销，第2段别动"
         said = ",".join(c for c in take_back.clauses(said) if not candidates.only_fixes(c))
-    if "@" in said or not said:
+    if "@" in said or not said or agreement.no_and_yes(words) or (plan and agreement.no_need_but_go(words)):
         return False
     if every := _of_no_clip(said):
         asked_for = rules.apply(agreement.apart(query)[0] or query, work_exists=True)["explicit_ops"]
@@ -651,6 +652,10 @@ def _shared(op, segment, place):
         return op
     if place["places"] == [[1, -1]] and not place["but"] and answers.has_a_place(segment):
         return op  # "每段都改回去"
+    every = segment.get("places") == [[1, -1]] and not segment.get("but")
+    every = every or (segment.get("whole") and segment.get("own"))
+    if every and (place["but"] or not take_back.numbers(place)):  # each of them had it: "后两段", "除了第2段"
+        return take_back.narrowed_to(op, place)
     if place["but"]:
         mine = take_back.numbers(segment)
         out = take_back.numbers(dict(place, but=False))
@@ -658,7 +663,6 @@ def _shared(op, segment, place):
             return None
         return take_back.narrowed(op, mine - out) if mine - out else False
     clips, mine = take_back.numbers(place), take_back.numbers(dict(segment, but=False))
-    every = segment.get("places") == [[1, -1]] or (segment.get("whole") and segment.get("own"))
     if not clips or not (mine or every):
         return None
     both = clips if every else clips - mine if segment.get("but") else mine & clips

@@ -167,3 +167,32 @@ def test_a_clip_that_is_fine_and_a_change_of_all_is_asked_about():
         "好多了，旁白大一点": {"voice-a": 1.0, "voice-b": 1.0, "voice-c": 1.0},
     }.items():
         assert talk(["第三段降3dB", words], EACH_SOUND)[0][-1] == does, words
+
+
+@pytest.mark.parametrize(
+    ("before", "words"),
+    [
+        ("整体降3dB", "第二段可以，还是太大声"),
+        ("整体降3dB", "第二段可以，再降1dB"),
+        ("整体降3dB", "音乐可以，还是太大声"),
+        ("第二段降3dB，第三段降3dB", "第二段可以，还是太大声"),
+        ("每段降3dB", "其他段都可以，有点小"),
+    ],
+)
+def test_a_wish_without_a_place_is_not_of_what_was_just_praised(before, words):
+    out, state = talk([before, words], EACH_SOUND)
+    assert out[-1] == ASKS and "请连段号或声音一起说" in state.turns[-1]["spec"]["ask"]["question"]
+    assert talk([before, words, "第3段再降1dB"], EACH_SOUND)[0][-1] == {"c": -1.0}
+
+
+@pytest.mark.parametrize(
+    ("before", "words", "does"),
+    [
+        ("整体降3dB", "第二段可以，不过有点小", {"b": 1.5}),  # "but" goes on about that clip
+        ("第二段降3dB", "第二段可以，再降1dB", {"b": -1.0}),  # nothing else was changed
+        ("音乐降3dB", "音乐可以，再降1dB", {"music": -3.0}),
+        ("第二段降3dB", "其他段都可以，再降1dB", {"b": -1.0}),
+    ],
+)
+def test_a_wish_after_praise_goes_on_where_only_one_place_is_left(before, words, does):
+    assert talk([before, words], EACH_SOUND)[0][-1] == does

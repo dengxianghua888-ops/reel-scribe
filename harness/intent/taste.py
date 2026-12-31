@@ -22,17 +22,24 @@ QUESTION = "想换成什么样的？可以直接说具体的颜色、字体或�
 _PART = r"(?:字幕|标题|花字|贴纸|片[头尾]字幕?)"
 _LOOK = r"(?:颜色|配色|色彩|字体)"
 _MUSIC = r"(?:背景音乐|音乐|配乐|(?<![A-Za-z])(?i:bgm)(?![A-Za-z]))"
-_WISH = r"(?:换(?:掉|成|为)?|改(?:成|为|得|掉)?|[调弄变][成得]?|用)"
+_WISH = r"(?:换(?:掉|成|为)?|改(?:成|为|掉)?|[调弄变]成?|用)"  # "变得": 得 is a filler
 _TASTE = (
-    r"(?:好看|漂亮|高级|舒服|顺眼|好听|洋气|大气|时髦|亮眼|醒目|柔和|清新|活泼|温柔|酷|带感|合适|特别|别致|搭|别的|其他的?"
-    r"|不一样的?|有?(?:设计|高级|氛围|质|美|时尚)感|有(?:感觉|氛围|意思))"
+    r"(?:好看|漂亮|高级|舒服|顺眼|好听|洋气|大气|时髦|亮眼|醒目|柔和|清新|活泼|温柔|酷|带感|合适|特别|别致|搭|别的|其他"
+    r"|不一样|有?(?:设计|高级|氛围|质|美|时尚)感|有(?:感觉|氛围|意思))"
 )
 _DISLIKED = (
     r"(?:我?(?:不太?|不怎么|没那么)(?:喜欢|满意|好看|好听|合适)|(?:有点|太|比较)?(?:普通|难看|难听|丑|土)(?:了|啊)?)"
 )
-_WHERE = r"第\s*\d+\s*[条句段]|所有|全部的?"
+_ONE_PLACE = (  # "第1到第3条" is one as well
+    r"(?:(?:最后|倒数第?|[前后])\s*\d+\s*[条句段]|[每各]\s*(?:1\s*)?[条句段]"
+    r"|第\s*(?:[\d一二三四五六七八九十]+\s*(?:和|、|到|至|-|~)\s*(?:第\s*)?)?\d+\s*[条句段]"
+    r"|(?:最后|开头|中间|结尾|末尾|前面|后面)的?那\s*(?:1\s*)?[条句段]"
+    r"|片[头尾](?=的字幕|的?(?:标题|花字|贴纸|背景音乐|音乐|配乐)))"  # "片尾字幕" is a part of its own
+)
+# in the words of the user: "最后1条" is not all of them, nor is "第1条到第3条" two of them
+_WHERE = rf"{_ONE_PLACE}(?:\s*(?:和|与|跟|、|到|至|-|~)\s*{_ONE_PLACE})*|所有|全部的|全部(?!的)"
 _FILLER = (
-    r"麻烦你?|请|能不能|可不可以|可以|想要?|帮我|给我|把|给|将|我|再|就|更加?|比较|稍微|[一1]?(?:点儿?|些|下)|[一1]?[个种首款套]"
+    r"麻烦你?|请|能不能|可不可以|可以|想要?|帮我|把|给|将|我|再|就|更加?|比较|稍微|[一1]?(?:点儿?|些|下)|[一1]?[个种首款套]"
     r"|的|得|了|吧|呗|啊|呢|[\s。!！~]"
 )
 _KNOWN = re.compile("|".join((_WHERE, _DISLIKED, _TASTE, _PART, _LOOK, _MUSIC, _WISH, _FILLER)))
@@ -78,9 +85,11 @@ def _open(words):
     return bool(named and re.search(_WISH, words) and not _KNOWN.sub("", words))
 
 
-def _changes(words):
-    """Whether ``words`` ask for a change of their own, and so are no part of a name ("换成你好" of "换成你好，明天.mp3")."""
-    return any(changes for _, changes in _asks(nz.spoken(re.sub(rf"^{_LEAD}", "", words))))
+def _changes(words, by_feel=False):
+    """Whether ``words`` ask for a change of their own, and so are no part of a name ("换成你好" of "换成你好，明天.mp3").
+
+    "再小一点.mp3" does not: only what stands before the name of a file may ask ``by_feel``."""
+    return any(changes for _, changes in _asks(nz.spoken(re.sub(rf"^{_LEAD}", "", words)), by_feel))
 
 
 def settle(decision, r1, *, work_exists):
@@ -199,7 +208,7 @@ def _parts(query, words):
                 and "你好" not in before
                 or _chosen(query, before)
                 or _REFUSED.match(before)
-                or _changes(before)
+                or _changes(before, by_feel=True)
             ):
                 start, _ = spans.pop()
                 part = words[start:end].strip(" .~")
@@ -207,6 +216,18 @@ def _parts(query, words):
             spans.append((start, part))
         start = m.end() if m else end
     return [part for _, part in spans]
+
+
+def is_a_file(clause):
+    """Whether a clause is the name of a sound file and no more: "音乐.mp3吧", but not "换成音乐.mp3"."""
+    found = _TUNE.match(clause.strip())
+    return bool(found) and not found.start(1) and bool(re.search(rf"{_SOUND_FILE}[\s吧啊呀哦的]*$", clause))
+
+
+def begins_a_name(query, words):
+    """Whether an answer begins with the name of a sound file that has a comma: "第3段,音乐.mp3"."""
+    first = _parts(query, words)[:1]
+    return bool(first) and bool(_BETWEEN.search(first[0])) and bool(re.search(rf"{_SOUND_FILE}$", first[0]))
 
 
 def unread(words):

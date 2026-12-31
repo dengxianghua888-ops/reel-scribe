@@ -33,7 +33,7 @@ _STAYS = re.compile(
     r"|(?:先?别|先?不要?)(?:动|改)(?P<this>声音|音乐|旁白|原声|人声))"
 )
 _LEAD_IN = re.compile(
-    r"(?:那|还有|再加上|不过|但是?|就|还是|先|应该|我|你|要|想|改|用|按|选|换|动|只|是|成|到|为|好的?|行|嗯|可以|没问题|对|[,\s])*"
+    r"(?:那|还有|再加上|不过|但|就|还是|先|应该|我|你|要|想|改|用|按|选|换|动|只|是|成|到|为|好的?|行|嗯|可以|没问题|对|[,\s])*"
 )
 _LET_GO = re.compile(
     r"(?:[吧啊呀了哦呢的也]|[1一]样|[这那]样|要|就好|就行|即可|也行|也可以|也好|那?(?<!第)(?<!第\d)[1一]?[条个种]|[1一]起|[都全]|改|变速?|降|调|动|[,.!\s])*$"
@@ -60,7 +60,7 @@ _STEPS = re.compile(r"再|更|又")  # goes on from a value, which "第2段改�
 _HEARD = re.compile(r"声|音|旁白|配乐|(?i:bgm)")
 _BUT = re.compile(r"除|以外|之外|不(?:含|包括|算)|(?i:\b(?:except|but|without)\b)")  # the sound it names is left out
 _EVERY = re.compile(r"全部|全都|所有|都[改要]?|统[1一]|每[1一]?段|(?:所有|全部)的?片段")
-_ALL_OF_IT = re.compile(  # "整体", "整个视频": the answer to "要改的是哪几段"
+ALL_OF_IT = re.compile(  # "整体", "整个视频": the answer to "要改的是哪几段"
     r"(?:整体|全片|整[个条部片]的?(?:视频|片子|影片|作品|成片)?|视频|成片)的?(?:声音|音量|速度)?(?:都要?|全都要?)?"
 )
 _VALUE = re.compile(
@@ -246,7 +246,7 @@ def _meant(words, core, segment, asked):
     open_to_all = not aim(segment) or "unread" in segment or segment.get("all")  # "都改" to "各段现在的倍速不一样"
     if _EVERY.fullmatch(core or words.strip(" ,")) and open_to_all:
         return "每一段" + (alone.called(segment) or ""), "place"
-    if "unread" in segment and _ALL_OF_IT.fullmatch(core or words.strip(" ,")):
+    if "unread" in segment and ALL_OF_IT.fullmatch(core or words.strip(" ,")):
         return "整体" if "倍" in segment["unread"] else "整体声音", "place"
     for names, sound in _SOUNDS.items():
         if re.fullmatch(rf"(?:整[条首段])?的?(?:{names})", core):

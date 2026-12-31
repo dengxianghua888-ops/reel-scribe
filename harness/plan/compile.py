@@ -16,6 +16,7 @@ fills what the request, the Work and the probes already state, and records each 
 
 from bisect import bisect_right
 from fractions import Fraction
+import functools
 from itertools import groupby
 import math
 import re
@@ -1347,6 +1348,12 @@ def _is_heard(clip):
     return not clip.get("mute") and float(clip.get("gain_db", 0)) > -120
 
 
+@functools.lru_cache(maxsize=4)
+def _read_again(text):
+    """The changes that a request asks for, read once for all of them. Only to look at."""
+    return tuple(rules.explicit_ops(rules.default_rules(), nz.analyze(text), materials=0, work_exists=True))
+
+
 def _own_words(spec, intent):
     """The part of the request that one of its several changes was read from; all of it when that cannot be told.
 
@@ -1362,10 +1369,8 @@ def _own_words(spec, intent):
         whose = [segment.get(k) for k in answers.OF_A_PLACE]
         return places.where(segment), whose, sorted({"gain_db", "gain_to_db", "speed"} & set(params))
 
-    ops = rules.explicit_ops(rules.default_rules(), nz.analyze(spec["normalized"]), materials=0, work_exists=True)
-    found = {
-        op["clause"] for op in ops if op["atomic"] == intent["target"] and aim(op["params"]) == aim(intent["params"])
-    }
+    ops, wanted = _read_again(spec["normalized"]), aim(intent["params"])
+    found = {op["clause"] for op in ops if op["atomic"] == intent["target"] and aim(op["params"]) == wanted}
     if len(found) != 1:
         return text
     mine, own, changes = found.pop(), [], {op["clause"] for op in ops}
@@ -1874,7 +1879,7 @@ def _patched_targets(b, spec, document):
     ``at`` is the position of the clip the words name, ``why`` tells how each value came about. With them comes what
     there is to tell about the changes that are left out, as their clips had them before.
     """
-    out, there, stay = {}, {}, {}
+    out, there, stay, kept = {}, {}, {}, set()
     for intent in spec["intents"]:
         params, words, done = intent["params"], _own_words(spec, intent), set()
         what, left = "speed" if "speed" in params else "gain_db", _left_as_it_is(spec, document, intent, words)
@@ -1904,7 +1909,10 @@ def _patched_targets(b, spec, document):
             if exc.code == "PLAN_SEGMENT_NOT_FOUND" and (exc.segment or {}).get("but") and len(spec["intents"]) > 1:
                 exc = _none_left(exc, document)  # "第3段降5dB" takes the last one out of "除了第1段都降3dB"
             none_heard = exc.code == "PLAN_NOTHING_TO_HEAR" and (exc.segment or {}).get("without")
-            if exc.code == "PLAN_ALREADY_CHANGED" or ((none_heard or exc.held) and len(spec["intents"]) > 1):
+            if exc.code == "PLAN_CONTRADICTS_FREEZE" and _has_it_all(spec, intent):  # "第2段再小一点,音乐别动"
+                kept.add(intent["id"])
+            quiet = none_heard or exc.held or intent["id"] in kept
+            if exc.code == "PLAN_ALREADY_CHANGED" or (quiet and len(spec["intents"]) > 1):
                 # only asked about where nothing else is left to do
                 there[intent["id"]] = exc
                 stay |= {(key, what): nothing for key in left}
@@ -1938,11 +1946,19 @@ def _patched_targets(b, spec, document):
         raise next(iter(there.values()))
     for ident in there:  # the step for the others stands for it as well, as for one clip of several that had it
         next(iter(out.values()))["intents"].append(ident)
-    why = [exc.question.partition("。")[0] for exc in there.values() if not exc.held]  # ``_patch_notes`` tells those
+    told = [exc for ident, exc in there.items() if not exc.held and ident not in kept]  # ``_patch_notes`` tells those
+    why = [exc.question.partition("。")[0] for exc in told]
     return out, [{"field": "already_changed", "value": "没有再改", "why": text} for text in why]
 
 
 _LEVEL = re.compile(r"\d\s*(?:dB|分贝)", re.IGNORECASE)
+
+
+def _has_it_all(spec, intent):
+    """Whether the Work holds all of a change of level from the turns before: of "第2段和音乐都降3dB", then
+    "第2段再小一点", nothing is left to do for the music."""
+    held = _already_held(spec, intent)
+    return bool(held) and set(intent["params"]) <= {"gain_db", "segment"} and intent["params"].get("gain_db") == held
 
 
 def _held_of_it(spec, intent, document, clip):
@@ -1997,9 +2013,33 @@ def _patch_notes(spec, document, targets, timing):
     return notes
 
 
+def _without_the_kept(document, targets, frozen):
+    """``targets`` without what is to stay as it is and does: "第2段再小一点,音乐别动" after both were turned down.
+
+    A step on from several changes asks for each of them anew, and there is nothing left to do for the others.
+    """
+    held = {("clip", i) for i in frozen["clip_ids"]} | {("track", i) for i in frozen["audio_ids"]}
+    clips = {c["id"]: c for c in document["plan"]["clips"]}
+
+    def stands(key, change):
+        now = clips[key[1]] if key[0] == "clip" else document["audio_tracks"][key[1]]
+        same = {"gain_db": lambda v: float(v) == float(now.get("gain_db", 0))}
+        same["speed"] = lambda v: Fraction(str(v)) == Fraction(str(now.get("speed", 1)))
+        return all(same[param](value) for param, value in change.items())
+
+    kept = {key: row for key, row in targets.items() if key in held and stands(key, row["set"])}
+    left = {key: row for key, row in targets.items() if key not in kept}
+    if not left:
+        return targets
+    first = next(iter(left.values()))["intents"]  # the step for the others stands for it as well
+    first += [i for row in kept.values() for i in row["intents"] if i not in first]
+    return left
+
+
 def _fast_patch(b, spec, work, frozen, thresholds):
     document, store, rt = work["state"]["document"], work["store"], b.bridge.rt
     targets, left_out = _patched_targets(b, spec, document)
+    targets = _without_the_kept(document, targets, frozen)
     clips = {i: row for (kind, i), row in targets.items() if kind == "clip"}
     tracks = {i: row for (kind, i), row in targets.items() if kind == "track"}
     speeds = {i: row["set"]["speed"] for i, row in clips.items() if "speed" in row["set"]}

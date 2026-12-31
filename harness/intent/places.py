@@ -113,6 +113,15 @@ _PIECE = re.compile(
     re.IGNORECASE,
 )
 
+# A clip that is told by what is in it or how it is: "说话的那段", "最吵的那段", but not "刚才改的那段"
+_DESCRIBED = re.compile(
+    r"(?<=[\u4e00-\u9fff])(?<![改调动降升减加过了])(?<!刚才)(?<!刚刚)(?<!之前)(?<!上面)的[这那]?[\d几些]*个?(?:段落?|片段|镜头)(?!都)"
+)
+# What a sentence about a place may begin with: "不过前2段再降1dB", "那最后1段太吵了", but not "那2段" or "那片段都"
+OPENING = re.compile(
+    r"\s*(?:(?:嗯|哦|噢|呃|只?不过|但是?|可是|只是|就是|其实|另外|还有|此外|然后|接着|对了|我?(?:觉得|感觉|认为)"
+    r"|先|就|那么?(?=[第前后最头开末每各整全音配人原对旁解]|就是))\s*)+(?!\s*(?:\d|片段|镜头|画面))"
+)
 # What may stand before "每段" or "片段都" without saying that only some of them are meant
 _NO_CHOICE = re.compile(
     rf"[\s:的和、]|(?:[这那本][1一]?[个条部支])?(?:视频|片子|影片|成片|作品|时间线|素材)|{_WHOLE}|里面?|[中上内在]|整[个体条]?"
@@ -179,6 +188,12 @@ def _counted(text):
     return out or [{"places": [[1, -1]], "noun": "段", "span": m.span()} for m in every.finditer(text)]
 
 
+def all_groups(words):
+    """All that ``groups`` finds, and "前2段", "后2段" and "每段" too, but not the "段都" of "其他段都"."""
+    counted = [] if OTHERS.search(words) else _counted(words)
+    return sorted([*groups(words), *counted], key=lambda g: g["span"])
+
+
 def one_by_one(clause):
     """ "前2段别动" as "第1段、第2段别动", "第2段到第4段别动" and "后2段别动" too: each of a few clips by its number."""
     found = groups(clause) or _counted(clause)
@@ -197,7 +212,9 @@ def _some_of_them(clause, group):
     Which ones those are is not known here. English says it after the noun, where ``_all_read`` sees it.
     """
     start, end = group["span"]
-    before = _NO_CHOICE.sub("", re.split(r"[,;。!?把将给让]|对(?![白话])", clause[:start])[-1])
+    before = re.split(r"[,;。!?把将给让]|对(?![白话])", clause[:start])[-1]
+    opening = OPENING.match(clause, start - len(before))  # "不过前2段" of "好,不过前2段再降1dB"
+    before = _NO_CHOICE.sub("", clause[opening.end() : start] if opening and opening.end() <= start else before)
     if not re.match(_CLIP, clause[start:end]):  # "音乐每段都降", but "音乐片段都降" may be some of them
         before = _ITS_SOUND.sub("", before)
     return bool(re.search(r"[\u4e00-\u9fff]", before))
@@ -381,6 +398,11 @@ def names_a_clip(words):
     return bool(groups(words) or _counted(words) or OTHERS.search(words) or _PIECE.search(words))
 
 
+def describes_a_clip(words):
+    """Whether they tell which clip by what is in it, "说话的那段": the program can not know which one it is."""
+    return bool(_DESCRIBED.search(words))
+
+
 def blanked(words):
     """``words`` with what says which clips left blank: "除了第2段，其他小声一点" keeps "小声一点"."""
     for g in sorted([*groups(words), *_counted(words)], key=lambda g: g["span"], reverse=True):
@@ -406,20 +428,23 @@ def named_only(text):
     return aim if aim and "unread" not in aim else None
 
 
-def _of_the_rest(parts, kept, i):
-    """The places the other clauses name, or ``None`` when one of them is not plain to read."""
+def _named_in(clause, kept):
+    """The places one clause names for "其他段" in another one, or ``None`` when it is not plain to read."""
+    if not (found := groups(clause)):
+        return None if _counted(clause) and not kept else []
+    if kept == "partly":
+        return None  # "第2段音乐别动,其他的降3dB": the other clips, or the other sounds?
+    said = {"places": [p for g in found for p in g["places"]]} if kept else read(clause)
+    return None if "unread" in said or said.get("but") else said["places"]
+
+
+def _of_the_rest(named, i):
+    """The places the clauses other than ``i`` name, or ``None`` when one of them is not plain to read."""
     out = []
-    for k, clause in enumerate(parts):
-        if k == i or not groups(clause):
-            if k != i and _counted(clause) and not kept[k]:
-                return None
-            continue
-        if kept[k] == "partly":
-            return None  # "第2段音乐别动,其他的降3dB": the other clips, or the other sounds?
-        said = {"places": [p for g in groups(clause) for p in g["places"]]} if kept[k] else read(clause)
-        if "unread" in said or said.get("but"):
+    for places in (*named[:i], *named[i + 1 :]):
+        if places is None:
             return None
-        out += [p for p in said["places"] if p not in out]
+        out += [p for p in places if p not in out]
     return out
 
 
@@ -437,12 +462,13 @@ def aims(parts, asks, kept, beside=None):
     """
     out, wanted = {}, [i for i, ask in enumerate(asks) if ask]
     own = {i: bool(groups(parts[i])) for i in wanted}
+    named = [_named_in(clause, stays) for clause, stays in zip(parts, kept, strict=True)] if wanted else []
     for n, i in enumerate(wanted):
         before, after = wanted[n - 1] if n else None, wanted[n + 1] if n + 1 < len(wanted) else None
         no_place = (beside or {}).get(i, ())
         lead = [k for k in range(0 if before is None else before + 1, i) if not kept[k] and k not in no_place]
         trail = [k for k in range(i + 1, len(parts) if after is None else after) if not kept[k] and k not in no_place]
-        also = _of_the_rest(parts, kept, i) or ()
+        also = _of_the_rest(named, i) or ()
         if own[i]:
             # what lies between two changes goes with the one that names no place itself
             lead = lead if before is None or own[before] else []
