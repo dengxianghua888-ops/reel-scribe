@@ -205,16 +205,15 @@ def pack_document(cut, norm, profile, pack, style, tools, cache, root=ROOT, rule
     return doc, plan, give_way(doc, norm, plan['captions']['suppressed_ranges_ms'], rule)
 
 
-def release_checks(doc, video, tools):
-    """What the prereg's technical gate reads (E6.md section 5, rule 1): review_check's B0 and typography gates for a
-    release, on the delivered file. Its compliance gate needs a handoff, which these versions do not have."""
+def _caption_rows(doc):
+    """(B0 rows, typography rows) of a document's captions, as presented."""
     summary, plan = tool_groups.summarize(doc, SimpleNamespace(show=str)), doc['plan']
-    expected = {'duration': summary['duration_s'], **{k: plan[k] for k in ('width', 'height', 'fps')}}
     shown = tool_groups.presented(doc, summary['captions'])
     size = (plan['width'], plan['height'])
-    b0 = review_gates.b0_media(tools, video, expected, 'release')
-    b0 += review_gates.b0_captions(shown, doc['caption_style'], size, plan['fps'])
-    gates = {'B0': b0, 'typography': review_gates.typography(shown)}
+    return review_gates.b0_captions(shown, doc['caption_style'], size, plan['fps']), review_gates.typography(shown)
+
+
+def _gates(gates):
     return {
         name: {
             'status': review_gates.gate(name, rows, 'release')['status'],
@@ -223,6 +222,21 @@ def release_checks(doc, video, tools):
         }
         for name, rows in gates.items()
     }
+
+
+def caption_checks(doc):
+    """The caption part of release_checks: it needs no render, so prepare.py runs it on every material's cut."""
+    b0, typography = _caption_rows(doc)
+    return _gates({'B0': b0, 'typography': typography})
+
+
+def release_checks(doc, video, tools):
+    """What the prereg's technical gate reads (E6.md section 5, rule 1): review_check's B0 and typography gates for a
+    release, on the delivered file. Its compliance gate needs a handoff, which these versions do not have."""
+    summary, plan = tool_groups.summarize(doc, SimpleNamespace(show=str)), doc['plan']
+    expected = {'duration': summary['duration_s'], **{k: plan[k] for k in ('width', 'height', 'fps')}}
+    b0, typography = _caption_rows(doc)
+    return _gates({'B0': review_gates.b0_media(tools, video, expected, 'release') + b0, 'typography': typography})
 
 
 def render(store, version, head_doc, doc, folder, tools):

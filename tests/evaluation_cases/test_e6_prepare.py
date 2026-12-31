@@ -242,6 +242,47 @@ def test_summary_writes_b1a_materials_and_arms_lines(opening, prepared):
     public = json.dumps(prepare.public_summary([prepared]), ensure_ascii=False)
     assert str(opening['out']) not in public and '这款' not in public, 'no local paths, no transcript text'
     assert json.loads(public)['per_pack'] == per_pack
+    assert json.loads(public)['captions_passed'] == 1 and json.loads(public)['caption_failures'] == {}
+
+
+def test_the_summary_says_which_captions_break_the_release_rules_without_quoting_them(prepared):
+    """Checked on the shared captions of every material, with no render; what goes public names cues, never their text."""
+    doc = prepare.write_channel._read(prepared['work']['store'])['document']
+    assert prepared['caption_checks'] == prepare.arms.caption_checks(doc)
+    first = sorted(doc['captions'])[0]
+    doc['captions'][first]['text'] = '（这款手机重量是一百八十七克而且说得飞快一口气不停（'
+    checks = prepare.arms.caption_checks(doc)
+    assert {'caption-reading-speed', 'caption-line-length'} <= set(checks['B0']['failed'])
+    assert '手机' in str(checks['typography']['failed']) or '不停' in str(checks['typography']['failed'])
+    public = prepare.public_summary([prepared, {**prepared, 'id': 'c2', 'caption_checks': checks}])
+    assert public['captions_passed'] == 1 and public['caption_failures']['caption-reading-speed'] == 1
+    row = public['materials'][1]['caption_checks']
+    assert first in row['B0']['caption-reading-speed'] and row['typography'] == sorted(checks['typography']['failed'])
+    text = json.dumps(public, ensure_ascii=False)
+    assert '手机' not in text and '不停' not in text
+
+
+def test_the_codex_answer_script_passes_the_prompt_and_keeps_the_events(tmp_path):
+    fake = tmp_path / 'codex'
+    fake.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$@" > "$SEEN"\nwhile [ "$1" != --output-last-message ]; do shift; done\n'
+        'cat > "$2"\necho \'{"type":"turn.completed","usage":{"input_tokens":7}}\'\necho note >&2\n',
+        encoding='utf-8',
+    )
+    fake.chmod(0o755)
+    logs = tmp_path / 'observe log'
+    env = {**os.environ, 'SEEN': str(tmp_path / 'seen'), 'EVAL_CODEX_BIN': str(fake), 'E6_OBSERVE_LOG': str(logs)}
+    command = ['sh', str(ROOT / 'evals' / 'e6' / 'observe_codex.sh')]
+    env.update(E6_MODEL='some-model', E6_EFFORT='medium')
+    for text in ('问题一', '问题二'):
+        done = subprocess.run(command, input=text, env=env, capture_output=True, text=True)
+        assert (done.returncode, done.stdout, done.stderr) == (0, text, '')
+    seen = (tmp_path / 'seen').read_text(encoding='utf-8').split('\n')
+    assert seen[seen.index('--model') + 1] == 'some-model' and seen[seen.index('--effort') + 1] == 'medium'
+    assert len(list(logs.glob('call-*/events.jsonl'))) == 2
+    env.pop('E6_MODEL')
+    refused = subprocess.run(command, input='x', env=env, capture_output=True, text=True)
+    assert refused.returncode != 0 and 'E6_MODEL' in refused.stderr
 
 
 def test_arms_lines_keep_paths_with_spaces_whole(tmp_path):

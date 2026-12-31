@@ -15,8 +15,9 @@ and b1a.py take as input. Steps, each resumable and run on the machine that hold
               end that fits), sentence captions, a Work store in <out>/<id>/state, rule signals plus
               the model's observations, face boxes and free side, audio measures, the
               material-profile/1, style-route over all packs, and the assignment the prereg asks
-              for (eligible or eligible-degraded, fit >= 0.35); then prepared.json, materials.json
-              for b1a.py and arms.sh with one arms.py line per material
+              for (eligible or eligible-degraded, fit >= 0.35), and the release gate's caption checks on
+              the shared captions; then prepared.json, materials.json for b1a.py and arms.sh with one
+              arms.py line per material
 
   python3 evals/e6/prepare.py locks --model-dir ~/models/faster-whisper-large-v3 --repo Systran/faster-whisper-large-v3 \
       --revision <commit> --out ~/eval-media/e6/asr-environment.lock.json
@@ -541,6 +542,7 @@ def prepare(
         'audio': profile['audio'],
         'packs': packs,
         'assigned': assigned,
+        'caption_checks': arms.caption_checks(head['document']),
     }
     if cut['font_deviation']:
         record['deviations'] = [cut['font_deviation']]
@@ -619,11 +621,20 @@ def public_summary(records):
         row['model_observations']['issues'] = len(r['model_observations']['issues'])
         row['faces'] = {k: v for k, v in r['faces'].items() if k != 'source_size'}
         row['packs'] = {p: {'eligibility': e['eligibility'], 'fit': e['fit']} for p, e in r['packs'].items()}
+        # B0 details are cue ids and numbers; typography details quote the caption, so only the names go out
+        gates = r['caption_checks']
+        row['caption_checks'] = {
+            'B0': gates['B0']['failed'],
+            'typography': sorted(gates['typography']['failed']),
+        }
         rows.append(row)
-    per_pack = {}
+    per_pack, caption_failures = {}, {}
     for r in records:
         for pack in r['assigned']:
             per_pack[pack] = per_pack.get(pack, 0) + 1
+        for gate in r['caption_checks'].values():
+            for name in gate['failed']:
+                caption_failures[name] = caption_failures.get(name, 0) + 1
     return {
         'schema': 'e6-prepared-summary/1',
         'brief': BRIEF,
@@ -631,6 +642,8 @@ def public_summary(records):
         'per_pack': dict(sorted(per_pack.items())),
         'unassigned': [r['id'] for r in records if not r['assigned']],
         'review_pending': [r['id'] for r in records if r['review'] != 'ok'],
+        'captions_passed': sum(1 for r in records if not any(g['failed'] for g in r['caption_checks'].values())),
+        'caption_failures': dict(sorted(caption_failures.items())),
         'materials': rows,
     }
 

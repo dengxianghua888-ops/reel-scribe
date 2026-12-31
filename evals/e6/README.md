@@ -12,7 +12,7 @@ E6 问“风格包是否胜过基线”（[05 章](../../docs/architecture-v2/05
 
 下列命令以公开素材为例。只要使用了自录素材，就按[自录指南](../materials/self-recording.md#五命令在存放媒体的机器上运行)把 `--lock` 换成仓库外的私有副本；缓存、`--out`、实验运行目录都用仓库外受限目录。执行生成的 `arms.sh` 前先设置 `export E6_RUNS="$HOME/eval-media/runs/E6"`。带自录条目的摘要即使去掉了路径和转写，也不要写入仓库或公开。调用宿主前另核对授权与数据去向。
 
-R0.11 的首段（[锁文件](../materials/materials.lock.json)里的 E6 单元）先要变成上面三样输入。每一步都可中断重跑，在存放首段媒体的机器上运行：
+R0.11 的首段（[锁文件](../materials/materials.lock.json)里的 E6 单元）先要变成上面三样输入。每一步都可中断重跑，在存放首段媒体的机器上运行（R0.16 的完整运行指令见 [R0.16.md](R0.16.md)）：
 
 | 步骤 | 做什么 | 产出（`<out>/<素材>/`） |
 | --- | --- | --- |
@@ -34,6 +34,7 @@ python3 evals/e6/prepare.py build --lock evals/materials/materials.lock.json --c
 - **信号**：数值与规格对由规则抽取（`runtime/content_signals.py`）；主张、转折、引语、限制、强调词等是模型观察（`content-observations/1`，带模型身份与置信度，只作候选）。没有答案时只有规则信号：依赖模型观察的指标（论证占比等）不写而不是记 0，需要主张的观点大字随之不合格。
 - **人脸**：每秒一帧，取最大的正脸（OpenCV Haar 级联，`runtime/subject_zones.py`）；按头肩宽（脸宽的 3 倍）看左右哪侧空出三成画面；正脸出现在不到一半的帧里时不判断空侧。检测框不是真值，遮挡仍要看成片。
 - **分配**：`style-route` 对全部包求资格与适配分；资格为 `eligible` 或 `eligible-degraded` 且适配分不低于 0.35 的包分到这条素材（预注册第 3 节）。
+- **字幕技术门**：对共用字幕运行发布技术门的字幕与排版检查（`caption_checks`），不需要渲染。各组都用这份字幕，所以这里没过的，每一版都过不了。
 - **汇总**：`<out>/prepared.json`（每条素材的信号数、人脸、派生指标、各包结论，以及每个包分到几条素材）、`<out>/materials.json`（给 `b1a.py`）、`<out>/arms.sh`（每条素材一行 `arms.py`，只带分到的包）。这几份带本机路径；`--summary-out evals/e6/prepared.summary.json` 另写一份不含路径与转写文本的摘要，可以提交。
 - 正式运行加 `--reviewed-only`：只用人物层面核对为 ok 的单元。
 
