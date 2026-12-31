@@ -484,11 +484,88 @@ def test_a_wish_after_words_about_a_place_nobody_can_tell_says_which_one_it_is_f
         assert out[1:] == [ASKS, ASKS] and "要改的是哪一处" in question(state)
 
 
+@pytest.mark.parametrize(
+    "said",
+    [
+        *["没变化", "好像没变化", "几乎没变", "忽大忽小", "可不可以再小一点", "没降下来", "怎么还是这么大", "确实小了"],
+        *[
+            "为啥没变小",
+            "降过头了",
+            "吵死了",
+            "比上次小了",
+            "听起来没变",
+            "改动不大",
+            "幅度太小",
+            "大得离谱",
+        ],
+    ],
+)
+def test_how_it_sounds_is_about_the_change_just_made(said):
+    assert talk(["第二段降3dB", said, "再降1dB"], EACH_SOUND)[0][-1] == {"b": -1.0}
+
+
+@pytest.mark.parametrize("said", ["噪音太大", "键盘声太吵", "空调声太大", "调小风扇声"])
+def test_a_thing_that_is_heard_is_another_matter_than_the_change(said):
+    out, state = talk(["第二段降3dB", said, "再降1dB"], EACH_SOUND)
+    assert out[-1] == ASKS and "要改的是哪一处" in question(state)
+
+
 @pytest.mark.parametrize("begins", ["接着", "然后", "另外", "还有", "先", "就"])
 @pytest.mark.parametrize("words", ["还是太大声", "不够", "再小声一点"])
 def test_what_a_wish_without_a_place_begins_with_does_not_tell_where(begins, words):
     out, state = talk(["第二段降3dB", "第三段可以", begins + words], EACH_SOUND)
     assert out[-1] == ASKS and "要改的是哪一处" in question(state)
+
+
+@pytest.mark.parametrize("asked", ["第三段可以", "哪里还能再优化？", "那个地方再小一点", "有一段太吵了"])
+@pytest.mark.parametrize(
+    ("place", "clips"),
+    [
+        *dict.fromkeys(["第二段", "第二段吧", "第二段原声"], "b").items(),
+        *dict.fromkeys(["最后一段", "是第三段", "第三段那里", "对，第三段", "第三段，谢谢", "clip 3"], "c").items(),
+        *dict.fromkeys(["全部", "都要", "全部都要", "每段", "所有片段"], "abc").items(),
+        *{"前两段": "ab", "第二段和第三段": "bc", "除了第二段": "ac"}.items(),
+    ],
+)
+def test_a_place_alone_says_where_the_wish_goes_after_a_change_that_is_done(asked, place, clips):
+    out, _ = talk(["第二段降3dB", asked, "再降1dB", place], EACH_SOUND)
+    assert out[2:] == [ASKS, dict.fromkeys(clips, -1.0)]
+
+
+def test_a_sound_or_the_whole_says_where_the_wish_goes_too():
+    before = ["第二段降3dB", "第三段可以", "再降1dB"]
+    assert talk([*before, "音乐"], EACH_SOUND)[0][-1] == {"music": -3.0}
+    assert talk([*before, "整体"], EACH_SOUND)[0][-1] == talk([*before, "整体再降1dB"], EACH_SOUND)[0][-1]
+    assert talk(["第二段降3dB", "再降1dB，不是第二段", "第三段"], EACH_SOUND)[0][1:] == [ASKS, {"c": -1.0}]
+
+
+@pytest.mark.parametrize("said", ["中间那段", "随便", "不知道", "可以", "嗯", "声音", "字幕", "当然是第三段"])
+def test_what_is_no_answer_to_the_question_where_is_asked_about_once_more(said):
+    out, state = talk(["第二段降3dB", "第三段可以", "再降1dB", said], EACH_SOUND)
+    assert out[-1] == ASKS and "“再降1dB”要改的是哪一处" in question(state)
+    assert talk(["第二段降3dB", "第三段可以", "再降1dB", said, said, "第三段"], EACH_SOUND)[0][-1] == {"c": -1.0}
+    plan = ["每段降3dB，先给方案", "说话的那段再小一点", "再降1dB", said]
+    out, state = talk([*plan, "第三段", "可以"], EACH_SOUND)
+    assert out[3] == ASKS and out[-1] == {"a": -3.0, "b": -3.0, "c": -4.0}
+    assert talk([*plan, "按方案做"], EACH_SOUND)[0][-1] == dict.fromkeys("abc", -3.0)
+
+
+@pytest.mark.parametrize("said", ["全部", "都要"])
+def test_all_of_it_is_what_was_changed_before(said):
+    out, state = talk(["音乐降3dB", "第三段可以", "再降1dB", said], EACH_SOUND)
+    assert out[-1] == ASKS and "要改的是哪一处" in question(state)  # every clip, or every sound?
+    whole = ["整体降3dB", "第三段可以", "再降1dB"]
+    assert talk([*whole, said], EACH_SOUND)[0][-1] == talk([*whole, "整体再降1dB"], EACH_SOUND)[0][-1]
+    plan = ["每段降3dB，先给方案", "说话的那段再小一点", "再降1dB", said, "可以"]
+    assert talk(plan, EACH_SOUND)[0][-1] == dict.fromkeys("abc", -4.0)
+
+
+def test_another_request_leaves_the_question_where():
+    before = ["第二段降3dB", "第三段可以", "再降1dB"]
+    assert talk([*before, "算了"], EACH_SOUND)[1].turns[-1]["spec"]["ask"]["question"] == session.KEPT_QUESTION
+    spec = talk([*before, "加个字幕"], EACH_SOUND)[1].turns[-1]["spec"]
+    assert [i["target"] for i in spec["intents"]] == ["raven-speech-edit"]
+    assert talk([*before, "第一段降2dB"], EACH_SOUND)[0][-1] == {"a": -2.0}
 
 
 @pytest.mark.parametrize("asked", ["是不是太吵了", "感觉还是有点吵吗", "这样会不会太小", "听着怎么样"])

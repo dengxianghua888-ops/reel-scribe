@@ -60,7 +60,7 @@ _STEPS = re.compile(r"再|更|又")  # goes on from a value, which "第2段改�
 _HEARD = re.compile(r"声|音|旁白|配乐|(?i:bgm)")
 _BUT = re.compile(r"除|以外|之外|不(?:含|包括|算)|(?i:\b(?:except|but|without)\b)")  # the sound it names is left out
 _EVERY = re.compile(r"全部|全都|所有|都[改要]?|统[1一]|每[1一]?段|(?:所有|全部)的?片段")
-_ALL_OF_IT = re.compile(  # "整体", "整个视频": the answer to "要改的是哪几段"
+ALL_OF_IT = re.compile(  # "整体", "整个视频": the answer to "要改的是哪几段"
     r"(?:整体|全片|整[个条部片]的?(?:视频|片子|影片|作品|成片)?|视频|成片)的?(?:声音|音量|速度)?(?:都要?|全都要?)?"
 )
 _VALUE = re.compile(
@@ -246,7 +246,7 @@ def _meant(words, core, segment, asked):
     open_to_all = not aim(segment) or "unread" in segment or segment.get("all")  # "都改" to "各段现在的倍速不一样"
     if _EVERY.fullmatch(core or words.strip(" ,")) and open_to_all:
         return "每一段" + (alone.called(segment) or ""), "place"
-    if "unread" in segment and _ALL_OF_IT.fullmatch(core or words.strip(" ,")):
+    if "unread" in segment and ALL_OF_IT.fullmatch(core or words.strip(" ,")):
         return "整体" if "倍" in segment["unread"] else "整体声音", "place"
     for names, sound in _SOUNDS.items():
         if re.fullmatch(rf"(?:整[条首段])?的?(?:{names})", core):

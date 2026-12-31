@@ -343,6 +343,20 @@ def test_a_place_that_is_said_to_be_meant_is_no_part_of_a_file_name(wish, place)
     assert talk((wish, "第三段，换成音乐.mp3"))[1].turns[-1]["spec"]["query"] == "第3段背景音乐换成音乐.mp3"
 
 
+@pytest.mark.parametrize("wish", TUNES)
+@pytest.mark.parametrize("name", ["十秒.mp3", "三倍速.mp3", "百分之五十.wav", "在来一次.mp3", "５月.mp3"])
+@pytest.mark.parametrize("place", ["是第三段，", "不对，是第三段，", "第三段，换成", "不是第二段，是第三段，"])
+def test_the_name_of_a_file_beside_a_corrected_place_stays_as_it_was_typed(wish, name, place):
+    said = talk((wish, place + name))[1].turns[-1]["spec"]["query"]
+    assert said.replace("《", "").replace("》", "") == f"第3段背景音乐换成{name}"
+    assert talk((wish, f"{place}《{name}》"))[1].turns[-1]["spec"]["query"] == f"第3段背景音乐换成《{name}》"
+
+
+def test_a_corrected_place_leaves_the_comma_of_a_file_name():
+    spec = talk((TUNES[1], "是第三段，晚安，明天.mp3，谢谢"))[1].turns[-1]["spec"]
+    assert spec["query"] == "第3段背景音乐换成《晚安，明天.mp3》"
+
+
 @pytest.mark.parametrize("said", ["第三段，雨天，音乐.mp3", "第一段，第二段，音乐.mp3", "第三段，音乐.mp3吧"])
 def test_a_place_that_may_be_part_of_a_file_name_or_not_is_asked_about(said):
     done, s = talk((TUNES[1], said))

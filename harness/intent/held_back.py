@@ -7,7 +7,7 @@ against it: "再降一点，就这样吧" wants that step and no more.
 
 import re
 
-from harness.intent import agreement, further, rules
+from harness.intent import agreement, answers, further, rules
 from harness.intent import normalize as nz
 from harness.plan import candidates
 
@@ -31,17 +31,26 @@ _HOW_MUCH = re.compile(
 )
 
 _WISHED = re.compile(  # wherever it stands in a clause
-    r"[-+]?\d+(?:\.\d+)?\s*(?:db|分贝|倍速?|%)|[大小高低轻响吵闹快慢弱强降升]|不够|听不[清见到]|不明显|没变", re.I
+    r"[-+]?\d+(?:\.\d+)?\s*(?:db|分贝|倍速?|%)|[大小高低轻响吵闹快慢弱强降升]|不够|听不[清见到]|不明显|没变化?", re.I
 )
 _SOMEWHERE = re.compile(
     r"[这那]边|那[头儿里]|有\s*[1一几两]?\s*[个段处句]|有的|几\s*[个段处句]|某|哪|地方|位置|[前后上下左右][面边头]|中间|开头|[结末]尾"
 )
 _ON_ITS_OWN = re.compile(  # said around a wish, and no word of what it is for
-    r"[把将让给请帮我你的地得了吧啊呀呢嘛哦吗么是不就都也还再更要想会能那这个段处句里它下上往有没好行嗯太偏过于点些多少调减加提压拉放到成变先停用够谢1一\s,.!?~]"
-    r"|觉得|感觉|听[着起来去]|好像|可[能以]|现在|目前|[刚才]|样|声音?|音量|速度|应[该当]|其实|直接|麻烦|继续|希望|最好|稍微?|略微?|一样|变化|差不多|差别|区别|(?<!个)别(?![的处段])"
+    r"上[1一]?[次版回]|觉得|感觉|好像|似乎|仿佛|明显|确实|实在|其实|几乎|真的|听[着起来去上]*|看[着起来去上]+|现在|目前|[刚才]|[之以]前|原[来先本]"
+    r"|声音?|音量|速度|幅度|力度|效果|改动|变化|差不多|差别|区别|[一1]?样|应[该当]|直接|麻烦|继续|希望|最好|稍微?|略微?|为[啥何]"
+    r"|特别|非常|十分|有些|反而|过头|下[来去]|合适|[刚正]好|离谱|可怜|受不|(?<!个)别(?![的处段])"
+    r"|[把将让给请帮我你的地得了吧啊呀呢嘛哦吗么是不就都也还再更要想会能可那这个段处句里它下上往有没好行嗯太偏过于点些多少调减加提压拉放到成变先停用够谢1一]"
+    r"|[比跟和同](?=[之以]前|原[来先]|[刚上])|又|变|需|必须|建议|哎|唉|天[哪啊]?|[怎什啥倒仍依旧比忽时挺蛮偶超极死慌吞疼以]|[\s,.!?~]"
 )
 
 
+_EVERY = re.compile(
+    r"(?:是|就)?(?:(?:全部|所有)(?:都[要是改]*)?|全?都[要是改]*)的?[吧啊呀]?"
+)  # "全部" to "要改的是哪一处？"
+_NO_ANSWER = re.compile(
+    r"(?:我?也?不(?:知道|清楚|确定)|随便|随你|都行|你[定看]|你?看着[办来改]|声音|音量|速度)[吧啊呀了的]*"
+)
 _LEAD = (
     r"(?:但是?|不过|可是|其实|那么?|就|都|也|还是|先|暂时|暂且|请|你|我们?|咱们?|觉得|要不|不如|干脆|帮我|给我|让我|可"
     r"|拜托|麻烦|把|全部?|统统|[,\s])*"
@@ -125,20 +134,28 @@ def by_what(words, told, changes, understood, polite, praises):
     return UNREAD if feels and not all(_adds_nothing(clause, polite, praises) for clause in rest) else None
 
 
-def is_no_more_than_yes(words):
-    """Whether they agree without a word of what to: "可以" to ``WHERE_IN_PLAN``, but not "按方案做"."""
+def tells_no_place(words):
+    """Whether they agree without a word of what to, or leave it open: "可以" or "随便" to ``WHERE_IN_PLAN``, but not
+    "按方案做"."""
     said = [clause for clause, _ in rules.clauses(nz.normalize(words)) if clause.strip()]
-    return bool(said) and all(map(agreement.agrees, said)) and not re.search("方案|计划|思路|建议", words)
+    if re.search("方案|计划|思路|建议", words):
+        return False
+    return bool(said) and all(agreement.agrees(clause) or _NO_ANSWER.fullmatch(clause) for clause in said)
 
 
-def at_the_place(words, wish):
-    """ "第2段再小一点" for "第2段" said to ``WHERE_IN_PLAN``, "" when the ``wish`` is not known, ``None`` for other words."""
+def at_the_place(words, wish, every):
+    """ "第2段再小一点" for "第2段" said to ``WHERE_IN_PLAN``, "" when the ``wish`` is not known, ``None`` for other words.
+
+    ``every`` is what "全部" stands for: "每段", "整体", or "" for no answer."""
     said = [clause for clause, _ in rules.clauses(nz.normalize(words)) if clause.strip()]
-    where = [clause for clause in said if further.names_a_place(clause) and further.is_a_place(clause)]
+    said = [every if every and _EVERY.fullmatch(clause) else clause for clause in said]
+    whole = [clause for clause in said if answers.ALL_OF_IT.fullmatch(clause)]
+    where = whole or [clause for clause in said if further.names_a_place(clause) and further.is_a_place(clause)]
     rest = [clause for clause in said if clause not in where and not rules.COURTESY.fullmatch(clause)]
     if len(where) != 1 or not all(map(agreement.agrees, rest)):
         return None
-    return ",".join([further.plain(f"{where[0]},{wish}"), *rest]) if wish else ""
+    request = f"整体{wish}" if whole else further.plain(f"{where[0]},{wish}")
+    return ",".join([request, *rest]) if wish else ""
 
 
 def without_a_place(words, several, goes_on=lambda clause: False):

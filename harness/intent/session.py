@@ -740,7 +740,7 @@ class Session:
         if named:  # "第3段,音乐.mp3" is the music asked for
             return None, utterance
         place = found[0] if named is False and len(found) == 1 and other_place.moved(query, found[0]) else ""
-        return place, ",".join(clause for clause, place in rows if place is None)
+        return place, other_place.as_typed(utterance, [clause for clause, place in rows if place is None])
 
     @staticmethod
     def _wants_values(turn):
@@ -777,6 +777,11 @@ class Session:
 
         A place alone that answers nothing, like "第2条" where one track was named, asks for nothing either.
         """
+        where = self.turns[-1].get("where") if self.turns else None
+        if where and not other_clauses(nz.spoken(utterance))[0]:  # "中间那段" to the question where to
+            if not self._lost(spec, utterance, ("scenario", "disambiguation")):
+                return None
+            return self._nothing_to_do(utterance, f"“{utterance.strip(_ENDS)}”我没听明白。{where[0]}", kw)
         place = prev and not prev["rejected"] and clip_places.named_only(nz.spoken(utterance).strip(_ENDS))
         if not self._asks(prev) or not (place or self._lost(spec, utterance, ("scenario", "disambiguation"))):
             return None
@@ -1176,11 +1181,11 @@ class Session:
             return self._as_said(utterance, words, [])
         if self.turns and self.turns[-1].get("where"):
             question, wish = self.turns[-1]["where"]
-            if words := held_back.at_the_place(utterance, wish):  # "第2段" to the question where to
+            if words := held_back.at_the_place(utterance, wish, self._all_of_it()):  # "第2段" to the question where to
                 self.compile(words, **kw)
                 return self._as_said(utterance, words, [])
-            if words == "" or held_back.is_no_more_than_yes(utterance):
-                return self._asks_beside_a_plan(utterance, question, wish, kw)
+            if words == "" or held_back.tells_no_place(utterance):
+                return self._asks_where(utterance, question, wish, kw)
         asked = self.turns and self._asks(self._open())  # what is said next is an answer
         last = self.active(looks=False) if self.work and not asked else None
         done = bool(last) and not self._waiting()[2]
@@ -1196,10 +1201,8 @@ class Session:
             return self._compile(utterance, asks=about, **kw)
         answers_it = last and self._values_answer(heard, kw.get("brief"))
         if last and not answers_it and (wish := self._wish_for_a_place(heard, last, changes, done)):
-            if done or not self._plans():
-                return self._compile(utterance, asks=held_back.STILL_WHERE.format(utterance.strip(_ENDS)), **kw)
-            question = held_back.STILL_WHERE_IN_PLAN.format(utterance.strip(_ENDS))
-            return self._asks_beside_a_plan(utterance, question, wish, kw)
+            asks = held_back.STILL_WHERE if done or not self._plans() else held_back.STILL_WHERE_IN_PLAN
+            return self._asks_where(utterance, asks.format(utterance.strip(_ENDS)), wish, kw)
         if last and not answers_it:  # "你好,音乐别动.mp3" may be the music asked for
             heard = kept_only.without_praise(heard, done=done) or heard  # "第2段可以,第3段再降1dB"
             heard = heard if done else kept_only.without_every(heard)  # "每段可以,再降1dB" of a plan
@@ -1212,7 +1215,8 @@ class Session:
                 asks = held_back.HELD_QUESTION if held == held_back.STOPPED else KEPT_QUESTION
                 return self._compile(utterance, asks=asks, **kw)
             if held == held_back.WHERE:
-                return self._compile(utterance, asks=held_back.WHERE_QUESTION.format(utterance.strip(_ENDS)), **kw)
+                question = held_back.WHERE_QUESTION.format(utterance.strip(_ENDS))
+                return self._asks_where(utterance, question, further.what_is_wanted(utterance), kw)
             if back := _goes_back_for(utterance, told):  # "音乐改回去,太小了"
                 self._compile(back, **kw)
                 return self._as_said(utterance, back, [])
@@ -1220,13 +1224,13 @@ class Session:
                 return self._compile(utterance, **kw)
         elif last and not done and self._plans() and self._is_unplaced(utterance, told, changes, heard):
             question = held_back.WHERE_IN_PLAN.format(utterance.strip(_ENDS))
-            return self._asks_beside_a_plan(utterance, question, further.what_is_wanted(utterance), kw)
+            return self._asks_where(utterance, question, further.what_is_wanted(utterance), kw)
         if last and (corrected := self._corrected(utterance, told, changes, last["utterance"])):
             words, now = corrected
             if now == from_now.OPEN:
                 asks = from_now.OPEN_QUESTION.format(utterance.strip(_ENDS), words.strip(_ENDS))
                 if not done and self._plans():
-                    return self._asks_beside_a_plan(utterance, asks, None, kw)
+                    return self._asks_where(utterance, asks, None, kw)
                 return self._compile(utterance, asks=asks, **kw)
             words, told = (
                 further.in_words(words, changes, speeds, heard=done, fine=kept_only.praises) if now else (utterance, [])
@@ -1277,11 +1281,20 @@ class Session:
         said, _, waits = self._waiting()
         return planned.beside_the_others(said, words, self._had_it(self._open(), words)) if waits else (None, None)
 
-    def _asks_beside_a_plan(self, utterance, question, wish, kw):
-        """The question of ``held_back.WHERE_IN_PLAN``: the plan stays open as it is, and a mere yes is no answer.
+    def _all_of_it(self):
+        """What "全部" is after the last changes: "每段" of clips, "整体" of the whole, "" when a sound was changed."""
+        last = self.active(looks=False)
+        rows = [row for row in last["spec"]["intents"] if row["target"] == "timeline-patch"] if last else []
+        aims = [answers.aim(row["params"].get("segment")) for row in rows]
+        if aims and all(aim == "整体声音" for aim in aims):
+            return "整体"
+        return "每段" if aims and all(map(clip_places.names_a_clip, aims)) else ""
+
+    def _asks_where(self, utterance, question, wish, kw):
+        """The question what a wish is for: a plan that waits stays open as it is, and a mere yes is no answer.
 
         ``wish`` is what was to be done at the place that was not understood, or ``None``."""
-        plan = self._open()
+        plan = self._open() if self._waiting()[2] and self._plans() else None
         spec = self._compile(utterance, asks=question, **kw)
         if spec["ask"]["question"] == question:
             self.turns[-1].update(repeats=plan, where=(question, wish))
@@ -1610,6 +1623,9 @@ class Session:
         goes_on_from = self._open() if self.turns and (filled or agreed == "go") else {"undoes": [], "back_of": set()}
         carried, back_of = goes_on_from["undoes"], goes_on_from["back_of"] | back_of
         carried = carried + self._takes_back_in(put_back) if put_back else carried
+        where = self.turns[-1].get("where") if self.turns else None
+        asks_on = where and spec["ask"] and spec["ask"]["question"].endswith(where[0])
+        still_asked = {"where": where, "repeats": self.turns[-1]["repeats"]} if asks_on else {}
         self.turns.append(
             {
                 "utterance": heard,
@@ -1623,6 +1639,7 @@ class Session:
                 "withdrawn": withdrawn,
                 "undoes": [i["params"] for i in spec["intents"]] if back is True else carried,
                 "back_of": back_of,
+                **still_asked,
             }
         )
         return spec

@@ -60,6 +60,18 @@ def in_a_file(rows):
     return True if whole and found == [files[0] - 1] else None
 
 
+def as_typed(utterance, clauses):
+    """The ``clauses`` of the normalized ``utterance`` in the words that were typed: "十秒.mp3" is no file "10秒.mp3"."""
+    typed = nz.to_halfwidth(utterance)
+    rows, said = rules.clauses(typed), [clause.strip() for clause, _ in rules.clauses(nz.normalize(utterance))]
+    wanted = [clause.strip() for clause in clauses]
+    at = next((i for i in range(len(said)) if said[i : i + len(wanted)] == wanted), None) if wanted else None
+    if at is None or len(rows) != len(said) or len(typed) != len(utterance):
+        return ",".join(clauses)
+    last, start = rows[at + len(wanted) - 1]
+    return utterance[rows[at][1] : start + len(last)].strip()
+
+
 def answered(query, place, answer):
     """``answer(query)`` for ``place`` instead of the one that ``query`` names, ``None`` when it can not be put in.
 
