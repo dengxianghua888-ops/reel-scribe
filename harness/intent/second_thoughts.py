@@ -56,6 +56,20 @@ def _is_every(place):
     return isinstance(place, dict) and further.is_every(place)
 
 
+def _reaches(wide, place):
+    """Whether a change of one place is a change of the other as well: "整体" and "音乐", "每段" and "第3段"."""
+    if not isinstance(place, dict) or not isinstance(wide, dict):
+        return False
+    here, there = (set(places.positions(one, 100) or ()) for one in (place, wide))
+    same = wide.get("track") in (None, place.get("track")) and (place.get("own") or not place.get("track"))
+    return _is_every(wide) or bool(same and here & there)
+
+
+def _is_faint(clause):
+    """Whether a clause says of one sound that it cannot be heard: "音乐听不清", and not "音乐太大听不清旁白"."""
+    return bool(rules.DROWNED.search(clause)) and "听" in clause and isinstance(further.place_in(clause), dict)
+
+
 def _is_reason(clause):  # "旁白听不清" may want more of it or less of the music
     said = further.complains(clause) or bool(_TOO_FAR.search(clause))
     return said and not rules.DROWNED.search(clause) and not _HAS_CHANGED.search(clause)
@@ -74,16 +88,18 @@ def is_against_itself(words, drowned=True):
 
     Without ``drowned`` the last is left out: after "音乐降3dB" it wants less of the music, as "音乐盖住人声了" does."""
     said, wanted, where, goes = _clauses(words) or [], 0, None, (0, None)
-    drowned = drowned and not any(re.search(rules.TRACK_WORDS["music"], clause) for clause in said)
+    drowned = drowned and not any(
+        re.search(rules.TRACK_WORDS["music"], clause) for clause in said if not _is_faint(clause)
+    )
     for clause in said:
         faint = rules.DROWNED.search(clause)
         hears = not _HAS_CHANGED.search(clause) and (not faint or (drowned and "听" in faint.group()))
         leans = further.leans(clause) if hears else 0
         way = 0 if leans or _A_VALUE.search(clause) else _way(clause)
         here = further.place_in(clause)
-        if leans and goes[0] == -leans and here in (None, goes[1]):  # "第3段再降2dB,太小了"
-            return True
-        if here and here != where and not leans and not _is_every(here):
+        if leans and goes[0] == -leans and (here in (None, goes[1]) or _reaches(goes[1], here)):
+            return True  # "第3段再降2dB,太小了", "整体降1dB,第3段太小声了"
+        if here and here != where and not leans and not _is_every(here) and not _reaches(here, where):
             wanted = 0  # "旁白听不清,音乐再降2dB"
         elif way and way == -wanted:
             return True
@@ -212,6 +228,15 @@ def _with_its_place(said, goes_on, levels):
     return out
 
 
+def _is_the_same_wish(clause, ways):
+    """Whether "还不够" beside a wish for the whole is only the reason for it: not "第3段不够响", nor "不够响" beside "整体降
+    1dB"."""
+    if "够" not in clause or not further.complains(clause) or further.names_a_place(clause):
+        return False
+    lean = further.leans(clause) or (1 if re.search("声音|音量", clause) else 0)  # "声音不够"
+    return not lean or {lean} == ways
+
+
 def of_it_all(words, goes_on=True, levels=False):
     """The words with "整体再小声一点" as "整体小声一点": as much for all there is to hear, and not only for what was
     changed before. "还不够" beside it is only the reason."""
@@ -219,10 +244,11 @@ def of_it_all(words, goes_on=True, levels=False):
     if nz.spoken(words) != text:
         return words
     clauses = [clause for clause, _ in rules.clauses(text)]
-    said, whole = _with_its_place(clauses, goes_on, levels), False
+    said, ways = _with_its_place(clauses, goes_on, levels), set()
     for i, clause in enumerate(said):
         if _of_all_there_is(clause) and _LOUDNESS.search(clause):
-            said[i], whole = _AGAIN.sub("", clause, count=1), whole or bool(held_back.which_way(clause))
-    if whole:
-        said = [clause for clause in said if "够" not in clause or not further.complains(clause)]
+            said[i], way = _AGAIN.sub("", clause, count=1), held_back.which_way(clause)
+            ways |= {way} if way else set()
+    if ways:
+        said = [clause for clause in said if not _is_the_same_wish(clause, ways)]
     return words if said == clauses else ",".join(said)

@@ -584,8 +584,8 @@ def place_words(clause):
 
 
 def leans(clause):
-    """``_leans`` of a level for a clause of its own: 1 for "第3段有点小", -1 for "太吵了", 0 for "再降2dB"."""
-    return _leans(clause, "level") if _complains(clause) or rules.DROWNED.search(clause) else 0
+    """``_leans`` of a level for a clause of its own: 1 for "第3段有点小" and "不够响", -1 for "太吵了", 0 for "再降2dB"."""
+    return _leans(clause, "level") if complains(clause) or rules.DROWNED.search(clause) else 0
 
 
 def _leans(said, kind):

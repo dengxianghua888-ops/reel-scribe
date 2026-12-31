@@ -545,3 +545,52 @@ def test_a_picture_that_is_wrong_moves_no_level(words, plan):
 @pytest.mark.parametrize("words", ["太暗了，再大声一点", "声音还是不够清楚，再大一点"])
 def test_a_level_said_as_such_is_done(words):
     assert said(["第二段降3dB", words])[0] == {"b": 3.0}
+
+
+@pytest.mark.parametrize("before", [(), ("第二段降3dB",)])
+@pytest.mark.parametrize(
+    "words",
+    [
+        "整体降1dB，第三段不够响",
+        "第三段不够响，整体降1dB",
+        "整体降1dB，第三段还不够",
+        "整体小声一点，音乐还不够响",
+        "整体降1dB，不够响",
+        "整体降1dB，声音不够",
+        "整体小声一点，第三段太小声了",
+        "整体再大声一点，音乐太吵了",
+        "音乐听不清，整体降1dB",
+        "每段降1dB，第三段太小声了",
+        "前两段降1dB，第二段有点小",
+        "还不够大声，再小一点",
+    ],
+)
+def test_a_wish_for_all_of_it_does_not_drop_what_is_wrong_with_a_part(before, words):
+    """Before "第三段不够响" beside "整体降1dB" was left out, and the third clip was turned down as well."""
+    assert not isinstance(said([*before, words])[0], dict)
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["整体再小声一点，还不够", "还不够，整体再小声一点", "整体再小声一点，还不够小声", "整体小声一点，第三段太吵了"],
+)
+def test_a_reason_that_goes_the_same_way_is_no_question(words):
+    assert said(["第二段降3dB", words])[0] == said(["整体小声一点"])[0]
+
+
+def test_not_loud_enough_goes_up():
+    assert said(["第二段降3dB", "整体不够响，再大一点"])[0] == said(["整体大声一点"])[0]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "第二段降1dB，第三段太小声了",
+        "音乐降1dB，第三段太小声了",
+        "每段降1dB，音乐太小声了",
+        "音乐太大听不清旁白，降2dB",
+        "音乐降1dB，旁白听不清",
+    ],
+)
+def test_what_is_wrong_elsewhere_is_not_against_a_wish(words):
+    assert not second_thoughts.is_against_itself(words)
