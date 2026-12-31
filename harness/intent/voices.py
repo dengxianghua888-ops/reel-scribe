@@ -4,10 +4,20 @@ A task spec lists them all as ``voice``. Its ``voices`` says, for each of those 
 sound the clips were recorded with ("原声"), ``over``, a track laid over it ("旁白"), or ``any`` of the two ("人声").
 """
 
-from harness.intent import rules
+import re
+
+from harness.intent import further, held_back, kept_only, rules
+from harness.intent import normalize as nz
 
 FIELDS = ("frozen", "protected", "frozen_all_except")
 CALLED = {"own": "原声", "over": "旁白", "any": "人声"}
+_NARRATION = re.compile("配音|画外音|解说")
+# "给第2段加个配音", "换成女声配音", "解说词": something is to be made, or is not the sound
+_MADE = re.compile(
+    "加(?![大高强重\\d])|配(?!音)|做|生成|录|换|找|补|添|写|删|去掉|去除|(?i:AI)|[词稿员]|字幕|[男女]声|视频|风格"
+)
+# "除了旁白", "旁白改回去", "旁白也一样", "旁白就不改了", "旁白静音"
+_SAID_OF = re.compile("除了?|[以之]外|[改调变]回|恢复|撤[回销]|一样|旁白[就都也先]*不[用改]|只改|静音|关[掉了闭]")
 
 
 def named(spec, field):
@@ -57,3 +67,34 @@ def carried(last, own, spec, freed, everything):
             kinds, out["frozen"] = mine, [*dict.fromkeys([*out.get("frozen", []), *mine])]
         out["frozen_all_except"] = kinds or ["any"]
     return out
+
+
+def in_one_word(words):
+    """The words with "旁白" for "配音", "画外音" and "解说" where that sound is to be louder or quieter, is to stay as it is,
+    or is told how it is: "配音别动,第2段再降1dB". What is to be made keeps its name, and so does a track or a file."""
+    text = nz.normalize(words)
+    if not _NARRATION.search(text) or nz.spoken(words) != text or rules.TRACK_ID.search(text):
+        return words
+    if any(nz.is_in_a_file_name(text, m.end()) for m in _NARRATION.finditer(text)):
+        return words
+
+    def is_heard(clause):
+        r1 = rules.apply(clause, work_exists=True)
+        if r1["frozen"] or r1["protected"] or r1["frozen_all_except"] or _SAID_OF.search(clause):
+            return True
+        if any({"gain_db", "gain_to_db"} & {*op["params"]} for op in r1["explicit_ops"]):
+            return True
+        if held_back.which_way(clause) or further.complains(clause) or further.stays(clause):
+            return True
+        return bool(kept_only.praises(clause) or rules.DROWNED.search(clause))
+
+    out = []
+    for clause, _ in rules.clauses(text):
+        now = _NARRATION.sub("旁白", clause)
+        out.append(now if now != clause and not _MADE.search(clause) and is_heard(now) else clause)
+    now = ",".join(out)
+    return (
+        now
+        if any("旁白" in clause for clause in out) and out != [clause for clause, _ in rules.clauses(text)]
+        else words
+    )

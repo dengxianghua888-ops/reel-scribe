@@ -5,7 +5,8 @@ import pytest
 from test_going_on import talk
 from test_planned import ASKS, EACH_SOUND
 
-from harness.intent import held_back, second_thoughts
+from harness.intent import held_back, second_thoughts, voices
+from harness.intent.session import KEPT_QUESTION as KEPT
 
 PLAN = "，先给方案"
 CLIPS = ("a", "b", "c")
@@ -377,3 +378,170 @@ def test_a_wish_for_a_part_of_it_is_not_lost(words):
 )
 def test_more_words_for_the_same_change_are_no_second_one(words, does):
     assert said([words])[0] == does
+
+
+ALL_THREE = {**{sound: -5.0 for sound in ("music", "voice-a", "voice-b", "voice-c")}, "a": -3.0, "b": -3.0, "c": -3.0}
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "整体太吵了，再小一点",
+        "整体太吵了，小声一点",
+        "整体有点吵，再低一点",
+        "全部太大声了，调小点",
+        "整体太吵了，再降3dB",
+    ],
+)
+def test_a_complaint_about_the_whole_is_mended_everywhere(words):
+    """Before only the clip that was changed last was turned down, or the user was asked what kind of video it is."""
+    assert said(["第二段降3dB", words])[0] == said([words.replace("再", "")])[0] == ALL_THREE
+    in_plan = said(["第二段降3dB" + PLAN, words, "可以"])[0]
+    assert in_plan == {**ALL_THREE, "b": -6.0}
+
+
+@pytest.mark.parametrize("words", ["整体太小了，再大一点", "整体声音太小了，再大一点"])
+def test_too_little_of_the_whole_is_too_quiet_after_changes_of_level(words):
+    louder = {**{sound: 1.0 for sound in ("music", "voice-a", "voice-b", "voice-c")}, "a": 3.0, "b": 3.0, "c": 3.0}
+    assert said(["第二段降3dB", words])[0] == louder
+
+
+@pytest.mark.parametrize(
+    ("words", "does"),
+    [
+        ("太吵了，第三段再降1dB", {"c": -1.0}),
+        ("第三段太吵了，再降1dB", {"c": -1.0}),
+        ("太吵了，再降1dB", {"b": -1.0}),
+    ],
+)
+def test_a_wish_that_names_its_place_or_a_complaint_that_names_none_is_as_before(words, does):
+    assert said(["第二段降3dB", words])[0] == does
+
+
+@pytest.mark.parametrize("lead", ["", "接着", "然后", "先", "那么"])
+@pytest.mark.parametrize("words", ["前两段还是太大声，算了", "第三段再小声一点，算了", "第三段降1dB，算了"])
+def test_a_word_before_it_hides_no_second_thought(lead, words):
+    turns = ["第二段降3dB" + PLAN, lead + words]
+    assert said(turns)[0] == ASKS
+    assert said([*turns, "按方案做"])[0] == {"b": -3.0}
+
+
+def test_a_clip_called_by_what_is_in_it_can_be_fine():
+    """Before "说话的那段可以" was taken for a request to cut a talk, and "小声点" behind it turned everything down."""
+    turns = ["每段降3dB", "说话的那段可以"]
+    assert said(turns) == (ASKS, KEPT)
+    for wish in ("小声点", "音量降2dB", "再降2dB"):
+        what, question = said([*turns, wish])
+        assert what == ASKS and "哪一处" in question
+    plan = ["每段降3dB" + PLAN, "说话的那段可以"]
+    assert said(plan)[0] == ASKS
+    assert said([*plan, "可以"])[0] == {"a": -3.0, "b": -3.0, "c": -3.0}
+
+
+@pytest.mark.parametrize("words", ["删掉说话的那段可以", "剪短说话的那段可以吗", "把说话的那段放大可以"])
+def test_what_is_asked_of_a_clip_is_no_praise_of_it(words):
+    assert said(["每段降3dB", words])[1] != KEPT
+
+
+@pytest.mark.parametrize("words", ["做吧，麻烦了", "那就做吧，麻烦了", "可以，麻烦你了", "好的，麻烦您了"])
+def test_a_yes_with_many_thanks_is_a_yes(words):
+    assert said(["第二段降3dB" + PLAN, words])[0] == {"b": -3.0}
+
+
+@pytest.mark.parametrize("before", ["整体降3dB", "旁白升3dB"])
+def test_what_cannot_be_heard_is_not_turned_down_further(before):
+    for turns in ([before], [before + PLAN]):
+        what, question = said([*turns, "旁白听不清，再降2dB"])
+        assert what == ASKS and "反的" in question
+
+
+@pytest.mark.parametrize(
+    ("words", "does"),
+    [
+        ("音乐降1dB，听不清", {"b": -3.0, "music": -3.0}),
+        ("旁白听不清，音乐降1dB", {"b": -3.0, "music": -3.0}),
+        ("旁白听不清，旁白升1dB", {"b": -3.0, "voice-a": -1.0, "voice-b": -1.0, "voice-c": -1.0}),
+        ("第二段听不清，第二段升1dB", {"b": -2.0}),
+        ("旁白听不清，音乐升1dB", ASKS),
+        ("第三段听不清，第二段升1dB", ASKS),
+    ],
+)
+def test_what_mends_a_voice_that_cannot_be_heard_joins_the_plan(words, does):
+    assert said(["第二段降3dB" + PLAN, words, "可以"])[0] == does
+
+
+@pytest.mark.parametrize("word", ["配音", "画外音", "解说"])
+@pytest.mark.parametrize(
+    "talk_",
+    [
+        ("除了{}都降3dB",),
+        ("整体降3dB，{}别动",),
+        ("第二段降3dB，{}别动", "太吵了，再降1dB"),
+        ("整体降3dB", "再降1dB，{}别动"),
+        ("第二段降3dB" + PLAN, "{}别动，再降1dB", "可以"),
+        ("整体降3dB", "{}降多了"),
+        ("音乐降3dB", "{}和音乐再降1dB"),
+        ("整体降3dB", "除了{}，再降1dB"),
+        ("整体降3dB", "{}改回去"),
+        ("把{}调到-6dB",),
+        ("整体降3dB" + PLAN, "{}就不改了", "可以"),
+    ],
+)
+def test_every_word_for_the_narration_is_the_same_voice(word, talk_):
+    """Before "除了配音都降3dB" turned the narration down as well."""
+    does = said([turn.format("旁白") for turn in talk_])[0]
+    assert isinstance(does, dict)
+    assert said([turn.format(word) for turn in talk_])[0] == does
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "给第二段加个配音",
+        "配音换成女声",
+        "用AI配音",
+        "做一个影视解说",
+        "配音稿太长了",
+        "不用配音",
+        "音轨 配音 降3dB",
+        "配音.mp3降3dB",
+        "配音",
+    ],
+)
+def test_what_is_to_be_made_keeps_its_name(words):
+    assert voices.in_one_word(words) == words
+
+
+@pytest.mark.parametrize("words", ["旁白可以 ，音乐降2dB", "第二段可以 ， 音乐降2dB", "好的  ，音乐降2dB ！"])
+def test_a_space_before_a_comma_is_nothing(words):
+    assert said(["整体降3dB", words])[0] == said(["整体降3dB", words.replace(" ", "")])[0] == {"music": -4.0}
+
+
+@pytest.mark.parametrize("wish", ["再降一点", "再调低一点", "再往下压一点", "降低点", "再小一点"])
+@pytest.mark.parametrize("before", [(), ("第二段降3dB",), ("音乐降3dB",)])
+def test_a_bit_less_of_the_whole_in_other_words(before, wish):
+    assert said([*before, f"整体太吵了，{wish}"])[0] == said(["整体小声一点"])[0]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "太暗了，再提一点",
+        "再提一点，太暗了",
+        "太长了，再减一点",
+        "整体太暗了，再提一点",
+        "画面有点糊，再加一点",
+        "第二段太短了，再加一点",
+        "太快了，再降一点",
+    ],
+)
+@pytest.mark.parametrize("plan", [False, True])
+def test_a_picture_that_is_wrong_moves_no_level(words, plan):
+    """Before "太暗了，再提一点" after "第二段降3dB" turned the clip up again."""
+    talk_ = ["第二段降3dB" + PLAN, words, "可以"] if plan else ["第二段降3dB", words]
+    assert said(talk_)[0] in (({"b": -3.0},) if plan else ()) + (None, ASKS, "PLAN_TEMPLATE_UNAVAILABLE")
+
+
+@pytest.mark.parametrize("words", ["太暗了，再大声一点", "声音还是不够清楚，再大一点"])
+def test_a_level_said_as_such_is_done(words):
+    assert said(["第二段降3dB", words])[0] == {"b": 3.0}

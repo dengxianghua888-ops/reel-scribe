@@ -121,7 +121,7 @@ _SET_APART = re.compile(
 def normalize(text):
     """Half-width punctuation, known speech-input homophones and Chinese numerals next to units."""
     text = re.sub(r"(?<=\d)。(?=[\d零〇一二两三四五六七八九十])", "。 ", text)  # "0:05。2倍速" is no 5.2 seconds
-    text = to_halfwidth(text).strip()
+    text = re.sub(r"(?<=\S) +(?=[,;!?])", "", to_halfwidth(text).strip())  # "第2段可以 ,第3段降1dB"
     for wrong, right in HOMOPHONES.items():
         text = text.replace(wrong, right)
     text = re.sub(r"(?i)(?<![A-Za-z])db(?![A-Za-z])|分贝", "dB", text)

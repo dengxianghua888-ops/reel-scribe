@@ -158,12 +158,27 @@ def praises(clause):
     return bool(_IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around))
 
 
+# "说话的那段" of "说话的那段可以"; with a word for a change it may be a request: "删掉说话的那段可以"
+_DESCRIBED = re.compile(
+    r"\s*[^,把将给要请帮删去剪裁切换加减调改降升提压放缩拉移撤关静]{1,12}?的(?:那[1一]?[段条处个](?:片段|视频|镜头)?|地方|部分)"
+)
+
+
+def _is_fine_there(clause):
+    """Whether a clause praises a clip that it calls by what is in it: "说话的那段可以"."""
+    told = _DESCRIBED.match(clause)
+    return bool(told) and not re.search(r"\d", clause) and praises("第1段" + clause[told.end() :])
+
+
 def only_praise(words, every=False):
-    """Whether words praise what was done and ask for nothing: "好多了,谢谢", "第2段好了", and with ``every`` "整体可以"."""
+    """Whether words praise what was done and ask for nothing: "好多了,谢谢", "第2段好了", "说话的那段可以", and with
+    ``every`` "整体可以"."""
     clauses = [clause for clause, _ in rules.clauses(nz.spoken(words))]
     said = [clause for clause in clauses if not rules.COURTESY.fullmatch(clause) and not agreement.thanks(clause)]
     # "第2段不用改了" also keeps it from any other change
-    fine = (praises(clause) or (every and _EVERY_IS_FINE.fullmatch(clause)) for clause in said)
+    fine = (
+        praises(clause) or _is_fine_there(clause) or (every and _EVERY_IS_FINE.fullmatch(clause)) for clause in said
+    )
     return bool(said) and all(fine) and not any("不用" in clause for clause in said)
 
 

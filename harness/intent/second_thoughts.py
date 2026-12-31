@@ -6,7 +6,7 @@ sounds and quieter by what is asked. Nothing is done of either before the user h
 
 import re
 
-from harness.intent import agreement, further, held_back, places, rules
+from harness.intent import agreement, further, held_back, places, rules, take_back
 from harness.intent import normalize as nz
 
 CALLED_OFF = "这句里既说了怎么改，又说了先不改，作品没有动。要改的话，请只说怎么改；不改就不用管。"
@@ -20,6 +20,7 @@ _EACH = re.compile("都|全|[统通][统通]|一律|[1一]起")
 _AGAIN = re.compile(r"(?:还要?|还得|要)?再(?=(?:调|开|关)?(?:小声|大声|响|轻|[小大低])(?:[1一]?[点些]))")
 _LOUDNESS = re.compile("声|响|轻|音量|dB", re.IGNORECASE)
 _TOO_FAR = re.compile("[多少]了")  # "降多了1dB"
+_BY_A_BIT = re.compile("(?:[往向][上下])?(?:调|[升降加减提压])[高低]?(?=[1一]?[点些])")
 _HAS_CHANGED = re.compile("变[小大轻响]")  # "变小了,再小一点"
 _SO_MUCH = re.compile(r"(?:[升降加减提调改][高低大小到为成]?|再)\s*[+\-]?\d+(?:\.\d+)?\s*(?:dB|倍)", re.IGNORECASE)
 _A_VALUE = re.compile("[改换变调]成|改为|[升降调]到|就[行好够可]|只")  # "太小了,改成降1dB" after "降3dB" is louder
@@ -43,7 +44,12 @@ def is_called_off(words, plans=False):
     said = _clauses(words) or []
     if len(said) < 2 or not held_back.takes_back(said[-1], for_now=not plans):
         return False
-    return any(rules.apply(clause, work_exists=True)["explicit_ops"] or further.is_one(clause) for clause in said[:-1])
+    said = [places.OPENING.sub("", clause, count=1) for clause in said]  # "接着第3段再小一点,算了"
+
+    def changes(clause):
+        return bool(rules.apply(clause, work_exists=True)["explicit_ops"] or further.is_one(clause) or _way(clause))
+
+    return any(map(changes, said[:-1]))
 
 
 def _is_every(place):
@@ -115,12 +121,36 @@ def reason_and_wish(words, told):
     return ",".join(wish if clause == wishes[0] else clause for clause in clauses if clause != reason), False
 
 
+def _without_drowned(said):
+    """The one wish of "旁白听不清,音乐降1dB" as "音乐再降1dB": less of the music, or more of what cannot be heard."""
+    left = [clause for clause in said if not rules.DROWNED.search(clause) or _SO_MUCH.search(clause)]
+    if len(left) != 1 or len(said) != 2 or not further.names_a_place(left[0]):
+        return None
+    faint, wish = next(clause for clause in said if clause not in left), left[0].strip()
+    music = re.search(rules.TRACK_WORDS["music"], wish) and not places.names_a_clip(wish)
+    fits = _way(wish) == (-1 if music else 1) and (music or further.place_in(faint) in (None, further.place_in(wish)))
+    return [wish if "再" in wish or _A_VALUE.search(wish) else _BY.sub("再", wish, count=1)] if fits else None
+
+
+def takes_from_the_faint(words, changes):
+    """Whether "旁白听不清,再降2dB" would turn down what cannot be heard, for ``changes`` that reach it: all of "整体降3dB"."""
+    said = _clauses(words) or []
+    if not any(_way(clause) < 0 and not further.names_a_place(clause) for clause in said):
+        return False
+    heard = [m.group() for clause in said if "听" in clause for m in [rules.DROWNED.search(clause)] if m]
+    names = [m.group() for text in heard for m in [re.search(rules.SOUND_NAMES, text)] if m]
+    return any(take_back.of_that_sound({"params": params}, name) is not False for name in names for params in changes)
+
+
 def without_reason(words):
     """The words without "太吵了" beside one wish that goes the same way: "第3段再降1dB" for "太吵了,第3段降1dB", and "音乐再小一点"
     for "音乐太吵了,小一点". It is more of what was planned there: less would not do."""
     said = _clauses(words) or []
+    said = _without_drowned(said) or said
     reasons = [clause for clause in said if further.leans(clause) and _is_reason(clause)]
     wishes = [clause for clause in said if clause not in reasons and _way(clause)]
+    if not reasons and len(said) == 1 != len(_clauses(words) or []):
+        return said[0]
     if len(reasons) != 1 or len(wishes) != 1:
         return words
     why, where, wish = further.place_in(reasons[0]), further.place_in(wishes[0]), wishes[0].strip()
@@ -152,21 +182,47 @@ def is_about_changes(words, praises):
 
 def instead(said, now):
     """``[(what was said, what it is read as, None)]`` for the words as one and for each of their clauses."""
-    pairs = [(a, b) for (a, _), (b, _) in zip(rules.clauses(nz.normalize(said)), rules.clauses(now), strict=False)]
+    before, after = rules.clauses(nz.normalize(said)), rules.clauses(now)
+    pairs = [(a, b) for (a, _), (b, _) in zip(before, after, strict=True)] if len(before) == len(after) else []
     return [(a.strip(" ,.!，。！"), b.strip(" ,.!，。！"), None) for a, b in [(said, now), *pairs] if a != b]
 
 
-def of_it_all(words):
+def _of_all_there_is(clause):
+    named = _OF_ALL.search(clause) and not places.names_a_clip(clause)
+    return bool(named) and rules.named_sound(clause)["track"] in (None, "audio")
+
+
+def _with_its_place(said, goes_on, levels):
+    """The clauses with "整体太吵了,再小一点" as one that is of the whole: "整体声音再小一点". Alone, "再小一点" goes on from
+    what was changed before. ``levels``: nothing but levels was changed, so that "整体太小了" is of the level too."""
+    out, why = [], ""
+    for clause in said:
+        wish, lean = clause.strip(), further.leans(why) if _is_reason(why) else 0
+        of_level = levels or _LOUDNESS.search(why + wish) or "吵" in why
+        if not lean or not of_level or lean != _way(wish) or further.names_a_place(wish) or _A_VALUE.search(wish):
+            out.append(clause)
+            why = _OF_ALL.sub("", clause).strip().removeprefix("都") if _of_all_there_is(clause) else ""
+            continue
+        wish = _BY.sub("再", wish, count=1) if goes_on and "再" not in wish else wish
+        if not _LOUDNESS.search(wish):  # "再降一点", "往下压点"
+            wish = _BY_A_BIT.sub("大声" if lean > 0 else "小声", wish, count=1)
+        if not _LOUDNESS.search(wish):  # "再小一点"
+            wish = re.sub("[大高]", "大声", re.sub("[小低]", "小声", wish, count=1), count=1)
+        out[-1], why = "整体" + wish, ""
+    return out
+
+
+def of_it_all(words, goes_on=True, levels=False):
     """The words with "整体再小声一点" as "整体小声一点": as much for all there is to hear, and not only for what was
     changed before. "还不够" beside it is only the reason."""
     text = nz.normalize(words)
     if nz.spoken(words) != text:
         return words
-    said, whole = [clause for clause, _ in rules.clauses(text)], False
+    clauses = [clause for clause, _ in rules.clauses(text)]
+    said, whole = _with_its_place(clauses, goes_on, levels), False
     for i, clause in enumerate(said):
-        named = _OF_ALL.search(clause) and _LOUDNESS.search(clause) and not places.names_a_clip(clause)
-        if named and rules.named_sound(clause)["track"] in (None, "audio"):
+        if _of_all_there_is(clause) and _LOUDNESS.search(clause):
             said[i], whole = _AGAIN.sub("", clause, count=1), whole or bool(held_back.which_way(clause))
     if whole:
         said = [clause for clause in said if "够" not in clause or not further.complains(clause)]
-    return words if said == [clause for clause, _ in rules.clauses(text)] else ",".join(said)
+    return words if said == clauses else ",".join(said)

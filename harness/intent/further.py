@@ -85,6 +85,11 @@ _POINTS = re.compile(
 )
 _DENIES = re.compile(rf"{_BUT}{_IT_IS}不是")
 # another matter than the change before: "亮度再降一点"
+_LOOKS_WRONG = re.compile(
+    r"(?:太|有[1一]?点儿?|有些|还是|不够|过于|偏|还)\s*"
+    r"(?:[暗亮糊灰淡艳花黄红蓝绿青紫暖冷抖歪斜长短快慢]|模糊|鲜艳|清楚|清晰|拖沓|啰嗦|难看|丑)"
+)
+_OF_A_LEVEL = re.compile("[声响轻吵静音听]|dB", re.IGNORECASE)
 _SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items() if kind != "captions"))
 # "第2遍" and "整体" are places as well, "第2版" is none
 _MORE_PLACES = re.compile(r"[整全所每各]|音轨|第\d+(?!\d|\s*版)|最后\d|(?i:track|whole|every|all|each)")
@@ -115,6 +120,8 @@ def in_words(words, changes, speeds=(), heard=True, fine=lambda clause: False):
     if nz.spoken(words) != nz.normalize(words):  # a quoted text may be what a caption says
         return words, []
     text, told = nz.normalize(words), []
+    if _went(changes, speeds)[0] == "level" and _is_of_the_picture([clause for clause, _ in rules.clauses(text)]):
+        return words, []
     now = in_short(text, heard)
     if now != text:
         words = text = now
@@ -210,6 +217,13 @@ def is_one(clause):
     """Whether a clause is such a wish, whatever it goes on from: "再降1dB", "还是太大声"."""
     patterns = [*(pattern for pattern, _ in (*_WISHES, *_BY)), _BY_MORE, rules.DROWNED]
     return any(_is_said_all(clause, pattern) for pattern in patterns)
+
+
+def _is_of_the_picture(clauses):
+    """Whether what is wrong beside a wish without a place, "再提一点", is the picture, the length or the speed: "太暗了"."""
+    left = [clause for clause in clauses if not _OF_A_LEVEL.search(clause)]
+    wrong = [clause for clause in left if _LOOKS_WRONG.search(clause)]
+    return bool(wrong) and any(is_one(clause) and not _place_of(clause)[1] for clause in left if clause not in wrong)
 
 
 def only_feels(clause):

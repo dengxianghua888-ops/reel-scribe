@@ -148,7 +148,7 @@ def test_a_spec_tells_which_voices_it_means():
 def test_every_word_for_a_voice_has_an_owner():
     named = {w: rules.voice_named(w) for w, key in rules.default_rules()["_object_lookup"] if key == "voice"}
     assert {w for w, kind in named.items() if kind == "own"} == {"原声"}
-    assert {w for w, kind in named.items() if kind == "over"} == {"旁白", "解说"}
+    assert {w for w, kind in named.items() if kind == "over"} == {"旁白", "解说", "配音", "画外音"}
 
 
 DETACHED = {"原声": ("a", 0, 6), "voice": ("a", 0, 6), "music": ("a", 0, 6)}

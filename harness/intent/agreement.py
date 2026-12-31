@@ -35,10 +35,13 @@ _UNITS = re.compile(
     r"|(?i:\b(?:ok|okay|yes|yep|sure|great|good|nice|perfect|fine|thanks|thank\s+you|go\s+ahead|do\s+it|love\s+it"
     r"|(?:that\s+|it\s+)?(?:looks|sounds)\s+(?:good|great|fine)|lgtm)\b)"
 )
+_MANY_THANKS = re.compile("麻烦[你您]?了")
 _FILLER = re.compile(
-    r"[吧啊呀哦呢了的就那很挺真太先也都我你]|非常|直接|觉得|感觉|(?i:\b(?:please|then|now)\b)|[\s,.!~]"
+    rf"{_MANY_THANKS.pattern}|[吧啊呀哦呢了的就那很挺真太先也都我你]|非常|直接|觉得|感觉|(?i:\b(?:please|then|now)\b)|[\s,.!~]"
 )
-_THANKS = re.compile(r"(?:(?:多谢|谢谢|感谢)[你您]?|辛苦[你您]?|(?i:thanks|thank\s+you))[了啦啊\s!~.]*")
+_THANKS = re.compile(
+    r"(?:(?:多谢|谢谢|感谢)[你您]?|辛苦[你您]?|麻烦[你您]?(?=了)|(?i:thanks|thank\s+you))[了啦啊\s!~.]*"
+)
 NO = re.compile(r"\s*不了?[吧啊\s]*")
 _NO_NEED = re.compile(r"\s*(?:那|就|先)*不(?:用|需要|必)了?[吧啊\s]*")
 _OUT_AT_ONCE = re.compile(r"^\s*(?:那|就|你|请)*直接(?:出片|导出|渲染|输出|生成)")
@@ -114,7 +117,7 @@ def told_to_go(words):
 
 def wants_it_out(words):
     """Whether the words only ask for the finished piece: "导出吧", "就这样，出片"."""
-    said = _UNITS.sub("", nz.spoken(words))
+    said = _MANY_THANKS.sub("", _UNITS.sub("", nz.spoken(words)))
     return rules.only_delivery(said) and rules.delivery_said(said) == "PRODUCE"
 
 

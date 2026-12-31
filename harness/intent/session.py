@@ -1218,8 +1218,11 @@ class Session:
 
     def compile(self, utterance, **kw):
         """The task spec of the next turn; see ``task_spec.compile_spec`` for what may come with the words."""
+        if self.work and not self._names_a_file(utterance) and (now := voices.in_one_word(utterance)) != utterance:
+            self.compile(now, **kw)  # "配音别动"
+            return self._as_said(utterance, now, second_thoughts.instead(utterance, now))
         words = further.without_empty_words(utterance, kept_only.praises) if self.turns else utterance
-        if words == utterance and self.turns and (now := second_thoughts.of_it_all(utterance)) != utterance:
+        if words == utterance and (now := self._of_it_all(utterance)) != utterance:
             self.compile(now, **kw)  # "整体再小声一点"
             return self._as_said(utterance, now, second_thoughts.instead(utterance, now))
         if words != utterance and (other_place.is_meant(words) or not self._names_a_file(utterance)):
@@ -1273,6 +1276,7 @@ class Session:
             words, told = further.in_words(wish, changes, speeds, heard=done, fine=kept_only.praises)
         words = (told and kept_only.without_praise(words, done=done)) or words  # "好多了,不过有点小了"
         words = further.without_reasons(words) if told and plans else words  # "旁白听不清,再降1dB" of the music
+        both_ways = both_ways or bool(told and second_thoughts.takes_from_the_faint(utterance, changes))
         if (
             self.work
             and not asked
@@ -1318,6 +1322,15 @@ class Session:
             return self._compile(utterance, **kw)
         self._compile(words, **kw)
         return self._as_said(utterance, words, told)
+
+    def _of_it_all(self, utterance):
+        """``second_thoughts.of_it_all`` for what comes after a change, or for a piece that is there already."""
+        if not self.turns and not self.work:
+            return utterance
+        last = self.active(looks=False) if self.turns and self.work else None
+        rows = [row for row in last["spec"]["intents"] if row["kind"] == "atomic"] if last else []
+        levels = bool(rows) and all({"gain_db", "gain_to_db"} & {*row["params"]} for row in rows)
+        return second_thoughts.of_it_all(utterance, bool(self.turns), levels)
 
     @staticmethod
     def _does_not_hold(utterance, words, told, done, plans, both_ways):
