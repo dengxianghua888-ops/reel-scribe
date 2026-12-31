@@ -158,19 +158,29 @@ def praises(clause):
     return bool(_IS_FINE.fullmatch(around) or _IS_BETTER.fullmatch(around))
 
 
-def only_praise(words):
-    """Whether words praise what was done and ask for nothing: "好多了,谢谢", "第2段好了"."""
+def only_praise(words, every=False):
+    """Whether words praise what was done and ask for nothing: "好多了,谢谢", "第2段好了", and with ``every`` "整体可以"."""
     clauses = [clause for clause, _ in rules.clauses(nz.spoken(words))]
     said = [clause for clause in clauses if not rules.COURTESY.fullmatch(clause) and not agreement.thanks(clause)]
     # "第2段不用改了" also keeps it from any other change
-    return bool(said) and all(praises(clause) and "不用" not in clause for clause in said)
+    fine = (praises(clause) or (every and _EVERY_IS_FINE.fullmatch(clause)) for clause in said)
+    return bool(said) and all(fine) and not any("不用" in clause for clause in said)
+
+
+def yes_beside_praise(words):
+    """The words without "第2段可以" beside a yes to a plan, "按方案做" or "直接出片"; as they are for any other."""
+    said = [clause for clause, _ in rules.clauses(nz.spoken(words)) if clause.strip()]
+    left = [clause for clause in said if not praises(clause) and not _EVERY_IS_FINE.fullmatch(clause)]
+    yes = left and all(agreement.agrees(clause) or agreement.wants_it_out(clause) for clause in left)
+    asks_nothing = not all(rules.COURTESY.fullmatch(clause) or agreement.thanks(clause) for clause in left)
+    return ",".join(left) if yes and asks_nothing and left != said else words
 
 
 def without_praise(words, done=False):
     """The words without "第2段可以" or "好多了" beside a wish that names a place or a sound of its own: "第2段可以,第3段再降
     1dB"; ``None`` for any other. ``done``: nothing waits for a yes, so that "好" before a wish is praise as well."""
     rest, fine, wishes = _praise_apart(words, done)
-    names = rf"每[一1]?段|{_SOUND}" if done else _SOUND
+    names = rf"每[一1]?段|{_SOUND}|整[体个片]|全[部片]|所有|(?:^|[就也还])都再?(?=[降升减加调小大])" if done else _SOUND
     named = bool(wishes) and all(places.groups(clause) or re.search(names, clause) for clause in wishes)
     return ",".join(rest) if named and fine else None
 
@@ -183,16 +193,21 @@ def without_every(words):
     return ",".join(rest)
 
 
-def praised_too(words, changes=()):
+def praised_too(words, changes=(), whole=False, is_open=further.is_one):
     """The question whether a clip that is fine is to change with the others: "第2段可以,原声降1dB" is of that clip as
     well, "第2段可以,第3段再降1dB" is not. ``None`` where nothing of the kind is said, or for the music. After ``changes``
-    of more than what is fine, "第2段可以,再降1dB" names no place for the rest."""
+    of more than what is fine, "第2段可以,再降1dB" names no place for the rest; with ``whole`` that is not asked about.
+    ``is_open``: whether a clause wishes for more or less and names no place."""
     _, fine, wishes = _praise_apart(words, done=True)
+    if whole and (not wishes or not without_praise(words, done=True)):
+        return None
     if not without_praise(words, done=True):
-        if is_fine_of_more(words, changes):
-            wish = "，".join(further.without_but(clause) for clause in wishes)
+        if _goes_on_before(words, fine, wishes, changes):
+            return None
+        if is_fine_of_more(words, changes, is_open):
+            wish = "，".join(further.without_but(clause) for clause in wishes if not further.stays(clause))
             return WHICH_THEN.format("，".join(fine), wish, wish)
-        return _of_the_rest(fine, wishes, changes)
+        return _of_the_rest(fine, wishes, changes, is_open)
     rows = [row for clause in fine for group in places.all_groups(clause) for row in group["places"]]
     others = _THE_REST.search(",".join(fine))
     wide = [c for c in wishes if not places.groups(c) and rules.named_sound(c)["track"] != "music"]
@@ -205,10 +220,10 @@ def praised_too(words, changes=()):
     return PRAISED_TOO.format(wish, kept, said, kept, wish, wish)
 
 
-def is_fine_of_more(words, changes):
+def is_fine_of_more(words, changes, is_open=further.is_one):
     """Whether a wish that names nothing stands beside praise of clips or sounds that ``changes`` reached in part: "第2段和
     第3段可以,不过再降2dB" after a change of the 2nd alone, "音乐和旁白可以,再升1dB" after one of the music."""
-    fine = _beside_an_open_wish(words)
+    fine = _beside_an_open_wish(words, is_open=is_open)
     rows = [row for clause in fine for group in places.all_groups(clause) for row in group["places"]]
     ops = [{"params": params} for params in changes]
     clips = [op["params"].get("segment") or {} for op in ops]
@@ -220,16 +235,17 @@ def is_fine_of_more(words, changes):
     return any(reached) and not all(reached)  # "第3段可以,再小一点" of a plan for the 2nd is of what is left
 
 
-def _beside_an_open_wish(words, every=False):
+def _beside_an_open_wish(words, every=False, is_open=further.is_one):
     """The clauses that say of a clip or sound that it is fine, when what else is said only wishes for more or less and
     names nothing: "第2段可以" of "第2段可以,再降1dB". ``every``: "每段可以" as well."""
     rest, fine, wishes = _praise_apart(words, done=True)
+    wishes = [clause for clause in wishes if not further.stays(clause)]  # "旁白别动" beside them wishes for nothing
     if every:
         fine = [*fine, *filter(_EVERY_IS_FINE.fullmatch, rest)]
         wishes = [clause for clause in wishes if clause not in fine]
     named = rf"{_SOUND}|{_EVERY}|{_OTHERS}" if every else _SOUND
     fine = [clause for clause in fine if places.all_groups(clause) or re.search(named, clause)]
-    open_ = all(further.is_one(one) and not places.groups(one) and not re.search(_SOUND, one) for one in wishes)
+    open_ = all(is_open(one) and not places.groups(one) and not re.search(_SOUND, one) for one in wishes)
     return fine if wishes and open_ else []
 
 
@@ -247,11 +263,41 @@ def leaves_open(words, changes, told):
         of_these = bool(clips & (take_back.numbers(params.get("segment") or {}) or set()))
         return of_these or any(take_back.of_that_sound({"params": params}, sound) for sound in sounds)
 
+    def is_in_part(params):
+        """Whether what is fine is some of a change and not all of it: "第2段挺好" after "整体降3dB"."""
+        segment = params.get("segment") or {}
+        reached = take_back.numbers(segment)
+        if not clips or segment.get("track") not in (None, "audio") or segment.get("audio_id"):
+            return False
+        every = segment.get("whole") or segment.get("places") == [[1, -1]]
+        return bool(clips & reached and reached - clips) if reached else bool(every)
+
     mine = [*map(is_fine, changes)]
-    return any(mine) and not all(mine) and not further.BUT_THEN.search(words)
+    open_ = (any(mine) and not all(mine)) or any(map(is_in_part, changes))
+    return open_ and not further.BUT_THEN.search(words)
 
 
-def _of_the_rest(fine, wishes, changes):
+def _goes_on_before(words, fine, wishes, changes):
+    """Whether "再小声一点,音乐挺好" goes on from ``changes`` that have nothing to do with what is fine. Behind it "再小声一点"
+    may be of the music."""
+    said = [clause for clause, _ in rules.clauses(nz.spoken(words))]
+    more = [clause for clause in wishes if not further.stays(clause)]
+    if not (fine and more and changes) or max(map(said.index, more)) > min(map(said.index, fine)):
+        return False
+    if not all("再" in clause and not further.names_a_place(clause) for clause in more):
+        return False
+
+    def is_apart(params, clause):
+        rows = [row for group in places.all_groups(clause) for row in group["places"]]
+        if sound := re.search(_SOUND, clause):
+            return not rows and take_back.of_that_sound({"params": params}, sound.group()) is False
+        mine, clips = take_back.numbers(params.get("segment") or {}), take_back.numbers({"places": rows})
+        return bool(mine and clips) and not mine & clips
+
+    return all(is_apart(params, clause) for params in changes for clause in fine)
+
+
+def _of_the_rest(fine, wishes, changes, is_open):
     """``praised_too`` for a wish that names nothing. "第2段可以,不过有点小" is of that clip, but after two that are fine
     it may be of either."""
     praised = [
@@ -265,7 +311,7 @@ def _of_the_rest(fine, wishes, changes):
     several = len(praised) > 1
     open_ = [clause for clause in wishes if not places.groups(clause) and not re.search(_SOUND, clause)]
     open_ = [clause for clause in open_ if several or not further.BUT_THEN.match(clause)]
-    open_ = [clause for clause in open_ if not _THE_REST.search(clause) and further.is_one(clause)]
+    open_ = [clause for clause in open_ if not _THE_REST.search(clause) and is_open(clause)]
     if not open_:
         return None
 

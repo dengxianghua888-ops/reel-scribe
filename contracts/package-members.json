@@ -298,6 +298,7 @@
     "harness/intent/route.py",
     "harness/intent/rules.py",
     "harness/intent/same_again.py",
+    "harness/intent/second_thoughts.py",
     "harness/intent/split.py",
     "harness/intent/spoken_words.py",
     "harness/intent/step_values.py",

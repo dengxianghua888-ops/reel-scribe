@@ -17,6 +17,14 @@ GO = "直接出片"
 _NO_ASKING = r"(?:(?:不[用必]|无需|不需要|别)再?(?:问|请示)我?|(?:不[用必]|无需|不需要)再?(?:跟我|找我|让我)?确认)"
 # beside a change only: "不要方案了" alone may call the plan off
 _NO_PLAN = re.compile(rf"{rules.NO_PLAN.pattern}了?[吧啊]?")
+_DROPS = r"(?:(?P<maybe{0}>不要|不用)|放弃|取消|撤销|撤回|撤掉|作废|丢掉|丢开|扔掉|推翻)"
+_THE_PLAN = (
+    r"(?P<this{0}>(?:这|那|刚才|刚刚|上面|之前|前面|原来|整)+(?:[1一]?[个份套版])?的?)?(?:剪辑|修改)?(?:方案|计划)"
+)
+_NOT_THE_PLAN = re.compile(
+    rf"(?:那么?|就|还是|先|我|把|[,\s])*(?:{_DROPS.format(1)}了?掉?{_THE_PLAN.format(1)}"
+    rf"|{_THE_PLAN.format(2)}(?:就|都|先|还是|我|也)*(?:{_DROPS.format(2)}|算))[了吧啊呀啦\s!.]*"
+)
 _UNITS = re.compile(
     rf"(?:就|先|直接)?[按照]{_THIS}?(?:方案|思路|计划|建议)?(?:[做改来办]|执行)?"
     rf"|{_THIS}?(?:方案|思路|计划|建议){_FINE}"
@@ -70,6 +78,23 @@ def thanks(words):
 def goes_ahead(words):
     """Whether words that agree also say to do it: "就这么改", and not only "好的"."""
     return bool(re.search(rf"[改做办]|执行|开始|动手|{_NO_ASKING}|(?i:\b(?:go\s+ahead|do\s+it)\b)", nz.spoken(words)))
+
+
+def without_the_plan(words):
+    """Words with "不要这个方案了" as "算了", which calls off a plan that waits; "不用给方案" asks for no plan."""
+    said = nz.spoken(words)
+    if said != nz.normalize(words):  # with a quoted text it may be what a caption says
+        return words
+    parts = [clause for clause, _ in rules.clauses(said) if clause.strip()]
+
+    def is_off(clause):
+        """Whether it calls off the plan: beside something else "不要方案" may only be for no more of them."""
+        found = _NOT_THE_PLAN.fullmatch(clause)
+        maybe = found and (found["maybe1"] or found["maybe2"]) and not (found["this1"] or found["this2"])
+        return bool(found) and (not maybe or len(parts) == 1)
+
+    out = ["算了" if is_off(clause) else clause for clause in parts]
+    return words if out == parts else ",".join(out)
 
 
 def told_to_go(words):

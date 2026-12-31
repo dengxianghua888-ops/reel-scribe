@@ -17,6 +17,10 @@ HELD_QUESTION = (
     "要接着改，请直接说改哪里、改多少；要退回去，请说“撤回刚才的修改”。"
 )
 WHERE_QUESTION = "“{}”里说的位置没看懂，作品保持现在这一版。要改哪一处，请和怎么改连起来说，比如“第3段再降2dB”。"
+ASIDE_QUESTION = (
+    "这句要怎么和方案里的改动合在一起，我没听懂，方案先不变。可以换个说法，比如“第3段再降2dB”；"
+    "也可以先说“按方案做”，做完再改别的；不要这个方案了，请说“算了”，再说要改什么。"
+)
 WHERE_IN_PLAN = (
     "“{}”里说的位置没看懂，方案先不变。要改哪一处，请和怎么改连起来说，比如“第3段再降2dB”；不用改的话，请说“按方案做”。"
 )
@@ -102,6 +106,25 @@ _UP = re.compile(r"[大高响升加提快]|\b(?:louder|faster|quicker)\b", re.I)
 _DOWN = re.compile(r"[小低轻弱降减压慢]|\b(?:quieter|softer|slower)\b", re.I)
 _LONGEST = 40  # of a clause that may stop or let be
 _ASKED_BACK = re.compile(r"[你您]们?(?:觉得|看(?!着)|认为|说)|是不是|[是对]吧|[是对]不对|[是对]吗")
+
+
+_FOR_NOW = re.compile(rf"{_LEAD}(?:{_DONT}|{_MOMENT}|{_LATER}){_END}")
+_IT_IS_DONE = re.compile(rf"{_LEAD}(?:到此为止|(?:不[用要必]|别)(?:再|继续))")  # and no more than that
+
+
+def takes_back(clause, for_now=True):
+    """Whether a clause behind a change takes it back: "算了", "撤回", and ``for_now`` "等一下" and "先别改" as well."""
+    if rules.only_delivery(clause) or not _is_all(_STOPS, clause) or _IT_IS_DONE.match(clause):
+        return False
+    return for_now or not _is_all(_FOR_NOW, clause)
+
+
+def which_way(clause):
+    """Which way a clause wants the sound to go: 1 for "升2dB" and "再大声一点", -1 for "再降2dB", 0 for neither."""
+    gains = [op["params"].get("gain_db") for op in rules.apply(clause, work_exists=True)["explicit_ops"]]
+    if gains and all(gains):
+        return 1 if min(gains) > 0 else -1 if max(gains) < 0 else 0
+    return _way_to_go(clause)
 
 
 def by_what(words, told, changes, understood, polite, praises):
@@ -201,7 +224,7 @@ def _is_unplaced(clauses, told, changes, understood, praises):
         if placed and any(candidates.lifts(clause, 1)):  # "第1段可以动了,再大一点" is of that clip
             continue
         if place := further.denied(clause):  # "再降一点,不是第2段"
-            unread = not told_where and further.is_of_changes(place, changes)
+            unread = not told_where and further.may_touch(place, changes)
         else:
             unread = further.names_a_clip(clause) and not further.is_of_changes(clause, changes, all_too=True)
             unread = further.is_not_clear(clause, changes) or (unread and not _is_known(clause, understood, praises))

@@ -167,14 +167,19 @@ def test_what_only_the_agent_can_read_is_still_about_the_plan(words):
     assert (spec["delivery_mode"], spec["scenario"]) == ("PLAN", "raven-local-revision")
 
 
-@pytest.mark.parametrize("asked", [[], ["第三段要不要降1dB"], ["截第5秒的图"]])
+@pytest.mark.parametrize("asked", [["第三段要不要降1dB"], ["截第5秒的图"]])
 def test_a_change_that_does_not_join_the_plan_waits_as_well(asked):
-    words = "第一段降1dB" if asked else "第一段降1dB，再小声一点"
-    out, state = talk([TWO, *asked, words, "可以"])
+    out, state = talk([TWO, *asked, "第一段降1dB", "可以"])
     assert out[1:-2] == ["PLAN_BLOCKED_BY_QUESTION"] * len(asked)
     assert out[-2:] == [WAITS, {"a": -1.0}]
     (note,) = [row for row in state.turns[-2]["spec"]["assumptions"] if row["field"] == "earlier_request"]
     assert TWO in note["why"] and "只给了方案" in note["why"]
+
+
+def test_a_change_that_cannot_join_the_plan_leaves_it_as_it_is():
+    turns = [TWO, "第一段降1dB，再小声一点"]
+    assert talk([*turns, "可以"])[0][1:] == [ASKS, ASKS]
+    assert talk([*turns, "按方案做"])[0][-1] == talk([TWO, "按方案做"])[0][-1]
 
 
 @pytest.mark.parametrize("words", ["截第5秒的图", "查一下时长", "提取第二段的音频"])

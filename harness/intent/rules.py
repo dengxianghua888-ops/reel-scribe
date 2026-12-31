@@ -1280,6 +1280,19 @@ def of_another_clip(clause, ops):
     return not aim["places"] or not (everywhere or done.issuperset(places.among(aim, many)))
 
 
+def of_a_part(clause, ops):
+    """Whether a clause wants more or less for some of the clips that the operations before it change alike: "全部升1dB,第1段小
+    一点" is no more words for the 1 dB."""
+    found = [m for m in _LOUDER_OR_NOT.finditer(clause) if m["verb"] or m["bit"] or m["few"]]
+    aim = places.read(clause) if found and not _COMPLAINS.search(clause) and places.names_a_clip(clause) else None
+    if not aim or not aim.get("places") or not all(op["rule"] in _LEVELS for op in ops):
+        return False
+    many = 100
+    here = places.among(aim, many)
+    each = [op["params"].get("segment") or {} for op in ops]
+    return all(one.get("whole") or set(here) < set(places.positions(one, many) or ()) for one in each)
+
+
 _OF_LEVEL = re.compile(r"[吵响轻弱声音]")
 _OF_SPEED = re.compile(r"[快慢拖]")
 
@@ -1346,7 +1359,8 @@ def free_clauses(rules, text, ops, spans):
         wanted = REST_KEPT.sub("", wanted)
         elsewhere = not _COMPLAINS.search(wanted) and of_another_clip(wanted, ops)
         # "再小一点" after "第2段降6dB" is no symptom that the 6 dB mend; "声音再小一点,降3dB" tells how much
-        elsewhere = elsewhere or (used and i > max(used) and _GOES_ON.search(wanted)) or _apart(parts, i)
+        behind = used and i > max(used)
+        elsewhere = elsewhere or (behind and (_GOES_ON.search(wanted) or of_a_part(wanted, ops))) or _apart(parts, i)
         if len(_residue(wanted, [op for op in ops if op["rule"] not in _OVER_CLIPS] if elsewhere else ops)) >= 2:
             out.append(clause)
     return out

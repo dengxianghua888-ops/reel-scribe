@@ -42,6 +42,7 @@ from harness.intent import (
     route,
     rules,
     same_again,
+    second_thoughts,
     step_values,
     take_back,
     task_spec,
@@ -63,6 +64,7 @@ OTHER_TIME_QUESTION = (
 )
 WHICH_CHANGE_QUESTION = "上一轮改了不止一处，是哪一处不对？请把对的改法整句再说一遍，比如“第1段降3dB，第3段降6dB”。"
 NOTED_QUESTION = "好，记下了。要做什么改动？"
+PLAN_WAITS = "“{}”记下了。方案还没有做：照着做，请说“可以”；还要改哪里，直接说就行。"
 PERHAPS_PLANNED = (
     "方案还没执行，里面改的是{}；{}和它是不是同一条，我拿不准，所以没有动。"
     "请连同一共要改多少一起说，比如“{}降6dB”，要马上改就加一句“直接出片”。"
@@ -229,6 +231,26 @@ def relative_changes(normalized):
     """The relative changes the words ask for, in the order of ``RELATIVE``."""
     wanted = {(param, sign) for param, sign, _, ok in _relative_words(normalized) if ok}
     return [(param, sign) for _, param, sign in RELATIVE if (param, sign) in wanted]
+
+
+def _is_open(clause):
+    """Whether a clause wishes for another level, or for a speed in numbers, and names no place: "再小声一点", "音量降2dB".
+
+    "音乐挺好" beside "再快一点" says nothing of what is to be faster."""
+    louder = any(param == "gain_db" for param, _ in relative_changes(nz.spoken(clause)))
+    if further.is_one(clause) or louder:
+        return not further.names_a_place(clause)
+    ops = [op["params"] for op in rules.apply(clause, work_exists=True)["explicit_ops"]]
+    return (
+        bool(ops)
+        and all({"gain_db", "gain_to_db", "speed"} & {*params} for params in ops)
+        and not further.names_a_place(clause)
+    )
+
+
+def _is_open_and_new(clause):
+    """``_is_open`` for a wish that does not go on from what was changed: "音量降2dB" and not "再降2dB"."""
+    return _is_open(clause) and not further.is_one(clause) and not relative_changes(nz.spoken(clause))
 
 
 def calls_off(normalized):
@@ -837,6 +859,26 @@ class Session:
         waits = self._planned() if changes else None
         return self._still_a_plan(spec, waits, normalized, materials) if waits else spec
 
+    def _puts_aside(self, utterance, spec, info, kw):
+        """Whether ``spec`` is about sound or speed and nothing else, in place of a plan of such changes that waits for a yes
+        and would be let go of; not when the words say of all that was planned that it stays as it is."""
+        plan = self._open() if self._waiting()[2] and self._plans() else None
+        if not plan or info["relative"] or info["inherited"] or (spec["ask"] and spec["ask"]["blocking"]):
+            return False
+        rows = spec["intents"]
+        steps = bool(rows) and all(row["kind"] == "atomic" and row["target"] == "timeline-patch" for row in rows)
+        if not steps and not second_thoughts.is_about_changes(utterance, kept_only.praises):
+            return False
+        planned = self._planned_step(plan, kw)
+        changes = [row["params"] for row in planned["intents"] if row["kind"] == "atomic"] if planned else []
+        if any("unread" in (params.get("segment") or {}) for params in changes):
+            return False  # nobody could carry it out as it is
+        said = [clause for clause, _ in rules.clauses(nz.normalize(utterance))]
+        if any(held_back.takes_back(clause, for_now=False) for clause in said):  # "算了,第3段降1dB"
+            return False
+        kept = [clause for clause in said if further.stays(clause) and further.names_a_place(clause)]
+        return any(not any(further.takes_in(place, params) for place in kept) for params in changes)
+
     def _leaves_open(self, spec):
         """``spec`` with a note when it is about something else than the question or the plan that is still open: what
         that was about is not done, and nobody is asked again."""
@@ -1118,7 +1160,8 @@ class Session:
 
     def _shown(self):
         """The turn a yes is for: the last one, or the plan that ``held_back.WHERE_IN_PLAN`` left as it was."""
-        return self._open() if self.turns and self.turns[-1].get("where") else self.turns[-1] if self.turns else None
+        waits = self.turns and (self.turns[-1].get("where") or self.turns[-1].get("noted"))
+        return self._open() if waits else self.turns[-1] if self.turns else None
 
     def _agreed(self, utterance):
         """What words that only agree mean here: ``"go"`` for a plan, ``"kept"`` for the piece as it is.
@@ -1176,6 +1219,9 @@ class Session:
     def compile(self, utterance, **kw):
         """The task spec of the next turn; see ``task_spec.compile_spec`` for what may come with the words."""
         words = further.without_empty_words(utterance, kept_only.praises) if self.turns else utterance
+        if words == utterance and self.turns and (now := second_thoughts.of_it_all(utterance)) != utterance:
+            self.compile(now, **kw)  # "整体再小声一点"
+            return self._as_said(utterance, now, second_thoughts.instead(utterance, now))
         if words != utterance and (other_place.is_meant(words) or not self._names_a_file(utterance)):
             self.compile(words, **kw)
             return self._as_said(utterance, words, [])
@@ -1197,18 +1243,44 @@ class Session:
         heard = self._only_takes_back(utterance)
         about = further.unchanged(heard, changes) or (KEPT_QUESTION if kept_only.only_praise(heard) else None)
         about = None if self._wants_values(self._open()) else about  # "想换成什么样的？"
-        if done and (about := about or kept_only.praised_too(heard, changes)):
+        if done and (about := about or kept_only.praised_too(heard, changes, is_open=_is_open)):
             return self._compile(utterance, asks=about, **kw)
         answers_it = last and self._values_answer(heard, kw.get("brief"))
+        plans = bool(last) and not done and not answers_it and self._plans()
+        if plans and (now := kept_only.yes_beside_praise(agreement.without_the_plan(heard))) != heard:
+            self.compile(now, **kw)  # "不要这个方案了", "第2段可以,按方案做"
+            return self._as_said(utterance, now, [])
+        question = kept_only.praised_too(heard, whole=True) if plans or (self.work and not self.turns) else None
+        if plans:  # "第1段可以,音量降2dB"; what goes on from the plan is for ``_is_unplaced``
+            question = question or kept_only.praised_too(heard, changes, is_open=_is_open_and_new)
+        if question:
+            if plans:  # "整体小声一点,第2段可以"
+                return self._asks_where(utterance, question, None, kw)
+            return self._compile(utterance, asks=question, **kw)
+        if plans and kept_only.only_praise(heard, every=True) and not agreement.agrees(heard):  # "第2段可以"
+            return self._noted(utterance, kw)
         if last and not answers_it and (wish := self._wish_for_a_place(heard, last, changes, done)):
             asks = held_back.STILL_WHERE if done or not self._plans() else held_back.STILL_WHERE_IN_PLAN
             return self._asks_where(utterance, asks.format(utterance.strip(_ENDS)), wish, kw)
         if last and not answers_it:  # "你好,音乐别动.mp3" may be the music asked for
             heard = kept_only.without_praise(heard, done=done) or heard  # "第2段可以,第3段再降1dB"
             heard = heard if done else kept_only.without_every(heard)  # "每段可以,再降1dB" of a plan
+        heard = second_thoughts.without_reason(heard) if plans else heard  # "太吵了,第3段降1dB"
         speeds = self._speed_ways(last, changes) if last else ()
         words, told = further.in_words(heard, changes, speeds, heard=done, fine=kept_only.praises)
+        wish, both_ways = second_thoughts.reason_and_wish(heard, told) if told else (None, False)
+        if wish:  # "太小了,再升1dB"
+            words, told = further.in_words(wish, changes, speeds, heard=done, fine=kept_only.praises)
         words = (told and kept_only.without_praise(words, done=done)) or words  # "好多了,不过有点小了"
+        words = further.without_reasons(words) if told and plans else words  # "旁白听不清,再降1dB" of the music
+        if (
+            self.work
+            and not asked
+            and (question := self._does_not_hold(utterance, words, told, done, plans, both_ways))
+        ):
+            if plans:
+                return self._asks_where(utterance, question, None, kw)
+            return self._compile(utterance, asks=question, **kw)
         if done and (told or relative_changes(nz.spoken(heard))):
             held = held_back.by_what(utterance, told, changes, _is_understood, _is_polite, kept_only.praises)
             if held in (held_back.STOPPED, held_back.FINE):  # "太吵了,先别改", "有点大,不过没关系"
@@ -1246,6 +1318,26 @@ class Session:
             return self._compile(utterance, **kw)
         self._compile(words, **kw)
         return self._as_said(utterance, words, told)
+
+    @staticmethod
+    def _does_not_hold(utterance, words, told, done, plans, both_ways):
+        """The question about a request that takes itself back or goes two ways at once, see ``second_thoughts``.
+
+        What only goes on from a change that is done is for ``held_back.by_what``."""
+        goes_on = done and (told or relative_changes(nz.spoken(utterance)))
+        if not goes_on and second_thoughts.is_called_off(utterance, plans):
+            return second_thoughts.CALLED_OFF_IN_PLAN if plans else second_thoughts.CALLED_OFF
+        against = second_thoughts.is_against_itself(utterance, drowned=not told)
+        if both_ways or against or second_thoughts.is_against_itself(words):
+            return second_thoughts.AGAINST_ITSELF.format(utterance.strip(_ENDS), "方案" if plans else "作品")
+        return None
+
+    def _noted(self, utterance, kw):
+        """The plan as it is after "第2段可以", which is no yes to all of it; a yes to this turn is one."""
+        plan = self._open()
+        spec = self._compile(utterance, asks=PLAN_WAITS.format(utterance.strip(_ENDS)), **kw)
+        self.turns[-1].update(repeats=plan, noted=True)
+        return spec
 
     def _wish_for_a_place(self, words, last, changes, done):
         """What ``words`` want done when they do not say where and a place was named since the turn ``last`` that is not
@@ -1365,6 +1457,8 @@ class Session:
         spec["assumptions"] = [dict(row, why=back(row["why"])) for row in spec["assumptions"]]
         spec["assumptions"] += [note for _, _, note in told if note]
         spec["ask"] = spec["ask"] and dict(spec["ask"], question=back(spec["ask"]["question"]))
+        if turn.get("where"):  # it is asked again until there is an answer
+            turn["where"] = back(turn["where"][0]), turn["where"][1]
         turn["spec"] = task_spec.validate(spec)
         return turn["spec"]
 
@@ -1443,7 +1537,7 @@ class Session:
 
         waits = not filled and self._wants_values(self._open())
         elsewhere = self._for_another_place(self._open()["spec"]["query"], heard)[0] if waits else None
-        said, answer, repeats = normalized, None, None
+        said, answer, repeats, aside = normalized, None, None, None
         if prev and prev["spec"]["ask"] and prev["spec"]["ask"]["options"] and which is None:
             answer = read_answer(utterance, prev["spec"]["ask"]["options"])
         if (
@@ -1579,6 +1673,9 @@ class Session:
             if self.work and prev and not versions and lost:
                 spec = self._not_understood(heard, kw)
                 repeats = self._open() if waits else repeats  # "黄色", then "思源黑体"
+            elif not versions and not repeats and self._puts_aside(utterance, spec, info, kw):
+                aside = held_back.ASIDE_QUESTION, None
+                spec, repeats = self._nothing_to_do(utterance, aside[0], kw), self._open()
 
         if not versions and (filled or answer or corrected or info["inherited"] or info["relative"]):
             # what goes on from a request nobody has done yet starts from the version that one named
@@ -1626,6 +1723,7 @@ class Session:
         where = self.turns[-1].get("where") if self.turns else None
         asks_on = where and spec["ask"] and spec["ask"]["question"].endswith(where[0])
         still_asked = {"where": where, "repeats": self.turns[-1]["repeats"]} if asks_on else {}
+        still_asked = {"where": aside} if aside else still_asked
         self.turns.append(
             {
                 "utterance": heard,
