@@ -106,7 +106,10 @@ def _as_heard(clauses):
     others = _ops(",".join(c for n, c in enumerate(clauses) if n not in left_out)) if left_out else None
     if not others or any(op["rule"] not in rules._LEVELS or _one_sound(op["params"]) for op in others):
         return clauses
-    if not all(rules.of_another_clip(clauses[n], others) for n in left_out):
+    behind = min(left_out) > max((n for n, c in enumerate(clauses) if n not in left_out and _ops(c)), default=-1)
+    if not all(
+        rules.of_another_clip(clauses[n], others) or (behind and rules.of_a_part(clauses[n], others)) for n in left_out
+    ):
         return clauses  # "第2段调小一点,降3dB" is one change
     out = [aloud(c) if n in left_out else c for n, c in enumerate(clauses)]
     return out if _ops(",".join(out)) else clauses

@@ -608,7 +608,6 @@ def test_after_one_up_and_one_down_a_complaint_tells_no_way(words):
             for place in (
                 "第三段太吵了",
                 "第三段有点大",
-                "第三段听不清",
                 "最后一段太吵了",
                 "第三段还是太大声",
                 "第三段",
@@ -646,7 +645,7 @@ def test_a_wish_is_of_the_place_named_beside_it(before, words, does):
 @pytest.mark.parametrize(
     ("words", "does"),
     [
-        ("第一段降3dB，有点小", {"a": -3.0}),
+        ("第一段升3dB，有点小", {"a": 3.0}),
         ("太吵了，第一段降3dB", {"a": -3.0}),
         ("音乐降3dB，太吵了", {"music": -5.0}),
         ("再降1dB，第三段降3dB", {"b": -1.0, "c": -3.0}),

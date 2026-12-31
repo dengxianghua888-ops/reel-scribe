@@ -105,7 +105,7 @@ def _change(op):
     """The words for the value of an operation, or ``None`` when it has none."""
     params = op["params"]
     over = (params.get("segment") or {}).get("over")
-    if op["rule"] == "op.level":
+    if op["rule"] == "op.level" and abs(params["gain_db"]) == rules.LEVEL_STEP:  # no more was added to it
         return _BITS[params["gain_db"] > 0]
     if "gain_db" in params:
         return f"{_OVER.get(over, '')}{'升' if params['gain_db'] > 0 else '降'}{abs(params['gain_db']):g}dB"
@@ -334,6 +334,11 @@ def put_in_place(ops, said, segment=None, *, adds=False):
 def said_again(ops):
     """The words for each of some changes: "第2段降3dB"; ``None`` for one that has none."""
     rows = [(aim(op["params"].get("segment")), _change(op)) for op in ops]
+    # "第2段小一点" could be about the picture
+    rows = [
+        (at, what.replace("一点", "声一点") if at and what in _BITS and not _HEARD.search(at) else what)
+        for at, what in rows
+    ]
     return [where + what if where and what else None for where, what in rows]
 
 

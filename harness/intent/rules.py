@@ -16,7 +16,7 @@ RULES_PATH = ROOT / "registry" / "intent-rules.json"
 MODES = ("ANALYZE", "PLAN", "EDITABLE", "PRODUCE", "REVISION")
 TRACK_WORDS = {
     "music": "背景音乐|音乐|BGM|配乐|(?i:music|bgm)",
-    "voice": "人声|原声|口播|对白|旁白|解说|配音(?=的?(?:声音|音量|都|也|再|先|就|太|有点|稍|[降升调小大轻响低高减加提压关开]))|(?i:voice|dialogue|vocals?)",
+    "voice": "人声|原声|口播|对白|旁白|解说|画外音|配音(?=的?(?:声音|音量|别|不|都|也|再|先|就|太|有点|稍|[降升调小大轻响低高减加提压关开]))|(?i:voice|dialogue|vocals?)",
     "captions": "字幕|花字",
     "audio": "音量|声音",
 }
@@ -24,7 +24,7 @@ READ_ONLY = {"media-inspect", "frame-extract", "media-qc"}
 # a dot inside 1.5 or film.cube does not end a clause; "剪好以后…" and "…然后…" do
 _SEP = re.compile(r"[,;!?\n]|\.(?![A-Za-z0-9])|(?<=[好完])(?:以后|之后)|(?=然后)")
 # a clause that only states the symptom an explicit operation of the same kind fixes ("声音小了，调大3dB")
-SOUND_NAMES = r"(?:背景音乐|声音|音量|人声|说话声?|对白|原声|旁白|配音|解说|音乐|配乐|BGM|bgm)"
+SOUND_NAMES = r"(?:背景音乐|声音|音量|人声|说话声?|对白|原声|旁白|配音|画外音|解说|音乐|配乐|BGM|bgm)"
 # "旁白听不清", "音乐盖住人声了": how loud it is beside another sound
 DROWNED = re.compile(
     rf"(?:{SOUND_NAMES}?(?:都|又|还是?|有点儿?|根本|完全)*听不(?:太|大)?(?:清楚?|见|到)了?{SOUND_NAMES}?"
@@ -476,7 +476,7 @@ def _speeds(parts, triggered):
 
 
 # "除了音乐,其他声音都降3dB"; "音乐别动,其他声音降3dB" says what "其他" leaves out in a clause of its own
-_A_SOUND = rf"(?:{TRACK_WORDS['music']}|人声|原声|对白|旁白|解说|配音|(?i:\bvoice\b))"
+_A_SOUND = rf"(?:{TRACK_WORDS['music']}|人声|原声|对白|旁白|解说|配音|画外音|(?i:\bvoice\b))"
 _BUT_A_SOUND = re.compile(
     rf"(?<![删去清移扣])(?:除[了开去]?)(?P<sound>{_A_SOUND})(?:(?:和|与|跟|以及|、)(?P<also>{_A_SOUND}))?"
     r"(?:之外|以外|外)?[,的]?\s*(?:其[他它余]|别的|剩下)?的?(?:声音|音轨)?"
@@ -555,14 +555,14 @@ def _segment(analysis, text):
     return {"index": ordinal["index"], "noun": ordinal["noun"], **named_sound(text)}
 
 
-_OVER_VOICE = r"(?:人声|旁白|解说|配音|对白)"
+_OVER_VOICE = r"(?:人声|旁白|解说|配音|画外音|对白)"
 _NARRATION = re.compile(r"旁白|解说|配音|画外音|(?i:\bnarration\b|\bvoice-?over\b)")
 _BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVER_VOICE}(?:和|跟|与|、|以及)[^,;。]{{0,6}}原声")
 
 
 # An audio track by its id: "音轨 music-a 降3dB". "音轨 旁白" may be one too; only the Work tells, see ``of_a_kind``
 _IN_AN_ID = {"music": "(?i:music|bgm)", "voice": "配音|(?i:voice|vocal|narrat|speech|dialog)"}
-_KINDS_OF_SOUND = "背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|配音"
+_KINDS_OF_SOUND = "背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|配音|画外音"
 TRACK_ID = re.compile(rf"音轨\s*[“\"]?(?P<id>[A-Za-z][A-Za-z0-9_.\-]*|(?:{_KINDS_OF_SOUND})(?![A-Za-z0-9_\-]))[”\"]?")
 _BY_ID = TRACK_ID.pattern.replace("?P<id>", "?:")
 _TRACKS = rf"{_BY_ID}(?:\s*(?:和|跟|与|、|以及)\s*{_BY_ID})*"
@@ -640,6 +640,8 @@ def named_sound(text):
     track, by_id = _track(text), TRACK_ID.search(text)
     if by_id:
         return {"track": "audio", "audio_id": _spelled_out(by_id["id"])}
+    if track is None and _NARRATION.fullmatch(text.strip()):
+        track = "voice"  # "配音" alone, as in "配音别动"; in a sentence it may be what to make
     if track != "voice" or _BOTH_VOICES.search(text):
         return {"track": track}
     own, over = "原声" in text, bool(_NARRATION.search(text))
@@ -1280,6 +1282,19 @@ def of_another_clip(clause, ops):
     return not aim["places"] or not (everywhere or done.issuperset(places.among(aim, many)))
 
 
+def of_a_part(clause, ops):
+    """Whether a clause wants more or less for some of the clips that the operations before it change alike: "全部升1dB,第1段小
+    一点" is no more words for the 1 dB."""
+    found = [m for m in _LOUDER_OR_NOT.finditer(clause) if m["verb"] or m["bit"] or m["few"]]
+    aim = places.read(clause) if found and not _COMPLAINS.search(clause) and places.names_a_clip(clause) else None
+    if not aim or not aim.get("places") or not all(op["rule"] in _LEVELS for op in ops):
+        return False
+    many = 100
+    here = places.among(aim, many)
+    each = [op["params"].get("segment") or {} for op in ops]
+    return all(one.get("whole") or set(here) < set(places.positions(one, many) or ()) for one in each)
+
+
 _OF_LEVEL = re.compile(r"[吵响轻弱声音]")
 _OF_SPEED = re.compile(r"[快慢拖]")
 
@@ -1346,7 +1361,8 @@ def free_clauses(rules, text, ops, spans):
         wanted = REST_KEPT.sub("", wanted)
         elsewhere = not _COMPLAINS.search(wanted) and of_another_clip(wanted, ops)
         # "再小一点" after "第2段降6dB" is no symptom that the 6 dB mend; "声音再小一点,降3dB" tells how much
-        elsewhere = elsewhere or (used and i > max(used) and _GOES_ON.search(wanted)) or _apart(parts, i)
+        behind = used and i > max(used)
+        elsewhere = elsewhere or (behind and (_GOES_ON.search(wanted) or of_a_part(wanted, ops))) or _apart(parts, i)
         if len(_residue(wanted, [op for op in ops if op["rule"] not in _OVER_CLIPS] if elsewhere else ops)) >= 2:
             out.append(clause)
     return out

@@ -9,7 +9,7 @@ import copy
 import functools
 import re
 
-from harness.intent import answers, places, rules, take_back
+from harness.intent import agreement, answers, places, rules, take_back
 from harness.intent import normalize as nz
 from harness.plan import candidates
 
@@ -85,6 +85,11 @@ _POINTS = re.compile(
 )
 _DENIES = re.compile(rf"{_BUT}{_IT_IS}不是")
 # another matter than the change before: "亮度再降一点"
+_LOOKS_WRONG = re.compile(
+    r"(?:太|有[1一]?点儿?|有些|还是|不够|过于|偏|还)\s*"
+    r"(?:[暗亮糊灰淡艳花黄红蓝绿青紫暖冷抖歪斜长短快慢]|模糊|鲜艳|清楚|清晰|拖沓|啰嗦|难看|丑)"
+)
+_OF_A_LEVEL = re.compile("[声响轻吵静音听]|dB", re.IGNORECASE)
 _SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items() if kind != "captions"))
 # "第2遍" and "整体" are places as well, "第2版" is none
 _MORE_PLACES = re.compile(r"[整全所每各]|音轨|第\d+(?!\d|\s*版)|最后\d|(?i:track|whole|every|all|each)")
@@ -115,6 +120,8 @@ def in_words(words, changes, speeds=(), heard=True, fine=lambda clause: False):
     if nz.spoken(words) != nz.normalize(words):  # a quoted text may be what a caption says
         return words, []
     text, told = nz.normalize(words), []
+    if _went(changes, speeds)[0] == "level" and _is_of_the_picture([clause for clause, _ in rules.clauses(text)]):
+        return words, []
     now = in_short(text, heard)
     if now != text:
         words = text = now
@@ -212,6 +219,13 @@ def is_one(clause):
     return any(_is_said_all(clause, pattern) for pattern in patterns)
 
 
+def _is_of_the_picture(clauses):
+    """Whether what is wrong beside a wish without a place, "再提一点", is the picture, the length or the speed: "太暗了"."""
+    left = [clause for clause in clauses if not _OF_A_LEVEL.search(clause)]
+    wrong = [clause for clause in left if _LOOKS_WRONG.search(clause)]
+    return bool(wrong) and any(is_one(clause) and not _place_of(clause)[1] for clause in left if clause not in wrong)
+
+
 def only_feels(clause):
     """Whether a clause says how it is and not what to do: "太吵了", "变化不大"."""
     return any(_is_said_all(clause, pattern) for pattern in _FEELS)
@@ -227,7 +241,26 @@ def is_of_changes(clause, changes, all_too=False):
     if places.OTHERS.search(clause) or _takes_out(clause):
         return False
     segment, there = _place_of(clause)
-    return not there or (segment is not None and (_covered(changes, [segment]) or (all_too and _every(segment))))
+    return not there or (segment is not None and (_covered(changes, [segment]) or (all_too and is_every(segment))))
+
+
+def may_touch(place, changes):
+    """Whether a place takes in something that was changed, "前两段" after "第2段降3dB", or may: how many clips there are
+    is not known here, so that "后两段" may."""
+    segment, there = _place_of(place)
+    if not there or segment is None or is_of_changes(place, changes):
+        return True
+    of = [params.get("segment") or {} for params in changes]
+    counted = any(end < 0 for spot in segment.get("places") or [] for end in spot)
+    return counted or any(
+        _covered([{**params, "segment": segment}], [there]) for params, there in zip(changes, of, strict=True)
+    )
+
+
+def takes_in(clause, params):
+    """Whether a clause names all that a change is of: "整体别动" for one of the 2nd, not "第2段别动" for one of each clip."""
+    segment, there = _place_of(clause)
+    return bool(there and segment) and _covered([{**params, "segment": segment}], [params.get("segment") or {}])
 
 
 def is_elsewhere(clause, changes):
@@ -247,7 +280,7 @@ def is_elsewhere(clause, changes):
         return same or place == segment or _within(place, segment)
 
     of_it = all(is_of_it(params.get("segment") or {}) for params in changes)
-    return not (_every(segment) or (of_it and _covered(changes, [segment])))
+    return not (is_every(segment) or (of_it and _covered(changes, [segment])))
 
 
 def are_several(changes):
@@ -278,7 +311,7 @@ def is_not_clear(clause, changes):
     if places.OTHERS.search(clause) or _takes_out(clause):
         return False
     segment, there = _place_of(clause)
-    if _every(segment):
+    if is_every(segment):
         every_clip = any((params.get("segment") or {}).get("places") == [[1, -1]] for params in changes)
         return not (every_clip or _FILLER.sub("", _WHOLE.sub("", clause)) or _covered(changes, [segment]))
     return there and not segment and is_a_place(re.sub("[和跟与及、]|以及", "", clause))
@@ -329,7 +362,7 @@ def _place(said):
     return None, places.names_a_clip(said)
 
 
-def _every(segment):
+def is_every(segment):
     """Whether it is "整体": "整体好多了" is about all that was changed."""
     every = segment and segment.get("whole") and segment.get("track") == "audio"
     return bool(every) and not segment.get("audio_id") and not segment.get("without")
@@ -409,10 +442,18 @@ def without_empty_words(utterance, praises):
         return utterance
     named = _place_of(clause)[1]
     if _AS_WELL.search(begins.group()):
-        plain = named and (praises(clause) or stays(clause))
+        plain = stays(clause) or (named and praises(clause)) or rules.TRACK_ID.match(clause)
     else:
         plain = named or _SOUNDS.search(clause) or _AS_IT_IS.fullmatch(clause) or is_one(clause) or _complains(clause)
+        plain = plain or stays(clause) or (agreement.agrees(clause) and said[begins.end() :] != clause)
     return utterance[at.end() :] if plain else utterance
+
+
+def without_reasons(words):
+    """The words without "旁白听不清" beside what is to be done about it."""
+    clauses = [clause for clause, _ in rules.clauses(words)]
+    left = [clause for clause in clauses if not _is_drowned(clause)]
+    return ",".join(left) if left and left != clauses else words
 
 
 def _without_opening(text):
@@ -501,7 +542,7 @@ def _joins(wish):
 def _names_one(place):
     """Whether it names clips or a sound that the rules can tell, "前2段", "最后1段" or "音乐", and not all there is."""
     segment, _ = _place_of(place)
-    return bool(segment) and not _every(segment) and not segment.get("but") and not _takes_out(place)
+    return bool(segment) and not is_every(segment) and not segment.get("but") and not _takes_out(place)
 
 
 def denied(said):
@@ -526,6 +567,25 @@ def complains(clause):
 
 def _complains(clause):
     return any(_is_said_all(clause, pattern) for pattern in _COMPLAINTS)
+
+
+def place_in(clause):
+    """The place that a clause names as a segment, or its words where the rules do not tell it; ``None`` for no place."""
+    segment, there = _place_of(clause)
+    return (segment or clause) if there else None
+
+
+def place_words(clause):
+    """The words of a clause that name its place, "第2段" of "第2段太吵了"; ``None`` when they do not stand together."""
+    blank = _blank(clause)
+    at = [i for i, (now, was) in enumerate(zip(blank, clause, strict=False)) if now != was]
+    together = at and len(blank) == len(clause) and at[-1] - at[0] == len(at) - 1
+    return clause[at[0] : at[-1] + 1] if together else None
+
+
+def leans(clause):
+    """``_leans`` of a level for a clause of its own: 1 for "第3段有点小" and "不够响", -1 for "太吵了", 0 for "再降2dB"."""
+    return _leans(clause, "level") if complains(clause) or rules.DROWNED.search(clause) else 0
 
 
 def _leans(said, kind):
@@ -602,7 +662,7 @@ def _gone_on_from(clause, before, changes, speeds, heard):
     but = BUT_THEN.match(clause)
     if (heard and not but) or _place_of(clause)[1]:
         return changes, speeds, False
-    of = [segment for segment, there in map(_place_of, before) if there and not _every(segment)]
+    of = [segment for segment, there in map(_place_of, before) if there and not is_every(segment)]
     if not of:
         return changes, speeds, False
     asks = any(map(_asks, before))
