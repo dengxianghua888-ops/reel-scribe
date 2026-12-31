@@ -88,6 +88,7 @@ _DENIES = re.compile(rf"{_BUT}{_IT_IS}不是")
 _SOUNDS = re.compile("|".join(words for kind, words in rules.TRACK_WORDS.items() if kind != "captions"))
 # "第2遍" and "整体" are places as well, "第2版" is none
 _MORE_PLACES = re.compile(r"[整全所每各]|音轨|第\d+(?!\d|\s*版)|最后\d|(?i:track|whole|every|all|each)")
+_ANY_SOUND = re.compile(rules.TRACK_WORDS["audio"])
 _SPEEDS = re.compile(r"速度|倍速|语速")
 _FASTER = re.compile(r"加速|提速|加快|快|(?i:\b(?:faster|speed(?:ed)?[\s-]+(?:\w+\s+)*?up|quicker)\b)")
 _SLOWER = re.compile(r"减速|降速|放慢|慢|(?i:\bslow(?:er|ed)?\b)")
@@ -702,8 +703,9 @@ def _by_so_much(clause, way, changes, aim):
             by = f"再{'升' if up == (more >= 0) else '降'}{said['much']}"
             some = clause[: m.start()] + "降1dB" + clause[m.end() :]
             if not aim:
-                here = more and _covered(changes, _named(some))
-                return clause[: m.start()] + by + clause[m.end() :] if here else None
+                named = _named(some)  # "声音降多了1dB" is of the sounds that changed, and of no other one
+                before = clause[: m.start()] if named else _ANY_SOUND.sub("", clause[: m.start()])
+                return before + by + clause[m.end() :] if more and _covered(changes, named) else None
             if not more and (places.names_a_clip(clause) or (_SOUNDS.search(clause) and _named(some))):
                 return None  # "音乐再降1dB" says it all, "音量再降1dB" does not
             aims = [where for _, where in _changed(changes, some)] if _covered(changes, _named(some)) else []
@@ -739,8 +741,9 @@ def _within(named, changed):
         return bool(clips and others) and not clips & others and answers.whose(named) == answers.whose(changed)
     if changed.get("whole"):
         return changed.get("track") == "audio"
-    own = named.get("whole") and named.get("track") == "voice" and named.get("own") is True
-    return changed.get("places") == [[1, -1]] and (own or answers.whose(named) == answers.whose(changed))
+    whose, own = answers.whose(changed), named.get("track") == "voice" and named.get("own") is True
+    of_it = named.get("whole") and own and whose[0] == "own"  # "原声" after "每段降3dB", not after "每段旁白降3dB"
+    return changed.get("places") == [[1, -1]] and bool(of_it or answers.whose(named) == whose)
 
 
 def _changed(changes, some):
