@@ -31,6 +31,10 @@ _FILLER = re.compile(
     r"[吧啊呀哦呢了的就那很挺真太先也都我你]|非常|直接|觉得|感觉|(?i:\b(?:please|then|now)\b)|[\s,.!~]"
 )
 _THANKS = re.compile(r"(?:(?:多谢|谢谢|感谢)[你您]?|辛苦[你您]?|(?i:thanks|thank\s+you))[了啦啊\s!~.]*")
+NO = re.compile(r"\s*不了?[吧啊\s]*")
+_NO_NEED = re.compile(r"\s*(?:那|就|先)*不(?:用|需要|必)了?[吧啊\s]*")
+_OUT_AT_ONCE = re.compile(r"^\s*(?:那|就|你|请)*直接(?:出片|导出|渲染|输出|生成)")
+_AS_IT_IS = re.compile(r"\s*就这样[吧啊了\s]*")
 WONDERS = re.compile(r"(?:怎么样|如何|行不行|好不好|可不可以|(?:可以|行|好|合适)吗)\s*\??$")
 
 
@@ -41,6 +45,21 @@ def agrees(words):
         return False
     left = _UNITS.sub("", said)
     return left != said and not _FILLER.sub("", left)
+
+
+def no_and_yes(words):
+    """Whether the words say both, "不,可以" or "不,直接出片"; "不,谢谢", "不,就这样" and "不,导出吧" are a no."""
+    parts = [clause for clause, _ in rules.clauses(nz.spoken(words))]
+    yes = (agrees(clause) and not thanks(clause) and not _AS_IT_IS.fullmatch(clause) for clause in parts)
+    return any(map(NO.fullmatch, parts)) and (any(yes) or any(map(_OUT_AT_ONCE.search, parts)))
+
+
+def no_need_but_go(words):
+    """Whether "不用了" is of the plan and not of the change: "不用了,直接做", with or without thanks."""
+    parts = [clause for clause, _ in rules.clauses(nz.spoken(words)) if clause.strip() and not thanks(clause)]
+    at_once = [clause for clause in parts if (agrees(clause) and goes_ahead(clause)) or _OUT_AT_ONCE.search(clause)]
+    fits = (_NO_NEED.fullmatch(clause) or (agrees(clause) and not _AS_IT_IS.fullmatch(clause)) for clause in parts)
+    return len(at_once) > 0 and all(fit or clause in at_once for fit, clause in zip(fits, parts, strict=True))
 
 
 def thanks(words):

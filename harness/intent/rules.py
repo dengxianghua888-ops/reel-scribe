@@ -417,6 +417,8 @@ def _whole_sound(words):
 
     A clip, a part of the sound ("副歌部分") or a second sound beside it is not that.
     """
+    begins = [(m, start) for clause, start in clauses(words) if (m := places.OPENING.match(clause))]
+    words = _mask(words, [(start, start + m.end()) for m, start in begins])  # "就是音乐再升2dB"
     everywhere, named, by_id = _EVERYWHERE.search(words), named_sound(words), TRACK_ID.search(words)
     words = _mask(words, [by_id.span()]) if by_id else words
     kinds = [k for k, names in TRACK_WORDS.items() if k != "audio" and re.search(names, words)]
@@ -559,6 +561,7 @@ _BOTH_VOICES = re.compile(rf"原声(?:和|跟|与|、|以及){_OVER_VOICE}|{_OVE
 
 
 # An audio track by its id: "音轨 music-a 降3dB". "音轨 旁白" may be one too; only the Work tells, see ``of_a_kind``
+_IN_AN_ID = {"music": "(?i:music|bgm)", "voice": "配音|(?i:voice|vocal|narrat|speech|dialog)"}
 _KINDS_OF_SOUND = "背景音乐|音乐|配乐|人声|原声|对白|旁白|解说|配音"
 TRACK_ID = re.compile(rf"音轨\s*[“\"]?(?P<id>[A-Za-z][A-Za-z0-9_.\-]*|(?:{_KINDS_OF_SOUND})(?![A-Za-z0-9_\-]))[”\"]?")
 _BY_ID = TRACK_ID.pattern.replace("?P<id>", "?:")
@@ -602,13 +605,19 @@ def of_a_kind(segment):
     return {k: v for k, v in segment.items() if k != "audio_id"} | named_sound(segment["audio_id"])
 
 
+def sounds_said(track_id):
+    """The kinds of sound the id of a track says it is, by the words of the Work as well as those of a request:
+    ``runtime/judgments.py`` takes "narration" and "speech-1" for a voice. "music-narration" says both, "bed" none: what
+    these are only the Work tells."""
+    return [kind for kind in ("music", "voice") if re.search(rf"{TRACK_WORDS[kind]}|{_IN_AN_ID[kind]}", track_id)]
+
+
 def may_be(track_id, segment):
     """Whether a track of this id may be the music or the voice laid over that ``segment`` names: "music-a" is no voice,
     "bed" may be either, and the clips' own sound is no track."""
-    kinds = ["music", "voice"]
-    if segment.get("track") not in kinds or segment.get("own"):
+    if segment.get("track") not in ("music", "voice") or segment.get("own"):
         return False
-    says = [kind for kind in kinds if re.search(TRACK_WORDS[kind], track_id)]
+    says = sounds_said(track_id)
     return len(says) != 1 or says == [segment["track"]]
 
 
@@ -1188,8 +1197,12 @@ def _more_asked(rules, clause, ops):
     clause = _WHICH.sub(lambda m: " " * len(m.group(0)), clause)
     if any("audio_id" in (op["params"].get("segment") or {}) for op in ops):  # "音轨 bed 再降1dB"
         clause = re.sub(_BY_ID, lambda m: " " * len(m.group(0)), clause)
-    if any("places" in (op["params"].get("segment") or {}) for op in ops):  # "除了第1段以外的各段再降1dB"
+    segments = [op["params"].get("segment") or {} for op in ops]
+    if any("places" in segment for segment in segments):  # "除了第1段以外的各段再降1dB"
         clause = _mask(clause, [m.span() for m in _EACH_BUT.finditer(clause)])
+    opening = places.OPENING.match(clause)
+    if opening and any({"places", "whole"} & set(segment) for segment in segments):  # "可是前2段再降1dB"
+        clause = _mask(clause, [opening.span()])
     if ids & set(_LEVELS):  # "除了音乐和原声以外的整体声音降3dB"
         clause = _mask(clause, [m.span() for m in _BUT_A_SOUND.finditer(clause)])
     cuts = [m.span() for m in _JOINT.finditer(clause) if not any(s < m.end() and m.start() < e for s, e in does)]

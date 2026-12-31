@@ -135,7 +135,7 @@ _HIGHLIGHT = re.compile(
 )
 # What a cleanup is told to do with each kind of thing it knows: "去掉停顿，语气词都保留".
 # The 啊 of "停顿去掉啊" is only the end of a sentence.
-_SAID_FILLER = re.compile(r"语气词|口头禅|嗯+啊*|呃+|(?:^|(?<=[、和跟与或把些,，:：\s\"“「']))啊+")
+_SAID_FILLER = re.compile(r"语气词|口头禅|嗯++啊*+|呃++|(?:^|(?<=[、和跟与或把些,，:：\s\"“「']))啊++")
 _KINDS = {"filler": _SAID_FILLER, "retake": RETAKE, "pause": re.compile(r"停顿|气口|空白|静音|沉默")}
 _CUTS = r"(?:删|剪|去|丢|漏|砍|清|掐|拿|动(?![画态作感])|碰|管|处理)(?:掉|除|走|干净)?"
 _LAST_ONE = re.compile(  # keeping the last take is dropping the others
@@ -385,7 +385,9 @@ def asked(words):
     "第3段可以动了" is the target only when the words name no other: "第3段可以动了，降3dB".
     """
     text = without_lifts(words)
-    doc, plain = rules.default_rules(), nz.spoken(text)  # what a caption is to say fixes nothing, and stays
+    doc = rules.default_rules()
+    # what a caption is to say fixes nothing, and stays; read before the blanks, which are cut off at the start
+    plain = "".join(" " if left == " " else said for said, left in zip(nz.spoken(words or ""), text, strict=True))
     spans = rules.extract_freeze(doc, plain)["spans"] + [n["span"] for n in rules.extract_negations(doc, plain)]
     spans += [span for span, _, _ in _place_freezes(plain, 1)]
     spans += [m.span() for m in rules.REST_KEPT.finditer(rules._mask(plain, spans))]

@@ -25,7 +25,7 @@ THROUGH = {"voice": ("a", 0, 6), "music": ("a", 0, 6)}
         ("除了旁白和音乐，其他声音降3dB", THROUGH, {"a": -3.0, "b": -3.0, "c": -3.0}),
         ("除了原声和音乐，其他声音降3dB", THROUGH, {"voice": -5.0}),
         ("除了原声、旁白以外的整体声音降3dB", THROUGH, {"music": -5.0}),
-        ("第三段旁白和第一段原声都降3dB", IN_C, "PLAN_SEGMENT_UNCLEAR"),
+        ("第三段旁白和第一段原声都降3dB", IN_C, {"a": -3.0, "voice": -5.0}),
         ("除了第二段，原声和旁白都降3dB", IN_C, "PLAN_VOICE_AMBIGUOUS"),  # the 1st clip has no narration of its own
         ("第一段和第三段的旁白和音乐都降3dB", IN_C, "PLAN_VOICE_AMBIGUOUS"),
     ],
@@ -104,12 +104,13 @@ def test_a_conversation_goes_on_from_what_was_said_in_full(turns, tracks, last):
         # one change, said twice
         ("第二段调小一点，降3dB", {"b": -3.0}),
         ("第二段声音太小，第二段升3dB", {"b": 3.0}),
-        # the sound or the picture, or which of the sounds? Nothing is left out without a word
-        *dict.fromkeys(["第二段改成1.5倍速，第三段小一点", "第二段降6dB，第三段快一点"], NOT_PLAIN).items(),
-        *dict.fromkeys(["第二段旁白降6dB，第三段小一点", "第二段音乐降6dB，第三段小一点"], NOT_PLAIN).items(),
-        ("第二段降6dB，第三段画面小一点", NOT_PLAIN),
+        # the sound or the picture, or which of the sounds? The agent gets all of it, with the step that is plain
+        *dict.fromkeys(["第二段改成1.5倍速，第三段小一点", "第二段降6dB，第三段快一点"]).items(),
+        *dict.fromkeys(["第二段旁白降6dB，第三段小一点", "第二段音乐降6dB，第三段小一点"]).items(),
+        ("第二段降6dB，第三段画面小一点", None),
         ("第二段降6dB，第三段放大一点", None),  # a wish for the picture
-        *dict.fromkeys(["第二段改成2倍速，第三段慢放", "音乐降3dB，第二段小一点"], NOT_PLAIN).items(),
+        ("第二段改成2倍速，第三段慢放", NOT_PLAIN),
+        ("音乐降3dB，第二段小一点", None),
         ("第二段降6dB，第三段声音太吵了", {"b": -6.0}),  # how it is, and no word of what to do
     ],
 )
@@ -196,7 +197,8 @@ def test_what_was_left_open_is_told_after_the_question_is_answered(answers, done
 @pytest.mark.parametrize("words", ["第三段再小一点", "第三段再快一点"])
 def test_the_place_of_another_wish_is_not_taken_for_that_of_the_music(words):
     out, state = talk([f"背景音乐降3dB，{words}"], THROUGH)
-    assert out == [NOT_PLAIN]  # it is asked about: of the picture, or of which sound?
+    assert out == [None]  # of the picture, or of which sound? The agent gets all of it
+    assert state.turns[0]["spec"]["query"] == f"背景音乐降3dB，{words}"
     (music,) = [i["params"] for i in state.turns[0]["spec"]["intents"] if i["target"] == "timeline-patch"]
     assert music["segment"].get("whole") and music["segment"]["index"] is None
 

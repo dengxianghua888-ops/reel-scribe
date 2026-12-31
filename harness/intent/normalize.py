@@ -482,6 +482,12 @@ _ITS_PART = re.compile(
     r"|audio|video|subtitles?|captions?|transcript|lut|cover|reference|[\d\s_\-()])+",
     re.I,
 )
+_REST_OF_A_FILE = re.compile(rf"[^\s,;!?\"“”《》]*\.{_SUFFIXES}(?![A-Za-z0-9])", re.I)
+
+
+def is_in_a_file_name(text, at):
+    """Whether what stands right before ``at`` is part of the name of a file: "不过" of "不过音乐.mp3"."""
+    return at > 0 and text[at - 1] not in " ,;!?" and bool(_REST_OF_A_FILE.match(text, at))
 
 
 def without_digits(name):

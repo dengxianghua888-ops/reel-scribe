@@ -399,7 +399,12 @@ def taken_from(ops, only, clips, sound, kind, fixes=False):
 def narrowed(op, clips, but=False):
     was = op["params"]["segment"]
     rows = sorted(clips, key=lambda n: (n < 0, n))  # "第1段、最后1段"
-    aim = {"places": [[n, n] for n in rows], "but": but, "noun": was.get("noun", "段")}
+    return narrowed_to(op, {"places": [[n, n] for n in rows], "but": but, "noun": was.get("noun", "段")})
+
+
+def narrowed_to(op, aim):
+    """``op`` for the clips of ``aim`` alone, as ``places.read`` tells them: "后2段", "除了第2段"."""
+    was = op["params"]["segment"]
     kept = {k: v for k, v in was.items() if k in (*answers.OF_A_PLACE, "over")} | same_again.beyond_words(op["params"])
     return dict(op, params=dict(op["params"], segment={**places.segment(aim, was.get("track")), **kept}))
 
@@ -408,13 +413,16 @@ def of_that_sound(op, sound):
     """Whether a change is one of the sound that is named; the sound of a clip itself is "原声" and "人声" as well.
 
     ``None`` where it is of other sounds too, as "整体降3dB" is, or where only the Work tells: "音轨 bed" is no "原声",
-    but it may be the music.
+    but it may be the music, which "音轨 music" is.
     """
     if sound is None or sound in ("声音", "音量"):
         return True
     segment, named = op["params"].get("segment") or {}, answers.sound_named(sound)
-    if segment.get("audio_id"):
-        return False if named == "原声" else None
+    if track := segment.get("audio_id"):
+        kinds = rules.sounds_said(track)
+        if named == "原声" or len(kinds) != 1:
+            return False if named == "原声" else None
+        return (named == "音乐") == (kinds == ["music"])  # "音轨 music", "音轨 voice-b"
     if segment.get("whole") and segment.get("track") == "audio":
         out = segment.get("without") or {}
         voices = ("原声", "旁白", "人声") if _own_name(out) == "人声" else (_own_name(out),)

@@ -261,7 +261,8 @@ def test_a_clip_can_be_left_out_of_a_further_change_of_the_plan(words):
 
 
 def test_a_clip_that_is_left_out_is_not_changed_where_the_words_are_not_plain():
-    assert talk(["每段降3dB，先给方案", "除了第一段再降1dB", "可以"])[0][-1] == "PLAN_SEGMENT_UNCLEAR"
+    out, _ = talk(["每段降3dB，先给方案", "除了第一段再降1dB", "可以", "后两段再降1dB", "可以"])
+    assert out[1:3] == ["PLAN_BLOCKED_BY_QUESTION"] * 2 and out[-1] == {"a": -3.0, "b": -4.0, "c": -4.0}
 
 
 def test_a_clip_gets_a_speed_of_its_own_in_a_plan_for_all():
@@ -1311,3 +1312,75 @@ def test_a_sound_kept_beside_a_plan_stays_from_then_on():
     for change in ("每段降1dB", "第二段降1dB", "第二段原声降1dB"):
         assert talk([*turns, change], EACH_SOUND)[0][-1] == "PLAN_CONTRADICTS_FREEZE", change
     assert talk([*turns, "第二段旁白降1dB"], EACH_SOUND)[0][-1] == {"voice-b": -3.0}
+
+
+@pytest.mark.parametrize("rest", ["，其他别动", "，其他段不动", "，但是其他的不变", "，其他别动，谢谢"])
+@pytest.mark.parametrize(
+    ("words", "done"),
+    [
+        ("第二段再降1dB", {"a": -3.0, "b": -4.0, "c": -3.0}),
+        ("前两段再小一点", {"a": -6.0, "b": -6.0, "c": -3.0}),
+        ("不过前两段太吵了，再小一点", {"a": -6.0, "b": -6.0, "c": -3.0}),
+        ("最后一段降1dB", {"a": -3.0, "b": -3.0, "c": -1.0}),
+        ("第二段少降1dB", {"a": -3.0, "b": -2.0, "c": -3.0}),
+        ("前两段可以动了，再降1dB", {"a": -4.0, "b": -4.0, "c": -3.0}),
+        ("前两段可以动了，太吵了，再小一点", {"a": -6.0, "b": -6.0, "c": -3.0}),
+    ],
+)
+def test_a_plan_keeps_what_it_has_for_others_that_are_not_to_be_touched(words, rest, done):
+    said, state = after("每段降3dB，先给方案", words + rest)
+    assert said == done
+    notes = [row["why"] for row in state.turns[1]["spec"]["assumptions"] if row["value"] == "as planned"]
+    assert len(notes) == 1 and "原来的改动照旧" in notes[0]
+
+
+@pytest.mark.parametrize("now", ["，直接改", "，就这么改", "，导出成片"])
+def test_what_a_plan_has_for_others_is_shown_before_it_is_done(now):
+    words = "前两段再降1dB，其他别动" + now
+    assert after("每段降3dB，先给方案", words)[0] == {"a": -4.0, "b": -4.0, "c": -3.0}
+    out, state = talk(["第二段降3dB，先给方案", words])  # the plan has nothing for others
+    assert out[-1] == {"a": -1.0, "b": -4.0}
+    assert not [row for row in state.turns[-1]["spec"]["assumptions"] if row["value"] == "as planned"]
+
+
+@pytest.mark.parametrize(
+    ("plan", "words", "done"),
+    [
+        ("每段降3dB", "前两段再降1dB", {"a": -4.0, "b": -4.0}),
+        ("每段降3dB", "第一段和第三段再降1dB", {"a": -4.0, "c": -4.0}),
+        ("每段降3dB", "第一段降1dB，第三段再降2dB", {"a": -1.0, "c": -5.0}),
+        ("每段降3dB", "最后一段再降1dB", {"c": -4.0}),
+        ("音乐降3dB", "第二段再降1dB", {"b": -1.0}),
+        ("整体降3dB", "音乐再降1dB", {"music": -6.0}),
+    ],
+)
+def test_the_note_about_the_others_tells_how_to_leave_them_out(plan, words, done):
+    first = [f"{plan}，先给方案", f"{words}，其他别动"]
+    note = talk(first, EACH_SOUND)[1].turns[-1]["spec"]["assumptions"][-1]["why"]
+    assert talk([*first, note.split("请说“")[1].rstrip("”"), "可以"], EACH_SOUND)[0][-1] == done, note
+
+
+def test_what_was_not_to_change_joins_the_plan_and_the_others_stay_in_it():
+    turns = ["音乐别动", "每段降3dB，先给方案", "音乐可以动了，降1dB，其他别动", "可以"]
+    assert talk(turns, EACH_SOUND)[0][-1] == {**dict.fromkeys("abc", -3.0), "music": -3.0}
+
+
+def test_a_clip_goes_out_of_the_plan_and_the_others_stay_in_it():
+    assert after("每段降3dB，先给方案", "第二段再降1dB其他别动")[0] == {"a": -3.0, "b": -4.0, "c": -3.0}
+    assert after("每段降3dB，先给方案", "第二段不改了，其他别动")[0] == {"a": -3.0, "c": -3.0}
+
+
+@pytest.mark.parametrize(
+    "words, done",
+    [
+        (["说错了，再降1dB", "再降1dB"], dict.fromkeys("abc", -4.0)),
+        (["说错了，第三段再降1dB", "第三段再降1dB"], {"a": -3.0, "b": -3.0, "c": -4.0}),
+        (["说错了，第三段再降1dB", "再降1dB", "第三段"], {"a": -3.0, "b": -3.0, "c": -4.0}),
+        (["说错了，再降1dB", "第二段再降1dB"], {"a": -3.0, "b": -4.0, "c": -3.0}),
+    ],
+)
+def test_a_plan_stays_open_while_it_is_asked_what_a_correction_means(words, done):
+    plan = "每段降3dB，先给方案"
+    assert talk([plan, *words, "可以"], EACH_SOUND)[0][-1] == done
+    assert talk([plan, words[0], "按方案做"], EACH_SOUND)[0][-1] == dict.fromkeys("abc", -3.0)
+    assert talk([plan, words[0], "可以"], EACH_SOUND)[0][-1] == "PLAN_BLOCKED_BY_QUESTION"

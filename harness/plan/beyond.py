@@ -93,9 +93,14 @@ _SAID = re.compile(
 )
 
 _NO = r"(?:不(?:要|用|需要|必|加|配|带|做|放)|无需|别|没有|\b(?:no|without|don't|do not)\b)"
-_TO_ADD = r"(?:再|给我|加[上入]?|配[上]?|放|用|做|有|带|任何|什么|\s)*"
-_TURNED_DOWN = re.compile(rf"{_NO}{_TO_ADD}(?:[^,;。!?要加配做换但]{{1,6}}(?:和|或者?|、|跟|与|以?及){_TO_ADD})*$")
-_NOT_NEEDED = re.compile(rf"\s*(?:效果|什么的?|就|都|也|先|的)*{_NO}(?:加|配|了|吧|做)*(?=\s*(?:$|[,;。!?]))")
+_TO_ADD = r"(?:再|给我|加[上入]?|配[上]?|放|用|做|有|带|任何|什么|\s)"
+_AND = r"(?:和|或者?|、|跟|与|以?及)"
+_OF_IT = r"[^,;。!?要加配做换但]"
+_THING = rf"{_OF_IT}(?:(?!{_AND}){_OF_IT}){{0,5}}"  # up to the next "和"
+_TURNED_DOWN = re.compile(  # each word is read in one way only: "不要什么和音乐", "别放跟拍、字幕"
+    rf"{_NO}(?:(?:{_TO_ADD}++(?:{_THING}|(?<![加配做]))|{_THING}){_AND}++)*+{_TO_ADD}*+$"
+)
+_NOT_NEEDED = re.compile(rf"\s*(?:效果|什么|就|都|也|先|的)*{_NO}(?:加|配|了|吧|做)*(?=\s*(?:$|[,;。!?]))")
 
 _KIND = r"素材|视频|录像|录屏|片子|原片|采访|访谈|口播|讲解|比赛|球赛|直播|课程"
 _SORT = (

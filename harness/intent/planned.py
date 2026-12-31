@@ -6,7 +6,19 @@ because another change is told.
 
 import re
 
-from harness.intent import agreement, answers, in_full, parts, places, reach, rules, same_again, take_back, undone
+from harness.intent import (
+    agreement,
+    answers,
+    further,
+    in_full,
+    parts,
+    places,
+    reach,
+    rules,
+    same_again,
+    take_back,
+    undone,
+)
 from harness.plan import candidates
 
 _MORE = re.compile(r"再|继续|(?i:\b(?:more|further|again)\b)")
@@ -16,6 +28,8 @@ _BACK = {"降": "升", "减": "升", "升": "降", "加": "降"}
 _TO = re.compile(r"[到成为至]")  # "再加速到1.5倍" is the speed there is to be, "再加速1.2倍" may be on top of the other
 _IN_ALL = re.compile(r"[1一总]共|最[后终](?!\d*[段个])|就?是|就")
 _LEVELS = ("gain_db", "gain_to_db")
+_OTHERS_STAY = re.compile(rules.AND_YET + rules.REST_KEPT.pattern)
+OTHERS_AS_PLANNED = "方案里{}原来的改动照旧，没有拿掉；要是这些也不改，请说“只改{}”"
 
 
 def joined(query, said, changes=()):
@@ -60,7 +74,8 @@ def _joined(query, said, changes, held=()):
     """``(the plan in words, its changes)``, see ``joined`` and ``known``; ``(None, None)`` when it is no plain change.
 
     ``held`` are the clauses that the plan goes without already."""
-    told = [_around_the_music(query, one) for c in take_back.clauses(said) for one in undone.each_kind(c)]
+    each = [one for clause in take_back.clauses(said) for one in in_full.apart(clause)]  # "音乐和旁白都再降1dB"
+    told = [_around_the_music(query, one) for clause in each for one in undone.each_kind(clause)]
     more = [clause for clause in told if not take_back.staying_in_part(clause) or _takes_back(query, clause)]
     if more and more != told:  # "第2段原声别动" is kept beside the plan, see ``beside_a_kept_sound``
         return _joined(query, ",".join(more), changes, held)
@@ -100,6 +115,9 @@ def _joined(query, said, changes, held=()):
         bits, new = _bits(in_full.as_heard(clause, ops)), rules.apply(clause, work_exists=True)
         if (not bits and not answers.plain_changes(new)) or any(perhaps_one(op, bit) for bit in bits for op in ops):
             return None, None  # "音乐再小一点" of a plan for "音轨 music" is asked about (``Session._perhaps_planned``)
+        unread = any("unread" in (op["params"].get("segment") or {}) for op in bits or new["explicit_ops"])
+        if unread and further.names_a_place(clause):  # "选中的两段再降1dB" is not for all that the plan changes
+            return None, None
         for op in bits or take_back.beside_fixed(new["explicit_ops"], fixed):
             # "最后1段降3dB,第3段降6dB" in one breath are two clips to the user: asked about if they are one
             at_once = any(not _MORE.search(clause) and _perhaps_of_one(row, op) for row in just_now)
@@ -115,6 +133,49 @@ def _joined(query, said, changes, held=()):
     if not told or None in words or not take_back.read_alike([*words, *kept]) or not _in_order_still(words, ops):
         return None, None
     return ",".join([*words, *kept, *filter(None, [now or delivery])]) if words else "", ops
+
+
+def beside_the_others(query, said, changes=()):
+    """``(the words without "其他别动", what to tell of it)`` for "第2段再降1dB,其他别动" said of a plan, ``(None, None)``
+    for other words.
+
+    "其他别动" asks for nothing (``rules.REST_KEPT``), so the plan keeps what it has for others. That may be meant to stay
+    out of it: it is told, and not done by "直接改" before the user has seen it.
+    """
+    clauses = take_back.clauses(said)
+    left = [bare for clause in clauses if (bare := _OTHERS_STAY.sub("", clause)).strip()]
+    if not left or left == clauses or any(map(places.takes_out, clauses)) or re.search("除[了开去]?", said):
+        return None, None
+    words, was = ",".join(left), _changes_of(query)
+    left = take_back.clauses(candidates.without_lifts(words))  # "前2段可以动了,前2段再降1dB"
+    plan, ops = _joined(query, ",".join(left), changes)
+    if plan is None:  # "第2段不改了,其他别动"
+        return (None if take_back.without(query, words) is None else words), None
+    named = [op for clause in left for op in _bits(in_full.as_heard(clause, was)) or _changes(clause)]
+    others = [op for op in ops if not any(_is_in(op, new) for new in named)]
+    if not others or not any(map(further.names_a_place, left)):
+        return words, None
+    there, here = (
+        "、".join(dict.fromkeys(answers.aim(op["params"].get("segment") or {}) for op in rows))
+        for rows in (others, named)
+    )
+    note = {"field": "scope", "value": "as planned", "why": OTHERS_AS_PLANNED.format(there, here.replace("整条", ""))}
+    return agreement.apart(agreement.told_to_go(words))[0], note
+
+
+def _is_in(op, new):
+    """Whether a change is of nothing but what ``new`` is of."""
+    shared = _overlap(op, new)
+    return shared is True or bool(shared and shared == reach.of(op["params"].get("segment")))
+
+
+def is_unplaced(said):
+    """Whether a change is of a place that is named and that the rules can not tell: "选中的两段再降1dB"."""
+    each = [one for clause in take_back.clauses(said) for one in in_full.apart(clause) if further.names_a_place(one)]
+    if any(places.describes_a_clip(one) and further.what_is_wanted(one) for one in each):  # "说话的那段再小一点"
+        return True
+    found = [op for clause in each for op in _bits(clause) or rules.apply(clause, work_exists=True)["explicit_ops"]]
+    return any("unread" in (op["params"].get("segment") or {}) for op in found)
 
 
 def _names_a_sound(op):

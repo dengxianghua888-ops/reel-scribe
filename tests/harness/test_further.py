@@ -69,6 +69,40 @@ def test_so_does_a_sound_of_its_own(before, words, tracks, done):  # the tracks 
     assert last([before, words], tracks=tracks)[0] == done
 
 
+@pytest.mark.parametrize("words", ["原声变化不大", "原声降多了", "原声少降了1dB", "原声降多了1dB", "原声还不够"])
+@pytest.mark.parametrize(
+    "before", ["每段旁白降3dB", "每段音乐降3dB", "每段旁白和音乐降3dB", "每段音乐降3dB，第一段降2dB"]
+)
+def test_what_is_said_of_a_sound_that_did_not_change_changes_nothing(before, words):
+    done, state = talk([before, words], {**MUSIC_OVER_ALL, **NARRATIONS})
+    assert not isinstance(done[-1], dict)
+    planned, state = talk([f"{before}，先给方案", words, "可以"], {**MUSIC_OVER_ALL, **NARRATIONS})
+    assert not isinstance(planned[-1], dict) or not {"a", "b", "c"} & planned[-1].keys() - done[0].keys()
+
+
+@pytest.mark.parametrize("before", ["每段降3dB", "每段原声降3dB", "原声降3dB", "整体降3dB"])
+def test_the_own_sound_of_every_clip_may_have_changed(before):
+    done = talk([before, "原声降多了"], {**MUSIC_OVER_ALL, **NARRATIONS})[0]
+    assert done[-1] == {"a": 1.5, "b": 1.5, "c": 1.5}
+
+
+@pytest.mark.parametrize("sound", ["声音", "音量", "不过声音"])
+@pytest.mark.parametrize(
+    ("before", "done"),
+    [
+        ("第二段降3dB", {"b": -2.0}),
+        ("前两段降3dB", {"a": -2.0, "b": -2.0}),
+        ("音乐降3dB", {"music": -4.0}),
+        ("原声降3dB", {"a": -2.0, "b": -2.0, "c": -2.0}),
+    ],
+)
+def test_how_much_too_much_is_said_of_what_the_plan_changes(before, done, sound):
+    turns = [f"{before}，先给方案", f"{sound}降多了1dB", "可以"]
+    assert talk(turns, {**MUSIC_OVER_ALL, **NARRATIONS})[0][-1] == done
+    turns[1] = f"{sound}少降了1dB"
+    assert talk(turns, {**MUSIC_OVER_ALL, **NARRATIONS})[0][-1] == {what: level - 2 for what, level in done.items()}
+
+
 @pytest.mark.parametrize("words", ["整条音乐再降3dB", "整首音乐再降3dB", "音乐再降3dB"])
 def test_a_whole_sound_may_go_on(words):
     assert last(["音乐降1dB", words], tracks=MUSIC_OVER_ALL)[0] == {"music": -5.0}
